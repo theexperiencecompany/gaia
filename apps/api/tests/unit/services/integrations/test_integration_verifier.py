@@ -88,7 +88,10 @@ class TestVerifyComposio:
         get_integration.assert_called_once_with("gmail")
         service.check_connection_status.assert_awaited_once_with(["gmail"], USER_ID)
         mock_repo.record_verification.assert_awaited_once_with(
-            USER_ID, "gmail", status=IntegrationStatus.CONNECTED
+            USER_ID,
+            "gmail",
+            status=IntegrationStatus.CONNECTED,
+            expected_status=IntegrationStatus.CREATED,
         )
         mock_repo.invalidate_caches.assert_awaited_once_with(USER_ID)
 
@@ -106,7 +109,10 @@ class TestVerifyComposio:
         assert result is IntegrationStatus.CREATED
         # Same status but never verified: the confirmation still lands.
         mock_repo.record_verification.assert_awaited_once_with(
-            USER_ID, "gmail", status=IntegrationStatus.CREATED
+            USER_ID,
+            "gmail",
+            status=IntegrationStatus.CREATED,
+            expected_status=IntegrationStatus.CREATED,
         )
 
     async def test_a_live_grant_with_no_account_does_not_promote(self, mock_repo):
@@ -127,7 +133,10 @@ class TestVerifyComposio:
 
         assert result is IntegrationStatus.CREATED
         mock_repo.record_verification.assert_awaited_once_with(
-            USER_ID, "gmail", status=IntegrationStatus.CREATED
+            USER_ID,
+            "gmail",
+            status=IntegrationStatus.CREATED,
+            expected_status=IntegrationStatus.CREATED,
         )
 
     async def test_a_live_grant_without_a_primary_account_does_not_promote(self, mock_repo):
@@ -225,7 +234,10 @@ class TestVerifyMcp:
 
         assert result is IntegrationStatus.CONNECTED
         mock_repo.record_verification.assert_awaited_once_with(
-            USER_ID, "posthog", status=IntegrationStatus.CONNECTED
+            USER_ID,
+            "posthog",
+            status=IntegrationStatus.CONNECTED,
+            expected_status=IntegrationStatus.CREATED,
         )
 
     async def test_a_never_connected_mcp_stays_created(self, mock_repo):
@@ -278,6 +290,35 @@ class TestVerifyGuards:
         assert result is IntegrationStatus.CREATED
         mock_repo.record_verification.assert_not_awaited()
 
+    async def test_a_callback_that_won_the_race_is_preserved(self, mock_repo):
+        """The conditional write reports the callback's CONNECTED instead of overwriting it with the stale CREATED snapshot."""
+        created = _doc("gmail", IntegrationStatus.CREATED)
+        connected = _doc(
+            "gmail",
+            IntegrationStatus.CONNECTED,
+            connected_at=datetime(2026, 6, 1, tzinfo=UTC),
+            last_verified_at=datetime(2026, 6, 1, tzinfo=UTC),
+        )
+        mock_repo.get_for_user = AsyncMock(side_effect=[created, connected])
+        mock_repo.record_verification = AsyncMock(return_value=False)
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is IntegrationStatus.CONNECTED
+        mock_repo.record_verification.assert_awaited_once_with(
+            USER_ID,
+            "gmail",
+            status=IntegrationStatus.CONNECTED,
+            expected_status=IntegrationStatus.CREATED,
+        )
+        mock_repo.invalidate_caches.assert_not_awaited()
+
     async def test_no_row_is_none_and_writes_nothing(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=None)
 
@@ -314,7 +355,10 @@ class TestVerifyGuards:
 
         assert result is IntegrationStatus.EXPIRED
         mock_repo.record_verification.assert_awaited_once_with(
-            USER_ID, "mystery", status=IntegrationStatus.EXPIRED
+            USER_ID,
+            "mystery",
+            status=IntegrationStatus.EXPIRED,
+            expected_status=IntegrationStatus.EXPIRED,
         )
 
     async def test_an_internal_toolkit_is_not_an_auth_mcp(self, mock_repo):
@@ -401,7 +445,10 @@ class TestVerifyGuards:
 
         assert result is IntegrationStatus.CONNECTED
         mock_repo.record_verification.assert_awaited_once_with(
-            USER_ID, "gmail", status=IntegrationStatus.CONNECTED
+            USER_ID,
+            "gmail",
+            status=IntegrationStatus.CONNECTED,
+            expected_status=IntegrationStatus.CONNECTED,
         )
 
 

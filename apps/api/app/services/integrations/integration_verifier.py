@@ -121,7 +121,14 @@ async def verify_user_integration(user_id: str, integration_id: str) -> Integrat
         and now - doc.last_verified_at < STALE_AFTER
     ):
         return status
-    await user_integration_repository.record_verification(user_id, integration_id, status=status)
+    written = await user_integration_repository.record_verification(
+        user_id, integration_id, status=status, expected_status=doc.status
+    )
+    if not written:
+        # A callback completed during the lookup and moved the row; preserve
+        # its state (and its own cache busting) and report what now stands.
+        fresh = await user_integration_repository.get_for_user(user_id, integration_id)
+        return fresh.status if fresh is not None else status
     # Derived caches (OAUTH_STATUS, tool snapshots) are not repository-managed:
     # bust them here or a promotion reads stale for up to their TTL.
     await invalidate_user_integration_caches(user_id)

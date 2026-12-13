@@ -637,6 +637,31 @@ class TestRecordVerification:
         doc = await repo.get_for_user("u", "gmail")
         assert doc is not None and doc.status == IntegrationStatus.CONNECTED
 
+    async def test_a_conditional_verification_never_overwrites_a_moved_row(self, repo):
+        await repo.create(_ui("u", "gmail", status="connected"))
+
+        written = await repo.record_verification(
+            "u",
+            "gmail",
+            status=IntegrationStatus.CREATED,
+            expected_status=IntegrationStatus.CREATED,
+        )
+
+        assert written is False
+        doc = await repo.get_for_user("u", "gmail")
+        assert doc.status == IntegrationStatus.CONNECTED
+
+        assert await repo.record_verification(
+            "u",
+            "gmail",
+            status=IntegrationStatus.EXPIRED,
+            expired_reason="revoked",
+            expected_status=IntegrationStatus.CONNECTED,
+        )
+        doc = await repo.get_for_user("u", "gmail")
+        assert doc.status == IntegrationStatus.EXPIRED
+        assert doc.expired_reason == "revoked"
+
     async def test_list_unverified_returns_never_and_stale_oldest_first(self, repo):
         stale_old = datetime.now(UTC) - timedelta(days=2)
         stale_new = datetime.now(UTC) - timedelta(days=1)

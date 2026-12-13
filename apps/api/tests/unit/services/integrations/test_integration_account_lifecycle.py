@@ -196,11 +196,16 @@ class TestUpdateAccount:
         record = _record(make_integration_account("ca_1"), make_integration_account("ca_2"))
         seams.get_record.return_value = record
 
-        result = await update_account(
-            USER_ID, "gmail", "ca_2", nickname=None, rename=False, make_primary=True
-        )
+        with patch(
+            "app.services.integrations.integration_account_lifecycle.purge_doc_create_claims",
+            new_callable=AsyncMock,
+        ) as purge_claims:
+            result = await update_account(
+                USER_ID, "gmail", "ca_2", nickname=None, rename=False, make_primary=True
+            )
 
         assert result.primary_account_id == "ca_2"
+        purge_claims.assert_awaited_once_with(USER_ID)
         assert seams.get_record.await_args_list == [call(USER_ID, "gmail")] * 2
         seams.save.assert_awaited_once_with(USER_ID, "gmail", record.accounts, "ca_2")
         _assert_triggers_resynced(seams)

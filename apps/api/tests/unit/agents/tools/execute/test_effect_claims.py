@@ -11,6 +11,7 @@ from app.agents.tools.execute.effect_claims import (
     _doc_text,
     doc_create_key,
     keep_doc_create,
+    purge_doc_create_claims,
 )
 from app.constants.execute import DOC_CREATE_CLAIM_TTL_SECONDS, EFFECT_RESULT_MAX_CHARS
 
@@ -112,6 +113,43 @@ class TestDocCreateKey:
         assert _key({"title": "T", "markdown_text": "one"}) != _key(
             {"title": "T", "markdown_text": "two"}
         )
+
+
+class TestPurgeDocCreateClaims:
+    async def test_only_that_users_claims_are_deleted(self) -> None:
+        keys = [
+            "execute:doc-create:user1:wf1:TOOL::t:abc",
+            "execute:doc-create:user1:wf2:TOOL:ca_1:t:def",
+        ]
+
+        async def scan():
+            for key in keys:
+                yield key
+
+        client = MagicMock()
+        client.scan_iter = MagicMock(return_value=scan())
+        client.delete = AsyncMock()
+
+        with patch(f"{MODULE}.redis_cache") as cache:
+            cache.client = client
+            await purge_doc_create_claims("user1")
+
+        client.delete.assert_awaited_once_with(*keys)
+
+    async def test_no_claims_means_no_delete(self) -> None:
+        async def scan():
+            return
+            yield  # pragma: no cover -- unreachable, keeps this an async generator
+
+        client = MagicMock()
+        client.scan_iter = MagicMock(return_value=scan())
+        client.delete = AsyncMock()
+
+        with patch(f"{MODULE}.redis_cache") as cache:
+            cache.client = client
+            await purge_doc_create_claims("nobody")
+
+        client.delete.assert_not_awaited()
 
 
 class TestKeepDocCreate:

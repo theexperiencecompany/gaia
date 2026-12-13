@@ -136,6 +136,20 @@ async def claimed_doc_create(key: str) -> StoredEffect | None:
     return StoredEffect.model_validate_json(stored)
 
 
+async def purge_doc_create_claims(user_id: str) -> None:
+    """Drop every doc-create claim for a user (their primary account changed).
+
+    Primary creates key under the empty account segment, so a primary switch
+    would otherwise keep answering with the former primary's document until
+    the claim TTL runs out.
+    """
+    prefix = f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:"
+    client = redis_cache.client
+    keys = [key async for key in client.scan_iter(match=f"{prefix}*")]
+    if keys:
+        await client.delete(*keys)
+
+
 async def keep_doc_create(key: str, effect: StoredEffect) -> None:
     """Record a completed create under its logical key. Oversize results are not kept."""
     stored = effect.model_dump_json()

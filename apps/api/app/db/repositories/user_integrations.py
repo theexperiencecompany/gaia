@@ -172,12 +172,13 @@ class UserIntegrationsRepository(
         *,
         status: IntegrationStatus,
         expired_reason: str | None = None,
+        expected_status: IntegrationStatus | None = None,
     ) -> bool:
         """Write the provider-confirmed status and its verification time.
 
-        Mirrors set_status's stamps: a verified connect clears the expiry, a
-        verified death records it. Upserted so a verification for a row the
-        callback never created still lands.
+        Mirrors set_status's stamps. Upserted so a verification for a row the
+        callback never created still lands; with expected_status the write
+        lands only while the stored status is still the observed one.
         """
         now = datetime.now(UTC)
         set_fields: dict[str, object] = {
@@ -193,11 +194,20 @@ class UserIntegrationsRepository(
         elif status == IntegrationStatus.EXPIRED:
             set_fields["expired_at"] = now
             set_fields["expired_reason"] = expired_reason
-        doc = await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
-            upsert=True,
-        )
+        try:
+            doc = await self._apply_raw_update(
+                {"user_id": user_id, "integration_id": integration_id},
+                {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
+                # Conditional writes never upsert: with no index guarantee in
+                # every environment, an upsert-insert could duplicate the row
+                # instead of reporting the lost race.
+                upsert=expected_status is None,
+                extra_filter={"status": expected_status} if expected_status is not None else None,
+            )
+        except DuplicateKeyError:
+            # Conditional write lost the race: the row moved off the observed
+            # status (a callback completed), so the upsert collided instead.
+            return False
         return doc is not None
 
     async def list_unverified(
