@@ -300,11 +300,14 @@ const CustomAnchor = memo(
     children,
     isStreaming,
     lightBackground,
+    favicon,
   }: {
     href: string | undefined;
     children: ReactNode | string | null;
     isStreaming?: boolean;
     lightBackground?: boolean;
+    /** Known icon for the link; set where the metadata endpoint is unreachable (signed-out readers). */
+    favicon?: string;
   }) => {
     const elementRef = useRef<HTMLAnchorElement>(null);
     const [isInView, setIsInView] = useState(false);
@@ -365,6 +368,8 @@ const CustomAnchor = memo(
 
     if (!href) return null;
 
+    const faviconSrc = favicon ?? metadata?.favicon;
+
     // Links into this app stay in this tab; everything else opens beside it.
     const target = isAppLink(href, appOrigin) ? undefined : "_blank";
 
@@ -389,7 +394,10 @@ const CustomAnchor = memo(
           render={(props) => (
             <span
               {...props}
-              className={cn(props.className, "max-w-full align-bottom")}
+              className={cn(
+                props.className,
+                "not-prose max-w-full align-bottom",
+              )}
             />
           )}
         >
@@ -407,22 +415,20 @@ const CustomAnchor = memo(
             target={target}
             onMouseEnter={handleMouseEnter}
           >
-            {!isStreaming &&
-              metadata?.favicon &&
-              !failedUrls.has(metadata.favicon) && (
-                <Image
-                  width={14}
-                  height={14}
-                  alt="Favicon"
-                  className={cn(
-                    "h-3.5 w-3.5 shrink-0",
-                    isEmailHref(href) ? "rounded-full" : "rounded-sm",
-                    truncatesLabel && "mr-1 inline-block align-[-2px]",
-                  )}
-                  src={metadata.favicon}
-                  onError={() => handleImageError(metadata.favicon!)}
-                />
-              )}
+            {!isStreaming && faviconSrc && !failedUrls.has(faviconSrc) && (
+              <Image
+                width={14}
+                height={14}
+                alt="Favicon"
+                className={cn(
+                  "h-3.5 w-3.5 shrink-0",
+                  isEmailHref(href) ? "rounded-full" : "rounded-sm",
+                  truncatesLabel && "mr-1 inline-block align-[-2px]",
+                )}
+                src={faviconSrc}
+                onError={() => handleImageError(faviconSrc)}
+              />
+            )}
             {children}
           </a>
         </Tooltip.Trigger>
@@ -443,12 +449,13 @@ const CustomAnchor = memo(
     );
   },
   (prevProps, nextProps) => {
-    // Only re-render if href, children, isStreaming, or lightBackground change
+    // Only re-render if href, children, isStreaming, lightBackground, or favicon change
     return (
       prevProps.href === nextProps.href &&
       prevProps.children === nextProps.children &&
       prevProps.isStreaming === nextProps.isStreaming &&
-      prevProps.lightBackground === nextProps.lightBackground
+      prevProps.lightBackground === nextProps.lightBackground &&
+      prevProps.favicon === nextProps.favicon
     );
   },
 );
