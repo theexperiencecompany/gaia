@@ -71,7 +71,7 @@ class TestGetInstructions:
             asked.append((user_id, scope))
             return False
 
-        monkeypatch.setattr(svc, "check_user_has_integration", check)
+        monkeypatch.setattr(svc.user_integration_repository, "is_connected", check)
 
         resp = await client.get(f"{URL}/slack")
 
@@ -82,7 +82,7 @@ class TestGetInstructions:
     async def test_an_unsafe_scope_is_a_400(
         self, client: AsyncClient, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", always_connected)
+        monkeypatch.setattr(svc.user_integration_repository, "is_connected", always_connected)
 
         resp = await client.get(f"{URL}/caf%C3%A9")
 
@@ -127,7 +127,7 @@ class TestUpdateInstructions:
     async def test_an_unconnected_integration_is_refused_before_anything_is_written(
         self, client: AsyncClient, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", never_connected)
+        monkeypatch.setattr(svc.user_integration_repository, "is_connected", never_connected)
 
         resp = await client.put(f"{URL}/slack", json={"content": "hi", "base_revision": 0})
 

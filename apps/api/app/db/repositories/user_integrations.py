@@ -148,14 +148,15 @@ class UserIntegrationsRepository(
             "status": status,
             "user_id": user_id,
             "integration_id": integration_id,
-            "last_verified_at": datetime.now(UTC),
         }
         if status == IntegrationStatus.CONNECTED:
             set_fields["connected_at"] = datetime.now(UTC)
+            set_fields["last_verified_at"] = datetime.now(UTC)
             set_fields["expired_at"] = None
             set_fields["expired_reason"] = None
         elif status == IntegrationStatus.EXPIRED:
             set_fields["expired_at"] = datetime.now(UTC)
+            set_fields["last_verified_at"] = datetime.now(UTC)
             set_fields["expired_reason"] = expired_reason
         doc = await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},
@@ -254,14 +255,15 @@ class UserIntegrationsRepository(
             "accounts": [a.model_dump() for a in accounts],
             "primary_account_id": primary_account_id,
             "status": status,
-            "last_verified_at": now,
         }
         if status == IntegrationStatus.CONNECTED:
             set_fields["connected_at"] = now
+            set_fields["last_verified_at"] = now
             set_fields["expired_at"] = None
             set_fields["expired_reason"] = None
         elif status == IntegrationStatus.EXPIRED:
             set_fields["expired_at"] = now
+            set_fields["last_verified_at"] = now
             set_fields["expired_reason"] = expired_reason
         doc = await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},

@@ -72,6 +72,7 @@ class TestSaveAccounts:
                 "accounts": [account.model_dump()],
                 "primary_account_id": "ca_1",
                 "status": "connected",
+                "last_verified_at": now,
                 "connected_at": now,
                 "expired_at": None,
                 "expired_reason": None,
