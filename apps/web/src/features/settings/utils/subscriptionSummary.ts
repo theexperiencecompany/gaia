@@ -35,11 +35,12 @@ const getDaysUntil = (dateString?: string): number | null => {
 
 export type ChipColor = "success" | "warning" | "danger" | "default";
 
-function getStatusColor(status: string): ChipColor {
+export function getStatusColor(status: string): ChipColor {
   switch (status.toLowerCase()) {
     case "active":
       return "success";
     case "created":
+    case "failed":
     case "on_hold":
       return "warning";
     case "cancelled":
@@ -50,18 +51,19 @@ function getStatusColor(status: string): ChipColor {
   }
 }
 
-function getStatusText(status: string): string {
+export function getStatusText(status: string): string {
   switch (status.toLowerCase()) {
     case "created":
+    case "pending":
       return "Activating";
     case "active":
       return "Active";
     case "cancelled":
-      return "Cancelled";
     case "expired":
-      return "Expired";
+      return "Ended";
+    case "failed":
     case "on_hold":
-      return "On Hold";
+      return "Payment failed";
     default:
       return status;
   }

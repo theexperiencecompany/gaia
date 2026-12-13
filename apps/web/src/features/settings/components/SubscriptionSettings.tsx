@@ -11,6 +11,8 @@ import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import {
   formatDate,
+  getStatusColor,
+  getStatusText,
   getSubscriptionSummary,
 } from "@/features/settings/utils/subscriptionSummary";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
@@ -62,18 +64,20 @@ export function SubscriptionSettings() {
               <p className="mt-1 text-2xl font-semibold text-white">GAIA Pro</p>
             </div>
             <Chip
-              color={needsRecovery ? "warning" : "danger"}
+              color={getStatusColor(latest.status ?? "unknown")}
               variant="soft"
               size="sm"
               className="mt-1 text-xs"
             >
-              {needsRecovery ? "Payment failed" : "Ended"}
+              {getStatusText(latest.status ?? "unknown")}
             </Chip>
           </div>
           <p className="mt-3 text-sm text-zinc-400">
             {needsRecovery
               ? "Your subscription is on hold because the last payment didn't go through. Update your payment method to reactivate."
-              : "Your subscription has ended. Your invoices and history are below."}
+              : latest.status === "pending" || latest.status === "created"
+                ? "Your subscription hasn't been activated yet. Complete checkout or manage billing below."
+                : "Your subscription has ended. Your invoices and history are below."}
           </p>
         </div>
 

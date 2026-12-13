@@ -1,3 +1,6 @@
+import { Download01Icon } from "@icons";
+import { useState } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   pricingApi,
   type Subscription,
@@ -16,7 +19,7 @@ interface SubscriptionBillingSectionProps {
 }
 
 /** Fetch the PDF through the authenticated client and save it (a desktop session's auth never reaches an OS browser). */
-async function downloadInvoice(paymentId: string) {
+async function saveInvoice(paymentId: string) {
   const blob = await pricingApi.downloadInvoice(paymentId);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -33,6 +36,18 @@ export function SubscriptionBillingSection({
   nextBillingLabel,
 }: SubscriptionBillingSectionProps) {
   const { data: history } = usePaymentHistory(!!subscription);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const downloadInvoice = async (paymentId: string) => {
+    setDownloadingId(paymentId);
+    try {
+      await saveInvoice(paymentId);
+    } catch {
+      // The typed client already toasted the failure.
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   return (
     <SettingsSection title="Billing">
@@ -102,15 +117,15 @@ export function SubscriptionBillingSection({
             <span className="text-sm text-zinc-300">
               {formatWholeOrCents(entry.amount, entry.currency)}
             </span>
-            <button
-              type="button"
-              className="text-sm text-zinc-400 underline underline-offset-4 hover:text-zinc-200"
-              onClick={() => {
-                void downloadInvoice(entry.payment_id).catch(() => undefined);
-              }}
+            <GaiaButton
+              variant="ghost"
+              size="sm"
+              isPending={downloadingId === entry.payment_id}
+              onPress={() => void downloadInvoice(entry.payment_id)}
             >
-              Invoice
-            </button>
+              <Download01Icon size={14} />
+              Download
+            </GaiaButton>
           </span>
         </SettingsRow>
       ))}
