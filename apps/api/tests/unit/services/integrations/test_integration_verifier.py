@@ -130,6 +130,38 @@ class TestVerifyComposio:
             USER_ID, "gmail", status=IntegrationStatus.CREATED
         )
 
+    async def test_a_live_grant_without_a_primary_account_does_not_promote(self, mock_repo):
+        """Accounts recorded but none primary: still nothing a pinned-account tool can resolve."""
+        mock_repo.get_for_user = AsyncMock(
+            return_value=_doc("gmail", IntegrationStatus.CREATED, primary_account_id=None)
+        )
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is IntegrationStatus.CREATED
+
+    async def test_a_live_grant_with_an_orphaned_primary_does_not_promote(self, mock_repo):
+        """A primary id with no account behind it resolves nothing either."""
+        mock_repo.get_for_user = AsyncMock(
+            return_value=_doc("gmail", IntegrationStatus.CREATED, accounts=[])
+        )
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is IntegrationStatus.CREATED
+
     async def test_a_provider_map_missing_the_toolkit_reads_as_not_live(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
         service = MagicMock()

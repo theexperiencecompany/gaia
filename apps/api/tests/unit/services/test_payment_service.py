@@ -1085,6 +1085,9 @@ class TestCancelSubscription:
         )
         assert result.status == SubscriptionStatus.ON_HOLD
         assert result.latest_subscription is held
+        assert mock_subscription_repository.get_latest_for_user.await_args_list[0].args == (
+            FAKE_USER_ID,
+        )
 
     async def test_an_active_subscription_is_cancelled_before_a_newer_held_one(
         self,
