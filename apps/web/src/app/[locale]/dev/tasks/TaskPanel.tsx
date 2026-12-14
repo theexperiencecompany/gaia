@@ -44,6 +44,8 @@ interface TaskPanelProps {
   isPublished?: boolean;
   onPublish?: (input: PublishInput) => void;
   onUnpublish?: () => void;
+  /** column: one scroll, record last (the sidebar). split: the record in its own right column (a modal). */
+  layout?: "column" | "split";
 }
 
 interface MenuAction {
@@ -110,6 +112,7 @@ export default function TaskPanel({
   isPublished = false,
   onPublish,
   onUnpublish,
+  layout = "column",
 }: TaskPanelProps) {
   const [isPublishing, setIsPublishing] = useState(false);
   const isYours = task.assignee === "you";
@@ -173,116 +176,133 @@ export default function TaskPanel({
       ],
     });
 
+  const record = isYours ? null : <TaskRecord task={task} />;
+  const isSplit = layout === "split" && record;
   return (
     <div className="flex h-full flex-col">
-      <div className="flex-1 space-y-5 overflow-y-auto px-6 pt-2 pb-6">
-        <div className="space-y-2.5">
-          {isYours ? (
-            <div className="flex items-start gap-3">
-              <span className="flex h-8 shrink-0 items-center">
-                <TaskCheckbox
-                  label={isDone ? "Reopen" : "Mark done"}
-                  isSelected={isDone}
-                  priority={task.priority}
-                  onChange={(done) =>
-                    update({ state: done ? "done" : "open", doneToday: done })
-                  }
+      <div className={isSplit ? "flex min-h-0 flex-1" : "contents"}>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pt-2 pb-6">
+          <div className="space-y-2.5">
+            {isYours ? (
+              <div className="flex items-start gap-3">
+                <span className="flex h-8 shrink-0 items-center">
+                  <TaskCheckbox
+                    label={isDone ? "Reopen" : "Mark done"}
+                    isSelected={isDone}
+                    priority={task.priority}
+                    onChange={(done) =>
+                      update({ state: done ? "done" : "open", doneToday: done })
+                    }
+                  />
+                </span>
+                {title}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <TaskIcon
+                  icon={task.icon}
+                  onChange={(icon) => update({ icon })}
                 />
-              </span>
-              {title}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <TaskIcon
-                icon={task.icon}
-                onChange={(icon) => update({ icon })}
-              />
-              {title}
+                {title}
+              </div>
+            )}
+            {/* One body under the name: your notes on a to-do, the brief on GAIA's task. */}
+            <TextArea
+              aria-label={isYours ? "Description" : "What GAIA should do"}
+              value={(isYours ? task.description : task.instructions) ?? ""}
+              onChange={(event) =>
+                update(
+                  isYours
+                    ? { description: event.target.value }
+                    : { instructions: event.target.value },
+                )
+              }
+              placeholder={
+                isYours ? "Add a description" : "What should GAIA do?"
+              }
+              rows={1}
+              className={inputVariants({
+                variant: "inline",
+                placeholder: "subtle",
+                className: toneVariants({
+                  tone: "muted",
+                  className:
+                    "field-sizing-content block w-full resize-none text-sm leading-relaxed",
+                }),
+              })}
+            />
+          </div>
+
+          {isSwitchedOff && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-800 py-2.5 pr-2.5 pl-4">
+              <p className="text-sm text-zinc-300">
+                {repeats
+                  ? "Disabled, so it won't run."
+                  : "Stopped, so it won't run."}
+              </p>
+              <GaiaButton
+                size="sm"
+                variant="default-solid"
+                tone="strong"
+                onPress={resume}
+              >
+                {repeats ? "Enable" : "Resume"}
+              </GaiaButton>
             </div>
           )}
-          {/* One body under the name: your notes on a to-do, the brief on GAIA's task. */}
-          <TextArea
-            aria-label={isYours ? "Description" : "What GAIA should do"}
-            value={(isYours ? task.description : task.instructions) ?? ""}
-            onChange={(event) =>
-              update(
-                isYours
-                  ? { description: event.target.value }
-                  : { instructions: event.target.value },
-              )
-            }
-            placeholder={isYours ? "Add a description" : "What should GAIA do?"}
-            rows={1}
-            className={inputVariants({
-              variant: "inline",
-              placeholder: "subtle",
-              className: toneVariants({
-                tone: "muted",
-                className:
-                  "field-sizing-content block w-full resize-none text-sm leading-relaxed",
-              }),
-            })}
-          />
-        </div>
 
-        {isSwitchedOff && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-800 py-2.5 pr-2.5 pl-4">
-            <p className="text-sm text-zinc-300">
-              {repeats
-                ? "Disabled, so it won't run."
-                : "Stopped, so it won't run."}
-            </p>
-            <GaiaButton
-              size="sm"
-              variant="default-solid"
-              tone="strong"
-              onPress={resume}
-            >
-              {repeats ? "Enable" : "Resume"}
-            </GaiaButton>
-          </div>
-        )}
+          {!isDone && (
+            <TaskAsk
+              task={task}
+              onAnswer={(answer) => onAnswer(task, answer)}
+            />
+          )}
 
-        {!isDone && (
-          <TaskAsk task={task} onAnswer={(answer) => onAnswer(task, answer)} />
-        )}
-
-        <WatchTrouble
-          task={task}
-          update={update}
-          onChangeWatch={() => setIsWhenOpen(true)}
-        />
-
-        {isPublishing && onPublish && !isPublished && (
-          <PublishStep
+          <WatchTrouble
             task={task}
-            onPublish={(input) => {
-              onPublish(input);
-              setIsPublishing(false);
-            }}
-            onCancel={() => setIsPublishing(false)}
+            update={update}
+            onChangeWatch={() => setIsWhenOpen(true)}
           />
+
+          {isPublishing && onPublish && !isPublished && (
+            <PublishStep
+              task={task}
+              onPublish={(input) => {
+                onPublish(input);
+                setIsPublishing(false);
+              }}
+              onCancel={() => setIsPublishing(false)}
+            />
+          )}
+
+          <TaskProperties
+            task={task}
+            update={update}
+            parent={parent}
+            onOpen={onOpen}
+            isWhenOpen={isWhenOpen}
+            onWhenOpenChange={setIsWhenOpen}
+          />
+
+          <TaskSubtasks
+            task={task}
+            update={update}
+            childTasks={childTasks}
+            onOpen={onOpen}
+            onToggleDone={onToggleDone}
+            onAcceptOffer={(title) => onAcceptOffer(task, title)}
+          />
+
+          {!isSplit && record}
+        </div>
+        {isSplit && (
+          <aside
+            aria-label="Runs and notes"
+            className="w-[22rem] shrink-0 overflow-y-auto bg-zinc-900/50 px-5 pt-4 pb-6"
+          >
+            {record}
+          </aside>
         )}
-
-        <TaskProperties
-          task={task}
-          update={update}
-          parent={parent}
-          onOpen={onOpen}
-          isWhenOpen={isWhenOpen}
-          onWhenOpenChange={setIsWhenOpen}
-        />
-
-        <TaskSubtasks
-          task={task}
-          update={update}
-          childTasks={childTasks}
-          onOpen={onOpen}
-          onToggleDone={onToggleDone}
-          onAcceptOffer={(title) => onAcceptOffer(task, title)}
-        />
-
-        {!isYours && <TaskRecord task={task} />}
       </div>
 
       <div className="flex items-center gap-2 p-3">

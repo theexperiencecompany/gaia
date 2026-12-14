@@ -921,6 +921,8 @@
 @source "../../[locale]/(main)/setup/page.tsx";
 @source "../../[locale]/(main)/todos/page.tsx";
 @source "../../[locale]/(main)/workflows/page.tsx";
+@source "../../[locale]/dev/explore/AppLens.tsx";
+@source "../../[locale]/dev/explore/AppStrip.tsx";
 @source "../../[locale]/dev/explore/CatalogLayout.tsx";
 @source "../../[locale]/dev/explore/CategoryBar.tsx";
 @source "../../[locale]/dev/explore/ExploreShelves.tsx";
@@ -1210,6 +1212,7 @@
 @source "../../[locale]/dev/tasks/real/realPaths.ts";
 @source "../../[locale]/dev/tasks/real/RealTasks.tsx";
 @source "../../[locale]/dev/tasks/real/UserSwitch.tsx";
+@source "../../[locale]/dev/tasks/views/page.dev.tsx";
 @source "../../[locale]/dev/tool-gallery/[tool]/GalleryToolCard.tsx";
 @source "../../[locale]/dev/tool-gallery/[tool]/page.dev.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectedActions.tsx";
