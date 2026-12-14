@@ -13,7 +13,9 @@ import contextlib
 from contextlib import asynccontextmanager, contextmanager
 import copy
 from datetime import UTC, datetime, timedelta
+import importlib
 import json
+import os
 from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, call, create_autospec, patch
 from urllib.parse import parse_qs, urlparse
@@ -130,8 +132,8 @@ from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
 from shared.py.wide_events import log
+from tests import offline_env
 from tests.helpers import captured_wide_event
-from tests.offline_env import MCP_TEST_ENCRYPTION_KEY
 
 # ---------------------------------------------------------------------------
 # Helpers / Factories
@@ -1365,9 +1367,13 @@ class TestMCPTokenStoreCipher:
     @pytest.mark.regression
     def test_the_harness_key_encrypts(self):
         """The committed MCP_ENCRYPTION_KEY fixture must be a real Fernet key, whatever the shell exports."""
+        with patch.dict(os.environ):
+            os.environ.pop("MCP_ENCRYPTION_KEY", None)
+            importlib.reload(offline_env)
+            committed = os.environ["MCP_ENCRYPTION_KEY"]
         store = MCPTokenStore(user_id=USER_ID)
         with patch("app.services.mcp.mcp_token_store.settings") as mock_settings:
-            mock_settings.MCP_ENCRYPTION_KEY = MCP_TEST_ENCRYPTION_KEY
+            mock_settings.MCP_ENCRYPTION_KEY = committed
             cipher = store._get_cipher()
         assert cipher.decrypt(cipher.encrypt(b"token")) == b"token"
 
