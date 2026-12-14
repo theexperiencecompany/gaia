@@ -82,7 +82,11 @@ PASSED_ON = "Passed that on."
 
 def _answer_item(text: str) -> ToolCall:
     """Script the chat agent's answer to an open item; its item_id is filled once the question exists."""
-    return call("answer_open_item", {"item_id": "", "answer": text}, call_id="tc_answer")
+    return call(
+        "answer_open_item",
+        {"item_id": "", "user_words": text, "anchor": "follows", "sure": "yes"},
+        call_id="tc_answer",
+    )
 
 
 def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
@@ -93,7 +97,7 @@ def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
 
 
 def _ask(question: str = QUESTION, **args: Any) -> Any:
-    return call("ask_user", {"question": question, **args}, call_id="tc_ask")
+    return call("ask_user", {"question": question, "about": "Notion", **args}, call_id="tc_ask")
 
 
 @contextmanager

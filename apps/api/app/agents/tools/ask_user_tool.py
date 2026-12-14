@@ -30,6 +30,7 @@ class AskUserArgs(BaseModel):
     """The question ask_user puts to the user, as the model sent it."""
 
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    about: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     choices: list[str] | None = None
 
     @property
@@ -58,6 +59,11 @@ async def ask_user(
         "One concrete question in the user's words, with what you already tried when that "
         "helps them answer. Never two questions.",
     ],
+    about: Annotated[
+        str,
+        "The one name the question is about, as the user would say it: 'WHOOP', 'Snapchat', "
+        "'the dentist booking'. A reply naming it answers this question.",
+    ],
     config: RunnableConfig,
     tool_call_id: Annotated[str, InjectedToolCallId],
     choices: Annotated[
@@ -70,7 +76,7 @@ async def ask_user(
     ] = None,
 ) -> str:
     try:
-        args = AskUserArgs(question=question, choices=choices)
+        args = AskUserArgs(question=question, about=about, choices=choices)
     except ValidationError as e:
         raise ToolException("Ask one concrete question; this one has no words.") from e
     integration = None
@@ -95,7 +101,9 @@ async def ask_user(
 
     @unit_of_work
     async def ask() -> WaitDocument:
-        asked = await ask_question(run, user_id, args.worded)
+        asked = await ask_question(
+            run, user_id, args.worded, about=args.about, choices=args.choices or ()
+        )
         if asked is None:
             raise ToolException(
                 "This run has nobody to ask. Finish with finish_task and say in the result what "

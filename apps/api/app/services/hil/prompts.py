@@ -320,15 +320,14 @@ INSTANT_DENY_FACT = (
 # The open-items block (agents/context/fetchers.py), with the line telling each tier how to act on it.
 OPEN_ITEMS_HEADER = "WAITING ON THE USER (open items in this chat, oldest first):"
 OPEN_ITEMS_ANSWER_LINE = (
-    "These keep waiting on their own: leaving one unanswered needs no call and asks the user "
-    "nothing. First decide what the user's message is. If it asks you to do something of its "
-    "own (add, find, send, remind, plan anything), it is a new request: handle it and answer "
-    "none of these, even when it came right after one was asked. Only a message that is clearly "
-    'a reply to an item answers it: "yes", "create it", "1 yes 2 no", "yes but make it Friday", '
-    "or words that answer what a question asked. For each item it answers, call "
-    "answer_open_item once with its id: approve or deny for an approval or a draft (change only "
-    "when they ask for something different), and their words in answer for a question. A number "
-    "they use is the [n] shown here. Never hand a request's words to a question as its answer, "
-    '"no answer" is no call at all, and never answer for them.'
+    "These wait for the user's answer, and most messages are not one: an item they did not "
+    "answer needs no call. Answer one only when their message replies to it: call "
+    "answer_open_item with the exact words that answer it, why they are its (they name what it "
+    "is about, it was the last thing GAIA sent, or the message replies to it), and every part "
+    "of the message that asks for something new in requests, which you handle as usual. Code "
+    "checks all of it. If the message could mean it or something else, pass sure=unsure and "
+    "ask them. For an approval or a draft: approve or deny (change only when they ask for "
+    "something different). A number they use is the [n] shown here. Once an answer is "
+    "recorded, say back in a few words what you took it as."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'

@@ -479,6 +479,7 @@ class TestLedgerRegistration:
                 args=GATED_ARGS,
                 summary=GATED_SUMMARY,
                 preview='{"to": "b@x"}',
+                about="Gmail",
                 owner_agent="gmail_conv-1",
                 proposing_run_id=STREAM_ID,
                 task_id="t1",

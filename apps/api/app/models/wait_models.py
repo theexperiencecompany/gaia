@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.waits import WaitCondition, WaiterKind
 from app.models.document_models import UserScopedDocument
@@ -36,6 +36,10 @@ class WaitDocument(UserScopedDocument):
     created_at: datetime
     #: The bot chat a question was sent to (bot_chat_address), where a reply answers it.
     reply_to: str | None = None
+    #: The name a question is about, as the user would say it ("WHOOP"): naming it answers it.
+    about: str | None = None
+    #: The answers a question offered; an answer must be one of them.
+    choices: list[str] = Field(default_factory=list)
 
 
 class WaitUpdate(BaseModel):
@@ -45,6 +49,8 @@ class WaitUpdate(BaseModel):
 
     subject_name: str
     stream_id: str | None
+    about: str | None = None
+    choices: list[str] = Field(default_factory=list)
 
 
 class WaitMetPayload(BaseModel):

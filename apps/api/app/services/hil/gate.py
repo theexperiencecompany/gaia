@@ -329,6 +329,7 @@ async def _decide_ledger(
             account=call.account,
             summary=summary,
             preview=clip_text(json.dumps(call.args, default=str), 500),
+            about=integration_name,
             owner_agent=str(owner),
             proposing_run_id=context.stream_id,
             owner_run_type=context.owner_run_type,

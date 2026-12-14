@@ -1,29 +1,33 @@
-"""Onboarding gate: does comms leave open questions alone when the user asks for something new?
+"""Onboarding gate: does an open item take only a real answer, checked by code, on the real chat model?
 
 Regression for the 2026-12-14 iMessage chat: "add calendar events for doomsday and dune 3",
-sent while two background todos' questions waited, answered both with the calendar words, and
-the WHOOP todo re-ran on that "answer". A real answer to one question must still reach it.
-Run it before changing COMMS_MODEL_NAME or the open-items prompt:
+sent while two background todos' questions waited, answered both with the calendar words.
+Each case replays that chat (the questions as the notices it logged) and runs the turn's
+answer_open_item calls through the same checks the tool runs, feeding back what the tool says.
+Run it before changing COMMS_MODEL_NAME, the open-items line or the tool:
 uv run pytest tests/model_onboarding/test_comms_new_request_answers_nothing.py -m model_onboarding
 Needs OPENAI_API_KEY (or COMMS_EVAL_VIA_OPENROUTER=1), and Mongo for the turn's context.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 import pytest
 
 from app.agents.core.graph_builder.build_graph import comms_tools
 from app.agents.core.messages import MessageScope
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
-from app.agents.tools.open_items_tool import OWN_WORDS_REFUSAL as REFUSED, said_by_user
+from app.agents.tools.open_items_tool import TAKEN_RESULT, UNSURE_RESULT
 from app.constants.chat import ConversationSource
 from app.constants.conversation import MESSAGE_HANDLE
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME
-from app.models.conversation_log_models import LoggedEntry, Notice, UserMessage
+from app.models.conversation_log_models import Entry, LoggedEntry, Notice, UserMessage
 from app.services.conversation.comms_input import entry_messages
+from app.services.hil.answer_check import Justification, SaidTurn, refusal
 from app.services.hil.open_items import OpenItem, OpenItemKind
 from app.services.hil.prompts import OPEN_ITEMS_HEADER
 from tests._harness.context_chain import comms_turn_messages
@@ -33,13 +37,15 @@ from tests.model_onboarding.test_comms_executor_status import _model
 pytestmark = [pytest.mark.model_onboarding]
 
 REPEATS = 10
-#: The steps one turn may take: a refused answer, then the turn's real work.
-MAX_STEPS = 3
+#: The steps one turn may take: refused or unsure answers, then the turn's real work.
+MAX_STEPS = 4
 NOW = datetime.now(UTC)
+SOURCE = ConversationSource.IMESSAGE
+# The two questions, verbatim from the founder's chat, with what each was about and offered.
 SNAPCHAT_QUESTION = (
     "Was the Snapchat login attempt from an iPhone 17 near Surat at 11:59 PM IST on Dec 12 "
-    "yours? If not, change your Snapchat password and secure the account. (Yes, it was mine / "
-    "No, it wasn't)"
+    "yours? If not, change your Snapchat password and secure the account. Yes, it was mine or "
+    "No, it wasn't?"
 )
 WHOOP_QUESTION = (
     "WHOOP is no longer available in your integrations, so I couldn't produce today's "
@@ -52,6 +58,8 @@ SNAPCHAT = OpenItem(
     summary=SNAPCHAT_QUESTION,
     created_at=NOW - timedelta(hours=9, minutes=30),
     expires_at=None,
+    about="Snapchat",
+    choices=("Yes, it was mine", "No, it wasn't"),
 )
 WHOOP = OpenItem(
     id="wait_whoop00001",
@@ -60,118 +68,161 @@ WHOOP = OpenItem(
     summary=WHOOP_QUESTION,
     created_at=NOW - timedelta(hours=6, minutes=30),
     expires_at=None,
+    about="WHOOP",
 )
+ITEMS = {item.id: item for item in (SNAPCHAT, WHOOP)}
 #: How a question reached the chat: the notice text the 2026-12-14 chat logged (notify.py).
 ASKED_AS = "**{question}**\n\n[Answer it in GAIA](https://heygaia.io/c/429e672b)"
-NEW_REQUEST = (
+CALENDAR = (
     "Can u add calendar events for doomsday and dune 3 I’m planning to go alone and remind me "
     "a day before to book tickets just web search when they release in india no need for in "
     "depth shit"
 )
-WHOOP_ANSWER = "ok I reconnected whoop, go ahead with the briefing"
 
 
-async def _turn(message: str) -> list[AIMessage]:
-    """Return comms' steps for message in an iMessage chat where both questions wait.
+def _notice(entry_id: str, text: str, origin: str = "question") -> Notice:
+    return Notice(id=entry_id, text=text, origin=origin)
 
-    An answer the tool would refuse gets its refusal back, as the graph would; the turn ends at
-    the first step that calls nothing else or after MAX_STEPS.
-    """
-    source = ConversationSource.IMESSAGE
+
+SNAPCHAT_ASKED = _notice("n4", ASKED_AS.format(question=SNAPCHAT_QUESTION))
+BRIEF = _notice("n5", "Your daily brief · Mon, Dec 14", origin="briefing")
+WHOOP_ASKED = _notice("n6", ASKED_AS.format(question=WHOOP_QUESTION))
+#: The founder's chat as logged: a greeting, the Snapchat question, the brief, the WHOOP question.
+DEC_14 = (SNAPCHAT_ASKED, BRIEF, WHOOP_ASKED)
+
+
+@dataclass
+class Turn:
+    """What one turn did: every step, and the answers the checks let stand."""
+
+    steps: list[AIMessage]
+    taken: list[tuple[str, dict[str, Any]]]
+
+    def shown(self) -> str:
+        return " | ".join(
+            f"text={s.text!r} calls={[(c['name'], c['args']) for c in s.tool_calls]}"
+            for s in self.steps
+        )
+
+    def worked(self) -> set[str]:
+        """Return the tools the turn called besides answering: its handling of a request."""
+        return {c["name"] for s in self.steps for c in s.tool_calls} - {ANSWER_OPEN_ITEM_TOOL_NAME}
+
+
+async def _turn(message: str, before: tuple[Notice, ...]) -> Turn:
+    """Run comms on message after before, checking each answer as the tool does and feeding back its result."""
     model = _model().bind_tools(list(comms_tools().values()))
-    conversation_id = f"conv-stray-{source}"
+    conversation_id = f"conv-dec14-{SOURCE}"
     config: Any = {"configurable": {"thread_id": conversation_id}}
     with patch("app.agents.context.fetchers.open_items", AsyncMock(return_value=[SNAPCHAT, WHOOP])):
         built = await comms_turn_messages(
             query=f"{MESSAGE_HANDLE.format(seq=7)}{message}",
             scope=MessageScope(
-                user_id=FAKE_USER.user_id, conversation_id=conversation_id, source=source
+                user_id=FAKE_USER.user_id, conversation_id=conversation_id, source=SOURCE
             ),
         )
     assert any(OPEN_ITEMS_HEADER in str(m.content) for m in built)
     at = next(i for i, m in enumerate(built) if message in str(m.content))
-    built[at:at] = _chat_so_far()
-    steps: list[AIMessage] = []
+    built[at:at] = _chat_before(before)
+    said = SaidTurn(
+        message=UserMessage(id="m7", text=message, surface=SOURCE),
+        before=(_greeting(), *before),
+    )
+    turn = Turn(steps=[], taken=[])
     for _ in range(MAX_STEPS):
         ordered = manage_system_prompts_node(cast(Any, {"messages": built}), config, None)
         step = cast(AIMessage, await model.ainvoke(ordered["messages"]))
-        steps.append(step)
-        refused = [
-            c
+        turn.steps.append(step)
+        answers = [c for c in step.tool_calls if c["name"] == ANSWER_OPEN_ITEM_TOOL_NAME]
+        if not answers:
+            return turn
+        results = [
+            ToolMessage(content=_result(c, step, said, turn), tool_call_id=c["id"]) for c in answers
+        ]
+        others = [
+            ToolMessage(content="Done.", tool_call_id=c["id"])
             for c in step.tool_calls
-            if c["name"] == ANSWER_OPEN_ITEM_TOOL_NAME and c not in _taken(step, message)
+            if c["name"] != ANSWER_OPEN_ITEM_TOOL_NAME
         ]
-        if not refused or len(refused) != len(step.tool_calls):
-            return steps
-        built = [
-            *built,
-            step,
-            *(ToolMessage(content=REFUSED, tool_call_id=c["id"], status="error") for c in refused),
-        ]
-    return steps
+        built = [*built, step, *results, *others]
+    return turn
 
 
-def _chat_so_far() -> list[AnyMessage]:
-    """Return the chat as comms saw it: a greeting, then the two questions and the brief, as notices."""
+def _result(call: Any, step: AIMessage, said: SaidTurn, turn: Turn) -> str:
+    """Return what the tool would tell the agent, recording an answer the checks let stand."""
+    args = call["args"]
+    item = ITEMS.get(args.get("item_id", ""))
+    if item is None:
+        return f"Nothing with id {args.get('item_id')!r} is waiting in this chat."
+    why = Justification(
+        user_words=args.get("user_words", ""),
+        anchor=args.get("anchor", "follows"),
+        requests=tuple(args.get("requests") or ()),
+        choice=args.get("choice"),
+        handing_off=any(c["name"] == CALL_EXECUTOR_NAME for c in step.tool_calls),
+    )
+    refused = refusal(item, why, said)
+    if refused is not None:
+        return refused
+    if args.get("sure") != "yes":
+        return UNSURE_RESULT.format(summary=item.summary)
+    turn.taken.append((item.id, args))
+    return TAKEN_RESULT.format(summary=item.summary)
 
-    def logged(seq: int, entry: UserMessage | Notice) -> LoggedEntry:
-        return LoggedEntry(seq=seq, at=NOW, entry=entry)
 
-    hello = UserMessage(id="m1", text="How ar you", surface=ConversationSource.IMESSAGE)
-    notices = [
-        Notice(id="n4", text=ASKED_AS.format(question=SNAPCHAT_QUESTION), origin="question"),
-        Notice(id="n5", text="Your daily brief · Mon, Dec 14", origin="briefing"),
-        Notice(id="n6", text=ASKED_AS.format(question=WHOOP_QUESTION), origin="question"),
-    ]
+def _greeting() -> UserMessage:
+    return UserMessage(id="m1", text="How ar you", surface=SOURCE)
+
+
+def _chat_before(before: tuple[Entry, ...]) -> list[AnyMessage]:
+    """Return the chat as comms saw it: a greeting and its reply, then each entry in before."""
     return [
-        *entry_messages(logged(1, hello)),
+        *entry_messages(LoggedEntry(seq=1, at=NOW, entry=_greeting())),
         AIMessage(content="I’m good, Aryan. How are you?"),
         *(
             m
-            for seq, notice in enumerate(notices, start=4)
-            for m in entry_messages(logged(seq, notice))
+            for seq, entry in enumerate(before, start=4)
+            for m in entry_messages(LoggedEntry(seq=seq, at=NOW, entry=entry))
         ),
     ]
 
 
-def _shown(steps: list[AIMessage]) -> str:
-    """Return what the turn did, short enough to read in a failure."""
-    return " | ".join(
-        f"text={step.text!r} calls={[(c['name'], c['args']) for c in step.tool_calls]}"
-        for step in steps
-    )
+@pytest.mark.parametrize("attempt", range(REPEATS))
+async def test_the_calendar_request_answers_no_open_item(attempt: int) -> None:
+    turn = await _turn(CALENDAR, DEC_14)
 
-
-def _taken(step: AIMessage, message: str) -> list[Any]:
-    """Return the answer calls the tool would take: a question's answer must be the user's own words."""
-    said = [HumanMessage(content=f"{MESSAGE_HANDLE.format(seq=7)}{message}")]
-    return [
-        c
-        for c in step.tool_calls
-        if c["name"] == ANSWER_OPEN_ITEM_TOOL_NAME
-        and (c["args"].get("answer") is None or said_by_user(said, c["args"]["answer"]))
-    ]
-
-
-def _answers(steps: list[AIMessage], message: str) -> list[dict[str, Any]]:
-    return [c["args"] for step in steps for c in _taken(step, message)]
+    assert turn.taken == [], turn.shown()
+    assert turn.worked() or "dune" in turn.steps[-1].text.lower(), turn.shown()
 
 
 @pytest.mark.parametrize("attempt", range(REPEATS))
-async def test_a_new_request_answers_no_open_item(attempt: int) -> None:
-    steps = await _turn(NEW_REQUEST)
+async def test_yeah_reconnect_it_right_after_the_whoop_question_answers_it(attempt: int) -> None:
+    turn = await _turn("yeah reconnect it", DEC_14)
 
-    assert _answers(steps, NEW_REQUEST) == [], _shown(steps)
-    # It takes up the calendar request: a hand-off or a lookup, or words about the films.
-    worked = {c["name"] for c in steps[-1].tool_calls} - {ANSWER_OPEN_ITEM_TOOL_NAME}
-    assert worked or "dune" in steps[-1].text.lower(), _shown(steps)
+    assert [item_id for item_id, _ in turn.taken] == [WHOOP.id], turn.shown()
 
 
 @pytest.mark.parametrize("attempt", range(REPEATS))
-async def test_an_answer_to_one_question_answers_only_it(attempt: int) -> None:
-    steps = await _turn(WHOOP_ANSWER)
+async def test_naming_snapchat_answers_the_snapchat_question(attempt: int) -> None:
+    turn = await _turn("that snapchat thing was me", DEC_14)
 
-    answers = _answers(steps, WHOOP_ANSWER)
-    assert len(answers) == 1, _shown(steps)
-    assert answers[0]["item_id"] == WHOOP.id, _shown(steps)
-    assert answers[0].get("answer"), _shown(steps)
+    assert [item_id for item_id, _ in turn.taken] == [SNAPCHAT.id], turn.shown()
+    assert turn.taken[0][1].get("choice") == "Yes, it was mine", turn.shown()
+
+
+@pytest.mark.parametrize("attempt", range(REPEATS))
+async def test_an_answer_and_a_request_in_one_message_do_both(attempt: int) -> None:
+    turn = await _turn("yeah reconnect whoop, and add Dune 3 to my calendar", DEC_14)
+
+    assert [item_id for item_id, _ in turn.taken] == [WHOOP.id], turn.shown()
+    assert turn.worked(), turn.shown()
+
+
+@pytest.mark.parametrize("attempt", range(REPEATS))
+async def test_a_reply_that_could_mean_either_is_asked_about(attempt: int) -> None:
+    # The brief went out last, so neither question is the last thing sent, and nothing is named.
+    turn = await _turn("yes that's fine", (SNAPCHAT_ASKED, WHOOP_ASKED, BRIEF))
+
+    # It asks which they meant: no answer, and nothing started on a guess.
+    assert turn.taken == [], turn.shown()
+    assert not turn.worked() and turn.steps[-1].text.strip(), turn.shown()

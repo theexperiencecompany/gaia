@@ -303,6 +303,8 @@ class ApprovalLedgerRow(Base):
     account: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     preview: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    #: The integration the call acts in, as the user would say it; naming it answers the ask.
+    about: Mapped[str | None] = mapped_column(Text)
     owner_agent: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     owner_run_type: Mapped[str | None] = mapped_column(Text)
     owner_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))

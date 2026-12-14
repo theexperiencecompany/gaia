@@ -2,26 +2,40 @@
 
 from collections.abc import Sequence
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 
-from langchain_core.messages import AnyMessage, HumanMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import ToolException, tool
+from langchain_core.tools import InjectedToolCallId, ToolException, tool
 from langgraph.prebuilt import InjectedState
 
 from app.agents.llm.multimodal import extract_text_content
-from app.constants.conversation import MESSAGE_HANDLE
+from app.constants.conversation import LOG_SEQ, MESSAGE_HANDLE
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME, ApprovalDecision
 from app.models.agent_models import get_user_id, read_agent_configurable
-from app.services.hil.open_items import ItemAnswer, answer_open_item as answer_item
+from app.services.hil.answer_check import Anchor, Justification, load_said_turn
+from app.services.hil.open_items import (
+    AnswerOutcome,
+    ItemAnswer,
+    answer_open_item as answer_item,
+)
 from shared.py.wide_events import log
 
 # A user's message opens with its handle, "[#7] "; GAIA's own notes in the thread do not.
 _USER_MESSAGE = re.compile(re.escape(MESSAGE_HANDLE).replace(r"\{seq\}", r"\d+"))
-_APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'"})
-OWN_WORDS_REFUSAL = (
-    "A question is answered only in the user's own words, copied from their message. "
-    "Their message did not answer this one: leave it waiting, and make no call for it."
+#: What the agent is told after an answer, by its outcome; {summary} is the item as the user saw it.
+TAKEN_RESULT = (
+    "Recorded their answer to “{summary}”. Say back in a few words what you took it as (like "
+    "“Reconnecting WHOOP”), so they can correct you."
+)
+UNSURE_RESULT = (
+    "Nothing recorded. Ask them in one short line whether they meant “{summary}”, like “Did "
+    "you mean the WHOOP reconnect?”"
+)
+ALREADY_RESULT = (
+    "“{summary}” was already decided or answered before this reply, so nothing changed. Tell "
+    "the user only if it matters to what they said."
 )
 
 
@@ -29,7 +43,34 @@ OWN_WORDS_REFUSAL = (
 async def answer_open_item(
     config: RunnableConfig,
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
+    tool_call_id: Annotated[str, InjectedToolCallId],
     item_id: Annotated[str, "The id of the open item the user answered, from the open items list."],
+    user_words: Annotated[
+        str,
+        "Only the words in the user's newest message that answer this item, copied exactly as "
+        "they wrote them: 'yeah reconnect it', 'the work one', 'yes but make it 9am'. Never "
+        "the words of a request in the same message.",
+    ],
+    anchor: Annotated[
+        Anchor,
+        "Why the words are this item's. follows: the item was the last thing GAIA sent before "
+        "their message, so a reply like 'yeah do it' is to it. named: the quote itself contains "
+        "the name shown as 'about' on the item ('it' names nothing). reply_to: their message is "
+        "a reply to its message.",
+    ],
+    sure: Annotated[
+        Literal["yes", "unsure"],
+        "unsure when the message could mean this item or something else: nothing is recorded, "
+        "and you ask them which they meant.",
+    ],
+    requests: Annotated[
+        list[str] | None,
+        "Every part of the same message that asks for something new, copied exactly, such as "
+        "'add Dune 3 to my calendar'. Those words never answer an item.",
+    ] = None,
+    choice: Annotated[
+        str | None, "When the item offered choices: the one they picked, as it was offered."
+    ] = None,
     decision: Annotated[
         ApprovalDecision | None,
         "For an approval or a workflow draft: approve or deny, as the user said. None for a question.",
@@ -40,49 +81,69 @@ async def answer_open_item(
         "9am' with a yes or 'send it to Sam instead' with a no. None when they just decided: "
         "'yes', 'create', 'go ahead' and 'do it' are a decision with no change.",
     ] = None,
-    answer: Annotated[
-        str | None,
-        "For a question: the user's words that answer what it asked. None for an approval, and "
-        "never words that ask for something else.",
-    ] = None,
 ) -> str:
     """Record the user's answer to one item waiting on them, so the work it holds carries on.
 
-    Call it only for a message that is clearly a reply to that item, once per item it
-    answered. A new request answers nothing, even right after an item was asked.
+    Call it only for a message that replies to that item, once per item it answered; a new
+    request answers nothing. Code checks the quote, the requests and the reason before it stands.
     """
     conversation_id = read_agent_configurable(config).thread_id
     if conversation_id is None:
         raise ToolException("This run has no chat, so there is no item to answer here.")
-    if answer is not None and not said_by_user(messages, answer):
-        raise ToolException(OWN_WORDS_REFUSAL)
-    user_id = get_user_id(config)
-    taken = await answer_item(
-        user_id, conversation_id, item_id, ItemAnswer(decision, change, answer)
+    seq = _newest_user_seq(messages)
+    said = None if seq is None else await load_said_turn(conversation_id, get_user_id(config), seq)
+    if said is None:
+        raise ToolException("There's no message from the user in this turn to read an answer from.")
+    why = Justification(
+        user_words=user_words,
+        anchor=anchor,
+        requests=tuple(requests or ()),
+        choice=choice,
+        handing_off=_hands_off_beside(messages, tool_call_id),
     )
-    log.set(tool={"name": "answer_open_item", "decision": decision, "taken": taken})
-    if not taken:
-        return (
-            f"Item {item_id} was already decided or answered before this reply, so nothing "
-            "changed. Tell the user only if it matters to what they said."
-        )
-    return f"Recorded the user's answer to {item_id}; the work it held carries on from here."
+    answered = await answer_item(
+        get_user_id(config),
+        conversation_id,
+        item_id,
+        ItemAnswer(why=why, sure=sure == "yes", decision=decision, change=change),
+        said,
+    )
+    log.set(tool={"name": "answer_open_item", "decision": decision, "outcome": answered.outcome})
+    match answered.outcome:
+        case AnswerOutcome.UNSURE:
+            return UNSURE_RESULT.format(summary=answered.summary)
+        case AnswerOutcome.ALREADY:
+            return ALREADY_RESULT.format(summary=answered.summary)
+        case AnswerOutcome.TAKEN:
+            return TAKEN_RESULT.format(summary=answered.summary)
 
 
-# An answer the item cannot take (not open here, wrong shape, a consent) is the model's to correct.
+# An answer the item cannot take (not open here, reasons that don't hold, a consent) is the model's to correct.
 answer_open_item.handle_tool_error = True
 
 
-def said_by_user(messages: Sequence[AnyMessage], words: str) -> bool:
-    """Return whether words were written by the user in one of their messages in this chat."""
-    wanted = _plain(words)
-    return bool(wanted) and any(
-        wanted in _plain(_USER_MESSAGE.sub("", text, count=1))
-        for message in messages
-        if isinstance(message, HumanMessage)
-        and _USER_MESSAGE.match(text := extract_text_content(message.content))
+def _newest_user_seq(messages: Sequence[AnyMessage]) -> int | None:
+    """Return the log seq of the newest user message in the turn; GAIA's own notes carry no handle."""
+    for message in reversed(messages):
+        seq = message.additional_kwargs.get(LOG_SEQ)
+        if (
+            isinstance(message, HumanMessage)
+            and isinstance(seq, int)
+            and _USER_MESSAGE.match(extract_text_content(message.content))
+        ):
+            return seq
+    return None
+
+
+def _hands_off_beside(messages: Sequence[AnyMessage], tool_call_id: str) -> bool:
+    """Return whether the step making this call also hands work off."""
+    step = next(
+        (
+            message
+            for message in reversed(messages)
+            if isinstance(message, AIMessage)
+            and any(call["id"] == tool_call_id for call in message.tool_calls)
+        ),
+        None,
     )
-
-
-def _plain(text: str) -> str:
-    return " ".join(text.translate(_APOSTROPHES).casefold().split())
+    return step is not None and any(c["name"] == CALL_EXECUTOR_NAME for c in step.tool_calls)
