@@ -8,7 +8,26 @@ import shutil
 import stat
 import subprocess
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "smoke-web.sh"
+
+GIT_LOCATION_VARIABLES = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+)
+
+
+@pytest.fixture(autouse=True)
+def _git_targets_the_temporary_repository(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A hook or an agent runs these with GIT_DIR pointing at the invoking repo.
+    for variable in GIT_LOCATION_VARIABLES:
+        monkeypatch.delenv(variable, raising=False)
+
 
 # Stands in for the release download: writes a binary that would leave a marker if run.
 CURL_STUB = """\
@@ -92,12 +111,14 @@ def test_a_shallow_checkout_fetches_the_diff_history_without_file_contents(
     origin = tmp_path / "origin"
     (origin / "scripts").mkdir(parents=True)
     shutil.copytree(SCRIPT.parent, origin / "scripts" / "ci")
+    (origin / "page.txt").write_text("at the base\n")
     _git(origin, "init", "-q", "-b", "master")
     _git(origin, "config", "uploadpack.allowFilter", "true")
     _git(origin, "add", ".")
     _git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
     base = _git(origin, "rev-parse", "HEAD")
-    (origin / "page.txt").write_text("changed\n")
+    base_page = _git(origin, "rev-parse", "HEAD:page.txt")
+    (origin / "page.txt").write_text("at the tip\n")
     _git(origin, "add", ".")
     _git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "head")
     clone = tmp_path / "clone"
@@ -114,4 +135,6 @@ def test_a_shallow_checkout_fetches_the_diff_history_without_file_contents(
 
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == base
-    assert _git(clone, "config", "remote.origin.partialclonefilter") == "blob:none"
+    missing = _git(clone, "rev-list", "--objects", "--missing=print", base)
+    assert f"?{base_page}" in missing.splitlines()
+    assert _git(clone, "show", f"{base}:page.txt") == "at the base"
