@@ -20,7 +20,12 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.add_column(
         "subscriptions",
-        sa.Column("customer_id", sa.Text(), nullable=True),
+        sa.Column(
+            "customer_id",
+            sa.Text(),
+            nullable=True,
+            comment="An id the Dodo issues; not a row of ours",
+        ),
     )
 
 
