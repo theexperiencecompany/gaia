@@ -397,8 +397,9 @@ class TestIntegrationVisibility:
             "app.services.integrations.integration_resolver.user_integration_repository.exists",
             new_callable=AsyncMock,
             return_value=True,
-        ):
+        ) as exists:
             assert await can_user_access_integration(resolved, "user-b") is True
+        exists.assert_awaited_once_with("user-b", "x")
 
     async def test_other_user_cannot_access_a_private_integration(self) -> None:
         resolved = self._resolved(

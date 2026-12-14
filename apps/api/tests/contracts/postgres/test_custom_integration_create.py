@@ -46,6 +46,18 @@ async def test_a_created_integration_is_linked_to_its_creator(make_user: MakeUse
     assert record is not None and record.status == IntegrationStatus.CREATED
 
 
+async def test_another_users_private_integration_cannot_be_added(
+    make_user: MakeUser,
+) -> None:
+    creator, other = await make_user(new_object_id()), await make_user(new_object_id())
+    created = await custom_crud.create_custom_integration(
+        creator, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
+    )
+
+    with pytest.raises(ValueError, match="not found"):
+        await add_user_integration(other, created.integration_id)
+
+
 async def test_a_failed_link_leaves_no_integration(
     make_user: MakeUser, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
