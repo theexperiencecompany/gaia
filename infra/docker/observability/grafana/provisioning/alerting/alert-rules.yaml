@@ -484,7 +484,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: up{job=~"gaia-api|postgres|redis|jfs_meta_redis|rabbitmq"}
+              expr: up{job=~"gaia-api|redis|jfs_meta_redis|rabbitmq"}
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -1050,7 +1050,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: up{job!~"gaia-api|postgres|redis|jfs_meta_redis|rabbitmq|voice_agent"}
+              expr: up{job!~"gaia-api|redis|jfs_meta_redis|rabbitmq|voice_agent"}
               instant: true
           - refId: B
             datasourceUid: __expr__
