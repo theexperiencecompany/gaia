@@ -169,6 +169,7 @@ class TestActivationHeader:
             "Anything you spawn inherits the bound tools.\n\n"
         )
 
+
 @pytest.mark.unit
 @pytest.mark.asyncio
 class TestConnectAndActivateOwnership:

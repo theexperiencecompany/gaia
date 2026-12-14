@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, cast
+from collections.abc import Awaitable, Callable
+from typing import Any, TypedDict, cast
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -69,6 +69,12 @@ _WORKSPACE_WRITE_TOOLS = frozenset(
 
 #: (thread_id, root_request_id): one run of one graph thread.
 RunKey = tuple[str, str]
+
+
+class _ReadArgs(TypedDict, total=False):
+    """The read tool arguments the fingerprint checks."""
+
+    path: object
 
 
 def _stamp(result: ToolMessage, signal: StallSignal) -> None:
@@ -204,7 +210,9 @@ class LoopGuardMiddleware(AgentMiddleware):
             if isinstance(message, ToolMessage):
                 self._note_result(counters, tool_name, message, first_call=repeat == 1)
                 if tool_name == "read":
-                    fingerprint = await self._read_fingerprint(configurable, call.args)
+                    fingerprint = await self._read_fingerprint(
+                        configurable, cast(_ReadArgs, call.args)
+                    )
                     if fingerprint is not None:
                         counters.read_fingerprints[args_key] = fingerprint
             # A successful call that repeats identical arguments is still a loop —
@@ -273,7 +281,10 @@ class LoopGuardMiddleware(AgentMiddleware):
             # workspace, so freshness is the file's own fingerprint: recorded at the
             # last successful read, rechecked now. No record or a moved file re-reads.
             recorded = counters.read_fingerprints.get(args_key)
-            if recorded is None or await self._read_fingerprint(configurable, raw.args) != recorded:
+            if (
+                recorded is None
+                or await self._read_fingerprint(configurable, cast(_ReadArgs, raw.args)) != recorded
+            ):
                 return None
             log.info(f"{LogTag.AGENT} Loop guard answered an unchanged read with a stub")
             log.set_ns("loop_guard", reused_reads=1)
@@ -305,7 +316,7 @@ class LoopGuardMiddleware(AgentMiddleware):
 
     @staticmethod
     async def _read_fingerprint(
-        configurable: AgentConfigurable, args: Mapping[str, object]
+        configurable: AgentConfigurable, args: _ReadArgs
     ) -> tuple[int, int] | None:
         """(mtime_ns, size) of the workspace file a read call targets; None when unresolvable."""
         path = args.get("path")
