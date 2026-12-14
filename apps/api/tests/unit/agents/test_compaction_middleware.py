@@ -746,9 +746,18 @@ class TestDigestComposition:
         assert "query_json/grep" in body
         # a corrupted wording must fail this test, not hide inside a substring
         assert "XXquery_json/grepXX" not in body
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
+        ) in body
 
     def test_jsonl_pointer_also_offers_query_json(self) -> None:
-        assert "query_json/grep" in self._build(fmt="jsonl").content
+        body = self._build(fmt="jsonl").content
+        assert "query_json/grep" in body
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
+        ) in body
 
     @pytest.mark.parametrize("fmt", ["json", "jsonl", "text"])
     def test_pointer_leads_with_the_one_script_path(self, fmt: str) -> None:
@@ -765,6 +774,8 @@ class TestDigestComposition:
 
         assert _re.search(r"(?<!X)grep(?!X)", body)
         assert "query_json" not in body
+        assert "mine it with `grep`. Only to ACT on many matches" in body
+        assert f"saved at {WROTE[1]}. If the digest missed" in body
 
     def test_pointer_reports_size_in_kb(self) -> None:
         assert f"{9000 / 1024:.1f} KB" in self._build(spilled=True).content
@@ -815,6 +826,22 @@ class TestDigestComposition:
         )
         assert "a" * 500 in msg.content
 
+    def test_summarized_pointer_lists_record_fields(self) -> None:
+        content = json.dumps({"data": [{"from": "a@x.com", "subject": "hi"}]})
+        msg = _summarized_compact_message(
+            summary="the digest",
+            tool_name="t",
+            tool_call_id="c",
+            reason="r",
+            status="success",
+            content_str=content,
+            spilled=("jsonl", "/w/t.jsonl"),
+            existing_additional_kwargs={},
+        )
+        assert str(msg.content).split("saved at /w/t.jsonl.", 1)[1].split("If the digest")[0] == (
+            " Record fields: from, subject. "
+        )
+
     def test_an_enveloped_record_list_keeps_its_envelope_fields_beside_the_digest(
         self,
     ) -> None:
@@ -836,6 +863,9 @@ class TestDigestComposition:
         assert msg.text.startswith(
             "[t compacted: r] the digest\n\n"
             '[Envelope fields: {"fetched_at": "2026-11-04T10:00:00Z", "truncated": true}]\n\n'
+        )
+        assert str(msg.content).split("saved at /w/t.jsonl.", 1)[1].split("If the digest")[0] == (
+            " Record fields: i. "
         )
 
 
@@ -868,7 +898,15 @@ class TestStubSpillBody:
         assert "Returned 40 items" in msg.content
         assert f"{len(content) / 1024:.1f} KB" in msg.content
         assert WROTE[1] in msg.content
+        assert [line for line in str(msg.content).splitlines() if "Record fields:" in line] == [
+            "[Record fields: i]"
+        ]
+        assert "[Mine only the matching slice into context with the tools below; " in msg.content
         assert "query_json" in msg.content
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
+        ) in msg.content
         assert msg.status == "error"
         kw = msg.additional_kwargs
         assert kw["compaction_strategy"] == "workspace_spill"
@@ -891,6 +929,64 @@ class TestStubSpillBody:
         )
         assert "grep" in msg.content
         assert "query_json" not in msg.content
+        assert "mine it with `grep`. Only to ACT on many matches" in msg.content
+        assert "Record fields:" not in msg.content
+        assert "stored at: /w/x.txt]\n[Mine only" in msg.content
+
+    def test_stub_jsonl_body_offers_query_json_bulk_mining(self) -> None:
+        msg = _stub_spill_message(
+            content_str=json.dumps([{"i": i} for i in range(40)]),
+            fmt="jsonl",
+            sandbox_path=WROTE[1],
+            tool_name="search",
+            tool_call_id="call_1",
+            reason="large_output",
+            status="success",
+            existing_additional_kwargs={},
+        )
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
+        ) in msg.content
+
+    def test_stub_fields_are_budgeted_in_first_seen_order(self) -> None:
+        record = {"a" * 300: 1, "b" * 196: 1, "c" * 10: 1}
+        msg = _stub_spill_message(
+            content_str=json.dumps([record]),
+            fmt="json",
+            sandbox_path="/w/x.json",
+            tool_name="search",
+            tool_call_id="1",
+            reason="r",
+            status="success",
+            existing_additional_kwargs={},
+        )
+        (fields_line,) = [
+            line for line in str(msg.content).splitlines() if "Record fields:" in line
+        ]
+        assert "a" * 300 in fields_line
+        assert "b" * 196 in fields_line
+        assert "c" * 10 not in fields_line
+
+    def test_stub_fields_skip_duplicates_and_oversized_names(self) -> None:
+        records = [
+            {"from": "a@x.com", "subject": "one"},
+            {"from": "b@x.com", "isRead": True, "x" * 600: 1, "threadId": "t1"},
+        ]
+        msg = _stub_spill_message(
+            content_str=json.dumps(records),
+            fmt="json",
+            sandbox_path="/w/x.json",
+            tool_name="search",
+            tool_call_id="1",
+            reason="r",
+            status="success",
+            existing_additional_kwargs={},
+        )
+        (fields_line,) = [
+            line for line in str(msg.content).splitlines() if "Record fields:" in line
+        ]
+        assert fields_line == "[Record fields: from, subject, isRead, threadId]"
 
     @pytest.mark.parametrize("fmt", ["json", "text"])
     def test_stub_leads_with_the_one_script_path(self, fmt: OffloadFmt) -> None:
@@ -905,7 +1001,7 @@ class TestStubSpillBody:
             existing_additional_kwargs={},
         )
         assert "ONE `bash` script" in msg.text
-        assert "/w/x.json" in msg.text.split("ONE `bash` script")[1]
+        assert "/w/x.json" in str(msg.content).split("ONE `bash` script")[1]
         assert "gaia.execute" in msg.text
         assert msg.content.index("ONE `bash` script") < msg.content.index("single lookup")
 

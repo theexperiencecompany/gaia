@@ -229,6 +229,11 @@ class AgentRunOutcome:
     queue_wait_ms: float | None = None
     executor_ttft_ms: float | None = None
     executor_active_ms: float | None = None
+    turns: int | None = None
+    segments: int | None = None
+    spawns: int | None = None
+    checkins: int | None = None
+    watch_cut: str | None = None
 
 
 @contextmanager
@@ -275,6 +280,11 @@ def _capture_run_terminal(
         "queue_wait_ms": outcome.queue_wait_ms,
         "executor_ttft_ms": outcome.executor_ttft_ms,
         "executor_active_ms": outcome.executor_active_ms,
+        "turns": outcome.turns,
+        "segments": outcome.segments,
+        "spawns": outcome.spawns,
+        "checkins": outcome.checkins,
+        "watch_cut": outcome.watch_cut,
     }
     event: AgentRunCompleted | AgentRunFailed = (
         AgentRunCompleted.model_validate(terminal)

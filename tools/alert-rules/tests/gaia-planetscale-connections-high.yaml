@@ -1,0 +1,35 @@
+# gaia-planetscale-connections-high: the database is close to its connection limit.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-planetscale-connections-high fires past its threshold
+    interval: 1m
+    input_series:
+      - series: 'planetscale_postgres_connection_state'
+        values: '24x30'
+      - series: 'planetscale_postgres_settings_max_connections'
+        values: '25x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-connections-high
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                Past the limit Postgres refuses new connections, and PgBouncer queues every request behind the ones it holds. The API reaches Postgres through PgBouncer on port 6432; a connection opened on the direct port 5432 (a migration, a script, a pscale shell) takes a server slot outside the pool. Check pscale branch connections, and the gaia-postgres-pool-wait rule for the API's side.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-connections-high'
+
+  - name: gaia-planetscale-connections-high stays quiet at normal load
+    interval: 1m
+    input_series:
+      - series: 'planetscale_postgres_connection_state'
+        values: '13x30'
+      - series: 'planetscale_postgres_settings_max_connections'
+        values: '25x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-connections-high
+        exp_alerts: []

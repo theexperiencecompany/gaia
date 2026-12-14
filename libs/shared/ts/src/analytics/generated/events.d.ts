@@ -298,6 +298,11 @@ export interface EventProperties {
     "queue_wait_ms"?: number;
     "executor_ttft_ms"?: number;
     "executor_active_ms"?: number;
+    "turns"?: number;
+    "segments"?: number;
+    "spawns"?: number;
+    "checkins"?: number;
+    "watch_cut"?: string;
   };
   "agent:run_failed": {
     "actor": "user" | "staff" | "agent";
@@ -313,6 +318,11 @@ export interface EventProperties {
     "queue_wait_ms"?: number;
     "executor_ttft_ms"?: number;
     "executor_active_ms"?: number;
+    "turns"?: number;
+    "segments"?: number;
+    "spawns"?: number;
+    "checkins"?: number;
+    "watch_cut"?: string;
     "reason": string;
   };
   "agent:run_started": {
