@@ -115,18 +115,36 @@ class TestSubscriptions:
 
         assert [s.dodo_subscription_id for s in listed] == ["b", "a"]
 
-    async def test_has_any_and_delete_all_scope_to_the_user(self, make_user: MakeUser) -> None:
+    async def test_delete_all_scopes_to_the_user(self, make_user: MakeUser) -> None:
         lapsed = await make_user(new_object_id())
         keeper = await make_user(new_object_id())
         await subscriptions.create(_sub(lapsed, "s1", status="cancelled"))
         await subscriptions.create(_sub(lapsed, "s2"))
         await subscriptions.create(_sub(keeper, "s3"))
 
-        assert await subscriptions.has_any_for_user(lapsed) is True
-        assert await subscriptions.has_any_for_user(new_object_id()) is False
         assert await subscriptions.delete_all_for_user(lapsed) == 2
-        assert await subscriptions.has_any_for_user(lapsed) is False
         assert await subscriptions.get_by_dodo_id("s3") is not None
+
+    async def test_get_latest_for_user_takes_the_newest_in_any_status(
+        self, make_user: MakeUser
+    ) -> None:
+        user = await make_user(new_object_id())
+        other = await make_user(new_object_id())
+        await subscriptions.create(
+            _sub(user, "old-active", created_at=datetime(2026, 1, 1, tzinfo=UTC))
+        )
+        await subscriptions.create(
+            _sub(user, "new-held", status="on_hold", created_at=datetime(2026, 2, 1, tzinfo=UTC))
+        )
+        await subscriptions.create(
+            _sub(other, "other-newest", created_at=datetime(2026, 3, 1, tzinfo=UTC))
+        )
+
+        latest = await subscriptions.get_latest_for_user(user)
+
+        assert latest is not None and latest.dodo_subscription_id == "new-held"
+        assert latest.status == SubscriptionStatus.ON_HOLD
+        assert await subscriptions.get_latest_for_user(new_object_id()) is None
 
     async def test_apply_update_by_dodo_id_writes_only_the_set_fields(
         self, make_user: MakeUser

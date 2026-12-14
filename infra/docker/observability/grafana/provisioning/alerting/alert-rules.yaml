@@ -2927,6 +2927,61 @@ groups:
           severity: warning
           service: bots
 
+      # 16b. A bot platform has gone silent: no inbound message in 48h despite
+      # traffic in the last week. Catches a dead webhook (rotated secret,
+      # provider outage) that /health cannot see: the process is up, nothing
+      # arrives. gaia_bot_last_inbound_timestamp_seconds is stamped on every
+      # handled inbound message; the increase guard keeps a never-used bot quiet.
+      - uid: gaia-bot-inbound-silent
+        title: A bot platform has gone silent
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 604800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  time() - max by (platform) (gaia_bot_last_inbound_timestamp_seconds{job="bots"})
+                )
+                and on(platform) (sum by (platform) (increase(gaia_bot_inbound_total{job="bots"}[7d])) > 0)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [172800] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          headline: >-
+            {{ if $values.B }}No messages have reached the {{ $labels.platform | title }} bot in 48 hours{{ else }}A bot platform has gone silent{{ end }}
+          summary: >-
+            {{ if $values.B }}The {{ $labels.platform }} bot has had no inbound
+            message for over 48 hours despite receiving messages this week.
+            Check the webhook (secret rotation, provider outage) — /health
+            stays green while nothing arrives.{{ else }}Unable to read the
+            bot inbound timestamps — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A platform that was receiving messages has stopped. The process
+            may be healthy while the webhook is dead: a rotated webhook
+            secret, a provider outage, or a network path that drops
+            deliveries. Check the bot's webhook signature rejections and the
+            provider status before restarting anything.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-inbound-failing
+        labels:
+          severity: warning
+          service: bots
+
       # 17. Voice sessions are closing on an error.
       # gaia_voice_session_total{outcome}: error is a session LiveKit closed
       # because a model or the room failed. Voice is low volume, so the window is

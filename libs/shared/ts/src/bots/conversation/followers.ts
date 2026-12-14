@@ -23,6 +23,11 @@ import {
   reconnectDelayMs,
   withRetry,
 } from "../../retry";
+import {
+  DELIVERY_FAILURE_KIND,
+  describeErrorForAlert,
+  type ReportDeliveryFailure,
+} from "../delivery-failures";
 import type { BotUserContext } from "../types";
 import {
   classifyBotFailure,
@@ -116,6 +121,7 @@ export class ConversationFollowers {
     private readonly events: ConversationEventSource,
     private readonly options: StreamingOptions,
     private readonly record: DeliveryRecorder,
+    private readonly reportFailure?: ReportDeliveryFailure,
   ) {}
 
   /**
@@ -356,6 +362,14 @@ export class ConversationFollowers {
           recordBotFailure("conversation_delivery_failed", error, {
             conversation_id: conversationId,
             user_hash: hashLogIdentifier(ctx.platformUserId),
+          });
+          // A permanent send rejection lost the reply: report it as an
+          // incident, or a restricted number rejects every reply in silence.
+          this.reportFailure?.({
+            kind: DELIVERY_FAILURE_KIND.REPLY_FAILED,
+            reason: classifyBotFailure(error),
+            error_message: describeErrorForAlert(error, "chat"),
+            destination_id: ctx.platformUserId,
           });
           return;
         }

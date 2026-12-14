@@ -795,6 +795,7 @@ class TestHandleSubscriptionActive:
     ):
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(
+                customer_id=SUBSCRIPTION_DATA_PAYLOAD["customer"]["customer_id"],
                 next_billing_date=datetime.fromisoformat(
                     SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"]
                 ),
