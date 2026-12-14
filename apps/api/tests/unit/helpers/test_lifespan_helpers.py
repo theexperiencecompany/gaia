@@ -29,6 +29,13 @@ from tests.helpers import captured_wide_event
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def background_work_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "BACKGROUND_WORK", True)
+    monkeypatch.setattr(settings, "MAINTENANCE_MODE", False)
+
+
+@pytest.mark.usefixtures("background_work_on")
 class TestInitReminderService:
     @pytest.mark.asyncio
     async def test_success(self) -> None:
@@ -47,6 +54,7 @@ class TestInitReminderService:
                 await init_reminder_service()
 
 
+@pytest.mark.usefixtures("background_work_on")
 class TestInitWorkflowService:
     @pytest.mark.asyncio
     async def test_success(self) -> None:

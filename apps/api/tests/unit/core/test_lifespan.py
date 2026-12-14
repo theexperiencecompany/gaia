@@ -14,7 +14,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from app.config.deployment import DeploymentKind, baseline_profile
-from app.config.settings import Settings
+from app.config.settings import settings
 from app.core import lifespan as lifespan_module
 from app.core.lifespan import lifespan
 from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
@@ -398,10 +398,14 @@ async def test_background_work_off_serves_but_starts_no_jobs_and_says_so(
     assert "BACKGROUND_WORK is off" in log_warning.call_args.args[0]
 
 
-def test_maintenance_mode_holds_background_work_even_when_the_setting_is_on() -> None:
-    held = Settings(MAINTENANCE_MODE=True, BACKGROUND_WORK=True)
-    off = Settings(MAINTENANCE_MODE=False, BACKGROUND_WORK=False)
-    on = Settings(MAINTENANCE_MODE=False, BACKGROUND_WORK=True)
+@pytest.mark.parametrize(
+    ("maintenance", "background", "expected"),
+    [(True, True, False), (False, False, False), (False, True, True)],
+)
+def test_background_work_runs_only_when_the_setting_is_on_and_maintenance_is_off(
+    monkeypatch: pytest.MonkeyPatch, maintenance: bool, background: bool, expected: bool
+) -> None:
+    monkeypatch.setattr(settings, "MAINTENANCE_MODE", maintenance)
+    monkeypatch.setattr(settings, "BACKGROUND_WORK", background)
 
-    assert (held.background_work_enabled, off.background_work_enabled) == (False, False)
-    assert on.background_work_enabled is True
+    assert settings.background_work_enabled is expected
