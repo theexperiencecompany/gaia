@@ -619,16 +619,6 @@ async def execute_subagent_stream(
         **({"subagent_id": subagent_id} if subagent_id else {}),
     }
     graph_config = cast(RunnableConfig, {**ctx.config, "configurable": run_configurable})
-    seeded_state = await _seeded_watch(ctx)
-    if seeded_state is not None:
-        watcher = watcher_for(
-            is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID, state=seeded_state
-        )
-    else:
-        watcher = watcher_for(
-            is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID,
-            initial_turns=await _prior_turn_count(ctx) if ctx.initial_state is None else 0,
-        )
 
     # Labelled by integration id: per-call
     # uuids and user-made MCPs would each mint unbounded series.
@@ -639,15 +629,25 @@ async def execute_subagent_stream(
     )
     run_start = time.perf_counter()
     try:
+        seeded_state = await _seeded_watch(ctx)
+        if seeded_state is not None:
+            watcher = watcher_for(
+                is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID, state=seeded_state
+            )
+        else:
+            watcher = watcher_for(
+                is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID,
+                initial_turns=await _prior_turn_count(ctx) if ctx.initial_state is None else 0,
+            )
         end, stalled_segments = await _drive_segments(run, graph_config, watcher)
         if end is _SegmentEnd.CANCELLED:
             await record_interruption(ctx.subagent_graph, graph_config)
+        await _store_watch(ctx, watcher, run.progress, required=end is _SegmentEnd.PAUSED)
     except Exception:
         observe_subagent_run(time.perf_counter() - run_start, subagent_id=label, status="error")
         raise
 
     watch_stats = watcher.stats
-    await _store_watch(ctx, watcher, run.progress, required=end is _SegmentEnd.PAUSED)
     if watch_stats.checkins or watch_stats.cut_reason:
         log.set(run_watch=watch_stats.as_dict())
 

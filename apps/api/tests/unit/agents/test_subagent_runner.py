@@ -3281,6 +3281,7 @@ class TestSegments:
             get=AsyncMock(return_value=None),
             set=AsyncMock(side_effect=RuntimeError("redis down")),
         )
+        before = _subagent_count("test", "error")
         with (
             patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache,
             patch(
@@ -3304,6 +3305,22 @@ class TestSegments:
                     configurable={"thread_id": "t1", "root_request_id": "rr-pause"},
                     slot_ends_at=50.0,
                 )
+
+        assert _subagent_count("test", "error") == before + 1
+
+    async def test_a_watcher_read_failure_observes_an_error(self) -> None:
+        graph = _SegmentedGraph(([_reply("done")], False))
+        failing = MagicMock(get=AsyncMock(side_effect=RuntimeError("redis down")))
+        before = _subagent_count("test", "error")
+
+        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
+            cache.client = failing
+            with pytest.raises(RuntimeError, match="redis down"):
+                await _run_segments(
+                    graph, configurable={"thread_id": "t1", "root_request_id": "rr-seed"}
+                )
+
+        assert _subagent_count("test", "error") == before + 1
 
     async def test_a_finished_run_still_returns_when_its_policy_write_fails(self) -> None:
         graph = _SegmentedGraph(([_tool_result(progress=True), _reply("done")], False))

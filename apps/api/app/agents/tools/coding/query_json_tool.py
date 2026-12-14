@@ -120,16 +120,15 @@ async def query_json(
             target = await resolve_user_file(user_id, rel)
             records, dropped, truncated = await asyncio.to_thread(_load_records, target)
             requested = set(fields or [])
-            requested.update(c.field for c in conditions if isinstance(c.field, str))
+            requested.update(
+                c.field for c in conditions if isinstance(c.field, str) and c.op != "exists"
+            )
             for single in (group_count_by, sort_by, unique_by):
                 if single:
                     requested.add(single)
             missing, available = _missing_fields(records, requested)
             if missing:
-                return (
-                    f"Error: no such field(s) in {path}: {', '.join(missing)}. "
-                    f"Available fields: {', '.join(available)}"
-                )
+                return _missing_field_error(path, missing, available, truncated=truncated)
             result = _apply_query(
                 records,
                 _Query(
@@ -250,6 +249,26 @@ def _missing_fields(records: list[JSONRecord], requested: set[str]) -> tuple[lis
         return [], []
     available = sorted({key for record in records for key in record})
     return sorted(requested - set(available)), available[:50]
+
+
+def _missing_field_error(
+    path: str, missing: list[str], available: list[str], *, truncated: bool
+) -> str:
+    """Unknown-field error text, bounded like every other query_json output."""
+    where = "the loaded records" if truncated else path
+    text = (
+        f"Error: no such field(s) in {where}: {', '.join(missing)}. "
+        f"Available fields: {', '.join(available)}"
+    )
+    if truncated:
+        text += " [input truncated (file too large): results may be incomplete]"
+    if len(text) > MAX_FILTER_OUTPUT_CHARS:
+        text = (
+            text[:MAX_FILTER_OUTPUT_CHARS]
+            + f"\n\n[output truncated at {MAX_FILTER_OUTPUT_CHARS} chars: "
+            "narrow the filter or lower limit]"
+        )
+    return text
 
 
 @dataclass(frozen=True)

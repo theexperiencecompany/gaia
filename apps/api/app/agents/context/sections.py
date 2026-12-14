@@ -11,6 +11,7 @@ stable (DYNAMIC_STABLE, leading every request). Getting that backwards
 silently destroys the prompt cache.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -225,8 +226,13 @@ async def _skills(ctx: SectionContext) -> str:
         return ""
     block = ""
     try:
-        block = await get_available_skills_text(
-            user_id=ctx.user_id, agent_name=ctx.subagent_id or EXECUTOR_SUBAGENT_ID
+        # Inner deadline: a slow remote lookup must not eat the section budget and
+        # take the locally rendered integration indexes below with it.
+        block = await asyncio.wait_for(
+            get_available_skills_text(
+                user_id=ctx.user_id, agent_name=ctx.subagent_id or EXECUTOR_SUBAGENT_ID
+            ),
+            timeout=0.8,
         )
     except Exception as e:
         log.warning(

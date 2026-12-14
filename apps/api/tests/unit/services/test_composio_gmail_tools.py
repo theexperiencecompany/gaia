@@ -1974,6 +1974,7 @@ class TestTheScopedAccountReachesEveryRequest:
         assert requested == [FETCH_CONCURRENCY] * 2
 
 
+@pytest.mark.regression
 def test_fetch_fields_accept_the_synonyms_models_actually_send() -> None:
     """is_unread/from_name/draft_id are spellings the model sends; canonicalize them."""
     request = FetchMessagesInput.model_validate({"fields": ["is_unread", "from_name", "draft_id"]})

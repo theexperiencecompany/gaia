@@ -33,6 +33,7 @@ from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
     COMPLETION_NON_WORK_TOOLS,
     COMPLETION_PROMISE_MARKERS,
+    LOOP_GUARD_POINTER_KWARG,
 )
 from app.override.langgraph_bigtool.utils import State
 
@@ -69,7 +70,9 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
     results = {
         m.tool_call_id: extract_text_content(m.content)
         for m in messages
-        if isinstance(m, ToolMessage) and is_successful_work(m)
+        if isinstance(m, ToolMessage)
+        and is_successful_work(m)
+        and m.additional_kwargs.get(LOOP_GUARD_POINTER_KWARG) is not True
     }
     work: list[_Work] = []
     for message in messages:

@@ -26,7 +26,9 @@ OFFLOAD_BULK_SCRIPT_INSTRUCTION = (
     "To READ or SUMMARIZE the whole file, mine it with {mining}. "
     "Only to ACT on many matches (send/draft/delete each), write ONE `bash` script "
     "(skill: code-mode-scripting) that loads {path}, filters it, acts on each match "
-    "through `gaia.execute`, and prints counts; never one tool call per item or one query per page"
+    "through `gaia.execute` and prints counts — one script for the whole file. "
+    "When mining reports truncation or cannot express the computation, a bounded "
+    "script printing only aggregates works too."
 )
 
 # In-process bounds for `query_json`: cap how much of an offloaded file we read,

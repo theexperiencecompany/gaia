@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -27,6 +28,7 @@ from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, 
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
+    LOOP_GUARD_POINTER_KWARG,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_REUSED_NOTE,
     LOOP_GUARD_SAME_RESULT_SIGNAL,
@@ -40,7 +42,7 @@ from app.constants.llm import (
     LOOP_GUARD_WARN_SAME_TOOL,
 )
 from app.constants.log_tags import LogTag
-from app.models.agent_models import runtime_configurable
+from app.models.agent_models import AgentConfigurable, runtime_configurable
 from shared.py.wide_events import log
 
 
@@ -61,15 +63,12 @@ def _request(
     name: str = "search",
     args: dict[str, Any] | None = None,
     call_id: str = "call-1",
-    thread_id: str | None = "thread-1",
-    root_request_id: str | None = None,
     execution_mode: str | None = None,
+    **ids: str | None,
 ) -> ToolCallRequest:
-    configurable: dict[str, str] = {}
-    if thread_id is not None:
-        configurable["thread_id"] = thread_id
-    if root_request_id is not None:
-        configurable["root_request_id"] = root_request_id
+    configurable: dict[str, str] = {key: value for key, value in ids.items() if value is not None}
+    if "thread_id" not in ids:
+        configurable["thread_id"] = "thread-1"
     if execution_mode is not None:
         configurable["execution_mode"] = execution_mode
     return ToolCallRequest(
@@ -978,8 +977,11 @@ async def test_a_workspace_read_after_a_fold_runs_again(reads_only: AsyncMock) -
     reads_only.assert_not_awaited()
 
 
-async def test_a_repeated_workspace_read_with_no_write_since_gets_the_unchanged_stub() -> None:
-    mw = LoopGuardMiddleware()
+def _workspace_read_setup(
+    tmp_path: Path, later: list[Any]
+) -> tuple[LoopGuardMiddleware, ToolCallRequest, AsyncMock, Path]:
+    target = tmp_path / "canvas.md"
+    target.write_text("file body")
     args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
     state = {
         "messages": [
@@ -989,21 +991,68 @@ async def test_a_repeated_workspace_read_with_no_write_since_gets_the_unchanged_
                 tool_calls=[{"name": "read", "args": args, "id": "c0"}],
             ),
             ToolMessage(content="file body", tool_call_id="c0", name="read"),
+            *later,
         ]
     }
     handler = AsyncMock(side_effect=_succeeding("file body", name="read", call_id="again"))
-    request = _request(name="read", args=args, call_id="again").override(
+    request = _request(name="read", args=args, call_id="again", user_id="u1").override(
         state=state, tool=_tool_named("read")
     )
+    return LoopGuardMiddleware(), request, handler, target
 
-    first = await _wrap(mw, request, handler)
-    second = await _wrap(mw, request, handler)
+
+def _resolve_patch(target: Path) -> Any:
+    return patch(
+        "app.agents.middleware.loop_guard.resolve_user_file",
+        AsyncMock(return_value=target),
+    )
+
+
+async def test_a_repeated_workspace_read_with_no_write_since_gets_the_unchanged_stub(
+    tmp_path: Path,
+) -> None:
+    mw, request, handler, target = _workspace_read_setup(tmp_path, [])
+
+    with _resolve_patch(target):
+        first = await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
 
     assert first.content == "file body"
     assert second.content == LOOP_GUARD_UNCHANGED_NOTE
     assert second.name == "read"
     assert second.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
+    assert second.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
     handler.assert_awaited_once()
+
+
+async def test_a_workspace_read_after_the_file_changed_runs_again(tmp_path: Path) -> None:
+    mw, request, handler, target = _workspace_read_setup(tmp_path, [])
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        target.write_bytes(b"changed body, longer")
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == "file body"
+    assert handler.await_count == 2
+
+
+async def test_a_workspace_read_after_a_download_runs_again(tmp_path: Path) -> None:
+    later = [
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "download", "args": {"url": "https://x.test/f"}, "id": "d0"}],
+        ),
+        ToolMessage(content="downloaded", tool_call_id="d0", name="download"),
+    ]
+    mw, request, handler, target = _workspace_read_setup(tmp_path, later)
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == "file body"
+    assert handler.await_count == 2
 
 
 async def test_a_workspace_read_after_a_write_runs_again() -> None:
@@ -1036,6 +1085,53 @@ async def test_a_workspace_read_after_a_write_runs_again() -> None:
 
     assert second.content == "fresh body"
     assert handler.await_count == 2
+
+
+async def test_read_fingerprint_needs_a_string_path() -> None:
+    with (
+        patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve,
+        patch("app.agents.middleware.loop_guard.log") as mock_log,
+    ):
+        result = await LoopGuardMiddleware._read_fingerprint(
+            cast(AgentConfigurable, {"user_id": "u1"}), {"path": 123}
+        )
+    assert result is None
+    resolve.assert_not_awaited()
+    mock_log.warning.assert_not_called()
+
+
+async def test_read_fingerprint_needs_a_user() -> None:
+    with patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve:
+        result = await LoopGuardMiddleware._read_fingerprint(
+            cast(AgentConfigurable, {}), {"path": "/workspace/x/canvas.md"}
+        )
+    assert result is None
+    resolve.assert_not_awaited()
+
+
+async def test_read_fingerprint_uses_the_runs_user_and_session(tmp_path: Path) -> None:
+    from app.agents.tools.coding._context import canonical_rel
+
+    target = tmp_path / "canvas.md"
+    target.write_text("file body")
+    with (
+        patch("app.agents.middleware.loop_guard.canonical_rel", wraps=canonical_rel) as canonical,
+        patch(
+            "app.agents.middleware.loop_guard.resolve_user_file",
+            AsyncMock(return_value=target),
+        ) as resolve,
+    ):
+        result = await LoopGuardMiddleware._read_fingerprint(
+            cast(AgentConfigurable, {"user_id": "u1", "vfs_session_id": "sess-1"}),
+            {"path": "/workspace/x/canvas.md"},
+        )
+
+    stat = target.stat()
+    assert result == (stat.st_mtime_ns, stat.st_size)
+    assert canonical.call_args.kwargs["session_id"] == "sess-1"
+    assert resolve.call_args.args[0] == "u1"
+    _, expected_rel = canonical_rel("/workspace/x/canvas.md", session_id="sess-1")
+    assert resolve.call_args.args[1] == expected_rel
 
 
 async def test_a_repeated_call_is_signalled_identical_repeat() -> None:

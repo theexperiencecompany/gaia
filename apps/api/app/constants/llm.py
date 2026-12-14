@@ -621,6 +621,9 @@ LOOP_GUARD_PROGRESS_KWARG = "loop_guard_progress"
 # The additional_kwargs key the loop guard stamps on a result it warned or blocked as
 # stuck; its value is the StallSignal a stalled run reports.
 LOOP_GUARD_SIGNAL_KWARG = "loop_guard_signal"
+# The additional_kwargs flag on a pointer stub that carries no result content of its
+# own; outcome review must not count it as successful work or reuse it as a saved result.
+LOOP_GUARD_POINTER_KWARG = "loop_guard_pointer"
 # Times one (tool, result) may come back for different arguments before the guard stamps
 # the result SAME_RESULT: paging that returns nothing new.
 LOOP_GUARD_SAME_RESULT_SIGNAL = 3

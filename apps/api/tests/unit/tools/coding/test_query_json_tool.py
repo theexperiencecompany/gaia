@@ -25,6 +25,7 @@ from app.agents.tools.coding.query_json_tool import (
     _Query,
     query_json,
 )
+from app.constants.offload import MAX_FILTER_OUTPUT_CHARS
 
 CONFIG: RunnableConfig = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
@@ -405,6 +406,76 @@ async def test_tool_available_fields_listing_is_capped(tmp_path: Path) -> None:
         )
     assert "f49" in out
     assert "f50" not in out
+
+
+async def test_tool_exists_probe_on_absent_field_is_not_an_error(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {
+                "path": "inbox.jsonl",
+                "where": [{"field": "draftId", "op": "exists"}],
+                "count_only": True,
+            },
+            config=CONFIG,
+        )
+    assert json.loads(out) == {"count": 0}
+
+
+async def test_tool_exists_probe_under_any_still_matches_other_conditions(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {
+                "path": "inbox.jsonl",
+                "where": [
+                    {"field": "from", "op": "equals", "value": "github"},
+                    {"field": "draftId", "op": "exists"},
+                ],
+                "match": "any",
+                "count_only": True,
+            },
+            config=CONFIG,
+        )
+    assert json.loads(out) == {"count": 2}
+
+
+async def test_tool_unknown_field_on_truncated_input_names_loaded_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(query_json_tool, "MAX_QUERY_RECORDS", 2)
+    records = [{"from": "a"}, {"from": "b"}, {"from": "c", "draftId": "d1"}]
+    with _mock_resolve(_jsonl(tmp_path, records=records)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "group_count_by": "draftId"}, config=CONFIG
+        )
+    assert out == (
+        "Error: no such field(s) in the loaded records: draftId. "
+        "Available fields: from "
+        "[input truncated (file too large): results may be incomplete]"
+    )
+
+
+async def test_tool_unknown_field_error_respects_the_output_budget(tmp_path: Path) -> None:
+    wide = {"x" * 60_000: 1, "from": "a"}
+    with _mock_resolve(_jsonl(tmp_path, records=[wide])):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "group_count_by": "sender"}, config=CONFIG
+        )
+    header = "Error: no such field(s) in inbox.jsonl: sender. Available fields: "
+    expected = (header + "from, " + "x" * 60_000)[:MAX_FILTER_OUTPUT_CHARS] + (
+        f"\n\n[output truncated at {MAX_FILTER_OUTPUT_CHARS} chars: "
+        "narrow the filter or lower limit]"
+    )
+    assert out == expected
+
+
+async def test_tool_unknown_field_error_at_exact_budget_is_not_truncated(tmp_path: Path) -> None:
+    header = "Error: no such field(s) in inbox.jsonl: sender. Available fields: "
+    field = "x" * (MAX_FILTER_OUTPUT_CHARS - len(header))
+    with _mock_resolve(_jsonl(tmp_path, records=[{field: 1}])):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "group_count_by": "sender"}, config=CONFIG
+        )
+    assert out == header + field
 
 
 async def test_tool_filter_unknown_field_lists_available_fields(tmp_path: Path) -> None:

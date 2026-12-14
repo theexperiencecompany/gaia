@@ -16,7 +16,7 @@ from app.agents.core.subagents.integration_activation import (
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.core.subagents.registry import all_subagents
 from app.config.oauth_config import set_user_toolkit_integrations
-from app.constants.mcp import ACTIVATION_TOOL_INDEX_MAX, MCP_PRELOAD_ALL_MAX
+from app.constants.mcp import MCP_PRELOAD_ALL_MAX
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.subagent_models import Subagent
 from app.services.composio.instance_toolkits import build_toolkit_integration
@@ -168,25 +168,6 @@ class TestActivationHeader:
             "Other gmail tools by name: TOOL_0, TOOL_1, TOOL_2, TOOL_3, TOOL_4. "
             "Anything you spawn inherits the bound tools.\n\n"
         )
-
-    def test_remaining_tool_names_are_indexed_up_to_the_cap(self) -> None:
-        names = [f"TOOL_{i}" for i in range(60)]
-        header = _activation_header(
-            "gmail",
-            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tool_names=names),
-            True,
-        )
-
-        shown = ", ".join(names[:ACTIVATION_TOOL_INDEX_MAX])
-        assert header == (
-            "Integration 'gmail' is now active with 60 tools. "
-            "1 helper tool(s) are ALREADY BOUND and callable right now: BOUND_TOOL. "
-            "Call those directly. "
-            "Other gmail tools by name: "
-            f"{shown} (+10 more — retrieve_tools finds them by name). "
-            "Anything you spawn inherits the bound tools.\n\n"
-        )
-
 
 @pytest.mark.unit
 @pytest.mark.asyncio

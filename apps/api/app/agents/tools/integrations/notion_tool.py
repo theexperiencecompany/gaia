@@ -344,6 +344,10 @@ def _fetch_data(
         page_values, page_has_more = _search_values(fetch_type, request, auth_credentials)
         values.extend(page_values)
         has_more = has_more or page_has_more
+    cap = min(request.page_size, 100)
+    if len(values) > cap:
+        values = values[:cap]
+        has_more = True
     return {"values": values, "count": len(values), "has_more": has_more}
 
 

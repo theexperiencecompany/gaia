@@ -297,6 +297,81 @@ def test_fetch_data_all_fans_out_to_databases_and_pages() -> None:
     assert filters == ["database", "page"]
 
 
+def test_fetch_data_all_respects_the_combined_page_size() -> None:
+    request = FetchDataInput(fetch_type="all", page_size=1)
+    proxy = MagicMock(
+        side_effect=[
+            {
+                "results": [
+                    {"id": "d1", "object": "database", "title": [{"plain_text": "Tasks DB"}]}
+                ],
+                "has_more": False,
+            },
+            {
+                "results": [
+                    {
+                        "id": "p1",
+                        "object": "page",
+                        "properties": {
+                            "Name": {"type": "title", "title": [{"plain_text": "Notes"}]}
+                        },
+                    }
+                ],
+                "has_more": False,
+            },
+        ]
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result == {
+        "values": [{"id": "d1", "title": "Tasks DB", "type": "database"}],
+        "count": 1,
+        "has_more": True,
+    }
+
+
+def test_fetch_data_all_at_exact_page_size_keeps_has_more_false() -> None:
+    request = FetchDataInput(fetch_type="all", page_size=2)
+    proxy = MagicMock(
+        side_effect=[
+            {"results": [{"id": "d1", "object": "database", "title": []}], "has_more": False},
+            {"results": [{"id": "p1", "object": "page", "properties": {}}], "has_more": False},
+        ]
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result["count"] == 2
+    assert result["has_more"] is False
+
+
+def test_fetch_data_all_caps_combined_results_at_100() -> None:
+    request = FetchDataInput(fetch_type="all", page_size=150)
+    proxy = MagicMock(
+        side_effect=[
+            {
+                "results": [{"id": f"d{i}", "object": "database", "title": []} for i in range(100)],
+                "has_more": False,
+            },
+            {
+                "results": [
+                    {"id": f"p{i}", "object": "page", "properties": {}} for i in range(100)
+                ],
+                "has_more": False,
+            },
+        ]
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result["count"] == 100
+    assert result["has_more"] is True
+
+
 def test_fetch_data_databases_without_query_omits_query_and_defaults_has_more() -> None:
     request = FetchDataInput(fetch_type="databases", page_size=5)
     proxy = MagicMock(return_value={"results": []})

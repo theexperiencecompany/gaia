@@ -11,6 +11,7 @@ behind them against un-mocked production code; this file covers the branching,
 the ordering, and the failure paths that never reach a service at all.
 """
 
+import asyncio
 from dataclasses import replace
 from functools import partial
 from typing import Any, TypedDict, Unpack
@@ -55,6 +56,7 @@ class _CtxOverrides(TypedDict, total=False):
     writing_style: dict[str, Any] | None
     subagent_id: str | None
     source: str | None
+    skill_integration_ids: tuple[str, ...]
 
 
 def ctx(tier: AgentTier = AgentTier.COMMS, **overrides: Unpack[_CtxOverrides]) -> SectionContext:
@@ -628,6 +630,26 @@ class TestSkills:
         assert warning["user_id"] == "user1"
         assert warning["error"] == "workspace down"
         assert warning["error_type"] == "RuntimeError"
+
+    async def test_a_slow_lookup_still_yields_the_integration_ones(self) -> None:
+        """The inner deadline keeps a slow remote lookup from eating the section budget."""
+
+        async def slow(user_id: str, agent_name: str) -> str:
+            await asyncio.sleep(1.2)
+            return "slow"
+
+        with (
+            patch("app.agents.context.sections.get_available_skills_text", slow),
+            patch(
+                "app.agents.context.sections.integration_skills_block",
+                return_value="## Gmail skills\n- archive",
+            ),
+        ):
+            rendered = await section("skills").fetch(
+                ctx(AgentTier.SPAWN, skill_integration_ids=("gmail",))
+            )
+
+        assert rendered == "## Gmail skills\n- archive"
 
     async def test_a_failed_skills_read_with_no_integration_ones_yields_empty_text(self) -> None:
         """Exactly "", not None — a section's contract is text, and None would reach the assembler as a non-string."""
