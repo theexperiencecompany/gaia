@@ -1289,13 +1289,27 @@ class TestDropLocalSessions:
         warm.drop_local = AsyncMock()
         pool._clients["warm_user"] = PooledClient(client=warm)
 
-        with patch(
-            "app.services.mcp.mcp_client.get_mcp_client_pool", new=AsyncMock(return_value=pool)
+        with (
+            patch(
+                "app.services.mcp.mcp_client.get_mcp_client_pool",
+                new=AsyncMock(return_value=pool),
+            ),
+            patch("app.services.mcp.mcp_client.is_mcp_client_pool_open", return_value=True),
         ):
             await drop_local_sessions(INTEGRATION_ID, ["warm_user", "cold_user"])
 
         warm.drop_local.assert_awaited_once_with(INTEGRATION_ID)
         assert pool.size == 1
+
+    async def test_a_process_that_never_opened_the_pool_has_nothing_to_drop(self):
+        opened = AsyncMock()
+        with (
+            patch("app.services.mcp.mcp_client.get_mcp_client_pool", new=opened),
+            patch("app.services.mcp.mcp_client.is_mcp_client_pool_open", return_value=False),
+        ):
+            await drop_local_sessions(INTEGRATION_ID, ["warm_user"])
+
+        opened.assert_not_awaited()
 
 
 class TestMCPClientPoolEvict:

@@ -1793,7 +1793,7 @@ class TestUpdateCustomIntegration:
 class TestDeleteCustomIntegration:
     @pytest.fixture
     def _delete_seams(self):
-        """Every seam _delete_owned_integration touches, as one namespace.
+        """Every seam remove_custom_integration touches, as one namespace.
 
         The delete path fans out to nine collaborators; spelling each patch
         per test pushes signatures over the arg-count ratchet, so the stack

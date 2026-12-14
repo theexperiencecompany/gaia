@@ -10,7 +10,7 @@ from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
 from app.models.integration_models import UpdateCustomIntegrationRequest
 from app.services.integrations.custom_crud import (
-    _delete_owned_integration,
+    remove_custom_integration,
     update_custom_integration,
 )
 
@@ -63,16 +63,16 @@ def _marketplace_seams(deleted: bool) -> Iterator[list[tuple[object, ...]]]:
         yield calls
 
 
-class TestDeleteOwnedIntegration:
+class TestRemoveCustomIntegration:
     async def test_tools_cache_invalidation_failure_is_warned_and_delete_still_succeeds(
         self,
     ) -> None:
-        doc = MagicMock(is_public=False, category="custom")
+        doc = MagicMock(is_public=False, category="custom", integration_id="int-1")
         doc.mcp_config = None
         invalidate = AsyncMock(side_effect=RuntimeError("cache down"))
 
         with _delete_seams(invalidate) as mock_log:
-            deleted = await _delete_owned_integration(doc, "user-1", "int-1")
+            deleted = await remove_custom_integration(doc, owner="user-1")
 
         assert deleted is True
         mock_log.warning.assert_called_once_with(
@@ -85,11 +85,11 @@ class TestDeleteOwnedIntegration:
     async def test_deleting_a_published_integration_clears_the_marketplace_once_it_is_gone(
         self,
     ) -> None:
-        doc = MagicMock(is_public=True, category="custom")
+        doc = MagicMock(is_public=True, category="custom", integration_id="int-1")
         doc.mcp_config = None
 
         with _marketplace_seams(deleted=True) as calls:
-            await _delete_owned_integration(doc, "user-1", "int-1")
+            await remove_custom_integration(doc, owner="user-1")
 
         assert calls == [
             ("delete", "int-1", "user-1"),
@@ -97,23 +97,36 @@ class TestDeleteOwnedIntegration:
         ]
 
     async def test_deleting_a_private_integration_leaves_the_marketplace_alone(self) -> None:
-        doc = MagicMock(is_public=False, category="custom")
+        doc = MagicMock(is_public=False, category="custom", integration_id="int-1")
         doc.mcp_config = None
 
         with _marketplace_seams(deleted=True) as calls:
-            await _delete_owned_integration(doc, "user-1", "int-1")
+            await remove_custom_integration(doc, owner="user-1")
 
         assert calls == [("delete", "int-1", "user-1")]
 
     async def test_a_delete_that_removed_nothing_leaves_the_marketplace_alone(self) -> None:
-        doc = MagicMock(is_public=True, category="custom")
+        doc = MagicMock(is_public=True, category="custom", integration_id="int-1")
         doc.mcp_config = None
 
         with _marketplace_seams(deleted=False) as calls:
-            deleted = await _delete_owned_integration(doc, "user-1", "int-1")
+            deleted = await remove_custom_integration(doc, owner="user-1")
 
         assert deleted is False
         assert calls == [("delete", "int-1", "user-1")]
+
+    async def test_retiring_without_an_owner_deletes_whoever_made_it(self) -> None:
+        doc = MagicMock(is_public=True, category="custom", integration_id="int-1")
+        doc.mcp_config = None
+
+        with _marketplace_seams(deleted=True) as calls:
+            deleted = await remove_custom_integration(doc, owner=None)
+
+        assert deleted is True
+        assert calls == [
+            ("delete", "int-1", None),
+            ("invalidate_public_pages", PublicPageDomain.INTEGRATIONS),
+        ]
 
 
 class TestUpdateCustomIntegrationClearsThePublicPages:
