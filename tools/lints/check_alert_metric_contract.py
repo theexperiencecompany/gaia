@@ -83,6 +83,16 @@ EXPORTER_METRIC_ALLOWLIST: frozenset[str] = frozenset(
         "redis_aof_last_write_status",  # redis_exporter
         "rabbitmq_queue_messages_ready",  # RabbitMQ's prometheus plugin
         "rabbitmq_queue_consumers",  # RabbitMQ's prometheus plugin
+        # growth approved by aryanranderiya on 2026-12-14: PlanetScale Postgres alerts; series seen on its metrics endpoint
+        "planetscale_volume_available_bytes",  # PlanetScale metrics endpoint
+        "planetscale_volume_capacity_bytes",  # PlanetScale metrics endpoint
+        "planetscale_pods_cpu_util_percentages",  # PlanetScale metrics endpoint
+        "planetscale_pods_mem_stall_percentages",  # PlanetScale metrics endpoint
+        "planetscale_postgres_connection_state",  # PlanetScale metrics endpoint
+        "planetscale_postgres_settings_max_connections",  # PlanetScale metrics endpoint
+        "planetscale_pgbouncer_pools_client_maxwait_seconds",  # PlanetScale metrics endpoint
+        "planetscale_postgres_wal_archiver_last_age_succeeded",  # PlanetScale metrics endpoint
+        "planetscale_pods_container_status_restarts_total",  # PlanetScale metrics endpoint
     }
 )
 

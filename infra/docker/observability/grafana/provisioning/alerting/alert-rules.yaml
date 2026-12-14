@@ -3305,6 +3305,277 @@ groups:
           severity: warning
           service: postgres
 
+      # PlanetScale Postgres, read from PlanetScale's own metrics (the planetscale
+      # scrape job). A failing scrape is gaia-monitoring-target-down's to report.
+      - uid: gaia-planetscale-storage-low
+        title: The database disk is running out of space
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: min(planetscale_volume_available_bytes / clamp_min(planetscale_volume_capacity_bytes, 1))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of the PlanetScale disk is free (threshold 20%){{ else }}Unable to read the PlanetScale disk usage — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
+          description: >-
+            When the Postgres volume fills, every write fails: chats, todos, workflow runs and
+            sign-ups. PlanetScale grows storage on its own only up to the plan's limit. Check
+            the largest tables first (pscale metrics tables gaia main), usually llm_calls, the
+            checkpoint tables and conversation_entries, then raise the storage size in the
+            PlanetScale dashboard.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-storage-low
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-planetscale-cpu-high
+        title: The database CPU is running hot
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: max(planetscale_pods_cpu_util_percentages{planetscale_container="postgres"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Postgres is using {{ printf "%.0f" $values.B.Value }}% of its CPU (threshold 85% for 15 minutes){{ else }}Unable to read the PlanetScale CPU usage — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
+          description: >-
+            At full CPU every query queues, so chat replies, page loads and background jobs all
+            slow down together. Open PlanetScale Insights and sort queries by CPU time: one new
+            or unindexed query is the usual cause. Short bursts after a large load or vacuum are
+            normal and stay under the 15-minute window.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-cpu-high
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-planetscale-memory-pressure
+        title: The database is short of memory
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: max(planetscale_pods_mem_stall_percentages{planetscale_container="postgres"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [10] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Postgres spent {{ printf "%.1f" $values.B.Value }}% of its time stalled waiting for memory (threshold 10%){{ else }}Unable to read the PlanetScale memory stall — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
+          description: >-
+            Postgres is waiting on memory instead of working, so queries slow down and the node
+            can be killed for running out of memory, which drops every connection. Memory use
+            reads near 100% normally because the page cache counts, so this rule reads the stall
+            time instead. Look for large sorts or hash joins in PlanetScale Insights, or move to
+            a larger cluster size.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-memory-pressure
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-planetscale-connections-high
+        title: The database is close to its connection limit
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(planetscale_postgres_connection_state) / clamp_min(max(planetscale_postgres_settings_max_connections), 1)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.9] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Postgres has {{ $values.B.Value | humanizePercentage }} of its connections in use (threshold 90%){{ else }}Unable to read the PlanetScale connection count — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
+          description: >-
+            Past the limit Postgres refuses new connections, and PgBouncer queues every request
+            behind the ones it holds. The API reaches Postgres through PgBouncer on port 6432; a
+            connection opened on the direct port 5432 (a migration, a script, a pscale shell)
+            takes a server slot outside the pool. Check pscale branch connections, and the
+            gaia-postgres-pool-wait rule for the API's side.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-connections-high
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-planetscale-pool-wait
+        title: PgBouncer clients are waiting for a database connection
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: max(planetscale_pgbouncer_pools_client_maxwait_seconds)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The longest PgBouncer client has waited {{ printf "%.1f" $values.B.Value }}s for a server connection (threshold 1s){{ else }}Unable to read the PlanetScale PgBouncer wait — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
+          description: >-
+            Every server connection in PlanetScale's PgBouncer is busy, so each request queues
+            before it reaches Postgres. Users see slow chats and pages, then timeouts. The usual
+            cause is a long transaction or a slow query holding connections: check PlanetScale
+            Insights for long-running queries before raising the pool size.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-pool-wait
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-planetscale-wal-archive-stale
+        title: Database backups have stopped keeping up
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: max(planetscale_postgres_wal_archiver_last_age_succeeded)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [900] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The last WAL segment was archived {{ humanizeDuration $values.B.Value }} ago (threshold 15 minutes){{ else }}Unable to read the PlanetScale WAL archive age — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
+          description: >-
+            PlanetScale's point-in-time recovery is built from archived WAL. While archiving is
+            stuck, a restore can only reach the last archived point, and the WAL piling up on
+            the disk counts toward storage. This is PlanetScale's side: check the branch in the
+            PlanetScale dashboard and open a support ticket if it does not clear.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-wal-archive-stale
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-planetscale-postgres-restarted
+        title: The database restarted
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(planetscale_pods_container_status_restarts_total{planetscale_container="postgres"}[10m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Postgres restarted {{ printf "%.0f" $values.B.Value }} time(s) in the last 10 minutes{{ else }}Unable to read the PlanetScale restart count — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
+          description: >-
+            A Postgres restart drops every open connection, so in-flight chat turns, jobs and
+            requests fail and retry. One restart during PlanetScale maintenance is expected;
+            check the branch's maintenance history (pscale maintenance list) and the PlanetScale
+            status page, and look for out-of-memory events if it repeats.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-postgres-restarted
+        labels:
+          severity: warning
+          service: postgres
+
   # Log rules read Loki, not Prometheus, so pint and promtool cannot test them:
   # tools/alert-rules/extract_promql.py validates their shape and names them as
   # log rules, and the LogQL is verified against Loki when the rule is written.
