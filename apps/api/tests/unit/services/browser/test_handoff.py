@@ -267,7 +267,7 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
     queued = (await pending_handoff_asks(_USER))[card.handoff_id]
     assert queued.conversation_id == "c1"
     assert queued.text == "Solve the CAPTCHA"
-    assert queued.link == f"[{ASK_BROWSER_LINK_LABEL}]({card.live_view_url})"
+    assert (queued.link_label, queued.link_url) == (ASK_BROWSER_LINK_LABEL, card.live_view_url)
 
 
 async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
@@ -285,7 +285,10 @@ async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
     assert card.live_view_url is None
     assert shown.sent == []
     queued = (await pending_handoff_asks(_USER))[card.handoff_id]
-    assert queued.link == f"[{ASK_CHAT_LINK_LABEL}]({FILE_LINKS.conversation_page('c1')})"
+    assert (queued.link_label, queued.link_url) == (
+        ASK_CHAT_LINK_LABEL,
+        FILE_LINKS.conversation_page("c1"),
+    )
 
 
 def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:

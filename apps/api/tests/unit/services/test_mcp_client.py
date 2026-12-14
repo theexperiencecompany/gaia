@@ -2397,7 +2397,11 @@ class TestTryRefreshToken:
 
         with (
             patch("app.services.mcp.token_management.mcp_http_client") as mock_http,
-            patch("app.services.mcp.token_management.update_user_integration_status", AsyncMock()),
+            patch(
+                "app.services.mcp.token_management.update_user_integration_status",
+                AsyncMock(),
+                create=True,
+            ),
         ):
             mock_client = AsyncMock()
             mock_client.post = AsyncMock(return_value=mock_response)
@@ -2425,7 +2429,9 @@ class TestTryRefreshToken:
             patch("app.services.mcp.token_management.mcp_http_client") as mock_http,
             patch("app.services.mcp.token_management.log") as mock_log,
             patch(
-                "app.services.mcp.token_management.update_user_integration_status", AsyncMock()
+                "app.services.mcp.token_management.update_user_integration_status",
+                AsyncMock(),
+                create=True,
             ) as status,
         ):
             mock_client = AsyncMock()
@@ -2473,7 +2479,11 @@ class TestTryRefreshToken:
         }
         with (
             patch("app.services.mcp.token_management.mcp_http_client") as mock_http,
-            patch("app.services.mcp.token_management.update_user_integration_status", AsyncMock()),
+            patch(
+                "app.services.mcp.token_management.update_user_integration_status",
+                AsyncMock(),
+                create=True,
+            ),
         ):
             mock_client = AsyncMock()
             mock_client.post = AsyncMock(return_value=mock_response)
@@ -2503,8 +2513,8 @@ class TestTryRefreshToken:
         )
 
     @pytest.mark.regression
-    async def test_a_grant_a_reconnect_replaced_meanwhile_is_not_marked_signed_out(self):
-        """forget_rejected_grant leaves new credentials alone, so the integration stays connected."""
+    async def test_a_grant_a_reconnect_replaced_meanwhile_reads_connected_again(self):
+        """forget_rejected_grant leaves new credentials alone, so the integration is put back to connected."""
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
@@ -2516,7 +2526,9 @@ class TestTryRefreshToken:
         with (
             patch("app.services.mcp.token_management.mcp_http_client") as mock_http,
             patch(
-                "app.services.mcp.token_management.update_user_integration_status", AsyncMock()
+                "app.services.mcp.token_management.update_user_integration_status",
+                AsyncMock(),
+                create=True,
             ) as status,
         ):
             mock_client = AsyncMock()
@@ -2530,7 +2542,39 @@ class TestTryRefreshToken:
                 _make_oauth_discovery(),
             )
 
-        status.assert_not_awaited()
+        assert [call.args[2] for call in status.await_args_list] == [
+            IntegrationStatus.EXPIRED,
+            IntegrationStatus.CONNECTED,
+        ]
+
+    async def test_a_status_write_that_fails_leaves_the_grant_for_the_next_refresh(self):
+        token_store = AsyncMock(spec=MCPTokenStore)
+        token_store.user_id = USER_ID
+        token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
+        token_store.get_dcr_client = AsyncMock(return_value=None)
+        mock_response = MagicMock(status_code=400)
+        mock_response.json.return_value = {"error": "invalid_grant"}
+
+        with (
+            patch("app.services.mcp.token_management.mcp_http_client") as mock_http,
+            patch(
+                "app.services.mcp.token_management.update_user_integration_status",
+                AsyncMock(side_effect=ConnectionError("db down")),
+            ),
+        ):
+            mock_client = AsyncMock()
+            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_http.return_value.__aenter__ = AsyncMock(return_value=mock_client)
+            mock_http.return_value.__aexit__ = AsyncMock(return_value=False)
+            result = await try_refresh_token(
+                token_store,
+                INTEGRATION_ID,
+                _make_mcp_config(client_id="cid"),
+                _make_oauth_discovery(),
+            )
+
+        assert result is False
+        token_store.forget_rejected_grant.assert_not_awaited()
 
     async def test_invalid_client_keeps_a_configured_client(self):
         """A pre-configured client is the operator's to fix; GAIA never re-registers over it."""

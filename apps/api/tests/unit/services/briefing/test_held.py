@@ -3,12 +3,12 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from pydantic import ValidationError
 import pytest
 from tests.briefing_factories import make_briefing_payload
-from tests.factories import make_user_id
+from tests.factories import make_user_id, stable_object_id
 from tests.helpers import value_error_match
 import time_machine
 
@@ -18,6 +18,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
+from app.constants.waits import WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
@@ -313,7 +314,8 @@ class TestPendingBriefItemNamesOnlyItsOwnSource:
     def test_only_an_ask_names_the_question_it_stands_for_and_an_ask_always_does(
         self, source: BriefItemSource, ask_wait_id: str | None
     ) -> None:
-        with pytest.raises(ValidationError, match="ask_wait_id belongs to an ask's item"):
+        message = "ask_wait_id belongs to an ask's item, and an ask's item has one"
+        with pytest.raises(ValidationError, match=value_error_match(message)):
             PendingBriefItemDocument(
                 user_id=make_user_id(),
                 source=source,
@@ -322,3 +324,30 @@ class TestPendingBriefItemNamesOnlyItsOwnSource:
                 text="Which city?",
                 ask_wait_id=ask_wait_id,
             )
+
+
+@pytest.mark.parametrize(
+    ("asked_by", "workflow_id", "todo_id"),
+    [(WaiterKind.WORKFLOW, "owner-1", None), (WaiterKind.TODO, None, "owner-1")],
+)
+async def test_a_held_ask_names_the_todo_or_workflow_that_asked_so_tell_me_now_releases_it(
+    asked_by: WaiterKind, workflow_id: str | None, todo_id: str | None
+) -> None:
+    create = AsyncMock()
+    with patch.object(pending_brief_items_repository, "create", create):
+        await held.hold_for_brief(
+            make_user_id(),
+            held.HeldSource(
+                BriefItemSource.ASK,
+                "owner-1",
+                "Venue",
+                "c1",
+                ask_wait_id=stable_object_id("wait"),
+                asked_by=asked_by,
+            ),
+            ["Which city?"],
+        )
+
+    item = create.await_args.args[0]
+    assert (item.workflow_id, item.todo_id) == (workflow_id, todo_id)
+    assert item.source_id == "owner-1"

@@ -252,6 +252,17 @@ class TestTheList:
 
 
 class TestAPlainReply:
+    async def test_a_number_is_left_to_the_ai_while_a_batched_question_is_open(
+        self, seams: Seams
+    ) -> None:
+        """A batched message numbers its questions too: "1 yes" may answer question 1, not approval 1."""
+        seams.sent.return_value = [_question()]
+        with _waiting(_row("ap1")):
+            answered = await answer_plain_reply(CHAT, USER, "1 yes")
+
+        assert answered is None
+        seams.decide.assert_not_awaited()
+
     async def test_a_plain_yes_decides_the_one_approval_and_runs_no_turn(
         self, seams: Seams
     ) -> None:

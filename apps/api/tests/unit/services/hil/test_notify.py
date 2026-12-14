@@ -235,7 +235,12 @@ async def test_a_question_in_a_chat_its_bot_follows_is_not_queued(
 async def test_a_browser_ask_is_kept_for_the_batch_until_it_is_told(
     fake_redis: FakeRedis, arq_queue: ArqRedis
 ) -> None:
-    ask = PendingHandoffAsk(conversation_id="c1", text="Sign in", link="[Open the browser](u)")
+    ask = PendingHandoffAsk(
+        conversation_id="c1",
+        text="Sign in",
+        link_label="Open the browser",
+        link_url="https://live.test/u",
+    )
 
     await queue_handoff_ask(USER_ID, "h1", ask)
     await queue_handoff_ask(USER_ID, "h1", ask)

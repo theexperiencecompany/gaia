@@ -48,8 +48,8 @@ class PendingHandoffAsk(BaseModel):
 
     conversation_id: str
     text: str
-    #: A ready link line: its label and where it opens.
-    link: str
+    link_label: str
+    link_url: str
 
 
 async def notify_approval_pending(approval: GatedApproval) -> None:
@@ -77,14 +77,18 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
     )
 
 
-async def notify_question_pending(asked: WaitDocument) -> None:
-    """Queue a question GAIA's own work asked for the user's next ask batch; none for a chat someone follows."""
+async def notify_question_pending(
+    asked: WaitDocument, connection: WaitDocument | None = None
+) -> None:
+    """Queue a question GAIA's own work asked, and the connection it waits on, for the user's next ask batch; none for a chat someone follows."""
     if await is_unwatched(asked.user_id, asked.subject_id):
         await queue_for_ask_batch(asked)
+        if connection is not None:
+            await queue_for_ask_batch(connection)
 
 
 async def queue_for_ask_batch(wait: WaitDocument) -> None:
-    """Queue an ask for the user's next ask batch; once per wait, however often it is asked."""
+    """Queue an ask for the user's next ask batch; none for one already told, and a still-queued one is scheduled again, in case its job was lost."""
     if await wait_repository.queue_announcement(wait):
         await schedule_ask_batch(wait.user_id)
 

@@ -23,7 +23,7 @@ from app.constants.mcp import (
 from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
-from app.services.mcp.mcp_errors import DCRNotSupportedError
+from app.services.mcp.mcp_errors import DCRNotSupportedError, OAuthGrantLockUnavailableError
 from app.services.mcp.mcp_oauth import (
     _build_oauth_scope_string,
     _obtain_auth_client_id,
@@ -425,6 +425,25 @@ class TestHandleOauthCallback:
 
         flow.store.grant_lock.assert_called_once_with(INTEGRATION_ID)
         assert events == ["lock", "tokens", "connected", "unlock"]
+
+    @respx.mock
+    async def test_a_grant_lock_that_cannot_be_taken_stores_and_marks_nothing(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        flow = _Callback()
+
+        @asynccontextmanager
+        async def not_held() -> AsyncIterator[bool]:
+            yield False
+
+        flow.store.grant_lock.return_value.hold = not_held
+
+        with pytest.raises(OAuthGrantLockUnavailableError):
+            await flow.run(respx_mock)
+
+        flow.store.store_oauth_tokens.assert_not_awaited()
+        flow.status.assert_not_awaited()
+        flow.connect.assert_not_awaited()
 
     @respx.mock
     async def test_invalid_state_is_rejected_with_the_csrf_message(

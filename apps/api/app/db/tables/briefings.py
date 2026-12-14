@@ -219,11 +219,12 @@ class PendingBriefItemRow(Base):
         object_id(),
         one_of("source", members(BriefItemSource)),
         CheckConstraint(
-            f"source = '{BriefItemSource.WORKFLOW}' OR workflow_id IS NULL",
+            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.WORKFLOW}') OR workflow_id IS NULL",
             name="workflow_id_only_from_a_workflow",
         ),
         CheckConstraint(
-            f"source = '{BriefItemSource.TODO}' OR todo_id IS NULL", name="todo_id_only_from_a_todo"
+            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.TODO}') OR todo_id IS NULL",
+            name="todo_id_only_from_a_todo",
         ),
         CheckConstraint(
             f"(source = '{BriefItemSource.ASK}') = (ask_wait_id IS NOT NULL)",

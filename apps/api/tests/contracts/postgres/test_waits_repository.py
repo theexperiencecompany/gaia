@@ -24,6 +24,7 @@ from app.constants.waits import (
 )
 from app.db.repositories.waits import WaitsRepository
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
+from shared.py.ids import new_object_id
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
@@ -730,10 +731,12 @@ class TestAQuestionIsToldToTheUserOnce:
         await self._queued(repo)
         [asked] = await repo.find_open(USER, QUESTION)
 
-        assert await repo.queue_announcement(asked) is False
+        # Still queued, it reads queued again: the job that was to tell it may be the one that was lost.
+        assert await repo.queue_announcement(asked) is True
         [taken] = await repo.claim_announcements(USER, "batch-1")
+        assert await repo.queue_announcement(asked) is False
         assert taken.id == asked.id
-        await repo.mark_announced([asked.id])
+        await repo.mark_announced([asked.id], "batch-1")
         # The run asks again, reworded: the wait was told already.
         await repo.keep(
             _key(
@@ -781,7 +784,7 @@ class TestAQuestionIsToldToTheUserOnce:
         [asked] = await repo.find_open(USER, QUESTION)
         await repo.claim_announcements(USER, "batch-1")
 
-        await repo.release_announcements([asked.id])
+        await repo.release_announcements(USER, "batch-1")
 
         assert [w.id for w in await repo.claim_announcements(USER, "batch-2")] == [asked.id]
 
@@ -842,7 +845,7 @@ class TestAQuestionIsToldToTheUserOnce:
     ) -> None:
         await self._queued(repo)
         [asked] = await repo.claim_announcements(USER, "batch-1")
-        await repo.mark_announced([asked.id])
+        await repo.mark_announced([asked.id], "batch-1")
 
         assert await repo.claim_announcements(USER, "batch-1") == []
 
@@ -852,10 +855,13 @@ class TestAQuestionIsToldToTheUserOnce:
         await self._queued(repo, ("conv-0", "conv-1"))
         first, second = await repo.claim_announcements(USER, "batch-1")
 
-        await repo.mark_announced([first.id])
+        await repo.mark_announced([first.id], "batch-1")
 
         states = await _sql(pg_engine, "SELECT id, announcement FROM waits")
-        assert dict(states) == {first.id: "sent", second.id: "claimed"}
+        assert {str(row_id): state for row_id, state in states} == {
+            first.id: "sent",
+            second.id: "claimed",
+        }
 
     async def test_a_claim_lapses_only_after_its_whole_lease(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
@@ -888,3 +894,54 @@ class TestAQuestionIsToldToTheUserOnce:
             taken = await asyncio.wait_for(repo.claim_announcements(USER, "batch-2"), timeout=5)
 
         assert taken == []
+
+    async def test_only_the_batch_that_holds_an_ask_can_mark_it_told_or_release_it(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        [asked] = await repo.claim_announcements(USER, "batch-1")
+
+        await repo.mark_announced([asked.id], "batch-2")
+        await repo.release_announcements(USER, "batch-2")
+        await repo.release_announcements(OTHER, "batch-1")
+
+        states = await _sql(pg_engine, "SELECT announcement FROM waits")
+        assert states == [("claimed",)]
+        await repo.release_announcements(USER, "batch-1")
+        assert [w.id for w in await repo.claim_announcements(USER, "batch-3")] == [asked.id]
+
+    async def test_a_held_ask_goes_from_the_brief_when_its_question_is_answered(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        [asked] = await repo.find_open(USER, QUESTION)
+        await _sql(
+            pg_engine,
+            "INSERT INTO pending_brief_items"
+            " (id, user_id, source, todo_id, ask_wait_id, source_title, conversation_id, text)"
+            " VALUES (:id, :user_id, 'ask', :todo, :wait, 'Venue', 'conv-0', 'Which city?')",
+            id=new_object_id(),
+            user_id=USER,
+            todo=TODO_1,
+            wait=asked.id,
+        )
+
+        assert await repo.take(asked) == asked
+
+        assert await _sql(pg_engine, "SELECT id FROM pending_brief_items") == []
+
+    async def test_an_ask_item_must_name_its_wait_and_nothing_else_may(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        for source, wait in (("ask", None), ("todo", "a-wait")):
+            with pytest.raises(IntegrityError):
+                await _sql(
+                    pg_engine,
+                    "INSERT INTO pending_brief_items"
+                    " (id, user_id, source, ask_wait_id, source_title, conversation_id, text)"
+                    " VALUES (:id, :user_id, :source, :wait, 'Venue', 'conv-0', 'x')",
+                    id=new_object_id(),
+                    user_id=USER,
+                    source=source,
+                    wait=wait,
+                )

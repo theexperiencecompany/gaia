@@ -183,6 +183,9 @@ def _chosen(
         if len(items) != 1 or len(approvals) != 1:
             return None
         return [(approvals[0], plain.every)]
+    if len(approvals) != len(items):
+        # A batched message numbers its questions too, so a number may name one: the AI reads it.
+        return None
     by_number = {item.number: item for item in approvals if item.number is not None}
     if any(number not in by_number for number, _ in plain.numbered):
         return None

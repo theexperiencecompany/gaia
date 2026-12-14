@@ -177,12 +177,18 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         await self._update_one(_ReplyTo(reply_to=reply_to), self._identity_is(wait_id))
 
     async def queue_announcement(self, wait: WaitDocument) -> bool:
-        """Queue a question to be told to the user; False when it was queued or told already."""
+        """Queue a question to be told to the user; False when a batch holds it or told it already.
+
+        A question still queued stays so and reads True: its batch job may be the one that was lost.
+        """
         queued = await self._update_one(
             _Announcement(announcement=AskAnnouncement.PENDING),
             self._identity_is(wait.id),
             WaitRow.user_id == wait.user_id,
-            WaitRow.announcement.is_(None),
+            or_(
+                WaitRow.announcement.is_(None),
+                WaitRow.announcement == AskAnnouncement.PENDING.value,
+            ),
         )
         return queued is not None
 
@@ -224,19 +230,23 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         )
         return sorted(claimed, key=lambda wait: wait.created_at)
 
-    async def mark_announced(self, wait_ids: Sequence[str]) -> None:
-        """Record that the user was told these asks, or that the brief carries them."""
+    async def mark_announced(self, wait_ids: Sequence[str], batch_id: str) -> None:
+        """Record that the user was told these asks, or that the brief carries them; only the batch that holds them says so."""
         await self._rowcount(
             sql_update(WaitRow)
-            .where(WaitRow.id.in_(wait_ids))
+            .where(WaitRow.id.in_(wait_ids), WaitRow.announcement_claimed_by == batch_id)
             .values(announcement=AskAnnouncement.SENT.value)
         )
 
-    async def release_announcements(self, wait_ids: Sequence[str]) -> None:
-        """Queue claimed asks again after the batch that took them failed to tell the user."""
+    async def release_announcements(self, user_id: str, batch_id: str) -> None:
+        """Queue the asks a batch holds again after it failed to tell the user."""
         await self._rowcount(
             sql_update(WaitRow)
-            .where(WaitRow.id.in_(wait_ids))
+            .where(
+                WaitRow.user_id == user_id,
+                WaitRow.announcement == AskAnnouncement.CLAIMED.value,
+                WaitRow.announcement_claimed_by == batch_id,
+            )
             .values(
                 announcement=AskAnnouncement.PENDING.value,
                 announcement_claimed_by=None,

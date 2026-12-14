@@ -64,6 +64,9 @@ ASK_BATCH_SCHEDULED_KEY_PREFIX: Final = "ask-batch-scheduled:"
 #: Tries of an ask batch whose message failed to go out, and the first wait between them (it doubles).
 ASK_BATCH_MAX_TRIES: Final = 4
 ASK_BATCH_RETRY_DELAY: Final = timedelta(minutes=2)
+#: What an ask batch remembers between its tries (that its message went out, which channels failed), and for how long.
+ASK_BATCH_STATE_KEY_PREFIX: Final = "ask-batch-state:"
+ASK_BATCH_STATE_TTL_SECONDS: Final = 60 * 60
 #: A scheduled mark outlives its job by this much, so a lost job cannot silence the user's asks for good.
 ASK_BATCH_SCHEDULED_MARGIN: Final = timedelta(minutes=5)
 #: Where a user's browser asks wait for the batch, and how long one waits before it lapses.

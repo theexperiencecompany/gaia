@@ -64,6 +64,20 @@ def upgrade() -> None:
         "pending_brief_items",
         "source IN ('ask', 'todo', 'workflow')",
     )
+    # A held ask names the todo or workflow that asked, so moving its delivery to now releases it.
+    for owner, column, source in (
+        ("workflow", "workflow_id", "workflow"),
+        ("todo", "todo_id", "todo"),
+    ):
+        name = f"pending_brief_items_{column}_only_from_a_{owner}_check"
+        op.execute(
+            f"-- squawk-ignore ban-drop-constraint\nALTER TABLE pending_brief_items DROP CONSTRAINT {name}"
+        )
+        op.create_check_constraint(
+            op.f(name),
+            "pending_brief_items",
+            f"source IN ('ask', '{source}') OR {column} IS NULL",
+        )
     op.create_check_constraint(
         op.f("pending_brief_items_ask_wait_id_only_from_an_ask_check"),
         "pending_brief_items",
@@ -104,6 +118,12 @@ def downgrade() -> None:
         type_="check",
     )
     op.execute("DELETE FROM pending_brief_items WHERE source = 'ask'")
+    for owner, column in (("workflow", "workflow_id"), ("todo", "todo_id")):
+        name = f"pending_brief_items_{column}_only_from_a_{owner}_check"
+        op.drop_constraint(op.f(name), "pending_brief_items", type_="check")
+        op.create_check_constraint(
+            op.f(name), "pending_brief_items", f"source = '{owner}' OR {column} IS NULL"
+        )
     op.drop_constraint(op.f("pending_brief_items_source_check"), "pending_brief_items", type_="check")
     op.create_check_constraint(
         op.f("pending_brief_items_source_check"),

@@ -54,29 +54,30 @@ async def _drop_rejected_grant(
     error: str,
     client_id: str | None,
 ) -> None:
-    """Drop a grant its server rejected for good, and mark the integration signed out.
+    """Mark the integration signed out, then drop the grant its server rejected for good.
 
-    invalid_grant: revoked or rotated server-side, so no later retry can succeed and liveness
-    checks must stop reporting it recoverable. invalid_client with a registered client_id:
-    the server forgot that client (Dodo does), so every authorize URL built from it fails;
-    the client and its grant go, and the next connect re-registers.
+    The status goes first, so a failed write leaves the grant for the next refresh to reject
+    again; a grant a reconnect replaced meanwhile is kept and reads connected again.
     """
     if error == "invalid_grant":
-        forgotten = await token_store.forget_rejected_grant(integration_id, refresh_token)
+        client_to_forget = None
     elif error == "invalid_client" and client_id is not None:
-        forgotten = await token_store.forget_rejected_grant(
-            integration_id, refresh_token, client_id=client_id
-        )
+        client_to_forget = client_id
     else:
         return
-    if forgotten:
-        # Reads signed out until the user reconnects, which marks it connected again.
-        await update_user_integration_status(
-            token_store.user_id,
-            integration_id,
-            IntegrationStatus.EXPIRED,
-            MCP_GRANT_REJECTED_REASON,
+    user_id = token_store.user_id
+    await update_user_integration_status(
+        user_id, integration_id, IntegrationStatus.EXPIRED, MCP_GRANT_REJECTED_REASON
+    )
+    forgotten = (
+        await token_store.forget_rejected_grant(integration_id, refresh_token)
+        if client_to_forget is None
+        else await token_store.forget_rejected_grant(
+            integration_id, refresh_token, client_id=client_to_forget
         )
+    )
+    if not forgotten:
+        await update_user_integration_status(user_id, integration_id, IntegrationStatus.CONNECTED)
 
 
 async def try_refresh_token(

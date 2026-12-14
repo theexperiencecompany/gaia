@@ -81,22 +81,23 @@ async def ask_user(
     user_id = get_user_id(config)
 
     @unit_of_work
-    async def ask() -> WaitDocument:
+    async def ask() -> tuple[WaitDocument, WaitDocument | None]:
         asked = await ask_question(run, user_id, args.worded)
         if asked is None:
             raise ToolException(
                 "This run has nobody to ask. Finish with finish_task and say in the result what "
                 "is missing."
             )
+        connection = None
         if integration is not None:
-            await wait_for_user(
+            connection = await wait_for_user(
                 run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
             )
-        return asked
+        return asked, connection
 
-    asked = await ask()
+    asked, connection = await ask()
     try:
-        await notify_question_pending(asked)
+        await notify_question_pending(asked, connection)
     except Exception:
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
         await wait_repository.take(asked)

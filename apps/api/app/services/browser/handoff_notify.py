@@ -60,13 +60,15 @@ async def queue_handoff_pending(
     user_id: str, conversation_id: str, handoff: BrowserHandoffSnapshot
 ) -> None:
     """Queue a background run's ask for the user's ask batch, which sends it with their other asks."""
-    link = (
-        f"[{ASK_BROWSER_LINK_LABEL}]({handoff.live_view_url})"
+    label, url = (
+        (ASK_BROWSER_LINK_LABEL, handoff.live_view_url)
         if handoff.live_view_url is not None
-        else f"[{ASK_CHAT_LINK_LABEL}]({FILE_LINKS.conversation_page(conversation_id)})"
+        else (ASK_CHAT_LINK_LABEL, FILE_LINKS.conversation_page(conversation_id))
     )
     await queue_handoff_ask(
         user_id,
         handoff.handoff_id,
-        PendingHandoffAsk(conversation_id=conversation_id, text=handoff.reason, link=link),
+        PendingHandoffAsk(
+            conversation_id=conversation_id, text=handoff.reason, link_label=label, link_url=url
+        ),
     )

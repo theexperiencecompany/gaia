@@ -176,8 +176,11 @@ def auth_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[_FakeAuthorizationS
             AsyncMock(return_value=_cimd_discovery()),
         ),
         patch("app.services.mcp.mcp_oauth.update_user_integration_status", AsyncMock()),
+        # create=True: the regression this fixture pins is the write's absence, so it must load on base.
         patch(
-            "app.services.mcp.token_management.update_user_integration_status", AsyncMock()
+            "app.services.mcp.token_management.update_user_integration_status",
+            AsyncMock(),
+            create=True,
         ) as status,
     ):
         server.status_write = status
