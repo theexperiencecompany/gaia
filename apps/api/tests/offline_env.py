@@ -36,9 +36,11 @@ os.environ.setdefault("WORKOS_COOKIE_PASSWORD", "a" * 32)
 os.environ.setdefault("RESEND_API_KEY", "re_test_fake")
 os.environ.setdefault("RESEND_AUDIENCE_ID", "aud_fake")
 os.environ.setdefault("EMAIL_UNSUBSCRIBE_SECRET", "test-unsubscribe-secret-" + "x" * 16)
-#: A real Fernet key (32 url-safe base64 bytes), or MCPTokenStore refuses to store a credential.
-MCP_TEST_ENCRYPTION_KEY = "dGVzdF9tY3BfZW5jcnlwdGlvbl9rZXlfMzJfYnl0ZXM="  # pragma: allowlist secret
-os.environ.setdefault("MCP_ENCRYPTION_KEY", MCP_TEST_ENCRYPTION_KEY)
+# A real Fernet key (32 url-safe base64 bytes), or MCPTokenStore refuses to store a credential.
+os.environ.setdefault(
+    "MCP_ENCRYPTION_KEY",
+    "dGVzdF9tY3BfZW5jcnlwdGlvbl9rZXlfMzJfYnl0ZXM=",  # pragma: allowlist secret
+)
 os.environ.setdefault("AGENT_SECRET", "test-agent-secret-" + "x" * 32)  # pragma: allowlist secret
 # Signs brief edition URLs, which every brief view carries; env wins over the stored secret.
 os.environ.setdefault(
