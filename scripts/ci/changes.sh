@@ -77,13 +77,14 @@
 # commits and trees). The script fetches the base ref defensively as well.
 #
 # `base` on a merge_group run — the event carries no PR number and no
-# base_ref. Its base is `merge_group.base_sha`: for the second PR in the queue
-# that is the FIRST PR's group commit, not master's tip, so naming the branch
-# would charge it with the change ahead of it in the queue.
+# GITHUB_BASE_REF. Its base is the queue's target branch (`merge_group.base_ref`),
+# not the group commit it was built on: the queue merges every group below a green
+# head (HEADGREEN) and cancels their runs, so the head's run must cover the PRs
+# ahead of it as well as its own.
 #
 # Env contract:
-#   base           MERGE_GROUP_BASE_SHA (github.event.merge_group.base_sha; wins
-#                  when set), PR_NUMBER (github.event.pull_request.number),
+#   base           MERGE_GROUP_BASE_REF (github.event.merge_group.base_ref, e.g.
+#                  refs/heads/master; wins when set), PR_NUMBER (github.event.pull_request.number),
 #                  GITHUB_REPOSITORY, GITHUB_TOKEN (read-only
 #                  `contents`/`pull-requests` is enough), GITHUB_BASE_REF (the
 #                  fallback), GITHUB_OUTPUT (optional).
@@ -105,7 +106,8 @@ source "$(dirname "$0")/lib/log.sh"
 # `files` turns that into the full-scan sentinel exactly as before.
 cmd_base() {
 
-  local resolved="${MERGE_GROUP_BASE_SHA:-}"
+  local merge_group_ref="${MERGE_GROUP_BASE_REF:-}"
+  local resolved="${merge_group_ref#refs/heads/}"
 
   if [[ -z "$resolved" && -n "${PR_NUMBER:-}" ]]; then
     # A failure here is announced, never swallowed. The fallback is today's
