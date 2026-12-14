@@ -5,26 +5,31 @@ Purely storage: no LLM calls, no embedding calls. Lineage rules live here
 filter); everything semantic happens upstream in the engine.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import uuid
 
 from sqlalchemy import ARRAY, ColumnElement, Select, cast, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import UUID, array as pg_array
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
     AGENDA_ITEM_TTL_DAYS,
+    EXPIRY_SWEEP_BATCH_SIZE,
     FORGET_REASON_MAX_CHARS,
     MemoryRelationType,
 )
+from app.db.live_parents import live_parents
+from app.db.tables.conversations import ConversationRow
+from app.db.tables.memory import MemoryEntityLink, MemoryRecord
 from app.memory.pg_store._session import (
     LIKE_ESCAPE_CHAR,
     escape_like,
     memory_session,
     rowcount,
 )
-from app.models.memory_db_models import MemoryEntityLink, MemoryRecord
 
 _EXPIRY_FORGET_REASON = "expired"
 
@@ -48,11 +53,29 @@ def _active_memories_query(user_id: str) -> Select[tuple[MemoryRecord]]:
     )
 
 
+async def _clear_gone_sources(session: AsyncSession, records: Sequence[MemoryRecord]) -> None:
+    """Empty the source of each record whose conversation the user deleted while it was learned."""
+    named: dict[str, set[str]] = {}
+    for record in records:
+        if record.source_conversation_id is not None:
+            named.setdefault(record.user_id, set()).add(record.source_conversation_id)
+    live: set[tuple[str, str]] = set()
+    for user_id, conversation_ids in named.items():
+        statement = live_parents(
+            ConversationRow.conversation_id, ConversationRow.user_id, user_id, conversation_ids
+        )
+        live.update((user_id, found) for found in await session.scalars(statement))
+    for record in records:
+        if (record.user_id, record.source_conversation_id) not in live:
+            record.source_conversation_id = None
+
+
 async def insert_memories(records: list[MemoryRecord]) -> list[MemoryRecord]:
     """Bulk-insert new memory rows and return them with ids populated."""
     if not records:
         return []
     async with memory_session() as session:
+        await _clear_gone_sources(session, records)
         session.add_all(records)
         await session.commit()
     return records
@@ -122,30 +145,36 @@ async def supersede_memory(
     new_record: MemoryRecord,
     relation_type: MemoryRelationType = MemoryRelationType.UPDATES,
 ) -> MemoryRecord | None:
-    """Chain a new version onto an existing memory, transactionally.
+    """Chain a new version onto a live memory, transactionally.
 
-    Inserts new_record with lineage derived from the old row
-    (version+1, parent, root, relation) and flips the old row's
-    is_latest to False. Returns the new row, or None when the old
-    memory does not exist for this user.
+    Retires the old head with a guarded UPDATE, so of two writers racing on one
+    head exactly one wins, then inserts new_record with lineage derived from it
+    (version+1, parent, root, relation). Returns the new row, or None when the
+    memory does not exist for this user or is no longer the live head.
     """
+    old_uuid = uuid.UUID(old_id)
     async with memory_session() as session:
-        result = await session.execute(
-            select(MemoryRecord).where(
-                MemoryRecord.id == uuid.UUID(old_id),
-                MemoryRecord.user_id == user_id,
+        retired = (
+            await session.execute(
+                update(MemoryRecord)
+                .where(
+                    MemoryRecord.id == old_uuid,
+                    MemoryRecord.user_id == user_id,
+                    MemoryRecord.is_latest.is_(True),
+                )
+                .values(is_latest=False)
+                .returning(MemoryRecord.version, MemoryRecord.root_id)
             )
-        )
-        old = result.scalar_one_or_none()
-        if old is None:
+        ).one_or_none()
+        if retired is None:
             return None
 
         new_record.user_id = user_id
-        new_record.version = old.version + 1
-        new_record.parent_id = old.id
-        new_record.root_id = old.root_id or old.id
+        new_record.version = retired.version + 1
+        new_record.parent_id = old_uuid
+        new_record.root_id = retired.root_id or old_uuid
         new_record.relation_type = relation_type.value
-        old.is_latest = False
+        await _clear_gone_sources(session, [new_record])
         session.add(new_record)
         await session.commit()
     return new_record
@@ -418,25 +447,36 @@ async def sweep_expired_memories(user_id: str | None = None) -> list[SweptMemory
     derived state and retire the matching vectors. user_id scopes the sweep
     for the repair script; the nightly task sweeps everyone.
     """
-    filters: list[ColumnElement[bool]] = [
+    due: list[ColumnElement[bool]] = [
         MemoryRecord.is_forgotten.is_(False),
         MemoryRecord.forget_after.is_not(None),
         MemoryRecord.forget_after <= datetime.now(UTC),
     ]
     if user_id is not None:
-        filters.append(MemoryRecord.user_id == user_id)
-    async with memory_session() as session:
-        result = await session.execute(
-            update(MemoryRecord)
-            .where(*filters)
-            .values(is_forgotten=True, forget_reason=_EXPIRY_FORGET_REASON)
-            .returning(MemoryRecord.user_id, MemoryRecord.id)
+        due.append(MemoryRecord.user_id == user_id)
+    swept: list[SweptMemory] = []
+    while True:
+        batch = (
+            select(MemoryRecord.id)
+            .where(*due)
+            .order_by(MemoryRecord.forget_after)
+            .limit(EXPIRY_SWEEP_BATCH_SIZE)
+            .with_for_update(skip_locked=True)
         )
-        await session.commit()
-        return [
-            SweptMemory(user_id=owner, memory_id=str(memory_id))
-            for owner, memory_id in result.all()
-        ]
+        async with memory_session() as session:
+            result = await session.execute(
+                update(MemoryRecord)
+                .where(MemoryRecord.id.in_(batch.scalar_subquery()))
+                .values(is_forgotten=True, forget_reason=_EXPIRY_FORGET_REASON)
+                .returning(MemoryRecord.user_id, MemoryRecord.id)
+            )
+            await session.commit()
+            rows = result.all()
+        swept.extend(
+            SweptMemory(user_id=owner, memory_id=str(memory_id)) for owner, memory_id in rows
+        )
+        if len(rows) < EXPIRY_SWEEP_BATCH_SIZE:
+            return swept
 
 
 async def get_all_live_memories(user_id: str) -> list[MemoryRecord]:

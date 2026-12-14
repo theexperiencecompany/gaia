@@ -16,7 +16,6 @@ from arq.connections import ArqRedis
 from arq.jobs import JobDef
 import fakeredis.aioredis
 import httpx
-from pymongo.errors import PyMongoError
 import pytest
 from sentry_sdk.types import Event
 import time_machine
@@ -24,6 +23,7 @@ import time_machine
 from app.constants.trigger_gates import GateAuthor
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
+from app.db.repositories.errors import RepositoryError
 from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.trigger_gate_models import AuthoredGate, TriggerGate
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
@@ -486,7 +486,7 @@ async def test_a_skip_whose_gate_write_fails_is_reported_and_still_skips(
     seams: SimpleNamespace, sentry_events: list[Event]
 ) -> None:
     seams.jev.mock(return_value=httpx.Response(200, json=_jev_body(0.99)))
-    seams.skipped.side_effect = PyMongoError("history down")
+    seams.skipped.side_effect = RepositoryError("history down")
 
     async with captured_wide_event() as event:
         await _fire([_workflow(), _workflow(gate=None, workflow_id="wf_ungated0001")])
@@ -498,11 +498,11 @@ async def test_a_skip_whose_gate_write_fails_is_reported_and_still_skips(
             "owner": "workflow",
             "job_id": WORKFLOW_ID,
             "user_id": USER_ID,
-            "error_type": "PyMongoError",
+            "error_type": "RepositoryError",
             "error": "history down",
         }
     ]
-    assert [e["exception"]["values"][-1]["type"] for e in sentry_events] == ["PyMongoError"]
+    assert [e["exception"]["values"][-1]["type"] for e in sentry_events] == ["RepositoryError"]
 
 
 async def test_a_workflow_that_fails_to_queue_names_its_trigger(seams: SimpleNamespace) -> None:

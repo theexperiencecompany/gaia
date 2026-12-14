@@ -28,12 +28,12 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
 
 from arq.connections import ArqRedis
 from arq.jobs import JobDef
-from bson import ObjectId
+import asyncpg
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -47,12 +47,13 @@ from langchain_core.language_models.fake_chat_models import (
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
 from langgraph.store.base import SearchOp
 from loguru import logger as loguru_logger
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 from prometheus_client import REGISTRY, CollectorRegistry
 from pydantic import Field, SecretStr
-from pymongo.periodic_executor import PeriodicExecutor
 from redis.asyncio.client import PubSub
 import respx
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import NullPool
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -71,14 +72,17 @@ from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
+import app.db.postgresql as postgresql_module
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.schema_migrations import upgrade_to_head
 from app.models.conversation_log_models import LoggedEntry, Reply, ReplySettled, UserMessage
 from app.models.conversation_models import LogPage
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, UserItem, WorkItem
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.screen import project_screen
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -89,6 +93,7 @@ from app.utils.file_links import FileLinks
 from app.utils.timezone import Timezone
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOutcome, ToolDataEntry
+from shared.py.ids import is_object_id, new_object_id
 from shared.py.wide_events import log, log_context
 from tests import redis_dbs
 
@@ -113,9 +118,11 @@ def required_settings_stubs(kind: DeploymentKind) -> dict[str, object]:
 
 async def users_get(user_id: str) -> UserDocument | None:
     """Stand in for user_repository.get: a non-ObjectId and UNKNOWN_USER_ID name no row."""
-    if not ObjectId.is_valid(user_id) or user_id == UNKNOWN_USER_ID:
+    if not is_object_id(user_id) or user_id == UNKNOWN_USER_ID:
         return None
-    return UserDocument.model_validate({"id": user_id, "onboarding": {"completed": True}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "id": user_id, "onboarding": {"completed": True}}
+    )
 
 
 def session_set_cookie(name: str, value: str, max_age: int, *, secure: bool) -> str:
@@ -244,6 +251,49 @@ def worker_redis_url(base_url: str) -> str:
     return base_url.rstrip("/") + f"/{db}"
 
 
+#: Which checkout runs the suite: two worktrees' runs on one lane would wipe each other's rows.
+_CHECKOUT = hashlib.sha256(str(Path(__file__).resolve().parents[3]).encode()).hexdigest()[:8]
+_migrated_databases: set[str] = set()
+
+
+def worker_database_url(purpose: str) -> str:
+    """Return a database beside DATABASE_URL's that only this checkout's xdist worker uses for purpose."""
+    parts = urlsplit(os.environ["DATABASE_URL"])
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    return urlunsplit(parts._replace(path=f"{parts.path}_{purpose}_{_CHECKOUT}_{worker}"))
+
+
+async def recreate_migrated_database(url: str) -> None:
+    """Drop url's database, then create it again and migrate it to head: what was in it is gone."""
+    parts = urlsplit(url)
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        await admin.execute(f'DROP DATABASE IF EXISTS "{parts.path.lstrip("/")}" WITH (FORCE)')
+    finally:
+        await admin.close()
+    _migrated_databases.discard(url)
+    await ensure_migrated_database(url)
+
+
+async def ensure_migrated_database(url: str) -> None:
+    """Create url's database when it is missing and migrate it to head, once per process."""
+    if url in _migrated_databases:
+        return
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+            await admin.execute(f'CREATE DATABASE "{name}"')
+    finally:
+        await admin.close()
+    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+    async with engine.begin() as connection:
+        await connection.run_sync(upgrade_to_head)
+    await engine.dispose()
+    _migrated_databases.add(url)
+
+
 @contextmanager
 def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Iterator[SimpleNamespace]:
     """Serve JEV at its Decisions URL and pin what decide_gate reads beside it: key, flag, PostHog, clock.
@@ -280,7 +330,9 @@ def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Iterator
     ):
         if now is not None:
             clock.enter_context(time_machine.travel(now, tick=False))
-        owner = UserDocument(id="gate-owner", timezone=tz.value)
+        owner = UserDocument(
+            email="user@example.com", id="d052d5912053f4603f062863", timezone=tz.value
+        )
         users.get = AsyncMock(return_value=owner)
         yield SimpleNamespace(
             jev=router.post(decisions_url(None)),
@@ -426,20 +478,16 @@ def local_timezone(tz_name: str) -> Iterator[None]:
             time.tzset()
 
 
-async def stored_conversation(
-    conversations: AsyncIOMotorCollection, conversation_id: str
-) -> dict[str, Any] | None:
-    """Read a stored conversation's head with its screen items, as a load projects them from its entries."""
-    head = await conversations.find_one({"conversation_id": conversation_id})
-    if head is None:
-        return None
-    doc = await conversation_repository.get(conversation_id, user_id=head["user_id"])
-    items = (
-        []
-        if doc is None
-        else [item.model_dump(mode="json") for item in shown_items(conversation_id, doc)]
+async def stored_conversation(conversation_id: str) -> dict[str, Any] | None:
+    """Read a stored conversation with its screen items, as a load projects them from its entries."""
+    owner = (await conversation_repository.owners_of([conversation_id])).get(conversation_id)
+    doc = (
+        None if owner is None else await conversation_repository.get(conversation_id, user_id=owner)
     )
-    return {**head, "items": items}
+    if doc is None:
+        return None
+    items = [item.model_dump(mode="json") for item in shown_items(conversation_id, doc)]
+    return {**doc.model_dump(), "items": items}
 
 
 def shown_items(conversation_id: str, page: LogPage) -> list[ScreenItem]:
@@ -465,53 +513,6 @@ def item_cards(item: ScreenItem) -> tuple[ToolDataEntry, ...]:
             return cards
         case _:
             return ()
-
-
-def worker_mongo_db_name(base_name: str | None = None) -> str:
-    """Return a per-xdist-worker MongoDB database name.
-
-    Same reason as worker_redis_url: fixtures wipe collections with
-    delete_many({}) on setup/teardown, so a shared database lets one worker
-    clear another's in-flight documents. Base defaults to GAIA_MONGO_DB_BASE
-    (default gaia_test) so CI lanes can share one mongod without colliding.
-    """
-    base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    return f"{base}_{worker}"
-
-
-#: pymongo's monitor threads notice a stop on their next 0.5 s tick; a client still running past this is stuck.
-MOTOR_CLIENT_STOP_SECONDS = 2.0
-
-
-def _still_running(executor: PeriodicExecutor) -> bool:
-    """Say whether a pymongo executor's thread is alive; its handle is a weakref that dies with the thread."""
-    try:
-        return executor._thread is not None and executor._thread.is_alive()
-    except ReferenceError:
-        return False
-
-
-def close_motor_client(client: AsyncIOMotorClient) -> None:
-    """Close a per-test Motor client and wait for its background threads, failing when one keeps running.
-
-    A closed client's 3 threads outlive it by up to 0.5 s; at a few milliseconds a test, hundreds
-    pile up, and under the mutation lane's data cap the next one cannot start.
-    """
-    delegate = client.delegate
-    executors = [delegate._kill_cursors_executor]
-    for server in delegate._topology._servers.values():
-        executors += [server._monitor._executor, server._monitor._rtt_monitor._executor]
-    client.close()
-    deadline = time.monotonic() + MOTOR_CLIENT_STOP_SECONDS
-    for executor in executors:
-        executor.join(max(deadline - time.monotonic(), 0))
-    running = [executor for executor in executors if _still_running(executor)]
-    if running:
-        raise RuntimeError(
-            f"{len(running)} Motor client thread(s) still running "
-            f"{MOTOR_CLIENT_STOP_SECONDS}s after close: {running}"
-        )
 
 
 def worker_rabbitmq_url(base_url: str) -> str:
@@ -965,7 +966,7 @@ CREDENTIAL_STORE_SECRET = "unit-test-instance-secret"
 
 
 class InMemoryCredentialStore:
-    """The credential store's Mongo rows, held encrypted in memory exactly as the service reads them."""
+    """The credential store's Postgres rows, held encrypted in memory exactly as the service reads them."""
 
     def __init__(self) -> None:
         self.configs: dict[str, ProviderConfig] = {}
@@ -1198,10 +1199,10 @@ async def log_history(
 
     messages are what a client reads back: type ("user" or "bot"), response, and message_id.
     """
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     asked: list[LoggedEntry] = []
     for message in messages:
-        message_id = message.get("message_id") or f"m-{ObjectId()}"
+        message_id = message.get("message_id") or f"m-{new_object_id()}"
         if message["type"] == "user":
             said = UserMessage(
                 id=message_id, text=message["response"], surface=ConversationSource.WEB
@@ -1227,6 +1228,51 @@ async def log_history(
         asked = []
 
 
+async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> bool:
+    """Insert the bare users row a user-owned row's foreign key needs; True when this call made it."""
+    async with engine.begin() as connection:
+        inserted = await connection.execute(
+            text(
+                "INSERT INTO users (id, email) VALUES (:id, :email)"
+                " ON CONFLICT DO NOTHING RETURNING id"
+            ),
+            {"id": user_id, "email": f"{user_id}@example.com"},
+        )
+        return inserted.first() is not None
+
+
+async def ensure_postgres_conversation(
+    engine: AsyncEngine, conversation_id: str, user_id: str
+) -> None:
+    """Insert the bare conversations head (and its user) a conversation-owned row's foreign key needs."""
+    await ensure_postgres_user(engine, user_id)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO conversations (conversation_id, user_id, source)"
+                " VALUES (:conversation_id, :user_id, :source) ON CONFLICT DO NOTHING"
+            ),
+            {
+                "conversation_id": conversation_id,
+                "user_id": user_id,
+                "source": ConversationSource.WEB.value,
+            },
+        )
+
+
+async def drop_postgres_user(engine: AsyncEngine, user_id: str) -> None:
+    """Delete a users row and, by cascade, every row it owns."""
+    async with engine.begin() as connection:
+        await connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+
+
+async def delete_bot_sessions(*platform_user_ids: str) -> None:
+    """Delete every bot session of these platform accounts, DMs and channels alike."""
+    for session in await bot_session_repository.list_sessions():
+        if session.platform_user_id in platform_user_ids:
+            await bot_session_repository.delete_by_session_key(session.session_key)
+
+
 def search_store(answer: Callable[[SearchOp], list[Any]]) -> MagicMock:
     """Build a BaseStore double whose abatch answers each SearchOp with answer(op), in order."""
     store = MagicMock()
@@ -1237,3 +1283,8 @@ def search_store(answer: Callable[[SearchOp], list[Any]]) -> MagicMock:
 def searched_namespaces(store: MagicMock) -> list[tuple[str, ...]]:
     """Return the namespace of every search the double's abatch received."""
     return [op.namespace_prefix for call in store.abatch.await_args_list for op in call.args[0]]
+
+
+def value_error_match(message: str) -> str:
+    """Return the pytest.raises match for a model validator whose ValueError says exactly message."""
+    return rf"Value error, {re.escape(message)} \[type=value_error"

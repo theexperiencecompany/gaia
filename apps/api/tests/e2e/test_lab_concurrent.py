@@ -17,9 +17,13 @@ from app.models.todo_models import TodoDocument
 from tests.e2e._harness.agent_lab import lab_world, token_from_seeded_env
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 from tests.e2e._harness.fake_todos import InMemoryTodos
+from tests.factories import stable_object_id
 
 # A real ObjectId: analytics refuses anything that is not a GAIA user id.
 USER_ID = "507f1f77bcf86cd799439011"
+
+TODO_A = stable_object_id("t-a")
+TODO_B = stable_object_id("t-b")
 
 pytestmark = pytest.mark.e2e
 
@@ -28,15 +32,15 @@ pytestmark = pytest.mark.e2e
 async def test_concurrent_runs_each_wake_only_their_own_todo(client: AsyncClient) -> None:
     fake = FakeAsyncSandbox()
     todos = InMemoryTodos(
-        TodoDocument(id="t-a", user_id=USER_ID, title="First chore", labels=[GAIA_TRACKED_LABEL]),
-        TodoDocument(id="t-b", user_id=USER_ID, title="Second chore", labels=[GAIA_TRACKED_LABEL]),
+        TodoDocument(id=TODO_A, user_id=USER_ID, title="First chore", labels=[GAIA_TRACKED_LABEL]),
+        TodoDocument(id=TODO_B, user_id=USER_ID, title="Second chore", labels=[GAIA_TRACKED_LABEL]),
     )
     question = {"hook_event_name": "Notification", "message": "SAME-QUESTION"}
     finished = {"hook_event_name": "Stop"}
 
     with lab_world(todos) as enqueue:
-        run_a = await _setup_lab_run(user_id=USER_ID, run_todo_id="t-a", sbx=fake.as_sandbox())
-        run_b = await _setup_lab_run(user_id=USER_ID, run_todo_id="t-b", sbx=fake.as_sandbox())
+        run_a = await _setup_lab_run(user_id=USER_ID, run_todo_id=TODO_A, sbx=fake.as_sandbox())
+        run_b = await _setup_lab_run(user_id=USER_ID, run_todo_id=TODO_B, sbx=fake.as_sandbox())
         assert not isinstance(run_a, str), run_a
         assert not isinstance(run_b, str), run_b
         token_a = await token_from_seeded_env(fake, run_a.run_id)
@@ -56,8 +60,8 @@ async def test_concurrent_runs_each_wake_only_their_own_todo(client: AsyncClient
 
     woken = [(call.args[2], call.args[3].payload["kind"]) for call in enqueue.await_args_list]
     assert woken == [
-        ("t-a", "Notification"),
-        ("t-b", "Notification"),
-        ("t-a", "Stop"),
-        ("t-b", "Stop"),
+        (TODO_A, "Notification"),
+        (TODO_B, "Notification"),
+        (TODO_A, "Stop"),
+        (TODO_B, "Stop"),
     ]

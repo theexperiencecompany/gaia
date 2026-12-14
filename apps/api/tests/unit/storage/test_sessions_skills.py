@@ -455,7 +455,7 @@ def test_edited_instructions_replace_the_previous_projection(tmp_path: Path) -> 
 
 
 def test_a_cleared_instruction_has_its_stale_projection_removed(tmp_path: Path) -> None:
-    # Mongo is the source of truth. A projection that outlives its record keeps
+    # The database is the source of truth. A projection that outlives its record keeps
     # feeding the subagent guidance the user deliberately deleted.
     materialize_instructions(tmp_path, {"slack": "v1", "gmail": "g1"})
 
@@ -500,7 +500,7 @@ def test_an_empty_instruction_body_produces_no_projection(tmp_path: Path) -> Non
     ],
 )
 def test_a_crafted_integration_id_writes_nothing_anywhere(tmp_path: Path, evil: str) -> None:
-    # integration ids reach here from Mongo documents an agent tool can write.
+    # integration ids reach here from database rows an agent tool can write.
     # A single unsafe component escapes the user's root and lands on another
     # tenant's tree on the shared mount.
     root = tmp_path / "u1"

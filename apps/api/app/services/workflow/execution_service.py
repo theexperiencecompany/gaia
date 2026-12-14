@@ -5,17 +5,24 @@ Service functions for tracking workflow execution history.
 """
 
 from datetime import UTC, datetime
+from hashlib import sha256
+from typing import Unpack
 from uuid import uuid4
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.models.workflow_execution_models import (
+    FireAttempt,
     RecordedCall,
+    RunCompletion,
+    RunEndReason,
+    RunMode,
     WorkflowExecution,
     WorkflowExecutionDocument,
     WorkflowExecutionsResponse,
     WorkflowExecutionStatus,
 )
+from app.models.workflow_models import TriggerType
 from app.services.workflow.run_trace import render_last_run
 from shared.py.wide_events import log
 
@@ -30,6 +37,16 @@ class WorkflowFireTimedOut(Exception):
             "run is unaffected."
         )
         self.limit_seconds = limit_seconds
+
+
+class WorkflowFireInterrupted(Exception):
+    """A try of a fire whose worker stopped mid-run, closed by a later try of the same job."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This run stopped partway because the server running it restarted. Anything it "
+            "had started before then may already have happened."
+        )
 
 
 class WorkflowRunContinues(Exception):
@@ -104,22 +121,46 @@ class WorkflowTurnFailed(WorkflowRunFailed):
     """
 
 
+_EXECUTION_ID_PREFIX = "exec_"
+_EXECUTION_ID_HEX = 12
+
+
 def new_execution_id() -> str:
     """Mint a workflow execution id: once per fire, by whoever starts it."""
-    return f"exec_{uuid4().hex[:12]}"
+    return f"{_EXECUTION_ID_PREFIX}{uuid4().hex[:_EXECUTION_ID_HEX]}"
+
+
+def execution_id_for_try(job_id: str, enqueued_at: datetime, job_try: int) -> str:
+    """Derive the execution id one try of a queued fire runs under, so a later try can find its run."""
+    digest = sha256(f"{job_id}:{enqueued_at.isoformat()}:{job_try}".encode()).hexdigest()
+    return f"{_EXECUTION_ID_PREFIX}{digest[:_EXECUTION_ID_HEX]}"
+
+
+def end_reason_of(error: BaseException) -> RunEndReason:
+    """Classify why a failed run ended; a failure no rule names is the agent's."""
+    if isinstance(error, WorkflowFireTimedOut):
+        return RunEndReason.TIMED_OUT
+    if isinstance(error, WorkflowFireInterrupted):
+        return RunEndReason.INTERRUPTED
+    if isinstance(error, PlaybookFallbackFailed):
+        return RunEndReason.PLAYBOOK_FALLBACK_FAILED
+    return RunEndReason.AGENT_ERROR
 
 
 async def create_execution(
     workflow_id: str,
     user_id: str,
     trigger_type: str = "manual",
-    conversation_id: str | None = None,
     execution_id: str | None = None,
+    run_mode: RunMode = RunMode.AGENT,
+    scheduled_for: datetime | None = None,
 ) -> WorkflowExecution:
     """Create a workflow execution record with status "running", under the id the fire was started with.
 
     Args:
-        trigger_type: manual, schedule, or an integration name.
+        trigger_type: a TriggerType value.
+        run_mode: system for a pipeline; an agent run until the playbook check picks a path.
+        scheduled_for: the schedule occurrence the fire was armed for.
     """
     execution = await workflow_executions_repository.create(
         WorkflowExecutionDocument(
@@ -128,8 +169,9 @@ async def create_execution(
             user_id=user_id,
             status="running",
             started_at=datetime.now(UTC),
-            trigger_type=trigger_type,
-            conversation_id=conversation_id,
+            trigger_type=TriggerType(trigger_type),
+            run_mode=run_mode,
+            scheduled_for=scheduled_for,
         )
     )
     # set_ns, not set(workflow=...): the caller already stamped the namespace with
@@ -151,55 +193,49 @@ async def create_execution(
 
 
 async def record_skipped_execution(
-    workflow_id: str,
+    attempt: FireAttempt,
     user_id: str,
     trigger_type: str,
+    *,
+    end_reason: RunEndReason,
     summary: str,
     conversation_id: str | None = None,
-    execution_id: str | None = None,
-) -> WorkflowExecution:
-    """Record a fire that never ran, so run history shows it and why instead of a silent gap."""
-    execution = await create_execution(
-        workflow_id=workflow_id,
-        user_id=user_id,
-        trigger_type=trigger_type,
-        execution_id=execution_id,
+) -> None:
+    """Record a fire that never ran, so run history shows it and why instead of a silent gap.
+
+    Written once, already closed, under the fire's execution id: a later write of the same
+    try finds it on record and adds nothing.
+    """
+    now = datetime.now(UTC)
+    await workflow_executions_repository.record_skipped(
+        WorkflowExecutionDocument(
+            execution_id=attempt.execution_id or new_execution_id(),
+            workflow_id=attempt.workflow_id,
+            user_id=user_id,
+            status="skipped",
+            end_reason=end_reason,
+            started_at=now,
+            completed_at=now,
+            trigger_type=TriggerType(trigger_type),
+            conversation_id=conversation_id,
+            summary=summary,
+            scheduled_for=attempt.scheduled_for,
+        )
     )
-    await complete_execution(
-        execution_id=execution.execution_id,
-        status="skipped",
-        summary=summary,
-        conversation_id=conversation_id,
-    )
-    return execution
 
 
 async def complete_execution(
-    execution_id: str,
-    status: WorkflowExecutionStatus,
-    summary: str | None = None,
-    error_message: str | None = None,
-    conversation_id: str | None = None,
-    trace: list[RecordedCall] | None = None,
+    execution_id: str, status: WorkflowExecutionStatus, **completion: Unpack[RunCompletion]
 ) -> bool:
-    """Update an execution record on completion.
-
-    Args:
-        trace: read by the next run instead of replaying the conversation's checkpoints.
-    """
+    """Update an execution record on completion; the trace is what the next run reads as history."""
     updated = await workflow_executions_repository.complete(
-        execution_id,
-        status=status,
-        summary=summary,
-        error_message=error_message,
-        conversation_id=conversation_id,
-        trace=trace,
+        execution_id, status=status, **completion
     )
     if updated is None:
         log.warning(
             f"{LogTag.WORKFLOW} Execution not found for completion",
             execution_id=execution_id,
-            conversation_id=conversation_id,
+            conversation_id=completion.get("conversation_id"),
         )
         return False
 

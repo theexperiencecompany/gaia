@@ -94,7 +94,7 @@ async def _apply_update(data: str | bytes) -> None:
     scope = _parse_scope(data)
     async with log_context("runtime_config_update", runtime_config={"scope": scope}):
         # The same pod-local drop a save runs on the saving pod, so the next
-        # read here re-reads Mongo and rebuilds its clients.
+        # read here re-reads Postgres and rebuilds its clients.
         if scope == COMPOSIO_AUTH_CONFIGS_SCOPE:
             invalidate_auth_config_cache()
         elif scope == INSTANCE_TOOLKITS_SCOPE:

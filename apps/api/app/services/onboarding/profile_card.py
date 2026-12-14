@@ -1,6 +1,5 @@
 """Utilities for generating user profile card data (holo card) and bio."""
 
-from datetime import UTC, datetime
 import random
 
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
@@ -13,10 +12,11 @@ from app.models.onboarding_models import (
     HoloCardLLMOutput,
     House,
     ProfileCardDesign,
-    UserProfileMetadata,
 )
 from app.models.user_models import BioStatus, UserDocument
 from shared.py.wide_events import log
+
+MEMBER_SINCE_FORMAT = "%b %d, %Y"
 
 
 def assign_random_house() -> House:
@@ -93,42 +93,14 @@ def generate_random_color() -> tuple[str, int]:
     return color_string, opacity
 
 
-async def get_user_metadata(user_id: str, user: UserDocument | None = None) -> UserProfileMetadata:
-    """Compute user metadata for the profile card: account_number and member_since.
+def member_since(user: UserDocument) -> str:
+    """Return the holo card's join date: the day the user's account was created."""
+    return user.created_at.strftime(MEMBER_SINCE_FORMAT)
 
-    user: the already-loaded user, to skip the repository read.
-    """
-    try:
-        if user is None:
-            user = await user_repository.get(user_id)
-        if user is None:
-            return UserProfileMetadata(
-                account_number=1,
-                member_since=datetime.now(UTC).strftime("%b %d, %Y"),
-            )
 
-        created_at = user.created_at
-
-        # Stable account number derived from when the user id was minted.
-        account_number = int(user_repository.id_created_at(user_id).timestamp()) % 1_000_000
-
-        # Format member since date. The isinstance guard stays: a document built
-        # with model_construct (or a legacy row read outside the repository) can
-        # still carry a non-datetime created_at.
-        member_since = (
-            created_at.strftime("%b %d, %Y")
-            if created_at and isinstance(created_at, datetime)
-            else datetime.now(UTC).strftime("%b %d, %Y")
-        )
-
-        return UserProfileMetadata(account_number=account_number, member_since=member_since)
-
-    except Exception:
-        # Fallback to defaults on error
-        return UserProfileMetadata(
-            account_number=1,
-            member_since=datetime.now(UTC).strftime("%b %d, %Y"),
-        )
+async def account_number(user: UserDocument) -> int:
+    """Return the card's account number: the user's rank by sign-up, the first user being 1."""
+    return await user_repository.count_created_before(user.created_at) + 1
 
 
 def _phrase_fallback(profession: str) -> str:

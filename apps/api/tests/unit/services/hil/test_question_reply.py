@@ -16,6 +16,7 @@ from app.services.hil.question_reply import (
     confirms_irreversible,
     question_answered_in_chat,
 )
+from tests.factories import stable_object_id
 
 MODULE = "app.services.hil.question_reply"
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -24,7 +25,7 @@ NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
 
 def _question(todo_id: str = "todo-1", text: str = "Which database?") -> WaitDocument:
     return WaitDocument(
-        id=f"q-{todo_id}",
+        id=stable_object_id(f"q-{todo_id}"),
         user_id=USER,
         condition=WaitCondition.QUESTION_ANSWERED,
         subject_id=f"chat-{todo_id}",

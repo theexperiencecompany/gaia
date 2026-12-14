@@ -1,4 +1,8 @@
-"""What a notification is about: one model per kind, told apart by the kind every one carries."""
+"""What a notification is about: one model per kind, told apart by the kind every one carries.
+
+An id naming a todo, workflow, reminder, approval or conversation is None once that row is
+deleted: the notification is history and outlives it.
+"""
 
 from typing import Annotated, Literal
 
@@ -14,7 +18,7 @@ class TodoNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.TODO]
-    todo_id: str
+    todo_id: str | None
 
 
 class TodoFailedNotification(BaseModel):
@@ -23,7 +27,7 @@ class TodoFailedNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.TODO_FAILED]
-    todo_id: str
+    todo_id: str | None
     retry_count: int = Field(ge=1)
 
 
@@ -33,7 +37,7 @@ class TodoTriggerFiredNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.TODO_TRIGGER_FIRED]
-    todo_id: str
+    todo_id: str | None
     subscription_id: str
 
 
@@ -52,7 +56,7 @@ class ReminderNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.REMINDER]
-    reminder_id: str
+    reminder_id: str | None
 
 
 class WorkflowCompletedNotification(BaseModel):
@@ -61,8 +65,8 @@ class WorkflowCompletedNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.WORKFLOW_COMPLETED]
-    workflow_id: str
-    conversation_id: str
+    workflow_id: str | None
+    conversation_id: str | None
 
 
 class WorkflowFailedNotification(BaseModel):
@@ -71,7 +75,7 @@ class WorkflowFailedNotification(BaseModel):
     model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
 
     kind: Literal[NotificationKind.WORKFLOW_FAILED]
-    workflow_id: str
+    workflow_id: str | None
     error_type: str | None = Field(
         default=None, description="The exception's class name, when the worker saw it."
     )
@@ -83,7 +87,7 @@ class WorkflowPausedNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.WORKFLOW_PAUSED]
-    workflow_id: str
+    workflow_id: str | None
     missing_integrations: list[str] = Field(min_length=1)
 
 
@@ -128,8 +132,8 @@ class ApprovalNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.APPROVAL]
-    conversation_id: str
-    approval_id: str
+    conversation_id: str | None
+    approval_id: str | None
 
 
 class QuestionNotification(BaseModel):
@@ -138,7 +142,7 @@ class QuestionNotification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal[NotificationKind.QUESTION]
-    conversation_id: str
+    conversation_id: str | None
 
 
 #: A notification's details, told apart by their kind.

@@ -36,7 +36,6 @@
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/health.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/readiness.py",
         "{workspaceRoot}/apps/api/scripts/post_deploy.py",
-        "{workspaceRoot}/apps/api/scripts/migrate_conversations.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/setup.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/auth_local.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/members.py",

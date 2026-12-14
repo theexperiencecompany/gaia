@@ -10,8 +10,12 @@ everything you know (the conversation, the user's memory, earlier pages) and use
 The browser stays open across your calls and your later runs in this chat, on the
 page you left it, until you call browser_close. The user's saved login for the
 site loads on its own. Use it ONLY for tasks that need a real website (forms,
-bookings, pages behind clicks); prefer web_search / fetch_webpages for reading and
-an integration when one exists.
+bookings, pages behind clicks). Before browser_open, check for a direct tool:
+the CONNECTED INTEGRATIONS in your context first, then activate_integration
+and its tools through execute. A suitable direct tool wins over the browser.
+Open the browser when no suitable direct tool exists and the task needs a
+live session or UI interaction. Prefer web_search / fetch_webpages for
+reading public pages.
 
 Args:
     task: What the user wants done in the browser, one sentence; shown to the user.

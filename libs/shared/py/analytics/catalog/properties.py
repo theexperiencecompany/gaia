@@ -17,7 +17,7 @@ class IdKind:
     name: str
 
 
-#: A Mongo ObjectId in its 24-hex string form.
+#: An ObjectId-format id in its 24-hex string form.
 ObjectIdStr = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{24}$"), IdKind("object_id")]
 
 #: A machine identifier: a uuid, a slug, a tool name, a flag key, an OpenRouter alias

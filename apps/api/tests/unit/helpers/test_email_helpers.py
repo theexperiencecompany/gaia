@@ -302,7 +302,9 @@ class TestProcessEmailContent:
     def test_message_id_is_the_summary_id(self) -> None:
         """A Gmail-API-shaped message cites its id (the summary's id) too."""
         emails = [
-            GmailMessageSummary(id="alt_id_1", sender="test@example.com", body="<p>Hello</p>")
+            GmailMessageSummary.model_validate(
+                {"id": "alt_id_1", "from": "test@example.com", "body": "<p>Hello</p>"}
+            )
         ]
         processed, failed = process_email_content(emails)
         assert len(processed) == 1
@@ -534,7 +536,9 @@ class TestStoreSingleProfile:
         assert "https://x.com/alice" in messages[0]["content"]
         assert "Bio: Software Engineer" in messages[0]["content"]
 
-    async def test_source_id_is_profile_url(self, mock_memory_engine: AsyncMock) -> None:
+    async def test_a_profile_is_learned_from_email_not_from_a_conversation(
+        self, mock_memory_engine: AsyncMock
+    ) -> None:
         await store_single_profile(
             "user_1",
             "github",
@@ -542,7 +546,7 @@ class TestStoreSingleProfile:
             "repos: 50",
         )
         call_kwargs = mock_memory_engine.retain.call_args.kwargs
-        assert call_kwargs["source_id"] == "https://github.com/alice"
+        assert "conversation_id" not in call_kwargs
         assert call_kwargs["source_type"] is MemorySourceType.EMAIL
 
     async def test_user_name_passed_through(self, mock_memory_engine: AsyncMock) -> None:
@@ -598,4 +602,3 @@ class TestStoreSingleProfile:
         await store_single_profile("user_1", platform, url, "some content")
         hints = mock_memory_engine.retain.call_args.kwargs["extraction_hints"]
         assert platform in hints
-        assert mock_memory_engine.retain.call_args.kwargs["source_id"] == url

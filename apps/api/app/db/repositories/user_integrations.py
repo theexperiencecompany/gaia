@@ -1,30 +1,97 @@
-"""Repository for the user_integrations collection.
+"""Repository for the user_integrations table and its user_integration_accounts rows.
 
-User-scoped; one document per (user_id, integration_id) (unique index),
-addressed by the business integration_id within a user. Tracks which
-integrations a user has added and whether they are connected.
+User-scoped; one row per (user_id, integration_id) (UNIQUE), addressed by the business
+integration_id within a user. A record is read in one statement: its columns plus its accounts,
+oldest first, as an ordered JSON subquery. Every write, account writes included, refreshes the
+user's cached record once its unit commits.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
-from pymongo.errors import DuplicateKeyError
+from sqlalchemy import (
+    ColumnClause,
+    ColumnElement,
+    Text,
+    delete,
+    func,
+    insert,
+    literal_column,
+    select,
+    update as sql_update,
+)
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert as pg_insert
+from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
+from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
 from app.constants.integrations import IntegrationStatus, ToolsSetup
-from app.db.repositories.cache import CachePolicy
-from app.db.repositories.cached_base import CachedUserScopedRepository, cached_query
+from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
+from app.db.tables.integrations import UserIntegrationAccountRow, UserIntegrationRow
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
     UserIntegrationUpdate,
 )
 
-_SET_ON_INSERT = "$setOnInsert"
-_COND = "$cond"
-_IF_NULL = "$ifNull"
-_ACCOUNTS_REF = "$accounts"
+_ACCOUNTS = "accounts"
+_Account = UserIntegrationAccountRow
+#: The enclosing statement's record key, named outright: a child subquery in an INSERT's or
+#: UPDATE's RETURNING list is not auto-correlated.
+_OUTER_USER_ID: ColumnClause[str] = literal_column(
+    f"{UserIntegrationRow.__tablename__}.user_id", Text
+)
+_OUTER_INTEGRATION_ID: ColumnClause[str] = literal_column(
+    f"{UserIntegrationRow.__tablename__}.integration_id", Text
+)
+_ACCOUNT_FIELDS = tuple(IntegrationAccount.model_fields)
+
+
+def account_values(account: IntegrationAccount) -> dict[str, object]:
+    """Return the user_integration_accounts columns an account is stored as; its status is derived."""
+    return account.model_dump(exclude=set(IntegrationAccount.model_computed_fields))
+
+
+def _accounts_subquery() -> ColumnElement[object]:
+    pairs: list[object] = []
+    for name in _ACCOUNT_FIELDS:
+        pairs.extend((name, getattr(_Account, name)))
+    account = func.jsonb_build_object(*pairs)
+    return (
+        select(func.jsonb_agg(aggregate_order_by(account, _Account.position)))
+        .where(_Account.user_id == _OUTER_USER_ID, _Account.integration_id == _OUTER_INTEGRATION_ID)
+        .scalar_subquery()
+        .label(_ACCOUNTS)
+    )
+
+
+def _record_of(user_id: str, integration_id: str) -> tuple[ColumnElement[bool], ...]:
+    return (
+        UserIntegrationRow.user_id == user_id,
+        UserIntegrationRow.integration_id == integration_id,
+    )
+
+
+def _status_write(status: IntegrationStatus, expired_reason: str | None) -> dict[str, object]:
+    """Return the values a status move writes, stamped now."""
+    # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+    return {"status": status, **_status_stamps(status, expired_reason, datetime.now(UTC))}
+    # pragma: no mutate end
+
+
+def _status_stamps(
+    status: IntegrationStatus, expired_reason: str | None, now: datetime
+) -> dict[str, object]:
+    """Return the stamps a status move writes: connecting clears the expiry, expiring records it."""
+    if status == IntegrationStatus.CONNECTED:
+        return {"connected_at": now, "expired_at": None, "expired_reason": None}
+    if status == IntegrationStatus.EXPIRED:
+        return {"expired_at": now, "expired_reason": expired_reason}
+    return {}
 
 
 class ConnectTransition(NamedTuple):
@@ -37,9 +104,9 @@ class ConnectTransition(NamedTuple):
 
 
 class UserIntegrationsRepository(
-    CachedUserScopedRepository[UserIntegrationDocument, UserIntegrationUpdate]
+    CachedUserScopedPostgresRepository[UserIntegrationDocument, UserIntegrationUpdate]
 ):
-    collection_name = "user_integrations"
+    table = UserIntegrationRow
     document_model = UserIntegrationDocument
     update_model = UserIntegrationUpdate
     uses_object_id = True
@@ -47,12 +114,183 @@ class UserIntegrationsRepository(
     # Read on every tool call and trigger event (which account a call or event is);
     # every write here goes through the base, which bumps the user's generation.
     cache_policy = CachePolicy(prefix=USER_INTEGRATION_CACHE_PREFIX)
+    composed_fields: ClassVar[frozenset[str]] = frozenset({_ACCOUNTS})
+
+    # ------------------------------------------------- row <-> document mapping
+
+    def _document_columns(self) -> list[ColumnElement[object]]:
+        return [*super()._document_columns(), _accounts_subquery()]
+
+    def _to_model(self, row: RowMapping) -> UserIntegrationDocument:
+        fields: dict[str, object] = {
+            name: row[name]
+            for name in UserIntegrationDocument.model_fields
+            if name not in self.composed_fields
+        }
+        fields[_ACCOUNTS] = row[_ACCOUNTS] or []
+        return UserIntegrationDocument.model_validate(fields)
+
+    # ------------------------------------------------- write primitives
+
+    @unit_of_work
+    async def create(self, doc: UserIntegrationDocument) -> UserIntegrationDocument:
+        """Insert the record, then its accounts, in one unit."""
+        stored = await super().create(doc)
+        if not doc.accounts:
+            return stored
+        await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
+        return await self._refresh(doc.user_id, doc.integration_id)
+
+    @unit_of_work
+    async def create_if_absent(
+        self, doc: UserIntegrationDocument
+    ) -> UserIntegrationDocument | None:
+        """Insert the record and its accounts unless the user already has the integration; None when they do."""
+        # pragma: no mutate start — the (user, integration) pair is the table's only unique key
+        claim = (
+            self._insert_statement(doc)
+            .on_conflict_do_nothing(
+                index_elements=[UserIntegrationRow.user_id, UserIntegrationRow.integration_id]
+            )
+            .returning(*self._document_columns())
+        )
+        # pragma: no mutate end
+        stored = await self._one(claim)
+        if stored is None:
+            return None
+        if not doc.accounts:
+            await self._after_write([stored], [])
+            return stored
+        await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
+        return await self._refresh(doc.user_id, doc.integration_id)
+
+    @unit_of_work
+    async def lock_record(
+        self, user_id: str, integration_id: str
+    ) -> UserIntegrationDocument | None:
+        """Take the user's lock on this integration's accounts until the open unit ends, then read the record fresh.
+
+        Changes to one account list queue behind each other, so a read-modify-write of it
+        cannot lose a racing change. Needs an open unit; the read bypasses the cache.
+        """
+        uow = current_unit()
+        await self._scalars(
+            select(
+                func.pg_advisory_xact_lock(
+                    USER_INTEGRATION_ACCOUNTS_LOCK_CLASS,
+                    func.hashtext(f"{user_id}:{integration_id}"),
+                )
+            )
+        )
+        uow.mark_written(self.cache_policy.scope_key(user_id))
+        return await self._find_one(*_record_of(user_id, integration_id))
+
+    @staticmethod
+    def _account_rows(
+        user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]
+    ) -> list[dict[str, object]]:
+        return [
+            {
+                "user_id": user_id,
+                "integration_id": integration_id,
+                "position": position,
+                **account_values(account),
+            }
+            for position, account in enumerate(accounts)
+        ]
+
+    async def _insert_accounts(
+        self, user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]
+    ) -> None:
+        await self._rowcount(
+            insert(_Account).values(self._account_rows(user_id, integration_id, accounts))
+        )
+
+    async def _replace_accounts(
+        self, user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]
+    ) -> None:
+        """Make the record's account rows exactly accounts, keeping the rows of those that stay.
+
+        A watch cascades from its account's row, so an account that stays is updated in place;
+        only an account that left the list loses its row (and the watches limited to it).
+        """
+        await self._rowcount(
+            delete(_Account).where(
+                _Account.user_id == user_id,
+                _Account.integration_id == integration_id,
+                _Account.id.not_in([account.id for account in accounts]),
+            )
+        )
+        if not accounts:
+            return
+        statement = pg_insert(_Account).values(
+            self._account_rows(user_id, integration_id, accounts)
+        )
+        key = ("user_id", "integration_id", "id")
+        await self._rowcount(
+            statement.on_conflict_do_update(
+                index_elements=list(key),
+                set_={
+                    column.name: column for column in statement.excluded if column.name not in key
+                },
+            )
+        )
+
+    async def _refresh(self, user_id: str, integration_id: str) -> UserIntegrationDocument:
+        """Read the record as this unit left it and refresh the user's cache on commit."""
+        stored = await self._find_one(*_record_of(user_id, integration_id))
+        if stored is None:
+            raise RepositoryError(f"user_integrations record {integration_id} vanished mid-write")
+        await self._after_write([stored], [])
+        return stored
+
+    @unit_of_work
+    async def _upsert(
+        self, user_id: str, integration_id: str, values: dict[str, object]
+    ) -> UserIntegrationDocument:
+        """Set values on the user's record, creating it (created now) when absent."""
+        changed = dict(values)
+        statement = (
+            pg_insert(UserIntegrationRow)
+            .values(
+                user_id=user_id,
+                integration_id=integration_id,
+                **changed,
+            )
+            .on_conflict_do_update(
+                index_elements=[UserIntegrationRow.user_id, UserIntegrationRow.integration_id],
+                set_=changed,
+            )
+            .returning(*self._document_columns())
+        )
+        stored = await self._one(statement)
+        if stored is None:
+            raise RepositoryError(f"user_integrations upsert returned no row for {integration_id}")
+        await self._after_write([stored], [])
+        return stored
+
+    @unit_of_work
+    async def _set(
+        self, values: dict[str, object], *where: ColumnElement[bool]
+    ) -> UserIntegrationDocument | None:
+        statement = (
+            sql_update(UserIntegrationRow)
+            .where(*where)
+            .values(dict(values))
+            .returning(*self._document_columns())
+        )
+        stored = await self._one(statement)
+        if stored is not None:
+            await self._after_write([stored], [])
+        return stored
+
+    # ------------------------------------------------- reads
 
     @cached_query(UserIntegrationDocument)
     async def get_for_user(
         self, user_id: str, integration_id: str
     ) -> UserIntegrationDocument | None:
-        return await self._find_one({"user_id": user_id, "integration_id": integration_id})
+        return await self._find_one(*_record_of(user_id, integration_id))
 
     @cached_query(list[UserIntegrationDocument])
     async def list_for_user(
@@ -71,7 +309,12 @@ class UserIntegrationsRepository(
     async def list_for_user_newest_first(self, user_id: str) -> list[UserIntegrationDocument]:
         return await self.list_for_user(user_id, sort=[("created_at", -1)])
 
+    async def delete_for_integrations(self, integration_ids: Sequence[str]) -> int:
+        """Delete every user's record of the integrations, refreshing each owner's cache."""
+        return await self._delete_where(UserIntegrationRow.integration_id.in_(integration_ids))
+
     async def delete_for_user(self, user_id: str, integration_id: str) -> bool:
+        """Delete the user's record; its accounts go with it (ON DELETE CASCADE)."""
         return await self.delete(integration_id, user_id=user_id)
 
     async def is_connected(self, user_id: str, integration_id: str) -> bool:
@@ -86,49 +329,23 @@ class UserIntegrationsRepository(
     async def is_expired(self, user_id: str, integration_id: str) -> bool:
         """Whether a *dead* connection, not one never set up, is why this is unusable.
 
-        The stored record is the only thing that tells the two apart — a live
+        The stored record is the only thing that tells the two apart: a live
         status check just says "not usable".
         """
         doc = await self.get_for_user(user_id, integration_id)
         return doc is not None and doc.status == IntegrationStatus.EXPIRED
 
-    async def mark_connected(self, user_id: str, integration_id: str) -> ConnectTransition:
-        """Write CONNECTED and report the transition, decided by the one write that makes it.
+    async def user_ids_with_integration(self, integration_id: str) -> list[str]:
+        """Every user_id that has added integration_id (cross-user fan-out for cache-bust/cleanup)."""
+        return await self._distinct("user_id", UserIntegrationRow.integration_id == integration_id)
 
-        The update matches only a record not already connected, and inserts one when the
-        user has none; a record already CONNECTED turns that upsert into a duplicate-key
-        insert, and the loser reports a re-auth rather than a second connect. Two callbacks
-        landing together therefore produce one transition, not two.
-        """
-        now = datetime.now(UTC)
-        try:
-            previous = await self._apply_raw_update(
-                {"user_id": user_id, "integration_id": integration_id},
-                {
-                    "$set": {
-                        "status": IntegrationStatus.CONNECTED,
-                        "connected_at": now,
-                        "expired_at": None,
-                        "expired_reason": None,
-                    },
-                    _SET_ON_INSERT: {"created_at": now},
-                },
-                extra_filter={"status": {"$ne": IntegrationStatus.CONNECTED}},
-                return_document=False,
-                upsert=True,
-            )
-        except DuplicateKeyError:
-            # Already connected: the unique index turned the insert away, so this is a re-auth.
-            existing = await self.get_for_user(user_id, integration_id)
-            return ConnectTransition(
-                newly_connected=False,
-                reconnected=existing is not None and existing.connected_at is not None,
-            )
-        if previous is None:
-            return ConnectTransition(newly_connected=True, reconnected=False)
-        return ConnectTransition(
-            newly_connected=True, reconnected=previous.connected_at is not None
+    async def user_ids_with_a_connection(self) -> list[str]:
+        """Every user_id with at least one connected integration."""
+        return await self._distinct(
+            "user_id", UserIntegrationRow.status == IntegrationStatus.CONNECTED
         )
+
+    # ------------------------------------------------- writes
 
     async def set_status(
         self,
@@ -140,27 +357,27 @@ class UserIntegrationsRepository(
     ) -> bool:
         """Upsert the user's connection status; always succeeds (the upsert matches or inserts).
 
-        connected_at/expired_at/expired_reason stamp on their transitions;
-        reconnecting clears the expiry stamps.
+        connected_at/expired_at/expired_reason stamp on their transitions; reconnecting
+        clears the expiry stamps.
         """
-        set_fields: dict[str, object] = {
-            "status": status,
-            "user_id": user_id,
-            "integration_id": integration_id,
-        }
-        if status == IntegrationStatus.CONNECTED:
-            set_fields["connected_at"] = datetime.now(UTC)
-            set_fields["expired_at"] = None
-            set_fields["expired_reason"] = None
-        elif status == IntegrationStatus.EXPIRED:
-            set_fields["expired_at"] = datetime.now(UTC)
-            set_fields["expired_reason"] = expired_reason
-        doc = await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, _SET_ON_INSERT: {"created_at": datetime.now(UTC)}},
-            upsert=True,
+        await self._upsert(user_id, integration_id, _status_write(status, expired_reason))
+        return True
+
+    @unit_of_work
+    async def mark_connected(self, user_id: str, integration_id: str) -> ConnectTransition:
+        """Write CONNECTED under the record's lock and report what that write changed.
+
+        A racing connect queues behind the lock and finds the record already connected, so two
+        callbacks landing together produce one transition, not two.
+        """
+        previous = await self.lock_record(user_id, integration_id)
+        reconnected = previous is not None and previous.connected_at is not None
+        if previous is not None and previous.status == IntegrationStatus.CONNECTED:
+            return ConnectTransition(newly_connected=False, reconnected=reconnected)
+        await self._upsert(
+            user_id, integration_id, _status_write(IntegrationStatus.CONNECTED, None)
         )
-        return doc is not None
+        return ConnectTransition(newly_connected=True, reconnected=reconnected)
 
     async def set_tools_setup(
         self,
@@ -171,12 +388,13 @@ class UserIntegrationsRepository(
         only_from: ToolsSetup | None = None,
     ) -> bool:
         """Record where the integration's tool discovery stands; with only_from, only out of that state."""
-        query: dict[str, object] = {"user_id": user_id, "integration_id": integration_id}
-        if only_from is not None:
-            query["tools_setup"] = only_from
-        doc = await self._apply_raw_update(query, {"$set": {"tools_setup": state}})
-        return doc is not None
+        guard = () if only_from is None else (UserIntegrationRow.tools_setup == only_from,)
+        stored = await self._set(
+            {"tools_setup": state}, *_record_of(user_id, integration_id), *guard
+        )
+        return stored is not None
 
+    @unit_of_work
     async def save_accounts(
         self,
         user_id: str,
@@ -187,176 +405,37 @@ class UserIntegrationsRepository(
         status: IntegrationStatus,
         expired_reason: str | None = None,
     ) -> UserIntegrationDocument:
-        """Replace the account list and primary, with the status derived from them, in one write.
+        """Replace the account list and primary, with the status derived from them, in one unit.
 
         Status stamps follow set_status: connected clears the expiry, expired records it.
         """
-        now = datetime.now(UTC)
-        set_fields: dict[str, object] = {
-            "user_id": user_id,
-            "integration_id": integration_id,
-            "accounts": [a.model_dump() for a in accounts],
-            "primary_account_id": primary_account_id,
-            "status": status,
-        }
-        if status == IntegrationStatus.CONNECTED:
-            set_fields["connected_at"] = now
-            set_fields["expired_at"] = None
-            set_fields["expired_reason"] = None
-        elif status == IntegrationStatus.EXPIRED:
-            set_fields["expired_at"] = now
-            set_fields["expired_reason"] = expired_reason
-        doc = await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
-            upsert=True,
+        await self._upsert(user_id, integration_id, _status_write(status, expired_reason))
+        await self._replace_accounts(user_id, integration_id, accounts)
+        # After the accounts: the primary's foreign key needs its account row to exist.
+        return await self._upsert(
+            user_id, integration_id, {"primary_account_id": primary_account_id}
         )
-        if doc is None:
-            raise RuntimeError(f"user_integrations upsert returned nothing for {integration_id}")
-        return doc
 
+    @unit_of_work
     async def set_account_nickname(
         self, user_id: str, integration_id: str, account_id: str, nickname: str | None
     ) -> UserIntegrationDocument | None:
         """Name one account in place, so concurrent writes to other accounts survive; None when absent."""
-        return await self._apply_raw_update(
-            {
-                "user_id": user_id,
-                "integration_id": integration_id,
-                "accounts.id": account_id,
-            },
-            {"$set": {"accounts.$[account].nickname": nickname}},
-            array_filters=[{"account.id": account_id}],
+        # pragma: no mutate start — an account id is unique on its own; the record key only restates it
+        renamed = (
+            sql_update(_Account)
+            .where(
+                _Account.user_id == user_id,
+                _Account.integration_id == integration_id,
+                _Account.id == account_id,
+            )
+            .values(nickname=nickname)
+            .returning(_Account.id)
         )
-
-    async def transition_account(
-        self,
-        user_id: str,
-        integration_id: str,
-        account_id: str,
-        *,
-        guard: Mapping[str, object],
-        updates: Mapping[str, object],
-    ) -> UserIntegrationDocument | None:
-        """Apply updates to one account only while it still matches guard; None when it does not.
-
-        The guard and the write are one update, so of two callbacks racing to restore the
-        same account exactly one transitions it; the other matches nothing and the caller
-        is not a publisher. A transition reconnects, so the record's expiry stamps clear.
-        """
-        now = datetime.now(UTC)
-        set_fields: dict[str, object] = {
-            f"accounts.$[account].{field}": value for field, value in updates.items()
-        }
-        set_fields.update(
-            {
-                "status": IntegrationStatus.CONNECTED,
-                "connected_at": now,
-                "expired_at": None,
-                "expired_reason": None,
-            }
-        )
-        return await self._apply_raw_update(
-            {
-                "user_id": user_id,
-                "integration_id": integration_id,
-                "accounts": {"$elemMatch": {"id": account_id, **guard}},
-            },
-            {"$set": set_fields},
-            array_filters=[{"account.id": account_id}],
-        )
-
-    async def append_account_if_absent(
-        self, user_id: str, integration_id: str, account: IntegrationAccount
-    ) -> UserIntegrationDocument:
-        """Append account unless its provider account is already on the record; return the record.
-
-        The presence check and the append are one pipeline update, so two callbacks for the
-        same new provider account store one account between them; the loser's caller finds
-        the winner's account by provider id in the returned record.
-        """
-        now = datetime.now(UTC)
-        # The filter supplies the identity fields on insert; the pipeline below stamps the rest.
-        await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {_SET_ON_INSERT: {"created_at": now}},
-            upsert=True,
-        )
-        present = {
-            "$anyElementTrue": [
-                {
-                    "$map": {
-                        "input": {_IF_NULL: [_ACCOUNTS_REF, []]},
-                        "as": "acct",
-                        "in": {
-                            "$eq": ["$$acct.connected_account_id", account.connected_account_id]
-                        },
-                    }
-                }
-            ]
-        }
-        doc = await self._apply_pipeline_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            [
-                {
-                    "$set": {
-                        "accounts": {
-                            _COND: [
-                                present,
-                                {_IF_NULL: [_ACCOUNTS_REF, []]},
-                                {
-                                    "$concatArrays": [
-                                        {_IF_NULL: [_ACCOUNTS_REF, []]},
-                                        [account.model_dump()],
-                                    ]
-                                },
-                            ]
-                        },
-                        "primary_account_id": {
-                            _COND: [
-                                present,
-                                "$primary_account_id",
-                                {_IF_NULL: ["$primary_account_id", account.id]},
-                            ]
-                        },
-                        "status": {_COND: [present, "$status", account.status.value]},
-                        "connected_at": {_COND: [present, "$connected_at", now]},
-                        "expired_at": {_COND: [present, "$expired_at", None]},
-                        "expired_reason": {_COND: [present, "$expired_reason", None]},
-                        "updated_at": {_COND: [present, "$updated_at", now]},
-                    }
-                }
-            ],
-        )
-        if doc is None:
-            raise RuntimeError(f"user_integrations append returned nothing for {integration_id}")
-        return doc
-
-    async def replace_legacy_account(
-        self,
-        user_id: str,
-        integration_id: str,
-        *,
-        accounts: list[IntegrationAccount],
-        primary_account_id: str | None,
-        status: IntegrationStatus,
-    ) -> UserIntegrationDocument | None:
-        """Move a pre-multi-account record onto its account list, dropping its single account id."""
-        return await self._apply_raw_update(
-            {"user_id": user_id, "integration_id": integration_id},
-            {
-                "$set": {
-                    "accounts": [a.model_dump() for a in accounts],
-                    "primary_account_id": primary_account_id,
-                    "status": status,
-                },
-                "$unset": {"connected_account_id": ""},
-            },
-        )
-
-    async def user_ids_with_integration(self, integration_id: str) -> list[str]:
-        """Every user_id that has added integration_id (cross-user fan-out for cache-bust/cleanup)."""
-        return await self._distinct("user_id", {"integration_id": integration_id})
+        # pragma: no mutate end
+        if not await self._scalars(renamed):
+            return None
+        return await self._refresh(user_id, integration_id)
 
 
 user_integration_repository = UserIntegrationsRepository()

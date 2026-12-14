@@ -4,6 +4,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import UserScopedDocument
+from app.models.payment_models import PlanType
 from app.schemas.common import ResponseModel
 
 
@@ -22,7 +23,6 @@ class UsageInfo(BaseModel):
 
 class FeatureUsage(BaseModel):
     feature_key: str
-    feature_title: str
     period: UsagePeriod
     used: int = 0
     limit: int = 0
@@ -31,14 +31,14 @@ class FeatureUsage(BaseModel):
 
 
 class UserUsageSnapshot(UserScopedDocument):
-    """A user's usage snapshot as stored in the ``usage_snapshots`` collection.
+    """A user's usage snapshot as stored in the ``usage_snapshots`` table.
 
-    User-scoped; ``id`` is the stringified Mongo ``_id``. ``created_at`` carries a
-    90-day TTL (see indexes). Snapshots are hourly-aggregated: a write merges into
+    User-scoped; ``id`` is the row's ObjectId-format id. ``created_at`` carries a
+    90-day retention (app/db/retention.py). Snapshots are hourly-aggregated: a write merges into
     the current hour's row and the base stamps ``updated_at``.
     """
 
-    plan_type: str
+    plan_type: PlanType
     features: list[FeatureUsage] = Field(default_factory=list)
     snapshot_date: datetime = Field(default_factory=lambda: datetime.now(UTC))
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -50,7 +50,7 @@ class UsageSnapshotUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    plan_type: str | None = None
+    plan_type: PlanType | None = None
 
 
 class HistoryUsagePeriod(BaseModel):

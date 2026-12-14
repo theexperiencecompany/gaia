@@ -19,6 +19,7 @@ from app.models.notification.notification_models import (
     NotificationRecord,
     NotificationRequest,
     NotificationSourceEnum,
+    NotificationStatus,
     NotificationType,
 )
 from app.services.notification.actions import ApiCallActionHandler
@@ -40,13 +41,15 @@ def _action() -> NotificationAction:
 
 
 def _record(details: NotificationDetails | None) -> NotificationRecord:
+    created_at = datetime.now(UTC)
     return NotificationRecord(
         id="notif-1",
         user_id=USER_ID,
-        created_at=datetime.now(UTC),
+        created_at=created_at,
         original_request=NotificationRequest(
             id="notif-1",
             user_id=USER_ID,
+            created_at=created_at,
             source=NotificationSourceEnum.AI_TODO_ADDED,
             type=NotificationType.INFO,
             content=NotificationContent(title="Title", body="Body"),
@@ -83,3 +86,13 @@ async def test_a_notification_about_nothing_sends_no_details() -> None:
     request = await _sent_request(None)
 
     assert json.loads(request.content)["details"] is None
+
+
+@pytest.mark.unit
+async def test_a_succeeded_action_archives_its_notification() -> None:
+    with respx.mock:
+        respx.post(ENDPOINT).mock(return_value=httpx.Response(200, json={}))
+        result = await ApiCallActionHandler().execute(_action(), _record(None), USER_ID, None)
+
+    assert result.update_notification is not None
+    assert result.update_notification.status == NotificationStatus.ARCHIVED

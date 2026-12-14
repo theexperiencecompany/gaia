@@ -1,7 +1,7 @@
 """A mutation shard must run where its mapped tests can actually connect.
 
 The contract tier is in the mutation test set, and its fixtures skip without
-USE_REAL_SERVICES=1 and live Mongo/Redis — or, worse, error on connect if the
+USE_REAL_SERVICES=1 and live Postgres/Redis — or, worse, error on connect if the
 variable is set and the services are not there, and an erroring test kills
 every mutant it touches.
 
@@ -98,7 +98,7 @@ def test_only_a_services_shard_starts_the_services(shard_steps: list[dict[str, A
     composite = _step(shard_steps, "uses", "./.github/actions/setup-python-test-env")
 
     assert composite.get("if") == SERVICES_POOL, (
-        "unconditional, every unit shard would bring up Mongo and Redis it "
+        "unconditional, every unit shard would bring up Postgres and Redis it "
         "never connects to and hold a test-services lane for the whole run"
     )
 

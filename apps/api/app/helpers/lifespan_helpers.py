@@ -22,8 +22,9 @@ async def init_reminder_service() -> None:
     """Initialize reminder scheduler and scan for pending reminders."""
     try:
         await reminder_scheduler.initialize()
-        await reminder_scheduler.scan_and_schedule_pending_tasks()
-        log.info("Reminder scheduler initialized and pending reminders scheduled")
+        if settings.background_work_enabled:
+            await reminder_scheduler.scan_and_schedule_pending_tasks()
+        log.info("Reminder scheduler initialized")
     except Exception as e:
         log.error(
             "Failed to initialize reminder scheduler", error=str(e), error_type=type(e).__name__
@@ -35,7 +36,8 @@ async def init_workflow_service() -> None:
     """Initialize workflow service."""
     try:
         await workflow_scheduler.initialize()
-        await workflow_scheduler.scan_and_schedule_pending_tasks()
+        if settings.background_work_enabled:
+            await workflow_scheduler.scan_and_schedule_pending_tasks()
         log.info("Workflow service initialized")
     except Exception as e:
         log.error(
@@ -51,24 +53,6 @@ async def init_websocket_broadcast_listener() -> None:
     except Exception as e:
         log.error(
             "Failed to start WebSocket broadcast listener",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def init_mongodb_async() -> None:
-    """Initialize MongoDB and create database indexes."""
-    try:
-        # Deferred import: deferred import kept out of module load path
-        from app.db.mongodb.mongodb import init_mongodb  # noqa: PLC0415 -- deferred
-
-        mongo_client = init_mongodb()
-        await mongo_client._initialize_indexes()
-        log.info("MongoDB initialized and indexes created")
-    except Exception as e:
-        log.error(
-            "Failed to initialize MongoDB and create indexes",
             error=str(e),
             error_type=type(e).__name__,
         )
@@ -174,7 +158,7 @@ async def close_langfuse() -> None:
 class StartupService(NamedTuple):
     """A startup coroutine plus whether its failure is fatal.
 
-    required=True  → failure aborts startup (Mongo, Redis, schedulers, outbound
+    required=True  → failure aborts startup (Postgres, Redis, schedulers, outbound
     topology): the process is useless without it, so crashing is the honest signal.
     required=False → best-effort: optional infrastructure / optimizations the app
     degrades gracefully without (the JuiceFS mount, the shared system subtree, cache

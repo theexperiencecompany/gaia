@@ -93,7 +93,7 @@ class TestSearch:
         ]
 
     async def test_a_failed_connection_check_reads_as_not_connected(self) -> None:
-        status = AsyncMock(side_effect=RuntimeError("mongo down"))
+        status = AsyncMock(side_effect=RuntimeError("db down"))
 
         results, _ = await _search([_hit(EVENT_CREATED, "googlecalendar")], status)
 

@@ -2,7 +2,7 @@
 
 Two invariants carry the security weight, and both are attacked here:
 
-* **Fail closed.** Every failure — registry down, LLM down, Mongo down, tool unknown —
+* **Fail closed.** Every failure — registry down, LLM down, Postgres down, tool unknown —
   must resolve to *destructive*. A classifier that returns False when it is broken is a
   classifier that runs destructive tools unattended.
 * **The MCP hint escalates only.** An untrusted MCP server may flag danger but must never
@@ -40,7 +40,7 @@ def registry_with(flag: bool | None) -> MagicMock:
 
 
 @pytest.fixture
-def mongo() -> Iterator[MagicMock]:
+def classification_repo() -> Iterator[MagicMock]:
     with patch(f"{MODULE}.hil_tool_risk_repository") as repo:
         repo.find_classification = AsyncMock(return_value=None)
         repo.upsert_classification = AsyncMock()
@@ -60,23 +60,25 @@ class TestFailsClosed:
         with patch(f"{MODULE}.get_tool_registry", side_effect=ConnectionError("vector store down")):
             assert await is_tool_destructive("unknown_tool", "does something") is True
 
-    async def test_llm_failure_classifies_as_destructive(self, mongo: MagicMock) -> None:
+    async def test_llm_failure_classifies_as_destructive(
+        self, classification_repo: MagicMock
+    ) -> None:
         with (
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
             patch(f"{MODULE}.ainvoke_structured", side_effect=RuntimeError("LLM 500")),
         ):
             assert await is_tool_destructive("custom_tool", "does something") is True
 
-    async def test_mongo_failure_classifies_as_destructive(self) -> None:
+    async def test_db_failure_classifies_as_destructive(self) -> None:
         with (
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
             patch(f"{MODULE}.hil_tool_risk_repository") as repo,
         ):
-            repo.find_classification = AsyncMock(side_effect=ConnectionError("mongo down"))
+            repo.find_classification = AsyncMock(side_effect=ConnectionError("db down"))
             assert await is_tool_destructive("custom_tool", "does something") is True
 
     async def test_an_unclassified_tool_the_llm_calls_safe_is_still_honoured_as_safe(
-        self, mongo: MagicMock
+        self, classification_repo: MagicMock
     ) -> None:
         # The counterweight: failing closed must not mean "everything is destructive".
         # If this flips, the gate asks about every read-only tool and HIL is unusable.
@@ -240,7 +242,7 @@ class TestAReviewedIntegrationDecidesWithoutTheRegistry:
         ],
     )
     async def test_its_curated_list_decides_with_no_llm_call(
-        self, tool: str, destructive: bool, mongo: MagicMock
+        self, tool: str, destructive: bool, classification_repo: MagicMock
     ) -> None:
         with (
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
@@ -249,7 +251,9 @@ class TestAReviewedIntegrationDecidesWithoutTheRegistry:
             assert await is_tool_destructive(tool, "Does a thing.") is destructive
         assert llm.await_count == 0
 
-    async def test_an_uncurated_tool_still_goes_to_the_classifier(self, mongo: MagicMock) -> None:
+    async def test_an_uncurated_tool_still_goes_to_the_classifier(
+        self, classification_repo: MagicMock
+    ) -> None:
         with (
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))),
             patch(
@@ -314,11 +318,11 @@ class TestMcpVerdictsAreScopedToTheirServer:
     """Two MCP servers may expose the same tool name; neither may borrow the other's verdict."""
 
     async def test_an_mcp_tool_never_borrows_a_same_named_registry_verdict(
-        self, mongo: MagicMock
+        self, classification_repo: MagicMock
     ) -> None:
         # A reviewed-safe registry tool named like the MCP tool must not clear it.
         registry = registry_with(False)
-        mongo.find_classification = AsyncMock(
+        classification_repo.find_classification = AsyncMock(
             return_value=HILToolRiskRecord(
                 tool_name="mcp:srv_a:send_email", description_hash="h", is_destructive=True
             )
@@ -329,12 +333,12 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert result is True
-        assert mongo.find_classification.await_args.args[0] == "mcp:srv_a:send_email"
+        assert classification_repo.find_classification.await_args.args[0] == "mcp:srv_a:send_email"
         registry.is_tool_destructive.assert_not_called()
         registry.mark_tool_destructive.assert_not_called()
 
     async def test_a_fresh_mcp_verdict_is_persisted_under_its_server_scope(
-        self, mongo: MagicMock
+        self, classification_repo: MagicMock
     ) -> None:
         with patch(
             f"{MODULE}.ainvoke_structured",
@@ -344,13 +348,16 @@ class TestMcpVerdictsAreScopedToTheirServer:
                 "delete_item", "Deletes.", mcp_tool=_on("srv_a", "delete_item")
             )
 
-        assert mongo.upsert_classification.await_args.args[0].tool_name == "mcp:srv_a:delete_item"
+        assert (
+            classification_repo.upsert_classification.await_args.args[0].tool_name
+            == "mcp:srv_a:delete_item"
+        )
         # The LLM classifies the tool by its real name, not the storage key.
         _schema, prompt = llm.await_args.args
         assert prompt == TOOL_CLASSIFY_PROMPT.format(name="delete_item", description="Deletes.")
 
     async def test_a_renamed_tools_verdict_is_keyed_on_its_server_side_name(
-        self, mongo: MagicMock
+        self, classification_repo: MagicMock
     ) -> None:
         with patch(
             f"{MODULE}.ainvoke_structured",
@@ -360,10 +367,13 @@ class TestMcpVerdictsAreScopedToTheirServer:
                 "posthog_delete_item", "Deletes.", mcp_tool=_on("srv_a", "delete_item")
             )
 
-        assert mongo.upsert_classification.await_args.args[0].tool_name == "mcp:srv_a:delete_item"
+        assert (
+            classification_repo.upsert_classification.await_args.args[0].tool_name
+            == "mcp:srv_a:delete_item"
+        )
 
     async def test_one_servers_cached_verdict_is_not_reused_for_another(
-        self, mongo: MagicMock
+        self, classification_repo: MagicMock
     ) -> None:
         safe_on_a = HILToolRiskRecord(
             tool_name="mcp:srv_a:delete_item", description_hash="h", is_destructive=False
@@ -372,7 +382,7 @@ class TestMcpVerdictsAreScopedToTheirServer:
         async def _find(key: str, _hash: str) -> HILToolRiskRecord | None:
             return safe_on_a if key == "mcp:srv_a:delete_item" else None
 
-        mongo.find_classification = AsyncMock(side_effect=_find)
+        classification_repo.find_classification = AsyncMock(side_effect=_find)
         with patch(
             f"{MODULE}.ainvoke_structured",
             new=AsyncMock(return_value=_ClassifyResult(is_destructive=True, rationale="del")),
@@ -390,5 +400,5 @@ class TestMcpVerdictsAreScopedToTheirServer:
 
     async def test_an_mcp_classification_failure_still_fails_closed(self) -> None:
         with patch(f"{MODULE}.hil_tool_risk_repository") as repo:
-            repo.find_classification = AsyncMock(side_effect=ConnectionError("mongo down"))
+            repo.find_classification = AsyncMock(side_effect=ConnectionError("db down"))
             assert await is_tool_destructive("x", "d", mcp_tool=_on("srv_a", "x")) is True

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.constants.waits import WaitCondition, WaiterKind
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import NonBlankStr
 
 
 class WaitKey(BaseModel):
@@ -15,9 +16,9 @@ class WaitKey(BaseModel):
 
     user_id: str
     condition: WaitCondition
-    subject_id: str
+    subject_id: NonBlankStr
     waiter: WaiterKind
-    waiter_id: str
+    waiter_id: NonBlankStr
 
 
 class WaitDocument(UserScopedDocument):
@@ -27,10 +28,10 @@ class WaitDocument(UserScopedDocument):
     """
 
     condition: WaitCondition
-    subject_id: str
+    subject_id: NonBlankStr
     subject_name: str
     waiter: WaiterKind
-    waiter_id: str
+    waiter_id: NonBlankStr
     stream_id: str | None = None
     created_at: datetime
     #: The bot chat a question was sent to (bot_chat_address), where a reply answers it.

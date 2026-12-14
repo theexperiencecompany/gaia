@@ -12,19 +12,23 @@ import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.coding import query_json_tool
 from app.agents.tools.coding.query_json_tool import (
+    JSONRecord,
     _apply_query,
+    _Condition,
     _load_records,
     _match_condition,
+    _Query,
     query_json,
 )
 
-CONFIG = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
+CONFIG: RunnableConfig = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
-RECORDS = [
+RECORDS: list[JSONRecord] = [
     {
         "from": "github",
         "subject": "PR merged",
@@ -52,6 +56,10 @@ RECORDS = [
 ]
 
 
+def _letter_records(letters: str) -> list[JSONRecord]:
+    return [{"letter": letter} for letter in letters]
+
+
 def _jsonl(tmp_path: Path, records=RECORDS) -> Path:
     f = tmp_path / "inbox.jsonl"
     f.write_text("\n".join(json.dumps(r) for r in records) + "\n")
@@ -68,27 +76,49 @@ def _mock_resolve(path: Path):
 @pytest.mark.parametrize(
     "cond,expected",
     [
-        ({"field": "from", "op": "contains", "value": "GIT"}, True),  # case-insensitive
-        ({"field": "from", "op": "contains", "value": "nope"}, False),
-        ({"field": "from", "op": "equals", "value": "github"}, True),
-        ({"field": "from", "op": "not_equals", "value": "github"}, False),
-        ({"field": "isRead", "op": "is_false"}, True),
-        ({"field": "isRead", "op": "is_true"}, False),
-        ({"field": "subject", "op": "exists"}, True),
-        ({"field": "missing", "op": "exists"}, False),
-        ({"field": "labels", "op": "in", "value": "UNREAD"}, True),
-        ({"field": "labels", "op": "in", "value": "SPAM"}, False),
-        ({"field": "time", "op": "gt", "value": "2026-06-01"}, True),
-        ({"field": "time", "op": "lt", "value": "2026-06-01"}, False),
+        (_Condition(field="from", op="contains", value="GIT"), True),  # case-insensitive
+        (_Condition(field="from", op="contains", value="nope"), False),
+        (_Condition(field="from", op="equals", value="github"), True),
+        (_Condition(field="from", op="not_equals", value="github"), False),
+        (_Condition(field="isRead", op="is_false"), True),
+        (_Condition(field="isRead", op="is_true"), False),
+        (_Condition(field="subject", op="exists"), True),
+        (_Condition(field="missing", op="exists"), False),
+        (_Condition(field="labels", op="in", value="UNREAD"), True),
+        (_Condition(field="labels", op="in", value="SPAM"), False),
+        (_Condition(field="time", op="gt", value="2026-06-01"), True),
+        (_Condition(field="time", op="lt", value="2026-06-01"), False),
     ],
 )
-def test_match_condition(cond: dict, expected: bool) -> None:
+def test_match_condition(cond: _Condition, expected: bool) -> None:
     assert _match_condition(RECORDS[0], cond) is expected
+
+
+@pytest.mark.parametrize(
+    "op,actual,value,expected",
+    [
+        ("gt", 5, 3, True),
+        ("gt", 3, 5, False),
+        ("gt", 3, 3, False),
+        ("lt", 3, 5, True),
+        ("lt", 5, 3, False),
+        ("lt", 3, 3, False),
+        ("gt", "b", "a", True),
+        ("gt", "a", "a", False),
+        ("lt", "a", "b", True),
+        ("lt", "a", "a", False),
+    ],
+)
+def test_ordering_ops_are_strict_for_numbers_and_strings(
+    op: str, actual: int | str, value: int | str, expected: bool
+) -> None:
+    cond = _Condition(field="n", op=op, value=value)
+    assert _match_condition({"n": actual}, cond) is expected
 
 
 def test_match_condition_type_mismatch_is_false_not_error() -> None:
     # gt across incompatible types must not raise.
-    assert _match_condition({"n": "abc"}, {"field": "n", "op": "gt", "value": 5}) is False
+    assert _match_condition({"n": "abc"}, _Condition(field="n", op="gt", value=5)) is False
 
 
 # --- _apply_query ------------------------------------------------------------ #
@@ -97,15 +127,17 @@ def test_match_condition_type_mismatch_is_false_not_error() -> None:
 def test_filter_and_project() -> None:
     out = _apply_query(
         RECORDS,
-        where=[{"field": "from", "op": "contains", "value": "github"}],
-        match="all",
-        fields=["subject"],
-        sort_by=None,
-        order="desc",
-        limit=50,
-        count_only=False,
-        unique_by=None,
-        group_count_by=None,
+        _Query(
+            where=[_Condition(field="from", op="contains", value="github")],
+            match="all",
+            fields=["subject"],
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by=None,
+        ),
     )
     assert out == [{"subject": "PR merged"}, {"subject": "issue opened"}]
 
@@ -113,18 +145,20 @@ def test_filter_and_project() -> None:
 def test_match_any_is_or() -> None:
     out = _apply_query(
         RECORDS,
-        where=[
-            {"field": "from", "op": "equals", "value": "github"},
-            {"field": "subject", "op": "contains", "value": "lunch"},
-        ],
-        match="any",
-        fields=["threadId"],
-        sort_by=None,
-        order="desc",
-        limit=50,
-        count_only=False,
-        unique_by=None,
-        group_count_by=None,
+        _Query(
+            where=[
+                _Condition(field="from", op="equals", value="github"),
+                _Condition(field="subject", op="contains", value="lunch"),
+            ],
+            match="any",
+            fields=["threadId"],
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by=None,
+        ),
     )
     assert len(out) == 3  # 2 github + 1 lunch
 
@@ -132,15 +166,17 @@ def test_match_any_is_or() -> None:
 def test_count_only() -> None:
     out = _apply_query(
         RECORDS,
-        where=[{"field": "isRead", "op": "is_true"}],
-        match="all",
-        fields=None,
-        sort_by=None,
-        order="desc",
-        limit=50,
-        count_only=True,
-        unique_by=None,
-        group_count_by=None,
+        _Query(
+            where=[_Condition(field="isRead", op="is_true")],
+            match="all",
+            fields=None,
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=True,
+            unique_by=None,
+            group_count_by=None,
+        ),
     )
     assert out == {"count": 2}
 
@@ -148,15 +184,17 @@ def test_count_only() -> None:
 def test_sort_and_limit() -> None:
     out = _apply_query(
         RECORDS,
-        where=[],
-        match="all",
-        fields=["time"],
-        sort_by="time",
-        order="desc",
-        limit=1,
-        count_only=False,
-        unique_by=None,
-        group_count_by=None,
+        _Query(
+            where=[],
+            match="all",
+            fields=["time"],
+            sort_by="time",
+            order="desc",
+            limit=1,
+            count_only=False,
+            unique_by=None,
+            group_count_by=None,
+        ),
     )
     assert out == [{"time": "2026-06-03"}]
 
@@ -164,48 +202,77 @@ def test_sort_and_limit() -> None:
 def test_unique_by() -> None:
     out = _apply_query(
         RECORDS,
-        where=[],
-        match="all",
-        fields=["threadId"],
-        sort_by=None,
-        order="desc",
-        limit=50,
-        count_only=False,
-        unique_by="threadId",
-        group_count_by=None,
+        _Query(
+            where=[],
+            match="all",
+            fields=["threadId"],
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by="threadId",
+            group_count_by=None,
+        ),
     )
+    assert isinstance(out, list)
     assert [r["threadId"] for r in out] == ["t1", "t2"]  # t1 deduped
+
+
+def test_group_count_by_orders_groups_by_count_not_by_value() -> None:
+    out = _apply_query(
+        _letter_records("azamaam"),
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by="letter",
+        ),
+    )
+    assert out == [
+        {"value": "a", "count": 4},
+        {"value": "m", "count": 2},
+        {"value": "z", "count": 1},
+    ]
 
 
 def test_group_count_by() -> None:
     out = _apply_query(
         RECORDS,
-        where=[],
-        match="all",
-        fields=None,
-        sort_by=None,
-        order="desc",
-        limit=50,
-        count_only=False,
-        unique_by=None,
-        group_count_by="from",
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by="from",
+        ),
     )
     assert out == [{"value": "github", "count": 2}, {"value": "bob@co.com", "count": 1}]
 
 
 def test_sort_with_missing_field_does_not_crash() -> None:
-    recs = [{"a": 1}, {"b": 2}]  # second lacks the sort key
+    recs: list[JSONRecord] = [{"a": 1}, {"b": 2}]  # second lacks the sort key
     out = _apply_query(
         recs,
-        where=[],
-        match="all",
-        fields=None,
-        sort_by="a",
-        order="asc",
-        limit=50,
-        count_only=False,
-        unique_by=None,
-        group_count_by=None,
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by="a",
+            order="asc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by=None,
+        ),
     )
     assert len(out) == 2  # None-sorted last, no TypeError
 
@@ -357,74 +424,82 @@ async def test_tool_file_not_found() -> None:
 
 def test_group_count_by_list_field_does_not_crash() -> None:
     # Gmail `labels` is a list -> was TypeError: unhashable type: 'list'.
-    recs = [{"labels": ["A", "B"]}, {"labels": ["A", "B"]}, {"labels": ["C"]}]
+    recs: list[JSONRecord] = [{"labels": ["A", "B"]}, {"labels": ["A", "B"]}, {"labels": ["C"]}]
     out = _apply_query(
         recs,
-        where=[],
-        match="all",
-        fields=None,
-        sort_by=None,
-        order="desc",
-        limit=50,
-        count_only=False,
-        unique_by=None,
-        group_count_by="labels",
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by="labels",
+        ),
     )
     assert {"value": ["A", "B"], "count": 2} in out
     assert {"value": ["C"], "count": 1} in out
 
 
 def test_unique_by_list_field_does_not_crash() -> None:
-    recs = [{"t": ["x"]}, {"t": ["x"]}, {"t": ["y"]}]
+    recs: list[JSONRecord] = [{"t": ["x"]}, {"t": ["x"]}, {"t": ["y"]}]
     out = _apply_query(
         recs,
-        where=[],
-        match="all",
-        fields=None,
-        sort_by=None,
-        order="desc",
-        limit=50,
-        count_only=False,
-        unique_by="t",
-        group_count_by=None,
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by="t",
+            group_count_by=None,
+        ),
     )
+    assert isinstance(out, list)
     assert [r["t"] for r in out] == [["x"], ["y"]]
 
 
 def test_sort_mixed_types_does_not_crash() -> None:
     # A field that is int in some records and str in others -> was TypeError.
-    recs = [{"s": 5}, {"s": "high"}, {"s": None}, {"s": 2}]
+    recs: list[JSONRecord] = [{"s": 5}, {"s": "high"}, {"s": None}, {"s": 2}]
     out = _apply_query(
         recs,
-        where=[],
-        match="all",
-        fields=None,
-        sort_by="s",
-        order="asc",
-        limit=50,
-        count_only=False,
-        unique_by=None,
-        group_count_by=None,
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by="s",
+            order="asc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by=None,
+        ),
     )
+    assert isinstance(out, list)
     assert [r["s"] for r in out] == [None, 2, 5, "high"]  # type-ranked, no crash
 
 
 @pytest.mark.parametrize("op", ["is_false", "is_true", "exists"])
 def test_missing_field_is_neither_true_nor_false(op: str) -> None:
     # is_false previously matched a record that simply lacked the field.
-    assert _match_condition({}, {"field": "read", "op": op}) is False
+    assert _match_condition({}, _Condition(field="read", op=op)) is False
 
 
 def test_is_false_matches_explicit_false_only() -> None:
-    assert _match_condition({"read": False}, {"field": "read", "op": "is_false"}) is True
-    assert _match_condition({"read": True}, {"field": "read", "op": "is_false"}) is False
+    assert _match_condition({"read": False}, _Condition(field="read", op="is_false")) is True
+    assert _match_condition({"read": True}, _Condition(field="read", op="is_false")) is False
 
 
 def test_contains_none_value_no_spurious_match() -> None:
     # value=None must not become the literal 'none' and match text containing 'none'.
     assert (
         _match_condition(
-            {"body": "error: none found"}, {"field": "body", "op": "contains", "value": None}
+            {"body": "error: none found"}, _Condition(field="body", op="contains", value=None)
         )
         is False
     )
@@ -433,15 +508,17 @@ def test_contains_none_value_no_spurious_match() -> None:
 def test_limit_zero_returns_empty() -> None:
     out = _apply_query(
         [{"a": 1}, {"a": 2}],
-        where=[],
-        match="all",
-        fields=None,
-        sort_by=None,
-        order="desc",
-        limit=0,
-        count_only=False,
-        unique_by=None,
-        group_count_by=None,
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by=None,
+            order="desc",
+            limit=0,
+            count_only=False,
+            unique_by=None,
+            group_count_by=None,
+        ),
     )
     assert out == []
 
@@ -464,3 +541,37 @@ async def test_tool_group_count_by_labels_end_to_end(tmp_path: Path) -> None:
             {"path": "inbox.jsonl", "group_count_by": "labels"}, config=CONFIG
         )
     assert "count" in out and "Error" not in out  # list-valued group key, no crash
+
+
+async def test_tool_sorts_by_field_in_the_requested_order(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "sort_by": "time", "order": "asc", "fields": ["time"]},
+            config=CONFIG,
+        )
+    assert [json.loads(line)["time"] for line in out.splitlines()] == [
+        "2026-06-01",
+        "2026-06-02",
+        "2026-06-03",
+    ]
+
+
+async def test_tool_defaults_to_newest_first(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "sort_by": "time", "fields": ["time"]}, config=CONFIG
+        )
+    assert [json.loads(line)["time"] for line in out.splitlines()] == [
+        "2026-06-03",
+        "2026-06-02",
+        "2026-06-01",
+    ]
+
+
+async def test_tool_dedupes_by_field(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "unique_by": "threadId", "fields": ["threadId"]},
+            config=CONFIG,
+        )
+    assert [json.loads(line)["threadId"] for line in out.splitlines()] == ["t1", "t2"]

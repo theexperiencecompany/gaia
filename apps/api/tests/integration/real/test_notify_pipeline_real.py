@@ -1,4 +1,4 @@
-"""Everything GAIA tells a user on its own goes through one retry-safe pipeline, against real Mongo and Redis.
+"""Everything GAIA tells a user on its own goes through one retry-safe pipeline, against real Postgres and Redis.
 
 The seams are the transports: the RabbitMQ publisher, Expo's HTTP endpoint, the
 device-token store and the websocket. Routing, the notification record, the
@@ -12,27 +12,43 @@ import json
 from typing import TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import httpx
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun, finish_todo_run
-from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
+from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.notifications import notification_repository
+from app.db.repositories.reminders import reminder_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.db.repositories.waits import wait_repository
-from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
+from app.db.repositories.workflows import workflow_repository
+from app.models.chat_models import ConversationSource
+from app.models.conversation_models import ConversationDocument
+from app.models.hil_models import ApprovalProposal
+from app.models.notification.notification_models import (
+    NotificationRecord,
+    NotificationSourceEnum,
+    NotificationStatus,
+)
+from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import TodoDocument, TodoUpdate
+from app.models.user_models import UserDocument
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.schemas.outbound import OutboundMessageEnvelope
 from app.services.conversation.bot_wake import BotWakingFrames
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation_service import get_or_create_todo_conversation
@@ -42,10 +58,11 @@ from app.services.integrations.integration_expiry import AccountExpired, announc
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
-from app.tasks.reminder_tasks import _execute_static_reminder
+from app.tasks.reminder_tasks import _deliver_reminder
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.conversation_wire import ReplyOutcome
-from tests.helpers import quiet_hours_excluding_now
+from shared.py.ids import new_object_id
+from tests.helpers import delete_bot_sessions, quiet_hours_excluding_now
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
     RecordingEffects,
@@ -57,8 +74,8 @@ from tests.unit.services.conversation.runtime_doubles import (
 
 pytestmark = pytest.mark.service
 
-LINKED_OID = ObjectId("6acc0dac0cc0a00000000201")
-UNLINKED_OID = ObjectId("6acc0dac0cc0a00000000202")
+LINKED_OID = "6acc0dac0cc0a00000000201"
+UNLINKED_OID = "6acc0dac0cc0a00000000202"
 TELEGRAM_USER_ID = "tg-notify-1"
 DEVICE_TOKEN = "ExponentPushToken[notify-pipeline]"
 
@@ -134,10 +151,10 @@ async def _no_tick() -> None:
 
 @pytest.fixture(autouse=True)
 def _runtime() -> None:
-    """Install the real Mongo conversation log and the production bot wake; nothing a Notice appends runs a step."""
+    """Install the real Postgres conversation log and the production bot wake; nothing a Notice appends runs a step."""
     install_runtime_ports(
         RuntimePorts(
-            log=MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC)),
+            log=ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC)),
             runner=ScriptedRunner(TickGate()),
             frames=BotWakingFrames(RecordingFrames()),
             effects=RecordingEffects(),
@@ -151,67 +168,74 @@ def _runtime() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _users(mongo_db, real_redis, conversations_collection, arq_pool):
-    oids = [LINKED_OID, UNLINKED_OID]
-    await mongo_db["users"].delete_many({"_id": {"$in": oids}})
-    await mongo_db["notifications"].delete_many({})
-    await mongo_db["notifications"].create_index("id", unique=True)
-    await mongo_db["bot_sessions"].delete_many({})
-    await mongo_db["bot_sessions"].create_index("session_key", unique=True)
-    await mongo_db["todos"].delete_many({"user_id": {"$in": [str(o) for o in oids]}})
-    await mongo_db["users"].insert_many(
-        [
-            {
-                "_id": oid,
-                "email": f"notify-{oid}@gaia.local",
-                "platform_links": {},
+async def _users(real_redis, conversation_owners, arq_pool):
+    user_ids = [str(oid) for oid in (LINKED_OID, UNLINKED_OID)]
+    for user_id in user_ids:
+        await user_repository.delete(user_id)
+    await delete_bot_sessions(TELEGRAM_USER_ID)
+    for user_id in user_ids:
+        await user_repository.create(
+            UserDocument(
+                id=user_id,
+                email=f"notify-{user_id}@gaia.local",
                 # Delivery is asserted, so the run's hour must never fall inside the user's quiet hours.
-                "quiet_hours": quiet_hours_excluding_now(),
-            }
-            for oid in oids
-        ]
-    )
+                quiet_hours=quiet_hours_excluding_now(),
+            )
+        )
     await PlatformLinkService.link_account(str(LINKED_OID), "telegram", TELEGRAM_USER_ID)
     yield
-    await mongo_db["users"].delete_many({"_id": {"$in": oids}})
-    await mongo_db["notifications"].delete_many({})
-    await mongo_db["bot_sessions"].delete_many({})
+    for user_id in user_ids:
+        await user_repository.delete(user_id)
+    await delete_bot_sessions(TELEGRAM_USER_ID)
 
 
-async def _notifications(mongo_db, user_id: str) -> list[dict[str, object]]:
-    return await mongo_db["notifications"].find({"user_id": user_id}).to_list(None)
+async def _notifications(user_id: str) -> list[NotificationRecord]:
+    return await notification_repository.list_for_user(user_id)
 
 
-async def _notices(mongo_db) -> list[_StoredNotice]:
-    return await mongo_db[CONVERSATION_ENTRIES_COLLECTION].find({"kind": "notice"}).to_list(None)
+async def _notices(engine: AsyncEngine) -> list[_StoredNotice]:
+    """Return the notices logged for this file's users, in commit order."""
+    async with engine.connect() as connection:
+        found = await connection.execute(
+            text(
+                "SELECT conversation_id, seq, text FROM conversation_entries"
+                " WHERE kind = 'notice' AND user_id = ANY(:users) ORDER BY at, seq"
+            ),
+            {"users": [str(LINKED_OID), str(UNLINKED_OID)]},
+        )
+        return [
+            _StoredNotice(conversation_id=row.conversation_id, seq=row.seq, text=row.text)
+            for row in found
+        ]
 
 
-def _reminder(user_id: str) -> ReminderModel:
-    return ReminderModel(
-        _id=str(ObjectId()),
-        user_id=user_id,
-        agent=AgentType.STATIC,
-        payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute").model_dump(),
-        repeat=None,
-        scheduled_at=datetime.now(UTC) + timedelta(hours=1),
-        status=ScheduledTaskStatus.SCHEDULED,
-        occurrence_count=0,
-        created_at=datetime.now(UTC),
-        updated_at=datetime.now(UTC),
+async def _stored_reminder(user_id: str) -> ReminderDocument:
+    return await reminder_repository.create(
+        ReminderDocument(
+            id=new_object_id(),
+            user_id=user_id,
+            payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),
+            repeat=None,
+            scheduled_at=datetime.now(UTC) + timedelta(hours=1),
+            status=ScheduledTaskStatus.SCHEDULED,
+            occurrence_count=0,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
     )
 
 
 async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_push(
-    mongo_db, delivered: Delivered
+    pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
-    reminder = _reminder(str(LINKED_OID))
+    reminder = await _stored_reminder(str(LINKED_OID))
 
-    await _execute_static_reminder(reminder)
-    await _execute_static_reminder(reminder)
+    await _deliver_reminder(reminder)
+    await _deliver_reminder(reminder)
 
-    (stored,) = await _notifications(mongo_db, str(LINKED_OID))
-    assert stored["status"] == "delivered"
-    (notice,) = await _notices(mongo_db)
+    (stored,) = await _notifications(str(LINKED_OID))
+    assert stored.status == NotificationStatus.DELIVERED
+    (notice,) = await _notices(pg_engine)
     # The user's own words, as they wrote them: no bold title, no model in between.
     assert notice["text"] == "Stretch\nStand up for a minute"
     # The bot hears it as one wake to follow the DM, where its follower renders the notice.
@@ -232,24 +256,44 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 async def test_a_workflow_result_is_delivered_once_on_the_users_channel(
-    mongo_db, delivered: Delivered, oid: ObjectId, bot_messages: int
+    pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
+    workflow = await workflow_repository.create(
+        WorkflowDocument(
+            user_id=str(oid),
+            title="Morning brief",
+            prompt="Summarise the day",
+            steps=[],
+            delivery=WorkflowDelivery.NOW,
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+        )
+    )
+    run_conversation = f"conv-{new_object_id()}"
+    await conversation_repository.create(
+        ConversationDocument(
+            conversation_id=run_conversation,
+            user_id=str(oid),
+            source=ConversationSource.WORKFLOW_SYSTEM,
+        )
+    )
     for _ in range(2):
         await notify_workflow_result(
-            workflow_id="wf-1",
+            workflow_id=workflow.id,
             workflow_title="Morning brief",
             user_id=str(oid),
             run=WorkflowRunResult(
                 execution_id="exec-1",
-                conversation_id="wf-conv-1",
+                conversation_id=run_conversation,
                 text="Three meetings today.",
                 message_class=ProactiveMessageClass.ROUTINE,
             ),
         )
 
-    (stored,) = await _notifications(mongo_db, str(oid))
-    assert stored["status"] == "delivered"
-    assert [n["text"] for n in await _notices(mongo_db)] == ["Three meetings today."] * bot_messages
+    (stored,) = await _notifications(str(oid))
+    assert stored.status == NotificationStatus.DELIVERED
+    assert [n["text"] for n in await _notices(pg_engine)] == [
+        "Three meetings today."
+    ] * bot_messages
     assert [w["destination_id"] for w in delivered.bot_messages] == [
         TELEGRAM_USER_ID
     ] * bot_messages
@@ -260,7 +304,7 @@ async def test_a_workflow_result_is_delivered_once_on_the_users_channel(
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
-    mongo_db, delivered: Delivered, oid: ObjectId, bot_messages: int
+    pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
     todo = await todo_repository.create(TodoDocument(user_id=str(oid), title="Watch flight prices"))
     finished = FinishedTodoRun(
@@ -275,14 +319,14 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
     )
     # A crash after the send and before the finish entry: the durable job runs it again.
     await finish_todo_run(finished)
-    await mongo_db["todos"].update_one(
-        {"_id": ObjectId(todo.id)}, {"$set": {"activity_content": ""}}
+    await todo_repository.update(
+        todo.id or "", user_id=str(oid), update=TodoUpdate(activity_content="")
     )
     await finish_todo_run(finished)
 
-    (stored,) = await _notifications(mongo_db, str(oid))
-    assert stored["status"] == "delivered"
-    assert [n["text"] for n in await _notices(mongo_db)] == [
+    (stored,) = await _notifications(str(oid))
+    assert stored.status == NotificationStatus.DELIVERED
+    assert [n["text"] for n in await _notices(pg_engine)] == [
         "Fares to Lisbon dropped 12%."
     ] * bot_messages
     assert [w["destination_id"] for w in delivered.bot_messages] == [
@@ -290,9 +334,13 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
     ] * bot_messages
 
 
-async def _telegram_chat_its_bot_follows(conversations_collection, conversation_id: str) -> None:
-    await conversations_collection.insert_one(
-        {"conversation_id": conversation_id, "user_id": str(LINKED_OID), "source": "telegram"}
+async def _telegram_chat_its_bot_follows(conversation_id: str) -> None:
+    await conversation_repository.create(
+        ConversationDocument(
+            conversation_id=conversation_id,
+            user_id=str(LINKED_OID),
+            source=ConversationSource.TELEGRAM,
+        )
     )
     await bot_session_repository.claim_session(
         session_key=f"telegram:{TELEGRAM_USER_ID}",
@@ -300,13 +348,22 @@ async def _telegram_chat_its_bot_follows(conversations_collection, conversation_
         platform_user_id=TELEGRAM_USER_ID,
         channel_id=None,
         candidate_conversation_id=conversation_id,
-        timestamp=datetime.now(UTC).isoformat(),
     )
 
 
-def _approval(user_id: str, conversation_id: str) -> GatedApproval:
+async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
+    """Register the approval in the ledger, as the gate does before it notifies."""
+    approval_id = await approval_ledger_repository.register(
+        ApprovalProposal(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            fingerprint="create_todo:renew-passport",
+            tool_name="create_todo",
+        ),
+        new_approval_id(),
+    )
     return GatedApproval(
-        approval_id="approval-1",
+        approval_id=approval_id,
         stream_id="stream-1",
         user_id=user_id,
         conversation_id=conversation_id,
@@ -318,38 +375,42 @@ def _approval(user_id: str, conversation_id: str) -> GatedApproval:
 
 
 async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the_prompt_to_its_bot(
-    mongo_db, conversations_collection, delivered: Delivered
+    pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
-    await _telegram_chat_its_bot_follows(conversations_collection, "conv-9")
+    conversation_id = f"conv-{new_object_id()}"
+    await _telegram_chat_its_bot_follows(conversation_id)
+    approval = await _approval(str(LINKED_OID), conversation_id)
     for _ in range(2):
-        await notify_approval_pending(_approval(str(LINKED_OID), "conv-9"))
+        await notify_approval_pending(approval)
 
     (push,) = delivered.pushes
     (message,) = push
     assert message["categoryId"] == "hil_approval"
     data = message["data"]
     assert isinstance(data, dict)
-    assert data["approval_id"] == "approval-1"
+    assert data["approval_id"] == approval.approval_id
     assert delivered.bot_messages == []
-    assert await _notices(mongo_db) == []
+    assert await _notices(pg_engine) == []
     assert delivered.socket_events == []
-    assert len(await _notifications(mongo_db, str(LINKED_OID))) == 1
+    assert len(await _notifications(str(LINKED_OID))) == 1
 
 
 @pytest.mark.parametrize(
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_a_link_to_it(
-    mongo_db, conversations_collection, delivered: Delivered, oid: ObjectId, bot_messages: int
+    pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
     """Regression for bug 30: no bot follows a todo's own chat, so its approvals never reached Telegram."""
-    todo_chat = await get_or_create_todo_conversation(str(oid), "todo-1", "Renew passport")
+    todo = await todo_repository.create(TodoDocument(user_id=str(oid), title="Renew passport"))
+    todo_chat = await get_or_create_todo_conversation(str(oid), todo.id or "", "Renew passport")
 
     # A replayed gate announces the same approval again.
+    approval = await _approval(str(oid), todo_chat)
     for _ in range(2):
-        await notify_approval_pending(_approval(str(oid), todo_chat))
+        await notify_approval_pending(approval)
 
-    assert [n["text"] for n in await _notices(mongo_db)] == [
+    assert [n["text"] for n in await _notices(pg_engine)] == [
         "**Want me to add “Renew passport” to your todos?**\n\n"
         f"[Approve or decline it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
     ] * bot_messages
@@ -357,20 +418,20 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
         TELEGRAM_USER_ID
     ] * bot_messages
     assert len(delivered.pushes) == 1
-    assert len(await _notifications(mongo_db, str(oid))) == 1
+    assert len(await _notifications(str(oid))) == 1
 
 
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
 
 
-async def _asked(oid: ObjectId, conversation_id: str) -> WaitDocument:
+async def _asked(oid: str, conversation_id: str, todo_id: str) -> WaitDocument:
     kept = await wait_repository.keep(
         WaitKey(
             user_id=str(oid),
             condition=WaitCondition.QUESTION_ANSWERED,
             subject_id=conversation_id,
             waiter=WaiterKind.TODO,
-            waiter_id="todo-1",
+            waiter_id=todo_id,
         ),
         WaitUpdate(subject_name=QUESTION, stream_id=None),
     )
@@ -379,18 +440,19 @@ async def _asked(oid: ObjectId, conversation_id: str) -> WaitDocument:
 
 
 async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answerable_there(
-    mongo_db, conversations_collection, delivered: Delivered
+    pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
     """A run's question takes the approvals' path: no bot follows a todo's chat, so it goes to the user's chat app."""
-    todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), "todo-1", "Sync Notion")
-    asked = await _asked(LINKED_OID, todo_chat)
+    todo = await todo_repository.create(TodoDocument(user_id=str(LINKED_OID), title="Sync Notion"))
+    todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), todo.id or "", "Sync Notion")
+    asked = await _asked(LINKED_OID, todo_chat, todo.id or "")
 
     # A run resumed after a crash replays the same ask call.
     for _ in range(2):
         await notify_question_pending(asked, "call-ask-1")
 
     link = f"[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
-    assert [n["text"] for n in await _notices(mongo_db)] == [f"**{QUESTION}**\n\n{link}"]
+    assert [n["text"] for n in await _notices(pg_engine)] == [f"**{QUESTION}**\n\n{link}"]
     assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [
@@ -400,10 +462,15 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
 
 
 async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_link_to_it(
-    mongo_db, conversations_collection, delivered: Delivered
+    pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
-    todo_chat = await get_or_create_todo_conversation(str(UNLINKED_OID), "todo-1", "Sync Notion")
-    asked = await _asked(UNLINKED_OID, todo_chat)
+    todo = await todo_repository.create(
+        TodoDocument(user_id=str(UNLINKED_OID), title="Sync Notion")
+    )
+    todo_chat = await get_or_create_todo_conversation(
+        str(UNLINKED_OID), todo.id or "", "Sync Notion"
+    )
+    asked = await _asked(UNLINKED_OID, todo_chat, todo.id or "")
 
     await notify_question_pending(asked, "call-ask-1")
 
@@ -414,25 +481,26 @@ async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_lin
     assert open_question.reply_to is None
     # The phone's push is an approval's alone: its buttons approve or decline.
     assert delivered.pushes == []
-    (stored,) = await _notifications(mongo_db, str(UNLINKED_OID))
+    (stored,) = await _notifications(str(UNLINKED_OID))
     assert QUESTION in str(stored)
 
 
 async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
-    mongo_db, conversations_collection, delivered: Delivered
+    pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
     """The reply that asks it is already in the user's Telegram chat."""
-    await _telegram_chat_its_bot_follows(conversations_collection, "conv-9")
+    todo = await todo_repository.create(TodoDocument(user_id=str(LINKED_OID), title="Sync Notion"))
+    await _telegram_chat_its_bot_follows("conv-9")
 
-    await notify_question_pending(await _asked(LINKED_OID, "conv-9"), "call-ask-1")
+    await notify_question_pending(await _asked(LINKED_OID, "conv-9", todo.id or ""), "call-ask-1")
 
     assert delivered.bot_messages == []
     assert delivered.pushes == []
-    assert await _notifications(mongo_db, str(LINKED_OID)) == []
+    assert await _notifications(str(LINKED_OID)) == []
 
 
 async def test_an_integration_expiry_raises_one_notification(
-    mongo_db, delivered: Delivered
+    pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
     account = MagicMock(id="acct-1", display_name="work")
     expired = AccountExpired(
@@ -445,9 +513,7 @@ async def test_an_integration_expiry_raises_one_notification(
         for _ in range(2):
             await announce_account_expiry(str(LINKED_OID), "gmail", expired, [], None)
 
-    (stored,) = await _notifications(mongo_db, str(LINKED_OID))
-    request = stored["original_request"]
-    assert isinstance(request, dict)
-    assert request["source"] == "integration_expired"
+    (stored,) = await _notifications(str(LINKED_OID))
+    assert stored.original_request.source == NotificationSourceEnum.INTEGRATION_EXPIRED
     assert delivered.bot_messages == []
     assert len(delivered.socket_events) == 1

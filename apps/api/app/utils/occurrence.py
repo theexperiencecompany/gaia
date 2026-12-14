@@ -50,12 +50,12 @@ def parse_occurrence_stamp(raw: object, task_id: str) -> datetime | None:
         return None
 
 
-def occurrence_window(moment: datetime) -> dict[str, datetime]:
-    """Return a Mongo filter matching the second moment falls in.
+def occurrence_bounds(moment: datetime) -> tuple[datetime, datetime]:
+    """Return the half-open second [start, end) moment falls in.
 
-    The stamp round-trips to a whole second while Mongo stores the armed
-    instant at millisecond precision, so an equality compare matched nothing
+    The stamp round-trips to a whole second while the row stores the armed
+    instant at sub-second precision, so an equality compare matched nothing
     and the reminder silently never fired.
     """
     start = moment.replace(microsecond=0)
-    return {"$gte": start, "$lt": start + OCCURRENCE_RESOLUTION}
+    return start, start + OCCURRENCE_RESOLUTION

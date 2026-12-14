@@ -595,7 +595,8 @@ def _add_text(repo: Path, rel: str, content: str) -> None:
 # with no `properties` cannot be twinned by anything.
 SHAPE_OPENAPI = (
     '{"components": {"schemas": {"TodoResponse": {"properties": '
-    '{"id": {}, "created_at": {}, "is_done": {}}}}}}'
+    '{"id": {}, "title": {}, "created_at": {}, "is_done": {}}}, '
+    '"TodoSummary": {"properties": {"id": {}, "title": {}, "description": {}}}}}}'
 )
 
 
@@ -717,6 +718,46 @@ def test_a_type_that_shares_too_few_fields_is_not_a_twin(tmp_path: Path) -> None
     assert process.returncode == 0, process.stdout
 
 
+def test_a_baselined_twin_stays_baselined_when_it_matches_another_model_first(
+    tmp_path: Path,
+) -> None:
+    # The model in a line is a label: models change, and the first one matched moves with them.
+    repo = _shape_repo(tmp_path)
+    _add_text(
+        repo,
+        "apps/web/src/components/TodoCard.tsx",
+        "export interface TodoCardModel {\n  id: string;\n  createdAt: string;\n  isDone: boolean;\n}\n",
+    )
+    _baseline(
+        repo,
+        "api-shape-twins.txt",
+        "# known\napps/web/src/components/TodoCard.tsx:TodoCardModel=OldName\n",
+    )
+
+    process = _run(repo, "api-schema-types")
+
+    assert process.returncode == 0, process.stdout
+    assert "no longer match" not in process.stdout
+
+
+def test_a_model_of_three_fields_is_too_generic_to_twin(tmp_path: Path) -> None:
+    repo = _shape_repo(tmp_path)
+    _add_text(
+        repo,
+        "apps/web/src/components/ReminderCard.tsx",
+        "export interface Reminder {\n"
+        "  id: string;\n"
+        "  title: string;\n"
+        "  description: string;\n"
+        "  dueAt: string;\n"
+        "}\n",
+    )
+
+    process = _run(repo, "api-schema-types")
+
+    assert process.returncode == 0, process.stdout
+
+
 def test_fields_after_a_callback_member_are_still_compared(tmp_path: Path) -> None:
     # The `>` of `=>` once closed the declaration, so every field after a callback went unread.
     repo = _shape_repo(tmp_path)
@@ -726,6 +767,7 @@ def test_fields_after_a_callback_member_are_still_compared(tmp_path: Path) -> No
         "export interface TodoCardProps {\n"
         "  onToggle: () => void;\n"
         "  id: string;\n"
+        "  title: string;\n"
         "  createdAt: string;\n"
         "  isDone: boolean;\n"
         "}\n",

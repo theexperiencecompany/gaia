@@ -2,47 +2,33 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Collection, Sequence
 from datetime import datetime
+import json
 
-import bson
-from bson import ObjectId
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import null, select, text, update as sql_update
 
-from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
-from app.db.repositories.conversation_entries import (
-    OUTPUTS_DROPPED_FIELD,
-    REVISION_FIELD,
-    store_errors,
-)
+from app.db.repositories.conversation_entries import ENTRIES
 from app.db.repositories.conversations import ConversationRepository
-
-#: An entry with tool cards, the partial filter of the sweep's index and a clause of its query.
-HOLDS_CARDS: dict[str, object] = {"tool_data.0": {"$exists": True}}
-OUTPUTS_TO_DROP_INDEX = "entry_outputs_to_drop"
-_UNSWEPT: dict[str, object] = {OUTPUTS_DROPPED_FIELD: {"$exists": False}}
+from app.db.tables.conversations import OUTPUTS_TO_DROP, ConversationEntryRow
+from app.db.unit_of_work import unit_of_work
 
 
 class EntryCards(BaseModel):
-    """An entry's tool cards as stored, with the _id and revision its rewrite is conditional on."""
+    """An entry's tool cards as stored, with the id and revision its rewrite is conditional on."""
 
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(alias="_id")
+    id: str
     revision: int | None = None
     # Raw on purpose: a typed read would drop a card's undeclared keys from what is written back.
     tool_data: list[dict[str, object]]
 
-    @field_validator("id", mode="before")
-    @classmethod
-    def _id_text(cls, value: object) -> object:
-        return str(value) if isinstance(value, ObjectId) else value
-
     @property
     def stored_bytes(self) -> int:
-        """Return the BSON size of the entry's cards."""
-        return len(bson.encode({"tool_data": self.tool_data}))
+        """Return the size of the entry's cards as stored JSON."""
+        return len(json.dumps(self.tool_data, separators=(",", ":")).encode())
 
 
 class ToolOutputRetentionRepository(ConversationRepository):
@@ -55,42 +41,36 @@ class ToolOutputRetentionRepository(ConversationRepository):
 
         excluding names entries this run already passed over, so a page never comes back.
         """
-        entries = self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION)
-        unswept = {
-            **HOLDS_CARDS,
-            **_UNSWEPT,
-            "at": {"$lt": at_before},
-            "_id": {"$nin": [ObjectId(entry_id) for entry_id in excluding]},
-        }
-        with store_errors("output retention read"):  # pragma: no mutate — error label
-            # pragma: no mutate start — the projection, order and hint only shape how the index is read
-            cursor = entries.find(
-                unswept,
-                {"_id": 1, REVISION_FIELD: 1, "tool_data": 1},
-                sort=[("at", 1)],
-                hint=OUTPUTS_TO_DROP_INDEX,
+        rows = await self._rows(
+            select(ENTRIES.id, ENTRIES.revision, ENTRIES.tool_data)
+            .where(
+                text(OUTPUTS_TO_DROP), ENTRIES.at < at_before, ENTRIES.id.not_in(list(excluding))
             )
-            # pragma: no mutate end
-            rows = [row async for row in cursor.limit(limit)]
-        return [EntryCards.model_validate(row) for row in rows]
+            .order_by(ENTRIES.at)
+            .limit(limit)
+        )
+        return [EntryCards.model_validate(dict(row)) for row in rows]
 
+    @unit_of_work
     async def store_cut(self, cut: Sequence[EntryCards]) -> frozenset[str]:
         """Write each entry's cut cards and mark it swept, unless it changed since it was read; return the ids written.
 
-        Neither revision nor the head's updatedAt moves: no client is told to refetch.
+        Neither revision nor the head's activity time moves: no client is told to refetch.
         """
-        written = await asyncio.gather(*(self._store_one(entry) for entry in cut))
-        return frozenset(entry_id for entry_id in written if entry_id is not None)
-
-    async def _store_one(self, entry: EntryCards) -> str | None:
-        """Return the entry's id once its cut landed, None when it changed since it was read."""
-        entries = self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION)
-        with store_errors("output retention write"):  # pragma: no mutate — error label
-            result = await entries.update_one(
-                {"_id": ObjectId(entry.id), REVISION_FIELD: entry.revision, **_UNSWEPT},
-                {"$set": {"tool_data": entry.tool_data, OUTPUTS_DROPPED_FIELD: True}},
+        written: set[str] = set()
+        for entry in cut:
+            stored = await self._scalars(
+                sql_update(ConversationEntryRow)
+                .where(
+                    ENTRIES.id == entry.id,
+                    ENTRIES.revision.is_not_distinct_from(entry.revision),
+                    ENTRIES.outputs_dropped.is_(False),
+                )
+                .values(tool_data=entry.tool_data or null(), outputs_dropped=True)
+                .returning(ENTRIES.id)
             )
-        return entry.id if result.matched_count else None
+            written.update(str(entry_id) for entry_id in stored)
+        return frozenset(written)
 
 
 tool_output_retention_repository = ToolOutputRetentionRepository()

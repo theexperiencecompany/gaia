@@ -23,7 +23,7 @@ pytestmark = pytest.mark.unit
 
 MODULE = "app.services.todos.subscription_gate"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 GAIA_GATE = AuthoredGate(condition="the email is from a customer", author=GateAuthor.GAIA)
 TURN_OFF = GateEdit(enabled=False)
 

@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from langgraph.store.base import GetOp, ListNamespacesOp, Op, PutOp, SearchOp
 import pytest
+from sqlalchemy import CursorResult
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
@@ -209,6 +210,18 @@ class TestEmbeddedText:
             match=r"^catalog put \('gmail',\)/'send' must name the fields to embed$",
         ):
             _embedded_text(op)
+
+    def test_a_put_with_no_value_is_refused_naming_the_document(self) -> None:
+        op = PutOp(namespace=("gmail",), key="send", value=None, index=["description"])
+
+        with pytest.raises(
+            ValueError, match=r"^catalog put \('gmail',\)/'send' has no value to embed$"
+        ):
+            _embedded_text(op)
+
+    def test_a_delete_that_returns_no_cursor_result_is_refused_naming_its_type(self) -> None:
+        with pytest.raises(TypeError, match=r"^a catalog DELETE returns a CursorResult, got str$"):
+            catalog_store._rowcount("not a result")
 
 
 class TestContentHashValue:
@@ -425,7 +438,7 @@ class TestSyncReadsTheNamespaces:
 
 class TestDeleteNamespace:
     async def test_every_row_of_the_namespace_goes_under_every_model(self) -> None:
-        result = MagicMock()
+        result = MagicMock(spec=CursorResult)
         result.rowcount = 4
         session = new_session(result)
 
@@ -480,12 +493,11 @@ class TestApply:
         sql, params = compiled(executed(session)[0])
         assert sql == (
             "INSERT INTO catalog_embeddings "
-            "(namespace, key, model, value, content_hash, embedding, created_at, updated_at) "
+            "(namespace, key, model, value, content_hash, embedding) "
             "VALUES (%(namespace_m0)s, %(key_m0)s, %(model_m0)s, %(value_m0)s::JSONB, "
-            "%(content_hash_m0)s, %(embedding_m0)s, now(), now()) "
+            "%(content_hash_m0)s, %(embedding_m0)s) "
             "ON CONFLICT (namespace, key, model) DO UPDATE SET value = excluded.value, "
-            "content_hash = excluded.content_hash, embedding = excluded.embedding, "
-            "updated_at = now()"
+            "content_hash = excluded.content_hash, embedding = excluded.embedding"
         )
         assert params == {
             "namespace_m0": "gmail",

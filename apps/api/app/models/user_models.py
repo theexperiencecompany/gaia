@@ -1,28 +1,33 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum, StrEnum
 import re
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from pydantic import (
-    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
+    computed_field,
     field_validator,
     model_validator,
 )
+from workos.types.user_management.authentication_response import AuthenticationMethod
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
-from app.models.document_models import MongoDocument
+from app.models.chat_channel_models import ChatChannel
+from app.models.document_models import StoredDocument
+from app.models.field_types import Int32, StoredEmail
 from app.models.first_steps_models import FirstStepsState
+from app.models.hil_models import HILPreferences
+from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
-from app.utils.email_utils import canonical_email
-from app.utils.timezone import is_valid_timezone
+from app.schemas.usage import BadgeTier
+from app.utils.timezone import ValidTimezone
 from shared.py.analytics.catalog.onboarding import (
     HeardFrom,
     OnboardingStep,
@@ -75,23 +80,6 @@ def clean_profession(value: str) -> str:
     return cleaned
 
 
-def _known_enum_value_or_unset(value: object, enum: type[Enum]) -> object:
-    """A stored value that is a member of ``enum`` today, else ``None``.
-
-    A historical row with a value outside today's enum is an unset field, not a
-    failed auth read; only our own code writes these, but the read must never
-    depend on that. Enum members are ``str``, so they pass as themselves, and a
-    dict or an int in the slot reads as unset rather than raising.
-
-    Each field is checked against its OWN enum. One merged set of every known
-    value looks equivalent and is not: ``OnboardingPhase`` and ``BioStatus``
-    both carry ``"completed"``, so a value belonging to the other enum passes
-    the guard and then fails Pydantic's coercion for the field's real type —
-    producing exactly the failed read the guard exists to prevent.
-    """
-    return value if isinstance(value, str) and value in {m.value for m in enum} else None
-
-
 def clean_other_need(value: str | None) -> str | None:
     """Whitespace-only is "nothing typed", not a need."""
     if value is None:
@@ -141,7 +129,7 @@ class UserUpdateResponse(BaseModel):
 class UpdateTimezoneResponse(BaseModel):
     success: bool = Field(..., description="Whether the timezone update succeeded")
     message: str = Field(..., description=_RESPONSE_MESSAGE_DESC)
-    timezone: str = Field(..., description="The timezone that was set")
+    timezone: ValidTimezone = Field(..., description="The timezone that was set")
 
 
 class OnboardingNeed(StrEnum):
@@ -219,19 +207,6 @@ class OnboardingPreferences(BaseModel):
         max_length=NEEDS_MAX_SELECTION,
         description="The jobs the user handed GAIA (onboarding Q2, up to three)",
     )
-
-    @field_validator("needs", mode="before")
-    @classmethod
-    def keep_the_needs_that_still_exist(cls, v: object) -> object:
-        """A stored document must always load: users who onboarded before the
-        pain-based Q2 hold values the enum no longer has and up to seven picks.
-        Unknown values are dropped and the list is cut to the cap, first picks
-        first. The strict check lives on ``OnboardingRequest``."""
-        if not isinstance(v, list):
-            return v
-        known = {need.value for need in OnboardingNeed}
-        kept = [need for need in dict.fromkeys(v) if need in known]
-        return kept[:NEEDS_MAX_SELECTION]
 
     response_style: str | None = Field(
         default=None,
@@ -360,22 +335,9 @@ class OnboardingAnswers(BaseModel):
 class OnboardingRequest(OnboardingAnswers):
     """The onboarding submission: the answers again, plus the browser's timezone."""
 
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None, description="User's detected timezone (e.g., 'America/New_York', 'UTC')"
     )
-
-    @field_validator("timezone")
-    @classmethod
-    def validate_timezone(cls, v: str | None) -> str | None:
-        if v is not None and v.strip():
-            v = v.strip()
-            # Canonical validation: accepts IANA names, ±HH:MM offsets, and UTC.
-            if not is_valid_timezone(v):
-                raise ValueError(
-                    f"Invalid timezone '{v}'. Use IANA timezone identifiers like 'Asia/Kolkata', 'America/New_York', 'UTC'"
-                )
-            return v
-        return v
 
 
 class LogoutResponse(ResponseModel):
@@ -390,29 +352,12 @@ class OnboardingPhaseUpdateRequest(BaseModel):
     phase: ReportedOnboardingStep = Field(..., description="The wizard step the user reached")
 
 
-class PlatformLinkRecord(TypedDict, total=False):
-    """One ``users.platform_links.{platform}`` entry — the bot-account link.
-
-    A ``TypedDict``, not a model (Type Safety item 6): it is written and read
-    in-process against an already-persisted subdocument, and the read path has to
-    keep tolerating legacy rows that stored a bare id instead of this mapping, so
-    validating it would add a failure mode without adding safety. ``total=False``
-    because only ``id`` is always written — ``username``/``display_name`` are
-    stored only when the platform's profile supplied them.
-    """
+class PlatformLinkRecord(TypedDict):
+    """One linked chat-platform account (a user_platform_links row); profile keys only when supplied."""
 
     id: str
-    username: str
-    display_name: str
-
-
-class _StoredProfession(BaseModel):
-    """The one key of a stored ``onboarding.preferences`` blob that the guard
-    below re-judges — parsed here so the raw row is read exactly once."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    profession: object = None
+    username: NotRequired[str]
+    display_name: NotRequired[str]
 
 
 class StartingJobs(BaseModel):
@@ -427,24 +372,14 @@ class StartingJobs(BaseModel):
 
 
 class OnboardingSubdocument(BaseModel):
-    """``users.onboarding`` — the wizard's answers plus everything the Gmail
-    personalization pipeline stamps on the user.
+    """A user's onboarding (the user_onboarding row and its reached steps).
 
-    ``extra="allow"``: production rows carry keys written by onboarding flows
-    that no longer exist, and dropping them here would silently strip them from
-    ``GET /me`` (which spreads the document) and from any read-modify-write.
-    Declared fields are what ``app/`` actually reads, so a reader is a typo-proof
-    attribute access instead of a ``.get()`` that can never fail.
-
-    The loosely-typed fields (``writing_style``, ``triage_summary``,
-    ``social_profiles``, ``clarify_answers``) stay mappings on purpose: they are
-    read back from rows written by older pipeline versions and are validated into
-    their real models at the point of use (``PersistedTriageSummary`` and
-    friends), so validating them here would turn a historical row into a failed
-    auth read.
+    The wizard's answers plus everything the Gmail personalization pipeline stamps on the
+    user. The JSONB fields (writing_style, triage_summary, social_profiles, clarify_answers)
+    are read whole and validated into their real models where used.
     """
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="forbid")
 
     # Wizard state.
     completed: bool = False
@@ -474,131 +409,61 @@ class OnboardingSubdocument(BaseModel):
     house: str | None = None
     personality_phrase: str | None = None
     user_bio: str = ""
-    account_number: int | None = None
-    member_since: str | None = None
     overlay_color: str = "rgba(0,0,0,0)"
     overlay_opacity: int = 40
 
-    @field_validator("phase", mode="before")
-    @classmethod
-    def an_unknown_phase_reads_as_unset(cls, value: object) -> object:
-        """A stored ``phase`` outside today's enum is an unset field, not a failed read."""
-        return _known_enum_value_or_unset(value, OnboardingPhase)
 
-    @field_validator("bio_status", mode="before")
-    @classmethod
-    def an_unknown_bio_status_reads_as_unset(cls, value: object) -> object:
-        """The same guard for ``bio_status``, against its own enum."""
-        return _known_enum_value_or_unset(value, BioStatus)
+class UserDocument(StoredDocument, HoldsQuietHours):
+    """A user: the users row with its onboarding and platform links (their own tables) composed in.
 
-    @field_validator("preferences", mode="before")
-    @classmethod
-    def a_non_mapping_preferences_blob_reads_as_unset(cls, value: object) -> object:
-        """``onboarding.preferences`` is an untyped blob in stored rows: a string
-        or a list there must read as "no preferences", not fail the whole user
-        read. Typing the field moved that blast radius from one account
-        projection to every authenticated request, so the leniency has to live
-        here."""
-        if value is None or isinstance(value, (OnboardingPreferences, Mapping)):
-            return value
-        return None
-
-    @field_validator("preferences", mode="before")
-    @classmethod
-    def a_stored_profession_todays_rules_reject_reads_as_unset(cls, value: object) -> object:
-        """A profession the input rules would refuse today is an unset field, not
-        a failed auth read.
-
-        ``OnboardingPreferences`` is both this stored subdocument's type and the
-        request body of ``PATCH /preferences``, so every tightening of
-        ``clean_profession`` applies retroactively: it re-judges rows the older,
-        laxer validator already accepted. When it refuses one, ``_to_model``
-        raises on the single-document read (``base.py``'s lenient guard covers
-        only the list read), ``authenticate_workos_session`` catches it and
-        returns an empty ``user_info``, and the caller is 401'd — WorkOS says they
-        are signed in, we say they are not, and signing in again lands in the same
-        loop with no self-service fix. Dropping the value keeps the account
-        readable; the write path stays strict, so nobody can type one of these in.
-        """
-        if not isinstance(value, Mapping):
-            return value
-        stored = _StoredProfession.model_validate(value).profession
-        if stored is None:
-            return value
-        if isinstance(stored, str):
-            try:
-                clean_profession(stored)
-            except ValueError:
-                # ValueError is clean_profession's only failure signal, and a
-                # refused stored value is exactly the case handled here.
-                pass
-            else:
-                return value
-        # Anything not readable text drops out: a non-str never reaches
-        # clean_profession, since profession: str | None rejects it at the type
-        # level first, failing the same read this guard exists to keep alive.
-        return {**value, "profession": None}
-
-
-class UserDocument(MongoDocument, HoldsQuietHours):
-    """A user as stored in MongoDB.
-
-    ``extra="allow"`` (not the usual ``ignore``): the auth layer's
-    ``build_user_context`` spreads the *entire* user document into
-    ``request.state.user``, and ``GET /me`` and the onboarding endpoints spread it
-    straight into their HTTP responses. Dropping undeclared fields here would
-    silently strip them from those payloads with no error anywhere. Declared
-    fields are all Optional so a legacy/partial row never fails an auth read.
-
-    The write side is now a closed set — every writer routes through
-    ``UserRepository`` and every field it can set is declared, so no *new*
-    undeclared field can appear. Tightening to ``ignore`` is still blocked on the read side:
-    it would drop whatever historical fields production rows carry, and that
-    inventory cannot be established from a dev sample. Flip it only after scanning
-    the production collection for undeclared top-level fields.
+    quiet_hours and first_steps are composed from users columns; onboarding, platform_links and
+    platform_links_connected_at from child tables (see repositories/users.py).
     """
 
-    model_config = ConfigDict(extra="allow")
-
-    email: Annotated[str, AfterValidator(canonical_email)] | None = None
+    email: StoredEmail
     name: str | None = None
     picture: str | None = None
-    timezone: str | None = None
-    created_at: datetime | None = None
+    timezone: ValidTimezone | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
+    #: How the account was created and how it last signed in; NULL for accounts that predate the stamps.
+    signup_method: AuthenticationMethod | None = None
+    last_login_at: datetime | None = None
+    last_login_method: AuthenticationMethod | None = None
     onboarding: OnboardingSubdocument | None = None
-    # These nested subdocuments are schemaless-ish and read via chained `.get`
-    # across many callers; typed as Any (not a sub-model) per this wave's scope.
-    hil_preferences: dict[str, Any] | None = None
-    notification_channel_prefs: dict[str, Any] | None = None
-    platform_links: dict[str, Any] | None = None
-    platform_links_connected_at: dict[str, Any] | None = None
+    hil_preferences: HILPreferences | None = None
+    notification_channel_prefs: dict[str, bool] | None = None
+    platform_links: dict[str, PlatformLinkRecord] | None = None
+    platform_links_connected_at: dict[str, datetime] | None = None
     # Order in which a proactive message picks its ONE chat platform; unset
     # means DEFAULT_CHAT_CHANNEL_PRIORITY.
-    chat_channel_priority: list[str] | None = None
+    chat_channel_priority: list[ChatChannel] | None = None
     starred_voice_ids: list[str] | None = None
     selected_voice_id: str | None = None
-    # Profile / billing display name used by the payments emails.
-    first_name: str | None = None
     # Email-to-memory processing markers (helpers/agents).
-    email_memory_processed: bool | None = None
     email_memory_processed_at: datetime | None = None
-    email_memory_count: int | None = None
-    integration_scan_states: dict[str, Any] | None = None
+    email_memory_count: Int32 | None = None
+    gmail_scanned_at: datetime | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def email_memory_processed(self) -> bool:
+        """Whether the user's email has been turned into memories: exactly when it was stamped done."""
+        return self.email_memory_processed_at is not None
+
     # Lifecycle / re-engagement markers (workers).
-    is_active: bool | None = None
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
-    inactive_email_count: int | None = None
+    inactive_email_count: Int32 = 0
     # Usage-limit upsell email dedupe (1/week — see send_limit_reached_email).
     last_limit_email_sent: datetime | None = None
     # Best activity-badge tier ever reached (monotonic; drives first-time
     # promotion emails — see usage_activity.sync_activity_tiers).
-    highest_activity_tier: str | None = None
+    highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
     # Nurture email sequence state (workers): completed_steps + send history.
-    nurture: dict[str, Any] | None = None
+    nurture: NurtureState | None = None
     # Activation checklist collapse (first_steps_service).
     first_steps: FirstStepsState | None = None
     # Signup's two outbound ESP deliveries, stamped when each lands (see
@@ -614,7 +479,7 @@ class UserDocument(MongoDocument, HoldsQuietHours):
 class UserHours(HoldsQuietHours):
     """Projection of a user's timezone and quiet hours: all placing a daily schedule reads."""
 
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
 
 
 class NamedEmailRow(BaseModel):
@@ -669,40 +534,40 @@ class AuthenticatedUser(BaseModel):
     email: str | None = None
     name: str | None = None
     picture: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
     onboarding: OnboardingSubdocument | None = None
-    # Typed exactly as ``UserDocument`` types them (loose there, per that
-    # class's note); nothing in ``app/`` reads them off the auth context, they
-    # are carried only so ``GET /me`` keeps serving them.
-    hil_preferences: dict[str, Any] | None = None
-    notification_channel_prefs: dict[str, Any] | None = None
-    platform_links: dict[str, Any] | None = None
-    platform_links_connected_at: dict[str, Any] | None = None
-    chat_channel_priority: list[str] | None = None
+    # Nothing in ``app/`` reads these off the auth context; they are carried only so
+    # ``GET /me`` keeps serving them.
+    hil_preferences: HILPreferences | None = None
+    notification_channel_prefs: dict[str, bool] | None = None
+    platform_links: dict[str, PlatformLinkRecord] | None = None
+    platform_links_connected_at: dict[str, datetime] | None = None
+    chat_channel_priority: list[ChatChannel] | None = None
     starred_voice_ids: list[str] | None = None
     selected_voice_id: str | None = None
-    first_name: str | None = None
     email_memory_processed: bool | None = None
     email_memory_processed_at: datetime | None = None
     email_memory_count: int | None = None
-    integration_scan_states: dict[str, Any] | None = None
-    is_active: bool | None = None
+    gmail_scanned_at: datetime | None = None
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None
     last_limit_email_sent: datetime | None = None
-    highest_activity_tier: str | None = None
+    highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
-    nurture: dict[str, Any] | None = None
+    nurture: NurtureState | None = None
     first_steps: FirstStepsState | None = None
     welcome_email_sent_at: datetime | None = None
     marketing_contact_added_at: datetime | None = None
     feature_flags: FeatureFlagChoices | None = None
     role: InstanceRole | None = None
     quiet_hours: QuietHours | None = None
+    signup_method: AuthenticationMethod | None = None
+    last_login_at: datetime | None = None
+    last_login_method: AuthenticationMethod | None = None
 
     def with_timezone(self, timezone: str) -> "AuthenticatedUser":
         """A copy carrying the resolved home timezone (the model is frozen)."""
@@ -779,22 +644,19 @@ class AuthenticatedUserResponse(BaseModel):
     email: str | None = None
     name: str | None = None
     picture: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
     hil_preferences: dict[str, Any] | None = None
-    notification_channel_prefs: dict[str, Any] | None = None
-    platform_links: dict[str, Any] | None = None
-    platform_links_connected_at: dict[str, Any] | None = None
+    notification_channel_prefs: dict[str, bool] | None = None
+    platform_links: dict[str, PlatformLinkRecord] | None = None
+    platform_links_connected_at: dict[str, datetime] | None = None
     starred_voice_ids: list[str] | None = None
     selected_voice_id: str | None = None
-    first_name: str | None = None
     email_memory_processed: bool | None = None
     email_memory_processed_at: datetime | None = None
     email_memory_count: int | None = None
-    integration_scan_states: dict[str, Any] | None = None
-    is_active: bool | None = None
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None
@@ -809,8 +671,6 @@ class PersonalizationBundle(BaseModel):
     personality_phrase: str
     user_bio: str
     bio_status: BioStatus
-    account_number: int
-    member_since: str
     overlay_color: str
     overlay_opacity: int
 
@@ -853,8 +713,10 @@ class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     picture: str | None = None
+    last_login_at: datetime | None = None
+    last_login_method: AuthenticationMethod | None = None
 
 
 @dataclass(frozen=True, slots=True)

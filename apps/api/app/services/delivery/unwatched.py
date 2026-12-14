@@ -7,7 +7,7 @@ browser) goes to the chat app its results go to, besides the phone's push.
 """
 
 from app.constants.chat import SourceCategory
-from app.constants.notifications import CHANNEL_TYPE_PUSH
+from app.constants.notifications import CHANNEL_TYPE_PUSH, NotificationChannel
 from app.db.repositories.conversations import conversation_repository
 from app.models.notification.notification_models import ChannelConfig
 from app.services.conversation.bot_followers import followed_session
@@ -35,5 +35,5 @@ def waiting_channels(chat: ChatChannel | None) -> list[ChannelConfig]:
     """Return where a wait on the user is told: the phone's push, and the chat app when one reaches them."""
     channels = [ChannelConfig(channel_type=CHANNEL_TYPE_PUSH)]
     if chat is not None:
-        channels.append(ChannelConfig(channel_type=chat.source.value))
+        channels.append(ChannelConfig(channel_type=NotificationChannel(chat.source.value)))
     return channels
