@@ -1002,3 +1002,138 @@ class TestReadOnlyAtCallTime:
             tool="list_issues"
         )
         assert [e for e in event["errors"] if e["msg"].startswith(LogTag.HIL)] == []
+
+
+SLACK = ScoutIntegration(integration_id="slack", name="Slack")
+ADA_ID, BEN_ID = USER_ID, make_user_id()
+ADA = USER
+BEN = PlaybookUser(email="ben@example.com", name="Ben", timezone="UTC")
+_CRITERIA = {"needs_you": "unanswered DMs", "important": "a question", "leave_out": "bots"}
+
+#: Each user's own workspace: their DM channels and what was said in them.
+_WORKSPACES: dict[str, dict[str, list[str]]] = {
+    ADA_ID: {"D0AAA1111": ["ada hears from x"], "D0AAA2222": ["ada hears from y"]},
+    BEN_ID: {"D0BBB3333": ["ben hears from z"]},
+}
+
+
+class _Slack:
+    """Slack as each user sees it: list_dms and fetch_history answer from the caller's workspace."""
+
+    def __init__(self) -> None:
+        self.fetched: list[tuple[str, str]] = []
+
+    def tools(self) -> dict[str, BaseTool]:
+        @tool
+        async def list_dms(config: RunnableConfig) -> str:
+            """List the signed-in user's direct message conversations."""
+            workspace = _WORKSPACES[agent_configurable(config)["user_id"]]
+            return json.dumps({"ims": list(workspace)})
+
+        @tool
+        async def fetch_history(
+            channel: Annotated[str, "Conversation id"], config: RunnableConfig
+        ) -> str:
+            """Fetch the messages of one conversation."""
+            user_id = agent_configurable(config)["user_id"]
+            self.fetched.append((user_id, channel))
+            messages = _WORKSPACES[user_id][channel]
+            return json.dumps(
+                {
+                    "messages": [
+                        {"ts": f"{channel}-{n}", "text": text} for n, text in enumerate(messages)
+                    ]
+                }
+            )
+
+        return {
+            "list_dms": list_dms.model_copy(update={"metadata": _READ_ONLY}),
+            "fetch_history": fetch_history.model_copy(update={"metadata": _READ_ONLY}),
+        }
+
+
+def _slack_report(history_step: dict[str, object]) -> str:
+    one_dm = "for_each" not in history_step
+    report = {
+        "watching": "Slack direct messages that wait for the user",
+        "criteria": _CRITERIA,
+        "steps": [{"id": "dms", "tool": "list_dms", "args": {}}, history_step],
+        "sources": [
+            {
+                "step_id": "history",
+                "kind": "direct message",
+                "items_path": "messages" if one_dm else "",
+                "fields": {"external_id": "ts", "title": "text"}
+                if one_dm
+                else {"external_id": "messages.0.ts", "title": "messages.0.text"},
+            }
+        ],
+        "signals": [],
+    }
+    return f"```json\n{json.dumps(report)}\n```"
+
+
+_SHAPE_ONLY = {
+    "id": "history",
+    "tool": "fetch_history",
+    "args": {"channel": "$item"},
+    "for_each": "$steps.dms.ims",
+    "max_items": 5,
+}
+#: What the real Slack recipe froze: a step per DM, named for the person, each with a literal channel id.
+_LITERAL = {"id": "history", "tool": "fetch_history", "args": {"channel": "D0AAA1111"}}
+
+
+def _learner(app: _Slack, history_step: dict[str, object], channels: Sequence[str]) -> _Learner:
+    del app
+    return _Learner(
+        script=[
+            ScriptedCall("list_dms", {}),
+            *(ScriptedCall("fetch_history", {"channel": channel}) for channel in channels),
+        ],
+        report=_slack_report(history_step),
+    )
+
+
+async def _learn_for_ada(app: _Slack, history_step: dict[str, object]) -> Any:
+    tools = ScoutTools(integration_id="slack", read_only=app.tools(), total=2, fingerprint="fp-1")
+    model = _learner(app, history_step, ["D0AAA1111"])
+    with _seams(app, "", model=model):
+        return await learn_scout(ADA, ADA_ID, SLACK, tools, _SPEND)
+
+
+class TestSlackShapedRecipe:
+    async def test_a_recipe_learned_for_ada_replays_on_bens_own_dms(self) -> None:
+        app = _Slack()
+
+        learned = await _learn_for_ada(app, _SHAPE_ONLY)
+        recipe = learned.recipe
+        assert recipe is not None, learned.freeze_problem
+        assert recipe.user_id is None
+        assert recipe.watch is not None
+        assert "D0AAA" not in recipe.watch.model_dump_json()
+        app.fetched.clear()
+        frozen = FrozenWatch(SLACK, recipe.watch.playbook, recipe.watch.sources)
+        with _seams(app, ""):
+            signals = await watch(BEN, BEN_ID, frozen, app.tools())
+
+        assert app.fetched == [(BEN_ID, "D0BBB3333")]
+        assert [signal.title for signal in signals] == ["ben hears from z"]
+
+    async def test_a_recipe_with_a_literal_dm_id_stays_private_to_its_learner(self) -> None:
+        app = _Slack()
+
+        learned = await _learn_for_ada(app, _LITERAL)
+
+        assert learned.recipe is not None
+        assert learned.recipe.user_id == ADA_ID
+
+    async def test_a_literal_dm_id_replayed_for_another_user_fails_loud(self) -> None:
+        app = _Slack()
+        learned = await _learn_for_ada(app, _LITERAL)
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        frozen = FrozenWatch(SLACK, learned.recipe.watch.playbook, learned.recipe.watch.sources)
+
+        with _seams(app, ""), pytest.raises((ScoutSourceFailed, PlaceholderError)):
+            await watch(BEN, BEN_ID, frozen, app.tools())

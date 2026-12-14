@@ -1,5 +1,7 @@
 """Repository for the scouts table: one row per (user, connected integration), UNIQUE."""
 
+from collections.abc import Sequence
+
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.briefings import ScoutRow
 from app.models.scout_models import ScoutDocument, ScoutUpdate
@@ -31,6 +33,10 @@ class ScoutsRepository(UserScopedPostgresRepository[ScoutDocument, ScoutUpdate])
     async def count_on_recipe(self, recipe_id: str) -> int:
         """Count the users whose scout replays the recipe, across every user."""
         return await self._count(ScoutRow.recipe_id == recipe_id)
+
+    async def delete_on_recipes(self, recipe_ids: Sequence[str]) -> int:
+        """Delete every user's scout that replays one of the recipes; return how many."""
+        return await self._delete_where(ScoutRow.recipe_id.in_(recipe_ids))
 
     async def delete_for(self, user_id: str, integration_id: str) -> int:
         return await self._delete_where(

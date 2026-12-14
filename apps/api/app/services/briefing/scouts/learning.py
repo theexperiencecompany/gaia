@@ -18,7 +18,7 @@ from app.models.scout_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.briefing.scouts.learn import learn_scout
-from app.services.briefing.scouts.recipes import store_learned
+from app.services.briefing.scouts.recipes import Relearn, store_learned
 from app.services.briefing.scouts.spend import start_learn
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
 from app.services.workflow.playbook.evaluator import PlaybookUser
@@ -86,8 +86,11 @@ async def learn_on_brief(
     tools: ScoutTools,
     slot: LearnSlot,
     stale: ScoutDocument | None = None,
+    relearn_as: Relearn = Relearn.RECIPE,
 ) -> ScoutResult:
     """Learn the scout once; a learn that freezes nothing, or raises, starts or extends a backoff.
+
+    A Relearn.PRIVATE learn stores the recipe as the user's own even when it is shape-only.
 
     A brief's second learn waits for a later brief, so one brief never pays for several.
     """
@@ -106,8 +109,11 @@ async def learn_on_brief(
         await _record_failed_learn(user.id, tools, stale, now)
         watch = None
     else:
-        await store_learned(user.id, learned.recipe)
-        watch = learned.recipe.watch
+        recipe = learned.recipe
+        if relearn_as is Relearn.PRIVATE:
+            recipe = recipe.model_copy(update={"user_id": user.id})
+        await store_learned(user.id, recipe)
+        watch = recipe.watch
     nothing = learned.recipe is not None and watch is None
     return ScoutResult(
         integration_id=integration.integration_id,
@@ -124,8 +130,9 @@ async def relearn(
     tools: ScoutTools,
     scout: ScoutDocument,
     slot: LearnSlot,
+    relearn_as: Relearn = Relearn.RECIPE,
 ) -> ScoutResult:
     """Learn a stored scout again, unless its last failed learn is still backing off."""
     if scout.next_learn_at is not None and datetime.now(UTC) < scout.next_learn_at:
         return skipped(integration, ScoutSkipReason.BACKOFF)
-    return await learn_on_brief(user, integration, tools, slot, scout)
+    return await learn_on_brief(user, integration, tools, slot, scout, relearn_as)

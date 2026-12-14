@@ -64,3 +64,87 @@ def test_an_id_listed_under_an_id_key_is_one_the_app_returned() -> None:
     steps = [ToolStep(id="mine", tool="list_issues", args={"assignee": "u-92"})]
 
     assert is_shared(steps, calls, ADA) is False
+
+
+_SLACK_DMS = LearnCall(
+    tool_name="SLACK_LIST_CONVERSATIONS",
+    args={"types": "im"},
+    result={"channels": [{"id": "D04ABC123XY", "user": "U05ZZZ999QQ"}]},
+)
+_SLACK_USERS = LearnCall(
+    tool_name="SLACK_LIST_ALL_USERS",
+    args={},
+    result={"members": [{"id": "U05ZZZ999QQ", "real_name": "Benjamin Ortiz"}]},
+)
+
+
+def _slack_steps(step_id: str = "dms", channel: object = "$item.id") -> list[ToolStep]:
+    return [
+        ToolStep(id="list", tool="SLACK_LIST_CONVERSATIONS", args={"types": "im"}),
+        ToolStep(id=step_id, tool="SLACK_FETCH_CONVERSATION_HISTORY", args={"channel": channel}),
+    ]
+
+
+def test_a_recipe_resolving_its_ids_from_earlier_steps_is_shared() -> None:
+    steps = _slack_steps(channel="$steps.list.channels.0.id")
+
+    assert is_shared(steps, [_SLACK_DMS, _SLACK_USERS], ADA) is True
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [
+        "D04ABC123XY",
+        "C0123ABCD",
+        "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "507f1f77bcf86cd799439011",
+    ],
+    ids=["slack_dm", "slack_channel", "uuid", "object_id"],
+)
+def test_a_literal_that_looks_like_an_entity_id_is_the_learners_alone_even_if_no_call_returned_it(
+    literal: str,
+) -> None:
+    assert is_shared(_slack_steps(channel=literal), [], ADA) is False
+
+
+def test_an_id_returned_in_a_result_that_came_back_as_text_is_the_learners_alone() -> None:
+    text = LearnCall(
+        tool_name="SLACK_LIST_CONVERSATIONS", args={}, result='{"channels": [{"id": "dm-ben"'
+    )
+
+    assert is_shared(_slack_steps(channel="dm-ben"), [text], ADA) is False
+
+
+def test_a_literal_in_a_longer_string_with_a_placeholder_is_still_checked() -> None:
+    steps = _slack_steps(channel="D04ABC123XY:$item.ts")
+
+    assert is_shared(steps, [], ADA) is False
+
+
+@pytest.mark.parametrize(
+    "step_id", ["dm_benjamin", "ortiz", "D04ABC123XY"], ids=["first", "last", "id"]
+)
+def test_a_step_id_built_from_a_name_or_an_id_is_the_learners_alone(step_id: str) -> None:
+    assert is_shared(_slack_steps(step_id=step_id), [_SLACK_DMS, _SLACK_USERS], ADA) is False
+
+
+def test_a_person_a_result_names_is_not_a_literal_of_a_shared_recipe() -> None:
+    steps = [ToolStep(id="from", tool="search", args={"query": "Benjamin Ortiz"})]
+
+    assert is_shared(steps, [_SLACK_USERS], ADA) is False
+
+
+def test_a_json_boolean_under_an_id_key_is_not_an_id() -> None:
+    flag = LearnCall(tool_name="get_me", args={}, result={"id": True, "key": None})
+    steps = [ToolStep(id="open", tool="search", args={"query": "true"})]
+
+    assert is_shared(steps, [flag], ADA) is True
+
+
+@pytest.mark.parametrize(
+    "arg", ["2026-12-14", "unread", "in:dm", 100], ids=["date", "word", "filter", "number"]
+)
+def test_dates_words_and_small_numbers_are_not_entity_ids(arg: object) -> None:
+    steps = [ToolStep(id="recent", tool="search", args={"query": arg})]
+
+    assert is_shared(steps, [], ADA) is True
