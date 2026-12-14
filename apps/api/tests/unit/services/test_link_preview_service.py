@@ -11,7 +11,7 @@ from app.constants.link_preview import (
     LINK_PREVIEW_TIMEOUT_SECONDS,
 )
 from app.models.search_models import URLResponse
-from app.services.link_preview_service import public_link_preview
+from app.services.link_preview_service import _is_previewable, public_link_preview
 from app.utils.errors import AppError
 
 FETCH = "app.services.link_preview_service.fetch_url_metadata"
@@ -56,19 +56,18 @@ async def test_returns_the_fetched_preview_of_an_allowlisted_link(url: str):
     with patch(FETCH, new_callable=AsyncMock, return_value=page) as fetch:
         assert await public_link_preview(url) == page
 
-    fetch.assert_awaited_once_with(url)
+    fetch.assert_awaited_once_with(url, hop_allowed=_is_previewable)
 
 
-async def test_a_page_slower_than_the_timeout_is_a_504(monkeypatch: pytest.MonkeyPatch):
-    async def slow_page(_url: str) -> URLResponse:
-        await asyncio.sleep(LINK_PREVIEW_TIMEOUT_SECONDS)
-        return URLResponse(url=REPO)
-
-    monkeypatch.setattr("app.services.link_preview_service.LINK_PREVIEW_TIMEOUT_SECONDS", 0.01)
-    with patch(FETCH, new=slow_page):
+async def test_a_page_that_times_out_is_a_504():
+    with (
+        patch(FETCH, new_callable=AsyncMock, side_effect=TimeoutError),
+        patch("app.services.link_preview_service.asyncio.timeout", wraps=asyncio.timeout) as clock,
+    ):
         with pytest.raises(AppError) as timed_out:
             await public_link_preview(REPO)
 
+    clock.assert_called_once_with(LINK_PREVIEW_TIMEOUT_SECONDS)
     assert timed_out.value.message == "The page took too long to answer."
     assert timed_out.value.status_code == 504
     assert timed_out.value.code == LINK_PREVIEW_TIMEOUT

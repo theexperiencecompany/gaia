@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Endpoints that need a session are never asked for a signed-out visitor on a marketing page. */
+
+import { ApiError } from "@shared/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -33,8 +35,7 @@ const SIGNED_IN_USER = {
 };
 const LINK = "https://example.com/post";
 
-function wrapperFor(signedIn: boolean) {
-  const queryClient = new QueryClient();
+function wrapperFor(signedIn: boolean, queryClient = new QueryClient()) {
   if (signedIn)
     queryClient.setQueryData(CURRENT_USER_QUERY_KEY, SIGNED_IN_USER);
   return ({ children }: { children: ReactNode }) => (
@@ -93,6 +94,27 @@ describe("session-only queries", () => {
 
   it("asks a signed-in user's link preview", async () => {
     renderHook(() => useUrlMetadata(LINK), { wrapper: wrapperFor(true) });
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+  });
+
+  it("does not reuse a signed-out link preview once the reader signs in", async () => {
+    const queryClient = new QueryClient();
+    get.mockImplementation((path: string) =>
+      path === "/api/v1/link-preview"
+        ? Promise.reject(new ApiError("not previewable", 400))
+        : Promise.resolve({}),
+    );
+    const { result, rerender } = renderHook(() => useUrlMetadata(LINK), {
+      wrapper: wrapperFor(false, queryClient),
+    });
+    await waitFor(() => expect(result.current.data).toBeNull());
+    expect(post).not.toHaveBeenCalled();
+
+    queryClient.setQueryData(CURRENT_USER_QUERY_KEY, SIGNED_IN_USER);
+    rerender();
+
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1), {
       timeout: 3000,
     });

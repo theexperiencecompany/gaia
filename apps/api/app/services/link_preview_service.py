@@ -45,7 +45,7 @@ async def public_link_preview(url: str) -> URLResponse:
         )
     try:
         async with asyncio.timeout(LINK_PREVIEW_TIMEOUT_SECONDS):
-            return await fetch_url_metadata(url)
+            return await fetch_url_metadata(url, hop_allowed=_is_previewable)
     except TimeoutError as exc:
         raise create_error(
             "The page took too long to answer.",

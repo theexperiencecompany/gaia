@@ -17,7 +17,7 @@ REPO = "https://github.com/heygaia/gaia"
 INTERNAL = "app.utils.internet_utils"
 
 
-def _page(url: str) -> URLResponse:
+def _page(url: str, **_policy: object) -> URLResponse:
     return URLResponse(title="heygaia/gaia", website_name="GitHub", url=url)
 
 
@@ -46,7 +46,7 @@ async def test_allowed_host_is_previewed_without_a_session(client: AsyncClient, 
 
     assert response.status_code == 200
     assert response.json()["title"] == "heygaia/gaia"
-    scrape.assert_awaited_once_with(REPO)
+    assert scrape.await_args.args == (REPO,)
 
 
 @pytest.mark.parametrize(

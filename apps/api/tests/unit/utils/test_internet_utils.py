@@ -470,7 +470,7 @@ class TestFetchUrlMetadata:
 
         result = await fetch_url_metadata("https://example.com")
 
-        mock_scrape.assert_awaited_once_with("https://example.com")
+        mock_scrape.assert_awaited_once_with("https://example.com", hop_allowed=None)
         stored = mock_repo.store_if_absent.await_args.args[0]
         assert isinstance(stored, SearchUrlDocument)
         assert stored.url == "https://example.com" and stored.title == "Scraped Title"
@@ -595,3 +595,96 @@ class TestSsrfGuardResolution:
         assert exc_info.value.status_code == 400
         assert exc_info.value.detail == "URL host resolves to an unsupported address."
         mock_loop.getaddrinfo.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# redirect policy: the public link-preview route allows only its own hosts per hop
+# ---------------------------------------------------------------------------
+
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+
+
+def _only_github(url: str) -> bool:
+    return httpx.URL(url).host == "github.com"
+
+
+def _serve(pages: dict[str, httpx.Response], requested: list[str]) -> MagicMock:
+    """Answer httpx requests from pages by URL, recording every URL asked for."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return pages[str(request.url)]
+
+    def client(**kwargs: float) -> httpx.AsyncClient:
+        return _REAL_ASYNC_CLIENT(transport=httpx.MockTransport(answer), **kwargs)
+
+    return MagicMock(side_effect=client)
+
+
+async def test_a_redirect_off_the_policy_is_refused_without_fetching_it():
+    requested: list[str] = []
+    pages = {
+        "https://github.com/old": httpx.Response(
+            302, headers={"location": "https://evil.example/x"}
+        ),
+    }
+    with (
+        patch("app.utils.internet_utils.httpx.AsyncClient", _serve(pages, requested)),
+        patch("app.utils.internet_utils._validate_url_for_fetch", new_callable=AsyncMock),
+    ):
+        with pytest.raises(HTTPException) as refused:
+            await scrape_url_metadata("https://github.com/old", hop_allowed=_only_github)
+
+    assert refused.value.status_code == 400
+    assert refused.value.detail == "Redirect target is not allowed."
+    assert requested == ["https://github.com/old"]
+
+
+async def test_a_redirect_within_the_policy_is_followed():
+    requested: list[str] = []
+    pages = {
+        "https://github.com/old": httpx.Response(301, headers={"location": "/new"}),
+        "https://github.com/new": httpx.Response(200, text="<title>Moved</title>"),
+    }
+    with (
+        patch("app.utils.internet_utils.httpx.AsyncClient", _serve(pages, requested)),
+        patch("app.utils.internet_utils._validate_url_for_fetch", new_callable=AsyncMock),
+    ):
+        page = await scrape_url_metadata("https://github.com/old", hop_allowed=_only_github)
+
+    assert page.title == "Moved"
+    assert requested == ["https://github.com/old", "https://github.com/new"]
+
+
+async def test_without_a_policy_a_redirect_to_any_public_host_is_followed():
+    requested: list[str] = []
+    pages = {
+        "https://a.example/": httpx.Response(302, headers={"location": "https://b.example/"}),
+        "https://b.example/": httpx.Response(200, text="<title>B</title>"),
+    }
+    with (
+        patch("app.utils.internet_utils.httpx.AsyncClient", _serve(pages, requested)),
+        patch("app.utils.internet_utils._validate_url_for_fetch", new_callable=AsyncMock),
+    ):
+        page = await scrape_url_metadata("https://a.example/")
+
+    assert page.title == "B"
+
+
+async def test_fetch_url_metadata_hands_its_redirect_policy_to_the_scraper():
+    with (
+        patch("app.utils.internet_utils._validate_url_for_fetch", new_callable=AsyncMock),
+        patch("app.utils.internet_utils.get_cache", new_callable=AsyncMock, return_value=None),
+        patch("app.utils.internet_utils.set_cache", new_callable=AsyncMock),
+        patch("app.utils.internet_utils.search_url_repository") as repository,
+        patch(
+            "app.utils.internet_utils.scrape_url_metadata",
+            new_callable=AsyncMock,
+            return_value=_SCRAPED,
+        ) as scrape,
+    ):
+        repository.get_by_url = AsyncMock(return_value=None)
+        repository.store_if_absent = AsyncMock()
+        await fetch_url_metadata("https://github.com/x", hop_allowed=_only_github)
+
+    scrape.assert_awaited_once_with("https://github.com/x", hop_allowed=_only_github)

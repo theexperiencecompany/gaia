@@ -44,6 +44,10 @@ const fetchPublicPreview = async (url: string): Promise<UrlMetadata | null> => {
   }
 };
 
+/** Signed-out and signed-in previews of one link differ (host coverage, emails), so they never share an entry. */
+const urlMetadataKey = (url: string, signedIn: boolean) =>
+  ["url-metadata", signedIn ? "member" : "public", url] as const;
+
 // Global batch manager for automatic request batching
 const pendingBatch = new Set<string>();
 const batchResolvers = new Map<
@@ -123,7 +127,7 @@ export const useUrlMetadata = (url: string | undefined | null) => {
 
   const result = useQuery<UrlMetadata | null, Error>({
     enabled: canPreview,
-    queryKey: ["url-metadata", url],
+    queryKey: urlMetadataKey(url ?? "", Boolean(userId)),
     queryFn: async () => {
       if (!url) {
         throw new Error("URL is required");
@@ -172,7 +176,7 @@ export const usePrefetchUrlMetadata = () => {
     if (!userId || !url || !isPreviewable(url)) return;
 
     queryClient.prefetchQuery({
-      queryKey: ["url-metadata", url],
+      queryKey: urlMetadataKey(url, true),
       queryFn: async () => {
         return await batchUrlRequest(url);
       },
