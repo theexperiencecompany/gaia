@@ -76,6 +76,8 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "write",
     "edit",
     "bash",
+    "query_json",
+    "grep",
     "deep_research",
     "list_running_subagents",
     "message_subagent",

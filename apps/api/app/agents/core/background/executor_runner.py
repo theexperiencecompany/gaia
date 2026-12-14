@@ -314,7 +314,18 @@ async def _run_executor(
                 if ttft_ms is not None:
                     observe_executor_ttft(ttft_ms / 1000.0, queued=queued)
                 timing_fields = _timing_fields(queue_wait_ms, ttft_ms, active_ms)
-                log.set(executor={"queued": queued, **timing_fields})
+                watch_fields = {
+                    key: value
+                    for key, value in {
+                        "turns": result.turns,
+                        "segments": result.segments,
+                        "spawns": result.spawns,
+                        "checkins": result.checkins,
+                        "watch_cut": result.watch_cut,
+                    }.items()
+                    if value is not None
+                }
+                log.set(executor={"queued": queued, **timing_fields, **watch_fields})
                 run_cancelled = bool(run.stream_id) and await stop_requested(run.stream_id)
                 observe_executor_active(
                     active_ms / 1000.0, status=_active_status(result_type, run_cancelled)
@@ -329,6 +340,11 @@ async def _run_executor(
                 lifecycle.queue_wait_ms = queue_wait_ms
                 lifecycle.executor_ttft_ms = ttft_ms
                 lifecycle.executor_active_ms = active_ms
+                lifecycle.turns = result.turns
+                lifecycle.segments = result.segments
+                lifecycle.spawns = result.spawns
+                lifecycle.checkins = result.checkins
+                lifecycle.watch_cut = result.watch_cut
                 if result_type == "error":
                     lifecycle.failure_reason = error_type
             finally:
@@ -421,6 +437,12 @@ class _ExecutorResult(NamedTuple):
     stopped: bool = False
     #: True when its time slot ended between two steps.
     paused: bool = False
+    #: Run-watcher counters for the run analytics terminal event.
+    turns: int | None = None
+    segments: int | None = None
+    spawns: int | None = None
+    checkins: int | None = None
+    watch_cut: str | None = None
 
 
 def _cut_of(result: _ExecutorResult) -> RunCut | None:
@@ -483,7 +505,16 @@ async def _execute_executor(
                 EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
         return _ExecutorResult(
-            outcome.text, "final", ctx=ctx, stopped=outcome.stopped, paused=outcome.paused
+            outcome.text,
+            "final",
+            ctx=ctx,
+            stopped=outcome.stopped,
+            paused=outcome.paused,
+            turns=outcome.turns,
+            segments=outcome.segments,
+            spawns=outcome.spawns,
+            checkins=outcome.checkins,
+            watch_cut=outcome.watch_cut,
         )
     except Exception as e:
         # The raw exception is for the log, never for comms: a bare string (often
