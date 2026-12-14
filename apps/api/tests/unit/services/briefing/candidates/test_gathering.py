@@ -842,9 +842,11 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_give
         # Unread, but no scout of this brief covers it: the free plan's, a dormant user's.
         UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT),
     ]
-    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
+    owner = AsyncMock(return_value=records)
+    monkeypatch.setattr(unread, "unread_integrations", owner)
 
     gathered = await _gathered(TrackedWork(), scouts)
+    owner.assert_awaited_once_with(USER_ID)
 
     assert gathered.sources_unavailable == [
         UnreadSource(app="Slack", reason=ReadReason.READ_FAILED)

@@ -126,7 +126,7 @@ async def baseline_read(
         return None
     playbook = PlaybookBody(
         description=f"Read {integration.name} by its baseline call",
-        steps=[ToolStep(id=BASELINE_STEP_ID, tool=tool, args={})],
+        steps=[ToolStep(id=BASELINE_STEP_ID, tool=tool)],
         result_brief=SCOUT_RESULT_BRIEF,
     )
     values = await replay_scout_calls(user, user_id, integration, playbook, read_only)

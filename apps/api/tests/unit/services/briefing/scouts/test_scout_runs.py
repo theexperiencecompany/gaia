@@ -25,6 +25,7 @@ from app.constants.scouts import (
     SCOUT_DAILY_COST_CEILING_USD,
     SCOUT_RELEARN_BACKOFF,
     SCOUT_REPLAY_FAILURES_BEFORE_RELEARN,
+    SCOUT_RESULT_BRIEF,
     SCOUT_SPEND_MICROS_PER_USD,
     SCOUTS_REFRESHED_KEY,
     SCOUTS_REFRESHED_TTL,
@@ -413,6 +414,17 @@ class TestReplayOrLearn:
             ["base-1"],
         )
         scouts.learn.assert_not_awaited()
+        scouts.baseline.assert_awaited_once_with(
+            ADA,
+            USER_ID,
+            LINEAR,
+            PlaybookBody(
+                description="Read Linear by its baseline call",
+                steps=[ToolStep(id="baseline", tool="list_issues", args={})],
+                result_brief=SCOUT_RESULT_BRIEF,
+            ),
+            READ_ONLY,
+        )
 
 
 class TestScoutSignals:
@@ -700,9 +712,10 @@ class TestBackoff:
 
         [result] = await service.run_scouts(USER)
 
-        assert (result.outcome, result.missed) == (
+        assert (result.outcome, result.missed, result.error) == (
             ScoutOutcome.BASELINE,
             ScoutSkipReason.LEARN_FAILED,
+            "TimeoutError: ",
         )
         stored = scouts.stored["linear"]
         assert (stored.status, stored.failed_learns, stored.next_learn_at) == (

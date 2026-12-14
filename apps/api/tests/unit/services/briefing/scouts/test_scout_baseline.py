@@ -1,10 +1,17 @@
 """Which call an app's baseline read makes, and how it reads the items out of the answer."""
 
+from unittest.mock import AsyncMock
+
 from langchain_core.tools import BaseTool, tool
 import pytest
 
+from app.constants.scouts import SCOUT_RESULT_BRIEF
+from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import SignalFields, SignalSource
-from app.services.briefing.scouts.baseline import baseline_source, baseline_tool
+from app.services.briefing.scouts import baseline
+from app.services.briefing.scouts.baseline import baseline_read, baseline_source, baseline_tool
+from app.services.briefing.scouts.tools import ScoutIntegration
+from app.services.workflow.playbook.evaluator import PlaybookUser
 
 
 @tool
@@ -32,6 +39,24 @@ def list_projects(limit: int = 10) -> str:
 
 
 @tool
+def list_open_tickets() -> str:
+    """List open tickets."""
+    return ""
+
+
+@tool
+def whoami() -> str:
+    """Say who is signed in."""
+    return ""
+
+
+@tool
+def zebra_status() -> str:
+    """Report the service status."""
+    return ""
+
+
+@tool
 def search_issues(query: str) -> str:
     """Search issues."""
     return query
@@ -53,6 +78,10 @@ class TestTheBaselineCall:
     def test_a_tool_that_needs_an_argument_is_never_called_bare(self) -> None:
         assert baseline_tool(_tools(search_issues, get_user)) == "get_user"
 
+    def test_a_name_with_no_verb_ranks_after_every_verb_and_ties_by_name(self) -> None:
+        assert baseline_tool(_tools(whoami, get_user)) == "get_user"
+        assert baseline_tool(_tools(zebra_status, whoami)) == "whoami"
+
     def test_an_app_whose_every_tool_needs_an_argument_has_no_baseline(self) -> None:
         assert baseline_tool(_tools(search_issues)) is None
 
@@ -67,7 +96,6 @@ class TestReadingTheAnswer:
     def test_the_longest_list_of_objects_is_read_by_the_keys_its_first_item_holds(self) -> None:
         """Composio wraps a list in data; a short side list must not win over the items."""
         answer = {
-            "successful": True,
             "data": {
                 "labels": [{"id": "l1", "name": "bug"}],
                 "issues": [
@@ -76,11 +104,14 @@ class TestReadingTheAnswer:
                         "title": "Fix login",
                         "url": "https://linear.app/eng/1",
                         "state": "open",
+                        "created_at": "2026-12-12T10:00:00Z",
                         "updatedAt": "2026-12-13T10:00:00Z",
                     },
                     {"id": "ENG-2", "title": "Ship brief"},
                 ],
+                "count": 2,
             },
+            "successful": True,
         }
 
         assert baseline_source(answer, "issues") == SignalSource(
@@ -92,6 +123,7 @@ class TestReadingTheAnswer:
                 title="title",
                 url="url",
                 state="state",
+                created_at="created_at",
                 updated_at="updatedAt",
             ),
         )
@@ -104,6 +136,29 @@ class TestReadingTheAnswer:
 
         assert source is not None
         assert (source.items_path, source.fields.title) == ("", "name")
+
+    def test_a_key_with_a_dot_is_never_a_path_and_does_not_stop_the_search(self) -> None:
+        """A dotted key would read as a nested path; the lists after it are still looked at."""
+        answer = {
+            "v1.items": [{"id": "1", "title": "a"}, {"id": "2", "title": "b"}],
+            "items": [{"id": "3", "title": "c"}],
+        }
+
+        source = baseline_source(answer, "items")
+
+        assert source is not None and source.items_path == "items"
+
+    def test_of_two_lists_as_long_the_first_is_read(self) -> None:
+        answer = {"open": [{"id": "1", "title": "a"}], "closed": [{"id": "2", "title": "b"}]}
+
+        source = baseline_source(answer, "items")
+
+        assert source is not None and source.items_path == "open"
+
+    def test_an_empty_id_is_passed_over_for_the_next_id_key(self) -> None:
+        source = baseline_source([{"id": "", "key": "K-1", "title": "a"}], "items")
+
+        assert source is not None and source.fields.external_id == "key"
 
     @pytest.mark.parametrize(
         "answer",
@@ -118,3 +173,56 @@ class TestReadingTheAnswer:
     )
     def test_an_answer_with_no_item_to_read_reads_as_nothing(self, answer: object) -> None:
         assert baseline_source(answer, "items") is None
+
+
+class TestTheBaselineRead:
+    async def test_it_replays_the_one_call_and_reads_its_items_as_what_the_tool_lists(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
+        app = ScoutIntegration(integration_id="acme", name="Acme")
+        tools = _tools(list_open_tickets, search_issues)
+        replayed = AsyncMock(
+            return_value={"baseline": {"tickets": [{"id": "A-1", "title": "Invoices fail"}]}}
+        )
+        monkeypatch.setattr(baseline, "replay_scout_calls", replayed)
+
+        signals = await baseline_read(user, "u1", app, tools)
+
+        replayed.assert_awaited_once_with(
+            user,
+            "u1",
+            app,
+            PlaybookBody(
+                description="Read Acme by its baseline call",
+                steps=[ToolStep(id="baseline", tool="list_open_tickets", args={})],
+                result_brief=SCOUT_RESULT_BRIEF,
+            ),
+            tools,
+        )
+        assert signals is not None
+        assert [(s.external_id, s.title, s.kind) for s in signals] == [
+            ("A-1", "Invoices fail", "open tickets")
+        ]
+
+    async def test_an_answer_with_nothing_readable_is_a_read_with_no_items(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
+        app = ScoutIntegration(integration_id="acme", name="Acme")
+        monkeypatch.setattr(
+            baseline, "replay_scout_calls", AsyncMock(return_value={"baseline": "ok"})
+        )
+
+        assert await baseline_read(user, "u1", app, _tools(list_open_tickets)) == []
+
+    async def test_an_app_with_no_bare_read_makes_no_call(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
+        replayed = AsyncMock()
+        monkeypatch.setattr(baseline, "replay_scout_calls", replayed)
+
+        app = ScoutIntegration(integration_id="acme", name="Acme")
+        assert await baseline_read(user, "u1", app, _tools(search_issues)) is None
+        replayed.assert_not_awaited()

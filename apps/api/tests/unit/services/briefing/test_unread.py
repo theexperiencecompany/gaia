@@ -40,6 +40,15 @@ class TestTheUnreadLine:
             "Reconnect signed-out apps in Settings, Integrations."
         )
 
+    def test_past_three_apps_of_one_reason_the_rest_are_counted(self) -> None:
+        """Prod 2026-11-24: a note chained 17 app names in one sentence."""
+        apps = ("YouTube", "PumpGTM", "Context7", "Whoop", "Twitter")
+        unread = _unread(*((app, ReadReason.READ_FAILED) for app in apps))
+
+        assert unread_line(unread) == (
+            "Not read today: YouTube, PumpGTM, Context7 and 2 others (couldn't read)."
+        )
+
 
 class TestAStoredBriefsReason:
     @pytest.mark.parametrize(

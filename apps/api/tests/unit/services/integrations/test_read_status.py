@@ -54,14 +54,28 @@ class TestRecordRead:
     ) -> None:
         written = AsyncMock(return_value=True)
         announced = AsyncMock()
+        invalidated = AsyncMock()
         monkeypatch.setattr(user_integration_repository, "set_read_issue", written)
-        monkeypatch.setattr(read_status, "invalidate_user_integration_caches", AsyncMock())
+        monkeypatch.setattr(read_status, "invalidate_user_integration_caches", invalidated)
         monkeypatch.setattr(read_status, "announce_integration_changed", announced)
+
+        await record_read(USER_ID, "notion", None, only_from=ReadIssue.CONNECT_FAILED)
+
+        written.assert_awaited_once_with(
+            USER_ID, "notion", None, only_from=ReadIssue.CONNECT_FAILED
+        )
+        invalidated.assert_awaited_once_with(USER_ID)
+        announced.assert_awaited_once_with(USER_ID, "notion")
+
+    async def test_a_failed_read_is_written_as_its_issue(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        written = AsyncMock(return_value=False)
+        monkeypatch.setattr(user_integration_repository, "set_read_issue", written)
 
         await record_read(USER_ID, "notion", ReadIssue.READ_FAILED)
 
         written.assert_awaited_once_with(USER_ID, "notion", ReadIssue.READ_FAILED, only_from=None)
-        announced.assert_awaited_once_with(USER_ID, "notion")
 
     async def test_a_read_that_changes_nothing_tells_no_page(
         self, monkeypatch: pytest.MonkeyPatch
@@ -85,11 +99,11 @@ async def test_the_unread_integrations_are_named_with_their_reason(
         _record("github", IntegrationStatus.EXPIRED),
         _record("linear", IntegrationStatus.CONNECTED),
     ]
-    monkeypatch.setattr(
-        user_integration_repository, "list_for_user", AsyncMock(return_value=records)
-    )
+    listed = AsyncMock(return_value=records)
+    monkeypatch.setattr(user_integration_repository, "list_for_user", listed)
 
     assert await unread_integrations(USER_ID) == [
         UnreadIntegration("github", "GitHub", ReadReason.SIGNED_OUT),
         UnreadIntegration("notion", "Notion", ReadReason.READ_FAILED),
     ]
+    listed.assert_awaited_once_with(USER_ID)
