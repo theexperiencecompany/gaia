@@ -23,7 +23,6 @@ export function TemplateRowBody({
   byline,
   summary,
   when,
-  needs,
   isNarrow = false,
 }: {
   icon?: Template["icon"];
@@ -33,8 +32,6 @@ export function TemplateRowBody({
   byline?: string;
   summary: ReactNode;
   when: TaskWhen;
-  /** Apps it needs that aren't connected yet, named so the step before it is clear. */
-  needs?: string;
   isNarrow?: boolean;
 }) {
   return (
@@ -48,11 +45,6 @@ export function TemplateRowBody({
             {title}
           </p>
           <IntegrationStack ids={apps} size={15} />
-          {needs && (
-            <span className="shrink-0 truncate text-[13px] text-amber-400/80">
-              Needs {needs}
-            </span>
-          )}
           {byline && (
             <span className="shrink-0 truncate text-[13px] text-zinc-500">
               by {byline}
@@ -84,13 +76,7 @@ export function TemplateRowBody({
  * A template the way a task row reads: its tile, its name and the apps it needs,
  * then the one line that says what you get, and when it runs on the right.
  */
-export function TemplateRow({
-  template,
-  needs,
-}: {
-  template: Template;
-  needs?: string;
-}) {
+export function TemplateRow({ template }: { template: Template }) {
   const { title, summary, slug, integration_ids } = template.data;
   return (
     <li className="relative">
@@ -109,7 +95,6 @@ export function TemplateRow({
         byline={template.isByGaia ? undefined : creatorLabel(template)}
         summary={summary}
         when={template.when}
-        needs={needs}
       />
     </li>
   );
