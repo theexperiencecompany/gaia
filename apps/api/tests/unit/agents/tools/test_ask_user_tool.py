@@ -13,6 +13,7 @@ import pytest
 from app.agents.tools import ask_user_tool
 from app.agents.tools.ask_user_tool import AskUserArgs, ask_user, asks_user
 from app.constants.waits import WaitCondition, WaiterKind
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.wait_models import WaitDocument
 
@@ -47,7 +48,7 @@ def seams() -> Iterator[SimpleNamespace]:
         patch.object(ask_user_tool, "wait_for_user", AsyncMock()) as wait,
         patch.object(ask_user_tool, "notify_question_pending", AsyncMock()) as notify,
         patch.object(
-            ask_user_tool.approval_ledger_repository,
+            approval_ledger_repository,
             "find_waiting_from_run",
             AsyncMock(return_value=None),
         ) as waiting,

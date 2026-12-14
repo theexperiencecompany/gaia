@@ -9,6 +9,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, ToolException, tool
 from langgraph.prebuilt import InjectedState
 
+from app.agents.core.agent_utils import ToolCallView
 from app.agents.llm.multimodal import extract_text_content
 from app.constants.conversation import LOG_SEQ, MESSAGE_HANDLE
 from app.constants.general import CALL_EXECUTOR_NAME
@@ -137,13 +138,10 @@ def _newest_user_seq(messages: Sequence[AnyMessage]) -> int | None:
 
 def _hands_off_beside(messages: Sequence[AnyMessage], tool_call_id: str) -> bool:
     """Return whether the step making this call also hands work off."""
-    step = next(
-        (
-            message
-            for message in reversed(messages)
-            if isinstance(message, AIMessage)
-            and any(call["id"] == tool_call_id for call in message.tool_calls)
-        ),
-        None,
-    )
-    return step is not None and any(c["name"] == CALL_EXECUTOR_NAME for c in step.tool_calls)
+    for message in reversed(messages):
+        if not isinstance(message, AIMessage):
+            continue
+        calls = [ToolCallView.model_validate(call) for call in message.tool_calls]
+        if any(call.id == tool_call_id for call in calls):
+            return any(call.name == CALL_EXECUTOR_NAME for call in calls)
+    return False
