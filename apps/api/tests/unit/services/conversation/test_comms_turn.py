@@ -117,7 +117,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.runtime_ports", return_value=SimpleNamespace(log=log)),
         patch(
             f"{MODULE}.resolve_proactive_target",
-            AsyncMock(return_value=InApp(reason="active_in_app")),
+            AsyncMock(return_value=InApp()),
         ) as target,
     ):
         conversations.get_todo_id = AsyncMock(return_value=None)
@@ -318,9 +318,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     assert turn.run_started.mode == "background"
 
 
-TELEGRAM_TARGET = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg_1", basis="priority"
-)
+TELEGRAM_TARGET = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
 
 
 @pytest.mark.parametrize("kind", ["todo", "workflow"])
@@ -440,7 +438,7 @@ async def test_an_asked_for_reply_and_its_handed_off_result_stay_in_the_chat_the
 ) -> None:
     """Only proactive messages follow the chat priority: with iMessage first, a Telegram ask is answered on Telegram."""
     seams.target.return_value = ChatChannel(
-        source=ConversationSource.IMESSAGE, platform_user_id="im-1", basis="priority"
+        source=ConversationSource.IMESSAGE, platform_user_id="im-1"
     )
     seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
 

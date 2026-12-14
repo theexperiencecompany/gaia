@@ -23,7 +23,6 @@ from app.agents.core import messages as messages_module
 from app.models.agent_models import AgentConfigurable
 from app.models.chat_models import ConversationSource
 from app.models.presence_models import PresenceSnapshot
-from app.services.delivery import presence_utils
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext
@@ -47,23 +46,9 @@ WHATSAPP_AT = _epoch(10, 21, 9, 10)
 TELEGRAM_AT = _epoch(10, 24, 17, 2)
 WEB_EARLIER_AT = _epoch(10, 23, 11, 40)
 
-TELEGRAM_RECENT = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
-)
-WHATSAPP_BY_ORDER = ChatChannel(
-    source=ConversationSource.WHATSAPP, platform_user_id="wa-1", basis="priority"
-)
-ACTIVE_IN_APP = InApp(reason="active_in_app")
-NO_CHAT_APP = InApp(reason="no_chat_app")
-TELEGRAM_UNREACHABLE_TO_WHATSAPP = ChatChannel(
-    source=ConversationSource.WHATSAPP,
-    platform_user_id="wa-1",
-    basis="priority",
-    unreachable_active=ConversationSource.TELEGRAM,
-)
-TELEGRAM_UNREACHABLE_ONLY = InApp(
-    reason="no_chat_app", unreachable_active=ConversationSource.TELEGRAM
-)
+TELEGRAM = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
+WHATSAPP = ChatChannel(source=ConversationSource.WHATSAPP, platform_user_id="wa-1")
+NO_CHAT_APP = InApp()
 
 
 def _seen(**last_seen: int) -> PresenceSnapshot:
@@ -78,115 +63,50 @@ STAYED_ON_TELEGRAM = _seen(telegram=TELEGRAM_AT, web=WEB_EARLIER_AT)
 
 class TestTheNote:
     def test_a_switch_names_where_they_came_from_with_absolute_times(self) -> None:
-        note = presence_note(CAME_FROM_WEB, "telegram", "interactive", TELEGRAM_RECENT)
+        note = presence_note(CAME_FROM_WEB, "telegram", "interactive", TELEGRAM)
 
         assert note == (
             "[Surface change: the user is now writing from Telegram. Their previous message "
             "was on Web at 2026-10-24 16:55 UTC. Also last seen: WhatsApp at 2026-10-21 09:10 "
             "UTC. Messages you send on your own (reminders, tracked todo updates, workflow "
-            "results) go to Telegram, where they are active (they wrote there within the past "
-            "3 hours).]"
+            "results) go to Telegram, first in their chat order.]"
         )
 
     def test_a_conversations_first_turn_says_where_they_are_without_a_switch(self) -> None:
         """A new chat is a fresh thread: it has never been told where its messages land."""
-        note = presence_note(STAYED_ON_TELEGRAM, "telegram", "interactive", TELEGRAM_RECENT)
+        note = presence_note(STAYED_ON_TELEGRAM, "telegram", "interactive", TELEGRAM)
 
         assert note == (
             "[User presence: the user is writing from Telegram. Also last seen: Web at "
             "2026-10-23 11:40 UTC. Messages you send on your own (reminders, tracked todo "
-            "updates, workflow results) go to Telegram, where they are active (they wrote there "
-            "within the past 3 hours).]"
+            "updates, workflow results) go to Telegram, first in their chat order.]"
         )
 
-    def test_a_live_turn_on_a_chat_app_that_cannot_be_messaged_says_where_messages_go(self) -> None:
-        note = presence_note(
-            CAME_FROM_WEB, "telegram", "interactive", TELEGRAM_UNREACHABLE_TO_WHATSAPP
-        )
-        only_app = presence_note(
-            CAME_FROM_WEB, "telegram", "interactive", TELEGRAM_UNREACHABLE_ONLY
-        )
+    def test_messages_go_to_the_first_chat_app_wherever_the_user_is_writing_from(self) -> None:
+        note = presence_note(CAME_FROM_WEB, "telegram", "interactive", WHATSAPP)
 
         assert note is not None
         assert note.endswith(
-            "They are on Telegram right now, which you cannot message on your own. Messages you "
-            "send on your own (reminders, tracked todo updates, workflow results) go to "
-            "WhatsApp, first in their chat order.]"
-        )
-        assert only_app is not None
-        assert only_app.endswith(
-            "They are on Telegram right now, which you cannot message on your own. Messages you "
-            "send on your own (reminders, tracked todo updates, workflow results) only show in "
-            "the GAIA app.]"
-        )
-
-    def test_a_background_run_for_a_user_on_a_chat_app_that_cannot_be_messaged(self) -> None:
-        note = presence_note(
-            STAYED_ON_TELEGRAM, None, "background", TELEGRAM_UNREACHABLE_TO_WHATSAPP
-        )
-        only_app = presence_note(STAYED_ON_TELEGRAM, None, "background", TELEGRAM_UNREACHABLE_ONLY)
-
-        assert note is not None
-        assert note.endswith(
-            "If this run messages the user, it goes to WhatsApp: they are on Telegram right "
-            "now, which you cannot message on your own.]"
-        )
-        assert only_app is not None
-        assert only_app.endswith(
-            "If this run messages the user, it goes to the GAIA app only: they are on Telegram "
-            "right now, which you cannot message on your own.]"
+            "Messages you send on your own (reminders, tracked todo updates, workflow results) "
+            "go to WhatsApp, first in their chat order.]"
         )
 
     def test_a_background_run_lists_last_seen_and_where_its_message_goes(self) -> None:
         note = presence_note(
-            _seen(telegram=TELEGRAM_AT, web=WEB_EARLIER_AT), None, "background", TELEGRAM_RECENT
+            _seen(telegram=TELEGRAM_AT, web=WEB_EARLIER_AT), None, "background", WHATSAPP
         )
 
         assert note == (
             f"{BACKGROUND_OPENING} Last seen: Telegram at "
             "2026-10-24 17:02 UTC, Web at 2026-10-23 11:40 UTC. If this run messages the user, "
-            "it goes to Telegram, where they are active (they wrote there within the past 3 "
-            "hours).]"
+            "it goes to WhatsApp, first in their chat order.]"
         )
 
     def test_a_chat_source_on_a_background_run_is_still_background(self) -> None:
-        note = presence_note(STAYED_ON_TELEGRAM, "telegram", "background", TELEGRAM_RECENT)
+        note = presence_note(STAYED_ON_TELEGRAM, "telegram", "background", TELEGRAM)
 
         assert note is not None
         assert note.startswith(BACKGROUND_OPENING)
-
-    def test_a_target_picked_by_order_says_so(self) -> None:
-        note = presence_note(CAME_FROM_WEB, "telegram", "interactive", WHATSAPP_BY_ORDER)
-
-        assert note is not None
-        assert note.endswith(
-            "They are not active anywhere right now. Messages you send on your own (reminders, "
-            "tracked todo updates, workflow results) go to WhatsApp, first in their chat order.]"
-        )
-
-    def test_a_background_run_with_nobody_active_names_the_first_chat_app(self) -> None:
-        note = presence_note(STAYED_ON_TELEGRAM, None, "background", WHATSAPP_BY_ORDER)
-
-        assert note is not None
-        assert note.endswith(
-            "If this run messages the user, it goes to WhatsApp, first in their chat order "
-            "(not active anywhere in the past 3 hours).]"
-        )
-
-    def test_a_user_active_in_the_app_hears_from_gaia_only_in_the_app(self) -> None:
-        live = presence_note(_seen(telegram=TELEGRAM_AT), "web", "interactive", ACTIVE_IN_APP)
-        background = presence_note(_seen(web=WEB_AT), None, "background", ACTIVE_IN_APP)
-
-        assert live == (
-            "[Surface change: the user is now writing from Web. Their previous message was on "
-            "Telegram at 2026-10-24 17:02 UTC. Messages you send on your own (reminders, "
-            "tracked todo updates, workflow results) stay in the GAIA app, where they are "
-            "active; nothing goes to a chat app.]"
-        )
-        assert background is not None
-        assert background.endswith(
-            "If this run messages the user, it stays in the GAIA app, where they are active.]"
-        )
 
     def test_no_chat_app_means_only_the_app(self) -> None:
         switch = presence_note(CAME_FROM_WEB, "telegram", "interactive", NO_CHAT_APP)
@@ -202,22 +122,8 @@ class TestTheNote:
             "If this run messages the user, it only shows in the GAIA app (no chat app linked).]"
         )
 
-    def test_the_window_comes_from_the_presence_constant(self) -> None:
-        with patch.object(presence_utils, "PRESENCE_ACTIVE_WINDOW_SECONDS", 2 * 60 * 60):
-            note = presence_note(CAME_FROM_WEB, "telegram", "interactive", TELEGRAM_RECENT)
-
-        assert note is not None
-        assert note.endswith("(they wrote there within the past 2 hours).]")
-
     def test_the_note_never_carries_an_em_or_en_dash(self) -> None:
-        targets = (
-            TELEGRAM_RECENT,
-            WHATSAPP_BY_ORDER,
-            ACTIVE_IN_APP,
-            NO_CHAT_APP,
-            TELEGRAM_UNREACHABLE_TO_WHATSAPP,
-            TELEGRAM_UNREACHABLE_ONLY,
-        )
+        targets = (TELEGRAM, WHATSAPP, NO_CHAT_APP)
         source_modes: tuple[tuple[str | None, ExecutionMode], ...] = (
             ("telegram", "interactive"),
             (None, "background"),
@@ -246,7 +152,7 @@ def _seed(
     }
     return ContextSeed(
         query="book the table for friday",
-        sources=ContextSources(presence=presence, proactive_target=TELEGRAM_RECENT),
+        sources=ContextSources(presence=presence, proactive_target=TELEGRAM),
         configurable_overrides=overrides,
     )
 
@@ -325,9 +231,7 @@ class TestTheTargetLookup:
         """The live read decides: an inherited snapshot with history does not make a note due."""
         with (
             patch.object(presence_note_module, "read_presence", AsyncMock(return_value=_seen())),
-            patch.object(
-                presence_note_module, "resolve_proactive_target", return_value=TELEGRAM_RECENT
-            ),
+            patch.object(presence_note_module, "resolve_proactive_target", return_value=TELEGRAM),
         ):
             background = await presence_note_module.presence_note_message(
                 "user-1",
@@ -374,9 +278,7 @@ class TestTheTargetLookup:
             patch.object(
                 presence_note_module, "read_presence", AsyncMock(return_value=STAYED_ON_TELEGRAM)
             ),
-            patch.object(
-                presence_note_module, "resolve_proactive_target", return_value=TELEGRAM_RECENT
-            ),
+            patch.object(presence_note_module, "resolve_proactive_target", return_value=TELEGRAM),
         ):
             background = await presence_note_module.presence_note_message(
                 "user-1",
@@ -408,7 +310,7 @@ class TestTheTargetLookup:
                 presence_note_module, "read_presence", AsyncMock(return_value=live)
             ) as read,
             patch.object(
-                presence_note_module, "resolve_proactive_target", return_value=ACTIVE_IN_APP
+                presence_note_module, "resolve_proactive_target", return_value=NO_CHAT_APP
             ) as lookup,
         ):
             message = await presence_note_module.presence_note_message(
@@ -423,15 +325,15 @@ class TestTheTargetLookup:
         assert message is not None
         assert text_of(message) == (
             f"{BACKGROUND_OPENING} Last seen: Web at 2026-10-24 17:20 UTC, Telegram at "
-            "2026-10-24 17:02 UTC. If this run messages the user, it stays in the GAIA app, "
-            "where they are active.]"
+            "2026-10-24 17:02 UTC. If this run messages the user, it only shows in the GAIA app "
+            "(no chat app linked).]"
         )
         read.assert_awaited_once_with("user-1")
         lookup.assert_awaited_once_with("user-1")
 
     async def test_a_switch_turn_reads_it_once(self) -> None:
         with patch.object(
-            presence_note_module, "resolve_proactive_target", return_value=TELEGRAM_RECENT
+            presence_note_module, "resolve_proactive_target", return_value=TELEGRAM
         ) as lookup:
             message = await presence_note_module.presence_note_message(
                 "user-1",
@@ -500,7 +402,7 @@ class TestAConversationsFirstTurn:
             patch.object(
                 presence_note_module,
                 "resolve_proactive_target",
-                AsyncMock(return_value=TELEGRAM_RECENT),
+                AsyncMock(return_value=TELEGRAM),
             ),
         ):
             return await comms_turn_messages(

@@ -45,7 +45,6 @@ from app.services.notification.actions import (
 )
 from app.services.notification.channels import (
     ChannelAdapter,
-    ConversationChannelAdapter,
     DiscordChannelAdapter,
     EmailChannelAdapter,
     ImessageChannelAdapter,
@@ -100,7 +99,6 @@ class NotificationOrchestrator:
     # INITIALIZATION & REGISTRATION METHODS
     def _register_default_components(self, email_renderers: EmailRenderers) -> None:
         """Register default adapters, handlers, and sources."""
-        self.register_channel_adapter(ConversationChannelAdapter())
         self.register_channel_adapter(PushChannelAdapter())
         self.register_channel_adapter(TelegramChannelAdapter())
         self.register_channel_adapter(DiscordChannelAdapter())
@@ -265,7 +263,7 @@ class NotificationOrchestrator:
                 error=str(e),
                 error_type=type(e).__name__,
             )
-            return InApp(reason="no_chat_app")
+            return InApp()
 
     async def _deliver_via_channel(
         self, request: NotificationRequest, adapter: ChannelAdapter[TContent]

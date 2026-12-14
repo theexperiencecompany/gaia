@@ -243,10 +243,6 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
-from app.services.notification.channels.conversation import (
-    ConversationChannelAdapter,
-    ConversationPayload,
-)
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -2243,9 +2239,7 @@ async def _todo_rig(
     rig = await rig_for(model, build_turn=build_comms_turn)
     repo = MagicMock()
     repo.get_by_id = AsyncMock(return_value=todo.model_copy(update={"user_id": rig.user_id}))
-    channel = ChatChannel(
-        source=ConversationSource.TELEGRAM, platform_user_id="tg_1", basis="recent_activity"
-    )
+    channel = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
     delivery = _TodoDelivery(
         sent=AsyncMock(side_effect=lambda request: _sent_on_telegram(request, channel)),
         finished=AsyncMock(),
@@ -2923,14 +2917,13 @@ async def test_a_delivered_reminder_is_one_notice_shown_once(
     rig_for: RigFactory,
 ) -> None:
     rig = await rig_for(gated())
-    payload = ConversationPayload(
-        conversation_id=rig.conversation_id,
-        notification_id="stretch",
+    reminder_notice = Notice(
+        id="notice:stretch",
         text="time to stretch",
         origin="reminder",
     )
     for _ in range(2):  # a retried notification job
-        await ConversationChannelAdapter().deliver(payload, rig.user_id)
+        await accept(rig.ports, rig.conversation_id, rig.user_id, reminder_notice)
     (notice,) = await rig.of(Notice)
     stored = await conversation_repository.get(rig.conversation_id, user_id=rig.user_id)
     assert notice.text == "time to stretch"

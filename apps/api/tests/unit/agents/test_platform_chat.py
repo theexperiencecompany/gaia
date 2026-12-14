@@ -25,7 +25,7 @@ from app.utils.redis_utils import RedisPoolManager
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 
 USER = AuthenticatedUser(user_id="user-1", email="u@gaia.local")
-CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7", basis="priority")
+CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7")
 TEXT = f"Invoice overdue.{NEW_MESSAGE_BREAKER}Chase them?"
 NOON_UTC = datetime(2026, 10, 14, 12, 0, tzinfo=UTC)
 NIGHT_UTC = datetime(2026, 10, 14, 23, 30, tzinfo=UTC)
@@ -181,7 +181,6 @@ class TestQuietHours:
             user_id="user-1",
             source=ConversationSource.TELEGRAM,
             platform_user_id="tg-7",
-            basis="priority",
             message=platform_chat.ProactiveMessage(
                 notice_id="notice:n-1",
                 text=TEXT,
