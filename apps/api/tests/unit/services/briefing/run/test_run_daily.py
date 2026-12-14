@@ -42,6 +42,7 @@ from app.constants.briefing import (
     EditionChoice,
     EditionFamily,
 )
+from app.constants.integrations import ReadReason
 from app.constants.notifications import (
     NotificationChannel,
     NotificationKind,
@@ -57,9 +58,6 @@ from app.models.brief_payload_models import (
 )
 from app.models.briefing_state_models import (
     ShuffleBag,
-)
-from app.models.scout_models import (
-    ScoutSkipReason,
 )
 from app.models.short_link_models import ShortLinkTargetType
 from app.models.user_models import UserDocument
@@ -315,7 +313,7 @@ class TestADailyBrief:
         assert world.fact_sources is not None
         assert world.fact_sources.calendar.gap is CalendarGap.UNAVAILABLE
         assert [(u.app, u.reason) for u in world.stored().sources_unavailable] == [
-            ("Google Calendar", ScoutSkipReason.FAILED)
+            ("Google Calendar", ReadReason.READ_FAILED)
         ]
 
     async def test_an_app_the_brief_could_not_read_is_named_to_the_composer_and_the_voice(
@@ -323,7 +321,7 @@ class TestADailyBrief:
     ) -> None:
         world.track(brief_work())
         world.scouts = [skipped("Notion")]
-        notion = [UnreadSource(app="Notion", reason=ScoutSkipReason.FAILED)]
+        notion = [UnreadSource(app="Notion", reason=ReadReason.READ_FAILED)]
 
         await run_brief(USER, BriefingKind.DAILY)
 

@@ -67,6 +67,52 @@ SCOUT_SPEND_MICROS_PER_USD: Final[int] = 1_000_000
 SCOUT_SPEND_KEY: Final[str] = "scouts:spend:{user_id}:{day}"
 SCOUT_SPEND_TTL_SECONDS: Final[int] = 2 * 24 * 60 * 60
 
+#: A baseline read's tool, by the verbs its name carries, best first: what is new for the
+#: user, then a plain list, then a search, then a lookup. A name with none ranks last.
+BASELINE_VERB_RANKS: Final[tuple[frozenset[str], ...]] = (
+    frozenset({"recent", "notifications", "inbox", "unread", "assigned"}),
+    frozenset({"list", "all"}),
+    frozenset({"search", "find", "query"}),
+    frozenset({"get", "fetch", "read", "retrieve"}),
+)
+#: The step a baseline read replays its one call as.
+BASELINE_STEP_ID: Final[str] = "baseline"
+#: Keys a baseline read names each item's fields by; the first one the first item holds is read.
+BASELINE_ID_KEYS: Final[tuple[str, ...]] = ("id", "uuid", "key", "identifier", "number", "slug")
+BASELINE_TITLE_KEYS: Final[tuple[str, ...]] = (
+    "title",
+    "name",
+    "subject",
+    "summary",
+    "display_name",
+    "displayName",
+    "text",
+    "message",
+    "description",
+)
+BASELINE_URL_KEYS: Final[tuple[str, ...]] = (
+    "url",
+    "html_url",
+    "web_url",
+    "webUrl",
+    "permalink",
+    "link",
+)
+BASELINE_STATE_KEYS: Final[tuple[str, ...]] = ("state", "status")
+BASELINE_CREATED_KEYS: Final[tuple[str, ...]] = (
+    "created_at",
+    "createdAt",
+    "created_time",
+    "created",
+)
+BASELINE_UPDATED_KEYS: Final[tuple[str, ...]] = (
+    "updated_at",
+    "updatedAt",
+    "last_edited_time",
+    "modified_at",
+    "updated",
+)
+
 #: Wait before the next learn after the 1st, 2nd and 3rd-or-later failed learn in a row.
 SCOUT_RELEARN_BACKOFF: Final[tuple[timedelta, ...]] = (
     timedelta(days=1),

@@ -6,14 +6,10 @@ from app.constants.briefing import (
     QUIET_NOTE_CALENDAR_UNREAD,
     QUIET_NOTE_NO_CALENDAR,
     QUIET_NOTE_OVERDUE,
-    QUIET_NOTE_SIGNED_OUT,
-    QUIET_NOTE_SIGNED_OUT_MANY,
     QUIET_NOTE_STILL,
     QUIET_NOTE_STILL_FOR,
     QUIET_NOTE_STILL_SINCE,
-    QUIET_NOTE_UNREAD,
     QUIET_NOTE_UNREAD_HEADLINE,
-    QUIET_NOTE_UNREAD_SHOWN,
     QUIET_NOTE_WATCH,
     BriefForm,
     BriefingKind,
@@ -21,11 +17,10 @@ from app.constants.briefing import (
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood, BriefingPayload, UnreadSource
-from app.models.scout_models import ScoutSkipReason
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, when_sent
-from app.services.briefing.formats import listed
 from app.services.briefing.kinds import BriefKindSpec
+from app.services.briefing.unread import unread_line
 
 
 @dataclass(frozen=True)
@@ -42,10 +37,6 @@ class QuietFacts:
     unread: list[UnreadSource] = field(default_factory=list)
     still_quiet: bool = False
     last_edition: BriefingModel | None = None
-
-    def apps_unread(self, *reasons: ScoutSkipReason) -> list[str]:
-        """Return each unread app once, in order; only those unread for one of reasons, when given."""
-        return list(dict.fromkeys(s.app for s in self.unread if not reasons or s.reason in reasons))
 
 
 def last_was_quiet(recent: list[BriefingModel], kind: BriefingKind) -> bool:
@@ -86,13 +77,8 @@ def quiet_note(clock: UserClock, spec: BriefKindSpec, facts: QuietFacts) -> Brie
         CalendarGap.UNAVAILABLE: QUIET_NOTE_CALENDAR_UNREAD,
     }[facts.calendar]
     lines = [f"{_quiet_news(spec, facts, clock)}{calendar}"]
-    signed_out = facts.apps_unread(ScoutSkipReason.SIGNED_OUT)
-    # A signed-out app has its own line, so the unread line names only the rest.
-    if others := [app for app in facts.apps_unread() if app not in signed_out]:
-        lines.append(QUIET_NOTE_UNREAD.format(apps=listed(others, QUIET_NOTE_UNREAD_SHOWN)))
-    if signed_out:
-        reconnect = QUIET_NOTE_SIGNED_OUT_MANY if len(signed_out) > 1 else QUIET_NOTE_SIGNED_OUT
-        lines.append(reconnect.format(apps=listed(signed_out)))
+    if (unread := unread_line(facts.unread)) is not None:
+        lines.append(unread)
     if facts.overdue:
         lines.append(QUIET_NOTE_OVERDUE.format(count=facts.overdue))
     lines.append(QUIET_NOTE_WATCH)

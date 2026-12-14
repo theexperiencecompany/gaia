@@ -23,7 +23,7 @@ import pytest
 
 from app.constants.briefing import BriefForm, BriefingBag, BriefingKind
 from app.constants.desk_buckets import DeskBucket
-from app.constants.integrations import IntegrationStatus
+from app.constants.integrations import IntegrationStatus, ReadIssue
 from app.constants.notifications import DeliveryChannelType
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.errors import AlreadyExistsError
@@ -554,6 +554,15 @@ class InMemoryUserIntegrations(Store):
             for i in integration_ids
         ]
 
+    def keep(self, user_id: str, integration_id: str, status: IntegrationStatus) -> None:
+        """Hold a record for the integration unless the user has one: a scout only runs on those."""
+        if not any(r.user_id == user_id and r.integration_id == integration_id for r in self.rows):
+            self.rows.append(
+                UserIntegrationDocument(
+                    user_id=user_id, integration_id=integration_id, status=status
+                )
+            )
+
     async def list_for_user(
         self,
         user_id: str,
@@ -563,3 +572,23 @@ class InMemoryUserIntegrations(Store):
         skip: int = 0,
     ) -> list[UserIntegrationDocument]:
         return _limited([r for r in self.rows if r.user_id == user_id][skip:], limit)
+
+    async def set_read_issue(
+        self,
+        user_id: str,
+        integration_id: str,
+        issue: ReadIssue | None,
+        *,
+        only_from: ReadIssue | None = None,
+    ) -> bool:
+        for index, row in enumerate(self.rows):
+            if (row.user_id, row.integration_id) != (user_id, integration_id):
+                continue
+            moves = (
+                row.read_issue == only_from if only_from is not None else row.read_issue != issue
+            )
+            if not moves:
+                return False
+            self.rows[index] = row.model_copy(update={"read_issue": issue})
+            return True
+        return False

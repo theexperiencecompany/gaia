@@ -18,10 +18,10 @@ from app.constants.briefing import (
     BriefForm,
     BriefingKind,
 )
+from app.constants.integrations import ReadReason
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood, UnreadSource
-from app.models.scout_models import ScoutSkipReason
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, resolve_clock
 from app.services.briefing.kinds import KIND_SPECS
@@ -51,7 +51,7 @@ def _brief(day: dt.date, form: BriefForm, kind: BriefingKind = BriefingKind.DAIL
     )
 
 
-def _unread(*apps: tuple[str, ScoutSkipReason]) -> list[UnreadSource]:
+def _unread(*apps: tuple[str, ReadReason]) -> list[UnreadSource]:
     return [UnreadSource(app=app, reason=reason) for app, reason in apps]
 
 
@@ -110,9 +110,9 @@ class TestTheQuietNote:
     ) -> None:
         """Audit: an app that could not be read looked empty, and the note said nothing needs you."""
         unread = _unread(
-            ("Notion", ScoutSkipReason.FAILED),
-            ("Linear", ScoutSkipReason.FAILED),
-            ("Notion", ScoutSkipReason.FAILED),
+            ("Notion", ReadReason.READ_FAILED),
+            ("Linear", ReadReason.READ_FAILED),
+            ("Notion", ReadReason.READ_FAILED),
         )
 
         note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
@@ -120,49 +120,47 @@ class TestTheQuietNote:
         assert note.headline == "Nothing new in what I could read"
         assert note.message.splitlines() == [
             "Nothing new in what I could read, and your calendar is clear.",
-            "I couldn't read Notion and Linear this time, so I can't say what they hold.",
+            "Not read today: Notion and Linear (couldn't read).",
             _WATCH,
         ]
         assert note.sources_unavailable == unread
 
-    def test_a_signed_out_app_is_asked_to_reconnect_and_left_out_of_the_unread_line(
+    def test_a_signed_out_app_is_named_once_as_signed_out_with_how_to_reconnect(
         self, clock: UserClock
     ) -> None:
-        unread = _unread(("GitHub", ScoutSkipReason.SIGNED_OUT), ("Notion", ScoutSkipReason.FAILED))
+        unread = _unread(("GitHub", ReadReason.SIGNED_OUT), ("Notion", ReadReason.READ_FAILED))
 
         note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
 
         assert note.message.splitlines()[1:] == [
-            "I couldn't read Notion this time, so I can't say what they hold.",
-            "Your GitHub sign-in expired: reconnect it in Settings, Integrations and I'll read "
-            "it again.",
+            "Not read today: GitHub (signed out); Notion (couldn't read). Reconnect signed-out "
+            "apps in Settings, Integrations.",
             _WATCH,
         ]
 
     def test_past_three_unread_apps_the_rest_are_counted_not_named(self, clock: UserClock) -> None:
         """Prod 2026-11-24: a note chained 17 app names with "or" in one sentence."""
         apps = ("YouTube", "PumpGTM", "Context7", "Whoop", "Twitter")
-        unread = _unread(*((app, ScoutSkipReason.BUDGET) for app in apps))
+        unread = _unread(*((app, ReadReason.READ_FAILED) for app in apps))
 
         note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
 
         assert note.message.splitlines()[1] == (
-            "I couldn't read YouTube, PumpGTM, Context7 and 2 others this time, so I can't say "
-            "what they hold."
+            "Not read today: YouTube, PumpGTM, Context7 and 2 others (couldn't read)."
         )
 
     def test_every_signed_out_app_is_asked_to_reconnect_in_one_line(self, clock: UserClock) -> None:
         unread = _unread(
-            ("GitHub", ScoutSkipReason.SIGNED_OUT),
-            ("Linear", ScoutSkipReason.SIGNED_OUT),
-            ("Granola", ScoutSkipReason.SIGNED_OUT),
+            ("GitHub", ReadReason.SIGNED_OUT),
+            ("Linear", ReadReason.SIGNED_OUT),
+            ("Granola", ReadReason.SIGNED_OUT),
         )
 
         note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
 
         assert note.message.splitlines()[1:] == [
-            "Your GitHub, Linear and Granola sign-ins expired: reconnect them in Settings, "
-            "Integrations and I'll read them again.",
+            "Not read today: GitHub, Linear and Granola (signed out). Reconnect signed-out apps "
+            "in Settings, Integrations.",
             _WATCH,
         ]
 

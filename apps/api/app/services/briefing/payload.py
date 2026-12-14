@@ -21,6 +21,7 @@ from app.services.briefing.facts import Facts
 from app.services.briefing.formats import clock_time
 from app.services.briefing.prose import Prose
 from app.services.briefing.slots import render_slots
+from app.services.briefing.unread import unread_line
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,12 @@ def _linked_sections(prose: Prose, facts: Facts) -> list[BriefingSection]:
     ]
 
 
+def _with_unread_line(message: str, unread: list[UnreadSource]) -> str:
+    """End the written brief with the line naming what it could not read, when it missed any."""
+    line = unread_line(unread)
+    return message if line is None else f"{message}\n\n{line}"
+
+
 def edition_payload(parts: PayloadParts) -> BriefingPayload:
     """Build the brief's edition from its rendered prose, its facts and its drawn edition."""
     clock, prose, edition = parts.clock, parts.prose, parts.edition
@@ -91,7 +98,10 @@ def edition_payload(parts: PayloadParts) -> BriefingPayload:
         week=parts.week,
         sources_read=parts.sources_read,
         sources_unavailable=parts.sources_unavailable,
-        message=render_slots(prose.written.message, parts.facts.values, prose.links),
+        message=_with_unread_line(
+            render_slots(prose.written.message, parts.facts.values, prose.links),
+            parts.sources_unavailable,
+        ),
         blocks=edition.drawn,
         undrawn=edition.undrawn,
         uncomposed=parts.uncomposed,

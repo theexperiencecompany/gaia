@@ -16,6 +16,7 @@ from app.constants.briefing import (
     BriefAction,
     BriefOutcome,
 )
+from app.constants.integrations import ReadReason
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, HeldResult
 from app.models.brief_composition_models import BriefBlock, ChartBlock, ChartKind, SectionBlock
 from app.models.brief_item_models import ItemState
@@ -33,7 +34,6 @@ from app.models.brief_pool_models import (
 )
 from app.models.brief_slot_models import CountName, SeriesField
 from app.models.scout_models import (
-    ScoutSkipReason,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
@@ -917,7 +917,7 @@ class TestTheClosingLines:
             span=WEEK_AHEAD,
             todos_note="The user's own todo list is empty.",
             recap=WeekRecap(series=[TestTheWeekRecap._FINISHED], goals=[]),
-            unread=[UnreadSource(app="Linear", reason=ScoutSkipReason.FAILED)],
+            unread=[UnreadSource(app="Linear", reason=ReadReason.READ_FAILED)],
         )
 
         facts = _facts(Chosen(sections=[], picked=[]), sources)
@@ -926,7 +926,8 @@ class TestTheClosingLines:
             "The digest holds no items from this week. Do not claim anything ran, finished, or "
             "is pending beyond what is stated here.",
             "Not read this time: Linear. Nothing is known about what they hold today: never say "
-            "they hold nothing, or that nothing there needs the user.",
+            "they hold nothing, or that nothing there needs the user. The brief ends with its own "
+            "line naming them, so never name them yourself.",
             "[THE WEEK IN NUMBERS] (voice these as one grouped recap of the week, never as a list)",
             "- Tasks GAIA finished: [[series:gaia_finished.total]] (6 tasks)",
             "The user's own todo list is empty.",

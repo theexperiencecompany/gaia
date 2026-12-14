@@ -23,6 +23,7 @@ from tests.briefing_run_world import (
     own,
     own_open,
     quiet_day,
+    read_by,
     shown_before,
     skipped,
     stored_brief,
@@ -39,6 +40,7 @@ from app.constants.briefing import (
     BriefingKind,
     BriefingRunOutcome,
 )
+from app.constants.integrations import ReadReason
 from app.constants.notifications import (
     NotificationKind,
 )
@@ -50,6 +52,7 @@ from app.models.brief_payload_models import (
 from app.models.brief_view_models import BriefNoteNotification
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
+    ScoutOutcome,
     ScoutSkipReason,
 )
 from app.services.briefing.calendar_read import CalendarGap
@@ -99,14 +102,20 @@ class TestAQuietDay:
     ) -> None:
         quiet_day(world)
         world.calendar = CalendarGap.UNAVAILABLE
-        world.scouts = [skipped("GitHub", ScoutSkipReason.SIGNED_OUT), skipped("Notion")]
+        world.scouts = [
+            skipped("GitHub", ScoutSkipReason.SIGNED_OUT),
+            skipped("Notion"),
+            read_by("Linear"),
+            read_by("Todoist"),
+            read_by("Slack", ScoutOutcome.BASELINE),
+        ]
         # Seventy past due, every one already shown as it stands: nothing new to place.
         overdue = own_open(70, overdue=70)
         world.todos.add(*overdue)
         shown_before(world, *(d.id or "" for d in overdue), times=2)
         unread = [
-            UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-            UnreadSource(app="Notion", reason=ScoutSkipReason.FAILED),
+            UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+            UnreadSource(app="Notion", reason=ReadReason.READ_FAILED),
         ]
 
         await run_brief(USER, BriefingKind.DAILY)
@@ -117,6 +126,43 @@ class TestAQuietDay:
             QuietFacts(calendar=CalendarGap.UNAVAILABLE, overdue=70, unread=unread),
         )
         assert payload.sources_unavailable == unread
+        assert (
+            "Not read today: GitHub (signed out); Notion (couldn't read). Reconnect signed-out "
+            "apps in Settings, Integrations."
+        ) in payload.message.splitlines()
+
+    async def test_a_day_most_apps_went_unread_on_is_never_a_quiet_nothing_new(
+        self, world: World
+    ) -> None:
+        """Replay of Nov 24: nine apps went unread and the brief said "Nothing new in what I could read"."""
+        quiet_day(world)
+        world.scouts = [
+            *(skipped(app) for app in ("Airtable", "Asana", "ClickUp", "HubSpot", "Notion")),
+            skipped("Linear", ScoutSkipReason.SIGNED_OUT),
+            read_by("Todoist"),
+            read_by("GitHub", ScoutOutcome.BASELINE),
+        ]
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        payload = world.stored()
+        assert payload.form is BriefForm.EDITION
+        assert payload.message.splitlines()[-1] == (
+            "Not read today: Linear (signed out); Airtable, Asana, ClickUp and 2 others "
+            "(couldn't read). Reconnect signed-out apps in Settings, Integrations."
+        )
+
+    async def test_an_app_read_again_is_no_longer_named(self, world: World) -> None:
+        """The record an earlier brief left says couldn't read; this brief read it, so it is cleared."""
+        quiet_day(world)
+        world.scouts = [skipped("Notion")]
+        await run_brief(USER, BriefingKind.DAILY)
+        world.scouts = [read_by("Notion", ScoutOutcome.BASELINE)]
+
+        await run_brief(USER, BriefingKind.WEEKLY)
+
+        assert world.today(BriefingKind.WEEKLY) is not None
+        assert world.stored().sources_unavailable == []
 
     async def test_a_quiet_note_accounts_for_the_held_results_it_carries(
         self, world: World

@@ -10,6 +10,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from app.constants.integrations import ReadIssue
 from app.constants.scouts import (
     SCOUT_CONCURRENCY,
     SCOUT_TIME_CAP,
@@ -33,11 +34,28 @@ from app.services.briefing.scouts.metrics import record_scout_turn
 from app.services.briefing.scouts.redis_client import scouts_redis
 from app.services.briefing.scouts.tools import ScoutIntegration, scout_integrations
 from app.services.briefing.scouts.turn import run_scout, scout_turn
+from app.services.integrations.read_status import record_read
 from app.services.user_activity.status import activity_status_of
 from shared.py.wide_events import log
 
 #: Outcomes whose rows are an app's first read: its backlog, never news.
 _FIRST_READS = frozenset({ScoutOutcome.LEARNED, ScoutOutcome.ADOPTED})
+#: Skips whose cause another writer owns on the integration's record: the sign-in's status, or
+#: a record naming no integration at all.
+_NOT_A_READ = frozenset({ScoutSkipReason.SIGNED_OUT, ScoutSkipReason.UNKNOWN_INTEGRATION})
+
+
+async def _record_read(user_id: str, result: ScoutResult) -> None:
+    """Record on the integration whether this brief read it, and why not."""
+    if result.skip_reason in _NOT_A_READ:
+        return
+    if result.outcome is not ScoutOutcome.SKIPPED:
+        issue = None
+    elif result.skip_reason is ScoutSkipReason.NO_READ_ONLY_TOOLS:
+        issue = ReadIssue.NO_READ_TOOLS
+    else:
+        issue = ReadIssue.READ_FAILED
+    await record_read(user_id, result.integration_id, issue)
 
 
 async def _scouts_skipped(user_id: str) -> ScoutSkipReason | None:
@@ -67,13 +85,25 @@ async def run_scouts(user: UserDocument) -> list[ScoutResult]:
     results = list(await asyncio.gather(*(turn(i) for i in await scout_integrations(user.id))))
     for result in results:
         record_scout_turn(result)
+    await asyncio.gather(*(_record_read(user.id, r) for r in results))
     log.set_ns(
         "scouts",
         outcomes={r.integration_id: r.outcome.value for r in results},
         skip_reasons={r.integration_id: r.skip_reason.value for r in results if r.skip_reason},
+        baseline_for={r.integration_id: r.missed.value for r in results if r.missed},
         signal_count=sum(len(r.signals) for r in results),
     )
     return results
+
+
+def _first_baseline_reads(
+    results: list[ScoutResult], remembered: list[RememberedSignal]
+) -> set[str]:
+    """Return the apps a baseline read found rows of where no row was remembered before: their first read."""
+    baseline = {r.integration_id for r in results if r.outcome is ScoutOutcome.BASELINE}
+    known = {r.signal.integration_id for r in remembered if r.memory is not None}
+    found = {r.signal.integration_id for r in remembered}
+    return (baseline & found) - known
 
 
 @dataclass(frozen=True)
@@ -121,6 +151,7 @@ async def scout_signals(user: UserDocument, now: datetime) -> ScoutSignals:
     remembered = await remember(user.id, [s for r in results for s in r.signals], seen)
     # A first read of an app finds its whole backlog: remembered as seen, never news.
     first_reads = {r.integration_id for r in results if r.outcome in _FIRST_READS}
+    first_reads |= _first_baseline_reads(results, remembered)
     remembered = [
         r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
         for r in remembered
@@ -141,4 +172,6 @@ async def learn_connected_integration(
     )
     if integration is None:
         return None
-    return await run_scout(user, integration, LearnSlot())
+    result = await run_scout(user, integration, LearnSlot())
+    await _record_read(user.id, result)
+    return result

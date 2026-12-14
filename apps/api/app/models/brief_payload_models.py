@@ -5,9 +5,9 @@ renderers' and the payload only fills slots."""
 
 import datetime as dt
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from app.constants.briefing import (
     BRIEF_ITEM_DETAIL_MAX_CHARS,
@@ -22,6 +22,7 @@ from app.constants.briefing import (
     BriefOutcome,
     EditionFamily,
 )
+from app.constants.integrations import ReadReason
 from app.models.brief_composition_models import BriefBlock
 from app.models.brief_item_models import ItemState
 from app.models.calendar_models import CalendarResponse
@@ -135,13 +136,20 @@ class BriefingEvent(BaseModel):
     guests: int = 0
 
 
+def _read_reason(value: object) -> object:
+    """Read a brief stored before ReadReason: its scout skip reasons were all a failed read but a sign-in."""
+    if isinstance(value, str) and value not in set(ReadReason) and value in set(ScoutSkipReason):
+        return ReadReason.READ_FAILED
+    return value
+
+
 class UnreadSource(BaseModel):
     """A connected app the brief could not read this time, and why."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     app: str
-    reason: ScoutSkipReason
+    reason: Annotated[ReadReason, BeforeValidator(_read_reason)]
 
 
 class BriefingTallies(BaseModel):
