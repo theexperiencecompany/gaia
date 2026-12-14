@@ -76,7 +76,7 @@ export function SubscriptionSettings() {
           <p className="mt-3 text-sm text-zinc-400">
             {needsRecovery
               ? "Your subscription is on hold because the last payment didn't go through. Update your payment method to reactivate."
-              : latest.status === "pending" || latest.status === "created"
+              : latest.status === "pending"
                 ? "Your subscription hasn't been activated yet. Complete checkout or manage billing below."
                 : "Your subscription has ended. Your invoices and history are below."}
           </p>
