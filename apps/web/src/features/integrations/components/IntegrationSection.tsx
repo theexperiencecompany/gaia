@@ -10,6 +10,7 @@ import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { READ_ISSUE_LABELS } from "@/features/integrations/constants/readIssue";
 
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
@@ -26,6 +27,10 @@ const IntegrationRow: React.FC<{
   const disconnectedAgo =
     state === "expired" && integration.expiredAt
       ? formatRelativeTime(integration.expiredAt)
+      : null;
+  const readIssue =
+    isConnected && integration.readIssue
+      ? READ_ISSUE_LABELS[integration.readIssue]
       : null;
 
   const handleClick = () => {
@@ -58,6 +63,9 @@ const IntegrationRow: React.FC<{
               <span className="shrink-0 text-xs text-zinc-500">
                 Disconnected {disconnectedAgo}
               </span>
+            )}
+            {readIssue && (
+              <span className="shrink-0 text-xs text-warning">{readIssue}</span>
             )}
           </div>
         </div>

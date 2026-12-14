@@ -17876,6 +17876,16 @@
             ],
             "title": "Publishedat"
           },
+          "readIssue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadIssue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requiresAuth": {
             "default": false,
             "title": "Requiresauth",
@@ -22713,6 +22723,27 @@
         "title": "ReactionBy",
         "type": "string"
       },
+      "ReadIssue": {
+        "description": "Why GAIA could not read a signed-in integration the last time it tried; stored on its record.",
+        "enum": [
+          "connect_failed",
+          "read_failed",
+          "no_read_tools"
+        ],
+        "title": "ReadIssue",
+        "type": "string"
+      },
+      "ReadReason": {
+        "description": "Why GAIA cannot read an integration now: a dead sign-in, or the record's read issue.",
+        "enum": [
+          "signed_out",
+          "connect_failed",
+          "read_failed",
+          "no_read_tools"
+        ],
+        "title": "ReadReason",
+        "type": "string"
+      },
       "ReadinessResponse": {
         "description": "``GET /health/ready``: whether every backing service answered a real request.",
         "properties": {
@@ -24578,24 +24609,6 @@
           "paused"
         ],
         "title": "ScheduledTaskStatus",
-        "type": "string"
-      },
-      "ScoutSkipReason": {
-        "description": "Why a scout contributed nothing to this brief.",
-        "enum": [
-          "failed",
-          "budget",
-          "learn_deferred",
-          "backoff",
-          "source_failed",
-          "no_read_only_tools",
-          "unknown_integration",
-          "signed_out",
-          "out_of_time",
-          "free_plan",
-          "dormant"
-        ],
-        "title": "ScoutSkipReason",
         "type": "string"
       },
       "ScreenFrame": {
@@ -31932,7 +31945,7 @@
             "type": "string"
           },
           "reason": {
-            "$ref": "#/components/schemas/ScoutSkipReason"
+            "$ref": "#/components/schemas/ReadReason"
           }
         },
         "required": [
