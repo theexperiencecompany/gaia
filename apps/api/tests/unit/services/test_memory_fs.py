@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import pytest
 import time_machine
 
 from app.constants.memory import PROJECTION_JOURNAL_DAYS
@@ -62,7 +64,7 @@ async def test_the_projected_journal_window_ends_on_the_users_today_not_utcs() -
     )
 
 
-def test_materialize_memory_blocks_paths_outside_the_memory_root(tmp_path) -> None:
+def test_materialize_memory_blocks_paths_outside_the_memory_root(tmp_path: Path) -> None:
     from app.memory.projection import materialize_memory
 
     materialize_memory(
@@ -74,7 +76,7 @@ def test_materialize_memory_blocks_paths_outside_the_memory_root(tmp_path) -> No
     assert not (tmp_path / "escaped.md").exists()
 
 
-def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path) -> None:
+def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path: Path) -> None:
     from app.memory.projection import materialize_memory
 
     outside = tmp_path / "outside"
@@ -93,7 +95,7 @@ def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path) -> Non
 
 
 def test_materialize_memory_replaces_a_symlink_file_instead_of_writing_through(
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     from app.memory.projection import materialize_memory
 
@@ -116,7 +118,9 @@ def test_materialize_memory_replaces_a_symlink_file_instead_of_writing_through(
     assert target.read_text(encoding="utf-8") == "projected"
 
 
-def test_materialize_memory_blocks_directory_swap_during_write(tmp_path, monkeypatch) -> None:
+def test_materialize_memory_blocks_directory_swap_during_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from app.memory import projection
     from app.memory.projection import materialize_memory
 
@@ -127,7 +131,7 @@ def test_materialize_memory_blocks_directory_swap_during_write(tmp_path, monkeyp
 
     original = projection._projected_file_matches
 
-    def swap_after_parent_opened(dir_fd, name, expected):
+    def swap_after_parent_opened(dir_fd: int, name: str, expected: str) -> bool:
         facts = user_root / "memory" / "facts"
         facts.rename(user_root / "memory" / "facts-old")
         facts.symlink_to(outside, target_is_directory=True)
