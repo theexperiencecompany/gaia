@@ -1422,7 +1422,12 @@ async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
                 content="",
                 tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
             ),
-            ToolMessage(content="activated", tool_call_id="a0", name="activate_integration"),
+            ToolMessage(
+                content="activated",
+                tool_call_id="a0",
+                name="activate_integration",
+                artifact={"activated_integration": "gmail"},
+            ),
             # The executor passes the current AIMessage in the tool request state.
             AIMessage(
                 content="",
@@ -1446,6 +1451,38 @@ async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
     handler.assert_awaited_once()
 
 
+async def test_a_repeated_activation_connect_prompt_is_not_reused() -> None:
+    """An unconnected activation has no ActivationRecord, so a retry must reload after the user connects."""
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(
+                content="Gmail is not connected yet",
+                tool_call_id="a0",
+                name="activate_integration",
+            ),
+        ]
+    }
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=state, tool=_tool_named("activate_integration")
+    )
+
+    await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert second.content == "activated"
+    assert handler.await_count == 2
+
+
 async def test_an_activation_after_an_account_change_runs_again() -> None:
     mw = LoopGuardMiddleware()
     args = {"integration_id": "gmail"}
@@ -1456,7 +1493,12 @@ async def test_an_activation_after_an_account_change_runs_again() -> None:
                 content="",
                 tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
             ),
-            ToolMessage(content="activated", tool_call_id="a0", name="activate_integration"),
+            ToolMessage(
+                content="activated",
+                tool_call_id="a0",
+                name="activate_integration",
+                artifact={"activated_integration": "gmail"},
+            ),
             AIMessage(
                 content="",
                 tool_calls=[

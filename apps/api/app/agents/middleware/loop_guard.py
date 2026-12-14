@@ -83,6 +83,12 @@ class _ReadArgs(TypedDict, total=False):
     path: object
 
 
+class _ActivationArtifact(TypedDict, total=False):
+    """The ActivationRecord a loaded integration's reply carries."""
+
+    activated_integration: object
+
+
 def _stamp(result: ToolMessage, signal: StallSignal) -> None:
     result.additional_kwargs = {**result.additional_kwargs, LOOP_GUARD_SIGNAL_KWARG: signal.value}
 
@@ -291,6 +297,13 @@ class LoopGuardMiddleware(AgentMiddleware):
         saved = self._earlier_live_result(cast(State, request.state or {}), raw)
         if saved is None or saved.later_tools & _ACTIVATION_INVALIDATING_TOOLS:
             return None
+        # Only a reply that loaded the integration (carries an ActivationRecord) is
+        # reusable: a connect prompt must reload once the user connects the account.
+        artifact: _ActivationArtifact | None = (
+            cast(_ActivationArtifact, saved.artifact) if isinstance(saved.artifact, dict) else None
+        )
+        if artifact is None or not isinstance(artifact.get("activated_integration"), str):
+            return None
         log.info(f"{LogTag.AGENT} Loop guard answered a repeated activation with a stub")
         log.set_ns("loop_guard", reused_reads=1)
         return self._pointer_stub(raw)
@@ -339,7 +352,7 @@ class LoopGuardMiddleware(AgentMiddleware):
             )
             # Retrieval lookup only finds live thread results; folded ones re-retrieve.
             folded = False  # pragma: no mutate
-            return SavedResult(extract_text_content(result.content), folded, later)
+            return SavedResult(extract_text_content(result.content), folded, later, result.artifact)
         return None
 
     @staticmethod
