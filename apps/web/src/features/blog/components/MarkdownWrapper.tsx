@@ -13,6 +13,7 @@ import remarkSupersub from "remark-supersub";
 
 import CodeBlock from "@/features/chat/components/code-block/CodeBlock";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
+import { getFaviconUrl } from "@/lib/favicon";
 import { getImageDimensions } from "@/lib/imageDimensions";
 import { cn } from "@/lib/utils";
 import { useImageDialog } from "@/stores/uiStore";
@@ -92,7 +93,12 @@ export default function MarkdownWrapper({ content }: { content: string }) {
             <ol className="my-6 list-decimal space-y-2 pl-6" {...props} />
           ),
           a: ({ href, children }) => (
-            <CustomAnchor href={href}>{children}</CustomAnchor>
+            <CustomAnchor
+              href={href}
+              favicon={getFaviconUrl(href ?? "") ?? undefined}
+            >
+              {children}
+            </CustomAnchor>
           ),
           blockquote: ({ ...props }) => (
             <blockquote

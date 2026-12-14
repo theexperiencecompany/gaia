@@ -84,6 +84,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";
 @source "../../../lib/environment.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
