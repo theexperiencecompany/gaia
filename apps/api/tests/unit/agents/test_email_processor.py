@@ -11,6 +11,7 @@ import pytest
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.agents.memory.email_processor import (
     DiscoveredProfile,
+    ExtractedProfile,
     OnboardingFetchOptions,
     PlatformProfileStored,
     PlatformSkipped,
@@ -23,7 +24,6 @@ from app.agents.memory.email_processor import (
     _discover_and_store_linked_profiles,
     _extract_linked_profile_links,
     _extract_profiles_from_parallel_searches,
-    _latest_gmail_scan_timestamp,
     _mark_processing_complete,
     _process_single_platform,
     _search_platform_emails,
@@ -78,6 +78,11 @@ _PATCH_CRAWL_DISCOVERED = "app.agents.memory.email_processor._crawl_and_store_di
 _PATCH_LOG = "app.agents.memory.email_processor.log"
 
 
+def _message(fields: dict[str, str]) -> GmailMessageSummary:
+    """Build a Gmail message summary carrying exactly these fields."""
+    return GmailMessageSummary.model_validate(fields)
+
+
 def _crawl(content: str | None, error: str | None) -> ProfileCrawlResult:
     return ProfileCrawlResult(url="u", platform="p", content=content, error=error)
 
@@ -111,7 +116,9 @@ class TestSearchPlatformEmails:
 
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
     async def test_returns_messages(self, mock_search: AsyncMock) -> None:
-        mock_search.return_value = GmailMessagesResponse(messages=[{"id": "1"}, {"id": "2"}])
+        mock_search.return_value = GmailMessagesResponse(
+            messages=[_message({"id": "1"}), _message({"id": "2"})]
+        )
         result = await _search_platform_emails(USER_ID, "github", "from:github.com")
         assert len(result) == 2
         mock_search.assert_awaited_once_with(
@@ -138,7 +145,7 @@ class TestSearchPlatformEmails:
 
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
     async def test_respects_max_results(self, mock_search: AsyncMock) -> None:
-        mock_search.return_value = GmailMessagesResponse(messages=[{"id": "1"}])
+        mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
         await _search_platform_emails(USER_ID, "github", "q", max_results=10)
         mock_search.assert_awaited_once_with(user_id=USER_ID, query="q", max_results=10)
 
@@ -161,8 +168,8 @@ class TestSearchPlatformEmailsParallel:
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
     async def test_parallel_search_aggregates_results(self, mock_search: AsyncMock) -> None:
         mock_search.side_effect = [
-            GmailMessagesResponse(messages=[{"id": "g1"}]),
-            GmailMessagesResponse(messages=[{"id": "t1"}, {"id": "t2"}]),
+            GmailMessagesResponse(messages=[_message({"id": "g1"})]),
+            GmailMessagesResponse(messages=[_message({"id": "t1"}), _message({"id": "t2"})]),
         ]
         result = await _search_platform_emails_parallel(USER_ID)
         assert "github" in result
@@ -238,7 +245,7 @@ class TestProcessSinglePlatform:
         self, mock_extract: AsyncMock, mock_validate: MagicMock
     ) -> None:
         result = await _process_single_platform(
-            USER_ID, "github", [{"id": "1"}], asyncio.Semaphore()
+            USER_ID, "github", [_message({"id": "1"})], asyncio.Semaphore()
         )
         assert isinstance(result, PlatformSkipped)
         assert "Invalid username" in (result.error or "")
@@ -253,7 +260,7 @@ class TestProcessSinglePlatform:
         mock_build: MagicMock,
     ) -> None:
         result = await _process_single_platform(
-            USER_ID, "github", [{"id": "1"}], asyncio.Semaphore()
+            USER_ID, "github", [_message({"id": "1"})], asyncio.Semaphore()
         )
         assert isinstance(result, PlatformSkipped)
         assert "Could not build URL" in (result.error or "")
@@ -269,7 +276,11 @@ class TestProcessSinglePlatform:
     ) -> None:
         crawled_urls: set[str] = {"https://github.com/testuser"}
         result = await _process_single_platform(
-            USER_ID, "github", [{"id": "1"}], asyncio.Semaphore(), crawled_urls=crawled_urls
+            USER_ID,
+            "github",
+            [_message({"id": "1"})],
+            asyncio.Semaphore(),
+            crawled_urls=crawled_urls,
         )
         assert result == PlatformSkipped(error="duplicate", url="https://github.com/testuser")
 
@@ -286,7 +297,7 @@ class TestProcessSinglePlatform:
     ) -> None:
         mock_crawl.return_value = _crawl(None, "timeout")
         result = await _process_single_platform(
-            USER_ID, "github", [{"id": "1"}], asyncio.Semaphore()
+            USER_ID, "github", [_message({"id": "1"})], asyncio.Semaphore()
         )
         assert result == PlatformSkipped(error="timeout")
 
@@ -305,7 +316,7 @@ class TestProcessSinglePlatform:
     ) -> None:
         mock_crawl.return_value = _crawl("partial page", "truncated")
         result = await _process_single_platform(
-            USER_ID, "github", [{"id": "1"}], asyncio.Semaphore()
+            USER_ID, "github", [_message({"id": "1"})], asyncio.Semaphore()
         )
         assert result == PlatformSkipped(error="truncated")
         mock_store.assert_not_awaited()
@@ -317,7 +328,7 @@ class TestProcessSinglePlatform:
     )
     async def test_exception_returns_error(self, mock_extract: AsyncMock) -> None:
         result = await _process_single_platform(
-            USER_ID, "github", [{"id": "1"}], asyncio.Semaphore()
+            USER_ID, "github", [_message({"id": "1"})], asyncio.Semaphore()
         )
         assert isinstance(result, PlatformSkipped)
         assert "LLM down" in (result.error or "")
@@ -337,7 +348,11 @@ class TestProcessSinglePlatform:
         with patch(_PATCH_CRAWL, new_callable=AsyncMock) as mock_crawl:
             mock_crawl.return_value = _crawl(None, "fail")
             await _process_single_platform(
-                USER_ID, "github", [{"id": "1"}], asyncio.Semaphore(), crawled_urls=crawled_urls
+                USER_ID,
+                "github",
+                [_message({"id": "1"})],
+                asyncio.Semaphore(),
+                crawled_urls=crawled_urls,
             )
 
         assert "https://github.com/testuser" in crawled_urls
@@ -354,7 +369,12 @@ class TestProcessGmailToMemory:
     @patch(_PATCH_USERS)
     async def test_already_processed_user_returns_early(self, mock_users: MagicMock) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=True, name="Test")
+            return_value=UserDocument(
+                email="user@example.com",
+                id=USER_ID,
+                email_memory_processed_at=datetime(2026, 1, 1, tzinfo=UTC),
+                name="Test",
+            )
         )
         result = await process_gmail_to_memory(USER_ID)
         assert result["already_processed"] is True
@@ -378,14 +398,15 @@ class TestProcessGmailToMemory:
         mock_users.get = AsyncMock(
             return_value=UserDocument(
                 id=USER_ID,
-                email_memory_processed=False,
                 name="Test User",
                 email="test@test.com",
             )
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
 
-        mock_search.return_value = GmailMessagesResponse(messages=[{"id": "1"}, {"id": "2"}])
+        mock_search.return_value = GmailMessagesResponse(
+            messages=[_message({"id": "1"}), _message({"id": "2"})]
+        )
         mock_process.return_value = ([{"role": "user", "content": "email1"}], 0)
         mock_store.return_value = None
         mock_profiles.return_value = ProfileExtractionResult(profiles_stored=2)
@@ -415,9 +436,7 @@ class TestProcessGmailToMemory:
         mock_users: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="Test", email="t@t.com"
-            )
+            return_value=UserDocument(id=USER_ID, name="Test", email="t@t.com")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[])
@@ -468,10 +487,9 @@ class TestProcessGmailToMemory:
         mock_users.get = AsyncMock(
             return_value=UserDocument(
                 id=USER_ID,
-                email_memory_processed=False,
                 name="Test",
                 email="t@t.com",
-                integration_scan_states={"gmail": {"last_scan_timestamp": ts}},
+                gmail_scanned_at=ts,
             )
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
@@ -501,12 +519,10 @@ class TestProcessGmailToMemory:
     ) -> None:
         """Profile extraction failure should not block completion."""
         mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="Test", email="t@t.com"
-            )
+            return_value=UserDocument(id=USER_ID, name="Test", email="t@t.com")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
-        mock_search.return_value = GmailMessagesResponse(messages=[{"id": "1"}])
+        mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
         mock_process.return_value = ([{"role": "user", "content": "c"}], 0)
         mock_store.return_value = None
         mock_profiles.side_effect = RuntimeError("profile crash")
@@ -536,12 +552,10 @@ class TestProcessGmailToMemory:
         mock_users: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="Test", email="t@t.com"
-            )
+            return_value=UserDocument(id=USER_ID, name="Test", email="t@t.com")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
-        mock_search.return_value = GmailMessagesResponse(messages=[{"id": "1"}])
+        mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
         mock_process.return_value = ([{"role": "user", "content": "c"}], 0)
         mock_store.return_value = None
         mock_profiles.return_value = ProfileExtractionResult(profiles_stored=0)
@@ -566,7 +580,7 @@ class TestExtractProfilesFromParallelSearches:
     async def test_returns_zero_when_no_platform_emails(
         self, mock_parallel: AsyncMock, mock_users: MagicMock
     ) -> None:
-        mock_users.get = AsyncMock(return_value=UserDocument(name="Test"))
+        mock_users.get = AsyncMock(return_value=UserDocument(email="user@example.com", name="Test"))
         mock_parallel.return_value = {"github": [], "twitter": []}
 
         result = await _extract_profiles_from_parallel_searches(USER_ID)
@@ -879,26 +893,6 @@ class TestFetchEmailsForOnboardingSentLabelSurvives:
 # ---------------------------------------------------------------------------
 
 
-class TestLatestGmailScanTimestamp:
-    def test_none_user_returns_none(self) -> None:
-        assert _latest_gmail_scan_timestamp(None) is None
-
-    def test_user_without_scan_states_returns_none(self) -> None:
-        user = UserDocument(id=USER_ID)
-        assert _latest_gmail_scan_timestamp(user) is None
-
-    def test_non_dict_gmail_state_returns_none(self) -> None:
-        user = UserDocument(id=USER_ID, integration_scan_states={"gmail": "nope"})
-        assert _latest_gmail_scan_timestamp(user) is None
-
-    def test_returns_the_stored_timestamp(self) -> None:
-        ts = datetime(2025, 6, 1, tzinfo=UTC)
-        user = UserDocument(
-            id=USER_ID, integration_scan_states={"gmail": {"last_scan_timestamp": ts}}
-        )
-        assert _latest_gmail_scan_timestamp(user) == ts
-
-
 class TestFetchEmailsForOnboardingPins:
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
     async def test_search_receives_exact_kwargs(self, mock_search: AsyncMock) -> None:
@@ -927,11 +921,11 @@ class TestFetchEmailsForOnboardingPins:
 
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
     async def test_batches_are_appended_into_the_callers_list(self, mock_search: AsyncMock) -> None:
-        batch = [{"id": "1"}, {"id": "2"}]
+        batch = [_message({"id": "1"}), _message({"id": "2"})]
         mock_search.return_value = GmailMessagesResponse(messages=batch)
-        into: list[dict] = []
+        into: list[dict[str, object]] = []
         result = await fetch_emails_for_onboarding(USER_ID, max_total=2, into=into)
-        assert [message["id"] for message in into] == [message["id"] for message in batch]
+        assert [message["id"] for message in into] == [message.id for message in batch]
         assert result is into
 
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
@@ -939,7 +933,7 @@ class TestFetchEmailsForOnboardingPins:
         self, mock_search: AsyncMock
     ) -> None:
         mock_search.return_value = GmailMessagesResponse(
-            messages=[{"id": "a1", "from": "Alice <alice@x.com>"}]
+            messages=[_message({"id": "a1", "from": "Alice <alice@x.com>"})]
         )
         seen: list[tuple[int, str | None]] = []
 
@@ -952,8 +946,8 @@ class TestFetchEmailsForOnboardingPins:
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
     async def test_pagination_follows_next_page_token(self, mock_search: AsyncMock) -> None:
         mock_search.side_effect = [
-            GmailMessagesResponse(messages=[{"id": "1"}], next_page_token="tok"),
-            GmailMessagesResponse(messages=[{"id": "2"}]),
+            GmailMessagesResponse(messages=[_message({"id": "1"})], next_page_token="tok"),
+            GmailMessagesResponse(messages=[_message({"id": "2"})]),
         ]
         result = await fetch_emails_for_onboarding(USER_ID, max_total=10)
         assert [m["id"] for m in result] == ["1", "2"]
@@ -967,7 +961,8 @@ class TestFetchEmailsForOnboardingPins:
         """After 3 of 10 emails, the next batch asks for exactly 7 — not max_total and not BATCH_SIZE."""
         mock_search.side_effect = [
             GmailMessagesResponse(
-                messages=[{"id": "1"}, {"id": "2"}, {"id": "3"}], next_page_token="tok"
+                messages=[_message({"id": "1"}), _message({"id": "2"}), _message({"id": "3"})],
+                next_page_token="tok",
             ),
             GmailMessagesResponse(messages=[]),
         ]
@@ -1002,12 +997,12 @@ class TestCollectStorageResultsPins:
         mock_users: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=False, name="T")
+            return_value=UserDocument(email="user@example.com", id=USER_ID, name="T")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
-        mock_search.return_value = GmailMessagesResponse(messages=[{"id": "1"}])
+        mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
         mock_process.return_value = ([{"role": "user", "content": "c"}], 0)
-        mock_store.side_effect = RuntimeError("mongo down")
+        mock_store.side_effect = RuntimeError("database down")
         mock_profiles.return_value = ProfileExtractionResult(profiles_stored=0)
 
         with patch("app.agents.memory.email_processor.log") as log:
@@ -1049,7 +1044,7 @@ class TestCollectStorageResultsPins:
         mock_users: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=False, name="T")
+            return_value=UserDocument(email="user@example.com", id=USER_ID, name="T")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[])
@@ -1082,11 +1077,11 @@ class TestCollectStorageResultsPins:
         mock_users: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=False, name="T")
+            return_value=UserDocument(email="user@example.com", id=USER_ID, name="T")
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         # Emails fetched but ALL fail parsing → nothing stored → not complete.
-        mock_search.return_value = GmailMessagesResponse(messages=[{"id": "1"}])
+        mock_search.return_value = GmailMessagesResponse(messages=[_message({"id": "1"})])
         mock_process.return_value = ([], 3)
         mock_profiles.return_value = ProfileExtractionResult(profiles_stored=0)
 
@@ -1118,7 +1113,7 @@ class TestCollectStorageResultsDirect:
             await asyncio.sleep(0)
 
         async def boom() -> None:
-            raise RuntimeError("mongo down")
+            raise RuntimeError("database down")
 
         tasks = [asyncio.create_task(ok()), asyncio.create_task(boom())]
         with patch("app.agents.memory.email_processor.log") as log:
@@ -1141,7 +1136,10 @@ class TestCollectStorageResultsDirect:
         async def boom(message: str) -> None:
             raise RuntimeError(message)
 
-        tasks = [asyncio.create_task(boom("mongo down")), asyncio.create_task(boom("redis down"))]
+        tasks = [
+            asyncio.create_task(boom("database down")),
+            asyncio.create_task(boom("redis down")),
+        ]
         with patch("app.agents.memory.email_processor.log") as log:
             errors = await _collect_storage_results(USER_ID, tasks, _StepTimer())
 
@@ -1153,7 +1151,7 @@ class TestCollectStorageResultsDirect:
         ]
         assert [w.kwargs["task_index"] for w in warnings] == [1, 2]
         assert [w.kwargs["error_type"] for w in warnings] == ["RuntimeError", "RuntimeError"]
-        assert [w.kwargs["error"] for w in warnings] == ["mongo down", "redis down"]
+        assert [w.kwargs["error"] for w in warnings] == ["database down", "redis down"]
 
     async def test_a_gather_failure_counts_every_task_as_failed(self) -> None:
         from app.agents.memory.email_processor import _collect_storage_results
@@ -1168,13 +1166,15 @@ class TestCollectStorageResultsDirect:
         # gather() over an empty iterable returns [] without error, so force the
         # except path via a poisoned timer instead.
         timer = self._timer()
-        timer.record = MagicMock(side_effect=RuntimeError("clock broke"))
 
         async def ok() -> None:
             await asyncio.sleep(0)
 
         tasks = [asyncio.create_task(ok())]
-        with patch("app.agents.memory.email_processor.log") as log:
+        with (
+            patch.object(timer, "record", MagicMock(side_effect=RuntimeError("clock broke"))),
+            patch("app.agents.memory.email_processor.log") as log,
+        ):
             errors = await _collect_storage_results(USER_ID, tasks, timer)
 
         assert errors == 1
@@ -1185,7 +1185,9 @@ class TestCollectStorageResultsDirect:
 
 class TestCollectProfileExtraction:
     async def test_returns_the_tracks_count_and_extracted_profiles(self) -> None:
-        profiles = [{"platform": "github", "url": "https://github.com/testuser"}]
+        profiles: list[ExtractedProfile] = [
+            {"platform": "github", "url": "https://github.com/testuser"}
+        ]
 
         async def _track() -> ProfileExtractionResult:
             return ProfileExtractionResult(profiles_stored=1, extracted_profiles=profiles)
@@ -1268,34 +1270,16 @@ class TestMarkProcessingCompletePins:
         assert error_logs[0].kwargs["error_type"] == "RuntimeError"
 
 
-class TestLatestGmailScanTimestampEdges:
-    def test_non_dict_scan_states_returns_none(self) -> None:
-        user = UserDocument(id=USER_ID)
-        object.__setattr__(user, "integration_scan_states", "not-a-dict")
-        assert _latest_gmail_scan_timestamp(user) is None
-
-    def test_missing_gmail_state_returns_none(self) -> None:
-        user = UserDocument(
-            id=USER_ID, integration_scan_states={"other": {"last_scan_timestamp": "x"}}
-        )
-        assert _latest_gmail_scan_timestamp(user) is None
-
-    def test_non_datetime_timestamp_returns_none(self) -> None:
-        user = UserDocument(
-            id=USER_ID, integration_scan_states={"gmail": {"last_scan_timestamp": "not-a-date"}}
-        )
-        assert _latest_gmail_scan_timestamp(user) is None
-
-    def test_missing_last_scan_key_returns_none(self) -> None:
-        user = UserDocument(id=USER_ID, integration_scan_states={"gmail": {"other": 1}})
-        assert _latest_gmail_scan_timestamp(user) is None
-
-
 class TestProcessGmailToMemoryReturnShape:
     @patch(_PATCH_USERS)
     async def test_already_processed_return_dict_is_exact(self, mock_users: MagicMock) -> None:
         mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=True, name="T")
+            return_value=UserDocument(
+                email="user@example.com",
+                id=USER_ID,
+                email_memory_processed_at=datetime(2026, 1, 1, tzinfo=UTC),
+                name="T",
+            )
         )
         result = await process_gmail_to_memory(USER_ID)
         assert result == {
@@ -1321,10 +1305,10 @@ class TestProcessGmailToMemoryReturnShape:
         ts = datetime(2026, 3, 1, tzinfo=UTC)
         mock_users.get = AsyncMock(
             return_value=UserDocument(
+                email="user@example.com",
                 id=USER_ID,
-                email_memory_processed=False,
                 name="T",
-                integration_scan_states={"gmail": {"last_scan_timestamp": ts}},
+                gmail_scanned_at=ts,
             )
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
@@ -1335,35 +1319,6 @@ class TestProcessGmailToMemoryReturnShape:
 
         expected_after = int(ts.timestamp())
         assert mock_search.await_args.kwargs["query"] == f"in:inbox after:{expected_after}"
-
-    @patch(_PATCH_USERS)
-    @patch(_PATCH_SEARCH, new_callable=AsyncMock)
-    @patch(_PATCH_PROCESS)
-    @patch(_PATCH_MARK_COMPLETE, new_callable=AsyncMock)
-    @patch(_PATCH_EXTRACT_PROFILES, new_callable=AsyncMock)
-    async def test_non_datetime_scan_timestamp_leaves_query_untouched(
-        self,
-        mock_profiles: AsyncMock,
-        mock_mark: AsyncMock,
-        mock_process: MagicMock,
-        mock_search: AsyncMock,
-        mock_users: MagicMock,
-    ) -> None:
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID,
-                email_memory_processed=False,
-                name="T",
-                integration_scan_states={"gmail": {"last_scan_timestamp": "not-a-date"}},
-            )
-        )
-        mock_users.set_gmail_scan_timestamp = AsyncMock()
-        mock_search.return_value = GmailMessagesResponse(messages=[])
-        mock_profiles.return_value = ProfileExtractionResult(profiles_stored=0)
-
-        await process_gmail_to_memory(USER_ID)
-
-        assert mock_search.await_args.kwargs["query"] == "in:inbox"
 
 
 # ---------------------------------------------------------------------------
@@ -1387,7 +1342,7 @@ class TestExtractProfilesParallelPins:
     async def test_no_platform_emails_returns_exactly_the_empty_dict(
         self, mock_parallel: AsyncMock, mock_users: MagicMock
     ) -> None:
-        mock_users.get = AsyncMock(return_value=UserDocument(name="Test"))
+        mock_users.get = AsyncMock(return_value=UserDocument(email="user@example.com", name="Test"))
         mock_parallel.return_value = {"github": [], "twitter": []}
 
         result = await _extract_profiles_from_parallel_searches(USER_ID)
@@ -1423,12 +1378,14 @@ class TestExtractProfilesParallelPins:
         mock_discovery: AsyncMock,
         mock_log: MagicMock,
     ) -> None:
-        mock_users.get = AsyncMock(return_value=UserDocument(name="Test User"))
+        mock_users.get = AsyncMock(
+            return_value=UserDocument(email="user@example.com", name="Test User")
+        )
         # "reddit" has no emails and must be filtered out entirely.
         mock_parallel.return_value = {
-            "github": [{"id": "g"}],
+            "github": [_message({"id": "g"})],
             "reddit": [],
-            "twitter": [{"id": "t"}],
+            "twitter": [_message({"id": "t"})],
         }
         seen: list[tuple[str, str | None, set[str]]] = []
         stored_by_platform: dict[str, PlatformProfileStored] = {}
@@ -1489,7 +1446,7 @@ class TestExtractProfilesParallelPins:
         self, mock_parallel: AsyncMock, mock_users: MagicMock, mock_discovery: AsyncMock
     ) -> None:
         mock_users.get = AsyncMock(return_value=None)
-        mock_parallel.return_value = {"github": [{"id": "g"}]}
+        mock_parallel.return_value = {"github": [_message({"id": "g"})]}
 
         with patch(_PATCH_PROCESS_SINGLE, new_callable=AsyncMock) as mock_single:
             mock_single.side_effect = lambda *a, **k: _success_platform_result(a[1])
@@ -1546,7 +1503,7 @@ class TestExtractProfilesEarlyPhasePins:
     async def test_early_phase_passes_exact_ids_and_logs_exact_search_stats(
         self, mock_users: MagicMock, mock_parallel: AsyncMock, mock_log: MagicMock
     ) -> None:
-        mock_users.get = AsyncMock(return_value=UserDocument(name="U"))
+        mock_users.get = AsyncMock(return_value=UserDocument(email="user@example.com", name="U"))
         mock_parallel.return_value = {}
 
         result = await _extract_profiles_from_parallel_searches(USER_ID)
@@ -1733,13 +1690,13 @@ class TestCollectStorageResultsLogArgPins:
         from app.agents.memory.email_processor import _collect_storage_results
 
         timer = _StepTimer()
-        timer.record = MagicMock(side_effect=RuntimeError("clock broke"))
 
         async def ok() -> None:
             await asyncio.sleep(0)
 
         tasks = [asyncio.create_task(ok())]
-        errors = await _collect_storage_results(USER_ID, tasks, timer)
+        with patch.object(timer, "record", MagicMock(side_effect=RuntimeError("clock broke"))):
+            errors = await _collect_storage_results(USER_ID, tasks, timer)
 
         assert errors == 1
         (msg,), kwargs = mock_log.error.call_args
@@ -1915,7 +1872,7 @@ class TestExtractProfilesPlatformFailurePins:
         mock_log: MagicMock,
     ) -> None:
         mock_users.get = AsyncMock(return_value=None)
-        mock_parallel.return_value = {"github": [{"id": "g"}]}
+        mock_parallel.return_value = {"github": [_message({"id": "g"})]}
 
         result = await _extract_profiles_from_parallel_searches(USER_ID)
 
@@ -2014,13 +1971,11 @@ class TestProcessGmailToMemoryForwardingPins:
 
     async def test_ids_and_totals_flow_intact_through_every_stage(self) -> None:
         mock_users = MagicMock()
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(
-                id=USER_ID, email_memory_processed=False, name="N", email="n@x.com"
-            )
-        )
+        mock_users.get = AsyncMock(return_value=UserDocument(id=USER_ID, name="N", email="n@x.com"))
         mock_users.set_gmail_scan_timestamp = AsyncMock()
-        mock_search = AsyncMock(return_value=GmailMessagesResponse(messages=[{"id": "1"}]))
+        mock_search = AsyncMock(
+            return_value=GmailMessagesResponse(messages=[_message({"id": "1"})])
+        )
         mock_profiles = AsyncMock(return_value=ProfileExtractionResult(profiles_stored=0))
         mock_process = MagicMock(return_value=([{"role": "user", "content": "c"}], 0))
         mock_store = AsyncMock()
@@ -2099,9 +2054,7 @@ class TestProcessGmailToMemoryForwardingPins:
         mock_mark: AsyncMock,
         mock_log: MagicMock,
     ) -> None:
-        mock_users.get = AsyncMock(
-            return_value=UserDocument(id=USER_ID, email_memory_processed=False)
-        )
+        mock_users.get = AsyncMock(return_value=UserDocument(email="user@example.com", id=USER_ID))
         mock_users.set_gmail_scan_timestamp = AsyncMock()
         mock_search.return_value = GmailMessagesResponse(messages=[])
 

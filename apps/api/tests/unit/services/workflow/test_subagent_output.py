@@ -5,6 +5,7 @@ import json
 import pytest
 
 from app.constants.trigger_gates import TRIGGER_GATE_CONDITION_MAX_CHARS
+from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.workflows import WorkflowDelivery
 from app.models.workflow_models import DraftedWorkflow
 from app.services.workflow.subagent_output import FinalizedOutput, parse_subagent_response
@@ -22,7 +23,7 @@ def _reply(**fields: object) -> str:
         "description": "Drafts a reply to customer billing emails",
         "prompt": "1. Read the email\n2. Draft a reply in Gmail",
         "trigger_type": "integration",
-        "trigger_slug": "GMAIL_NEW_GMAIL_MESSAGE",
+        "trigger_slug": GMAIL_NEW_MESSAGE_TRIGGER_NAME,
         "integration_ids": ["gmail"],
         **fields,
     }
@@ -141,7 +142,7 @@ def test_the_drafted_workflow_carries_the_agents_delivery() -> None:
             {},
             {
                 "type": "integration",
-                "trigger_name": "GMAIL_NEW_GMAIL_MESSAGE",
+                "trigger_name": GMAIL_NEW_MESSAGE_TRIGGER_NAME,
                 "cron_expression": None,
             },
         ),

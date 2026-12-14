@@ -6674,11 +6674,6 @@
             "title": "Reminder Id",
             "type": "string"
           },
-          "agent": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Agent",
-            "type": "string"
-          },
           "destination": {
             "anyOf": [
               {
@@ -6715,8 +6710,7 @@
           }
         },
         "required": [
-          "reminder_id",
-          "agent"
+          "reminder_id"
         ],
         "title": "ReminderCompleted",
         "type": "object"

@@ -89,7 +89,7 @@ async def test_the_built_executor_graph_answers_a_turn() -> None:
             "app.agents.core.graph_builder.build_graph.get_checkpointer_manager",
             new=AsyncMock(return_value=None),
         ),
-        # Its question is kept in Mongo and told to the user: both off this test's path.
+        # Its question is kept in Postgres and told to the user: both off this test's path.
         patch(
             "app.agents.tools.ask_user_tool.ask_question",
             new=AsyncMock(return_value="conversation-1"),

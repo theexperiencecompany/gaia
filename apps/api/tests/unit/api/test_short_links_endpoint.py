@@ -1,6 +1,6 @@
 """The short-link routes' HTTP contract: who the viewer is, what is logged, and how input is refused.
 
-The service behind each route runs for real over Mongo in
+The service behind each route runs for real over Postgres in
 tests/integration/real/test_links_real.py; here it is mocked at the route's
 import so the request shape, status codes and log fields are pinned alone.
 """
@@ -23,6 +23,7 @@ from app.constants.http import INTERNAL_CALLER_HEADER, VIEWER_IP_HEADER
 from app.constants.short_links import DOWNLOAD_RATE_LIMIT, PDF_EXPORT_RATE_LIMIT
 from app.models.openui_artifact_models import ArtifactKind, OpenUIArtifact
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkAccess,
     LinkDenial,
     LinkEnvelope,
@@ -48,8 +49,8 @@ SLUG = "abcdefghijk"
 TODO: Final = ShortLinkTargetType.TODO_DELIVERABLE
 _ENDPOINT = "app.api.v1.endpoints.short_links"
 _OPENUI_TARGET = "app.services.links.targets.openui_artifact"
-TODO_T = RecordTarget(type=TODO, id="t1")
-TODO_JSON = {"type": TODO.value, "id": "t1"}
+TODO_T = RecordTarget(type=TODO, id="628b49d96dcde97a430dd4f5")
+TODO_JSON = {"type": TODO.value, "id": "628b49d96dcde97a430dd4f5"}
 FILE_JSON = {"type": "workspace_file", "conversation_id": "conv-1", "path": "a/b.html"}
 _LINK = ShortLink(slug=SLUG, user_id="owner", target=TODO_T)
 _SIGNED_OUT = LinkViewer(user_id=None, ip="127.0.0.1", user_agent="Safari/605")
@@ -283,7 +284,7 @@ class TestShare:
             response = await client.post(BASE, json={"target": TODO_JSON})
 
         assert response.status_code == 404
-        read.assert_awaited_once_with("t1", user_id=FAKE_USER.user_id)
+        read.assert_awaited_once_with("628b49d96dcde97a430dd4f5", user_id=FAKE_USER.user_id)
         repo.create.assert_not_awaited()
 
     async def test_an_unknown_setting_is_422(self, client: AsyncClient) -> None:
@@ -481,10 +482,14 @@ class TestShortLinkPdf:
         self, unauthed_client: AsyncClient, known_slug: AsyncMock
     ) -> None:
         link = _LINK.model_copy(
-            update={"target": RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id="t1")}
+            update={
+                "target": RecordTarget(
+                    type=ShortLinkTargetType.OPENUI_ARTIFACT, id="628b49d96dcde97a430dd4f5"
+                )
+            }
         )
         artifact = OpenUIArtifact(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             user_id="owner",
             kind=ArtifactKind.REPORT,
             title="Q3 plan",
@@ -512,7 +517,7 @@ class TestShortLinkPdf:
         assert response.content == b"%PDF-1.7"
         assert response.headers["content-type"] == "application/pdf"
         assert response.headers["content-disposition"] == 'attachment; filename="Q3 plan.pdf"'
-        export.assert_awaited_once_with("owner", "t1")
+        export.assert_awaited_once_with("owner", "628b49d96dcde97a430dd4f5")
 
     async def test_a_type_that_prints_no_file_has_no_pdf(
         self, unauthed_client: AsyncClient, known_slug: AsyncMock
@@ -521,6 +526,21 @@ class TestShortLinkPdf:
             response = await unauthed_client.get(f"{BASE}/{SLUG}/pdf")
 
         assert (response.status_code, response.json()["code"]) == (404, "link_not_found")
+
+    async def test_an_artifact_deleted_since_the_link_opened_has_no_pdf(
+        self, unauthed_client: AsyncClient, known_slug: AsyncMock
+    ) -> None:
+        gone = _LINK.model_copy(
+            update={"target": DeletedTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT)}
+        )
+        with (
+            patch(f"{_ENDPOINT}.openable_link", AsyncMock(return_value=gone)),
+            patch(f"{_OPENUI_TARGET}.owner_artifact_pdf", AsyncMock()) as export,
+        ):
+            response = await unauthed_client.get(f"{BASE}/{SLUG}/pdf")
+
+        assert (response.status_code, response.json()["code"]) == (410, "link_target_deleted")
+        export.assert_not_awaited()
 
     async def test_a_signed_in_viewer_is_checked_as_themself(
         self, client: AsyncClient, test_app: FastAPI, known_slug: AsyncMock

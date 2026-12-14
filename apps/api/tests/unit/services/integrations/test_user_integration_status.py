@@ -46,7 +46,7 @@ class TestReconnectOrUnknown:
     async def test_an_answer_is_passed_through(self, connected_before: bool) -> None:
         assert await reconnect_or_unknown(_answer(connected_before), "gmail") is connected_before
 
-    async def test_a_mongo_failure_is_unknown_and_names_the_integration(self) -> None:
+    async def test_a_db_failure_is_unknown_and_names_the_integration(self) -> None:
         with patch(f"{MODULE}.log") as log:
             result = await reconnect_or_unknown(_raise(RepositoryError("down")), "gmail")
 

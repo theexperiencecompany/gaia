@@ -4,8 +4,9 @@ from collections.abc import Mapping, Sequence
 import hashlib
 import json
 import re
+from typing import cast
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from pydantic import BaseModel
 
 from app.agents.llm.client import ainvoke_llm, resolve_model
@@ -69,8 +70,11 @@ async def decompose_research_queries(
     )
 
     try:
-        response = await ainvoke_llm(
-            resolve_model(), [HumanMessage(content=prompt)], label="research_queries"
+        response = cast(
+            BaseMessage,
+            await ainvoke_llm(
+                resolve_model(), [HumanMessage(content=prompt)], label="research_queries"
+            ),
         )
         # ``.text`` flattens the message's content blocks to a string; ``.content``
         # may be a list (Gemini), whose repr would never parse as JSON.

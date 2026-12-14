@@ -207,6 +207,7 @@ async def _fire_if_matching(
     """Gate one subscription on trigger, instance, status, conditions and cooldown, then act."""
     if not _event_matches(subscription, trigger_name, trigger_id, payload):
         return False
+    await todo_repository.note_watch_event(todo.id, subscription.id)
     # Before any window or cooldown claim: a skipped event must not burn the slot
     # the next real one needs, nor read as handled. Only an EXECUTE subscription has a gate.
     verdict = await decide_gate(
@@ -231,10 +232,6 @@ async def _fire_if_matching(
         return False
     try:
         coalesced = await _coalesced_run(todo, subscription, verdict)
-        if coalesced is None:
-            # No run was accepted, so the account is not learned yet: leave its slot free.
-            await _release_repeat(todo, subscription, repeat)
-            return False
     except asyncio.CancelledError:
         # CancelledError is not an Exception, so no other handler gives this slot back.
         await asyncio.shield(_release_repeat(todo, subscription, repeat))
@@ -242,6 +239,10 @@ async def _fire_if_matching(
     except Exception:
         await _release_repeat(todo, subscription, repeat)
         raise
+    if coalesced is None:
+        # No run was accepted, so the account is not learned yet: leave its slot free.
+        await _release_repeat(todo, subscription, repeat)
+        return False
     return await _fire_keeping_repeat(
         todo, subscription, payload, coalesced=coalesced, verdict=verdict, repeat=repeat
     )
@@ -359,7 +360,7 @@ async def _claim_repeat(
 ) -> RepeatClaim | None:
     """Take the slot of the event's subject under the watch's repeat cooldown; None when it is held.
 
-    Kept on the watch in Mongo, not Redis: a hold that spans days must outlive a cache
+    Kept in Postgres, not Redis: a hold that spans days must outlive a cache
     flush, and a write that fails raises rather than letting the repeat through.
     """
     repeat = subscription.repeat_cooldown

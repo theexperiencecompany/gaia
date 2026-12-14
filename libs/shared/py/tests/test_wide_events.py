@@ -171,7 +171,7 @@ class TestWideEventLoggerLevels:
     ):
         """Regression: '[CHAT] Fallback save failed for stream' reached Loki three times with no error class or message."""
         try:
-            raise TimeoutError("mongo write timed out")
+            raise TimeoutError("database write timed out")
         except TimeoutError:
             getattr(log, method)("save failed", stream_id="s1")
 
@@ -180,10 +180,10 @@ class TestWideEventLoggerLevels:
             "msg": "save failed",
             "stream_id": "s1",
             "error_type": "TimeoutError",
-            "error": "mongo write timed out",
+            "error": "database write timed out",
         }
         mock_loguru.opt.return_value.bind.assert_called_once_with(
-            stream_id="s1", error_type="TimeoutError", error="mongo write timed out"
+            stream_id="s1", error_type="TimeoutError", error="database write timed out"
         )
 
     @patch("shared.py.wide_events._loguru")

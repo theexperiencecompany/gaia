@@ -446,7 +446,9 @@ class TestLogContract:
 
 
 def _user_with_choices(choices: dict[str, bool] | None) -> UserDocument:
-    return UserDocument.model_validate({"id": USER_ID, "feature_flags": choices})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "id": USER_ID, "feature_flags": choices}
+    )
 
 
 def _posthog_serves(client: MagicMock, values: dict[str, object]) -> None:
@@ -553,7 +555,7 @@ class TestEvaluationOrder:
     async def test_a_choice_that_cannot_be_read_falls_back_to_the_rollout_and_is_logged(
         self, stored_user: AsyncMock, mock_client: MagicMock, evaluated: MagicMock
     ) -> None:
-        stored_user.side_effect = RepositoryError("mongo down")
+        stored_user.side_effect = RepositoryError("database down")
         _posthog_serves(mock_client, {"AGENT_LAB_KILL": False, "AGENT_LAB": True})
 
         with patch("app.services.feature_flags.log") as mock_log:
@@ -561,7 +563,7 @@ class TestEvaluationOrder:
         mock_log.warning.assert_called_once_with(
             "Feature flag stored choice unreadable, the rollout decides",
             flag="AGENT_LAB",
-            error="mongo down",
+            error="database down",
             error_type="RepositoryError",
         )
 

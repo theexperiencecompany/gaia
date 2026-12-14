@@ -199,7 +199,7 @@ async def build_oauth_auth_url(
     optional pre-fetched WWW-Authenticate challenge, passed to avoid
     duplicate discovery HTTP calls.
     """
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")
@@ -486,7 +486,7 @@ async def handle_oauth_callback(
     if not is_valid:
         raise ValueError("Invalid OAuth state - possible CSRF attack or expired state")
 
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")

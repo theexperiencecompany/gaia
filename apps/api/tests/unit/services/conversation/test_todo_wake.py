@@ -6,7 +6,6 @@ from app.models.conversation_log_models import (
     Batch,
     Entry,
     LoggedEntry,
-    TodoRun,
     TodoWoke,
     WorkFinished,
     WorkOutcome,
@@ -104,16 +103,3 @@ async def test_a_todo_run_that_did_not_declare_it_needs_a_reply() -> None:
     )
 
     assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
-
-
-@pytest.mark.parametrize("report_form", ["as_written", "write_up"])
-def test_a_run_logged_with_the_retired_report_form_still_reads(report_form: str) -> None:
-    """Logged entries forbid unknown fields, so the retired field stays readable."""
-    logged_run = {**todo_run().model_dump(mode="json"), "report_form": report_form}
-
-    assert TodoRun.model_validate(logged_run).todo_id == "todo_1"
-
-
-def test_a_new_run_still_logs_the_form_a_reader_from_before_the_change_requires() -> None:
-    """A rollout runs old readers beside new writers; they reject a run with no report_form."""
-    assert todo_run().model_dump(mode="json")["report_form"] == "write_up"

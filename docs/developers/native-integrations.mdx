@@ -77,5 +77,5 @@ Triggers let workflows and todos start from the app's events. Each `TriggerConfi
 ## 5. Test it
 
 - `apps/api/tests/unit/config/test_composio_integration_config.py` checks every Composio entry's invariants. Run it with `mise test:one tests/unit/config/test_composio_integration_config.py`.
-- Boot the stack with `mise dev --agent`, connect the integration from the integrations page and ask GAIA to use it. The [driving-gaia](https://github.com/theexperiencecompany/gaia/blob/master/.agents/skills/driving-gaia/SKILL.md) cookbook covers driving chat and checking the result in Mongo.
+- Boot the stack with `mise dev --agent`, connect the integration from the integrations page and ask GAIA to use it. The [driving-gaia](https://github.com/theexperiencecompany/gaia/blob/master/.agents/skills/driving-gaia/SKILL.md) cookbook covers driving chat and checking the result in Postgres.
 - On a self-hosted instance, open **Settings → Integrations setup**, click **Set up automatically** next to it, then **Set up** in the catalog that opens. That creates the auth config in the instance's own Composio project.

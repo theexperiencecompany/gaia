@@ -1,6 +1,6 @@
-"""Mongo → VFS glue for /workspace/gaia-tasks/.
+"""Postgres → VFS glue for /workspace/gaia-tasks/.
 
-The Mongo side: todos collection, gaia-tracked label, 30-day
+The Postgres side: todos table, gaia-tracked label, 30-day
 completion window.
 
 The VFS side: :mod:app.services.storage.gaia_tasks_vfs.
@@ -34,7 +34,7 @@ async def sync_user_gaia_tasks(user_id: str) -> int:
 
     Returns the number of task bodies rewritten. 0 means either the
     mount is missing (native dev) or the on-disk catalog signature
-    already matched Mongo — both are no-ops from the caller's POV.
+    already matched Postgres — both are no-ops from the caller's POV.
     """
     return await run_hashed_sync(
         user_id,
@@ -56,7 +56,7 @@ schedule_gaia_tasks_sync = make_scheduler(sync_user_gaia_tasks, log_name="gaia_t
 
 
 async def fetch_active_projections(user_id: str) -> list[GaiaTaskProjection]:
-    """Pull the user's active gaia-tasks from Mongo.
+    """Pull the user's active gaia-tasks from Postgres.
 
     Filter: carries the gaia-tracked label AND (open OR completed
     within the last 30 days).

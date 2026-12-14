@@ -2,11 +2,11 @@
 
 Two writes to one todo inside a single agent turn (edit canvas.md, then write
 activity.md, each also appending log.md) schedule several fire-and-forget
-syncs ~100 ms apart. Each sync fetched its own Mongo snapshot; with nothing
+syncs ~100 ms apart. Each sync fetched its own Postgres snapshot; with nothing
 serializing them, the sync holding the older snapshot could finish last and
 leave the disk projection stale, marker and all, until the next unrelated
 write. Seen live on the dockered stack: activity.md empty on JuiceFS while
-Mongo held the entry.
+Postgres held the entry.
 """
 
 from __future__ import annotations

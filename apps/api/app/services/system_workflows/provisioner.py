@@ -4,7 +4,7 @@ SystemWorkflowProvisioner.
 Auto-creates GAIA-managed workflows when users connect integrations.
 Called from handle_oauth_connection() as a background task.
 
-These workflows are standard Workflow documents in MongoDB — identical to
+These workflows are standard Workflow rows in Postgres — identical to
 user-created workflows except for is_system_workflow=True. The entire existing
 execution pipeline (trigger → webhook → queue → agent) handles them with no changes.
 """
@@ -38,6 +38,7 @@ from app.models.workflow_models import (
     TriggerType,
     Workflow,
     WorkflowDocument,
+    WorkflowOrigin,
 )
 from app.services.briefing.schedule import resync_briefing_schedules
 from app.services.notification_service import NotificationService
@@ -121,7 +122,9 @@ async def _provision_entries(user_id: str, entries: WorkflowEntries) -> list[Cre
         await _stamp_user_schedule(key, trigger_config, user_id)
         request.trigger_config = trigger_config
         try:
-            workflow = await WorkflowService.create_workflow(request, user_id)
+            workflow = await WorkflowService.create_workflow(
+                request, user_id, created_via=WorkflowOrigin.SYSTEM
+            )
         except AlreadyExistsError:
             # A concurrent provisioning created it first; that one carries on.
             continue

@@ -38,7 +38,7 @@ async def seed_holo_card_conversation(user_id: str, message: str) -> str | None:
         conversation = ConversationModel(
             conversation_id=conversation_id,
             description=_HOLO_CARD_CONVERSATION_DESCRIPTION,
-            is_system_generated=True,
+            system_purpose=SystemPurpose.HOLO_CARD,
             is_unread=True,
             source=ConversationSource.WEB,
         )
@@ -76,7 +76,6 @@ async def seed_first_conversation(user_id: str, composed: FirstConversation) -> 
         conversation = ConversationModel(
             conversation_id=conversation_id,
             description=_FIRST_CONVERSATION_DESCRIPTION,
-            is_system_generated=True,
             system_purpose=SystemPurpose.GETTING_STARTED,
             is_unread=True,
             source=ConversationSource.WEB,

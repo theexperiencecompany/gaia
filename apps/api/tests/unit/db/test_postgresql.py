@@ -9,22 +9,44 @@ Covers:
 
 from collections.abc import Iterator
 from contextlib import suppress
+import json
+from pathlib import Path
+import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import certifi
+from prometheus_client import REGISTRY
 import pytest
+from sqlalchemy import exc
+from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
+from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
+from app.config.settings import Settings, settings
 from app.constants.log_tags import LogTag
 from app.db.postgresql import (
     Base,
+    TimedQueuePool,
     _adapt_url_for_asyncpg,
-    _ensure_added_columns,
-    _ensure_timestamptz_columns,
     close_postgresql_db,
+    create_postgres_engine,
     get_db_session,
     get_postgresql_engine,
     init_postgresql_engine,
+    postgres_json,
+    without_nul,
 )
+from app.db.schema_migrations import upgrade_to_head
+
+#: PlanetScale PgBouncer's server connections per role and database (pscale branch parameters).
+PGBOUNCER_DEFAULT_POOL_SIZE = 20
+#: uvicorn --workers 1 at replicas 1 in gaia-infra's docker-compose.prod.yml; ARQ runs in-process.
+API_PROCESSES = 1
+#: Swarm's conntrack forgets an idle TCP flow after about 15 minutes.
+SWARM_CONNTRACK_IDLE_SECONDS = 15 * 60
+
+
+def _sample(name: str, labels: dict[str, str] | None = None) -> float:
+    return REGISTRY.get_sample_value(name, labels or {}) or 0.0
 
 
 def _get_original_init_fn():
@@ -265,8 +287,11 @@ class TestInitPostgresqlEngine:
 
     @pytest.fixture(autouse=True)
     def instrument(self) -> Iterator[MagicMock]:
-        """Stub the store-timing hook: these engines are mocks SQLAlchemy cannot attach events to."""
-        with patch("app.db.postgresql.instrument_postgres") as instrument:
+        """Stub the event hooks: these engines are mocks SQLAlchemy cannot attach events to."""
+        with (
+            patch("app.db.postgresql.instrument_postgres") as instrument,
+            patch("app.db.postgresql.event.listen"),
+        ):
             yield instrument
 
     async def test_the_engine_it_builds_is_instrumented_for_turn_timings(
@@ -332,8 +357,8 @@ class TestInitPostgresqlEngine:
 
         assert create.call_args.kwargs["hide_parameters"] is True
 
-    async def test_creates_tables_on_init(self) -> None:
-        """Startup runs the three schema steps, in order."""
+    async def test_migrates_the_schema_to_head_on_init(self) -> None:
+        """Startup applies the pending Alembic revisions before the engine serves anything."""
         mock_engine = MagicMock()
         mock_conn = AsyncMock()
         mock_ctx = AsyncMock()
@@ -350,68 +375,14 @@ class TestInitPostgresqlEngine:
 
             await _get_original_init_fn()()
 
-            # Named, not counted: _ensure_added_columns backfills columns added
-            # after a table existed (memories.shelf_life) on existing databases.
             assert [call.args[0] for call in mock_conn.run_sync.await_args_list] == [
-                Base.metadata.create_all,
-                _ensure_added_columns,
-                _ensure_timestamptz_columns,
+                upgrade_to_head
             ]
 
-    async def test_schema_bootstrap_takes_the_advisory_lock_before_create_all(self) -> None:
-        """Concurrent starters must not race CREATE TYPE; the lock is the transaction's first statement."""
+    async def test_the_engine_pool_is_sized_and_timed_from_settings(self) -> None:
         mock_engine = MagicMock()
-        mock_conn = AsyncMock()
         mock_ctx = AsyncMock()
-        mock_ctx.__aenter__ = AsyncMock(return_value=mock_conn)
-        mock_ctx.__aexit__ = AsyncMock(return_value=None)
-        mock_engine.begin.return_value = mock_ctx
-
-        with (
-            patch("app.db.postgresql.settings") as mock_settings,
-            patch("app.db.postgresql.create_async_engine", return_value=mock_engine),
-            patch("app.db.postgresql.log"),
-        ):
-            mock_settings.POSTGRES_URL = "postgresql://localhost/test"
-
-            await _get_original_init_fn()()
-
-        first = mock_conn.mock_calls[0]
-        assert first[0] == "execute"
-        statement, params = first.args
-        assert str(statement) == "SELECT pg_advisory_xact_lock(:lock_id)"
-        assert params == {"lock_id": SCHEMA_BOOTSTRAP_LOCK_ID}
-
-    async def test_schema_bootstrap_creates_the_vector_extension_after_the_lock(self) -> None:
-        """Embedding columns are pgvector types, so the extension must exist before create_all."""
-        mock_engine = MagicMock()
-        mock_conn = AsyncMock()
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__ = AsyncMock(return_value=mock_conn)
-        mock_ctx.__aexit__ = AsyncMock(return_value=None)
-        mock_engine.begin.return_value = mock_ctx
-
-        with (
-            patch("app.db.postgresql.settings") as mock_settings,
-            patch("app.db.postgresql.create_async_engine", return_value=mock_engine),
-            patch("app.db.postgresql.log"),
-        ):
-            mock_settings.POSTGRES_URL = "postgresql://localhost/test"
-
-            await _get_original_init_fn()()
-
-        second = mock_conn.mock_calls[1]
-        assert second[0] == "execute"
-        (statement,) = second.args
-        assert str(statement) == "CREATE EXTENSION IF NOT EXISTS vector"
-        assert mock_conn.mock_calls[2][0] == "run_sync"
-
-    async def test_engine_pool_configuration(self) -> None:
-        """Engine should be created with expected pool settings."""
-        mock_engine = MagicMock()
-        mock_conn = AsyncMock()
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__ = AsyncMock(return_value=mock_conn)
+        mock_ctx.__aenter__ = AsyncMock(return_value=AsyncMock())
         mock_ctx.__aexit__ = AsyncMock(return_value=None)
         mock_engine.begin.return_value = mock_ctx
 
@@ -421,14 +392,19 @@ class TestInitPostgresqlEngine:
             patch("app.db.postgresql.log"),
         ):
             mock_settings.POSTGRES_URL = "postgresql://localhost/test"
+            mock_settings.POSTGRES_POOL_SIZE = 7
+            mock_settings.POSTGRES_MAX_OVERFLOW = 3
+            mock_settings.POSTGRES_POOL_RECYCLE_SECONDS = 111
 
             await _get_original_init_fn()()
 
-            call_kwargs = mock_create.call_args.kwargs
-            assert call_kwargs["future"] is True
-            assert call_kwargs["pool_pre_ping"] is True
-            assert call_kwargs["pool_size"] == 5
-            assert call_kwargs["max_overflow"] == 10
+        call_kwargs = mock_create.call_args.kwargs
+        assert call_kwargs["json_serializer"] is postgres_json
+        assert call_kwargs["poolclass"] is TimedQueuePool
+        assert call_kwargs["pool_pre_ping"] is True
+        assert call_kwargs["pool_size"] == 7
+        assert call_kwargs["max_overflow"] == 3
+        assert call_kwargs["pool_recycle"] == 111
 
     async def test_url_already_asyncpg_not_double_rewritten(self) -> None:
         """If URL already uses asyncpg, the replace should still work correctly."""
@@ -455,6 +431,55 @@ class TestInitPostgresqlEngine:
             assert "asyncpg+asyncpg" not in url
 
 
+class TestConnectionBudget:
+    """One API process's pools against PlanetScale's PgBouncer (PS-5, probed 2026-12-10)."""
+
+    def test_the_pools_add_up_to_pgbouncers_server_pool(self) -> None:
+        fields = Settings.model_fields
+        per_process = (
+            fields["POSTGRES_POOL_SIZE"].default
+            + fields["POSTGRES_MAX_OVERFLOW"].default
+            + fields["POSTGRES_CHECKPOINTER_POOL_SIZE"].default
+        )
+        assert per_process * API_PROCESSES == PGBOUNCER_DEFAULT_POOL_SIZE
+
+    def test_the_pool_settings_are_pinned(self) -> None:
+        fields = Settings.model_fields
+        assert fields["POSTGRES_POOL_SIZE"].default == 10
+        assert fields["POSTGRES_MAX_OVERFLOW"].default == 0
+        assert fields["POSTGRES_CHECKPOINTER_POOL_SIZE"].default == 10
+        assert fields["POSTGRES_POOL_RECYCLE_SECONDS"].default < SWARM_CONNTRACK_IDLE_SECONDS
+
+    def test_the_checkpointer_pool_defaults_to_its_setting(self) -> None:
+        manager = CheckpointerManager(conninfo="postgresql://localhost/test")
+        assert manager.max_pool_size == settings.POSTGRES_CHECKPOINTER_POOL_SIZE
+
+
+class TestTimedQueuePool:
+    async def test_a_checkout_that_waits_out_the_pool_timeout_is_observed_as_a_long_wait(
+        self,
+    ) -> None:
+        engine = create_async_engine(
+            "sqlite+aiosqlite://",
+            poolclass=TimedQueuePool,
+            pool_size=1,
+            max_overflow=0,
+            pool_timeout=0.3,
+        )
+        waits_before = _sample("gaia_db_pool_wait_seconds_count")
+        quick_before = _sample("gaia_db_pool_wait_seconds_bucket", {"le": "0.25"})
+
+        async with engine.connect():
+            with pytest.raises(exc.TimeoutError):
+                async with engine.connect():
+                    pass
+        await engine.dispose()
+
+        assert _sample("gaia_db_pool_wait_seconds_count") == waits_before + 2
+        # The first checkout got the free connection at once; the second waited 0.3s and gave up.
+        assert _sample("gaia_db_pool_wait_seconds_bucket", {"le": "0.25"}) == quick_before + 1
+
+
 # ---------------------------------------------------------------------------
 # Base declarative model
 # ---------------------------------------------------------------------------
@@ -469,6 +494,13 @@ class TestBaseDeclarativeModel:
         assert hasattr(Base, "metadata")
 
 
+def _first_pem(bundle: str) -> str:
+    """Return the first certificate of a PEM bundle."""
+    text = Path(bundle).read_text()
+    end = "-----END CERTIFICATE-----"
+    return text[text.index("-----BEGIN CERTIFICATE-----") : text.index(end) + len(end)]
+
+
 class TestAdaptUrlForAsyncpg:
     """Direct tests for the sslmode -> ssl connect_arg translation.
 
@@ -477,11 +509,11 @@ class TestAdaptUrlForAsyncpg:
     lane flagged a surviving mutant there).
     """
 
-    def test_sslmode_require_sets_ssl_true_and_is_stripped(self) -> None:
+    def test_sslmode_require_passes_through_and_is_stripped(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?sslmode=require")
 
         assert url == "postgresql+asyncpg://u:p@h:5432/db"
-        assert args == {"ssl": True}
+        assert args == {"ssl": "require"}
 
     def test_sslmode_disable_sets_ssl_false(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?sslmode=disable")
@@ -489,10 +521,57 @@ class TestAdaptUrlForAsyncpg:
         assert url == "postgresql+asyncpg://u:p@h:5432/db"
         assert args == {"ssl": False}
 
-    def test_sslmode_prefer_sets_ssl_true(self) -> None:
+    def test_sslmode_prefer_still_falls_back_to_plain(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?sslmode=prefer")
 
-        assert args["ssl"] is True
+        assert args["ssl"] == "prefer"
+
+    def test_verify_full_with_the_system_store_verifies_the_server_and_its_name(self) -> None:
+        """Regression: PlanetScale's URL (sslrootcert=system) failed to connect, and verify-full never verified."""
+        url, args = _adapt_url_for_asyncpg(
+            "postgresql://u:p@h:5432/db?sslmode=verify-full&sslrootcert=system"
+        )
+
+        context = args["ssl"]
+        assert url == "postgresql+asyncpg://u:p@h:5432/db"
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode is ssl.CERT_REQUIRED
+        assert context.check_hostname is True
+
+    def test_a_ca_file_is_the_only_trust_the_context_loads(self, tmp_path: Path) -> None:
+        ca = tmp_path / "ca.pem"
+        ca.write_text(_first_pem(certifi.where()))
+
+        _, args = _adapt_url_for_asyncpg(
+            f"postgresql://u:p@h/db?sslmode=verify-ca&sslrootcert={ca}"
+        )
+
+        context = args["ssl"]
+        assert isinstance(context, ssl.SSLContext)
+        assert len(context.get_ca_certs()) == 1
+
+    def test_verify_ca_checks_the_chain_but_not_the_name(self, tmp_path: Path) -> None:
+        ca = tmp_path / "ca.pem"
+        ca.write_text(Path(certifi.where()).read_text())
+
+        _, args = _adapt_url_for_asyncpg(
+            f"postgresql://u:p@h/db?sslmode=verify-ca&sslrootcert={ca}"
+        )
+
+        context = args["ssl"]
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode is ssl.CERT_REQUIRED
+        assert context.check_hostname is False
+
+    @pytest.mark.parametrize(
+        ("query", "message"),
+        [("sslmode=verify-full", "needs sslrootcert"), ("sslmode=bogus", "not a libpq sslmode")],
+    )
+    def test_a_verifying_mode_without_a_root_or_an_unknown_mode_is_refused(
+        self, query: str, message: str
+    ) -> None:
+        with pytest.raises(ValueError, match=message):
+            _adapt_url_for_asyncpg(f"postgresql://u:p@h/db?{query}")
 
     def test_no_sslmode_leaves_ssl_unset(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db")
@@ -506,10 +585,68 @@ class TestAdaptUrlForAsyncpg:
         )
 
         assert url == "postgresql+asyncpg://u:p@h:5432/db?application_name=x"
-        assert args == {"ssl": True}
+        assert args == {"ssl": "require"}
 
     def test_blank_query_values_survive(self) -> None:
         url, _ = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?flag=&sslmode=disable")
 
         assert "flag=" in url
         assert url.startswith("postgresql+asyncpg://")
+
+
+class TestPostgresJson:
+    """Postgres refuses a NUL in JSONB; tool output read off binary files carries them."""
+
+    def test_a_nul_anywhere_becomes_the_replacement_character(self) -> None:
+        value = {"out\x00put": ["a\x00b", {"deep": "\x00"}]}
+
+        assert json.loads(postgres_json(value)) == {
+            "out\ufffdput": ["a\ufffdb", {"deep": "\ufffd"}]
+        }
+
+    def test_text_that_spells_the_escape_survives(self) -> None:
+        value = {"code": "\\u0000 and \\\x00"}
+
+        assert json.loads(postgres_json(value)) == {"code": "\\u0000 and \\\ufffd"}
+
+    def test_json_without_a_nul_is_what_json_dumps_writes(self) -> None:
+        value = {"a": [1, "é", None]}
+
+        assert postgres_json(value) == json.dumps(value)
+
+
+class TestWithoutNul:
+    """A text column refuses U+0000 as JSONB does, so bound text carries the stand-in instead."""
+
+    def test_every_text_a_statement_binds_is_cleaned_wherever_it_nests(self) -> None:
+        bound = ("a\x00b", 7, ["x\x00", ("y\x00",)], {"k": "v\x00"}, None)
+
+        assert without_nul(bound) == (
+            "a\ufffdb",
+            7,
+            ["x\ufffd", ("y\ufffd",)],
+            {"k": "v\ufffd"},
+            None,
+        )
+
+
+class TestCreatePostgresEngine:
+    """The engine every writer shares: the URL's SSL mapping reaches the driver and NULs never reach the server."""
+
+    def test_the_ssl_a_url_asks_for_reaches_the_driver(self) -> None:
+        with (
+            patch("app.db.postgresql.create_async_engine") as create,
+            patch("app.db.postgresql.event.listen"),
+        ):
+            create_postgres_engine("postgresql://u:p@h/db?sslmode=require")
+
+        assert create.call_args.kwargs["connect_args"] == {"ssl": "require"}
+
+    def test_text_bound_to_a_statement_is_cleaned_of_nul_before_it_runs(self) -> None:
+        engine = create_postgres_engine("postgresql://u:p@h/db")
+
+        statement, parameters = "SELECT 1", ("a\x00b", {"k": ["c\x00"]})
+        for listener in engine.sync_engine.dispatch.before_cursor_execute:
+            statement, parameters = listener(None, None, statement, parameters, None, False)
+
+        assert (statement, parameters) == ("SELECT 1", ("a\ufffdb", {"k": ["c\ufffd"]}))

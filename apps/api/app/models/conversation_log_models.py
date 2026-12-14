@@ -14,6 +14,7 @@ from app.models.message_models import FileData, SelectedCalendarEventData, Selec
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
 from app.models.workflow_trigger_models import WorkflowTriggerContext
+from app.utils.timezone import ValidTimezone
 from shared.py.analytics.catalog.attribution import Attribution
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome
@@ -153,7 +154,7 @@ class WorkflowRun(BaseModel):
     # The execution record this run closes; its tool calls are recorded under this id.
     execution_id: str = Field(min_length=1)
     # The zone the run's clock reads, resolved by the fire.
-    timezone: str = Field(min_length=1)
+    timezone: ValidTimezone
     trigger: WorkflowTriggerContext
     # Who fired it, so the run that answers the fire is attributed to its schedule, trigger or user.
     attribution: Attribution
@@ -188,9 +189,6 @@ class TodoRun(BaseModel):
     # Read when the run starts: a run that completes its todo tears its watches down.
     runs_once: bool
     wake: TodoRunWake
-    # Retired: every report is a write-up. Still written, as write_up, so a process from
-    # before that change (which requires it) reads new entries during a rollout.
-    report_form: TodoReportForm = TodoReportForm.WRITE_UP
     attribution: Attribution
     # URGENT when an event the trigger gate let through quiet hours woke the run.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -291,9 +289,6 @@ class WorkFinished(_Entry):
     note: str = ""
     # The run's own word that its report holds nothing for the user.
     nothing_for_user: bool = False
-    # Set by the retired background browser job, whose own result was told later. Kept so
-    # logged entries stay readable (extra fields are forbidden); nothing sets it now.
-    result_follows: bool = False
     # The image the work generated, shown in the work's bubble.
     image: ImageData | None = None
     # A chat run that left its proposals to the user: the decision starts the work that carries

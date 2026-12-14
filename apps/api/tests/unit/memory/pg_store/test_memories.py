@@ -10,6 +10,7 @@ ordering, and the read-time expiry clause are pinned to exact values.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
@@ -24,6 +25,7 @@ from app.constants.memory import (
     FORGET_REASON_MAX_CHARS,
     MemoryRelationType,
 )
+from app.db.tables.memory import MemoryRecord
 from app.memory.pg_store._session import escape_like
 from app.memory.pg_store.memories import (
     SweptMemory,
@@ -48,7 +50,6 @@ from app.memory.pg_store.memories import (
     supersede_memory,
     sweep_expired_memories,
 )
-from app.models.memory_db_models import MemoryRecord
 
 USER = "user-1"
 
@@ -81,7 +82,6 @@ def make_record(
         created_at=now,
         updated_at=now,
         source_type="conversation",
-        metadata_json={},
     )
 
 
@@ -347,12 +347,19 @@ class TestGetMemoriesByIds:
 # ---------------------------------------------------------------------------
 
 
+def _retired(version: int, root_id: uuid.UUID | None) -> MagicMock:
+    """Return the result of the guarded UPDATE that retired the old head."""
+    result = MagicMock()
+    result.one_or_none.return_value = SimpleNamespace(version=version, root_id=root_id)
+    return result
+
+
 class TestSupersedeMemory:
-    async def test_returns_none_without_side_effects_when_old_missing(self) -> None:
+    async def test_returns_none_without_side_effects_when_the_old_head_is_not_live(self) -> None:
         session = MagicMock()
         session.commit = AsyncMock()
         result = MagicMock()
-        result.scalar_one_or_none.return_value = None
+        result.one_or_none.return_value = None
         session.execute = AsyncMock(return_value=result)
         new_record = make_record()
         with _patched_memory_session(session):
@@ -362,16 +369,12 @@ class TestSupersedeMemory:
         session.add.assert_not_called()
         session.commit.assert_not_awaited()
 
-    async def test_wires_lineage_and_flips_old_latest(self) -> None:
+    async def test_wires_lineage_and_retires_only_a_live_head_of_the_owner(self) -> None:
         old_id = uuid.uuid4()
-        new_id = uuid.uuid4()
-        old = make_record(memory_id=old_id, version=3, root_id=None)
-        new_record = make_record(memory_id=new_id, user_id="someone-else", version=99)
+        new_record = make_record(memory_id=uuid.uuid4(), user_id="someone-else", version=99)
         session = MagicMock()
         session.commit = AsyncMock()
-        result = MagicMock()
-        result.scalar_one_or_none.return_value = old
-        session.execute = AsyncMock(return_value=result)
+        session.execute = AsyncMock(return_value=_retired(3, None))
         with _patched_memory_session(session):
             got = await supersede_memory(str(old_id), USER, new_record)
 
@@ -381,26 +384,25 @@ class TestSupersedeMemory:
         assert new_record.parent_id == old_id
         assert new_record.root_id == old_id
         assert new_record.relation_type == MemoryRelationType.UPDATES.value
-        assert old.is_latest is False
         session.add.assert_called_once_with(new_record)
         session.commit.assert_awaited_once()
-        (select_stmt,) = _executed_stmts(session)
-        sql, params = _compiled(select_stmt)
+        (retire_stmt,) = _executed_stmts(session)
+        sql, params = _compiled(retire_stmt)
+        assert "SET is_latest=%(is_latest)s" in sql
         assert "memories.id = %(id_1)s::UUID" in sql
         assert "memories.user_id = %(user_id_1)s" in sql
+        assert "memories.is_latest IS true" in sql
         assert params["id_1"] == old_id
         assert params["user_id_1"] == USER
+        assert params["is_latest"] is False
 
     async def test_preserves_existing_root(self) -> None:
         old_id = uuid.uuid4()
         root_id = uuid.uuid4()
-        old = make_record(memory_id=old_id, version=1, root_id=root_id)
         new_record = make_record()
         session = MagicMock()
         session.commit = AsyncMock()
-        result = MagicMock()
-        result.scalar_one_or_none.return_value = old
-        session.execute = AsyncMock(return_value=result)
+        session.execute = AsyncMock(return_value=_retired(1, root_id))
         with _patched_memory_session(session):
             await supersede_memory(str(old_id), USER, new_record)
 
@@ -413,9 +415,7 @@ class TestSupersedeMemory:
         new_record = make_record(relation_type=MemoryRelationType.DERIVES.value)
         session = MagicMock()
         session.commit = AsyncMock()
-        result = MagicMock()
-        result.scalar_one_or_none.return_value = old
-        session.execute = AsyncMock(return_value=result)
+        session.execute = AsyncMock(return_value=_retired(1, None))
         with _patched_memory_session(session):
             await supersede_memory(
                 str(old.id), USER, new_record, relation_type=MemoryRelationType.EXTENDS

@@ -34,11 +34,13 @@ from app.services.hil.open_items import (
 )
 from app.services.hil.pending import PendingApproval
 from app.services.hil.prompts import INSTANT_DENY_FACT
+from tests.factories import stable_object_id
 
 MODULE = "app.services.hil.open_items"
 QUESTIONS = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
 CHAT = "tg-conv"
+Q1 = stable_object_id("q1")
 
 
 def _row(
@@ -58,7 +60,7 @@ def _row(
     )
 
 
-def _question(wait_id: str = "q1", text: str = "Which calendar?") -> WaitDocument:
+def _question(wait_id: str = Q1, text: str = "Which calendar?") -> WaitDocument:
     return WaitDocument(
         id=wait_id,
         user_id=USER,
@@ -124,7 +126,7 @@ class TestTheList:
             ("ap1", OpenItemKind.APPROVAL, 1, False),
             ("ap2", OpenItemKind.WORKFLOW_DRAFT, 2, False),
             ("ap3", OpenItemKind.APPROVAL, 3, True),
-            ("q1", OpenItemKind.QUESTION, None, False),
+            (Q1, OpenItemKind.QUESTION, None, False),
         ]
         seams.sent.assert_awaited_once_with(USER, f"telegram:{USER}")
 
@@ -357,7 +359,7 @@ class TestTheAiAnswer:
         question = _question()
         seams.sent.return_value = [question]
         with _waiting():
-            assert await answer_open_item(USER, CHAT, "q1", ItemAnswer(answer="the work one"))
+            assert await answer_open_item(USER, CHAT, Q1, ItemAnswer(answer="the work one"))
 
         seams.resume.assert_awaited_once_with(question, "the work one", "reply")
 
@@ -367,7 +369,7 @@ class TestTheAiAnswer:
         seams.sent.side_effect = [[_question()], []]
         with _waiting():
             assert (
-                await answer_open_item(USER, CHAT, "q1", ItemAnswer(answer="the work one")) is False
+                await answer_open_item(USER, CHAT, Q1, ItemAnswer(answer="the work one")) is False
             )
 
         seams.resume.assert_not_awaited()
@@ -394,7 +396,7 @@ class TestTheAiAnswer:
                 "An approval is answered with a decision: approve or deny.",
             ),
             (
-                "q1",
+                Q1,
                 ItemAnswer("approve"),
                 "A question is answered with the user's words, in answer.",
             ),

@@ -818,6 +818,7 @@ SELFHOST_BUNDLE_GLOBS=(
   "packages/cli/selfhost/docker-compose.bot-*.yml"
   packages/cli/selfhost/Caddyfile
   packages/cli/selfhost/bot.yml
+  # gaia db migrate runs its temporary MongoDB under it (rseq off on Linux 6.19+).
   packages/cli/selfhost/seccomp-mongo.json
 )
 SELFHOST_BUNDLE_MANIFEST="gaia-selfhost.json"
