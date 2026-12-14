@@ -65,7 +65,7 @@ async def _serves_health(client: httpx.AsyncClient, api: asyncio.subprocess.Proc
     return False
 
 
-async def test_a_maintenance_boot_writes_nothing_to_postgres(fresh_postgres: str) -> None:
+async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(fresh_postgres: str) -> None:
     """Regression for #2226: startup seeded catalogs and built the checkpointer during the copy."""
     catalog_before = await _catalog(fresh_postgres)
     # Bound here and handed over, so no other process can take the port between pick and bind.
