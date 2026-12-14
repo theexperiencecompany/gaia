@@ -28,7 +28,7 @@ def _names(goal: StatedGoal) -> list[re.Pattern[str]]:
 
 def _stuck(todo: TodoDocument, now: datetime) -> bool:
     """Whether an open todo has gone untouched for GOAL_WORK_STALLED_AFTER; an undated one never has."""
-    touched = as_utc(todo.updated_at or todo.created_at)
+    touched = as_utc(todo.activity_at or todo.created_at)
     return touched is not None and now - touched >= GOAL_WORK_STALLED_AFTER
 
 

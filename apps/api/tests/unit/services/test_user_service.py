@@ -5,7 +5,6 @@ import contextlib
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from fastapi import HTTPException
 import pytest
 
@@ -13,6 +12,7 @@ from app.constants.files import BlobKind
 from app.models.user_models import ProfilePictureUpload, UserDocument, UserUpdateResponse
 from app.services.user_service import get_user_by_id, require_user, update_user_profile
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 
 UPDATED_AT = datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -39,7 +39,7 @@ def mock_repo() -> Iterator[tuple[AsyncMock, AsyncMock]]:
 @pytest.fixture
 def sample_user() -> UserDocument:
     return UserDocument(
-        id=str(ObjectId()),
+        id=new_object_id(),
         email="alice@example.com",
         name="Alice",
         picture="https://example.com/alice.jpg",
@@ -67,7 +67,7 @@ class TestGetUserById:
         mock_get, _ = mock_repo
         mock_get.return_value = None
 
-        result = await get_user_by_id(str(ObjectId()))
+        result = await get_user_by_id(new_object_id())
         assert result is None
 
     async def test_raises_404_on_exception(self, mock_repo):
@@ -147,6 +147,7 @@ class TestUpdateUserProfile:
         )
 
         mock_update.assert_awaited_once()
+        assert mock_update.call_args.args[0] == sample_user.id
         update_arg = mock_update.call_args.args[1]
         assert update_arg.model_dump(exclude_unset=True) == {"name": "Alice Updated"}
 
@@ -168,26 +169,23 @@ class TestUpdateUserProfile:
             updated_at=None,
         )
 
-    async def test_a_legacy_account_with_no_name_or_email_degrades_to_empty_strings(
-        self, mock_repo
-    ):
-        """A legacy account with no name/email degrades both to "" — not None, which would fail validation and 500."""
+    async def test_a_legacy_account_with_no_name_degrades_to_an_empty_string(self, mock_repo):
+        """A legacy account with no name degrades it to "", not None, which would fail validation and 500."""
         mock_get, mock_update = mock_repo
-        bare = UserDocument(id=str(ObjectId()), email=None, name=None)
+        bare = UserDocument(id=new_object_id(), email="user@example.com", name=None)
         mock_get.return_value = bare
         mock_update.return_value = bare.model_copy(update={"updated_at": UPDATED_AT})
 
         result = await update_user_profile(bare.id, name="Nino")
 
         assert result.name == ""
-        assert result.email == ""
 
     async def test_raises_404_when_user_not_found(self, mock_repo):
         mock_get, _ = mock_repo
         mock_get.return_value = None
 
         with pytest.raises(HTTPException) as exc_info:
-            await update_user_profile(str(ObjectId()), name="New Name")
+            await update_user_profile(new_object_id(), name="New Name")
 
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
@@ -251,20 +249,6 @@ class TestUpdateUserProfile:
         assert result.picture == uploaded_url
         assert result.updated_at == UPDATED_AT
 
-    async def test_public_id_handles_missing_email(self, mock_repo):
-        mock_get, mock_update = mock_repo
-        user_no_email = UserDocument(id=str(ObjectId()), email=None, name="No Email")
-        mock_get.return_value = user_no_email
-        mock_update.return_value = user_no_email
-
-        with _patched_store() as mock_upload:
-            mock_upload.return_value = "https://res.cloudinary.com/pic.jpg"
-            await update_user_profile(
-                user_no_email.id, picture=ProfilePictureUpload(b"fake_image", "image/jpeg")
-            )
-
-        assert mock_upload.await_args.args[:2] == (user_no_email.id, "user_")
-
     async def test_empty_picture_bytes_skip_upload(self, mock_repo, sample_user):
         mock_get, mock_update = mock_repo
         mock_get.return_value = sample_user
@@ -310,7 +294,7 @@ class TestUpdateUserProfile:
         mock_get.side_effect = original
 
         with pytest.raises(HTTPException) as exc_info:
-            await update_user_profile(str(ObjectId()), name="Test")
+            await update_user_profile(new_object_id(), name="Test")
 
         assert exc_info.value.status_code == 500
         assert exc_info.value.detail == "Failed to update profile"

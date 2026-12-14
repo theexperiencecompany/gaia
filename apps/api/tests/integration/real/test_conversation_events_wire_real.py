@@ -1,7 +1,7 @@
-"""GET /conversations/{id}/events over real HTTP, Mongo and Redis: what wire 2 and after send, in bytes."""
+"""GET /conversations/{id}/events over real HTTP, Postgres and Redis: what wire 2 and after send, in bytes."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -22,13 +22,14 @@ from app.api.v1.middleware.logging import LoggingMiddleware
 from app.constants.chat import ConversationSource
 from app.constants.conversation import EVENTS_KEY_PREFIX
 from app.constants.summarization import MAX_ENTRY_TEXT_CHARS, MAX_OUTPUT_CHARS
-from app.db.repositories.conversation_entries import EntryWindow, Head
+from app.db.repositories.conversation_entries import EntryWindow
 from app.db.repositories.conversation_log import conversation_log_repository
-from app.db.repositories.conversations import ConversationRepository
+from app.db.repositories.conversations import ConversationRepository, Head
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import EntryUpdatedFrame
 from app.models.conversation_log_models import (
     ApprovalRequested,
+    LoggedEntry,
     Reaction,
     StepClaim,
     UserMessage,
@@ -38,7 +39,7 @@ from app.models.conversation_log_models import (
 from app.services.conversation import event_stream
 from app.services.conversation.event_stream import RedisStreamFrames, read_frames
 from app.services.conversation.log import accept, publish_appended
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.screen import project_screen
@@ -80,9 +81,9 @@ async def _no_tick() -> None:
 
 
 @pytest.fixture
-def ports(conversations_collection: object, real_redis: Redis) -> RuntimePorts:
-    """Install the real Mongo log and Redis stream; nothing answers, so a test writes every entry itself."""
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+def ports(conversation_owners: object, real_redis: Redis) -> RuntimePorts:
+    """Install the real Postgres log and Redis stream; nothing answers, so a test writes every entry itself."""
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     installed = RuntimePorts(
         log=log,
         runner=ScriptedRunner(TickGate()),
@@ -318,7 +319,7 @@ def _outputs(client: Client, task_id: str) -> list[tuple[int, JsonValue]]:
 
 
 @pytest.mark.regression
-async def test_a_run_whose_outputs_pass_mongos_document_cap_saves_its_finish_with_each_cut(
+async def test_a_run_whose_outputs_pass_the_entry_budget_saves_its_finish_with_each_cut(
     api: str, conversation: Conversation
 ) -> None:
     calls = 18
@@ -407,7 +408,7 @@ async def test_a_reconnect_is_sent_the_newest_user_message_even_when_nothing_cha
 
 async def _react(conversation: Conversation, message_id: str) -> None:
     """React to a message as the instant reaction does: amend it in the log and publish the change."""
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     reacted = await log.react_once(
         conversation.id, USER, message_id, Reaction(emoji="👍", by=ReactionBy.JEV)
     )
@@ -433,7 +434,7 @@ async def test_a_reconnect_after_an_entry_it_held_was_amended_is_sent_that_item_
 
 @dataclass
 class _EntryReads:
-    """How many log entries the conversation_entries collection returned."""
+    """How many log entries the conversation_entries reads returned."""
 
     rows: int = 0
 
@@ -441,16 +442,16 @@ class _EntryReads:
 @pytest.fixture
 def entry_reads(monkeypatch: pytest.MonkeyPatch) -> _EntryReads:
     reads = _EntryReads()
-    stored_rows = ConversationRepository._stored_rows
+    entries = ConversationRepository._entries
 
     async def counted(
-        self: ConversationRepository, heads: Sequence[Head], window: EntryWindow
-    ) -> list[dict[str, object]]:
-        rows = await stored_rows(self, heads, window)
+        self: ConversationRepository, head: Head, window: EntryWindow
+    ) -> list[LoggedEntry]:
+        rows = await entries(self, head, window)
         reads.rows += len(rows)
         return rows
 
-    monkeypatch.setattr(ConversationRepository, "_stored_rows", counted)
+    monkeypatch.setattr(ConversationRepository, "_entries", counted)
     return reads
 
 

@@ -23,7 +23,7 @@ import composio_client
 import httpx
 import pytest
 
-from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, IntegrationStatus
+from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.agent_config import ComposioAccountSelection
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -34,6 +34,7 @@ from app.services.integrations import integration_accounts
 from app.utils import errors
 from app.utils.errors import AppError
 from tests.factories import make_composio_not_found, make_composio_tool
+from tests.integration_account_factories import EXPIRED_AT
 
 MODULE = "app.services.composio.langchain_composio_service"
 CHECKER = "app.services.integrations.integration_checker"
@@ -303,7 +304,7 @@ class TestDeadAccountReconciles:
                     id="ca_work",
                     connected_account_id="ca_work",
                     label="work@acme.com",
-                    status=IntegrationStatus.EXPIRED,
+                    expired_at=EXPIRED_AT,
                 ),
             ],
             primary_account_id="ca_work",
@@ -351,7 +352,7 @@ class TestDeadAccountReconciles:
                     id="ca_work",
                     connected_account_id="ca_work",
                     label="work@acme.com",
-                    status=IntegrationStatus.EXPIRED,
+                    expired_at=EXPIRED_AT,
                 ),
             ],
             primary_account_id="ca_home",

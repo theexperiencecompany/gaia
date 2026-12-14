@@ -265,10 +265,8 @@ async def publish_conversation_wake(session: BotSessionDocument) -> OutboundResu
     """
     if session.delivery is None:
         raise ValueError("a wake follows the session's delivery cursor, and it has none")
-    platform = ConversationSource.coerce(session.platform)
-    queue_name = OUTBOUND_QUEUES.get(platform) if platform is not None else None
-    if platform is None or queue_name is None:
-        return OutboundResult.SKIPPED
+    platform = ConversationSource(session.platform)
+    queue_name = OUTBOUND_QUEUES[platform]
     is_channel = session.channel_id is not None
     follow = ActiveBotConversation.of(session, session.delivery)
     envelope = OutboundMessageEnvelope(

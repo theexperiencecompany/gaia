@@ -19,7 +19,6 @@ from fastapi import HTTPException
 import pytest
 
 from app.config.settings import settings
-from app.constants.waits import WaitCondition
 from app.db.repositories.short_links import short_link_repository
 from app.models.chat_models import (
     BatchSyncRequest,
@@ -193,7 +192,6 @@ class TestCreateConversationService:
             conversation_id="conv_bot",
             description="WhatsApp Chat",
             source=ConversationSource.WHATSAPP,
-            is_system_generated=True,
             system_purpose=SystemPurpose.EMAIL_PROCESSING,
         )
         await create_conversation_service(conversation, test_user)
@@ -297,7 +295,7 @@ _LINKED_SHOWN = (f"the plan {build_url('ab12cd')}",)
 @pytest.fixture
 def live_link():
     live = AsyncMock(return_value=[ShortLink(slug="ab12cd", user_id=USER_ID, target=_LINKED)])
-    with patch.object(short_link_repository, "live_for_owner", live):
+    with patch.object(short_link_repository, "live_by_short_ids", live):
         yield live
 
 
@@ -370,45 +368,24 @@ class Leftovers:
     """What outlives a conversation's document, each cleanup patched at its seam."""
 
     links: AsyncMock
-    artifacts: AsyncMock
     sessions: AsyncMock
     threads: AsyncMock
-    bot_delivery: AsyncMock
-    questions: AsyncMock
 
     def cleaned(self) -> list[tuple[object, ...]]:
         """Return the conversations each cleanup ran for, one row per cleanup."""
         return [
             tuple(c.args for c in mock.await_args_list)
-            for mock in (
-                self.links,
-                self.artifacts,
-                self.sessions,
-                self.threads,
-                self.bot_delivery,
-                self.questions,
-            )
+            for mock in (self.links, self.sessions, self.threads)
         ]
 
 
 @pytest.fixture
 def leftovers():
-    found = Leftovers(*(AsyncMock() for _ in range(6)))
+    found = Leftovers(*(AsyncMock() for _ in range(3)))
     with (
         patch.object(conversation_service, "revoke_conversation_links", new=found.links),
-        patch.object(
-            conversation_service.openui_artifact_repository,
-            "delete_for_conversation",
-            new=found.artifacts,
-        ),
         patch.object(conversation_service, "delete_session_dir", new=found.sessions),
         patch.object(conversation_service, "_cleanup_checkpoint_threads", new=found.threads),
-        patch.object(
-            conversation_service.bot_session_repository,
-            "forget_delivery",
-            new=found.bot_delivery,
-        ),
-        patch.object(conversation_service.wait_repository, "drop_subject", new=found.questions),
     ):
         yield found
 
@@ -422,20 +399,17 @@ class TestDeleteConversation:
             "conv_abc",
             "Conversation deleted successfully",
         )
-        # What outlives the document goes with it: links, artifacts, session dir, checkpoints, questions.
+        # What outlives the rows goes with it: links, session dir, checkpoints.
         assert leftovers.cleaned() == [
             ((USER_ID, "conv_abc"),),
             ((USER_ID, "conv_abc"),),
-            ((USER_ID, "conv_abc"),),
             (("conv_abc",),),
-            (("conv_abc",),),
-            ((USER_ID, WaitCondition.QUESTION_ANSWERED, "conv_abc"),),
         ]
         mock_capture.assert_called_once_with(
             UserId(USER_ID), ChatConversationDeleted(conversation_id="conv_abc")
         )
 
-    async def test_raises_404_when_not_found(self, mock_repo, test_user):
+    async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = False
         with pytest.raises(HTTPException) as exc_info:
             await delete_conversation("nonexistent", test_user)
@@ -444,19 +418,20 @@ class TestDeleteConversation:
     async def test_delete_all_cleans_up_each_conversation_like_a_single_delete(
         self, mock_repo, test_user, leftovers
     ):
+        mock_repo.chat_ids_for_user.return_value = ["conv_1", "conv_2"]
         mock_repo.delete_all_chats_for_user.return_value = ["conv_1", "conv_2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_all_conversations(test_user)
         assert result.message == "All conversations deleted successfully"
+        mock_repo.chat_ids_for_user.assert_awaited_once_with(USER_ID)
         mock_repo.delete_all_chats_for_user.assert_awaited_once_with(USER_ID)
         owned = ((USER_ID, "conv_1"), (USER_ID, "conv_2"))
         unowned = (("conv_1",), ("conv_2",))
-        questions = tuple((user, WaitCondition.QUESTION_ANSWERED, conv) for user, conv in owned)
-        assert leftovers.cleaned() == [owned, owned, owned, unowned, unowned, questions]
+        assert leftovers.cleaned() == [owned, owned, unowned]
         mock_capture.assert_called_once_with(UserId(USER_ID), ChatConversationDeleted(count=2))
 
     async def test_delete_all_raises_404_when_none(self, mock_repo, test_user):
-        mock_repo.delete_all_chats_for_user.return_value = []
+        mock_repo.chat_ids_for_user.return_value = []
         with pytest.raises(HTTPException) as exc_info:
             await delete_all_conversations(test_user)
         assert exc_info.value.status_code == 404
@@ -602,6 +577,20 @@ class TestGetStarredMessages:
         assert result.results[0].conversation_id == "conv_1"
         mock_repo.list_pinned_messages.assert_awaited_once_with(USER_ID)
 
+    async def test_a_shown_list_that_lost_an_item_fails_loudly(self, mock_repo, test_user):
+        mock_repo.list_pinned_messages.return_value = [
+            ConversationMessageHit(conversation_id="conv_1", item=make_reply_item("a")),
+            ConversationMessageHit(conversation_id="conv_2", item=make_reply_item("b")),
+        ]
+        with (
+            patch(
+                "app.services.conversation_service.shown_items",
+                AsyncMock(return_value=[make_reply_item("a")]),
+            ),
+            pytest.raises(ValueError, match="zip"),
+        ):
+            await get_starred_messages(test_user)
+
     async def test_returns_empty(self, mock_repo, test_user):
         mock_repo.list_pinned_messages.return_value = []
         result = await get_starred_messages(test_user)
@@ -673,7 +662,7 @@ class TestBatchSyncConversations:
         assert row.conversation_id == "conv_abc"
         # The internal user_id/_id must not leak into a serialized sync row.
         serialized = row.model_dump()
-        assert "user_id" not in serialized and "_id" not in serialized
+        assert "user_id" not in serialized
 
     async def test_flagged_row_reaches_the_client(self, mock_repo, test_user):
         """The sidebar dot reads batch-sync rows: a dropped flag here is a missing dot no frontend mapping can recover."""
@@ -780,15 +769,19 @@ class TestTrackedTodoChat:
             await get_or_create_todo_conversation(USER_ID, "todo-1", "Watch")
 
     async def test_deleting_todos_cleans_up_after_each_of_their_chats(self, mock_repo, leftovers):
+        mock_repo.find_todo_conversation_id.side_effect = ["conv-1", "conv-2"]
         mock_repo.delete_for_todos.return_value = ["conv-1", "conv-2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
             await delete_todo_conversations(USER_ID, ["todo-1", "todo-2"])
 
+        assert [c.args for c in mock_repo.find_todo_conversation_id.await_args_list] == [
+            (USER_ID, "todo-1"),
+            (USER_ID, "todo-2"),
+        ]
         mock_repo.delete_for_todos.assert_awaited_once_with(USER_ID, ["todo-1", "todo-2"])
         owned = ((USER_ID, "conv-1"), (USER_ID, "conv-2"))
         unowned = (("conv-1",), ("conv-2",))
-        questions = tuple((user, WaitCondition.QUESTION_ANSWERED, conv) for user, conv in owned)
-        assert leftovers.cleaned() == [owned, owned, owned, unowned, unowned, questions]
+        assert leftovers.cleaned() == [owned, owned, unowned]
         # Not a conversation the user deleted: no chat analytics for it.
         mock_capture.assert_not_called()
 

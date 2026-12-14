@@ -31,6 +31,7 @@ from app.agents.tools.workflow_shared_tools import (
 from app.constants.log_tags import LogTag
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL, WorkflowDelivery
 from app.decorators import with_rate_limiting
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import (
     agent_configurable,
     current_stream_writer,
@@ -65,7 +66,6 @@ from app.services.workflow.workflow_utils import (
     get_thread_id,
     success_response,
 )
-from app.utils.timezone import home_timezone_from_config
 from shared.py.wide_events import log
 
 SUBAGENT_WORKFLOW_TOOLS = _SUBAGENT_WORKFLOW_TOOLS
@@ -181,6 +181,7 @@ async def create_workflow(
                     writer=writer,
                     delivery=delivery,
                     user_timezone=user_timezone,
+                    source_conversation_id=read_agent_configurable(config).conversation_id,
                 )
 
                 if direct_result is not None:
@@ -253,7 +254,13 @@ async def create_drafted_workflow(
     user_id = get_user_id(config)
     drafted = DraftedWorkflow.model_validate(fields)
     user_timezone = home_timezone_from_config(config).value
-    return await create_drafted(drafted, user_id, current_stream_writer(), user_timezone)
+    return await create_drafted(
+        drafted,
+        user_id,
+        current_stream_writer(),
+        user_timezone,
+        source_conversation_id=read_agent_configurable(config).conversation_id,
+    )
 
 
 @tool

@@ -29,6 +29,7 @@ from app.services.question_service import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import QuestionAnswered, QuestionAsked
+from tests.factories import stable_object_id
 
 MODULE = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -42,7 +43,7 @@ TODO_RUN = AgentConfigurableView(
 
 
 def _question(
-    wait_id: str = "w1",
+    wait_id: str = "60c5590f72eef292f9545afc",
     asked_at: datetime = datetime(2026, 12, 4, 11, 0, tzinfo=UTC),
     *,
     waiter: WaiterKind = WaiterKind.TODO,
@@ -50,7 +51,7 @@ def _question(
     subject_id: str = "todo-chat",
 ) -> WaitDocument:
     return WaitDocument(
-        id=wait_id,
+        id=stable_object_id(wait_id),
         user_id=USER,
         condition=QUESTION,
         subject_id=subject_id,
@@ -134,7 +135,10 @@ class TestClosing:
         assert capture.call_args.args[1].via == "new_run"
 
     async def test_each_todo_reads_the_question_it_waits_on(self) -> None:
-        asked = [_question("w1"), _question("w2", waiter_id="todo-2")]
+        asked = [
+            _question("60c5590f72eef292f9545afc"),
+            _question("06f8faea3b5f697691b6d063", waiter_id="todo-2"),
+        ]
         with patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=asked)) as found:
             questions = await open_todo_questions(USER)
 

@@ -19,7 +19,6 @@ from arq.constants import (
     result_key_prefix,
 )
 from arq.jobs import Job, JobStatus
-from bson import ObjectId
 from fastapi import HTTPException
 import pytest
 
@@ -65,6 +64,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStarted,
     OnboardingStep,
 )
+from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event
 
 SERVICE = "app.services.onboarding.onboarding_service"
@@ -83,7 +83,7 @@ def mock_repo() -> Iterator[MagicMock]:
 
 @pytest.fixture
 def sample_user_id() -> str:
-    return str(ObjectId())
+    return new_object_id()
 
 
 @pytest.fixture
@@ -109,6 +109,7 @@ async def queued_job_names(pool: ArqRedis) -> list[str]:
 def _completed_user(user_id: str, **onboarding: Any) -> UserDocument:
     return UserDocument.model_validate(
         {
+            "email": "user@example.com",
             "id": user_id,
             "name": "Alice",
             "onboarding": {
@@ -138,6 +139,7 @@ def persisting_repo(mock_repo: MagicMock, sample_user_id: str) -> MagicMock:
     async def _write(user_id: str, **fields: Any) -> UserDocument:
         return UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": user_id,
                 "onboarding": {
                     "completed": True,
@@ -350,7 +352,7 @@ class TestCompleteOnboarding:
         with (
             patch(
                 f"{SERVICE}.seed_first_conversation",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("db down")),
             ),
             patch(f"{SERVICE}.log") as log,
         ):
@@ -359,7 +361,7 @@ class TestCompleteOnboarding:
         log.warning.assert_called_once_with(
             f"{LogTag.ONBOARDING} complete_onboarding failed to seed the first conversation",
             user_id=sample_user_id,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
 
@@ -395,7 +397,7 @@ class TestCompleteOnboarding:
 
         with patch(
             f"{SERVICE}.seed_first_conversation",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("db down")),
         ):
             result = await complete_onboarding(sample_user_id, sample_onboarding_request)
 
@@ -692,11 +694,17 @@ class TestResetOnboarding:
             deleted.append(conversation_id)
             return True
 
+        async def _delete_demos(user_id: str) -> int:
+            return 3 if user_id == sample_user_id else 0
+
+        async def _delete_todos(user_id: str) -> int:
+            return 2 if user_id == sample_user_id else 0
+
         conversations.delete.side_effect = _delete
-        conversations.delete_onboarding_demos.return_value = 0
+        conversations.delete_onboarding_demos.side_effect = _delete_demos
 
         todos = AsyncMock()
-        todos.delete_onboarding_todos.return_value = 0
+        todos.delete_onboarding_todos.side_effect = _delete_todos
 
         integrations = AsyncMock()
         integrations.list_for_user.return_value = []
@@ -729,6 +737,8 @@ class TestResetOnboarding:
 
         assert deleted_conversations == ["conv-legacy", "conv-holo"]
         assert counts.conversation_deleted == 2
+        assert counts.todos_deleted == 2
+        assert counts.demo_conversations_deleted == 3
         mock_repo.reset_onboarding.assert_awaited_once_with(sample_user_id)
 
     async def test_a_full_reset_disconnects_integrations_and_clears_memories_for_that_user(
@@ -889,29 +899,21 @@ class TestResetOnboarding:
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
 
-    async def test_a_failed_todo_delete_is_reported_with_its_cause(
+    async def test_a_failed_todo_delete_fails_the_reset_and_leaves_onboarding_done(
         self,
         mock_repo: MagicMock,
         deleted_conversations: list[str],
         sample_user_id: str,
     ) -> None:
-        """Counted as zero and reported as success, so without this warning the todos silently survive."""
+        """A failed delete once counted as zero and reported success, so the seeded todos outlived the reset."""
         mock_repo.get.return_value = _completed_user(sample_user_id)
 
-        with (
-            patch(f"{SERVICE}.todo_repository") as todos,
-            patch(f"{SERVICE}.log") as log,
-        ):
-            todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("mongo down"))
-            counts = await reset_onboarding(sample_user_id)
+        with patch(f"{SERVICE}.todo_repository") as todos:
+            todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("db down"))
+            with pytest.raises(RuntimeError, match="db down"):
+                await reset_onboarding(sample_user_id)
 
-        assert counts.todos_deleted == 0
-        log.warning.assert_called_once_with(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete todos",
-            error="mongo down",
-            error_type="RuntimeError",
-            user_id=sample_user_id,
-        )
+        mock_repo.reset_onboarding.assert_not_awaited()
 
     async def test_a_failed_abort_is_reported_with_its_cause(
         self,
@@ -1170,6 +1172,7 @@ class TestGetUserOnboardingStatus:
     async def test_returns_status(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": sample_user_id,
                 "onboarding": {
                     "completed": True,
@@ -1196,7 +1199,9 @@ class TestGetUserOnboardingStatus:
         assert "User not found" in exc_info.value.detail
 
     async def test_no_onboarding_data(self, mock_repo: MagicMock, sample_user_id: str) -> None:
-        mock_repo.get.return_value = UserDocument.model_validate({"id": sample_user_id})
+        mock_repo.get.return_value = UserDocument.model_validate(
+            {"email": "user@example.com", "id": sample_user_id}
+        )
 
         result = await get_user_onboarding_status(sample_user_id)
 
@@ -1227,7 +1232,7 @@ class TestLocalAuthOnboardingSynthesis:
         self, mock_repo, sample_user_id, local_auth
     ):
         mock_repo.get.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"completed": False}}
+            {"email": "user@example.com", "id": sample_user_id, "onboarding": {"completed": False}}
         )
 
         result = await get_user_onboarding_status(sample_user_id)
@@ -1237,7 +1242,9 @@ class TestLocalAuthOnboardingSynthesis:
     async def test_local_synthesizes_completion_when_nothing_stored(
         self, mock_repo, sample_user_id, local_auth
     ):
-        mock_repo.get.return_value = UserDocument.model_validate({"id": sample_user_id})
+        mock_repo.get.return_value = UserDocument.model_validate(
+            {"email": "user@example.com", "id": sample_user_id}
+        )
 
         result = await get_user_onboarding_status(sample_user_id)
 
@@ -1249,6 +1256,7 @@ class TestLocalAuthOnboardingSynthesis:
     ):
         mock_repo.get.return_value = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": sample_user_id,
                 "onboarding": {
                     "completed": False,
@@ -1269,7 +1277,7 @@ class TestLocalAuthOnboardingSynthesis:
     ):
         monkeypatch.setattr(settings, "AUTH_MODE", "workos")
         mock_repo.get.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"completed": False}}
+            {"email": "user@example.com", "id": sample_user_id, "onboarding": {"completed": False}}
         )
 
         result = await get_user_onboarding_status(sample_user_id)
@@ -1284,7 +1292,11 @@ class TestSaveOnboardingAnswers:
     ) -> None:
         """The wizard's remaining screens are the whole latency budget for the model call, so it starts here, detached."""
         mock_repo.update_onboarding_preferences.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "platform_links": {"telegram": {"id": "tg-1"}}}
+            {
+                "email": "user@example.com",
+                "id": sample_user_id,
+                "platform_links": {"telegram": {"id": "tg-1"}},
+            }
         )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
 
@@ -1310,7 +1322,9 @@ class TestSaveOnboardingAnswers:
     async def test_stamps_questions_answered_with_the_answer_shape(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(
             profession="founder",
             needs=[OnboardingNeed.REMINDERS, OnboardingNeed.INBOX],
@@ -1334,7 +1348,9 @@ class TestSaveOnboardingAnswers:
     async def test_where_they_heard_of_gaia_reaches_the_event_the_person_and_the_record(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(
             profession="founder", needs=[OnboardingNeed.INBOX], heard_from=HeardFrom.REDDIT
         )
@@ -1355,7 +1371,9 @@ class TestSaveOnboardingAnswers:
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
         """Regression: a page cached from before Q3 saving late must not null the stored answer."""
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
 
         with patch(f"{SERVICE}.spawn_background_task"), patch(f"{SERVICE}.capture"):
@@ -1367,7 +1385,9 @@ class TestSaveOnboardingAnswers:
     async def test_no_answer_to_where_they_heard_of_gaia_sets_no_person_property(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
 
         with (
@@ -1382,7 +1402,9 @@ class TestSaveOnboardingAnswers:
     async def test_writes_every_answer_for_this_user_and_stamps_them_for_this_user(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(
             profession="founder",
             needs=[OnboardingNeed.INBOX],
@@ -1459,7 +1481,11 @@ class TestRecordOnboardingStep:
 class TestUpdateOnboardingPreferences:
     async def test_updates_preferences(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.update_onboarding_preferences.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"preferences": {"profession": "Designer"}}}
+            {
+                "email": "user@example.com",
+                "id": sample_user_id,
+                "onboarding": {"preferences": {"profession": "Designer"}},
+            }
         )
 
         prefs = OnboardingPreferences(profession="Designer", response_style="brief")
@@ -1480,14 +1506,14 @@ class TestUpdateOnboardingPreferences:
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
         mock_repo.update_onboarding_preferences.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"preferences": {}}}
+            {"email": "user@example.com", "id": sample_user_id, "onboarding": {"preferences": {}}}
         )
 
         # Only response_style is provided — the patch must carry only that key.
         prefs = OnboardingPreferences(response_style="brief")
         await update_onboarding_preferences(sample_user_id, prefs)
 
-        # The repository writes model_dump(exclude_unset=True) as the $set, so the
+        # The repository writes model_dump(exclude_unset=True) as the update, so the
         # unsent fields must be absent from the model's set-fields, not merely None.
         patch_arg = mock_repo.update_onboarding_preferences.call_args[0][1]
         assert patch_arg.model_dump(exclude_unset=True) == {"response_style": "brief"}
@@ -1533,7 +1559,11 @@ class TestOnboardingServiceLogPins:
         # The atomic gate makes a repeat submission a no-op: complete_onboarding
         # returns None and the existing user is returned unchanged.
         existing = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"phase": "personalization_complete"}}
+            {
+                "email": "user@example.com",
+                "id": sample_user_id,
+                "onboarding": {"phase": "personalization_complete"},
+            }
         )
         mock_repo.complete_onboarding.return_value = None
         mock_repo.get.return_value = existing
@@ -1574,6 +1604,7 @@ class TestOnboardingServiceLogPins:
     ) -> None:
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": sample_user_id,
                 "name": "Alice",
                 "onboarding": {
@@ -1601,7 +1632,7 @@ class TestOnboardingServiceLogPins:
     async def test_get_status_generic_error_raises_500_with_exact_detail(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.get.side_effect = RuntimeError("mongo down")
+        mock_repo.get.side_effect = RuntimeError("db down")
         with pytest.raises(HTTPException) as exc_info:
             await get_user_onboarding_status(sample_user_id)
 
@@ -1611,7 +1642,7 @@ class TestOnboardingServiceLogPins:
     async def test_update_preferences_success_log_is_exact(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        updated = UserDocument(id=sample_user_id, name="Alice")
+        updated = UserDocument(email="user@example.com", id=sample_user_id, name="Alice")
         mock_repo.update_onboarding_preferences.return_value = updated
         prefs = OnboardingPreferences(profession="Writer", response_style="formal")
 
@@ -1665,6 +1696,7 @@ class TestCompleteOnboardingOnPlatformLink:
     def _at_platform_step(user_id: str, **onboarding: Any) -> UserDocument:
         return UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": user_id,
                 "onboarding": {
                     "preferences": {
@@ -1717,7 +1749,7 @@ class TestCompleteOnboardingOnPlatformLink:
     async def test_a_user_without_onboarding_is_left_alone(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.get.return_value = UserDocument(id=sample_user_id)
+        mock_repo.get.return_value = UserDocument(email="user@example.com", id=sample_user_id)
 
         with patch(f"{SERVICE}.complete_onboarding", AsyncMock()) as complete:
             await complete_onboarding_on_platform_link(sample_user_id)

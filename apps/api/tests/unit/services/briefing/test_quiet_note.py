@@ -1,7 +1,8 @@
 """The quiet note: what a brief says when nothing new needs the reader, and how a quiet goes on."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+import datetime as dt
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 
 import pytest
@@ -40,7 +41,7 @@ def clock() -> Iterator[UserClock]:
         yield resolve_clock("Asia/Kolkata")
 
 
-def _brief(day: str, form: BriefForm, kind: BriefingKind = BriefingKind.DAILY) -> BriefingModel:
+def _brief(day: dt.date, form: BriefForm, kind: BriefingKind = BriefingKind.DAILY) -> BriefingModel:
     return BriefingModel(
         id=f"{kind}-{day}",
         user_id=USER_ID,
@@ -68,7 +69,7 @@ class TestTheQuietNote:
             BriefForm.QUIET_NOTE,
             DAILY_KICKER,
             DAILY_QUIET_HEADLINE,
-            "2026-10-14",
+            date(2026, 10, 14),
         )
         assert (note.template_family, note.mood, note.lede, note.caption) == (
             None,
@@ -177,11 +178,11 @@ class TestTheQuietNote:
         ("edition_day", "first_line"),
         [
             (
-                "2026-10-13",
+                dt.date(2026, 10, 13),
                 "Still nothing new since your brief yesterday, and next week's calendar is clear.",
             ),
             (
-                "2026-10-05",
+                dt.date(2026, 10, 5),
                 "Still nothing new: 9 days since your brief on Monday Oct 5, and next week's "
                 "calendar is clear.",
             ),
@@ -190,7 +191,7 @@ class TestTheQuietNote:
         ids=["edition-yesterday", "edition-days-ago", "no-edition-ever"],
     )
     def test_a_quiet_that_goes_on_says_since_which_brief(
-        self, clock: UserClock, edition_day: str | None, first_line: str
+        self, clock: UserClock, edition_day: dt.date | None, first_line: str
     ) -> None:
         last = _brief(edition_day, BriefForm.EDITION) if edition_day else None
 
@@ -205,9 +206,9 @@ class TestHowAQuietGoesOn:
     def test_only_the_latest_brief_of_its_own_kind_says_whether_the_last_was_quiet(self) -> None:
         """Replay: the day after a drawn daily, a quiet weekly made it "2 quiet days"."""
         recent = [
-            _brief("2026-10-13", BriefForm.QUIET_NOTE, BriefingKind.WEEKLY),
-            _brief("2026-10-13", BriefForm.EDITION),
-            _brief("2026-10-12", BriefForm.QUIET_NOTE),
+            _brief(dt.date(2026, 10, 13), BriefForm.QUIET_NOTE, BriefingKind.WEEKLY),
+            _brief(dt.date(2026, 10, 13), BriefForm.EDITION),
+            _brief(dt.date(2026, 10, 12), BriefForm.QUIET_NOTE),
         ]
 
         assert last_was_quiet(recent, BriefingKind.DAILY) is False
@@ -217,13 +218,16 @@ class TestHowAQuietGoesOn:
     async def test_after_a_quiet_note_the_quiet_goes_on_from_the_last_edition(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        edition = _brief("2026-10-12", BriefForm.EDITION)
+        edition = _brief(dt.date(2026, 10, 12), BriefForm.EDITION)
         editions = AsyncMock(return_value=[edition])
         monkeypatch.setattr(briefing_repository, "list_recent", editions)
         facts = QuietFacts(calendar=CalendarGap.UNAVAILABLE, overdue=3)
 
         went_on = await continued(
-            USER_ID, BriefingKind.DAILY, [_brief("2026-10-13", BriefForm.QUIET_NOTE)], facts
+            USER_ID,
+            BriefingKind.DAILY,
+            [_brief(dt.date(2026, 10, 13), BriefForm.QUIET_NOTE)],
+            facts,
         )
 
         assert went_on == QuietFacts(
@@ -239,7 +243,7 @@ class TestHowAQuietGoesOn:
         facts = QuietFacts(calendar=None)
 
         went_on = await continued(
-            USER_ID, BriefingKind.DAILY, [_brief("2026-10-13", BriefForm.EDITION)], facts
+            USER_ID, BriefingKind.DAILY, [_brief(dt.date(2026, 10, 13), BriefForm.EDITION)], facts
         )
 
         assert went_on is facts

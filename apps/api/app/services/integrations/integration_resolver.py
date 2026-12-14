@@ -2,14 +2,13 @@
 Integration Resolver Service.
 
 Single point of truth for integration lookups from any source.
-Eliminates duplicate "check platform config, then MongoDB" pattern
+Eliminates duplicate "check platform config, then the integrations table" pattern
 across mcp_client.py, integrations.py, and integration_service.py.
 """
 
 from dataclasses import dataclass
 
 from app.config.oauth_config import get_integration_by_id
-from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import ManagedBy, OAuthIntegration
@@ -18,7 +17,7 @@ from shared.py.wide_events import log
 
 @dataclass
 class ResolvedIntegration:
-    """Unified integration data from either platform config or MongoDB."""
+    """Unified integration data from either platform config or the integrations table."""
 
     integration_id: str
     name: str
@@ -40,12 +39,12 @@ class IntegrationResolver:
     Single point of truth for integration lookups.
 
     Checks platform integrations first (from OAUTH_INTEGRATIONS in code),
-    then falls back to custom integrations in MongoDB.
+    then falls back to custom integrations in the integrations table.
     """
 
     @staticmethod
     async def resolve(integration_id: str) -> ResolvedIntegration | None:
-        """Resolve an integration from either platform config or MongoDB."""
+        """Resolve an integration from either platform config or the integrations table."""
         log.set(integration={"provider": integration_id, "action": "resolve"})
         # Try platform integration first (from code)
         platform_integration = get_integration_by_id(integration_id)
@@ -66,44 +65,10 @@ class IntegrationResolver:
                 icon_url=platform_integration.icon_url,
             )
 
-        # Custom only: a tools-only stub (store_tools upserts one per platform id) is not an Integration.
+        # Custom only: a platform id's stored tools have no integrations row.
         integration = await integration_repository.get_custom(integration_id)
 
         if integration:
-            mcp_config = integration.mcp_config
-            requires_auth = integration.requires_auth
-            auth_type = integration.auth_type or "none"
-
-            if mcp_config:
-                # mcp_config is authoritative, but log if document-level values conflict
-                doc_requires_auth = integration.requires_auth
-                mcp_requires_auth = mcp_config.requires_auth
-                mcp_auth_type = mcp_config.auth_type or ("oauth" if mcp_requires_auth else "none")
-
-                # Warn about inconsistencies and fix them
-                if doc_requires_auth != mcp_requires_auth:
-                    log.info(
-                        f"{LogTag.INTEGRATION} Integration : syncing requires_auth from to (mcp_config is authoritative)",
-                        integration_id=integration_id,
-                        doc_requires_auth=doc_requires_auth,
-                        mcp_requires_auth=mcp_requires_auth,
-                    )
-                    # Sync MongoDB document to match authoritative mcp_config
-                    try:
-                        await integration_repository.heal_top_level_auth(
-                            integration_id, mcp_requires_auth, mcp_auth_type
-                        )
-                    except Exception as sync_err:
-                        log.warning(
-                            f"{LogTag.INTEGRATION} Failed to sync requires_auth for",
-                            integration_id=integration_id,
-                            error=str(sync_err),
-                            error_type=type(sync_err).__name__,
-                        )
-
-                requires_auth = mcp_requires_auth
-                auth_type = mcp_auth_type
-
             return ResolvedIntegration(
                 integration_id=integration_id,
                 name=integration.name or integration_id,
@@ -111,9 +76,9 @@ class IntegrationResolver:
                 category=integration.category,
                 managed_by=integration.managed_by,
                 source="custom",
-                requires_auth=requires_auth,
-                auth_type=auth_type,
-                mcp_config=mcp_config,
+                requires_auth=integration.requires_auth,
+                auth_type=integration.auth_type or "none",
+                mcp_config=integration.mcp_config,
                 platform_integration=None,
                 custom_doc=integration.model_dump(),
                 icon_url=integration.icon_url,

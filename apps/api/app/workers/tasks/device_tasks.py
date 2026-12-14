@@ -1,16 +1,16 @@
 """Background tasks for paired bridge devices."""
 
 import asyncio
-from typing import Any
 
 from app.constants.log_tags import LogTag
-from app.models.device import DeviceMCPServer
+from app.db.tables.devices import DeviceMCPServer
 from app.services.device.device_service import (
     get_active_device,
     list_device_servers,
     record_device_server_sync,
 )
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 
@@ -39,7 +39,7 @@ async def _warm_one_server(client: MCPClient, device_id: str, server: DeviceMCPS
 
 
 async def warm_device_servers(
-    ctx: dict[str, Any],  # noqa: ARG001 -- ARQ injects ctx positionally into every task
+    ctx: ArqJobContext,  # noqa: ARG001 -- ARQ injects ctx positionally into every task
     device_id: str,
     server_keys: list[str] | None = None,
 ) -> str:

@@ -22,7 +22,6 @@ import pytest
 
 from app.constants.log_tags import LogTag
 from app.constants.user_activity import ActivityStatus
-from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.user_models import UserDocument
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.workflow.scheduler import WorkflowScheduler
@@ -60,7 +59,9 @@ def _active_owner():
 @pytest.fixture(autouse=True)
 def _onboarded_user():
     """Default every test's user to a finished-onboarding one so the system-initiated-run gate stays out of the way."""
-    user = UserDocument.model_validate({"onboarding": {"completed": True}})
+    user = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with patch(
         "app.workers.tasks.workflow_tasks.user_repository.get",
         AsyncMock(return_value=user),
@@ -147,77 +148,6 @@ class TestScheduledFireStamping:
             time.tzset()
 
 
-@pytest.mark.unit
-class TestStaleScheduledFireRejected:
-    @pytest.mark.regression
-    async def test_stale_fire_is_not_claimed(self) -> None:
-        """A job armed for 16:00 that fires after a reschedule to 21:00 must be rejected: trigger_config.next_run no longer matches."""
-        from app.db.repositories.workflows import workflow_repository
-
-        old_fire = datetime.now(UTC).replace(microsecond=0)
-        new_fire = old_fire + timedelta(hours=5)
-
-        captured_filters: list[dict[str, Any]] = []
-
-        async def _fake_apply_update(filter_: dict[str, Any], ops: dict[str, Any], **kwargs: Any):
-            captured_filters.append(filter_)
-
-        with patch.object(workflow_repository, "_apply_raw_update", side_effect=_fake_apply_update):
-            claimed = await workflow_repository.claim_for_execution(
-                "wf_1", expected_next_run=new_fire
-            )
-
-        assert claimed is False
-        # The whole atomic filter must hold together: liveness, run-state, and
-        # the occurrence pin. The pin is a one-second window, not equality —
-        # the stamp only survives at second resolution.
-        assert captured_filters[0] == {
-            "_id": "wf_1",
-            "activated": True,
-            "status": ScheduledTaskStatus.SCHEDULED.value,
-            "trigger_config.next_run": {"$gte": new_fire, "$lt": new_fire + timedelta(seconds=1)},
-        }
-
-    @pytest.mark.regression
-    async def test_fresh_fire_is_claimed(self) -> None:
-        """A job whose stamp matches the current next_run still claims fine."""
-        from app.db.repositories.workflows import workflow_repository
-
-        fire = datetime.now(UTC).replace(microsecond=0)
-
-        async def _fake_apply_update(filter_: dict[str, Any], ops: dict[str, Any], **kwargs: Any):
-            assert filter_ == {
-                "_id": "wf_1",
-                "activated": True,
-                "status": ScheduledTaskStatus.SCHEDULED.value,
-                "trigger_config.next_run": {"$gte": fire, "$lt": fire + timedelta(seconds=1)},
-            }
-            return MagicMock()
-
-        with patch.object(workflow_repository, "_apply_raw_update", side_effect=_fake_apply_update):
-            claimed = await workflow_repository.claim_for_execution("wf_1", expected_next_run=fire)
-
-        assert claimed is True
-
-    async def test_legacy_job_without_stamp_claims_as_before(self) -> None:
-        """In-flight jobs enqueued before the stamp existed carry no expected time and must keep claiming, so a deploy doesn't strand schedules."""
-        from app.db.repositories.workflows import workflow_repository
-
-        async def _fake_apply_update(filter_: dict[str, Any], ops: dict[str, Any], **kwargs: Any):
-            # No expected_next_run key: the legacy path must add nothing.
-            assert filter_ == {
-                "_id": "wf_1",
-                "activated": True,
-                "status": ScheduledTaskStatus.SCHEDULED.value,
-            }
-            return MagicMock()
-
-        with patch.object(workflow_repository, "_apply_raw_update", side_effect=_fake_apply_update):
-            claimed = await workflow_repository.claim_for_execution("wf_1")
-
-        assert claimed is True
-
-
 def _gate_claim(workflow: MagicMock, calls: list[tuple[str, datetime | None]]):
     """Model the real gate semantics, recording (workflow_id, expected) pairs: only a fire matching next_run is accepted."""
 
@@ -234,17 +164,18 @@ def _gate_claim(workflow: MagicMock, calls: list[tuple[str, datetime | None]]):
 
 
 @pytest.mark.unit
-@pytest.mark.usefixtures("fake_redis")  # the fire's admission key, on this test's own loop
+# fake_redis: the fire's admission key, on this test's own loop.
+@pytest.mark.usefixtures("fake_redis", "run_ledger")
 class TestWorkerRejectsStaleFire:
-    @staticmethod
     @staticmethod
     def _scheduled_workflow(next_run: datetime) -> MagicMock:
         workflow = MagicMock()
         workflow.id = f"wf_{uuid4().hex[:12]}"
         workflow.user_id = "64abc123def4567890abcdef"
-        workflow.repeat = "0 16 * * *"
+        workflow.recurrence = "0 16 * * *"
         workflow.activated = True
         workflow.trigger_config.next_run = next_run
+        workflow.due_at = next_run
         return workflow
 
     @staticmethod
@@ -273,7 +204,6 @@ class TestWorkerRejectsStaleFire:
                 AsyncMock(return_value=MagicMock(execution_id="exec_1")),
             ) as mock_create,
             patch("app.workers.tasks.workflow_tasks.complete_execution", AsyncMock()),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch("app.workers.tasks.workflow_tasks.log") as mock_log,
             # The stamp parser lives beside the code that writes and compares
             # the stamp (app.utils.occurrence), so its discard warning is
@@ -288,7 +218,7 @@ class TestWorkerRejectsStaleFire:
                 AsyncMock(return_value=("conv_1", [])),
             ),
             # These workflows have no playbook, so the fire takes the agent path,
-            # stubbed rather than left to the mocked Mongo client (whose lookup
+            # stubbed rather than left to the mocked session (whose lookup
             # raises and logs a warning that would precede the ones asserted on).
             patch(
                 "app.workers.tasks.workflow_tasks.playbook_repository.get_for_workflow",
@@ -302,14 +232,12 @@ class TestWorkerRejectsStaleFire:
                 "app.workers.tasks.workflow_tasks.keep_alive", AsyncMock(return_value=MagicMock())
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             install_runtime_ports(Runtime().ports)
             result = await execute_workflow_by_id({}, workflow.id, context)
             mocks = MagicMock()
             mocks.create_execution = mock_create
             mocks.log_warning = mock_log.warning
             mocks.stamp_log_warning = mock_stamp_log.warning
-            mocks.increment_execution_count = mock_wf_svc.increment_execution_count
 
         return workflow, scheduler, claim_calls, result, mocks
 

@@ -249,7 +249,7 @@ def _same_watch(left: TriggerSubscription, right: TriggerSubscription) -> bool:
     """Whether two watches would fire on exactly the same events, with the same settings.
 
     How a watch ends is not part of it: a retried "4h" deadline lands on another second.
-    Mirrored in Mongo by the todo repository's _same_active_watch, which dedupes the append.
+    Mirrored in the database by the todo repository's _same_active_watch, which dedupes the append.
     """
     return (
         left.trigger_name == right.trigger_name
@@ -488,6 +488,40 @@ async def pause_subscriptions_for_trigger_names(
     if paused:
         log.info("todo_subscription.paused", user_id=user_id, todo_count=paused)
     return paused
+
+
+async def remove_subscriptions_for_account(
+    user_id: str, trigger_names: set[str], account_id: str
+) -> int:
+    """Stop every watch limited to account_id on trigger_names; returns how many todos lost one.
+
+    For an account removed for good: its row is what the watch's account_id names, so the
+    watch ends first (leaving its Composio trigger to the refcount and a line in the todo's
+    activity) instead of being paused for an account that can never come back.
+    """
+    ended = 0
+    for trigger_name in trigger_names:
+        todos = {
+            todo.id: todo
+            for todo in [
+                *await todo_repository.find_active_by_user_and_trigger(user_id, trigger_name),
+                *await todo_repository.find_paused_by_user_and_trigger(user_id, trigger_name),
+            ]
+        }
+        for todo in todos.values():
+            hit = [
+                s
+                for s in todo.trigger_subscriptions
+                if s.trigger_name == trigger_name and s.account_id == account_id
+            ]
+            for subscription in hit:
+                await unregister_subscription(
+                    todo.id, user_id, subscription.id, reason="the account it watched was removed"
+                )
+            ended += bool(hit)
+    if ended:
+        log.info("todo_subscription.account_removed", user_id=user_id, todo_count=ended)
+    return ended
 
 
 async def resync_subscriptions_for_trigger_names(

@@ -3,7 +3,11 @@
 import httpx
 from pydantic import BaseModel, Field
 
-from app.constants.notifications import APPROVAL_PUSH_CATEGORY, CHANNEL_TYPE_PUSH
+from app.constants.notifications import (
+    APPROVAL_PUSH_CATEGORY,
+    CHANNEL_TYPE_PUSH,
+    DeliveryChannelType,
+)
 from app.db.repositories.device_tokens import device_token_repository
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
@@ -48,7 +52,7 @@ class PushChannelAdapter(ChannelAdapter[PushMessage]):
     """Sends the notification to every active Expo token the user registered."""
 
     @property
-    def channel_type(self) -> str:
+    def channel_type(self) -> DeliveryChannelType:
         return CHANNEL_TYPE_PUSH
 
     def can_handle(self, notification: NotificationRequest) -> bool:

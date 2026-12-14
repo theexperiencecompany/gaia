@@ -88,11 +88,8 @@ COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS = 15
 # gate check and replay; cleared wholesale at the cap (typos, not a working set).
 UNKNOWN_CATALOG_SLUG_CACHE_MAX = 512
 
-# Shape-store scopes: catalog tools are user-agnostic so shapes are shared; MCP
-# tools are scoped by integration so a private server's shapes never cross users
-# (a published MCP shares one integration doc, so subscribers share the scope).
-GLOBAL_SHAPE_SCOPE = "global"
-MCP_SHAPE_SCOPE_PREFIX = "mcp:"
+# An MCP tool's HIL rules key: mcp:<integration_id>:<server tool name> (services/hil/tool_key.py).
+MCP_TOOL_KEY_PREFIX = "mcp:"
 
 # Observed-shape learning (services/tool_shape_service.py): structure inferred
 # from real dispatch outputs. Arrays are sampled; a dict too wide or with

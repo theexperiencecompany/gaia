@@ -135,7 +135,7 @@ async def test_stays_silent_when_there_is_nothing_to_re_decide(status: PlaybookR
 async def test_a_lookup_failure_costs_the_check_not_the_run():
     with patch(
         f"{MODULE}.playbook_repository.get_for_workflow",
-        AsyncMock(side_effect=RuntimeError("mongo down")),
+        AsyncMock(side_effect=RuntimeError("db down")),
     ):
         assert await playbook_check_brief(WORKFLOW_ID, USER_ID) == ""
 
@@ -146,7 +146,7 @@ async def test_a_swallowed_lookup_failure_is_still_reported():
     with (
         patch(
             f"{MODULE}.playbook_repository.get_for_workflow",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("db down")),
         ),
         patch(f"{MODULE}.log.warning") as warning,
     ):
@@ -158,7 +158,7 @@ async def test_a_swallowed_lookup_failure_is_still_reported():
     assert "lookup failed" in message
     assert kwargs["workflow_id"] == WORKFLOW_ID
     assert kwargs["error_type"] == "RuntimeError"
-    assert kwargs["error"] == "mongo down"
+    assert kwargs["error"] == "db down"
 
 
 def _recording_lookup(calls: list, result):
@@ -209,6 +209,7 @@ async def test_a_workflow_is_asked_on_every_run_until_it_has_a_playbook():
             "trigger_config": TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
             "playbook_declines": 3,
             "playbook_declined_hash": workflow_hash(prompt, []),
+            "delivery": "now",
         }
     )
     with (

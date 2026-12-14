@@ -1,0 +1,83 @@
+"""Run the outbox: claim the due rows, run each effect with no transaction open, and settle it.
+
+A failed attempt runs again after a doubling backoff; the last one lands the row in FAILED,
+logged as an error and counted under gaia_outbox_effect_total{outcome="failed"}, which the
+gaia-outbox-effect-failed alert reads. The drain is the one place an effect's failure is
+handled, so it catches every Exception an effect raises; a cancellation still propagates and
+leaves the row leased, to be claimed again once the lease lapses.
+"""
+
+import asyncio
+from collections import Counter
+from datetime import timedelta
+
+from app.constants.log_tags import LogTag
+from app.constants.outbox import (
+    OUTBOX_BATCH_SIZE,
+    OUTBOX_EFFECT_TIMEOUT,
+    OUTBOX_ERROR_MAX_CHARS,
+    OUTBOX_LEASE,
+    OUTBOX_MAX_ATTEMPTS,
+    OUTBOX_RETRY_BASE,
+    OUTBOX_RETRY_MAX,
+    OutboxOutcome,
+)
+from app.db.repositories.outbox import outbox_repository
+from app.models.outbox_models import OutboxDocument
+from app.services.outbox.effects import EFFECTS
+from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL
+from shared.py.wide_events import log
+
+_NEVER_REPORTED = "every attempt ended without an outcome: the drainer died running it"
+
+
+async def drain_outbox() -> Counter[OutboxOutcome]:
+    """Claim one batch of due rows, run their effects concurrently, and return how each attempt ended."""
+    claimed = await outbox_repository.claim_due(OUTBOX_BATCH_SIZE, OUTBOX_LEASE)
+    return Counter(await asyncio.gather(*(_attempt(row) for row in claimed)))
+
+
+async def _attempt(row: OutboxDocument) -> OutboxOutcome:
+    if row.attempts > OUTBOX_MAX_ATTEMPTS:
+        return await _settle_failure(row, _NEVER_REPORTED)
+    try:
+        async with asyncio.timeout(OUTBOX_EFFECT_TIMEOUT.total_seconds()):
+            await EFFECTS[row.effect](row.payload)
+    except Exception as error:
+        return await _settle_failure(row, f"{type(error).__name__}: {error}")
+    if not await outbox_repository.complete(row.id, row.attempts):
+        log.warning(
+            f"{LogTag.WORKER} Outbox effect finished after its claim lapsed",
+            outbox_id=row.id,
+            effect=row.effect.value,
+            attempt=row.attempts,
+        )
+    OUTBOX_EFFECT_TOTAL.labels(row.effect.value, OutboxOutcome.DONE.value).inc()
+    return OutboxOutcome.DONE
+
+
+def retry_delay(attempt: int) -> timedelta:
+    """Return the wait before the attempt after attempt: OUTBOX_RETRY_BASE doubled per attempt, capped."""
+    return min(OUTBOX_RETRY_BASE * (1 << (attempt - 1)), OUTBOX_RETRY_MAX)
+
+
+async def _settle_failure(row: OutboxDocument, error: str) -> OutboxOutcome:
+    given_up = row.attempts >= OUTBOX_MAX_ATTEMPTS
+    retry_in = None if given_up else retry_delay(row.attempts)
+    await outbox_repository.settle_failure(
+        row.id, row.attempts, error[:OUTBOX_ERROR_MAX_CHARS], retry_in
+    )
+    fields = {
+        "outbox_id": row.id,
+        "effect": row.effect.value,
+        "attempt": row.attempts,
+        "error": error[:OUTBOX_ERROR_MAX_CHARS],
+    }
+    if given_up:
+        log.error(f"{LogTag.WORKER} Outbox effect failed for good", **fields)
+        outcome = OutboxOutcome.FAILED
+    else:
+        log.warning(f"{LogTag.WORKER} Outbox effect failed; retrying", **fields)
+        outcome = OutboxOutcome.RETRIED
+    OUTBOX_EFFECT_TOTAL.labels(row.effect.value, outcome.value).inc()
+    return outcome

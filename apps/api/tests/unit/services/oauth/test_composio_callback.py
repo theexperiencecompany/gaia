@@ -6,7 +6,6 @@ in tests/unit/api/test_oauth_endpoint.py.
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from fastapi import BackgroundTasks
 import pytest
 from tests.factories import make_integration_config
@@ -80,7 +79,7 @@ def background_tasks() -> BackgroundTasks:
     return BackgroundTasks()
 
 
-def _account(user_id: str | ObjectId | None = USER_ID, config_id: str = "config1") -> MagicMock:
+def _account(user_id: str | None = USER_ID, config_id: str = "config1") -> MagicMock:
     account = MagicMock()
     account.auth_config.id = config_id
     account.user_id = user_id
@@ -274,33 +273,4 @@ class TestCompleteComposioConnectionSuccess:
             IntegrationConnected(
                 integration_id="gmail", provider="google", is_reconnect=is_reconnect
             ),
-        )
-
-    async def test_a_non_string_account_user_id_is_matched_as_a_string(
-        self, mock_composio, mock_config, mock_handle, mock_capture, mock_log, background_tasks
-    ):
-        """Compare and record the account's user id as text, as the state token carries it."""
-        mock_composio.get_connected_account_by_id.return_value = _account(user_id=ObjectId(USER_ID))
-        mock_config.return_value = _integration()
-
-        outcome = await complete_composio_connection(
-            "acc1", expected_user_id=USER_ID, background_tasks=background_tasks
-        )
-
-        assert outcome == ConnectionCompleted(
-            user_id=USER_ID,
-            integration_id="gmail",
-            provider="google",
-            outcome=AccountConnectOutcome.ADDED,
-        )
-        mock_log.set.assert_called_once_with(user={"id": USER_ID})
-        mock_handle.assert_awaited_once_with(
-            user_id=USER_ID,
-            integration_config=mock_config.return_value,
-            background_tasks=background_tasks,
-            connected_account_id="acc1",
-        )
-        mock_capture.assert_called_once_with(
-            UserId(USER_ID),
-            IntegrationConnected(integration_id="gmail", provider="google", is_reconnect=False),
         )

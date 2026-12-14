@@ -95,6 +95,12 @@ DEFAULT_RECALL_LIMIT = 8
 #: share it, and with it the recall cache key, so the executor reuses comms's recall.
 MEMORY_RECALL_BLOCK_LIMIT = 5
 
+# Rows one expiry-sweep UPDATE retires, so a backlog never holds one long cross-user write.
+EXPIRY_SWEEP_BATCH_SIZE = 500
+
+# Users whose views the nightly sweep repairs at once.
+EXPIRY_REPAIR_CONCURRENCY = 8
+
 # Final ranking blends cross-encoder relevance with fused retrieval rank —
 # the two fail on different query shapes, and the blend rescues both.
 RERANK_BLEND_WEIGHT = 0.6
@@ -233,9 +239,6 @@ FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN = 10
 
 # Max length of an agent/user-supplied forget reason (matches the DB column).
 FORGET_REASON_MAX_CHARS = 200
-
-# Core documents keep this many previous versions in their history column.
-DOCUMENT_HISTORY_LIMIT = 10
 
 # Consolidation (core-doc rewriting) is debounced per user: every ingestion
 # merges its affected doc types into a Redis pending set, and a single

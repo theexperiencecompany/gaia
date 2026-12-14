@@ -31,11 +31,11 @@ async def list_community_integrations(
     )
     limit = min(limit, 100)
 
-    # Search path - semantic search first, fallback to MongoDB
+    # Search path - semantic search first, fallback to a database search
     if search and search.strip():
         return await _search_community_integrations(search.strip(), category, limit, offset)
 
-    # Browse path - cached MongoDB query
+    # Browse path - cached database query
     return await _browse_community_integrations(sort, category, limit, offset)
 
 
@@ -45,7 +45,7 @@ async def _search_community_integrations(
     limit: int,
     offset: int,
 ) -> CommunityListResponse:
-    """Search community integrations semantically; a vector-search failure propagates, no hits fall through to a MongoDB regex search."""
+    """Search community integrations semantically; a vector-search failure propagates, no hits fall through to a database substring search."""
     hits = await search_public_integrations(query=query, limit=limit)
     integration_ids = [hit.integration_id for hit in hits if hit.integration_id]
 
@@ -59,7 +59,7 @@ async def _search_community_integrations(
         if category and category != "all":
             ordered = [i for i in ordered if i.category == category]
 
-        # An empty result here falls through to the Mongo path (as a no-hit
+        # An empty result here falls through to the database path (as a no-hit
         # search does), which filters by category and may reach lower-ranked rows.
         if ordered:
             return CommunityListResponse(
@@ -68,8 +68,10 @@ async def _search_community_integrations(
                 has_more=False,
             )
 
-    # Fallback to MongoDB regex search
-    log.info(f"{LogTag.INTEGRATION} Vector search returned no results, falling back to MongoDB")
+    # Fallback to the database substring search
+    log.info(
+        f"{LogTag.INTEGRATION} Vector search returned no results, falling back to the database"
+    )
     total = await integration_repository.count_community_search(query, category)
     integrations = await integration_repository.community_search(
         query, category, offset=offset, limit=limit

@@ -38,14 +38,14 @@ from shared.py.wide_events import log
 VALID_CHAT_PLATFORMS: frozenset[str] = CHAT_CHANNEL_VALUES
 
 
-def resolve_channel_priority(stored: list[str] | None) -> list[str]:
+def resolve_channel_priority(stored: Sequence[str] | None) -> list[str]:
     """Return the user's stored chat-channel priority, or the default order.
 
     Unknown entries are dropped; a list that is empty after cleaning falls back
     to the default rather than resolving to "no channel", because an unusable
     stored value is a data problem, not a user preference for silence.
     """
-    if isinstance(stored, list):
+    if stored is not None:
         cleaned = [p for p in stored if p in VALID_CHAT_PLATFORMS]
         if cleaned:
             return cleaned

@@ -40,7 +40,7 @@ GATED_METHODS = ("get", "post", "put", "patch", "delete")
 
 # Gated routes with a required request body: FastAPI would 422 them before any
 # handler logic runs, so a PRO caller can be checked against a real paid route
-# without the test needing Mongo, Redis or an LLM.
+# without the test needing Postgres, Redis or an LLM.
 PRO_SAMPLE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/conversations/c1/messages"),
     ("POST", "/api/v1/image/generate"),
@@ -153,9 +153,6 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
 
     assert free == [
-        "/api/v1/blogs",
-        "/api/v1/blogs/count",
-        "/api/v1/blogs/slug",
         "/api/v1/bot/auth-status/platform/platform_user_id",
         "/api/v1/bot/card-action",
         "/api/v1/bot/cards/prepare",

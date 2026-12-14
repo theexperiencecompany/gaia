@@ -66,7 +66,7 @@ class _MockExternalIO:
         self.mock_base_client_instance = None
 
     def __enter__(self):
-        # Patch IntegrationResolver (MongoDB)
+        # Patch IntegrationResolver (Postgres)
         p_resolver = patch(
             "app.services.mcp.mcp_client.IntegrationResolver.resolve",
             new=AsyncMock(return_value=self._resolved),

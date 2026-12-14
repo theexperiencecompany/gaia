@@ -44,6 +44,7 @@ from app.services.tracked_todo_service import TrackedTodoService, starting_canva
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosInboxDeskProvisioned
 from tests.brief_schedule_helpers import make_schedule
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event, local_timezone
 
 MODULE = "app.services.todos.inbox_desk"
@@ -66,7 +67,7 @@ def _desk(**overrides: object) -> TodoDocument:
         "external_ref": DESK_REF,
     }
     fields.update(overrides)
-    return TodoDocument.model_validate(fields)
+    return TodoDocument.model_validate(closed_when_completed(fields))
 
 
 def _at_7_in_kolkata(moment: datetime) -> bool:
@@ -94,7 +95,7 @@ def _response() -> TrackedTodoCreation:
 def seams() -> Iterator[SimpleNamespace]:
     """Every call the provisioner makes; the repository holds whatever desk a test puts in it."""
     stored: dict[str, TodoDocument] = {}
-    users = {USER_ID: UserDocument(id=USER_ID, timezone="Asia/Kolkata")}
+    users = {USER_ID: UserDocument(email="user@example.com", id=USER_ID, timezone="Asia/Kolkata")}
     states = {USER_ID: BriefingStateDocument(user_id=USER_ID)}
 
     async def _create(*_args: object, **kwargs: object) -> TrackedTodoCreation:
@@ -456,7 +457,7 @@ OLD_DESK_CANVAS = starting_canvas(INBOX_DESK_TITLE, [INBOX_DESK_DELIVERY_RULE])
 
 @pytest.fixture
 def stored() -> Iterator[dict[str, TodoDocument]]:
-    """Stand in for the todos collection: a compare-and-set note write, updated_at kept on request."""
+    """Stand in for the todos table: a compare-and-set note write, updated_at kept on request."""
     docs: dict[str, TodoDocument] = {}
 
     async def _replace(

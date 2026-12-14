@@ -5,6 +5,8 @@ minted before the render: a link is minted only to a target that exists. Every b
 stored (the daily, the weekly, the dev seed) goes through store_brief.
 """
 
+import datetime as dt
+
 from app.constants.briefing import BriefingKind
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefDelivery, BriefingModel, EditionRender
@@ -18,7 +20,11 @@ from app.services.links.urls import build_url
 
 
 async def _draft(
-    user_id: str, date: str, kind: BriefingKind, payload: BriefingPayload, delivery: BriefDelivery
+    user_id: str,
+    date: dt.date,
+    kind: BriefingKind,
+    payload: BriefingPayload,
+    delivery: BriefDelivery,
 ) -> BriefingModel:
     """Return the brief as it is stored, under the id its (user, date, kind) has or will have."""
     return BriefingModel(
@@ -32,7 +38,11 @@ async def _draft(
 
 
 async def store_brief(
-    user_id: str, date: str, kind: BriefingKind, payload: BriefingPayload, delivery: BriefDelivery
+    user_id: str,
+    date: dt.date,
+    kind: BriefingKind,
+    payload: BriefingPayload,
+    delivery: BriefDelivery,
 ) -> BriefingModel:
     """Store the brief, mint its link (whose target must exist), render and store the edition, then store it with both.
 
@@ -57,7 +67,11 @@ async def store_brief(
 
 
 async def store_note(
-    user_id: str, date: str, kind: BriefingKind, payload: BriefingPayload, delivery: BriefDelivery
+    user_id: str,
+    date: dt.date,
+    kind: BriefingKind,
+    payload: BriefingPayload,
+    delivery: BriefDelivery,
 ) -> BriefingModel:
     """Store a quiet day's note: no edition is rendered and no link is minted."""
     return await briefing_repository.upsert_briefing(

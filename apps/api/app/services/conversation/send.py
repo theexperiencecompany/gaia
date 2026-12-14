@@ -4,6 +4,7 @@ The reply is the step's, started by the append's kick; the instant reaction is t
 StartAck effect, decided in the background. Neither delays the accept.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -100,7 +101,6 @@ async def send_message(
     """Append the user's message to the conversation and return its seq; a resend returns the first seq."""
     files: list[FileData] = []
     if body.file_ids:
-        await FileService.attach_uploads(body.file_ids, user.user_id, conversation_id)
         files = await FileService.get_uploads(body.file_ids, user.user_id, conversation_id)
     reply_to_message = body.reply_to_message
     message = UserMessage(
@@ -119,14 +119,28 @@ async def send_message(
         reply_to_message=reply_to_message,
         posthog_session_id=_posthog_session_id(),
     )
-    return await _accept_message(conversation_id, user, message)
+    return await _accept_message(conversation_id, user, message, file_ids=body.file_ids)
 
 
 async def _accept_message(
-    conversation_id: str, user: AuthenticatedUser, message: UserMessage
+    conversation_id: str,
+    user: AuthenticatedUser,
+    message: UserMessage,
+    *,
+    file_ids: Sequence[str] = (),
 ) -> Sent:
+    async def attach_uploads() -> None:
+        # In the entry's transaction: the upload names the conversation the append just proved.
+        await FileService.attach_uploads(file_ids, user.user_id, conversation_id)
+
     with turn_step(TurnStep.ACCEPT):
-        accepted = await accept(runtime_ports(), conversation_id, user.user_id, message)
+        accepted = await accept(
+            runtime_ports(),
+            conversation_id,
+            user.user_id,
+            message,
+            alongside=attach_uploads if file_ids else None,
+        )
     _report_ingress(message.surface)
     seq = accepted.appended.logged.seq
     if accepted.kick_failed:

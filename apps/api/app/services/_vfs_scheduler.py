@@ -2,7 +2,7 @@
 
 The glue modules (gaia_tasks_fs, user_todos_fs, memory_fs) share two patterns:
 
-* Hash-gated sync: bail on missing mount, fetch docs from Mongo, hash them,
+* Hash-gated sync: bail on missing mount, fetch docs from Postgres, hash them,
   compare to the on-disk marker, materialize in a thread only on mismatch,
   stamp the marker, log the result. See run_hashed_sync.
 
@@ -63,7 +63,7 @@ async def run_hashed_sync(user_id: str, spec: HashedSyncSpec[ProjectionT]) -> in
     """Run a hash-gated VFS sync for user_id.
 
     0 means either the mount was missing or the on-disk signature already
-    matched Mongo — both are no-ops from the caller's POV. fs_timer wraps even
+    matched Postgres — both are no-ops from the caller's POV. fs_timer wraps even
     the no-op path so dashboards see the call and can spot a runaway caller.
     """
     if not _is_mounted():

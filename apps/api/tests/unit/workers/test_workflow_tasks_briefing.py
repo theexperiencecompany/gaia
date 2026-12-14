@@ -56,7 +56,7 @@ def _briefing_workflow(system_workflow_key: str) -> Workflow:
                 category="general",
             )
         ],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
         system_workflow_key=system_workflow_key,
         delivery=WorkflowDelivery.SILENT,
     )
@@ -140,7 +140,6 @@ class _FireHarness:
         self.execution.execution_id = "exec_1"
         self.complete_execution = AsyncMock()
         self.chat = AsyncMock(return_value=("conv_1", []))
-        self.increment = AsyncMock()
 
     def patches(self) -> list:
         return [
@@ -148,7 +147,6 @@ class _FireHarness:
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             patch(f"{MODULE}.create_execution", AsyncMock(return_value=self.execution)),
             patch(f"{MODULE}.complete_execution", self.complete_execution),
-            patch(f"{MODULE}.WorkflowService", MagicMock(increment_execution_count=self.increment)),
             patch(f"{MODULE}.distrust_fresh_playbook", AsyncMock()),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.capture", MagicMock()),
@@ -230,6 +228,19 @@ class TestTheFireTakesTheBriefingPath:
 
         pipelines.run.assert_awaited_once()
         open_conversation.assert_not_awaited()
+
+    async def test_a_briefing_fire_is_not_charged_a_workflow_run(
+        self, pipelines: _Pipelines
+    ) -> None:
+        """The run quota meters the user's own workflows; a brief is GAIA's pipeline."""
+        harness = _FireHarness(_briefing_workflow(DAILY_BRIEFING_WORKFLOW_KEY))
+        quota = AsyncMock()
+
+        with patch(f"{MODULE}.enforce_tiered_limit", quota):
+            await _fire(harness, pipelines)
+
+        pipelines.run.assert_awaited_once()
+        quota.assert_not_awaited()
 
     async def test_an_ordinary_fire_is_admitted_to_its_workflow_conversation(
         self, pipelines: _Pipelines

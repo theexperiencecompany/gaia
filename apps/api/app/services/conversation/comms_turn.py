@@ -40,7 +40,7 @@ from app.models.conversation_log_models import (
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.services.conversation.comms_input import work_cards_note
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
-from app.services.conversation.mongo_log_base import not_found
+from app.services.conversation.log_store_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.todo_wake import todo_runs_reported

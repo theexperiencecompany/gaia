@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage
 import pytest
 
 from app.constants.llm import UNKNOWN_MODEL_NAME
-from app.db.repositories.usage_daily import UsageDailyIncrement
+from app.models.llm_call_models import ModelCallSpend
 from app.services.llm_metering import (
     LLMCallContext,
     TokenUsage,
@@ -210,7 +210,7 @@ async def test_the_priced_call_reaches_the_rollup_whole(
     assert cost == 0.25
     usage.assert_awaited_once_with(
         "u1",
-        UsageDailyIncrement(
+        ModelCallSpend(
             cost=0.25, input_tokens=100, output_tokens=20, cached_tokens=40, reasoning_tokens=7
         ),
         "req-1",
@@ -344,7 +344,7 @@ async def test_a_non_finite_provider_price_is_repriced_from_the_table(
     price: MagicMock, usage: AsyncMock, bad_cost: float
 ) -> None:
     # `inf >= 0.0` is true, so a malformed provider cost would otherwise write a
-    # non-finite figure into budget windows and usage_daily, contaminating every total.
+    # non-finite figure into budget windows, contaminating every total.
     cost = await record_llm_call(
         user_id="u1",
         usage=TokenUsage(input_tokens=100, output_tokens=20, cached_tokens=0, reasoning_tokens=0),

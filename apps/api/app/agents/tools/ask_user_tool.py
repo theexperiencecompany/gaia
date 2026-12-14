@@ -17,7 +17,9 @@ from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.constants.waits import WaitCondition
 from app.db.repositories.waits import wait_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.agent_config import get_user_id, read_agent_configurable
+from app.models.wait_models import WaitDocument
 from app.services.hil.notify import notify_question_pending
 from app.services.question_service import ask_question
 from app.services.wait_service import wait_for_user
@@ -78,16 +80,22 @@ async def ask_user(
             )
     run = read_agent_configurable(config)
     user_id = get_user_id(config)
-    asked = await ask_question(run, user_id, args.worded)
-    if asked is None:
-        raise ToolException(
-            "This run has nobody to ask. Finish with finish_task and say in the result what is "
-            "missing."
-        )
-    if integration is not None:
-        await wait_for_user(
-            run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
-        )
+
+    @unit_of_work
+    async def ask() -> WaitDocument:
+        asked = await ask_question(run, user_id, args.worded)
+        if asked is None:
+            raise ToolException(
+                "This run has nobody to ask. Finish with finish_task and say in the result what "
+                "is missing."
+            )
+        if integration is not None:
+            await wait_for_user(
+                run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
+            )
+        return asked
+
+    asked = await ask()
     try:
         await notify_question_pending(asked, tool_call_id)
     except Exception:

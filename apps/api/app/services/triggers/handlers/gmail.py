@@ -18,11 +18,11 @@ from app.constants.triggers import (
 )
 from app.db.repositories.workflows import workflow_repository
 from app.models.composio_schemas import GmailEmailSentPayload, GmailNewMessagePayload
+from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
 from app.models.webhook_models import ComposioTriggerEventIds
 from app.models.workflow_models import TriggerConfig, Workflow
 from app.services.triggers.base import TriggerHandler
 from app.services.triggers.gmail_signals import gmail_message_signals
-from app.services.triggers.scope_catalog import TRIGGER_CONFIG_CLASSES
 from shared.py.wide_events import log
 
 
