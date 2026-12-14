@@ -63,7 +63,11 @@ A day later, [#2130](https://github.com/theexperiencecompany/gaia/pull/2130) del
 
 Half the server's memory, for the same product. Hosted embeddings cost us about \$0.07 a month at our write volume, and filling in every missing vector once cost about \$0.11.
 
-My one rule for this change was that quality could only go up. Different models score similarity differently, so we recalibrated our cutoffs on 178,535 pairs of memories that already had vectors from both models. We also tried moving tool search, the part that picks the right tool for your request, to OpenAI. The right tool landed in the top five 89% of the time, down from 94%. That version didn't ship. We kept the same Google embedding model for tools and only moved where the vectors live. Postgres searches them exactly, where Chroma's search was approximate, and the right tool now comes first 89% of the time instead of 60%.
+My one rule for this change was that quality could only go up. Different models score similarity differently, so we recalibrated our memory cutoffs on 178,535 pairs of memories that already had vectors from both models.
+
+Tool search, the part that picks the right tool for your request, didn't pass that rule on the first try. Moved to OpenAI's model, the right tool landed in the top five 89% of the time, down from 94% on Chroma. That version didn't ship. Memory moved to OpenAI, but tools kept the Google embedding model they already had, and only the place the vectors live changed. Chroma's search was approximate. Postgres searches these vectors exactly, and that alone took the right tool from first place 60% of the time to 89%.
+
+![Tool search accuracy. Right tool ranked first: 60% on ChromaDB with the Google model, 89% on Postgres with the same model. Right tool in the top five: 94% on ChromaDB, 89% on Postgres with OpenAI's model (not shipped), 100% on Postgres with the Google model.](/images/blog/mongodb-to-postgres/tool-search.webp)
 
 ### Alpine, Debian and quietly broken indexes
 
