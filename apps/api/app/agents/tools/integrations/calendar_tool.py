@@ -30,6 +30,7 @@ from app.models.calendar_models import (
     CalendarEventDisplay,
     CalendarListCard,
     CalendarSummary,
+    ConfirmProposalInput,
     CreatedEventSummary,
     CreateEventInput,
     DeleteEventInput,
@@ -48,6 +49,7 @@ from app.models.calendar_models import (
     GoogleConferenceCreateRequest,
     GoogleConferenceData,
     GoogleConferenceSolutionKey,
+    IngestBookingMailInput,
     ListCalendarsInput,
     PatchEventInput,
     SingleEventInput,
@@ -59,12 +61,14 @@ from app.services import calendar_service
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from app.templates.docstrings.calendar_tool_docs import (
     CUSTOM_ADD_RECURRENCE as CUSTOM_ADD_RECURRENCE_DOC,
+    CUSTOM_CONFIRM_CALENDAR_PROPOSAL as CUSTOM_CONFIRM_CALENDAR_PROPOSAL_DOC,
     CUSTOM_CREATE_EVENT as CUSTOM_CREATE_EVENT_DOC,
     CUSTOM_DELETE_EVENT as CUSTOM_DELETE_EVENT_DOC,
     CUSTOM_FETCH_EVENTS as CUSTOM_FETCH_EVENTS_DOC,
     CUSTOM_FIND_EVENT as CUSTOM_FIND_EVENT_DOC,
     CUSTOM_GET_DAY_SUMMARY as CUSTOM_GET_DAY_SUMMARY_DOC,
     CUSTOM_GET_EVENT as CUSTOM_GET_EVENT_DOC,
+    CUSTOM_INGEST_BOOKING_MAIL as CUSTOM_INGEST_BOOKING_MAIL_DOC,
     CUSTOM_LIST_CALENDARS as CUSTOM_LIST_CALENDARS_DOC,
     CUSTOM_PATCH_EVENT as CUSTOM_PATCH_EVENT_DOC,
 )
@@ -828,6 +832,54 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
             execute_tool("GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY", {}, user_id)
         )
 
+    @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
+    @with_doc(CUSTOM_CONFIRM_CALENDAR_PROPOSAL_DOC)
+    def CUSTOM_CONFIRM_CALENDAR_PROPOSAL(
+        request: ConfirmProposalInput,
+        execute_request: ExecuteRequestFn,
+        auth_credentials: dict[str, object],
+    ) -> dict[str, object]:
+        del execute_request  # unused: framework-mandated custom-tool signature
+        log.set(tool={"integration": "google_calendar", "action": "confirm_proposal"})
+        user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
+
+        # Deferred import: the ingest chain re-enters the trigger handlers.
+        from app.services.calendar import mail_ingest  # noqa: PLC0415 -- trigger cycle
+
+        outcome = _run_sync(mail_ingest.confirm_proposal(user_id, request.todo_id))
+        if not outcome.confirmed:
+            return {"confirmed": False, "reason": outcome.reason}
+        return {"confirmed": True, "event_id": outcome.event_id}
+
+    @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
+    @with_doc(CUSTOM_INGEST_BOOKING_MAIL_DOC)
+    def CUSTOM_INGEST_BOOKING_MAIL(
+        request: IngestBookingMailInput,
+        execute_request: ExecuteRequestFn,
+        auth_credentials: dict[str, object],
+    ) -> dict[str, object]:
+        del execute_request  # unused: framework-mandated custom-tool signature
+        log.set(tool={"integration": "google_calendar", "action": "ingest_booking_mail"})
+        user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
+
+        # Deferred import: the ingest chain re-enters the trigger handlers.
+        from app.services.calendar import mail_ingest  # noqa: PLC0415 -- trigger cycle
+
+        outcome = _run_sync(
+            mail_ingest.ingest_booking_mail(
+                user_id,
+                {
+                    "sender": request.sender,
+                    "subject": request.subject,
+                    "message_text": request.body,
+                    "thread_id": request.thread_id,
+                    "id": request.message_id,
+                },
+                ics_texts=[request.ics_text] if request.ics_text else None,
+            )
+        )
+        return {"outcome": outcome.value}
+
     return [
         "GOOGLECALENDAR_CUSTOM_CREATE_EVENT",
         "GOOGLECALENDAR_CUSTOM_LIST_CALENDARS",
@@ -839,4 +891,6 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         "GOOGLECALENDAR_CUSTOM_PATCH_EVENT",
         "GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE",
         "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT",
+        "GOOGLECALENDAR_CUSTOM_INGEST_BOOKING_MAIL",
+        "GOOGLECALENDAR_CUSTOM_CONFIRM_CALENDAR_PROPOSAL",
     ]

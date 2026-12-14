@@ -2213,6 +2213,11 @@ class TestCalendarStartingSoonFanOut:
             patch.object(
                 calendar_trigger_handler, "_queue_todo_dispatch", AsyncMock(return_value=False)
             ),
+            # The handler's spawn branch would fetch the real event; fan-out is the subject here.
+            patch(
+                "app.services.calendar_service.get_calendar_event",
+                AsyncMock(return_value=None),
+            ),
         ):
             for trigger_id in ("ti_a", "ti_b"):
                 await calendar_trigger_handler.process_event(

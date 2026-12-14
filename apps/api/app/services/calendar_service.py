@@ -556,6 +556,7 @@ async def create_calendar_event(
     payload = GoogleCalendarEventWrite(
         summary=event.summary,
         description=event.description,
+        location=event.location,
         start=start_obj,
         end=end_obj,
         recurrence=recurrence_rules,
@@ -879,6 +880,7 @@ async def update_calendar_event(
             if event.description is not None
             else (existing_event.description or "")
         ),
+        location=(event.location if event.location is not None else existing_event.location),
         start=start_obj,
         end=end_obj,
         recurrence=recurrence_rules,

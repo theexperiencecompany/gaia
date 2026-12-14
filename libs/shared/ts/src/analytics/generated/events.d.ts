@@ -25,8 +25,10 @@ export type ServerEventName =
   | "browser:import_token_minted"
   | "browser:logins_imported"
   | "browser:task_finished"
+  | "calendar:event_confirmed"
   | "calendar:event_created"
   | "calendar:event_deleted"
+  | "calendar:event_proposed"
   | "calendar:event_updated"
   | "calendar:packet_delivered"
   | "calendar:preferences_updated"
@@ -543,6 +545,13 @@ export interface EventProperties {
     "duration_ms": number;
     "source"?: string;
   };
+  "calendar:event_confirmed": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "event_kind"?: string;
+    "source"?: string;
+  };
   "calendar:event_created": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -562,6 +571,13 @@ export interface EventProperties {
     "batch_size"?: number;
     "success_count"?: number;
     "failure_count"?: number;
+  };
+  "calendar:event_proposed": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "event_kind"?: string;
+    "source"?: string;
   };
   "calendar:event_updated": {
     "actor": "user" | "staff" | "agent";

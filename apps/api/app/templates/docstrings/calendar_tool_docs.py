@@ -1,5 +1,51 @@
 """Docstrings for calendar-related tools."""
 
+CUSTOM_INGEST_BOOKING_MAIL = """
+CALENDAR: INGEST BOOKING MAIL
+
+Feeds one email (and its .ics invite text, when you have it) into the calendar
+booking policy, the same policy new mail hits in realtime. Provider-confirmed
+bookings become calendar events (subject to the user's policy); mail from a
+person and .ics invites become proposed-event todos the user confirms; booking
+change and cancellation mail updates or removes the event it names.
+
+Use this, not CREATE EVENT, for every confirmation, booking, invite or
+person-sent meeting request you read in mail, including in the Inbox desk sweep.
+Pass the mail exactly as read: sender, subject, plain-text body. Include
+ics_text with the full invite file contents when the mail carries one.
+
+Args:
+    sender (str): The From header as shown.
+    subject (str): The subject line.
+    body (str): The plain-text body.
+    thread_id (str, optional): Gmail thread id.
+    message_id (str, optional): Gmail message id.
+    ics_text (str, optional): Full .ics contents.
+
+Returns:
+    {"outcome": "auto_added" | "proposed" | "exists" | "updated" | "deleted" | "skipped"}
+    "skipped" means the mail pinned no future booking; report it as a finding
+    only when the user would care.
+"""
+
+CUSTOM_CONFIRM_CALENDAR_PROPOSAL = """
+CALENDAR: CONFIRM A PROPOSED EVENT
+
+Confirms one proposed-event todo the user was shown (a booking or invite from
+mail GAIA proposed instead of adding). It creates the calendar event, opens the
+event's own todo with its prep and packet, and completes the proposal. Find the
+proposal todo first (search todos for its title) and pass its id.
+
+Args:
+    todo_id (str): The proposed-event todo id.
+
+Returns:
+    {"confirmed": true, "event_id": "..."} on success, or
+    {"confirmed": false, "reason": "not_found" | "not_a_proposal" |
+     "already_completed" | "unpaid" | "invalid_proposal"}.
+Tell the user what happened in plain words on any false.
+"""
+
 CUSTOM_CREATE_EVENT = """
 CALENDAR: CREATE EVENT(S)
 

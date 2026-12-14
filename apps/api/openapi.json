@@ -11362,6 +11362,17 @@
             "title": "Is All Day Event",
             "type": "boolean"
           },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event location"
+          },
           "recurrence": {
             "anyOf": [
               {
@@ -11499,6 +11510,17 @@
               }
             ],
             "title": "Updated all-day status"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated event location"
           },
           "original_summary": {
             "anyOf": [
@@ -21314,6 +21336,38 @@
           }
         },
         "title": "PromptTriggerHint",
+        "type": "object"
+      },
+      "ProposalConfirmResponse": {
+        "description": "Result of confirming one mail-proposed calendar event.",
+        "properties": {
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "todo_id": {
+            "title": "Todo Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "todo_id",
+          "event_id",
+          "confirmed"
+        ],
+        "title": "ProposalConfirmResponse",
         "type": "object"
       },
       "ProviderCatalogResponse": {
@@ -39466,6 +39520,69 @@
           }
         },
         "summary": "Update User Calendar Preferences",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/proposals/{todo_id}/confirm": {
+      "post": {
+        "description": "Create the event one mail proposal todo names, and complete the proposal.",
+        "operationId": "calendar_confirm_calendar_proposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "todo_id",
+            "required": true,
+            "schema": {
+              "title": "Todo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalConfirmResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Confirm a Proposed Calendar Event",
         "tags": [
           "Calendar"
         ]

@@ -56,6 +56,9 @@ class ExternalRefSource(StrEnum):
     # One calendar event instance, keyed "event_id:instance_start"; its watches are
     # registered by the calendar spawner, not by the generic ref watch.
     CALENDAR_EVENT = "calendar_event"
+    # A proposed calendar event from mail, keyed "mail_key:instance_start"; confirming
+    # it creates the event (and its CALENDAR_EVENT todo) and completes this todo.
+    CALENDAR_PROPOSAL = "calendar_proposal"
 
     @property
     def stands_open(self) -> bool:

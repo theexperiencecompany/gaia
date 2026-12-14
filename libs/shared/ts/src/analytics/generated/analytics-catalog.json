@@ -1955,6 +1955,51 @@
       }
     },
     {
+      "event": "calendar:event_confirmed",
+      "class": "CalendarEventConfirmed",
+      "owner": "server",
+      "domain": "calendar",
+      "description": "The user confirmed a proposed calendar event.",
+      "previous_names": [],
+      "budget_per_user_day": 100,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user confirmed a proposed calendar event.",
+        "properties": {
+          "event_kind": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Event Kind"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source"
+          }
+        },
+        "title": "CalendarEventConfirmed",
+        "type": "object"
+      }
+    },
+    {
       "event": "calendar:event_created",
       "class": "CalendarEventCreated",
       "owner": "server",
@@ -2110,6 +2155,51 @@
           }
         },
         "title": "CalendarEventDeleted",
+        "type": "object"
+      }
+    },
+    {
+      "event": "calendar:event_proposed",
+      "class": "CalendarEventProposed",
+      "owner": "server",
+      "domain": "calendar",
+      "description": "GAIA proposed a calendar event from mail for the user to confirm.",
+      "previous_names": [],
+      "budget_per_user_day": 100,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "GAIA proposed a calendar event from mail for the user to confirm.",
+        "properties": {
+          "event_kind": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Event Kind"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source"
+          }
+        },
+        "title": "CalendarEventProposed",
         "type": "object"
       }
     },

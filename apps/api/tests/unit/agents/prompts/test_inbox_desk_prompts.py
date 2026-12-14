@@ -446,7 +446,9 @@ def test_a_proposed_event_is_taken_by_name_not_by_a_bare_yes() -> None:
     assert "named so the user can take it by name" in today
     assert 'say "add Arjun call" to add it' in today
     assert "reply yes to add" not in today
-    assert "propose everything else" in "\n".join(_step(EVENTS_STEP))
+    step = "\n".join(_step(EVENTS_STEP))
+    assert "GOOGLECALENDAR_CUSTOM_INGEST_BOOKING_MAIL" in step
+    assert "proposes everything else as a todo the user confirms" in step
 
 
 @pytest.mark.regression

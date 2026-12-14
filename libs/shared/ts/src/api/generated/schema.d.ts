@@ -1142,6 +1142,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/proposals/{todo_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a Proposed Calendar Event
+         * @description Create the event one mail proposal todo names, and complete the proposal.
+         */
+        post: operations["calendar_confirm_calendar_proposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -11292,6 +11312,8 @@ export interface components {
              * @default false
              */
             is_all_day?: boolean;
+            /** Event location */
+            location?: string | null;
             /** Recurrence rules for creating a recurring event */
             recurrence?: components["schemas"]["RecurrenceData"] | null;
             /** Start time in ISO format or date for all-day events */
@@ -11350,6 +11372,8 @@ export interface components {
             event_id: string;
             /** Updated all-day status */
             is_all_day?: boolean | null;
+            /** Updated event location */
+            location?: string | null;
             /** Original event summary for confirmation */
             original_summary?: string | null;
             /** Recurrence rules for recurring event */
@@ -15983,6 +16007,21 @@ export interface components {
              * @default manual
              */
             type?: string | null;
+        };
+        /**
+         * ProposalConfirmResponse
+         * @description Result of confirming one mail-proposed calendar event.
+         */
+        ProposalConfirmResponse: {
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+            /** Event Id */
+            event_id: string | null;
+            /** Todo Id */
+            todo_id: string;
         };
         /**
          * ProviderCatalogResponse
@@ -22769,6 +22808,7 @@ export type ProjectCounts = components['schemas']['ProjectCounts'];
 export type ProjectCreate = components['schemas']['ProjectCreate'];
 export type ProjectResponse = components['schemas']['ProjectResponse'];
 export type PromptTriggerHint = components['schemas']['PromptTriggerHint'];
+export type ProposalConfirmResponse = components['schemas']['ProposalConfirmResponse'];
 export type ProviderCatalogResponse = components['schemas']['ProviderCatalogResponse'];
 export type ProviderConfiguredState = components['schemas']['ProviderConfiguredState'];
 export type ProviderCredentialBody = components['schemas']['ProviderCredentialBody'];
@@ -26258,6 +26298,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarPreferencesUpdateResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    calendar_confirm_calendar_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                todo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalConfirmResponse"];
                 };
             };
             /** @description Unprocessable Entity */

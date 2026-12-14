@@ -6,8 +6,10 @@ from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.properties import Identifier
 
 __all__ = [
+    "CalendarEventConfirmed",
     "CalendarEventCreated",
     "CalendarEventDeleted",
+    "CalendarEventProposed",
     "CalendarEventUpdated",
     "CalendarPacketDelivered",
     "CalendarPreferencesUpdated",
@@ -80,3 +82,23 @@ class CalendarPacketDelivered(ServerEvent):
     event_kind: Identifier | None = None
     packet_depth: Identifier | None = None
     lead_bucket: Identifier | None = None
+
+
+class CalendarEventProposed(ServerEvent):
+    """GAIA proposed a calendar event from mail for the user to confirm."""
+
+    event: ClassVar[str] = "calendar:event_proposed"
+    budget_per_user_day: ClassVar[int] = 100
+
+    event_kind: Identifier | None = None
+    source: Identifier | None = None
+
+
+class CalendarEventConfirmed(ServerEvent):
+    """The user confirmed a proposed calendar event."""
+
+    event: ClassVar[str] = "calendar:event_confirmed"
+    budget_per_user_day: ClassVar[int] = 100
+
+    event_kind: Identifier | None = None
+    source: Identifier | None = None

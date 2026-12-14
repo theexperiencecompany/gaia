@@ -28,9 +28,11 @@ from app.models.calendar_models import (
     EventDeleteResponse,
     EventUpdateRequest,
     GoogleCalendarEventResource,
+    ProposalConfirmResponse,
 )
 from app.services import calendar_service
 from app.services.analytics_service import capture
+from app.services.calendar.mail_ingest import confirm_proposal
 from app.services.calendar_service import (
     delete_calendar_event,
     update_calendar_event,
@@ -346,6 +348,32 @@ async def update_calendar_preferences(
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/calendar/proposals/{todo_id}/confirm", summary="Confirm a Proposed Calendar Event")
+@tiered_rate_limit("calendar_management")
+async def confirm_calendar_proposal(
+    todo_id: str,
+    user_id: str = Depends(require_integration_user_id("calendar")),
+) -> ProposalConfirmResponse:
+    """Create the event one mail proposal todo names, and complete the proposal."""
+    log.set(user={"id": user_id}, calendar={"operation": "confirm_proposal", "todo_id": todo_id})
+    try:
+        outcome = await confirm_proposal(user_id, todo_id)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    if outcome.reason == "not_found":
+        raise HTTPException(status_code=404, detail="Proposed event not found")
+    if outcome.reason in ("already_completed", "unpaid"):
+        raise HTTPException(status_code=409, detail=outcome.reason)
+    if not outcome.confirmed:
+        raise HTTPException(status_code=422, detail=outcome.reason)
+    log.set(calendar={"event_id": outcome.event_id})
+    return ProposalConfirmResponse(
+        todo_id=outcome.todo_id, event_id=outcome.event_id, confirmed=True
+    )
 
 
 @router.delete("/calendar/event", summary="Delete a Calendar Event")

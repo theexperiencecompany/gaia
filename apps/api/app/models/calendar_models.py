@@ -23,6 +23,14 @@ from app.schemas.common import ResponseModel
 from app.utils.timezone import ValidTimezone
 
 
+class ProposalConfirmResponse(ResponseModel):
+    """Result of confirming one mail-proposed calendar event."""
+
+    todo_id: str
+    event_id: str | None = None
+    confirmed: bool = False
+
+
 class CalendarPreferencesUpdateRequest(BaseModel):
     """Request to replace the user's selected-calendar preference set."""
 
@@ -626,6 +634,7 @@ class EventUpdateRequest(WireModel):
     calendar_id: str = Field(default="primary", title="Calendar ID containing the event")
     summary: str | None = Field(default=None, title="Updated event summary")
     description: str | None = Field(default=None, title="Updated event description")
+    location: str | None = Field(default=None, title="Updated event location")
     start: str | None = Field(default=None, title="Updated start time in ISO 8601 format")
     end: str | None = Field(default=None, title="Updated end time in ISO 8601 format")
     is_all_day: bool | None = Field(default=None, title="Updated all-day status")
@@ -674,6 +683,7 @@ class BaseCalendarEvent(BaseModel):
 
     summary: str = Field(..., title="Event Summary")
     description: str = Field(default="", title="Event Description")
+    location: str | None = Field(default=None, title="Event location")
     is_all_day: bool = Field(default=False, title="Is All Day Event")
     calendar_id: str | None = Field(default=None, title="Calendar ID")
     recurrence: RecurrenceData | None = Field(
@@ -781,6 +791,25 @@ class SingleEventInput(BaseModel):
     create_meeting_room: bool = Field(
         default=False,
         description="Whether to create a Google Meet video conference link for this event",
+    )
+
+
+class ConfirmProposalInput(BaseModel):
+    """Input for confirming one mail-proposed calendar event by its proposal todo."""
+
+    todo_id: str = Field(..., description="The proposed-event todo to confirm")
+
+
+class IngestBookingMailInput(BaseModel):
+    """Input for feeding one mail (or its .ics text) into the calendar booking policy."""
+
+    sender: str = Field(..., description="The mail's From header, name and address as shown")
+    subject: str = Field(..., description="The mail's subject line")
+    body: str = Field(..., description="The mail's plain-text body")
+    thread_id: str | None = Field(default=None, description="Gmail thread id, when known")
+    message_id: str | None = Field(default=None, description="Gmail message id, when known")
+    ics_text: str | None = Field(
+        default=None, description="Full .ics invite text attached to the mail, when present"
     )
 
 
