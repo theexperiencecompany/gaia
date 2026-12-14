@@ -105,15 +105,15 @@ async def purge(plan: RetiredIntegration) -> bool:
 
 def is_on_host(server_url: str, host: str) -> bool:
     """Whether a server URL lives on host or one of its subdomains."""
-    hostname = (urlparse(server_url).hostname or "").lower()
-    return hostname == host or hostname.endswith(f".{host}")
+    hostname = urlparse(server_url).hostname  # already lowercased by urlparse
+    return hostname is not None and (hostname == host or hostname.endswith(f".{host}"))
 
 
 async def find_on_dead_hosts(hosts: Sequence[str]) -> list[Integration]:
     """Every custom integration whose MCP server sits on one of hosts."""
     return [
         doc
-        for doc in await integration_repository.custom_with_servers()
+        for doc in await integration_repository.list_custom()
         if doc.mcp_config and any(is_on_host(doc.mcp_config.server_url, h) for h in hosts)
     ]
 
