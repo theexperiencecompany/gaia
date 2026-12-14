@@ -29,7 +29,7 @@ class DetailRole(StrEnum):
 
 
 # How a question opens unless its tool says otherwise: "OK to email bob@x.com?".
-HIL_DEFAULT_ASK = "OK to"
+HIL_DEFAULT_ASK = "Can I"
 
 # Roles the sentence names, so their values are not repeated as detail lines.
 HIL_SENTENCE_ROLES = frozenset(
@@ -288,4 +288,4 @@ HIL_DESCRIPTION_MAX_LIST_ITEMS = 4
 HIL_CHANGE_LEAD = "Updated"
 HIL_CHANGE_JOIN = " and "
 # The re-ask itself: "Updated priority to high — still OK to add it?".
-HIL_REASK = "{change} \u2014 still OK to {confirm}?"
+HIL_REASK = "{change}. Still want me to {confirm}?"

@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 import pytest
@@ -17,12 +18,26 @@ def _config(**configurable: str) -> RunnableConfig:
     return {"configurable": {"user_id": USER, **configurable}}
 
 
+def _chat(*said: str) -> list[AnyMessage]:
+    """Return a chat where GAIA's question was told as a note, then the user said each of said."""
+    return [
+        HumanMessage(content="[You already sent the user this message: Which calendar?]"),
+        AIMessage(content="Which one should I use?"),
+        *(HumanMessage(content=f"[#{seq}] {text}") for seq, text in enumerate(said, start=7)),
+    ]
+
+
 @pytest.mark.unit
 class TestAnswerOpenItem:
     async def test_a_change_goes_to_the_named_item_in_this_chat(self) -> None:
         with patch(ANSWER, AsyncMock(return_value=True)) as answer:
             reply = await answer_open_item.ainvoke(
-                {"item_id": "ap1", "decision": "approve", "change": "make it 9am"},
+                {
+                    "messages": _chat("yes"),
+                    "item_id": "ap1",
+                    "decision": "approve",
+                    "change": "make it 9am",
+                },
                 config=_config(thread_id="conv-1"),
             )
 
@@ -35,7 +50,8 @@ class TestAnswerOpenItem:
         """Regression: "create" rode as the approval's change, so the draft was asked again."""
         with patch(ANSWER, AsyncMock(return_value=True)) as answer:
             await answer_open_item.ainvoke(
-                {"item_id": "ap1", "decision": "approve"}, config=_config(thread_id="conv-1")
+                {"messages": _chat("yes"), "item_id": "ap1", "decision": "approve"},
+                config=_config(thread_id="conv-1"),
             )
 
         answer.assert_awaited_once_with(USER, "conv-1", "ap1", ItemAnswer("approve"))
@@ -53,15 +69,55 @@ class TestAnswerOpenItem:
     async def test_a_question_answer_goes_in_answer(self) -> None:
         with patch(ANSWER, AsyncMock(return_value=True)) as answer:
             await answer_open_item.ainvoke(
-                {"item_id": "q1", "answer": "the work one"}, config=_config(thread_id="conv-1")
+                {"item_id": "q1", "answer": "the work one", "messages": _chat("The work one")},
+                config=_config(thread_id="conv-1"),
             )
 
         answer.assert_awaited_once_with(USER, "conv-1", "q1", ItemAnswer(answer="the work one"))
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        "words",
+        [
+            "No answer provided",
+            "This message is a new request and does not answer it.",
+            "[You already sent the user this message: Which calendar?]",
+            "Which one should I use?",
+        ],
+    )
+    async def test_a_question_is_answered_only_in_the_users_own_words(self, words: str) -> None:
+        """Regression: a calendar request "answered" two waiting questions with words the user never wrote."""
+        with patch(ANSWER, AsyncMock(return_value=True)) as answer:
+            reply = await answer_open_item.ainvoke(
+                {
+                    "item_id": "q1",
+                    "answer": words,
+                    "messages": _chat("add calendar events for doomsday and dune 3"),
+                },
+                config=_config(thread_id="conv-1"),
+            )
+
+        answer.assert_not_awaited()
+        assert "user's own words" in reply
+
+    async def test_the_users_words_answer_however_they_are_spaced_or_cased(self) -> None:
+        with patch(ANSWER, AsyncMock(return_value=True)) as answer:
+            await answer_open_item.ainvoke(
+                {
+                    "item_id": "q1",
+                    "answer": "it's the WORK one",
+                    "messages": _chat("ok   it’s the work one, thanks"),
+                },
+                config=_config(thread_id="conv-1"),
+            )
+
+        answer.assert_awaited_once()
+
     async def test_an_item_already_decided_tells_the_agent_nothing_changed(self) -> None:
         with patch(ANSWER, AsyncMock(return_value=False)):
             reply = await answer_open_item.ainvoke(
-                {"item_id": "ap1", "decision": "deny"}, config=_config(thread_id="conv-1")
+                {"messages": _chat("yes"), "item_id": "ap1", "decision": "deny"},
+                config=_config(thread_id="conv-1"),
             )
 
         assert reply == (
@@ -72,7 +128,8 @@ class TestAnswerOpenItem:
     async def test_a_run_with_no_chat_answers_nothing(self) -> None:
         with patch(ANSWER, AsyncMock(return_value=True)) as answer:
             reply = await answer_open_item.ainvoke(
-                {"item_id": "ap1", "decision": "approve"}, config=_config()
+                {"messages": _chat("yes"), "item_id": "ap1", "decision": "approve"},
+                config=_config(),
             )
 
         answer.assert_not_awaited()

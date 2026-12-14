@@ -33,7 +33,7 @@ KEPT = WaitDocument(
     user_id=USER,
     condition=WaitCondition.QUESTION_ANSWERED,
     subject_id="todo-chat",
-    subject_name="Which database? (Tasks / Projects)",
+    subject_name="Which database? Tasks or Projects?",
     waiter=WaiterKind.TODO,
     waiter_id="todo-1",
     created_at=datetime(2026, 12, 5, tzinfo=UTC),
@@ -46,8 +46,13 @@ def seams() -> Iterator[SimpleNamespace]:
         patch.object(ask_user_tool, "ask_question", AsyncMock(return_value=KEPT)) as ask,
         patch.object(ask_user_tool, "wait_for_user", AsyncMock()) as wait,
         patch.object(ask_user_tool, "notify_question_pending", AsyncMock()) as notify,
+        patch.object(
+            ask_user_tool.approval_ledger_repository,
+            "find_waiting_from_run",
+            AsyncMock(return_value=None),
+        ) as waiting,
     ):
-        yield SimpleNamespace(ask=ask, wait=wait, notify=notify)
+        yield SimpleNamespace(ask=ask, wait=wait, notify=notify, waiting=waiting)
 
 
 async def _ask(**args: object) -> ToolMessage:
@@ -59,12 +64,27 @@ async def _ask(**args: object) -> ToolMessage:
 
 
 class TestAskUser:
+    @pytest.mark.regression
+    async def test_a_run_waiting_on_its_own_approval_asks_nothing_more(
+        self, seams: SimpleNamespace
+    ) -> None:
+        """Regression: a WHOOP todo run asked "Please approve the pending…" beside its own approval notice."""
+        seams.waiting.return_value = SimpleNamespace(summary="Connect “WHOOP MCP”")
+
+        asked = await _ask(question="Please approve the pending WHOOP connection")
+
+        assert asked.status == "error"
+        assert "Connect “WHOOP MCP”" in str(asked.content)
+        seams.waiting.assert_awaited_once_with("todo-chat", "stream-1")
+        seams.ask.assert_not_awaited()
+        seams.notify.assert_not_awaited()
+
     async def test_the_question_is_kept_for_the_runs_owner_told_once_and_is_the_result(
         self, seams: SimpleNamespace
     ) -> None:
         asked = await _ask(question="Which database?", choices=["Tasks", "Projects"])
 
-        worded = "Which database? (Tasks / Projects)"
+        worded = "Which database? Tasks or Projects?"
         assert (asked.status, asked.content) == ("success", worded)
         run, user, question = seams.ask.await_args.args
         assert isinstance(run, AgentConfigurableView)
@@ -157,3 +177,17 @@ class TestAsksUser:
     )
     def test_a_turn_without_a_valid_ask_goes_on(self, calls: list[dict[str, Any]]) -> None:
         assert asks_user(AIMessage(content="", tool_calls=calls), {}) is None
+
+
+@pytest.mark.parametrize(
+    ("choices", "worded"),
+    [
+        (["Work", "Personal"], "Which calendar? Work or Personal?"),
+        (["Work", "Personal", "Family"], "Which calendar? Work, Personal or Family?"),
+        (["  Work ", "Personal"], "Which calendar? Work or Personal?"),
+        (["Work"], "Which calendar? Work?"),
+        (None, "Which calendar?"),
+    ],
+)
+def test_choices_read_as_part_of_the_question(choices: list[str] | None, worded: str) -> None:
+    assert AskUserArgs(question="Which calendar?", choices=choices).worded == worded

@@ -16,6 +16,7 @@ from app.agents.core.agent_utils import ToolCallView
 from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.constants.waits import WaitCondition
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.agent_config import get_user_id, read_agent_configurable
@@ -33,10 +34,12 @@ class AskUserArgs(BaseModel):
 
     @property
     def worded(self) -> str:
-        """The question as the user reads it, its choices after it."""
+        """The question as the user reads it, its choices after it as one: "Work, Personal or Family?"."""
         if not self.choices:
             return self.question
-        return f"{self.question} ({' / '.join(choice.strip() for choice in self.choices)})"
+        *rest, last = [choice.strip() for choice in self.choices]
+        offered = f"{', '.join(rest)} or {last}" if rest else last
+        return f"{self.question} {offered}?"
 
 
 @tool(
@@ -80,6 +83,15 @@ async def ask_user(
             )
     run = read_agent_configurable(config)
     user_id = get_user_id(config)
+    if run.conversation_id and run.stream_id:
+        waiting = await approval_ledger_repository.find_waiting_from_run(
+            run.conversation_id, run.stream_id
+        )
+        if waiting is not None:
+            raise ToolException(
+                f"The user was already asked to approve {waiting.summary}; that ask is this "
+                "run's question. Do not ask about it again: finish, saying the run waits on it."
+            )
 
     @unit_of_work
     async def ask() -> WaitDocument:

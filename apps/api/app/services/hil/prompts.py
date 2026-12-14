@@ -320,10 +320,15 @@ INSTANT_DENY_FACT = (
 # The open-items block (agents/context/fetchers.py), with the line telling each tier how to act on it.
 OPEN_ITEMS_HEADER = "WAITING ON THE USER (open items in this chat, oldest first):"
 OPEN_ITEMS_ANSWER_LINE = (
-    'When the user\'s message answers one or more of these ("yes", "create it", "1 yes 2 no", '
-    '"yes but make it Friday", or an answer to a question), call answer_open_item once per '
-    "item they answered, with its id: approve or deny for an approval or a draft (change only "
-    "when they ask for something different), and their words in answer for a question. A number they use is the "
-    "[n] shown here. Leave alone what they did not answer, and never answer for them."
+    "These keep waiting on their own: leaving one unanswered needs no call and asks the user "
+    "nothing. First decide what the user's message is. If it asks you to do something of its "
+    "own (add, find, send, remind, plan anything), it is a new request: handle it and answer "
+    "none of these, even when it came right after one was asked. Only a message that is clearly "
+    'a reply to an item answers it: "yes", "create it", "1 yes 2 no", "yes but make it Friday", '
+    "or words that answer what a question asked. For each item it answers, call "
+    "answer_open_item once with its id: approve or deny for an approval or a draft (change only "
+    "when they ask for something different), and their words in answer for a question. A number "
+    "they use is the [n] shown here. Never hand a request's words to a question as its answer, "
+    '"no answer" is no call at all, and never answer for them.'
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'

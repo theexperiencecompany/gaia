@@ -985,7 +985,7 @@ class TestLedgerAutoMode:
         asked = gate_seams.requested.await_args.args[2].description
         assert (
             asked.question
-            == "OK to send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d?"
+            == "Can I send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d?"
         )
         assert [(d.label, d.value) for d in asked.details] == [
             ("Cc", "aryan@heygaia.io"),
@@ -1004,7 +1004,7 @@ class TestLedgerAutoMode:
             )
 
         asked = gate_seams.requested.await_args.args[2].description
-        assert asked.question == "OK to send your saved draft?"
+        assert asked.question == "Can I send your saved draft?"
         gate_seams.ledger.register.assert_awaited_once()
 
     async def test_a_draft_send_naming_no_draft_asks_without_reading_gmail(
