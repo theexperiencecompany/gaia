@@ -14,6 +14,22 @@ from app.config.settings import settings
 from app.constants.browser import BrowserEngine
 from app.constants.log_tags import LogTag
 from app.utils import crawl4ai_utils
+from app.utils.crawl4ai_utils import (
+    CrawlBatchParams,
+    _browser_config,
+    _build_run_config,
+    _map_results_to_urls,
+    batch_fetch_with_crawl4ai,
+    managed_crawler,
+)
+
+
+@pytest.fixture(autouse=True)
+def _stub_egress_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _none() -> None:
+        return None
+
+    monkeypatch.setattr(crawl4ai_utils, "crawl_egress_proxy_url", _none)
 
 
 def _pin_engine(monkeypatch: pytest.MonkeyPatch, engine: BrowserEngine) -> None:
@@ -131,8 +147,6 @@ class TestBatchFetchWithCrawl4ai:
         crawler_inst.arun_many = AsyncMock(return_value=[result_httpbin, result_example])
         mock_crawler_cls.return_value = crawler_inst
 
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
-
         urls = [
             "https://example.com",
             "https://httpbin.org/redirect-to?url=https://example.com/",
@@ -177,8 +191,6 @@ class TestBatchFetchWithCrawl4ai:
         )
         mock_crawler_cls.return_value = crawler_inst
 
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
-
         urls = ["https://good.example", "https://bad.example"]
         contents, errors = await batch_fetch_with_crawl4ai(
             urls,
@@ -219,8 +231,6 @@ class TestBatchFetchObscura:
         crawler_inst.__aexit__ = AsyncMock(return_value=False)
         crawler_inst.arun = AsyncMock(side_effect=lambda url, config: make_result(url))
         mock_crawler_cls.return_value = crawler_inst
-
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         urls = ["https://a.example", "https://b.example", "https://c.example"]
         contents, errors = await batch_fetch_with_crawl4ai(
@@ -267,8 +277,6 @@ class TestBatchFetchObscura:
         crawler_inst.arun = AsyncMock(side_effect=arun)
         mock_crawler_cls.return_value = crawler_inst
 
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
-
         contents, errors = await batch_fetch_with_crawl4ai(
             ["https://good.example", "https://bad.example"],
             CrawlBatchParams(
@@ -288,8 +296,6 @@ class TestBrowserConfig:
     """The engine decides the whole browser config, field by field."""
 
     def test_obscura_connects_over_cdp_without_closing_the_shared_engine(self) -> None:
-        from app.utils.crawl4ai_utils import _browser_config
-
         config = _browser_config("http://127.0.0.1:9223")
 
         assert config.browser_mode == "cdp"
@@ -301,8 +307,6 @@ class TestBrowserConfig:
         assert config.cdp_cleanup_on_close is False
 
     def test_chromium_launches_its_own_dedicated_browser(self) -> None:
-        from app.utils.crawl4ai_utils import _browser_config
-
         config = _browser_config(None)
 
         assert config.browser_mode == "dedicated"
@@ -311,8 +315,6 @@ class TestBrowserConfig:
         assert config.cdp_url is None
 
     def test_chromium_routes_through_the_egress_proxy_including_loopback(self) -> None:
-        from app.utils.crawl4ai_utils import _browser_config
-
         config = _browser_config(None, proxy_url="http://127.0.0.1:8888")
 
         assert config.browser_mode == "dedicated"
@@ -326,8 +328,6 @@ class TestBuildRunConfig:
     """A content query is what switches the markdown generator to BM25 ranking."""
 
     def test_content_query_is_threaded_into_the_bm25_filter(self) -> None:
-        from app.utils.crawl4ai_utils import CrawlBatchParams, _build_run_config
-
         config = _build_run_config(
             CrawlBatchParams(
                 page_timeout_ms=30_000,
@@ -340,8 +340,6 @@ class TestBuildRunConfig:
         assert config.markdown_generator.content_filter.user_query == "quantum error correction"
 
     def test_no_content_query_keeps_the_full_raw_markdown(self) -> None:
-        from app.utils.crawl4ai_utils import CrawlBatchParams, _build_run_config
-
         config = _build_run_config(
             CrawlBatchParams(page_timeout_ms=30_000, total_timeout_seconds=60.0, semaphore_count=3)
         )
@@ -358,7 +356,6 @@ class TestManagedCrawler:
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         _stub_crawler(mock_crawler_cls)
-        from app.utils.crawl4ai_utils import managed_crawler
 
         async with managed_crawler(context_name="test"):
             pass
@@ -378,7 +375,6 @@ class TestManagedCrawler:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         _stub_crawler(mock_crawler_cls)
         mock_proxy.return_value = "http://127.0.0.1:8888"
-        from app.utils.crawl4ai_utils import managed_crawler
 
         async with managed_crawler(context_name="test"):
             pass
@@ -394,7 +390,6 @@ class TestManagedCrawler:
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         _stub_crawler(mock_crawler_cls)
-        from app.utils.crawl4ai_utils import managed_crawler
 
         async with managed_crawler(context_name="test"):
             pass
@@ -410,7 +405,6 @@ class TestManagedCrawler:
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.start = AsyncMock(side_effect=RuntimeError("no driver"))
         crawler_inst.close = AsyncMock(side_effect=RuntimeError("driver gone"))
-        from app.utils.crawl4ai_utils import managed_crawler
 
         with pytest.raises(RuntimeError, match="no driver"):
             async with managed_crawler(context_name="profile crawl"):
@@ -431,7 +425,6 @@ class TestManagedCrawler:
         crawler_inst = _stub_crawler(mock_crawler_cls)
         released = asyncio.Event()
         crawler_inst.close = AsyncMock(side_effect=released.wait)
-        from app.utils.crawl4ai_utils import managed_crawler
 
         async with managed_crawler(context_name="deep_research"):
             pass
@@ -474,7 +467,6 @@ class TestRecoveryAfterBatchTimeout:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         self._timed_out_batch(mock_crawler_cls)
         recorded = _record_wait_for_timeouts(monkeypatch)
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://good.example"],
@@ -496,7 +488,6 @@ class TestRecoveryAfterBatchTimeout:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         crawler_inst = self._timed_out_batch(mock_crawler_cls)
         crawler_inst.close = AsyncMock(side_effect=RuntimeError("driver gone"))
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://good.example"],
@@ -533,7 +524,6 @@ class TestRecoveryAfterBatchTimeout:
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         self._timed_out_batch(mock_crawler_cls)
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["https://good.example"],
@@ -554,7 +544,6 @@ class TestRecoveryAfterBatchTimeout:
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         crawler_inst = self._timed_out_batch(mock_crawler_cls)
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://good.example"],
@@ -599,7 +588,6 @@ class TestPerUrlTimeout:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(side_effect=TimeoutError())
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["https://slow.example"],
@@ -619,8 +607,6 @@ _patch_obscura_engine = patch("app.utils.crawl4ai_utils.crawl_obscura", side_eff
 
 
 def _obscura_params(**overrides: Any) -> Any:
-    from app.utils.crawl4ai_utils import CrawlBatchParams
-
     defaults: dict[str, Any] = {
         "page_timeout_ms": 20_000,
         "total_timeout_seconds": 30.0,
@@ -641,7 +627,6 @@ class TestObscuraPerUrlFanout:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(return_value=_make_result())
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://a.example", "https://b.example"],
@@ -668,7 +653,6 @@ class TestObscuraPerUrlFanout:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(side_effect=ValueError("boom"))
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["https://a.example"], _obscura_params(context_name="deep_research")
@@ -689,7 +673,6 @@ class TestObscuraPerUrlFanout:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(return_value=_make_result("abcdefghij"))
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         contents, _errors = await batch_fetch_with_crawl4ai(
             ["https://a.example"], _obscura_params(max_content_chars=4)
@@ -705,7 +688,6 @@ class TestObscuraPerUrlFanout:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(return_value=_make_result("   ", success=True))
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         _contents, errors = await batch_fetch_with_crawl4ai(
             ["https://a.example"], _obscura_params(context_name="deep_research")
@@ -732,7 +714,6 @@ class TestObscuraPerUrlFanout:
 
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(side_effect=arun)
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://a.example", "https://b.example", "https://c.example"],
@@ -750,7 +731,6 @@ class TestObscuraPerUrlFanout:
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(return_value=_make_result())
         recorded = _record_wait_for_timeouts(monkeypatch)
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://a.example"],
@@ -778,7 +758,6 @@ class TestObscuraPerUrlFanout:
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(side_effect=arun)
         _expire_batch_deadline_once_only_a_straggler_remains(monkeypatch, batch_timeout=0.05)
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["https://fast.example", "https://slow.example"],
@@ -803,7 +782,6 @@ class TestObscuraPerUrlFanout:
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(return_value=_make_result())
         crawler_inst.close = AsyncMock(side_effect=RuntimeError("driver gone"))
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://a.example"], _obscura_params(context_name="deep_research")
@@ -821,8 +799,6 @@ class TestChromiumBatchWiring:
 
     @staticmethod
     def _params(**overrides: Any) -> Any:
-        from app.utils.crawl4ai_utils import CrawlBatchParams
-
         defaults: dict[str, Any] = {
             "page_timeout_ms": 30_000,
             "total_timeout_seconds": 60.0,
@@ -838,7 +814,6 @@ class TestChromiumBatchWiring:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun_many = AsyncMock(return_value=[])
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         urls = ["https://a.example", "https://b.example"]
         await batch_fetch_with_crawl4ai(urls, self._params(page_timeout_ms=11_000))
@@ -856,7 +831,6 @@ class TestChromiumBatchWiring:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun_many = AsyncMock(side_effect=ValueError("boom"))
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         urls = ["https://a.example", "https://b.example"]
         contents, errors = await batch_fetch_with_crawl4ai(
@@ -876,7 +850,6 @@ class TestChromiumBatchWiring:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun_many = AsyncMock(return_value=[])
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         _contents, errors = await batch_fetch_with_crawl4ai(
             ["https://a.example"], self._params(context_name="deep_research")
@@ -899,7 +872,6 @@ class TestChromiumBatchWiring:
 
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun_many = AsyncMock(side_effect=arun_many)
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         urls = ["https://a.example", "https://b.example"]
         contents, errors = await batch_fetch_with_crawl4ai(
@@ -921,7 +893,6 @@ class TestChromiumBatchWiring:
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun_many = AsyncMock(return_value=[_make_result()])
         crawler_inst.close = AsyncMock(side_effect=RuntimeError("driver gone"))
-        from app.utils.crawl4ai_utils import batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://a.example"], self._params(context_name="deep_research")
@@ -945,8 +916,6 @@ class TestResultToUrlMapping:
         return result
 
     def test_a_surplus_result_is_not_counted_as_unmapped(self) -> None:
-        from app.utils.crawl4ai_utils import _map_results_to_urls
-
         matched = _make_result()
         matched.url = "https://a.example"
         matched.redirected_url = None
@@ -961,8 +930,6 @@ class TestResultToUrlMapping:
         assert unmatched_count == 0
 
     def test_results_left_over_after_the_fallback_are_counted(self) -> None:
-        from app.utils.crawl4ai_utils import _map_results_to_urls
-
         urls = ["https://a.example", "https://b.example", "https://c.example"]
         results = [self._unmatchable() for _ in range(4)]
 
@@ -981,7 +948,6 @@ class TestResultToUrlMapping:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun_many = AsyncMock(return_value=[self._unmatchable() for _ in range(4)])
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         await batch_fetch_with_crawl4ai(
             ["https://a.example", "https://b.example", "https://c.example"],
@@ -1039,7 +1005,6 @@ class TestBatchPrevalidation:
             redirected_url=None,
         )
         crawler_inst.arun_many = AsyncMock(return_value=[result])
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["http://127.0.0.1/private", "https://good.example/"],
@@ -1062,7 +1027,6 @@ class TestBatchPrevalidation:
         self, mock_crawler_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
-        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["http://127.0.0.1/private"],
@@ -1086,7 +1050,6 @@ class TestManagedCrawlerSSRFHook:
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
         crawler_inst = _stub_crawler(mock_crawler_cls)
-        from app.utils.crawl4ai_utils import managed_crawler
 
         async with managed_crawler(context_name="test"):
             pass

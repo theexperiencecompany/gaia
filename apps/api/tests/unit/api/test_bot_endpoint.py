@@ -1374,6 +1374,7 @@ class TestBotChatRequestFiles:
 
 
 class TestBotSettingsVisibilityScope:
+    @pytest.mark.regression
     @patch("app.api.v1.endpoints.bot.get_integration_details", new_callable=AsyncMock)
     @patch("app.api.v1.endpoints.bot.get_user_integration_records", new_callable=AsyncMock)
     @patch("app.utils.auth_utils.user_repository.get_by_platform_id", new_callable=AsyncMock)

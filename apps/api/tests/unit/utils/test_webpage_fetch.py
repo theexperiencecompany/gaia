@@ -11,6 +11,7 @@ from app.constants.search import (
     CRAWL4AI_PAGE_TIMEOUT_MS,
     CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS,
 )
+from app.utils import webpage_fetch
 from app.utils.crawl4ai_utils import CrawlBatchParams
 from app.utils.exceptions import FetchError
 from app.utils.webpage_fetch import (
@@ -242,8 +243,6 @@ async def test_httpx_fetcher_follows_public_redirect() -> None:
 
 @respx.mock
 async def test_httpx_fetcher_caps_streamed_response_body() -> None:
-    from app.utils import webpage_fetch
-
     html = (
         b"<html><body><main>"
         + b"a" * (webpage_fetch._MAX_RESPONSE_BYTES + 1)
@@ -258,8 +257,6 @@ async def test_httpx_fetcher_caps_streamed_response_body() -> None:
 
 @respx.mock
 async def test_httpx_fetcher_allows_a_body_at_the_cap_and_converts_in_chunks() -> None:
-    from app.utils import webpage_fetch
-
     prefix = b"<html><body><main>"
     suffix = b"</main></body></html>"
     body = prefix + b"a" * (webpage_fetch._MAX_RESPONSE_BYTES - len(prefix) - len(suffix)) + suffix
@@ -292,8 +289,6 @@ class _ChunkStream(httpx.AsyncByteStream):
 
 @respx.mock
 async def test_httpx_fetcher_caps_the_sum_across_streamed_chunks() -> None:
-    from app.utils import webpage_fetch
-
     half = webpage_fetch._MAX_RESPONSE_BYTES // 2 + 1
     stream = _ChunkStream([b"<html><body><main>", b"a" * half, b"b" * half, b"</main>"])
     respx.get("https://example.com/chunked-huge").mock(

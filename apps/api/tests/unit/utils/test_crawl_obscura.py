@@ -19,6 +19,15 @@ from shared.py.wide_events import log
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _stub_egress_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _none() -> None:
+        return None
+
+    monkeypatch.setattr(crawl_obscura, "crawl_egress_proxy_url", _none)
+    monkeypatch.setattr(crawl4ai_utils, "crawl_egress_proxy_url", _none)
+
+
 class _Proc:
     def __init__(self, pid: int) -> None:
         self.pid = pid

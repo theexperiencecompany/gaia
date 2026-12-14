@@ -29,12 +29,44 @@ def _parse_authority(authority: str, default_port: int) -> tuple[str, int] | Non
     try:
         parts = urlsplit(f"//{authority}")
         host = parts.hostname
-        port = parts.port or default_port
+        raw_port = parts.port
     except ValueError:
         return None
-    if not host or port <= 0 or port > 65535:
+    port = default_port if raw_port is None else raw_port
+    if not host or port <= 0:
         return None
     return host, port
+
+
+def _connect_target(
+    method: bytes, target: bytes
+) -> tuple[bytes, str, int, bytes, list[bytes]] | None:
+    try:
+        decoded = target.decode("ascii")  # pragma: no mutate — codec alias
+    except UnicodeDecodeError:
+        return None
+    authority = _parse_authority(decoded, 443)
+    if authority is None:
+        return None
+    host, port = authority
+    return method, host, port, b"", []
+
+
+def _http_target(method: bytes, target: bytes) -> tuple[bytes, str, int, bytes, list[bytes]] | None:
+    if not target.startswith(_HTTP):
+        return None
+    try:
+        parsed = urlsplit(target.decode("ascii"))  # pragma: no mutate — codec alias
+        raw_port = parsed.port
+    except (UnicodeDecodeError, ValueError):
+        return None
+    port = 80 if raw_port is None else raw_port
+    if parsed.scheme != "http" or not parsed.hostname or port <= 0:
+        return None
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    return method, parsed.hostname, port, path.encode(), []
 
 
 def _request_target(first_line: bytes) -> tuple[bytes, str, int, bytes, list[bytes]] | None:
@@ -43,28 +75,8 @@ def _request_target(first_line: bytes) -> tuple[bytes, str, int, bytes, list[byt
         return None
     method, target, _version = parts
     if method == _CONNECT:
-        try:
-            decoded = target.decode("ascii")
-        except UnicodeDecodeError:
-            return None
-        authority = _parse_authority(decoded, 443)
-        if authority is None:
-            return None
-        host, port = authority
-        return method, host, port, b"", []
-    if not target.startswith(_HTTP):
-        return None
-    try:
-        parsed = urlsplit(target.decode("ascii"))
-    except (UnicodeDecodeError, ValueError):
-        return None
-    if parsed.scheme != "http" or not parsed.hostname:
-        return None
-    port = parsed.port or 80
-    path = parsed.path or "/"
-    if parsed.query:
-        path = f"{path}?{parsed.query}"
-    return method, parsed.hostname, port, path.encode("ascii"), []
+        return _connect_target(method, target)
+    return _http_target(method, target)
 
 
 def _origin_head(first_line: bytes, fields: list[bytes], path: bytes) -> bytes | None:
@@ -77,10 +89,10 @@ def _origin_head(first_line: bytes, fields: list[bytes], path: bytes) -> bytes |
         if not field.lower().startswith((b"proxy-", b"connection:", b"keep-alive:"))
     ]
     if not any(field.lower().startswith(b"host:") for field in filtered):
-        target = parts[1].decode("ascii", errors="ignore")
+        target = parts[1].decode()
         host = urlsplit(target).netloc
         if host:
-            filtered.append(b"Host: " + host.encode("ascii", errors="ignore"))
+            filtered.append(f"Host: {host}".encode())
     filtered.append(_CLOSE)
     return _CRLF.join([parts[0] + b" " + path + b" " + parts[2], *filtered]) + _HEAD_END
 
@@ -178,24 +190,27 @@ class CrawlEgressProxy:
             await _close(writer)
             return
 
-        try:
-            upstream_reader, upstream_writer = await asyncio.open_connection(
-                addresses[0], port, limit=_HEAD_LIMIT_BYTES
-            )
-        except OSError as exc:
+        upstream: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None
+        last_exc: OSError | None = None
+        for address in addresses:
+            try:
+                upstream = await asyncio.open_connection(address, port, limit=_HEAD_LIMIT_BYTES)
+                break
+            except OSError as exc:
+                last_exc = exc
+        if upstream is None:
             log.warning(
                 f"{LogTag.TOOL} crawl egress connect failed",
                 host=host,
                 port=port,
-                error_type=type(exc).__name__,
+                error_type=type(last_exc).__name__,
             )
             writer.write(_BAD_GATEWAY)
             await _close(writer)
             return
+        upstream_reader, upstream_writer = upstream
 
         if method == _CONNECT:
-            upstream_writer.write(_TUNNEL_ESTABLISHED)
-            await upstream_writer.drain()
             writer.write(_TUNNEL_ESTABLISHED)
             await writer.drain()
         else:

@@ -335,6 +335,7 @@ class TestClampCategoryPath:
         assert ingestion._clamp_category_path("../../foo") == "foo"
         assert ingestion._clamp_category_path("a/./b/../c") == "a/b/c"
 
+    @pytest.mark.regression
     def test_backslash_and_nul_segments_are_dropped(self) -> None:
         assert ingestion._clamp_category_path("a\\b") == "general"
         assert ingestion._clamp_category_path("a\x00b") == "general"

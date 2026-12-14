@@ -13,14 +13,26 @@ from prometheus_client import REGISTRY
 import pytest
 from workos.types.user_management import Impersonator
 
+from app.api.v1.endpoints.oauth import (
+    _consume_login_state,
+    _get_and_delete_mobile_redirect,
+    _store_login_state,
+    _validate_mobile_redirect,
+)
 from app.config.settings import settings
-from app.constants.auth import WOS_SESSION_COOKIE, WOS_SESSION_MAX_AGE_SECONDS
+from app.constants.auth import MOBILE_DEEP_LINK, WOS_SESSION_COOKIE, WOS_SESSION_MAX_AGE_SECONDS
+from app.constants.cache import LOGIN_STATE_TTL
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount
 from app.services.integrations.integration_account_lifecycle import AccountConnected
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
-from app.services.oauth.metrics import OAUTH_CALLBACK_TOTAL, create_oauth_callback_series
+from app.services.oauth.metrics import (
+    OAUTH_CALLBACK_TOTAL,
+    OAuthCallbackOutcome,
+    OAuthFlow,
+    create_oauth_callback_series,
+)
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.helpers import series_labels, session_set_cookies
@@ -1131,8 +1143,6 @@ class TestOAuthStateHelpers:
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     async def test_store_login_state_uses_the_flow_and_state_key(self, mock_redis: MagicMock):
         mock_redis.client = AsyncMock()
-        from app.api.v1.endpoints.oauth import _store_login_state
-        from app.constants.cache import LOGIN_STATE_TTL
 
         await _store_login_state("web", "state1", "/dashboard")
 
@@ -1143,8 +1153,6 @@ class TestOAuthStateHelpers:
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     async def test_store_login_state_defaults_to_an_empty_return_url(self, mock_redis: MagicMock):
         mock_redis.client = AsyncMock()
-        from app.api.v1.endpoints.oauth import _store_login_state
-        from app.constants.cache import LOGIN_STATE_TTL
 
         await _store_login_state("desktop", "state1")
 
@@ -1156,7 +1164,6 @@ class TestOAuthStateHelpers:
     async def test_consume_login_state_returns_the_stored_value_once(self, mock_redis: MagicMock):
         mock_redis.client = AsyncMock()
         mock_redis.client.getdel = AsyncMock(return_value="")
-        from app.api.v1.endpoints.oauth import _consume_login_state
 
         assert await _consume_login_state("web", "state1") == ""
         mock_redis.client.getdel.assert_awaited_once_with("oauth_login_state:web:state1")
@@ -1166,7 +1173,6 @@ class TestOAuthStateHelpers:
         self, mock_redis: MagicMock
     ):
         mock_redis.client = AsyncMock()
-        from app.api.v1.endpoints.oauth import _consume_login_state
 
         assert await _consume_login_state("web", None) is None
         mock_redis.client.getdel.assert_not_awaited()
@@ -1180,9 +1186,6 @@ class TestOAuthStateHelpers:
         ],
     )
     def test_accepts_only_the_mobile_deep_link(self, redirect_uri: str | None) -> None:
-        from app.api.v1.endpoints.oauth import _validate_mobile_redirect
-        from app.constants.auth import MOBILE_DEEP_LINK
-
         assert _validate_mobile_redirect(redirect_uri) == MOBILE_DEEP_LINK
 
     @pytest.mark.parametrize(
@@ -1199,8 +1202,6 @@ class TestOAuthStateHelpers:
         ],
     )
     def test_rejects_every_other_mobile_redirect_shape(self, redirect_uri: str) -> None:
-        from app.api.v1.endpoints.oauth import _validate_mobile_redirect
-
         with pytest.raises(HTTPException) as exc_info:
             _validate_mobile_redirect(redirect_uri)
 
@@ -1211,7 +1212,6 @@ class TestOAuthStateHelpers:
     async def test_mobile_redirect_is_consumed_atomically(self, mock_redis: MagicMock):
         mock_redis.client = AsyncMock()
         mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
-        from app.api.v1.endpoints.oauth import _get_and_delete_mobile_redirect
 
         assert await _get_and_delete_mobile_redirect("state1") == "gaiamobile://auth/callback"
         mock_redis.client.getdel.assert_awaited_once_with("mobile_redirect:state1")
@@ -1278,8 +1278,6 @@ class TestOAuthStateHelpers:
         mock_observe: MagicMock,
         client: AsyncClient,
     ):
-        from app.services.oauth.metrics import OAuthCallbackOutcome, OAuthFlow
-
         mock_redis.client = AsyncMock()
         mock_redis.client.getdel = AsyncMock(return_value=None)
         for path in ("workos/callback", "workos/desktop/callback", "workos/mobile/callback"):

@@ -350,7 +350,7 @@ class TestIntegrationVisibility:
     """One access predicate: public, caller-owned, or already in the caller's workspace."""
 
     @staticmethod
-    def _resolved(*, source: str, custom_doc: dict | None) -> ResolvedIntegration:
+    def _resolved(*, source: str, custom_doc: dict[str, object] | None) -> ResolvedIntegration:
         return ResolvedIntegration(
             integration_id="x",
             name="X",

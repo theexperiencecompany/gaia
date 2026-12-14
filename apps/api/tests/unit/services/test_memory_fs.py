@@ -15,7 +15,8 @@ import time_machine
 from app.constants.memory import PROJECTION_JOURNAL_DAYS
 from app.db.repositories.users import user_repository
 from app.db.tables.memory import MemoryEpisodeEntry
-from app.memory import pg_store
+from app.memory import pg_store, projection
+from app.memory.projection import MemoryFileProjection, materialize_memory
 from app.services import memory_fs
 
 
@@ -66,9 +67,8 @@ async def test_the_projected_journal_window_ends_on_the_users_today_not_utcs() -
     )
 
 
+@pytest.mark.regression
 def test_materialize_memory_blocks_paths_outside_the_memory_root(tmp_path: Path) -> None:
-    from app.memory.projection import materialize_memory
-
     materialize_memory(
         tmp_path,
         [{"id": "evil", "path": "../escaped.md", "content": "pwn"}],
@@ -78,9 +78,8 @@ def test_materialize_memory_blocks_paths_outside_the_memory_root(tmp_path: Path)
     assert not (tmp_path / "escaped.md").exists()
 
 
+@pytest.mark.regression
 def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path: Path) -> None:
-    from app.memory.projection import materialize_memory
-
     outside = tmp_path / "outside"
     outside.mkdir()
     user_root = tmp_path / "user"
@@ -96,11 +95,10 @@ def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path: Path) 
     assert not (outside / "work.md").exists()
 
 
+@pytest.mark.regression
 def test_materialize_memory_replaces_a_symlink_file_instead_of_writing_through(
     tmp_path: Path,
 ) -> None:
-    from app.memory.projection import materialize_memory
-
     outside = tmp_path / "outside.md"
     outside.write_text("keep", encoding="utf-8")
     user_root = tmp_path / "user"
@@ -120,12 +118,10 @@ def test_materialize_memory_replaces_a_symlink_file_instead_of_writing_through(
     assert target.read_text(encoding="utf-8") == "projected"
 
 
+@pytest.mark.regression
 def test_materialize_memory_blocks_directory_swap_during_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.memory import projection
-    from app.memory.projection import materialize_memory
-
     outside = tmp_path / "outside"
     outside.mkdir()
     user_root = tmp_path / "user"
@@ -156,14 +152,10 @@ def test_materialize_memory_blocks_directory_swap_during_write(
     ["", "/abs", "a\\b", "a\x00b", "a//b", "a/./b", "a/..", "..", "."],
 )
 def test_safe_relative_parts_rejects_unsafe_paths(path: str) -> None:
-    from app.memory import projection
-
     assert projection._safe_relative_parts(path) is None
 
 
 def test_safe_relative_parts_accepts_plain_components_and_xxxx() -> None:
-    from app.memory import projection
-
     assert projection._safe_relative_parts("facts/cat.md") == ("facts", "cat.md")
     assert projection._safe_relative_parts("XXXX") == ("XXXX",)
 
@@ -171,8 +163,6 @@ def test_safe_relative_parts_accepts_plain_components_and_xxxx() -> None:
 def test_open_subdirs_creates_missing_directories_with_mode_and_can_require_existing(
     tmp_path: Path,
 ) -> None:
-    from app.memory import projection
-
     root_fd = os.open(tmp_path, projection._DIRECTORY_FLAGS)
     try:
         previous_umask = os.umask(0)
@@ -194,8 +184,6 @@ def test_open_subdirs_creates_missing_directories_with_mode_and_can_require_exis
 
 
 def test_projected_file_matches_reads_relative_to_dir_fd(tmp_path: Path) -> None:
-    from app.memory import projection
-
     directory = tmp_path / "dir"
     directory.mkdir()
     (directory / "same").write_text("expected", encoding="utf-8")
@@ -214,8 +202,6 @@ def test_projected_file_matches_reads_relative_to_dir_fd(tmp_path: Path) -> None
 
 
 def test_write_projected_file_rejects_unsafe_path_with_reason(tmp_path: Path) -> None:
-    from app.memory import projection
-
     root_fd = os.open(tmp_path, projection._DIRECTORY_FLAGS)
     try:
         with pytest.raises(ValueError, match="unsafe memory projection path"):
@@ -227,8 +213,6 @@ def test_write_projected_file_rejects_unsafe_path_with_reason(tmp_path: Path) ->
 def test_materialize_memory_creates_nested_paths_and_counts_each_rewrite(
     tmp_path: Path,
 ) -> None:
-    from app.memory.projection import MemoryFileProjection, materialize_memory
-
     docs: list[MemoryFileProjection] = [
         {"id": "a", "path": "facts/nested/one.md", "content": "one"},
         {"id": "b", "path": "facts/two.md", "content": "two"},
@@ -243,8 +227,6 @@ def test_materialize_memory_creates_nested_paths_and_counts_each_rewrite(
 def test_materialize_memory_creates_new_files_with_0600_mode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.memory.projection import materialize_memory
-
     real_open = os.open
     created_modes: list[int] = []
 
@@ -267,8 +249,6 @@ def test_materialize_memory_creates_new_files_with_0600_mode(
 def test_materialize_memory_writes_full_content_across_partial_writes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.memory.projection import materialize_memory
-
     real_write = os.write
 
     def partial_write(fd: int, data: bytes | bytearray | memoryview) -> int:
@@ -287,8 +267,6 @@ def test_materialize_memory_writes_full_content_across_partial_writes(
 
 
 def test_materialize_memory_continues_after_a_blocked_document(tmp_path: Path) -> None:
-    from app.memory.projection import materialize_memory
-
     written = materialize_memory(
         tmp_path,
         [
@@ -300,3 +278,69 @@ def test_materialize_memory_continues_after_a_blocked_document(tmp_path: Path) -
 
     assert written == 1
     assert (tmp_path / "memory" / "facts" / "good.md").read_text() == "good"
+
+
+async def test_materialize_memory_propagates_filesystem_errors_and_retries_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "memory" / "facts" / "work.md"
+    target.parent.mkdir(parents=True)
+    target.write_text("old", encoding="utf-8")
+
+    real_open = os.open
+    failed = False
+
+    def fail_once(
+        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal failed
+        if path == "work.md" and flags & os.O_CREAT and not failed:
+            failed = True
+            raise PermissionError("temporary filesystem failure")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", fail_once)
+
+    with pytest.raises(PermissionError):
+        materialize_memory(
+            tmp_path,
+            [{"id": "fact", "path": "facts/work.md", "content": "new"}],
+            "# Guide\n",
+        )
+    assert not target.exists()
+
+    assert (
+        materialize_memory(
+            tmp_path,
+            [{"id": "fact", "path": "facts/work.md", "content": "new"}],
+            "# Guide\n",
+        )
+        == 1
+    )
+    assert target.read_text(encoding="utf-8") == "new"
+
+
+def test_open_subdirs_reports_a_symlinked_component_as_an_unsafe_path(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / "facts").symlink_to(outside, target_is_directory=True)
+    root_fd = os.open(tmp_path, projection._DIRECTORY_FLAGS)
+    try:
+        with pytest.raises(ValueError, match="unsafe memory projection path"):
+            projection._open_subdirs(root_fd, ["facts"], create=True)
+    finally:
+        os.close(root_fd)
+
+
+def test_open_subdirs_reports_a_file_component_as_an_unsafe_path(tmp_path: Path) -> None:
+    (tmp_path / "facts").write_text("not a directory", encoding="utf-8")
+    root_fd = os.open(tmp_path, projection._DIRECTORY_FLAGS)
+    try:
+        with pytest.raises(ValueError, match="unsafe memory projection path"):
+            projection._open_subdirs(root_fd, ["facts", "nested"], create=True)
+    finally:
+        os.close(root_fd)

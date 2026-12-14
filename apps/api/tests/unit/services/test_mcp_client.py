@@ -7658,8 +7658,6 @@ async def test_a_tool_owner_lookup_without_an_mcp_client_logs_the_tool_and_finds
 
 class TestBuildOauthAuthUrlRedirectSafety:
     async def test_an_unsafe_redirect_path_falls_back_to_integrations(self) -> None:
-        from urllib.parse import parse_qs, urlparse
-
         client = MCPClient(user_id=USER_ID)
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config(
