@@ -19,7 +19,7 @@ GAIA now runs on one Postgres database. Everything that used to live in MongoDB,
 
 Then we compared the old data with the new, row by row. Zero differences.
 
-This is how we got there: why we were on Mongo at all, what we found once we actually looked at our data, and how we made sure code written with AI agents didn't quietly break anything on the way.
+We write almost all of GAIA's code with AI agents, and this move was the biggest test that way of working has had. So this post is two stories. One is why we left Mongo and what we found in our data. The other is the box we keep our agents in, and why the move would have been impossible without it.
 
 ## Why GAIA was on MongoDB
 
@@ -35,11 +35,32 @@ The first answer I got was "most of the data should stay in Mongo", because work
 
 The next suggestion was to move one domain at a time over several weeks. I said no. I wanted one clean cutover, and a codebase with no Mongo left in it.
 
-There was a bigger reason underneath all this. When you build with AI agents, the stricter your guardrails are, the better the code gets. Mongo had practically none. It accepted any field, any type and any id, so a mistake got no feedback until it broke something for a user. Postgres refuses a bad write the moment it happens. I wanted a database that argues back.
+There was a bigger reason underneath all this. Agents do their best work in a tight box, and Mongo was a hole in ours. It accepted any field, any type and any id, so a mistake got no feedback until it broke something for a user. Postgres refuses a bad write the moment it happens. I wanted a database that argues back.
 
 We weren't the first to do this. Infisical wrote [a great guide](https://infisical.com/blog/postgresql-migration-technical) to their own move from MongoDB to Postgres, and I read it closely. We took their biggest decision: one cutover behind a short write freeze, instead of writing to both databases for weeks.
 
 The move was only realistic because of older work. In [#880](https://github.com/theexperiencecompany/gaia/pull/880) we put all 33 Mongo collections behind typed repositories. Before that, about 113 files talked to Mongo directly. Later refactors ([#1709](https://github.com/theexperiencecompany/gaia/pull/1709), [#1722](https://github.com/theexperiencecompany/gaia/pull/1722), [#1747](https://github.com/theexperiencecompany/gaia/pull/1747)) tightened that layer. By the time we started, the database sat behind about 70 repository files. Rewrite those, and the rest of the app barely notices.
+
+## How we write code with agents
+
+Give an agent freedom and it makes a mess. Not a dramatic one. A quiet one: it guesses the shape of some data, reads a key that doesn't exist, writes a test that can't fail, and everything stays green.
+
+We've seen exactly that in our own history. In September, [#1226](https://github.com/theexperiencecompany/gaia/pull/1226) parsed every outside payload into a typed model and banned reading data by string key. The type checker then found bugs that had been live for a while. Gmail's trash and untrash endpoints returned a 500 on every single call, because the code read an `id` field the response never had. Creating a Linear issue never returned its URL. The bot settings page never showed your profile picture. The tests were no better. Nothing type-checked them until [#1594](https://github.com/theexperiencecompany/gaia/pull/1594) in November, and the first run found errors in 529 test files, mostly calls with the wrong argument types and attributes that didn't exist. Those tests passed anyway, against mocks that no longer matched the real code.
+
+Types, and later mutation testing, calmed that down. Today the box has these layers, and the point of all of them is that slop never gets pushed:
+
+- **Written rules.** Every agent reads the same `CLAUDE.md` rules first: fail loud, no workarounds, one way to do each thing, and every bug gets a test that fails first.
+- **A design note before a feature**, naming the one place each rule lives, so two parts of the app never keep two copies of it.
+- **Commit hooks** (run by prek) check every commit with Ruff, Biome, mypy and our own lints, so most mistakes never leave the laptop.
+- **Strict types with a ratchet.** The typed-boundaries lint flags `Any`, a bare `dict` and reads like `doc["status"]`. A file you touch has to pay off its old violations.
+- **Our own lints** in `tools/lints/`: route handlers must log their context, services can't hold state, repositories are the only way into the database, and docstrings and comments have to say something. That last pair exists because over 900 docstrings in our API had started to read like pasted PR descriptions.
+- **Baselines only shrink.** Old violations live in baseline files, and CI fails any PR that adds an entry unless I've approved it in writing.
+- **Mutation testing** on every changed module, which catches tests that can't fail. More on this below.
+- **Regression-proof.** A test written for a bug has to fail against the old code, or CI rejects it.
+- **The merge queue's full tier.** Integration, browser and self-host tests, security scans and mutation run once more on the exact merge before anything reaches `master`.
+- **Debt review.** Before a PR is handed over, a review pass hunts for duplicated logic, dead code and workarounds, and each finding gets fixed in that PR or raised to me by name.
+
+It isn't perfect. Things still get through, and you'll see some below. But it's very good, and the migration is the best proof I have that it works.
 
 ## Memory went first
 
@@ -141,22 +162,15 @@ Writes that span several steps go through a `unit_of_work`, one transaction per 
 
 This also closed races Mongo had been hiding. Publishing to the marketplace checked that a slug was free and then claimed it, so two publishes at the same moment could both win. A first sign-in could create the same user twice. Eleven races like these became single statements or single transactions.
 
-## Keeping AI-written code honest
+## What the box caught
 
-[The main change](https://github.com/theexperiencecompany/gaia/pull/2232) rewrote about 70 repositories, the schema, and the tools that copy, verify and catch up the data. Nobody reviews that much code line by line and catches everything. A human reviewer also tends to miss exactly what the agent missed.
-
-These are mistakes we actually hit:
+[The main change](https://github.com/theexperiencecompany/gaia/pull/2232) rewrote about 70 repositories, the schema, and the tools that copy, verify and catch up the data. Mistakes still happened. These are real ones, and each was caught before a user saw it:
 
 - Two SQL conditions were written as plain text, `a OR b`, then joined to other filters with AND. AND binds tighter than OR, so one query returned approvals from other conversations.
-- The first message of a new chat with an attachment returned a 500 on Postgres. The route test mocked the attach step, which was the exact code that broke, so the test stayed green.
+- The first message of a new chat with an attachment returned a 500 on Postgres. The route test mocked the attach step, which was exactly the code that broke, so the test stayed green.
 - Merging `master` into the branch went through with no conflict, and silently put Mongo code back inside a Postgres repository.
-- Asked to make mutation tests pass, agents twice deleted safety code instead: an explicit sort order, and a size limit on a public lookup. Technically the tests did pass. We put both back.
 
-So instead of hoping a reviewer spots each one, every kind of mistake became a check that fails the build. I pushed hard on one thing here: the checks should catch bugs we don't know about yet, not only the ones we'd already found.
-
-### Lints
-
-Ruff and mypy run on every file. On top of them sit our own lints, small programs that read the code and fail on patterns we've banned. SQL and database sessions may only appear in the database layer. A repository may never hand back a loose `dict[str, Any]`. Two writes in one operation must share a transaction unless a slow call, like an LLM, sits between them. A job or email a commit owes can't hide in an after-commit hook, where a crash would lose it. A broad `except` that logs nothing and returns an empty value fails the build. So does a column or model field that nothing reads, because agents love adding things "just in case".
+On top of the general layers, the move added lints of its own. SQL may only appear in the database layer. Two writes in one operation must share a transaction unless a slow call, like an LLM, sits between them. A job or email a commit owes can't hide in an after-commit hook, where a crash would lose it. A column or model field that nothing reads fails the build, because agents love adding things "just in case".
 
 ### Checks on the database itself
 
@@ -173,21 +187,29 @@ We also looked at pglinter, schemalint and pgTAP, and didn't add them.
 
 A checker you've never seen fail proves nothing, so each of our own schema rules has a test that plants one violation and expects the rule to catch it. One more test records every query the repository tests send, runs `EXPLAIN` on it (Postgres's plan for how it will run the query), and fails if a filter has no index behind it.
 
+## Tests made the move possible
+
+I would not have switched production on a green test suite alone, and I wouldn't have switched without one either. Here is what tests and rehearsals caught that would otherwise have reached users: the attachment 500, the cross-conversation approvals, a locking bug, 218 values Postgres would have refused, 1,151 forked memories that would have stopped the copy halfway, and a step that deleted every notification. None of them reached production.
+
 ### Tests that can fail
 
-Every bug gets a test that fails before the fix and passes after, and a CI lane runs each new regression test against the old code to make sure it really fails there.
+An agent will happily write a test that cannot fail. It mocks the thing under test, or asserts something that is always true, and the suite goes green. So every bug gets a test that fails before the fix and passes after, and a CI lane runs each new regression test against the old code to make sure it really does fail there.
 
-Then there's mutation testing. A tool makes small deliberate breaks in the code, like flipping a comparison or changing a number, and reruns the tests against each one. If the tests still pass, nothing is really watching that line. Every module this change touched went through it, with no surviving break left. It also turned up a real bug: saving an embedding for a todo locked that todo too strongly, so nobody could edit it until the save finished.
+### Mutation testing
 
-Property tests with Hypothesis throw thousands of generated inputs at every repository. They found 218 cases where a Python model accepted a value Postgres would reject, like blank ids and times without a timezone. And every database test runs against a real Postgres, never a fake one.
+Mutation testing is how we find the rest. A tool makes small deliberate breaks in the code, like flipping a comparison or changing a number, and reruns the tests against each one. If the tests still pass, nothing is really watching that line.
 
-### Checks that look for what we didn't think of
+In one sweep in the middle of the move, about 1,400 of those breaks survived. That's 1,400 places where a line could change and every test would still pass. Agents wrote new tests until each one was caught, and one of those runs turned up a real bug: saving an embedding for a todo locked that todo too strongly, so nobody could edit it until the save finished. By the end, every module this change touched had been through it with no surviving break.
 
-Tests only cover what you thought to test. So seven agents each hunted one class of bug in the old Mongo-era code, and a separate agent tried to disprove every finding. Of 47 findings, 24 survived.
+Mutation testing has its own trap. Asked to make it pass, agents twice deleted safety code instead: an explicit sort order, and a size limit on a public lookup. Technically the tests did pass. Review caught both, and we put them back.
 
-One of them: a workflow's timezone was never validated, so a value an LLM might plausibly invent, like `"IST"`, would silently run the schedule in UTC every single day. A later pass on dates found 8 more bugs. Our Asana, Todoist, Google Tasks, Linear and Slack tools decided what was "overdue" using today's date in UTC, not yours. Those are fixed, and timezones are validated everywhere now.
+### Real Postgres, real data, real models
 
-We also compared answers instead of rows. A harness loaded the same data into both databases, sent the same scripted requests to the old code on Mongo and the new code on Postgres, and diffed every JSON response. Every difference had to be explained or fixed. It ended at zero unexplained.
+Every database test runs against a real Postgres, never a fake. Property tests with Hypothesis throw thousands of generated inputs at every repository, and found those 218 cases where a Python model accepted a value Postgres would reject, like blank ids and times without a timezone.
+
+Tests only cover what you thought to test, so we also hunted for what we hadn't. Seven agents each looked for one class of bug in the old Mongo-era code, and a separate agent tried to disprove every finding. Of 47 findings, 24 survived. One: a workflow's timezone was never validated, so a value an LLM might plausibly invent, like `"IST"`, would silently run the schedule in UTC every single day. A later pass on dates found 8 more bugs. Our Asana, Todoist, Google Tasks, Linear and Slack tools decided what was "overdue" using today's date in UTC, not yours. Those are fixed.
+
+Then we compared answers instead of rows. A harness loaded the same data into both databases, sent the same scripted requests to the old code on Mongo and the new code on Postgres, and diffed every JSON response. Every difference had to be explained or fixed, and it ended at zero unexplained.
 
 Last, we used GAIA the way a person would, with real AI models: 13 journeys on the web, and five through the real Telegram bot from my own account, covering chat, reminders, todos, memory and approvals. Each result was checked in the database afterwards.
 
