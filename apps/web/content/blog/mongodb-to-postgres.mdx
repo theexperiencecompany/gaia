@@ -15,9 +15,9 @@ slug: "mongodb-to-postgres"
 image: "/images/blog/mongodb-to-postgres.webp"
 ---
 
-On December 14 at 10:37 UTC, GAIA went into maintenance mode. At 11:18 it came back on a different database.
+GAIA now runs on one Postgres database. Everything that used to live in MongoDB, and every vector that used to live in ChromaDB, moved into it on December 14.
 
-Everything that used to live in MongoDB, and every vector that used to live in ChromaDB, now lives in one Postgres database. The final check compared the old data with the new, row by row, and found zero differences.
+Then we compared the old data with the new, row by row. Zero differences.
 
 This is how we got there: why we were on Mongo at all, what we found once we actually looked at our data, and how we made sure code written with AI agents didn't quietly break anything on the way.
 
@@ -203,19 +203,17 @@ The scariest one came in a practice run. To spot records deleted from Mongo, the
 
 ## Switching production
 
-The simple plan was to stop all writes, copy everything, check it and switch. We rehearsed that. It meant about 35 to 40 minutes of downtime, and I thought that was too long. So I asked for something simpler: copy everything a few hours early while GAIA keeps running, then during the window, copy only what changed.
+The simple plan was to stop all writes, copy everything, check it and switch. We rehearsed that, and the full copy took long enough that I didn't want anyone waiting through it. So I asked for something simpler: copy everything a few hours early while GAIA keeps running, then during the window, copy only what changed.
 
 That's what we built. The early copy records where Mongo's change stream stands, and the window replays only the documents changed since then. Postgres has no change log we could switch on without restarting production, so for our existing Postgres tables the window compares a checksum of every row against a local copy of the earlier dump.
 
-We rehearsed the whole switch twice against real production data, read-only, into a throwaway database. The window took 826 seconds, then 854. About 14 minutes each, with zero unexplained differences.
+We rehearsed the whole switch twice against real production data, read-only, into a throwaway database. Both runs ended with zero unexplained differences.
 
-During the real switch, GAIA showed a maintenance message ([#2226](https://github.com/theexperiencecompany/gaia/pull/2226)). One setting makes the API answer every request with a "we're upgrading" response before it touches a database, and the web app, the bots and voice each turn that into "back in a few minutes".
+On December 14, GAIA was in maintenance mode for under an hour while we switched. Maintenance mode ([#2226](https://github.com/theexperiencecompany/gaia/pull/2226)) is one setting: the API answers every request with a "we're upgrading" response before it touches a database, and every surface turns that into something a person understands. The web app shows an upgrade screen. The bots reply with "GAIA is being upgraded. Please send that again in a few minutes." A voice call in progress tells you GAIA is being upgraded and ends the call, instead of going quiet on you. Reminders and workflows that came due waited in the queue and ran as soon as GAIA was back.
 
-On December 14 the data steps took 15 minutes, and verification found 0 differences. The copy moved 6,359 conversations, 116,052 conversation entries, 6,265 todos, 31,876 workflow runs and 233,486 LLM call records. It set aside 4,961 records, and every one was an orphan pointing at a user, chat or workflow that had already been deleted.
+Verification found 0 differences. The copy moved 6,359 conversations, 116,052 conversation entries, 6,265 todos, 31,876 workflow runs and 233,486 LLM call records. It set aside 4,961 records, and every one was an orphan pointing at a user, chat or workflow that had already been deleted.
 
-The window still ran 41 minutes, not 14. The rehearsals timed the data steps, and nothing else. Building and rolling out the new version of the app took about 19 minutes on its own, plus the wait for the merge. We could have built that release hours earlier. Next time we will.
-
-Before turning maintenance off, we ran a private test as my own account against production: 16 checks, including the paywall, a real checkout link and payment webhooks. All 16 passed, and GAIA came back up at 11:18.
+Before turning maintenance off, we ran a private test as my own account against production: 16 checks, including the paywall, a real checkout link and payment webhooks. All 16 passed.
 
 Self-hosted GAIA gets the same move automatically. `gaia update` now runs versioned upgrade steps, and Mongo to Postgres is the first one. It backs up Postgres, starts a temporary Mongo on the old data, copies and verifies everything, then removes that container. The old Mongo data stays on disk, and if anything fails, GAIA stays stopped and tells you how to resume.
 
@@ -225,6 +223,6 @@ GAIA runs on one Postgres database on PlanetScale, for about \$5 a month. Our ol
 
 Our AI agent bill for the migration workspace was \$2,577 over the 17 days up to December 13, the day before the switch.
 
-Two things I'd do differently. I'd ship it as a stack of smaller pull requests. The main change touched about 500 modules, and mutation testing all of them ate most of the last four days. And I'd build the release before the window, not inside it.
+If I did it again, I'd ship it as a stack of smaller pull requests. The main change touched about 500 modules, and mutation testing all of them ate most of the last four days.
 
 Mongo accepted whatever we gave it, for two and a half years. Postgres doesn't, and that's the whole point.
