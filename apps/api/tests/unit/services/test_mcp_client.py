@@ -6246,6 +6246,27 @@ class TestCrossMcpToolNameCollisions:
 
         assert (tool.name, added.name) == ("search", "docs_query")
 
+    async def test_a_warm_server_is_named_from_memory_without_resolving_its_stored_list(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        client = MCPClient(user_id=USER_ID)
+        client._tools["context7"] = [_stamped_tool("search", "Docs.", "Context7", "context7")]
+        _serve(monkeypatch, client, [_mock_tool("events")])
+        stored = MagicMock(integration_id="context7", tools=[MagicMock()])
+        stored.tools[0].name = "search"
+
+        with (
+            patch(
+                "app.services.mcp.mcp_client.connected_tool_records",
+                new=AsyncMock(return_value=[stored]),
+            ),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=_resolved_named("PostHog"))
+            await client._do_connect("posthog")
+
+        assert [c.args for c in mock_resolver.resolve.await_args_list] == [("posthog",)]
+
     async def test_disconnecting_one_server_drops_the_prefix_it_forced_on_the_other(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
