@@ -267,6 +267,22 @@ class TestShutdownClosesWhatStartupOpened:
         assert [error["service_name"] for error in event["errors"]] == [service_name]
 
 
+class TestStartupResync:
+    async def test_background_work_off_does_not_resync_user_workspaces(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "BACKGROUND_WORK", False)
+        resync = AsyncMock()
+        monkeypatch.setattr(provider_registration, "resync_stale_user_workspaces", resync)
+        spawn = MagicMock()
+        monkeypatch.setattr(provider_registration, "spawn_logged_task", spawn)
+
+        await unified_startup()
+
+        spawn.assert_not_called()
+        resync.assert_not_called()
+
+
 class TestServicesReady:
     """Background jobs wait on this event, so it is set only once the required services are up."""
 

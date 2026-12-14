@@ -10,9 +10,10 @@ import {
   showRateLimitToast,
   showTokenLimitToast,
 } from "@/components/shared/RateLimitToast";
-import { API_ERROR_CODES } from "@/lib/api/errorCodes";
+import { API_ERROR_CODES, isMaintenanceResponse } from "@/lib/api/errorCodes";
 import { toast } from "@/lib/toast";
 import { useLoginModalStore } from "@/stores/loginModalStore";
+import { useMaintenanceStore } from "@/stores/maintenanceStore";
 import type { UpgradeOffer } from "@/stores/upgradeModal.types";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
@@ -37,6 +38,12 @@ export const processAxiosError = (
   if (!error.response) return;
 
   const { status, data } = error.response;
+
+  if (isMaintenanceResponse(status, toErrorEnvelope(data)?.code)) {
+    useMaintenanceStore.getState().activate();
+    error.handled = true;
+    return;
+  }
 
   switch (status) {
     case 401:
