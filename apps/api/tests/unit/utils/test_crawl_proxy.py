@@ -439,3 +439,36 @@ async def test_relay_both_ways_returns_when_one_direction_finishes() -> None:
     )
     assert _fake_writer(client).closed is True
     assert _fake_writer(upstream).closed is True
+
+
+async def test_crawl_egress_proxy_url_shares_one_proxy_and_reopens_after_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FakeProxy:
+        def __init__(self) -> None:
+            self._closed = False
+            self.url = "http://127.0.0.1:1234"
+
+    opened: list[_FakeProxy] = []
+
+    async def fake_open() -> object:
+        proxy = _FakeProxy()
+        opened.append(proxy)
+        return proxy
+
+    loop = asyncio.get_running_loop()
+    crawl_proxy._proxies.pop(loop, None)
+    crawl_proxy._locks.pop(loop, None)
+    monkeypatch.setattr(crawl_proxy.CrawlEgressProxy, "open", fake_open)
+    try:
+        first = await crawl_proxy.crawl_egress_proxy_url()
+        second = await crawl_proxy.crawl_egress_proxy_url()
+        assert first == second == "http://127.0.0.1:1234"
+        assert len(opened) == 1
+
+        opened[0]._closed = True
+        assert await crawl_proxy.crawl_egress_proxy_url() == "http://127.0.0.1:1234"
+        assert len(opened) == 2
+    finally:
+        crawl_proxy._proxies.pop(loop, None)
+        crawl_proxy._locks.pop(loop, None)
