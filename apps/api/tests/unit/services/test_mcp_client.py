@@ -139,6 +139,7 @@ from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
+from tests.offline_env import MCP_TEST_ENCRYPTION_KEY
 
 # ---------------------------------------------------------------------------
 # Helpers / Factories
@@ -1396,10 +1397,13 @@ class TestMCPTokenStoreCipher:
             with pytest.raises(ValueError, match="not a valid Fernet key"):
                 store._get_cipher()
 
+    @pytest.mark.regression
     def test_the_harness_key_encrypts(self):
-        """The suite's own MCP_ENCRYPTION_KEY must be a real Fernet key, or no test can store a credential."""
+        """The committed MCP_ENCRYPTION_KEY fixture must be a real Fernet key, whatever the shell exports."""
         store = MCPTokenStore(user_id=USER_ID)
-        cipher = store._get_cipher()
+        with patch("app.services.mcp.mcp_token_store.settings") as mock_settings:
+            mock_settings.MCP_ENCRYPTION_KEY = MCP_TEST_ENCRYPTION_KEY
+            cipher = store._get_cipher()
         assert cipher.decrypt(cipher.encrypt(b"token")) == b"token"
 
     def test_encrypt_decrypt_round_trip(self):
