@@ -168,12 +168,15 @@ class TestLoginWorkOS:
             "https://workos.example.com/auth"
         )
         mock_redis.client = AsyncMock()
-        response = await client.get(
-            f"{OAUTH_BASE}/login/workos?return_url=/dashboard",
-            follow_redirects=False,
-        )
+        with patch("app.api.v1.endpoints.oauth.secrets.token_urlsafe", return_value="fixedstate"):
+            response = await client.get(
+                f"{OAUTH_BASE}/login/workos?return_url=/dashboard",
+                follow_redirects=False,
+            )
         assert response.status_code == 307
-        mock_redis.client.setex.assert_awaited_once()
+        mock_redis.client.setex.assert_awaited_once_with(
+            "oauth_login_state:web:fixedstate", LOGIN_STATE_TTL, "/dashboard"
+        )
 
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     @patch("app.api.v1.endpoints.oauth.get_workos_client")

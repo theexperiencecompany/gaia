@@ -175,8 +175,7 @@ class HttpxFetcher(WebpageFetcher):
                         if total > _MAX_RESPONSE_BYTES:
                             raise FetchError("response exceeded size limit", url=url)
                         chunks.append(chunk)
-                    enc = response.charset_encoding or "utf-8"  # pragma: no mutate — aliases
-                    html = b"".join(chunks).decode(enc, errors="replace")
+                    html = b"".join(chunks).decode(response.encoding, errors="replace")
             except ValueError as e:
                 raise FetchError(str(e), url=url) from e
 
