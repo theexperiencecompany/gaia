@@ -111,6 +111,17 @@ async def query_json(
         ):
             target = await resolve_user_file(user_id, rel)
             records, dropped, truncated = await asyncio.to_thread(_load_records, target)
+            requested = set(fields or [])
+            requested.update(c["field"] for c in (where or []) if isinstance(c.get("field"), str))
+            for single in (group_count_by, sort_by, unique_by):
+                if single:
+                    requested.add(single)
+            missing, available = _missing_fields(records, requested)
+            if missing:
+                return (
+                    f"Error: no such field(s) in {path}: {', '.join(missing)}. "
+                    f"Available fields: {', '.join(available)}"
+                )
             result = _apply_query(
                 records,
                 where=where or [],
@@ -215,6 +226,14 @@ def _match_record(record: JSONRecord, where: list[dict[str, Any]], match: str) -
         return True
     results = (_match_condition(record, c) for c in where)
     return all(results) if match == "all" else any(results)
+
+
+def _missing_fields(records: list[JSONRecord], requested: set[str]) -> tuple[list[str], list[str]]:
+    """Requested fields no record carries, plus the field names records do carry (bounded)."""
+    if not records or not requested:
+        return [], []
+    available = sorted({key for record in records for key in record})
+    return sorted(requested - set(available)), available[:50]
 
 
 def _apply_query(

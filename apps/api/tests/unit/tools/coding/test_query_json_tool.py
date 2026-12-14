@@ -312,6 +312,57 @@ async def test_tool_count_only(tmp_path: Path) -> None:
     assert json.loads(out) == {"count": 2}
 
 
+async def test_tool_group_by_unknown_field_lists_available_fields(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "group_count_by": "sender"}, config=CONFIG
+        )
+    assert out.startswith("Error: no such field(s) in inbox.jsonl: sender.")
+    assert "Available fields: from, isRead, labels, subject, threadId, time" in out
+
+
+async def test_tool_project_unknown_field_lists_available_fields(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "fields": ["nope", "nah"]}, config=CONFIG
+        )
+    assert out.startswith("Error: no such field(s) in inbox.jsonl: nah, nope.")
+    assert "from" in out
+
+
+async def test_tool_available_fields_listing_is_capped(tmp_path: Path) -> None:
+    wide = {f"f{i:02d}": i for i in range(55)}
+    with _mock_resolve(_jsonl(tmp_path, records=[wide])):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "group_count_by": "sender"}, config=CONFIG
+        )
+    assert "f49" in out
+    assert "f50" not in out
+
+
+async def test_tool_filter_unknown_field_lists_available_fields(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {
+                "path": "inbox.jsonl",
+                "where": [{"field": "sender", "op": "equals", "value": "ana@example.com"}],
+            },
+            config=CONFIG,
+        )
+    assert out.startswith("Error: no such field(s) in inbox.jsonl: sender.")
+    assert "from" in out
+
+
+async def test_tool_unknown_field_on_empty_file_stays_no_matches(tmp_path: Path) -> None:
+    empty = tmp_path / "inbox.jsonl"
+    empty.write_text("")
+    with _mock_resolve(empty):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "group_count_by": "sender"}, config=CONFIG
+        )
+    assert out == "(no matches)"
+
+
 async def test_tool_no_matches(tmp_path: Path) -> None:
     with _mock_resolve(_jsonl(tmp_path)):
         out = await query_json.ainvoke(
