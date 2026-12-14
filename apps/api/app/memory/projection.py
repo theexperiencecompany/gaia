@@ -29,6 +29,7 @@ from app.services.storage._vfs_common import (
     write_readonly_body,
     write_rw_if_changed,
 )
+from shared.py.wide_events import log
 
 # --- Path constants ---------------------------------------------------------
 
@@ -104,13 +105,20 @@ def materialize_memory(user_root: Path, docs: list[MemoryFileProjection], guide_
     """
     memory_root = user_root / MEMORY_DIRNAME
     memory_root.mkdir(parents=True, exist_ok=True)
+    root_resolved = memory_root.resolve()
     write_rw_if_changed(memory_root / GUIDE_FILENAME, guide_md)
 
     written = 0
     expected = {GUIDE_FILENAME}
     for doc in docs:
+        target = (memory_root / doc["path"]).resolve(strict=False)
+        if target == root_resolved or not target.is_relative_to(root_resolved):
+            log.warning(
+                "memory_projection_path_escape_blocked",
+                path=doc["path"],
+            )
+            continue
         expected.add(doc["path"])
-        target = memory_root / doc["path"]
         if matches_text(target, doc["content"]):
             continue
         target.parent.mkdir(parents=True, exist_ok=True)

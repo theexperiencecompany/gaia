@@ -50,6 +50,7 @@ from app.services.platform_link_service import (
 )
 from app.services.turn_timings import TurnStep, turn_step
 from app.utils.auth_utils import resolve_bot_user
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.bots import BotAudioTranscribed, BotSessionReset
 from shared.py.analytics.catalog.chat import ChatMessageRefused
@@ -295,7 +296,7 @@ async def get_settings(
             integration_id = integration_doc.integration_id
             status = integration_doc.status
             if integration_id:
-                integration_details = await get_integration_details(integration_id)
+                integration_details = await get_integration_details(integration_id, user_id=user_id)
                 if integration_details:
                     connected_integrations_list.append(
                         IntegrationInfo(
@@ -356,7 +357,7 @@ async def unlink_account(request: Request) -> UnlinkAccountResponse:
         log.audit(
             "platform account unlink rejected",
             actor=AUDIT_ACTOR_BOT_API,
-            resource=platform_user_id,
+            resource=hash_platform_user_id(platform_user_id),
             provider=platform,
             reason=BotRequestFailure.ACCOUNT_NOT_LINKED,
         )

@@ -1,6 +1,6 @@
 from typing import Union
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.conversation_models import ConversationDescriptionHit, ConversationMessageHit
 from app.models.document_models import Document
@@ -10,7 +10,7 @@ from app.models.web_search_models import WebSearchResult
 
 
 class URLRequest(BaseModel):
-    urls: list[str]  # Always accept array of URLs
+    urls: list[str] = Field(max_length=50)  # Always accept array of URLs
 
 
 class EmailSearchResponse(BaseModel):

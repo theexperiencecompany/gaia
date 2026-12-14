@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { BrowserWindow, systemPreferences } from "electron";
 import { updateDesktopSettings } from "../settings";
 import { loadBackgroundRoute } from "./load-url";
+import { installNavigationGuards } from "./navigation-guard";
 
 /** Reference to the listener window (if created). */
 let listenerWindow: BrowserWindow | null = null;
@@ -55,13 +56,14 @@ export function createWakeListenerWindow(): void {
     skipTaskbar: true,
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.js"),
-      sandbox: false,
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       // Keep the audio pipeline running while hidden.
       backgroundThrottling: false,
     },
   });
+  installNavigationGuards(listenerWindow);
 
   listenerWindow.on("closed", () => {
     listenerWindow = null;

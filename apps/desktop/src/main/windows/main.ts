@@ -9,7 +9,7 @@
  */
 
 import { join } from "node:path";
-import { BrowserWindow, type Event, screen, session, shell } from "electron";
+import { BrowserWindow, screen, session } from "electron";
 import { getApiOrigin } from "../api-origin";
 import { resourcePath } from "../resources";
 import { takeResumeRoute } from "../resume-route";
@@ -21,38 +21,12 @@ import {
 import { loadServerForm } from "../server-switch";
 import { getDesktopSettings } from "../settings";
 import { loadAppRoute } from "./load-url";
+import { installNavigationGuards } from "./navigation-guard";
 import { classifyNavigation } from "./navigation-policy";
 import { resolveNormalBounds } from "./window-geometry";
 
 /** Chromium's net::ERR_ABORTED: a load superseded by another navigation, not a failure. */
 const ERR_ABORTED = -3;
-
-/**
- * Guard top-level navigation of the main window. The renderer shares the
- * privileged preload bridge, so an XSS or rogue redirect to an attacker origin
- * would hand that origin our IPC surface — block navigation outside the app's
- * known-good origins (web server + API origin).
- */
-function guardNavigation(event: Event, url: string): void {
-  // The app's web origin, its API origin, and GAIA Cloud (which serves the
-  // server form for a self-hosted setup) may drive the window.
-  const allowedOrigins = new Set([
-    getAppOrigin(),
-    getCloudOrigin(),
-    new URL(getApiOrigin()).origin,
-  ]);
-
-  const decision = classifyNavigation(url, allowedOrigins);
-  if (decision === "allow") return;
-
-  event.preventDefault();
-
-  if (decision === "open-external") {
-    shell.openExternal(url).catch((err) => {
-      console.error("[Main] Failed to open external URL:", err);
-    });
-  }
-}
 
 /**
  * The first route to load. With a stored session cookie: the page open before
@@ -138,23 +112,9 @@ export async function createMainWindow(): Promise<void> {
     windowReady = false;
   });
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    if (
-      details.url.startsWith("https://") ||
-      details.url.startsWith("http://")
-    ) {
-      shell.openExternal(details.url);
-    }
-    return { action: "deny" };
-  });
-
-  // Block top-level navigation and redirects to untrusted origins, and
-  // forbid embedding webviews — either would expose the preload bridge.
-  mainWindow.webContents.on("will-navigate", guardNavigation);
-  mainWindow.webContents.on("will-redirect", guardNavigation);
-  mainWindow.webContents.on("will-attach-webview", (event) => {
-    event.preventDefault();
-  });
+  // Block top-level navigation and redirects to untrusted origins, forbid
+  // popups/webviews: any of them would inherit the privileged preload bridge.
+  installNavigationGuards(mainWindow);
 
   // A failed page load would leave a blank window. A self-hosted server that
   // is down gets the server form (on GAIA Cloud) so the user can switch;
@@ -175,10 +135,15 @@ export async function createMainWindow(): Promise<void> {
       }
       // The server form lives on Cloud: when it cannot load either, "Try
       // again" goes back to the configured server, not to the form.
-      const retry =
+      const candidate =
         selfHostOrigin && validatedURL.startsWith(`${getCloudOrigin()}/`)
           ? `${selfHostOrigin}/`
           : validatedURL;
+      const allowedOrigins = new Set([getAppOrigin(), getCloudOrigin()]);
+      const retry =
+        classifyNavigation(candidate, allowedOrigins) === "allow"
+          ? candidate
+          : `${getAppOrigin()}/`;
       win
         .loadFile(resourcePath("offline.html"), { query: { retry } })
         .catch(console.error);

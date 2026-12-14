@@ -60,3 +60,15 @@ async def test_the_projected_journal_window_ends_on_the_users_today_not_utcs() -
     episodes.assert_awaited_once_with(
         "u1", date(2026, 6, 15) - timedelta(days=PROJECTION_JOURNAL_DAYS - 1), date(2026, 6, 15)
     )
+
+
+def test_materialize_memory_blocks_paths_outside_the_memory_root(tmp_path) -> None:
+    from app.memory.projection import materialize_memory
+
+    materialize_memory(
+        tmp_path,
+        [{"id": "evil", "path": "../escaped.md", "content": "pwn"}],
+        "# Guide\n",
+    )
+
+    assert not (tmp_path / "escaped.md").exists()

@@ -40,6 +40,7 @@ from app.services.platform_link_service import (
     start_platform_connect,
 )
 from app.utils.errors import create_error
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectInitiated
 from shared.py.wide_events import log
@@ -176,7 +177,7 @@ async def link_platform(
         log.audit(
             "platform account link rejected",
             actor=user_id,
-            resource=platform_user_id,
+            resource=hash_platform_user_id(platform_user_id),
             provider=platform,
             reason="platform_mismatch",
         )

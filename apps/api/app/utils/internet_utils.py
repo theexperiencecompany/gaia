@@ -99,8 +99,8 @@ async def _validate_url_for_fetch(url: str) -> None:
     Safe to call multiple times (e.g. per redirect hop).
     """
     try:
-        parsed = urlparse(url)
-    except ValueError as exc:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid URL.",
@@ -112,7 +112,7 @@ async def _validate_url_for_fetch(url: str) -> None:
             detail="Only http(s) URLs are allowed.",
         )
 
-    hostname = parsed.hostname
+    hostname = parsed.host
     if not hostname:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

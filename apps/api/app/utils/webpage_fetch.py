@@ -44,6 +44,7 @@ _BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.5",
 }
 _HTTPX_TIMEOUT = 15.0
+_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _FIRECRAWL_BLOCK_MARKERS = ("401", "403", "500", "blocked", "bot", "timeout")
 _NON_CONTENT_TAGS = ["script", "style", "nav", "footer", "aside", "iframe", "noscript", "head"]
 
@@ -167,8 +168,16 @@ class HttpxFetcher(WebpageFetcher):
                     url, lambda hop: client.stream("GET", hop)
                 ) as response:
                     response.raise_for_status()
-                    await response.aread()
-                    html = response.text
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in response.aiter_bytes():
+                        total += len(chunk)
+                        if total > _MAX_RESPONSE_BYTES:
+                            raise FetchError("response exceeded size limit", url=url)
+                        chunks.append(chunk)
+                    html = b"".join(chunks).decode(
+                        response.charset_encoding or "utf-8", errors="replace"
+                    )
             except ValueError as e:
                 raise FetchError(str(e), url=url) from e
 
