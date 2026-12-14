@@ -166,31 +166,21 @@ export function readBundleManifest(dir: string): BundleManifest | null {
  * Unpack a verified bundle into an empty staging directory.
  * @throws Error when the bundle is for another release or misses a file it lists.
  */
-export async function unpackBundle(
-  archive: Buffer,
-  stagingDir: string,
-  imageTag: string,
-): Promise<BundleManifest> {
-  await fsp.rm(stagingDir, { recursive: true, force: true });
-  await fsp.mkdir(stagingDir, { recursive: true });
+async function assertArchiveEntriesSafe(archive: Buffer): Promise<void> {
   const listing = await execa("tar", ["-tzf", "-"], { input: archive });
   for (const entry of listing.stdout.split("\n")) {
     if (!entry) continue;
     const withoutSlash = entry.endsWith("/") ? entry.slice(0, -1) : entry;
     assertBundlePath(withoutSlash);
   }
-  await execa("tar", ["-xzf", "-", "-C", stagingDir], { input: archive });
-  const manifest = readBundleManifest(stagingDir);
-  if (!manifest) {
-    throw new Error(`The setup files for GAIA ${imageTag} have no manifest.`);
-  }
-  if (manifest.version !== imageTag) {
-    throw new Error(
-      `The setup files downloaded for GAIA ${imageTag} are for GAIA ${manifest.version}, not ${imageTag}.`,
-    );
-  }
+}
+
+function findMissingOrUnsafeEntries(
+  stagingDir: string,
+  files: string[],
+): string[] {
   const missing: string[] = [];
-  for (const file of manifest.files) {
+  for (const file of files) {
     const target = assertPathInside(stagingDir, file);
     const stat = fs.lstatSync(target, { throwIfNoEntry: false });
     if (!stat) {
@@ -211,6 +201,28 @@ export async function unpackBundle(
       }
     }
   }
+  return missing;
+}
+
+export async function unpackBundle(
+  archive: Buffer,
+  stagingDir: string,
+  imageTag: string,
+): Promise<BundleManifest> {
+  await fsp.rm(stagingDir, { recursive: true, force: true });
+  await fsp.mkdir(stagingDir, { recursive: true });
+  await assertArchiveEntriesSafe(archive);
+  await execa("tar", ["-xzf", "-", "-C", stagingDir], { input: archive });
+  const manifest = readBundleManifest(stagingDir);
+  if (!manifest) {
+    throw new Error(`The setup files for GAIA ${imageTag} have no manifest.`);
+  }
+  if (manifest.version !== imageTag) {
+    throw new Error(
+      `The setup files downloaded for GAIA ${imageTag} are for GAIA ${manifest.version}, not ${imageTag}.`,
+    );
+  }
+  const missing = findMissingOrUnsafeEntries(stagingDir, manifest.files);
   if (missing.length > 0) {
     throw new Error(
       `The setup files for GAIA ${imageTag} are missing ${missing.join(", ")}.`,

@@ -47,6 +47,8 @@ from shared.py.wide_events import McpContext, log
 
 router = APIRouter()
 
+_INTEGRATIONS_PATH = "/integrations"
+
 
 @router.post("/test/{integration_id}", response_model_exclude_none=True)
 async def test_mcp_connection(
@@ -136,7 +138,7 @@ async def test_mcp_connection(
             client.token_store,
             integration_id=integration_id,
             redirect_uri=get_mcp_oauth_redirect_uri(),
-            redirect_path="/integrations",
+            redirect_path=_INTEGRATIONS_PATH,
         )
         log.set(outcome="requires_oauth")
         capture(UserId(user_id), McpConnectionTested(status="requires_oauth"))
@@ -195,9 +197,9 @@ async def mcp_oauth_callback(
         )
     state_token = parts[0]
     integration_id = parts[1]
-    redirect_path = parts[2] if len(parts) > 2 else "/integrations"
+    redirect_path = parts[2] if len(parts) > 2 else _INTEGRATIONS_PATH
     if not is_safe_redirect_path(redirect_path):
-        redirect_path = "/integrations"
+        redirect_path = _INTEGRATIONS_PATH
     log.set(mcp=McpContext(operation="connect", server_id=integration_id))
 
     callback = _McpCallback(

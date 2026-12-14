@@ -139,7 +139,7 @@ class CrawlEgressProxy:
 
     @property
     def url(self) -> str:
-        return f"http://{_LOOPBACK}:{self._port}"
+        return f"http://{_LOOPBACK}:{self._port}"  # NOSONAR python:S5332 — loopback-only proxy for Chromium
 
     def close(self) -> None:
         self._closed = True
