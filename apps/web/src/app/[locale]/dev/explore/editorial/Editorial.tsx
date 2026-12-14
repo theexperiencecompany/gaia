@@ -1,34 +1,30 @@
 "use client";
 
 import { PlusSignIcon } from "@icons";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import {
-  APPS,
-  appName,
-  isByGaia,
-  MARKETPLACE_PATH,
-} from "../../marketplace/appModel";
+import { APPS, isByGaia } from "../../marketplace/appModel";
 import NewTaskModal from "../../tasks/NewTaskModal";
-import { GaiaMark } from "../../tasks/TaskIconTile";
 import TaskSection from "../../tasks/TaskSection";
-import { CategoryBar } from "../CategoryBar";
 import { SearchField } from "../FilterFields";
 import type { MyApps } from "../myApps";
 import { TemplateRow } from "../TemplateRow";
 import { TEMPLATES, type Template } from "../templateModel";
 import { useExplore } from "../useExplore";
 import { AppIndex } from "./AppIndex";
-import { AppSpotlight } from "./AppSpotlight";
-import { FeaturedCard } from "./FeaturedCard";
+import { AREAS, areaOf } from "./areas";
+import { UseCaseCard } from "./UseCaseCard";
 
-/** Apps given their own row: the ones GAIA does the most in. */
-const SPOTLIGHTS = 4;
-const MIN_SPOTLIGHT = 2;
-const JOB_ROWS = 8;
-const INDEX_TILES = 16;
+const AREA_CARDS = 6;
+const INDEX_TILES = 12;
+
+/** Ways of saying it that show the box takes a sentence, not just a search term. */
+const EXAMPLES = [
+  "Every morning, plan my day",
+  "Tell me when a PR needs my review",
+  "Remind me about rent each month",
+];
 
 function ShowAll({
   isOpen,
@@ -48,46 +44,69 @@ function ShowAll({
       inset="tight"
       aria-expanded={isOpen}
       onPress={onToggle}
-      className="mt-1 h-9 min-w-0 text-[13px]"
+      className="mt-2 h-9 min-w-0 text-[13px]"
     >
       {isOpen ? "Show fewer" : `Show all ${count}`}
     </GaiaButton>
   );
 }
 
+/** One part of life, as cards: a few to start, the rest a click away. */
+function AreaShelf({
+  id,
+  title,
+  description,
+  templates,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  templates: Template[];
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  if (templates.length === 0) return null;
+  const shown = isOpen ? templates : templates.slice(0, AREA_CARDS);
+  return (
+    <TaskSection
+      id={id}
+      title={title}
+      count={templates.length}
+      description={description}
+    >
+      <ul className="grid gap-2 px-2 sm:grid-cols-2 lg:grid-cols-3">
+        {shown.map((template) => (
+          <li key={template.data.id} className="flex">
+            <UseCaseCard template={template} />
+          </li>
+        ))}
+      </ul>
+      {templates.length > AREA_CARDS && (
+        <ShowAll
+          isOpen={isOpen}
+          count={templates.length}
+          onToggle={() => setIsOpen((open) => !open)}
+        />
+      )}
+    </TaskSection>
+  );
+}
+
 /**
- * Explore as one catalogue of what GAIA can do and where: a featured use-case, the
- * apps GAIA does most in with their use-cases beside them, everything by job, then
- * every app. Search covers both and, when nothing fits, offers to make it a task.
+ * Explore laid out the way a life is: work, personal, school. It opens on one box
+ * that takes a sentence, so finding something and making your own are the same
+ * motion. Apps sit at the bottom, as what all of it works with.
  */
 export function Editorial({ mine }: { mine: MyApps }) {
   const explore = useExplore(TEMPLATES);
   const { filters, setFilters } = explore;
   const query = filters.query.trim();
   const [composing, setComposing] = useState<string | null>(null);
-  const [allJobs, setAllJobs] = useState(false);
   const [allApps, setAllApps] = useState(false);
 
-  const byApp = useMemo(() => {
-    const groups = new Map<string, Template[]>();
-    for (const template of explore.results) {
-      for (const id of template.data.integration_ids)
-        groups.set(id, [...(groups.get(id) ?? []), template]);
-    }
-    return groups;
-  }, [explore.results]);
-  const caseCount = (id: string) => byApp.get(id)?.length ?? 0;
+  const caseCount = (id: string) =>
+    TEMPLATES.filter((template) => template.integration_ids.includes(id))
+      .length;
   const isConnected = (id: string) => mine.status[id] === "connected";
-
-  const featured =
-    explore.results.find(({ data }) => data.featured) ?? explore.results[0];
-  const spotlights = [...byApp.entries()]
-    .filter(([, templates]) => templates.length >= MIN_SPOTLIGHT)
-    .sort((a, b) => b[1].length - a[1].length)
-    .slice(0, SPOTLIGHTS);
-  const appFree = explore.results.filter(
-    ({ data }) => data.integration_ids.length === 0,
-  );
   const needle = query.toLowerCase();
   const apps = APPS.filter(
     (app) =>
@@ -99,32 +118,50 @@ export function Editorial({ mine }: { mine: MyApps }) {
       caseCount(b.integrationId) - caseCount(a.integrationId) ||
       a.name.localeCompare(b.name),
   );
-  const jobs = allJobs ? explore.results : explore.results.slice(0, JOB_ROWS);
   const tiles = allApps || query ? apps : apps.slice(0, INDEX_TILES);
+  const unfiled = explore.results.filter((template) => !areaOf(template));
 
   return (
     <div className="dark min-h-dvh w-full bg-primary-bg text-zinc-100 selection:bg-[#00364b] selection:text-accent">
-      <main className="mx-auto w-full max-w-[60rem] px-5 pt-16 pb-32">
-        <header className="px-2">
-          <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.02em] text-white">
-            Explore
+      <main className="mx-auto w-full max-w-[60rem] px-5 pt-20 pb-32">
+        <header className="mx-auto max-w-2xl px-2 text-center">
+          <h1 className="text-[32px] leading-tight font-semibold tracking-[-0.02em] text-white">
+            What should GAIA take care of?
           </h1>
-          <p className="mt-1.5 text-[15px] leading-6 text-zinc-400">
-            Everything GAIA can do for you, and the apps it does it in.
+          <p className="mt-2 text-[15px] leading-6 text-zinc-400">
+            Pick something below, or say it in your own words.
           </p>
+          <SearchField
+            value={filters.query}
+            onChange={(next) => setFilters({ query: next })}
+            placeholder="Every Friday, send me a summary of my week"
+            className="mt-8 w-full"
+          />
+          {!query && (
+            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+              {EXAMPLES.map((example) => (
+                <GaiaButton
+                  key={example}
+                  size="sm"
+                  variant="default-soft"
+                  tone="muted"
+                  hoverTone="bright"
+                  inset="tight"
+                  onPress={() => setComposing(example)}
+                  className="h-8 min-w-0 text-[13px]"
+                >
+                  {example}
+                </GaiaButton>
+              ))}
+            </div>
+          )}
         </header>
-        <SearchField
-          value={filters.query}
-          onChange={(next) => setFilters({ query: next })}
-          placeholder="Search use-cases and apps"
-          className="mt-8 w-full"
-        />
 
         {query ? (
-          <div className="mt-10 space-y-11">
+          <div className="mt-12 space-y-11">
             <TaskSection
-              id="found-use-cases"
-              title="Use-cases"
+              id="found"
+              title="Matches"
               count={explore.results.length}
             >
               <GaiaButton
@@ -158,69 +195,29 @@ export function Editorial({ mine }: { mine: MyApps }) {
             )}
           </div>
         ) : (
-          <div className="mt-10 space-y-14">
-            {featured && <FeaturedCard template={featured} />}
-
-            <div className="space-y-10">
-              {spotlights.map(([id, templates]) => {
-                const app = APPS.find((item) => item.integrationId === id);
-                return (
-                  <AppSpotlight
-                    key={id}
-                    name={appName(id)}
-                    href={app ? `${MARKETPLACE_PATH}/${app.slug}` : undefined}
-                    icon={
-                      <IntegrationIcon
-                        integrationId={id}
-                        iconUrl={app?.iconUrl}
-                        category={app?.category}
-                        size={24}
-                      />
-                    }
-                    templates={templates}
-                  />
-                );
-              })}
-              {appFree.length > 0 && (
-                <AppSpotlight
-                  name="No apps needed"
-                  icon={<GaiaMark size={22} />}
-                  templates={appFree}
-                />
-              )}
-            </div>
-
-            <TaskSection
-              id="jobs"
-              title="By job"
-              count={explore.results.length}
-            >
-              <div className="mb-2">
-                <CategoryBar
-                  categories={explore.categories}
-                  value={filters.category}
-                  onChange={(category) => setFilters({ category })}
-                />
-              </div>
-              <ul>
-                {jobs.map((template) => (
-                  <TemplateRow key={template.data.id} template={template} />
-                ))}
-              </ul>
-              {explore.results.length > JOB_ROWS && (
-                <ShowAll
-                  isOpen={allJobs}
-                  count={explore.results.length}
-                  onToggle={() => setAllJobs((open) => !open)}
-                />
-              )}
-            </TaskSection>
-
+          <div className="mt-16 space-y-14">
+            {AREAS.map((area) => (
+              <AreaShelf
+                key={area.id}
+                id={area.id}
+                title={area.title}
+                description={area.description}
+                templates={explore.results.filter(
+                  (template) => areaOf(template) === area,
+                )}
+              />
+            ))}
+            <AreaShelf
+              id="community"
+              title="From the community"
+              description="Made and shared by people who use GAIA."
+              templates={unfiled}
+            />
             <TaskSection
               id="apps"
-              title="All apps"
+              title="Works with"
               count={apps.length}
-              description="GAIA's own first, then ones people in the community built."
+              description="Open an app to see everything GAIA can do in it. Community apps are marked."
             >
               <AppIndex
                 apps={tiles}

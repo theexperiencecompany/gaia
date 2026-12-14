@@ -921,7 +921,6 @@
 @source "../../[locale]/(main)/setup/page.tsx";
 @source "../../[locale]/(main)/todos/page.tsx";
 @source "../../[locale]/(main)/workflows/page.tsx";
-@source "../../[locale]/dev/explore/CategoryBar.tsx";
 @source "../../[locale]/dev/explore/FilterFields.tsx";
 @source "../../[locale]/dev/explore/matchTemplate.ts";
 @source "../../[locale]/dev/explore/myApps.ts";
@@ -1202,9 +1201,8 @@
 @source "../../[locale]/(main)/workflows/[id]/page.tsx";
 @source "../../[locale]/dev/explore/[slug]/page.dev.tsx";
 @source "../../[locale]/dev/explore/editorial/AppIndex.tsx";
-@source "../../[locale]/dev/explore/editorial/AppSpotlight.tsx";
+@source "../../[locale]/dev/explore/editorial/areas.ts";
 @source "../../[locale]/dev/explore/editorial/Editorial.tsx";
-@source "../../[locale]/dev/explore/editorial/FeaturedCard.tsx";
 @source "../../[locale]/dev/explore/editorial/UseCaseCard.tsx";
 @source "../../[locale]/dev/marketplace/[slug]/page.dev.tsx";
 @source "../../[locale]/dev/tasks/real/mapTask.ts";

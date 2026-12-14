@@ -16,7 +16,7 @@ export function UseCaseCard({ template }: { template: Template }) {
       variant="sunken"
       shape="md"
       inset="none"
-      className="h-auto w-full min-w-0 text-left"
+      className="h-full w-full min-w-0 text-left"
     >
       <span className="flex w-full min-w-0 flex-col gap-3 p-4 whitespace-normal">
         <span className="flex items-center gap-3">
