@@ -114,3 +114,32 @@ def test_materialize_memory_replaces_a_symlink_file_instead_of_writing_through(
     target = user_root / "memory" / "facts" / "work.md"
     assert not target.is_symlink()
     assert target.read_text(encoding="utf-8") == "projected"
+
+
+def test_materialize_memory_blocks_directory_swap_during_write(tmp_path, monkeypatch) -> None:
+    from app.memory import projection
+    from app.memory.projection import materialize_memory
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    user_root = tmp_path / "user"
+    (user_root / "memory" / "facts").mkdir(parents=True)
+
+    original = projection._projected_file_matches
+
+    def swap_after_parent_opened(dir_fd, name, expected):
+        facts = user_root / "memory" / "facts"
+        facts.rename(user_root / "memory" / "facts-old")
+        facts.symlink_to(outside, target_is_directory=True)
+        return original(dir_fd, name, expected)
+
+    monkeypatch.setattr(projection, "_projected_file_matches", swap_after_parent_opened)
+
+    written = materialize_memory(
+        user_root,
+        [{"id": "fact", "path": "facts/work.md", "content": "projected"}],
+        "# Guide\n",
+    )
+
+    assert written == 1
+    assert not (outside / "work.md").exists()
