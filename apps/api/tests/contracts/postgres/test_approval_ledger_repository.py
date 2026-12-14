@@ -678,3 +678,45 @@ class TestListCap:
         )
 
         assert len(rows) == 2
+
+
+class TestAddressedToABotChat:
+    async def test_a_pending_approval_is_found_by_the_bot_chat_it_was_sent_to_oldest_first(
+        self, user_id: str, conversation_id: str, make_conversation: MakeConversation
+    ) -> None:
+        other_chat = await make_conversation()
+        first = await _register(conversation_id, user_id, "first")
+        second = await _register(other_chat, user_id, "second")
+        elsewhere = await _register(conversation_id, user_id, "elsewhere")
+        unsent = await _register(conversation_id, user_id, "unsent")
+        assert await ledger.address(second, f"telegram:{user_id}")
+        assert await ledger.address(first, f"telegram:{user_id}")
+        assert await ledger.address(elsewhere, f"slack:{user_id}")
+
+        found = await ledger.list_addressed(user_id, f"telegram:{user_id}")
+
+        assert [row.approval_id for row in found] == [first, second]
+        assert unsent not in {row.approval_id for row in found}
+        assert await ledger.list_addressed(new_object_id(), f"telegram:{user_id}") == []
+
+    async def test_the_list_is_bounded(
+        self, user_id: str, conversation_id: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(ledger_module, "_LIST_LIMIT", 1)
+        for fingerprint in ("one", "two"):
+            await ledger.address(
+                await _register(conversation_id, user_id, fingerprint), f"telegram:{user_id}"
+            )
+
+        assert len(await ledger.list_addressed(user_id, f"telegram:{user_id}")) == 1
+
+    async def test_a_decided_approval_cannot_be_addressed_and_leaves_the_list(
+        self, user_id: str, conversation_id: str
+    ) -> None:
+        approval_id = await _register(conversation_id, user_id)
+        assert await ledger.address(approval_id, f"telegram:{user_id}")
+
+        assert await ledger.settle(approval_id, ApprovalOutcome.DENIED)
+
+        assert await ledger.list_addressed(user_id, f"telegram:{user_id}") == []
+        assert await ledger.address(approval_id, f"slack:{user_id}") is False

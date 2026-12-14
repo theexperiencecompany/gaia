@@ -124,12 +124,16 @@ def _waiting(
     *rows: ApprovalLedgerDocument, in_todo_chat: tuple[ApprovalLedgerDocument, ...] = ()
 ) -> AbstractContextManager[AsyncMock]:
     numbered = [PendingApproval(number=n, row=row) for n, row in enumerate(rows, start=1)]
-    asked_elsewhere = [PendingApproval(number=1, row=row) for row in in_todo_chat]
+    asked_elsewhere: dict[str, list[PendingApproval]] = {}
+    for row in in_todo_chat:
+        asked_elsewhere.setdefault(row.conversation_id, []).append(
+            PendingApproval(number=1, row=row)
+        )
 
     async def pending(conversation_id: str, user_id: str) -> list[PendingApproval]:
         if user_id != USER:
             return []
-        return {CHAT: numbered, TODO_CHAT: asked_elsewhere}.get(conversation_id, [])
+        return {CHAT: numbered, **asked_elsewhere}.get(conversation_id, [])
 
     return patch(f"{MODULE}.pending_approvals", AsyncMock(side_effect=pending))
 
@@ -192,6 +196,24 @@ class TestTheList:
             ("ap9", OpenItemKind.APPROVAL, None, "todo:todo-1"),
         ]
         seams.addressed.assert_awaited_once_with(USER, f"telegram:{USER}")
+
+    async def test_approvals_sent_here_from_different_chats_are_listed_oldest_first(
+        self, seams: Seams
+    ) -> None:
+        newer = _background_row("ap8").model_copy(
+            update={"conversation_id": "a-chat", "created_at": datetime.now(UTC)}
+        )
+        older = _background_row("ap9").model_copy(
+            update={
+                "conversation_id": "z-chat",
+                "created_at": datetime.now(UTC) - timedelta(hours=1),
+            }
+        )
+        seams.addressed.return_value = [newer, older]
+        with _waiting(in_todo_chat=(newer, older)):
+            items = await open_items(USER, CHAT)
+
+        assert [item.id for item in items] == ["ap9", "ap8"]
 
     async def test_an_approval_sent_here_that_no_longer_waits_is_not_listed(
         self, seams: Seams

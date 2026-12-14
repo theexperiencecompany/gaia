@@ -822,3 +822,69 @@ class TestAQuestionIsToldToTheUserOnce:
         await _asked_ago(pg_engine, QUESTION_TTL + timedelta(minutes=1))
 
         assert await repo.claim_announcements(USER, "batch-1") == []
+
+    async def test_queueing_one_ask_leaves_the_others_and_other_users_alone(
+        self, repo: WaitsRepository
+    ) -> None:
+        await _ask(repo)
+        await _ask(repo, waiter_id=TODO_2, conversation_id="conv-1")
+        first, second = await repo.find_open(USER, QUESTION)
+
+        wrong_user = first.model_copy(update={"user_id": OTHER})
+        assert await repo.queue_announcement(wrong_user) is False
+        assert await repo.queue_announcement(first) is True
+
+        assert [w.id for w in await repo.claim_announcements(USER, "batch-1")] == [first.id]
+        assert await repo.queue_announcement(second) is True
+
+    async def test_asks_a_batch_told_are_not_taken_again_by_the_same_job(
+        self, repo: WaitsRepository
+    ) -> None:
+        await self._queued(repo)
+        [asked] = await repo.claim_announcements(USER, "batch-1")
+        await repo.mark_announced([asked.id])
+
+        assert await repo.claim_announcements(USER, "batch-1") == []
+
+    async def test_marking_some_asks_told_leaves_the_rest_claimed(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo, ("conv-0", "conv-1"))
+        first, second = await repo.claim_announcements(USER, "batch-1")
+
+        await repo.mark_announced([first.id])
+
+        states = await _sql(pg_engine, "SELECT id, announcement FROM waits")
+        assert dict(states) == {first.id: "sent", second.id: "claimed"}
+
+    async def test_a_claim_lapses_only_after_its_whole_lease(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        [asked] = await repo.claim_announcements(USER, "batch-1")
+        now = datetime(2030, 1, 1, tzinfo=UTC)
+        with time_machine.travel(now, tick=False):
+            await _sql(
+                pg_engine,
+                "UPDATE waits SET created_at = :now, announcement_claimed_at = :at",
+                now=now,
+                at=now - ASK_CLAIM_LEASE,
+            )
+            assert await repo.claim_announcements(USER, "batch-2") == []
+            await _sql(
+                pg_engine,
+                "UPDATE waits SET announcement_claimed_at = :at",
+                at=now - ASK_CLAIM_LEASE - timedelta(seconds=1),
+            )
+            assert [w.id for w in await repo.claim_announcements(USER, "batch-2")] == [asked.id]
+
+    async def test_a_claim_skips_asks_another_batch_is_taking_instead_of_waiting_on_them(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        async with pg_engine.begin() as holder:
+            await holder.execute(text("SELECT id FROM waits FOR UPDATE"))
+
+            taken = await asyncio.wait_for(repo.claim_announcements(USER, "batch-2"), timeout=5)
+
+        assert taken == []

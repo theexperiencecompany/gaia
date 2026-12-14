@@ -235,7 +235,7 @@ async def _approvals_sent_here(user_id: str, conversation_id: str) -> list[Appro
         for row in await approval_ledger_repository.list_addressed(user_id, address)
     }
     waiting: list[ApprovalLedgerDocument] = []
-    for asked_in in {row.conversation_id for row in sent.values()}:
+    for asked_in in sorted({row.conversation_id for row in sent.values()}):
         waiting.extend(
             sent[pending.row.approval_id]
             for pending in await pending_approvals(asked_in, user_id)
