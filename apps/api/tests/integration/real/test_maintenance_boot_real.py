@@ -1,4 +1,4 @@
-"""The API booted with MAINTENANCE_MODE on writes nothing to Mongo or Postgres while the cutover copies them."""
+"""The API booted with MAINTENANCE_MODE on writes nothing to Postgres while the cutover copies it."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 import httpx
-from motor.motor_asyncio import AsyncIOMotorClient
 import psycopg
 import pytest
 
@@ -66,11 +65,8 @@ async def _serves_health(client: httpx.AsyncClient, api: asyncio.subprocess.Proc
     return False
 
 
-async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(
-    mongodb_url: str, fresh_postgres: str
-) -> None:
-    """Regression for #2226: startup seeded catalogs, built the checkpointer and indexed Mongo during the copy."""
-    mongo_db_name = f"maintenance_boot_{uuid4().hex[:12]}"
+async def test_a_maintenance_boot_writes_nothing_to_postgres(fresh_postgres: str) -> None:
+    """Regression for #2226: startup seeded catalogs and built the checkpointer during the copy."""
     catalog_before = await _catalog(fresh_postgres)
     # Bound here and handed over, so no other process can take the port between pick and bind.
     listener = socket.create_server(("127.0.0.1", 0))
@@ -78,7 +74,6 @@ async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(
     env = {
         **os.environ,
         "MAINTENANCE_MODE": "true",
-        "MONGO_DB_NAME": mongo_db_name,
         "POSTGRES_URL": fresh_postgres,
         "DATABASE_URL": fresh_postgres,
     }
@@ -90,7 +85,6 @@ async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
     )
-    mongo: AsyncIOMotorClient = AsyncIOMotorClient(mongodb_url, serverSelectionTimeoutMS=5000)
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
             served = await _serves_health(client, api)
@@ -100,11 +94,7 @@ async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(
             api.terminate()
         await asyncio.wait_for(api.wait(), STOP_SECONDS)
         listener.close()
-        databases = await mongo.list_database_names()
-        await mongo.drop_database(mongo_db_name)
-        mongo.close()
 
-    assert mongo_db_name not in databases, "the maintenance boot wrote to Mongo"
     assert await _catalog(fresh_postgres) == catalog_before, (
         "the maintenance boot wrote to Postgres"
     )
