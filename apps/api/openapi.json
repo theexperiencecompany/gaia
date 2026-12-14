@@ -173,6 +173,7 @@
             "type": "integer"
           },
           "date": {
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
@@ -319,14 +320,6 @@
         ],
         "title": "AddUserIntegrationResponse",
         "type": "object"
-      },
-      "AgentType": {
-        "description": "Agent type handling the reminder task.",
-        "enum": [
-          "static"
-        ],
-        "title": "AgentType",
-        "type": "string"
       },
       "ApiCallConfig": {
         "description": "Configuration for an action that issues an HTTP request when invoked.",
@@ -605,12 +598,26 @@
         "description": "A gated action waiting on the user's approval, in the conversation its card waits in.",
         "properties": {
           "approval_id": {
-            "title": "Approval Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
           },
           "conversation_id": {
-            "title": "Conversation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           },
           "kind": {
             "const": "approval",
@@ -1679,17 +1686,6 @@
             ],
             "title": "Email Memory Processed At"
           },
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
           "first_steps": {
             "anyOf": [
               {
@@ -1743,29 +1739,6 @@
               }
             ],
             "title": "Inactive Email Count"
-          },
-          "integration_scan_states": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Integration Scan States"
-          },
-          "is_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Active"
           },
           "last_active_at": {
             "anyOf": [
@@ -1821,7 +1794,9 @@
           "notification_channel_prefs": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "type": "boolean"
+                },
                 "type": "object"
               },
               {
@@ -1847,7 +1822,9 @@
           "platform_links": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/PlatformLinkRecord"
+                },
                 "type": "object"
               },
               {
@@ -1859,7 +1836,10 @@
           "platform_links_connected_at": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "format": "date-time",
+                  "type": "string"
+                },
                 "type": "object"
               },
               {
@@ -1940,69 +1920,6 @@
         "title": "AuthenticatedUserResponse",
         "type": "object"
       },
-      "AuthorDetails": {
-        "description": "Author details model for populated team member information.",
-        "properties": {
-          "avatar": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avatar"
-          },
-          "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "linkedin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linkedin"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "twitter": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Twitter"
-          }
-        },
-        "required": [
-          "name",
-          "role"
-        ],
-        "title": "AuthorDetails",
-        "type": "object"
-      },
       "AuthoredGateView": {
         "description": "An authored gate as the API returns it, with what the user reads about it.",
         "properties": {
@@ -2045,7 +1962,8 @@
           },
           "skipped_count": {
             "default": 0,
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Skipped Count",
             "type": "integer"
           }
@@ -2414,6 +2332,7 @@
             "items": {
               "$ref": "#/components/schemas/ConversationSyncItem"
             },
+            "maxItems": 500,
             "title": "Conversations",
             "type": "array"
           }
@@ -2458,93 +2377,6 @@
         ],
         "title": "BlobStoreKind",
         "type": "string"
-      },
-      "BlogCountResponse": {
-        "description": "Response for the total count of blog posts.",
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "count"
-        ],
-        "title": "BlogCountResponse",
-        "type": "object"
-      },
-      "BlogPost": {
-        "description": "Blog post response model.",
-        "properties": {
-          "author_details": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/AuthorDetails"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Author Details"
-          },
-          "authors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Authors",
-            "type": "array"
-          },
-          "category": {
-            "title": "Category",
-            "type": "string"
-          },
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "id": {
-            "description": "Unique identifier for the blog post",
-            "title": "Id",
-            "type": "string"
-          },
-          "image": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "date",
-          "authors",
-          "category",
-          "content",
-          "slug",
-          "id"
-        ],
-        "title": "BlogPost",
-        "type": "object"
       },
       "Body_bot_transcribe_bot_audio": {
         "properties": {
@@ -3240,7 +3072,8 @@
             "type": "string"
           },
           "date": {
-            "description": "User-local YYYY-MM-DD.",
+            "description": "The user-local day.",
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
@@ -4018,6 +3851,7 @@
             "type": "string"
           },
           "date": {
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
@@ -4418,7 +4252,18 @@
           },
           "delivered_channels": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
+                  "type": "string"
+                }
+              ]
             },
             "title": "Delivered Channels",
             "type": "array"
@@ -4704,13 +4549,12 @@
           "source": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/BrowserLoginSource"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Source"
+            ]
           },
           "source_browser": {
             "anyOf": [
@@ -4757,6 +4601,14 @@
         ],
         "title": "BrowserLoginResponse",
         "type": "object"
+      },
+      "BrowserLoginSource": {
+        "description": "Where a saved login came from.\n\nAbsent for logins acquired by browsing; stamped on the per-host docs the\ngaia connect CLI import writes.",
+        "enum": [
+          "import"
+        ],
+        "title": "BrowserLoginSource",
+        "type": "string"
       },
       "BrowserResultSnapshot": {
         "description": "Immutable snapshot of the final result for the task record.",
@@ -5180,8 +5032,14 @@
             "type": "string"
           },
           "source": {
-            "title": "Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/BrowserSessionStatus"
@@ -6076,8 +5934,19 @@
         "description": "Per-channel delivery settings for a notification request.",
         "properties": {
           "channel_type": {
-            "title": "Channel Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "enum": [
+                  "push",
+                  "conversation"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Channel Type"
           },
           "config": {
             "additionalProperties": true,
@@ -6116,8 +5985,19 @@
         "description": "Delivery outcome of a notification on a single channel.",
         "properties": {
           "channel_type": {
-            "title": "Channel Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "enum": [
+                  "push",
+                  "conversation"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Channel Type"
           },
           "delivered_at": {
             "anyOf": [
@@ -6141,11 +6021,6 @@
               }
             ],
             "title": "Error Message"
-          },
-          "retry_count": {
-            "default": 0,
-            "title": "Retry Count",
-            "type": "integer"
           },
           "skipped": {
             "default": false,
@@ -7625,6 +7500,7 @@
         "description": "A conversation to create: its id and the display/system metadata it starts with.",
         "properties": {
           "conversation_id": {
+            "minLength": 1,
             "title": "Conversation Id",
             "type": "string"
           },
@@ -7638,29 +7514,10 @@
             "title": "Is Onboarding Demo",
             "type": "boolean"
           },
-          "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": false,
-            "title": "Is System Generated"
-          },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": false,
-            "title": "Is Unread"
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "source": {
             "$ref": "#/components/schemas/ConversationSource"
@@ -7763,26 +7620,15 @@
             "title": "Description"
           },
           "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is System Generated"
+            "description": "Whether GAIA created this conversation itself: exactly when it has a system purpose.",
+            "readOnly": true,
+            "title": "Is System Generated",
+            "type": "boolean"
           },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Unread"
+            "default": false,
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "source": {
             "anyOf": [
@@ -7795,15 +7641,9 @@
             ]
           },
           "starred": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starred"
+            "default": false,
+            "title": "Starred",
+            "type": "boolean"
           },
           "system_purpose": {
             "anyOf": [
@@ -7839,17 +7679,17 @@
           }
         },
         "required": [
+          "system_purpose",
           "conversation_id",
           "user_id",
           "description",
           "starred",
-          "is_system_generated",
-          "system_purpose",
           "is_unread",
           "source",
           "awaiting_approval",
           "createdAt",
           "updatedAt",
+          "is_system_generated",
           "url"
         ],
         "title": "ConversationSummary",
@@ -7931,26 +7771,15 @@
             "type": "boolean"
           },
           "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is System Generated"
+            "description": "Whether GAIA created this conversation itself: exactly when it has a system purpose.",
+            "readOnly": true,
+            "title": "Is System Generated",
+            "type": "boolean"
           },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Unread"
+            "default": false,
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "items": {
             "items": {
@@ -8004,15 +7833,9 @@
             ]
           },
           "starred": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starred"
+            "default": false,
+            "title": "Starred",
+            "type": "boolean"
           },
           "state": {
             "$ref": "#/components/schemas/StateFrame"
@@ -8052,6 +7875,7 @@
           }
         },
         "required": [
+          "system_purpose",
           "items",
           "state",
           "has_older",
@@ -8059,8 +7883,6 @@
           "conversation_id",
           "description",
           "starred",
-          "is_system_generated",
-          "system_purpose",
           "is_unread",
           "createdAt",
           "updatedAt",
@@ -8068,7 +7890,8 @@
           "awaiting_approval",
           "todo_id",
           "source",
-          "listed"
+          "listed",
+          "is_system_generated"
         ],
         "title": "ConversationSyncRow",
         "type": "object"
@@ -8385,10 +8208,6 @@
       "CreateReminderRequest": {
         "description": "Request model for creating a new reminder.",
         "properties": {
-          "agent": {
-            "$ref": "#/components/schemas/AgentType",
-            "description": "Agent handling the reminder task (static only)"
-          },
           "max_occurrences": {
             "anyOf": [
               {
@@ -8403,7 +8222,7 @@
           },
           "payload": {
             "$ref": "#/components/schemas/StaticReminderPayload",
-            "description": "Task-specific data for static reminder"
+            "description": "The title and body the user reads"
           },
           "repeat": {
             "anyOf": [
@@ -8469,7 +8288,6 @@
           }
         },
         "required": [
-          "agent",
           "payload"
         ],
         "title": "CreateReminderRequest",
@@ -8658,12 +8476,6 @@
             ],
             "description": "Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.",
             "title": "Integration Ids"
-          },
-          "is_system_workflow": {
-            "default": false,
-            "description": "Auto-provisioned by GAIA when an integration is connected.",
-            "title": "Is System Workflow",
-            "type": "boolean"
           },
           "prompt": {
             "description": "Detailed execution instructions for the AI",
@@ -11912,7 +11724,7 @@
         "type": "object"
       },
       "FileDeletedResponse": {
-        "description": "Result of removing a file from Mongo, Cloudinary, and the vector index.",
+        "description": "Result of removing a file from Postgres, Cloudinary, and the vector index.",
         "properties": {
           "file_id": {
             "description": "Business id of the deleted file.",
@@ -11939,7 +11751,7 @@
         "type": "object"
       },
       "FileDocument": {
-        "description": "An uploaded file's metadata as stored in the ``files`` collection.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID); the Mongo\n``_id`` (ObjectId) rides along as ``id`` because the update endpoint still\nreturns it. ``updated_at`` is stamped by the base on every write.",
+        "description": "An uploaded file's metadata as stored in the ``files`` table.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
         "properties": {
           "conversation_id": {
             "anyOf": [
@@ -11969,16 +11781,12 @@
             "title": "Description"
           },
           "file_id": {
+            "minLength": 1,
             "title": "File Id",
             "type": "string"
           },
           "filename": {
             "title": "Filename",
-            "type": "string"
-          },
-          "id": {
-            "default": "",
-            "title": "Id",
             "type": "string"
           },
           "page_wise_summary": {
@@ -12006,6 +11814,7 @@
           "public_id": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -12026,10 +11835,13 @@
             "title": "Sandbox Path"
           },
           "size": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
             "title": "Size",
             "type": "integer"
           },
           "type": {
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$",
             "title": "Type",
             "type": "string"
           },
@@ -12496,11 +12308,6 @@
             "title": "Id",
             "type": "string"
           },
-          "isThread": {
-            "default": false,
-            "title": "Isthread",
-            "type": "boolean"
-          },
           "is_unread": {
             "default": false,
             "title": "Is Unread",
@@ -12555,7 +12362,6 @@
           "time",
           "snippet",
           "body",
-          "isThread",
           "is_unread",
           "labelIds"
         ],
@@ -14251,10 +14057,6 @@
       "IntegrationListCard": {
         "description": "The integration_list_data card: the marketplace integrations a list search suggested.",
         "properties": {
-          "hasSuggestions": {
-            "title": "Hassuggestions",
-            "type": "boolean"
-          },
           "suggested": {
             "items": {
               "$ref": "#/components/schemas/SuggestedIntegrationCard"
@@ -14264,7 +14066,6 @@
           }
         },
         "required": [
-          "hasSuggestions",
           "suggested"
         ],
         "title": "IntegrationListCard",
@@ -15476,6 +15277,7 @@
             "type": "array"
           },
           "conversation_id": {
+            "minLength": 1,
             "title": "Conversation Id",
             "type": "string"
           },
@@ -15511,39 +15313,21 @@
             "title": "Has Older",
             "type": "boolean"
           },
-          "id": {
-            "default": "",
-            "title": "Id",
-            "type": "string"
-          },
           "is_onboarding_demo": {
             "default": false,
             "title": "Is Onboarding Demo",
             "type": "boolean"
           },
           "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": false,
-            "title": "Is System Generated"
+            "description": "Whether GAIA created this conversation itself: exactly when it has a system purpose.",
+            "readOnly": true,
+            "title": "Is System Generated",
+            "type": "boolean"
           },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": false,
-            "title": "Is Unread"
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "items": {
             "items": {
@@ -15586,15 +15370,9 @@
             "$ref": "#/components/schemas/ConversationSource"
           },
           "starred": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starred"
+            "default": false,
+            "title": "Starred",
+            "type": "boolean"
           },
           "state": {
             "$ref": "#/components/schemas/StateFrame"
@@ -15642,20 +15420,19 @@
           "state",
           "has_older",
           "cursor",
+          "system_purpose",
           "conversation_id",
           "description",
-          "is_system_generated",
-          "system_purpose",
           "is_unread",
           "source",
           "is_onboarding_demo",
-          "id",
           "user_id",
           "starred",
           "todo_id",
           "artifacts",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "is_system_generated"
         ],
         "title": "LoadedConversation",
         "type": "object"
@@ -16991,7 +16768,7 @@
             "description": "First memory in the chain",
             "title": "Root Id"
           },
-          "source_id": {
+          "source_conversation_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -17000,8 +16777,8 @@
                 "type": "null"
               }
             ],
-            "description": "Source identifier (conversation ID, email ID, ...)",
-            "title": "Source Id"
+            "description": "The conversation this memory was learned from, while it exists",
+            "title": "Source Conversation Id"
           },
           "source_type": {
             "$ref": "#/components/schemas/MemorySourceType",
@@ -17046,7 +16823,7 @@
           "forget_after",
           "forget_reason",
           "source_type",
-          "source_id",
+          "source_conversation_id",
           "created_at",
           "updated_at",
           "relevance_score",
@@ -18262,25 +18039,9 @@
       },
       "NoteResponse": {
         "properties": {
-          "auto_created": {
-            "default": false,
-            "title": "Auto Created",
-            "type": "boolean"
-          },
           "content": {
             "title": "Content",
             "type": "string"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
           },
           "id": {
             "title": "Id",
@@ -18289,17 +18050,6 @@
           "plaintext": {
             "title": "Plaintext",
             "type": "string"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
           },
           "user_id": {
             "anyOf": [
@@ -18327,17 +18077,6 @@
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "note_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note Id"
           },
           "plaintext": {
             "title": "Plaintext",
@@ -18583,12 +18322,37 @@
         "title": "NotificationActionView",
         "type": "object"
       },
+      "NotificationChannel": {
+        "description": "Every surface a notification can be delivered on.\n\nSingle source of truth: the preference model, the endpoint, the repository\nwrites and the delivery-time preference lookup all derive from these members,\nso a channel cannot be honoured by delivery while staying invisible in the API.",
+        "enum": [
+          "inapp",
+          "telegram",
+          "discord",
+          "whatsapp",
+          "slack",
+          "imessage",
+          "email"
+        ],
+        "title": "NotificationChannel",
+        "type": "string"
+      },
       "NotificationChannelView": {
-        "description": "One channel's delivery outcome as it appears on the wire.\n\nA narrower projection of ``ChannelDeliveryStatus``: ``retry_count`` is\ninternal and deliberately not serialized.",
+        "description": "One channel's delivery outcome as it appears on the wire.\n\nA narrower projection of ``ChannelDeliveryStatus``.",
         "properties": {
           "channel_type": {
-            "title": "Channel Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "enum": [
+                  "push",
+                  "conversation"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Channel Type"
           },
           "delivered_at": {
             "anyOf": [
@@ -18788,20 +18552,8 @@
         "type": "object"
       },
       "NotificationRecord": {
-        "description": "Persisted notification with its original request and per-channel statuses.\n\nIdentity is the UUID ``id`` (not Mongo's ``_id``); the notification repository\nsets ``identity_field = \"id\"``.",
+        "description": "Persisted notification with its original request and per-channel statuses.\n\nIdentity is the UUID ``id``, stored in the ``notification_id`` column; the notification\nrepository sets ``identity_field = \"notification_id\"``.",
         "properties": {
-          "archived_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archived At"
-          },
           "channels": {
             "items": {
               "$ref": "#/components/schemas/ChannelDeliveryStatus"
@@ -18827,6 +18579,7 @@
             "title": "Delivered At"
           },
           "id": {
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -18860,8 +18613,8 @@
           }
         },
         "required": [
-          "id",
           "user_id",
+          "id",
           "created_at",
           "original_request"
         ],
@@ -19004,18 +18757,6 @@
             "minimum": 1.0,
             "title": "Priority",
             "type": "integer"
-          },
-          "scheduled_for": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scheduled For"
           },
           "source": {
             "$ref": "#/components/schemas/NotificationSourceEnum"
@@ -20684,17 +20425,6 @@
             "title": "Id",
             "type": "string"
           },
-          "source_email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Email"
-          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -20703,8 +20433,7 @@
         "required": [
           "id",
           "title",
-          "description",
-          "source_email"
+          "description"
         ],
         "title": "PersonalizationTodo",
         "type": "object"
@@ -21063,6 +20792,29 @@
           "connectedAt"
         ],
         "title": "PlatformLinkEntry",
+        "type": "object"
+      },
+      "PlatformLinkRecord": {
+        "additionalProperties": true,
+        "description": "One linked chat-platform account (a user_platform_links row); profile keys only when supplied.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PlatformLinkRecord",
         "type": "object"
       },
       "PlatformType": {
@@ -21815,6 +21567,7 @@
         "description": "A brief's front page, all anyone but its owner sees: never an item, a calendar entry or the edition.\n\nThe edition image draws every item, so it stays with the owner (BriefingView) too.",
         "properties": {
           "date": {
+            "format": "date",
             "title": "Date",
             "type": "string"
           },
@@ -22627,8 +22380,15 @@
         "description": "A run waiting on the user's answer, in the conversation it asked in.",
         "properties": {
           "conversation_id": {
-            "title": "Conversation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           },
           "kind": {
             "const": "question",
@@ -23045,74 +22805,6 @@
           "id"
         ],
         "title": "RecordTarget",
-        "type": "object"
-      },
-      "RecordedCall": {
-        "description": "One tool call as it actually ran, recorded by app.agents.tools.invocation.\n\nargs is what makes this useful: it is the material an agent reads to author\na playbook, and the cursor a later run picks up from.",
-        "properties": {
-          "account": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account"
-          },
-          "args": {
-            "additionalProperties": true,
-            "title": "Args",
-            "type": "object"
-          },
-          "failed": {
-            "default": false,
-            "title": "Failed",
-            "type": "boolean"
-          },
-          "proxied": {
-            "default": false,
-            "title": "Proxied",
-            "type": "boolean"
-          },
-          "replayed": {
-            "default": false,
-            "title": "Replayed",
-            "type": "boolean"
-          },
-          "result_digest": {
-            "default": "",
-            "description": "Bounded result summary",
-            "maxLength": 4000,
-            "title": "Result Digest",
-            "type": "string"
-          },
-          "subagent_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subagent Id"
-          },
-          "tool_category": {
-            "default": "",
-            "title": "Tool Category",
-            "type": "string"
-          },
-          "tool_name": {
-            "title": "Tool Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tool_name"
-        ],
-        "title": "RecordedCall",
         "type": "object"
       },
       "RecurrenceData": {
@@ -23967,12 +23659,6 @@
             "title": "Force Different Tools",
             "type": "boolean"
           },
-          "instruction": {
-            "description": "Instruction for how to modify the workflow",
-            "minLength": 1,
-            "title": "Instruction",
-            "type": "string"
-          },
           "integration_ids": {
             "anyOf": [
               {
@@ -24001,9 +23687,6 @@
             "title": "Reason"
           }
         },
-        "required": [
-          "instruction"
-        ],
         "title": "RegenerateStepsRequest",
         "type": "object"
       },
@@ -24127,8 +23810,15 @@
             "type": "string"
           },
           "reminder_id": {
-            "title": "Reminder Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Id"
           }
         },
         "required": [
@@ -24141,10 +23831,6 @@
       "ReminderResponse": {
         "description": "Response model for reminder operations.\n\n``from_attributes`` so the endpoints can project a ``ReminderModel`` onto\nthis without a dict round-trip. Declared here rather than passed at each\ncall site: it is a property of this model, not of one conversion.",
         "properties": {
-          "agent": {
-            "$ref": "#/components/schemas/AgentType",
-            "description": "Agent responsible for this reminder task"
-          },
           "created_at": {
             "anyOf": [
               {
@@ -24180,17 +23866,8 @@
             "type": "integer"
           },
           "payload": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StaticReminderPayload"
-              },
-              {
-                "additionalProperties": true,
-                "type": "object"
-              }
-            ],
-            "description": "Task-specific data",
-            "title": "Payload"
+            "$ref": "#/components/schemas/StaticReminderPayload",
+            "description": "What the reminder says"
           },
           "repeat": {
             "anyOf": [
@@ -24253,7 +23930,6 @@
         "required": [
           "id",
           "user_id",
-          "agent",
           "scheduled_at",
           "status",
           "occurrence_count",
@@ -24716,6 +24392,54 @@
         ],
         "title": "RetryMessageRequest",
         "type": "object"
+      },
+      "RunEndReason": {
+        "description": "Why a run that did not succeed ended; a successful or running one has none.",
+        "enum": [
+          "overlapped",
+          "unpaid",
+          "owner_dormant",
+          "onboarding_incomplete",
+          "awaiting_answer",
+          "not_connected",
+          "quota_exhausted",
+          "cost_budget",
+          "timed_out",
+          "interrupted",
+          "agent_error",
+          "playbook_fallback_failed"
+        ],
+        "title": "RunEndReason",
+        "type": "string"
+      },
+      "RunMode": {
+        "description": "Which path carried a run: the agent, a playbook replay, or a system pipeline.",
+        "enum": [
+          "replay",
+          "agent",
+          "heal",
+          "replay_fallback",
+          "system"
+        ],
+        "title": "RunMode",
+        "type": "string"
+      },
+      "RunPathReason": {
+        "description": "Why a run took its path: the playbook check's verdict, stored on the run and on its wide event.",
+        "enum": [
+          "wait_met",
+          "lookup_failed",
+          "no_playbook",
+          "stale_workflow_hash",
+          "heal_attempts_exhausted",
+          "heal",
+          "stopped_by_user",
+          "workflow_hash_match",
+          "replay_stopped",
+          "replay_suspect"
+        ],
+        "title": "RunPathReason",
+        "type": "string"
       },
       "SandboxExecuteRequest": {
         "properties": {
@@ -26167,7 +25891,18 @@
         "properties": {
           "delivered_channels": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
+                  "type": "string"
+                }
+              ]
             },
             "title": "Delivered Channels",
             "type": "array"
@@ -26547,7 +26282,7 @@
         "type": "object"
       },
       "Skill": {
-        "description": "A skill tracked in MongoDB with a flat schema.\n\nAll metadata fields (name, description, target, etc.) live at the\ntop level alongside ownership and installation tracking fields.\nSystem skills use user_id=\"system\"; user skills use the actual user ID.\n``id`` (the stringified ``_id``, a UUID) is inherited from ``MongoDocument``.",
+        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill has no owner. The id is a UUID, not an ObjectId.",
         "properties": {
           "allowed_tools": {
             "description": "Pre-approved tools (experimental)",
@@ -26603,11 +26338,15 @@
             "type": "array"
           },
           "id": {
-            "default": "",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
           "installed_at": {
+            "title": "Installed At",
+            "type": "string"
+          },
+          "integration_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -26616,7 +26355,8 @@
                 "type": "null"
               }
             ],
-            "title": "Installed At"
+            "description": "The integration whose agent runs this skill; None for the executor",
+            "title": "Integration Id"
           },
           "license": {
             "anyOf": [
@@ -26641,6 +26381,7 @@
           "name": {
             "description": "Skill identifier. Lowercase, hyphens, no consecutive hyphens.",
             "maxLength": 64,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -26661,12 +26402,16 @@
             "title": "Source Url"
           },
           "target": {
-            "default": "executor",
             "description": "Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)",
+            "readOnly": true,
             "title": "Target",
             "type": "string"
           },
           "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "user_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -26675,12 +26420,8 @@
                 "type": "null"
               }
             ],
-            "title": "Updated At"
-          },
-          "user_id": {
-            "description": "User who installed this skill, or 'system' for system skills",
-            "title": "User Id",
-            "type": "string"
+            "description": "The user who installed this skill; None for a system skill",
+            "title": "User Id"
           },
           "vfs_path": {
             "description": "Logical storage path for this skill",
@@ -26693,7 +26434,7 @@
           "user_id",
           "name",
           "description",
-          "target",
+          "integration_id",
           "license",
           "compatibility",
           "metadata",
@@ -26705,7 +26446,8 @@
           "source_url",
           "installed_at",
           "updated_at",
-          "files"
+          "files",
+          "target"
         ],
         "title": "Skill",
         "type": "object"
@@ -27236,7 +26978,7 @@
         "type": "object"
       },
       "StaticReminderPayload": {
-        "description": "Payload for STATIC agent reminders.",
+        "description": "What a reminder delivers: the message the user reads.",
         "properties": {
           "body": {
             "description": "Notification body: write it as a natural, friendly message the user reads directly, the way you would text them (e.g. 'time to drink some water, stay hydrated!'). It is delivered as a push / WhatsApp / email notification across platforms, so use second person, no IDs, no internal jargon, no markdown.",
@@ -27285,6 +27027,7 @@
             "title": "Description"
           },
           "name": {
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           }
@@ -27309,8 +27052,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
             "description": "Unique identifier for the subtask",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -27340,8 +27083,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
             "description": "Unique identifier for the subtask",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -27600,32 +27343,14 @@
         "type": "object"
       },
       "SubscriptionDocument": {
-        "additionalProperties": true,
-        "description": "A subscription as stored in the ``subscriptions`` collection.\n\nGlobal (webhook updates key on ``dodo_subscription_id`` with no user in scope);\n``user_id`` is a plain field. ``id`` is the stringified Mongo ``_id`` \u2014 kept so\nthe status endpoint returns the same id it did before the repository.\n``extra=\"allow\"`` preserves the many Dodo billing fields verbatim in responses.",
+        "description": "A subscription as stored in the subscriptions table.\n\nGlobal (webhook updates key on dodo_subscription_id with no user in scope); user_id is a\nplain field. id is the row id the status endpoint has always returned. Every field Dodo\nhands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.",
         "properties": {
           "cancel_at_next_billing_date": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cancel At Next Billing Date"
+            "default": false,
+            "title": "Cancel At Next Billing Date",
+            "type": "boolean"
           },
           "cancelled_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cancelled At"
-          },
-          "created_at": {
             "anyOf": [
               {
                 "format": "date-time",
@@ -27635,11 +27360,17 @@
                 "type": "null"
               }
             ],
-            "title": "Created At"
+            "title": "Cancelled At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
           },
           "currency": {
             "anyOf": [
               {
+                "pattern": "^[A-Z]{3}$",
                 "type": "string"
               },
               {
@@ -27648,12 +27379,25 @@
             ],
             "title": "Currency"
           },
+          "discount_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Id"
+          },
           "dodo_subscription_id": {
+            "minLength": 1,
             "title": "Dodo Subscription Id",
             "type": "string"
           },
           "id": {
             "default": "",
+            "pattern": "^(?:[0-9a-f]{24})?$",
             "title": "Id",
             "type": "string"
           },
@@ -27672,6 +27416,7 @@
           "next_billing_date": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -27679,6 +27424,19 @@
               }
             ],
             "title": "Next Billing Date"
+          },
+          "payment_frequency_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Frequency Count"
           },
           "payment_frequency_interval": {
             "anyOf": [
@@ -27694,6 +27452,7 @@
           "previous_billing_date": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -27716,6 +27475,8 @@
           "quantity": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -27727,6 +27488,8 @@
           "recurring_pre_tax_amount": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -27736,9 +27499,32 @@
             "title": "Recurring Pre Tax Amount"
           },
           "status": {
-            "default": "pending",
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/SubscriptionStatus",
+            "default": "pending"
+          },
+          "subscription_period_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Period Count"
+          },
+          "subscription_period_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Period Interval"
           },
           "updated_at": {
             "anyOf": [
@@ -28157,17 +27943,6 @@
         "title": "SupportRequestPagination",
         "type": "object"
       },
-      "SupportRequestPriority": {
-        "description": "Priority levels for support requests.",
-        "enum": [
-          "low",
-          "medium",
-          "high",
-          "urgent"
-        ],
-        "title": "SupportRequestPriority",
-        "type": "string"
-      },
       "SupportRequestResponse": {
         "description": "Response model for support requests.",
         "properties": {
@@ -28195,42 +27970,10 @@
             "title": "Id",
             "type": "string"
           },
-          "metadata": {
-            "additionalProperties": true,
-            "description": "Additional metadata",
-            "title": "Metadata",
-            "type": "object"
-          },
-          "priority": {
-            "$ref": "#/components/schemas/SupportRequestPriority",
-            "default": "medium",
-            "description": "Priority level"
-          },
-          "resolved_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Resolution timestamp",
-            "title": "Resolved At"
-          },
           "status": {
             "$ref": "#/components/schemas/SupportRequestStatus",
             "default": "open",
             "description": "Current status"
-          },
-          "tags": {
-            "description": "Tags for categorization",
-            "items": {
-              "type": "string"
-            },
-            "title": "Tags",
-            "type": "array"
           },
           "ticket_id": {
             "description": "Human-readable ticket ID",
@@ -28500,7 +28243,8 @@
           },
           "skipped_count": {
             "default": 0,
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Skipped Count",
             "type": "integer"
           }
@@ -28525,6 +28269,7 @@
           "workflow_execution",
           "getting_started",
           "briefing",
+          "holo_card",
           "other"
         ],
         "title": "SystemPurpose",
@@ -29071,8 +28816,15 @@
             "type": "integer"
           },
           "todo_id": {
-            "title": "Todo Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           }
         },
         "required": [
@@ -29336,8 +29088,15 @@
             "type": "string"
           },
           "todo_id": {
-            "title": "Todo Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           }
         },
         "required": [
@@ -29877,8 +29636,15 @@
             "type": "string"
           },
           "todo_id": {
-            "title": "Todo Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           }
         },
         "required": [
@@ -31053,12 +30819,6 @@
             "description": "Cron expression for scheduled workflows",
             "title": "Cron Expression"
           },
-          "enabled": {
-            "default": true,
-            "description": "Whether the trigger is enabled",
-            "title": "Enabled",
-            "type": "boolean"
-          },
           "next_run": {
             "anyOf": [
               {
@@ -31205,6 +30965,7 @@
           "trigger_name": {
             "anyOf": [
               {
+                "pattern": "^(?:calendar_event_created|calendar_event_starting_soon|gmail_new_message|gmail_email_sent|gmail_poll_inbox|github_commit_event|github_pr_event|github_star_added|github_issue_added|google_docs_new_document|google_docs_document_deleted|google_docs_document_updated|google_sheets_new_row|google_sheets_new_sheet|linear_issue_created|linear_issue_updated|linear_comment_added|notion_new_page_in_db|notion_page_updated|notion_all_page_events|notion_page_content_updated|slack_new_message|slack_channel_created|todoist_new_task_created|asana_task_trigger)$",
                 "type": "string"
               },
               {
@@ -31416,7 +31177,8 @@
           "cooldown_seconds": {
             "default": 900,
             "description": "Minimum gap between two fires of this subscription",
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Cooldown Seconds",
             "type": "integer"
           },
@@ -31441,7 +31203,8 @@
           "fire_count": {
             "default": 0,
             "description": "Fires so far; written only by the atomic fire claim",
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fire Count",
             "type": "integer"
           },
@@ -31472,6 +31235,7 @@
             "title": "Gate"
           },
           "id": {
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -31483,6 +31247,7 @@
           "max_fires": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -31492,15 +31257,6 @@
             ],
             "description": "The subscription ends after this many fires; None for no limit",
             "title": "Max Fires"
-          },
-          "repeat_claims": {
-            "additionalProperties": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "description": "When each subject last fired, by subject digest; written only by the atomic repeat claim",
-            "title": "Repeat Claims",
-            "type": "object"
           },
           "repeat_cooldown": {
             "anyOf": [
@@ -31527,6 +31283,7 @@
             "type": "object"
           },
           "trigger_name": {
+            "pattern": "^(?:calendar_event_created|calendar_event_starting_soon|gmail_new_message|gmail_email_sent|gmail_poll_inbox|github_commit_event|github_pr_event|github_star_added|github_issue_added|google_docs_new_document|google_docs_document_deleted|google_docs_document_updated|google_sheets_new_row|google_sheets_new_sheet|linear_issue_created|linear_issue_updated|linear_comment_added|notion_new_page_in_db|notion_page_updated|notion_all_page_events|notion_page_content_updated|slack_new_message|slack_channel_created|todoist_new_task_created|asana_task_trigger|sandbox_run|integration_connected)$",
             "title": "Trigger Name",
             "type": "string"
           }
@@ -31548,7 +31305,6 @@
           "max_fires",
           "expires_at",
           "fire_count",
-          "repeat_claims",
           "created_at"
         ],
         "title": "TriggerSubscriptionView",
@@ -32554,17 +32310,6 @@
       "UpdateReminderRequest": {
         "description": "Request model for updating an existing reminder.",
         "properties": {
-          "agent": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AgentType"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Agent handling the reminder task (optional)"
-          },
           "max_occurrences": {
             "anyOf": [
               {
@@ -34272,8 +34017,15 @@
         "description": "A finished workflow run; its result is in the conversation.",
         "properties": {
           "conversation_id": {
-            "title": "Conversation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           },
           "kind": {
             "const": "workflow_completed",
@@ -34281,8 +34033,15 @@
             "type": "string"
           },
           "workflow_id": {
-            "title": "Workflow Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
           }
         },
         "required": [
@@ -34408,10 +34167,6 @@
             ],
             "title": "Cron Expression"
           },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
           "timezone": {
             "anyOf": [
               {
@@ -34442,7 +34197,6 @@
           "type",
           "cron_expression",
           "trigger_name",
-          "enabled",
           "timezone"
         ],
         "title": "WorkflowCreatedTriggerConfig",
@@ -34667,6 +34421,17 @@
             "description": "Conversation containing the full execution",
             "title": "Conversation Id"
           },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the result reached the user; None when nothing was delivered"
+          },
           "duration_seconds": {
             "anyOf": [
               {
@@ -34678,6 +34443,17 @@
             ],
             "description": "Execution duration in seconds",
             "title": "Duration Seconds"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunEndReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run failed or was skipped; None while it runs or succeeded"
           },
           "error_message": {
             "anyOf": [
@@ -34693,8 +34469,62 @@
           },
           "execution_id": {
             "description": "Unique execution identifier",
+            "minLength": 1,
             "title": "Execution Id",
             "type": "string"
+          },
+          "notification_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The notification that carried the result",
+            "title": "Notification Id"
+          },
+          "playbook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The playbook the run replayed or healed",
+            "title": "Playbook Id"
+          },
+          "playbook_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunPathReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run took its path, as the playbook check decided"
+          },
+          "run_mode": {
+            "$ref": "#/components/schemas/RunMode",
+            "default": "agent",
+            "description": "Which path carried the run; agent until one is chosen"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The schedule occurrence the run fired for",
+            "title": "Scheduled For"
           },
           "started_at": {
             "description": "When the execution started",
@@ -34726,18 +34556,10 @@
             "description": "Brief summary of what the execution accomplished",
             "title": "Summary"
           },
-          "trace": {
-            "items": {
-              "$ref": "#/components/schemas/RecordedCall"
-            },
-            "title": "Trace",
-            "type": "array"
-          },
           "trigger_type": {
+            "$ref": "#/components/schemas/TriggerType",
             "default": "manual",
-            "description": "What triggered the execution: manual, schedule, or integration name",
-            "title": "Trigger Type",
-            "type": "string"
+            "description": "What triggered the execution: manual, schedule, integration, or a tracked todo"
           },
           "user_id": {
             "description": "ID of the user who owns the workflow",
@@ -34762,7 +34584,13 @@
           "summary",
           "error_message",
           "trigger_type",
-          "trace"
+          "end_reason",
+          "run_mode",
+          "playbook_id",
+          "playbook_reason",
+          "scheduled_for",
+          "delivery",
+          "notification_id"
         ],
         "title": "WorkflowExecution",
         "type": "object"
@@ -34861,8 +34689,15 @@
             "type": "string"
           },
           "workflow_id": {
-            "title": "Workflow Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
           }
         },
         "required": [
@@ -34960,8 +34795,15 @@
             "type": "array"
           },
           "workflow_id": {
-            "title": "Workflow Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
           }
         },
         "required": [
@@ -34998,10 +34840,6 @@
             "title": "Activated",
             "type": "boolean"
           },
-          "current_step_index": {
-            "title": "Current Step Index",
-            "type": "integer"
-          },
           "error_message": {
             "anyOf": [
               {
@@ -35017,13 +34855,6 @@
             "format": "date-time",
             "title": "Last Updated",
             "type": "string"
-          },
-          "logs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Logs",
-            "type": "array"
           },
           "progress_percentage": {
             "title": "Progress Percentage",
@@ -35041,7 +34872,6 @@
         "required": [
           "workflow_id",
           "activated",
-          "current_step_index",
           "total_steps",
           "progress_percentage",
           "last_updated"
@@ -35064,8 +34894,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
-            "description": "Unique identifier for the step",
+            "description": "Identifies the step within its workflow",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -35097,8 +34927,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
-            "description": "Unique identifier for the step",
+            "description": "Identifies the step within its workflow",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -35208,12 +35038,6 @@
             ],
             "description": "Creator info hydrated for public workflow lookups."
           },
-          "current_step_index": {
-            "default": 0,
-            "description": "Index of currently executing step",
-            "title": "Current Step Index",
-            "type": "integer"
-          },
           "deactivated_reason": {
             "anyOf": [
               {
@@ -35246,14 +35070,6 @@
             ],
             "description": "Error message if workflow failed",
             "title": "Error Message"
-          },
-          "execution_logs": {
-            "description": "Execution logs",
-            "items": {
-              "type": "string"
-            },
-            "title": "Execution Logs",
-            "type": "array"
           },
           "gate": {
             "anyOf": [
@@ -35333,8 +35149,8 @@
             "type": "boolean"
           },
           "is_system_workflow": {
-            "default": false,
             "description": "Auto-provisioned by GAIA when an integration is connected.",
+            "readOnly": true,
             "title": "Is System Workflow",
             "type": "boolean"
           },
@@ -35358,6 +35174,8 @@
           "max_occurrences": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -35385,6 +35203,8 @@
           "occurrence_count": {
             "default": 0,
             "description": "Number of times this task has been executed",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Occurrence Count",
             "type": "integer"
           },
@@ -35393,18 +35213,6 @@
             "description": "Detailed execution instructions for AI. Falls back to description if not set.",
             "title": "Prompt",
             "type": "string"
-          },
-          "repeat": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Cron expression for recurring tasks",
-            "title": "Repeat"
           },
           "required_integrations": {
             "anyOf": [
@@ -35420,18 +35228,6 @@
             ],
             "description": "Integration IDs required by the workflow's steps.",
             "title": "Required Integrations"
-          },
-          "scheduled_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Next scheduled execution time; None when the task has no schedule (e.g. a manual/integration workflow). A null value never matches the due-scan.",
-            "title": "Scheduled At"
           },
           "slug": {
             "anyOf": [
@@ -35542,16 +35338,21 @@
             "title": "Updated At"
           },
           "user_id": {
-            "description": "User ID who owns this workflow",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user who owns this workflow; None for a GAIA template",
+            "title": "User Id"
           }
         },
         "required": [
           "id",
           "user_id",
-          "repeat",
-          "scheduled_at",
           "status",
           "occurrence_count",
           "max_occurrences",
@@ -35574,20 +35375,18 @@
           "is_explore",
           "slug",
           "created_by",
-          "current_step_index",
-          "execution_logs",
           "error_message",
           "total_executions",
           "successful_executions",
           "is_todo_workflow",
           "source_todo_id",
-          "is_system_workflow",
           "source_integration",
           "system_workflow_key",
           "integration_ids",
-          "creator",
           "required_integrations",
-          "missing_integrations"
+          "missing_integrations",
+          "creator",
+          "is_system_workflow"
         ],
         "title": "WorkflowWithIntegrations",
         "type": "object"
@@ -36267,7 +36066,7 @@
     },
     "/api/v1/auth/signup": {
       "post": {
-        "description": "Create an account and open a session.\n\nThe first account administers the instance. Its gate is an ATOMIC CLAIM (a\npartial unique index on slot=admin), not check-then-create: two concurrent\nfirst signups both read no admin, Mongo lets precisely one insert land, and\nthe loser gets 403 registration_closed with its half-created user row removed.\n\nEvery later account is a member, admitted by a valid invite or, when the\nadministrator has opened signup, by anyone; otherwise 403 registration_closed.\n\nA pre-existing user row with the same email is NOT claimed \u2014 knowledge of\nan email address is not proof of ownership, and a migrated WorkOS-era row\nmust not be attachable by an attacker (Greptile finding). Such signups are\nrefused as closed before any invite is spent.",
+        "description": "Create an account and open a session.\n\nThe first account administers the instance. Its gate is an ATOMIC CLAIM (a\npartial unique index on slot=admin), not check-then-create: two concurrent\nfirst signups both read no admin, Postgres lets precisely one insert land, and\nthe loser gets 403 registration_closed. The account's rows and the invite it\nspends are one transaction, so a refused or failed signup leaves nothing behind.\n\nEvery later account is a member, admitted by a valid invite or, when the\nadministrator has opened signup, by anyone; otherwise 403 registration_closed.\n\nA pre-existing user row with the same email is NOT claimed \u2014 knowledge of\nan email address is not proof of ownership, and a migrated WorkOS-era row\nmust not be attachable by an attacker (Greptile finding). Such signups are\nrefused as closed before any invite is spent.",
         "operationId": "auth_signup",
         "requestBody": {
           "content": {
@@ -36387,237 +36186,6 @@
         "summary": "Get Blob",
         "tags": [
           "Blob"
-        ]
-      }
-    },
-    "/api/v1/blogs": {
-      "get": {
-        "description": "Get all blog posts with pagination and populated author details.",
-        "operationId": "blog_get_blogs",
-        "parameters": [
-          {
-            "description": "Page number (starting from 1)",
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "description": "Page number (starting from 1)",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Number of blogs per page (1-100)",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "description": "Number of blogs per page (1-100)",
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Search query for title, content, or tags",
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Search query for title, content, or tags",
-              "title": "Search"
-            }
-          },
-          {
-            "description": "Include blog content in response (for list views, set to false for better performance)",
-            "in": "query",
-            "name": "include_content",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Include blog content in response (for list views, set to false for better performance)",
-              "title": "Include Content",
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/BlogPost"
-                  },
-                  "title": "Response Blog Get Blogs",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Get Blogs",
-        "tags": [
-          "Blog"
-        ]
-      }
-    },
-    "/api/v1/blogs/count": {
-      "get": {
-        "description": "Get total count of blog posts.",
-        "operationId": "blog_get_blog_count",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BlogCountResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Get Blog Count",
-        "tags": [
-          "Blog"
-        ]
-      }
-    },
-    "/api/v1/blogs/{slug}": {
-      "get": {
-        "description": "Get a specific blog post with populated author details.",
-        "operationId": "blog_get_blog",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "slug",
-            "required": true,
-            "schema": {
-              "title": "Slug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BlogPost"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Get Blog",
-        "tags": [
-          "Blog"
         ]
       }
     },
@@ -47519,6 +47087,13 @@
             "schema": {
               "anyOf": [
                 {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
                   "type": "string"
                 },
                 {
@@ -47653,6 +47228,13 @@
             "schema": {
               "anyOf": [
                 {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                },
+                {
+                  "enum": [
+                    "push",
+                    "conversation"
+                  ],
                   "type": "string"
                 },
                 {
@@ -48933,20 +48515,6 @@
       "post": {
         "description": "Complete user onboarding by storing the user's preferences.\n\nNothing is generated here: the personalization pipeline fires when the user\nconnects Gmail, not at signup.",
         "operationId": "onboarding_complete_user_onboarding",
-        "parameters": [
-          {
-            "description": "User's timezone identifier",
-            "in": "header",
-            "name": "x-timezone",
-            "required": false,
-            "schema": {
-              "default": "UTC",
-              "description": "User's timezone identifier",
-              "title": "X-Timezone",
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -58735,7 +58303,7 @@
     },
     "/api/v1/{file_id}": {
       "delete": {
-        "description": "Delete a file from the blob store, MongoDB, and the vector index.",
+        "description": "Delete a file from the blob store, Postgres, and the vector index.",
         "operationId": "file_delete_file_endpoint",
         "parameters": [
           {

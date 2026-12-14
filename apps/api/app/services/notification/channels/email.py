@@ -18,7 +18,7 @@ from typing import Protocol
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel, NotificationKind
+from app.constants.notifications import DeliveryChannelType, NotificationChannel, NotificationKind
 from app.db.repositories.users import user_repository
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
@@ -32,7 +32,6 @@ from app.services.notification.unsubscribe import (
     build_unsubscribe_headers,
     build_unsubscribe_url,
 )
-from app.utils.email_utils import normalize_email
 from shared.py.wide_events import log
 
 _DEFAULT_SUBJECT = "GAIA"
@@ -73,7 +72,7 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
         self._renderers = renderers
 
     @property
-    def channel_type(self) -> str:
+    def channel_type(self) -> DeliveryChannelType:
         return NotificationChannel.EMAIL
 
     def can_handle(self, notification: NotificationRequest) -> bool:
@@ -97,15 +96,14 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
             return self._skipped("email: RESEND_API_KEY/EMAIL_UNSUBSCRIBE_SECRET not configured")
 
         user = await user_repository.get(user_id)
-        email = normalize_email(user.email or "") if user else None
-        if not email:
-            return self._skipped("email: no email address on file")
+        if user is None:
+            return self._skipped("email: no user on file")
 
         subject, html = content.render(build_unsubscribe_url(user_id))
         await send_email(
             EmailMessage(
                 sender=settings.EMAIL_FROM,
-                to=[email],
+                to=[user.email],
                 subject=subject,
                 html=html,
                 headers=build_unsubscribe_headers(user_id),

@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from app.constants.notifications import DeliveryChannelType
 from app.models.notification.notification_models import (
     NotificationStatus,
     NotificationType,
@@ -25,4 +26,4 @@ class SentNotificationCard(ResponseModel):
     message: str
     notification_type: NotificationType
     status: NotificationStatus
-    delivered_channels: list[str]
+    delivered_channels: list[DeliveryChannelType]

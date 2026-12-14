@@ -7,6 +7,7 @@ from langchain_core.messages import ToolCall
 
 from app.agents.core.agent_utils import format_tool_call_entry
 from app.db.repositories.conversations import conversation_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_frame_models import StreamPayload, ToolDataEvent, ToolOutputEvent
 from app.models.conversation_log_models import Notice
@@ -24,6 +25,7 @@ from app.services.conversation_service import (
 from shared.py.conversation_wire import ToolDataEntry
 
 
+@unit_of_work
 async def get_or_create_workflow_conversation(
     workflow_id: str, user_id: str, workflow_title: str
 ) -> str:
@@ -40,12 +42,11 @@ async def get_or_create_workflow_conversation(
         system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
     )
 
-    # Tag the new conversation with its workflow binding (source + metadata).
+    # Bind the new conversation to its workflow: its source and its workflow_id.
     await conversation_repository.set_workflow_binding(
         conversation.conversation_id,
         user_id=user_id,
         workflow_id=workflow_id,
-        workflow_title=workflow_title,
     )
 
     return conversation.conversation_id

@@ -47,9 +47,9 @@ from app.models.todo_models import (
     TodoDocument,
     TodoRunContext,
 )
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.wait_models import WaitMetPayload
-from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER
 from app.services.canvas_markdown import bounded_canvas
 from app.services.hil.utils import untrusted_fence
 from app.services.todo_observations import bounded_observations

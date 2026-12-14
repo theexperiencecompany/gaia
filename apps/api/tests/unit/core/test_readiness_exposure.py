@@ -32,7 +32,7 @@ def _cors_only(app: FastAPI) -> None:
 
 async def _ready() -> ReadinessResponse:
     return ReadinessResponse(
-        status="ready", dependencies=[DependencyStatus(name="mongodb", ok=True, latency_ms=1.0)]
+        status="ready", dependencies=[DependencyStatus(name="chromadb", ok=True, latency_ms=1.0)]
     )
 
 
@@ -85,7 +85,7 @@ async def test_gaia_cloud_refuses_readiness_without_the_metrics_token(
 
     assert anonymous.status_code in (401, 403)
     assert wrong.status_code == 403
-    assert "mongodb" not in anonymous.text
+    assert "chromadb" not in anonymous.text
 
 
 async def test_gaia_cloud_serves_readiness_to_the_metrics_scraper(

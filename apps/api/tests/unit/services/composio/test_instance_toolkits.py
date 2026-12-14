@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 import re
 
+from pydantic import JsonValue
 import pytest
 
 from app.agents.core.subagents.registry import (
@@ -33,6 +34,7 @@ from app.services.composio.instance_toolkits import (
 )
 from app.services.integrations.integration_connection_service import build_integrations_config
 from app.services.runtime.config_updates import INSTANCE_TOOLKITS_SCOPE
+from tests.composio_toolkit_fakes import FakeIntegrationRegistry
 from tests.helpers import captured_wide_event
 
 ATTIO = ToolkitRecord(
@@ -47,9 +49,10 @@ ATTIO = ToolkitRecord(
 
 class FakeInstanceSettings:
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
         self.reads = 0
         self.published: list[str] = []
+        self.registry = FakeIntegrationRegistry()
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         self.reads += 1
@@ -57,7 +60,7 @@ class FakeInstanceSettings:
             return None
         return InstanceSettingsDocument(key=key, value=self.values[key])
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 
@@ -65,6 +68,7 @@ class FakeInstanceSettings:
 def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeInstanceSettings]:
     fake = FakeInstanceSettings()
     monkeypatch.setattr(instance_toolkits, "instance_settings_repository", fake)
+    monkeypatch.setattr(instance_toolkits, "integration_repository", fake.registry)
 
     async def _publish(scope: str) -> None:
         fake.published.append(scope)
@@ -157,6 +161,7 @@ async def test_save_then_remove_round_trips_through_the_store(
     saved = await save_toolkit(ATTIO)
 
     assert saved.id == "attio"
+    assert store.registry.registered == {"attio"}
     assert store.published == [INSTANCE_TOOLKITS_SCOPE]
     assert get_integration_by_id("attio") is not None
     assert await remove_toolkit("attio") is True

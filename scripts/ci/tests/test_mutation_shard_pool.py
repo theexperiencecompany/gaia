@@ -10,8 +10,7 @@ informational. It fails nothing. It is the false green the pool split exists to
 remove, so the shard asserts its own preconditions rather than degrading.
 
 The mirror case is just as bad and much less obvious: USE_REAL_SERVICES=1 on a
-unit-only shard swaps tests/conftest.py's global mongodb mock for a real
-client, so every mutant dies of a connection error and the shard passes having
+unit-only shard swaps the unit tier's fakes for real clients, so every mutant dies of a connection error and the shard passes having
 proven nothing.
 """
 
@@ -91,7 +90,7 @@ def test_a_contract_shard_with_unreachable_services_stops(tmp_path: Path) -> Non
         tmp_path,
         "tests/contracts/test_repo.py",
         USE_REAL_SERVICES="1",
-        MONGO_DB=f"mongodb://localhost:{DEAD_ENDPOINT}/gaia_test",
+        POSTGRES_URL=f"postgresql://gaia:gaia@localhost:{DEAD_ENDPOINT}/gaia_test",
         REDIS_URL=f"redis://localhost:{DEAD_ENDPOINT}/0",
     )
 
@@ -101,16 +100,16 @@ def test_a_contract_shard_with_unreachable_services_stops(tmp_path: Path) -> Non
 
 def test_a_contract_shard_says_which_endpoint_it_could_not_reach(tmp_path: Path) -> None:
     # Naming the endpoint is the difference between "services are down" and
-    # "this lane's Mongo namespace was never published to the job".
+    # "this lane's Postgres database was never published to the job".
     process = _shard(
         tmp_path,
         "tests/contracts/test_repo.py",
         USE_REAL_SERVICES="1",
-        MONGO_DB=f"mongodb://localhost:{DEAD_ENDPOINT}/gaia_test",
+        POSTGRES_URL=f"postgresql://gaia:gaia@localhost:{DEAD_ENDPOINT}/gaia_test",
         REDIS_URL=f"redis://localhost:{DEAD_ENDPOINT}/0",
     )
 
-    assert "MONGO_DB" in process.stdout + process.stderr
+    assert "POSTGRES_URL" in process.stdout + process.stderr
 
 
 def test_a_contract_shard_with_no_published_endpoints_stops(tmp_path: Path) -> None:

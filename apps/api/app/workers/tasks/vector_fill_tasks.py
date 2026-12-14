@@ -7,7 +7,7 @@ and writes nothing when nothing is missing.
 
 from app.constants.log_tags import LogTag
 from app.db.vector.fill import fill_user_vectors
-from app.memory.vector_fill import fill_memory_vectors
+from app.db.vector.memory_fill import fill_memory_vectors
 from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
@@ -17,6 +17,6 @@ async def fill_missing_vectors(_ctx: ArqJobContext) -> str:
     memories = await fill_memory_vectors(apply=True)
     user_data = await fill_user_vectors(apply=True)
     written = {name: tally.written for name, tally in (memories | user_data.tallies).items()}
-    log.set(vector_fill=written)
+    log.set(memory_fill=written)
     log.info(f"{LogTag.WORKER} missing vectors filled", **written)
     return " ".join(f"{name}={count}" for name, count in written.items())

@@ -55,7 +55,8 @@ def _workflow(user_id: str = "6812f0b3c9a14e2b7d5a91cc") -> MagicMock:
     wf.user_id = user_id
     wf.title = "Morning roadmap digest"
     wf.steps = []
-    wf.repeat = None
+    wf.recurrence = None
+    wf.due_at = None
     wf.activated = True
     return wf
 
@@ -63,7 +64,9 @@ def _workflow(user_id: str = "6812f0b3c9a14e2b7d5a91cc") -> MagicMock:
 async def _run_task(
     workflow: MagicMock, missing: list[IntegrationRef], context: dict[str, Any] | None
 ) -> tuple[str, AsyncMock, AsyncMock, AsyncMock]:
-    onboarded = UserDocument.model_validate({"onboarding": {"completed": True}})
+    onboarded = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
 
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
@@ -85,7 +88,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ),
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         scheduler.get_task = AsyncMock(return_value=workflow)
@@ -244,7 +246,7 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
             patch(
                 f"{MODULE}.notification_service.notify",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("database down"),
             ),
             patch(f"{MODULE}.log") as mock_log,
         ):
@@ -256,7 +258,7 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
         )
         assert mock_log.warning.call_args.kwargs == {
             "workflow_id": "wf-1",
-            "error": "mongo down",
+            "error": "database down",
             "error_type": "RuntimeError",
         }
 
@@ -307,7 +309,6 @@ class TestEachNoticeHasTheOneIdItsFactHas:
     async def test_closing_out_a_failed_run_notifies_under_that_run(self) -> None:
         with (
             patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-            patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
             patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify,
         ):
             await _record_execution_failure(RuntimeError("boom"), _workflow(), "wf-1", "exec_9")

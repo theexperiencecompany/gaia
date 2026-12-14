@@ -721,14 +721,13 @@ class TestTheIngestionHandoff:
             )
         return {"retain": engine.retain, "redis": fake.client}
 
-    async def test_the_extraction_is_billed_to_the_user_and_thread_it_came_from(self) -> None:
-        """user_id keys the memory rows AND the mark; session_id is the memory's provenance."""
+    async def test_the_extraction_is_billed_to_the_user_it_came_from(self) -> None:
+        """user_id keys the memory rows AND the mark."""
         calls = await self._run()
 
         calls["retain"].assert_awaited_once()
         args, kwargs = calls["retain"].await_args
         assert args[0] == "u1"
-        assert kwargs["source_id"] == "t1"
         assert kwargs["source_type"] == MemorySourceType.CONVERSATION
 
     async def test_the_integration_hints_and_user_name_ride_along(self) -> None:
@@ -787,7 +786,7 @@ class TestTheIngestionHandoff:
             "content": "--- new since the last extraction ---",
         } in transcript
 
-    async def test_the_provenance_check_asks_about_this_conversation(self) -> None:
+    async def test_the_memory_is_learned_from_this_conversation(self) -> None:
         engine = MagicMock()
         engine.retain = AsyncMock(return_value=None)
         is_system = AsyncMock(return_value=False)
@@ -808,6 +807,7 @@ class TestTheIngestionHandoff:
             )
 
         is_system.assert_awaited_once_with("c1")
+        assert engine.retain.await_args.kwargs["conversation_id"] == "c1"
 
     async def test_a_skipped_system_conversation_says_so_in_the_wide_event(self) -> None:
         """Without the reason on the event, a skipped ingestion and a broken one look the same in Loki."""

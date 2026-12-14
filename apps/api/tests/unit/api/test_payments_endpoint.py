@@ -25,6 +25,7 @@ from app.models.payment_models import (
     PlanResponse,
     ProCheckout,
     SubscriptionDocument,
+    SubscriptionStatus,
 )
 from app.services.payments.webhook_metrics import (
     PAYMENT_WEBHOOK_TOTAL,
@@ -518,7 +519,7 @@ class TestCancelSubscription:
                 "subscription": SubscriptionDocument(
                     dodo_subscription_id="sub_xyz789",
                     user_id="507f1f77bcf86cd799439011",
-                    status="active",
+                    status=SubscriptionStatus.ACTIVE,
                     cancel_at_next_billing_date=True,
                 ),
             }
@@ -839,7 +840,6 @@ class TestDodoWebhook:
         ):
             claims.claim = AsyncMock(return_value=True)
             claims.record_outcome = AsyncMock()
-            claims.release = AsyncMock()
             subs.get_by_dodo_id = AsyncMock(return_value=None)
             subs.create = AsyncMock()
             # ...and that email belongs to no GAIA account.
@@ -858,7 +858,6 @@ class TestDodoWebhook:
 
         assert response.status_code == 200
         assert response.json()["processing_status"] == "abandoned"
-        claims.release.assert_awaited_once_with("wh_ownerless")
         claims.record_outcome.assert_not_awaited()
         subs.create.assert_not_awaited()
 
@@ -884,7 +883,6 @@ class TestDodoWebhook:
         ):
             claims.claim = AsyncMock(return_value=True)
             claims.record_outcome = AsyncMock()
-            claims.release = AsyncMock()
             subs.get_by_dodo_id = AsyncMock(return_value=None)
 
             response = await client.post(
@@ -900,7 +898,6 @@ class TestDodoWebhook:
 
         assert response.status_code == 409
         assert response.json()["message"] == "Subscription not activated yet"
-        claims.release.assert_awaited_once_with("wh_renew_early")
         claims.record_outcome.assert_not_awaited()
         mock_log.error.assert_not_called()
         mock_log.warning.assert_called_once_with(

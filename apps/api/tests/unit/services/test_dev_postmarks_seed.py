@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from unittest.mock import AsyncMock, _Call, patch
 
-from bson import ObjectId
 import pytest
 
 from app.config.settings import settings
@@ -37,6 +36,7 @@ from app.services.briefing.editions.artworks import artworks_for
 from app.services.dev_postmarks_seed import seed_dev_editions, seed_dev_postmarks
 from app.services.render.image import RenderedImage
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 
 MODULE = "app.services.dev_postmarks_seed"
 STORE = "app.services.briefing.store"
@@ -66,7 +66,7 @@ class Seeded:
 @pytest.fixture
 def user() -> UserDocument:
     return UserDocument.model_validate(
-        {"id": str(ObjectId()), "email": "dev@gaia.local", "name": "Ada"}
+        {"id": new_object_id(), "email": "dev@gaia.local", "name": "Ada"}
     )
 
 
@@ -116,7 +116,7 @@ async def test_each_city_gets_one_brief_on_consecutive_days_ending_at_the_anchor
     await seed_dev_postmarks(user, len(CITIES))
 
     payloads = seeded.payloads()
-    expected_days = [(LAST_DAY - timedelta(days=i)).isoformat() for i in range(len(CITIES))]
+    expected_days = [LAST_DAY - timedelta(days=i) for i in range(len(CITIES))]
     assert [p.stamp_city for p in payloads] == sorted(CITIES)
     assert [p.date for p in payloads] == expected_days
     assert [p.headline for p in payloads] == [
@@ -233,12 +233,7 @@ async def test_editions_draw_one_brief_per_other_family_then_a_weekly_recap(user
     payloads = seeded.payloads()
     assert kinds == [BriefingKind.DAILY] * 4 + [BriefingKind.WEEKLY]
     assert [p.template_family for p in payloads] == [*NON_POSTAL_FAMILIES[:4], EditionFamily.WEEKLY]
-    assert [p.date for p in payloads[:4]] == [
-        "2026-10-02",
-        "2026-10-03",
-        "2026-10-04",
-        "2026-10-05",
-    ]
+    assert [p.date for p in payloads[:4]] == [date(2026, 10, d) for d in range(2, 6)]
     assert all(p.stamp_city is None for p in payloads)
     weekly = payloads[-1]
     assert weekly.week is not None and len(weekly.week.days) == 7
@@ -271,7 +266,7 @@ async def test_the_weekly_recap_reads_as_its_own_issue_with_the_week_ahead(user,
 
     weekly = seeded.payloads()[-1]
     recap_day = date(2026, 10, 11)
-    assert (weekly.kicker, weekly.date) == (WEEKLY_KICKER, recap_day.isoformat())
+    assert (weekly.kicker, weekly.date) == (WEEKLY_KICKER, recap_day)
     assert [s.numeral for s in weekly.sections] == [SECTION_NUMERALS[0], SECTION_NUMERALS[1]]
     assert (weekly.mood, weekly.caption) == (
         BriefingMood.CLEAR,

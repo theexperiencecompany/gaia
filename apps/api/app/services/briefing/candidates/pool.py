@@ -217,7 +217,7 @@ async def gather_candidates(
         *await held_candidates(user_id, sources.held),
         *user_done_candidates(sources.user_done),
         *gaia_work_candidates(work),
-        *calendar_candidates(sources.calendar, clock.date_str),
+        *calendar_candidates(sources.calendar, clock.today),
     ]
     acting = await _acting_sources(user_id, sources.scouts)
     candidates = [c.model_copy(update={"gaia_acts": c.source in acting}) for c in candidates]

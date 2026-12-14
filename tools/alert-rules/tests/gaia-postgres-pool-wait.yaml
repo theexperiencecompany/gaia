@@ -1,0 +1,48 @@
+# gaia-postgres-pool-wait: fires when over 5% of pool checkouts wait past 0.5s, over at least
+# 20 checkouts in 5 minutes. The le labels mirror _POOL_WAIT_BUCKETS in apps/api/app/db/metrics.py.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-postgres-pool-wait fires when a tenth of checkouts wait past 0.5s
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_pool_wait_seconds_bucket{job="gaia-api",le="0.5"}'
+        values: '0+90x40'
+      - series: 'gaia_db_pool_wait_seconds_count{job="gaia-api"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: gaia-postgres-pool-wait
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: postgres
+            exp_annotations:
+              description: >-
+                The API's Postgres pool is exhausted: every request and background job that touches the database queues behind it, and a checkout that waits 30s fails with a pool timeout. Look for a long transaction holding connections (PlanetScale Insights, pscale branch connections show) or a burst of jobs before raising the pool: the pools of every API process share PgBouncer's 20 server connections (POSTGRES_POOL_SIZE in app/config/settings.py).
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-pool-wait
+
+  - name: gaia-postgres-pool-wait stays quiet when checkouts are quick
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_pool_wait_seconds_bucket{job="gaia-api",le="0.5"}'
+        values: '0+99x40'
+      - series: 'gaia_db_pool_wait_seconds_count{job="gaia-api"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: gaia-postgres-pool-wait
+        exp_alerts: []
+
+  - name: gaia-postgres-pool-wait stays quiet under 20 checkouts
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_pool_wait_seconds_bucket{job="gaia-api",le="0.5"}'
+        values: '0x40'
+      - series: 'gaia_db_pool_wait_seconds_count{job="gaia-api"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: gaia-postgres-pool-wait
+        exp_alerts: []

@@ -426,7 +426,7 @@ class TestMasterHooks:
 
 @pytest.fixture(autouse=True)
 def scoped_account() -> Iterator[MagicMock]:
-    """Pin the account the call is scoped to; its Mongo-backed lookup is not the subject here."""
+    """Pin the account the call is scoped to; its database lookup is not the subject here."""
     with patch(
         "app.services.composio.account_scope.scoped_connected_account_id",
         MagicMock(return_value="ca_primary"),

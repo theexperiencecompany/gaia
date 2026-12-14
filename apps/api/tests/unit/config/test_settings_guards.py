@@ -593,7 +593,7 @@ def test_production_boots_with_only_the_datastores_set(
     settings_obj = Settings(
         ENV=DeploymentKind.PRODUCTION,
         AUTH_MODE="workos",
-        MONGO_DB="mongodb://mongo:27017",
+        POSTGRES_URL="postgresql://postgres:5432/gaia",
         REDIS_URL="redis://redis:6379",
         BROWSER_TAKEOVER_TOKEN_SECRET="x" * 32,
     )
@@ -607,10 +607,10 @@ def test_selfhost_refuses_to_boot_without_its_infrastructure(
 ) -> None:
     _clear_required_env(monkeypatch, DeploymentKind.SELFHOST)
 
-    with pytest.raises(RuntimeError, match="POSTGRES_URL"):
+    with pytest.raises(RuntimeError, match="RABBITMQ_URL"):
         Settings(
             ENV=DeploymentKind.SELFHOST,
-            MONGO_DB="mongodb://mongo:27017",
+            POSTGRES_URL="postgresql://postgres:5432/gaia",
             REDIS_URL="redis://redis:6379",
         )
 
@@ -649,7 +649,7 @@ def test_selfhost_keeps_an_explicit_workos_sign_in() -> None:
 
 
 def test_selfhost_names_every_missing_key_in_one_refusal() -> None:
-    # The keys that may be left unset; MONGO_DB and REDIS_URL fail type validation first.
+    # The keys that may be left unset; POSTGRES_URL and REDIS_URL fail type validation first.
     unsettable = sorted(
         name
         for name in required_keys(baseline_profile(DeploymentKind.SELFHOST))
@@ -685,7 +685,7 @@ def test_only_development_routes_slack_through_the_localhost_proxy(
         settings_obj = Settings(
             ENV=env,
             HOST="https://gaia.example.com",
-            MONGO_DB="mongodb://mongo:27017",
+            POSTGRES_URL="postgresql://postgres:5432/gaia",
             REDIS_URL="redis://redis:6379",
         )
 
@@ -695,13 +695,13 @@ def test_only_development_routes_slack_through_the_localhost_proxy(
 def test_boot_judges_the_configuration_against_its_own_deployment(monkeypatch) -> None:
     monkeypatch.setenv("ENV", "development")
     monkeypatch.setenv("SHOW_MISSING_KEY_WARNINGS", "true")
-    monkeypatch.setenv("MONGO_DB", "mongodb://localhost:27017/gaia")
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://localhost:5432/gaia")
 
     settings_obj = get_settings()
 
     assert settings_validator.show_warnings is True
     assert settings_validator.profile == settings_obj.deployment
-    assert "MongoDB Connection" not in {
+    assert "PostgreSQL Connection" not in {
         group.name for group, _ in settings_validator.missing_groups
     }
 

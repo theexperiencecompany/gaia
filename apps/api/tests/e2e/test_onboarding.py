@@ -87,25 +87,24 @@ GMAIL_CONFIG = OAuthIntegration(
     description="Email",
     category="productivity",
     provider="google",
-    scopes=[],
     managed_by="composio",
     composio_config=ComposioConfig(auth_config_id="ac_gmail", toolkit="GMAIL"),
 )
 
 
 # ---------------------------------------------------------------------------
-# Mongo stand-in
+# User store stand-in
 # ---------------------------------------------------------------------------
 
 
 class _UserStore:
-    """The user collection, in process.
+    """The users table, in process.
 
     Only the named methods the onboarding flow calls are implemented, under the
     repository's own names, so production code is unchanged. The one method
-    whose real semantics live in a Mongo filter rather than in Python —
+    whose real semantics live in a SQL condition rather than in Python —
     complete_onboarding's existence gate — is reproduced here; it is
-    certified against real Mongo by the repository contract suite.
+    certified against real Postgres by the repository contract suite.
     """
 
     def __init__(self) -> None:
@@ -357,11 +356,11 @@ def users() -> _UserStore:
 
 
 def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _Externals) -> None:
-    """Every write the flow makes, routed into users/externals instead of Mongo."""
+    """Every write the flow makes, routed into users/externals instead of Postgres."""
 
     async def _create_conversation(conversation: Any, _user: Any) -> Any:
         if externals.seeding_fails:
-            raise RuntimeError("mongo down")
+            raise RuntimeError("database down")
         externals.seeded_conversations.append(
             (conversation.conversation_id, conversation.description)
         )

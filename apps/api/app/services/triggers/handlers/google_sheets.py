@@ -279,7 +279,7 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
         )
 
     async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, Any]
+        self, event_type: str, trigger_id: str, data: dict[str, object]
     ) -> list[Workflow]:
         """Find workflows matching a Google Sheets trigger event."""
         log.set_ns("trigger", integration_id="google_sheets", trigger_type=event_type)

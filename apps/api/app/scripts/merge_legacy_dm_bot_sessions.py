@@ -20,7 +20,7 @@ Per legacy row, one of three actions against the canonical key:
   legacy row is simply dropped.
 
 Message histories are NOT merged — deliberately out of scope. The losing
-conversation stays in Mongo, just unreferenced by any session; only which
+conversation stays in Postgres, just unreferenced by any session; only which
 conversation the platform's next message continues changes.
 
 Idempotent: it leaves no ``:dm`` row behind, so a second run finds nothing.
@@ -33,7 +33,7 @@ Usage::
 
 Flags::
 
-    --apply             Persist changes to MongoDB (otherwise dry run only).
+    --apply             Persist changes to Postgres (otherwise dry run only).
     --platform <name>   Restrict to one platform.
 """
 
@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.bot_sessions import (
     LEGACY_DM_SESSION_KEY_SUFFIX,
     bot_session_repository,
@@ -161,7 +162,7 @@ def main() -> None:
         help="Restrict to this platform (e.g. telegram).",
     )
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(_run(args)))
+    raise SystemExit(asyncio.run(run_with_postgres(_run(args))))
 
 
 if __name__ == "__main__":

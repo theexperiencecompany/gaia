@@ -42,7 +42,9 @@ async def get_all_integrations(
             return []
 
         integrations = await integration_repository.list_public_custom(category)
-        return [IntegrationResponse.from_integration(i) for i in integrations]
+        return [
+            IntegrationResponse.from_integration(i, clone_count=i.clone_count) for i in integrations
+        ]
 
     all_mcp_tools, custom_integrations = await asyncio.gather(
         get_all_mcp_tools(),

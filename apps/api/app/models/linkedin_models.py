@@ -25,53 +25,53 @@ class CreatePostInput(BaseModel):
         max_length=3000,
     )
     visibility: Literal["PUBLIC", "CONNECTIONS"] = Field(
-        "PUBLIC",
+        default="PUBLIC",
         description="Post visibility: 'PUBLIC' for everyone, 'CONNECTIONS' for 1st degree connections only",
     )
     organization_id: str | None = Field(
-        None,
+        default=None,
         description="Organization URN to post on behalf of (e.g., 'urn:li:organization:12345'). If omitted, posts as the authenticated user.",
     )
 
     # ===== Image Media Fields =====
     image_url: str | None = Field(
-        None,
+        default=None,
         description="URL of a single image to include. Use image_urls for multi-image carousel posts.",
     )
     image_urls: list[str] | None = Field(
-        None,
+        default=None,
         description="List of image URLs for a multi-image carousel post (max 20 images). Takes priority over image_url if both provided.",
     )
     image_title: str | None = Field(
-        None,
+        default=None,
         description="Optional title for single-image posts (not used for carousels)",
     )
 
     # ===== Document Media Fields =====
     document_url: str | None = Field(
-        None,
+        default=None,
         description="URL of a document to share (PDF, PPT, etc. - must be publicly accessible). Use for document posts.",
     )
     document_title: str | None = Field(
-        None,
+        default=None,
         description="Title for the document (required if document_url is provided)",
     )
 
     # ===== Article/Link Media Fields =====
     article_url: str | None = Field(
-        None,
+        default=None,
         description="URL of an article or external link to share. Use for sharing web content with link preview.",
     )
     article_title: str | None = Field(
-        None,
+        default=None,
         description="Custom title for the article preview (overrides auto-fetched title)",
     )
     article_description: str | None = Field(
-        None,
+        default=None,
         description="Custom description for the article preview (overrides auto-fetched description)",
     )
     thumbnail_url: str | None = Field(
-        None,
+        default=None,
         description="Custom thumbnail image URL for the article preview",
     )
 
@@ -90,7 +90,7 @@ class AddCommentInput(BaseModel):
         max_length=1250,
     )
     parent_comment_urn: str | None = Field(
-        None,
+        default=None,
         description="URN of parent comment for nested replies (e.g., 'urn:li:comment:12345')",
     )
 
@@ -103,13 +103,13 @@ class GetPostCommentsInput(BaseModel):
         description="URN of the post to get comments from (e.g., 'urn:li:share:12345')",
     )
     count: int = Field(
-        10,
+        default=10,
         description="Number of comments to retrieve",
         ge=1,
         le=100,
     )
     start: int = Field(
-        0,
+        default=0,
         description="Starting index for pagination",
         ge=0,
     )
@@ -123,7 +123,7 @@ class ReactToPostInput(BaseModel):
         description="URN of the post to react to (e.g., 'urn:li:share:12345')",
     )
     reaction_type: Literal["LIKE", "CELEBRATE", "SUPPORT", "LOVE", "INSIGHTFUL", "FUNNY"] = Field(
-        "LIKE",
+        default="LIKE",
         description="Type of reaction to add",
     )
 
@@ -145,7 +145,7 @@ class GetPostReactionsInput(BaseModel):
         description="URN of the post to get reactions from",
     )
     count: int = Field(
-        10,
+        default=10,
         description="Number of reactions to retrieve",
         ge=1,
         le=100,

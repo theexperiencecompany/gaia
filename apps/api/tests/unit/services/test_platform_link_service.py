@@ -1,17 +1,16 @@
 """Unit tests for PlatformLinkService.
 
 The service now delegates persistence to user_repository (link/unlink/lookup
-behaviour against real Mongo is covered by the UserRepository contract tests).
+behaviour against real Postgres is covered by the UserRepository contract tests).
 These tests mock the repository singleton and cover the service's own logic:
 conflict detection, profile assembly, the user document it returns to bot consumers,
 and the get_linked_platforms filtering.
 """
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, call, patch
 
-from bson import ObjectId
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -35,6 +34,7 @@ from app.services.platform_link_service import (
 from app.utils.errors import AppError, create_error
 from app.workers.queue import TRACE_ID_KWARG
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
+from shared.py.ids import new_object_id
 from shared.py.wide_events import get_trace_id, log, log_context
 
 
@@ -55,7 +55,7 @@ def mock_repo():
 
 @pytest.fixture
 def sample_user_id():
-    return str(ObjectId())
+    return new_object_id()
 
 
 class _FakeArqPool:
@@ -93,9 +93,9 @@ def _pending(
     user_id: str, phone: str, created_at: datetime = NOW
 ) -> PendingPlatformRegistrationDocument:
     return PendingPlatformRegistrationDocument(
-        id="pending-1",
+        id="261f9bdc35b413ccde88b69f",
         user_id=user_id,
-        platform=Platform.IMESSAGE.value,
+        platform=Platform.IMESSAGE,
         platform_user_id=phone,
         created_at=created_at,
     )
@@ -194,6 +194,9 @@ class TestLinkAccount:
         assert result.status == "linked"
         assert result.platform_user_id == "discord456"
         assert result.is_new_link is True
+        assert datetime.fromisoformat(result.connected_at).utcoffset() == timedelta(0)
+        connected_at = mock_repo.link_platform.call_args[0][3]
+        assert connected_at.utcoffset() == timedelta(0)
 
     async def test_link_with_profile_builds_link_value(self, mock_repo, sample_user_id):
         mock_repo.get.return_value = _user(id=sample_user_id, platform_links={})
@@ -219,7 +222,7 @@ class TestLinkAccount:
             await PlatformLinkService.link_account(sample_user_id, "discord", "  ")
 
     async def test_raises_when_linked_to_other_user(self, mock_repo, sample_user_id):
-        mock_repo.get_by_platform_id.return_value = _user(id=str(ObjectId()))
+        mock_repo.get_by_platform_id.return_value = _user(id=new_object_id())
 
         with pytest.raises(ValueError, match="already linked to another GAIA user"):
             await PlatformLinkService.link_account(sample_user_id, "discord", "discord123")
@@ -257,16 +260,6 @@ class TestLinkAccount:
         result = await PlatformLinkService.link_account(sample_user_id, "telegram", 12345)
 
         assert result.platform_user_id == "12345"
-
-    async def test_legacy_non_dict_link_ignored(self, mock_repo, sample_user_id):
-        mock_repo.get.return_value = _user(
-            id=sample_user_id, platform_links={"discord": "legacy_string"}
-        )
-        mock_repo.link_platform.return_value = _user(id=sample_user_id)
-
-        result = await PlatformLinkService.link_account(sample_user_id, "discord", "new_id")
-
-        assert result.status == "linked"
 
     async def test_imessage_link_clears_the_pending_registration(
         self, mock_repo, mock_pending_repo, sample_user_id
@@ -426,7 +419,7 @@ class TestUnlinkAccount:
         await PlatformLinkService.unlink_account(sample_user_id, "telegram")
 
         mock_bot_session_repo.delete_for_platform_user.assert_awaited_once_with(
-            platform="telegram", platform_user_id="tg-42"
+            platform=Platform.TELEGRAM, platform_user_id="tg-42"
         )
 
     async def test_unlink_with_no_link_on_that_platform_deletes_no_sessions(
@@ -448,7 +441,7 @@ class TestUnlinkAccount:
         mock_repo.get.return_value = _user(
             id=sample_user_id, platform_links={"telegram": {"id": "tg-42"}}
         )
-        mock_bot_session_repo.delete_for_platform_user.side_effect = RuntimeError("mongo down")
+        mock_bot_session_repo.delete_for_platform_user.side_effect = RuntimeError("db down")
 
         with pytest.raises(RuntimeError):
             await PlatformLinkService.unlink_account(sample_user_id, "telegram")
@@ -555,7 +548,7 @@ class TestUnlinkAccount:
             "+15551234567",
             "+15559999999",
         ]
-        # Scoped to this user and platform, not a bare collection scan.
+        # Scoped to this user and platform, not a bare table scan.
         mock_pending_repo.get_for_user.assert_awaited_once_with(sample_user_id, "imessage")
         mock_pending_repo.delete_for_user.assert_awaited_once_with(sample_user_id, "imessage")
 
@@ -928,7 +921,7 @@ class TestGetLinkedPlatforms:
                     "display_name": "Test User",
                 }
             },
-            platform_links_connected_at={"discord": "2024-01-01T00:00:00Z"},
+            platform_links_connected_at={"discord": datetime(2024, 1, 1, tzinfo=UTC)},
         )
 
         result = await PlatformLinkService.get_linked_platforms(sample_user_id)
@@ -940,23 +933,18 @@ class TestGetLinkedPlatforms:
                 "platformUserId": "discord123",
                 "username": "TestUser#1234",
                 "displayName": "Test User",
-                "connectedAt": "2024-01-01T00:00:00Z",
+                "connectedAt": "2024-01-01T00:00:00+00:00",
             }
         }
 
     async def test_returns_empty_when_user_not_found(self, mock_repo):
         mock_repo.get.return_value = None
-        assert await PlatformLinkService.get_linked_platforms(str(ObjectId())) == {}
+        assert await PlatformLinkService.get_linked_platforms(new_object_id()) == {}
 
-    async def test_skips_legacy_and_idless_values(self, mock_repo, sample_user_id):
+    async def test_skips_an_empty_id(self, mock_repo, sample_user_id):
         mock_repo.get.return_value = _user(
             id=sample_user_id,
-            platform_links={
-                "discord": "legacy_string",
-                "slack": {"id": "slack123"},
-                "telegram": {"username": "no_id"},
-                "whatsapp": {"id": ""},
-            },
+            platform_links={"slack": {"id": "slack123"}, "whatsapp": {"id": ""}},
         )
 
         result = await PlatformLinkService.get_linked_platforms(sample_user_id)
@@ -1136,7 +1124,7 @@ class TestDisconnectPlatformAccount:
         self, sample_user_id: str, posthog_events: list[dict[str, object]]
     ) -> None:
         link_entry = {"platformUserId": "DISC999"}
-        unlink_result = DisconnectPlatformResponse(status="disconnected", platform="discord")
+        unlink_result = DisconnectPlatformResponse(status="disconnected", platform=Platform.DISCORD)
         with (
             patch(
                 "app.services.platform_link_service.PlatformLinkService.get_linked_platforms",

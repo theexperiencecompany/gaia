@@ -18,6 +18,7 @@ from app.db.repositories.instance_settings import instance_settings_repository
 from app.db.repositories.local_credentials import local_credentials_repository
 from app.db.repositories.local_invites import local_invites_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.auth_models import LocalCredentialUpdate, LocalInviteDocument
 from app.models.member_models import (
     InviteCreatedResponse,
@@ -118,18 +119,25 @@ async def admit_member(invite_token: str | None) -> MemberAdmission | None:
     return None
 
 
+@unit_of_work
 async def redeem_admission(admission: MemberAdmission, user_id: str) -> None:
     """Spend the admitting invite for the account it created and emit the join event.
 
-    Raises invite_invalid when a concurrent signup spent the invite first.
+    Raises invite_invalid when a concurrent signup spent the invite first. The event is
+    emitted once the signup's unit of work commits.
     """
+
+    async def joined() -> None:
+        capture(UserId(user_id), InstanceMemberJoined(via=admission.via))
+
+    uow = current_unit()
     if admission.invite_token is not None:
         redeemed = await local_invites_repository.redeem(
-            _hash_invite_token(admission.invite_token), datetime.now(UTC), used_by=user_id
+            _hash_invite_token(admission.invite_token), datetime.now(UTC)
         )
         if redeemed is None:
             raise _invite_invalid()
-    capture(UserId(user_id), InstanceMemberJoined(via=admission.via))
+    uow.after_commit(joined)
 
 
 async def list_overview() -> MembersOverviewResponse:
@@ -185,6 +193,6 @@ async def remove_member(user_id: str) -> None:
         )
     if credential.disabled_at is None:
         await local_credentials_repository.update(
-            credential.id, LocalCredentialUpdate(disabled_at=datetime.now(UTC))
+            credential.user_id, LocalCredentialUpdate(disabled_at=datetime.now(UTC))
         )
     await stop_acting_for_removed_member(user_id)

@@ -38,6 +38,7 @@ from app.models.workflow_models import (
     WorkflowExecutionResponse,
     WorkflowListResponse,
     WorkflowMessageResponse,
+    WorkflowOrigin,
     WorkflowResponse,
     WorkflowStatusResponse,
     as_read_view,
@@ -98,7 +99,6 @@ async def create_workflow(
 
     try:
         # Strip system fields — these are set by the provisioner only
-        request.is_system_workflow = False
         request.source_integration = None
         request.system_workflow_key = None
         # Default integration_ids to the user's connected integrations so
@@ -112,7 +112,10 @@ async def create_workflow(
             ] or None
         # Pass user timezone to the service for automatic population
         workflow = await WorkflowService.create_workflow(
-            request, user.user_id, user_timezone=user_timezone
+            request,
+            user.user_id,
+            user_timezone=user_timezone,
+            created_via=WorkflowOrigin.USER_CREATED,
         )
         # trigger_type lives on the REQUEST — the created Workflow model has no
         # trigger_type attribute, so reading it off the workflow would always
@@ -526,13 +529,16 @@ async def create_workflow_from_todo(
             title=f"Todo: {todo_title}",
             description=f"Workflow for todo: {todo_title}",
             prompt=todo_description or f"Complete todo: {todo_title}",
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
             generate_immediately=True,  # Generate steps immediately for todos
             delivery=WorkflowDelivery.NOW,
         )
 
         workflow = await WorkflowService.create_workflow(
-            workflow_request, user.user_id, user_timezone=user_timezone
+            workflow_request,
+            user.user_id,
+            user_timezone=user_timezone,
+            created_via=WorkflowOrigin.TODO_CONVERTED,
         )
 
         log.set(
@@ -779,9 +785,9 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
 
         creator: WorkflowCreator = format_creator(workflow)
         await ensure_public_workflow_slug(workflow)
-        # The row IS-A Workflow; creator_info is excluded from serialization, so
-        # handing it straight back emits the plain Workflow shape plus `creator`.
-        workflow.creator = creator
+        # creator_info is excluded from serialization, so the view is the plain workflow plus `creator`.
+        view = as_read_view(workflow)
+        view.creator = creator
 
         log.set(
             public_workflow={
@@ -792,9 +798,7 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
                 "step_count": len(workflow.steps) if workflow.steps else 0,
             }
         )
-        return WorkflowResponse(
-            workflow=as_read_view(workflow), message="Workflow retrieved successfully"
-        )
+        return WorkflowResponse(workflow=view, message="Workflow retrieved successfully")
     except HTTPException:
         raise
     except Exception as e:

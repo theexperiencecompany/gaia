@@ -371,7 +371,7 @@ async def executor_graph(
     """Build the REAL executor graph, with only the model and the I/O seams replaced.
 
     Patched: get_catalog_store (InjectedStore rejects a MagicMock; exact_tool_names never
-    searches it), get_checkpointer_manager, and ask_user's Mongo and notification writes.
+    searches it), get_checkpointer_manager, and ask_user's wait and notification writes.
     Not patched: get_tool_registry and create_executor_middleware, whose stub would drop
     spawn_subagent. model overrides script when given.
     """

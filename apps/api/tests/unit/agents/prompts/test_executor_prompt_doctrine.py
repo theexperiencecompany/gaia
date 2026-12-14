@@ -8,6 +8,7 @@ from app.agents.context.text import BACKGROUND_EXECUTION_BANNER
 from app.agents.core.graph_builder.build_graph import EXECUTOR_INITIAL_TOOL_IDS
 from app.agents.prompts.comms_prompts import EXECUTOR_AGENT_PROMPT
 from app.agents.workspace.operational_docs import get_core
+from app.templates.docstrings.browser_docs import BROWSER_OPEN
 
 
 def _lines_containing(needle: str) -> list[str]:
@@ -48,6 +49,29 @@ class TestExecutorPromptDoctrine:
 
     def test_handoff_is_not_bound(self) -> None:
         assert "handoff" not in EXECUTOR_INITIAL_TOOL_IDS
+
+    def test_a_direct_integration_tool_wins_over_the_browser(self) -> None:
+        """Tool-available case: the action has a direct tool, so the browser waits."""
+        browser_section = EXECUTOR_AGENT_PROMPT.split("BROWSER (the browser tools;", 1)[1]
+        flattened = " ".join(browser_section.split())
+        assert "before browser_open" in flattened
+        assert "CONNECTED INTEGRATIONS" in flattened
+        assert "activate_integration" in flattened
+        assert "execute" in flattened
+
+    def test_the_browser_stays_the_fallback_for_session_and_ui_work(self) -> None:
+        """Browser-fallback case: no suitable tool, a live session, or an explicit ask."""
+        browser_section = EXECUTOR_AGENT_PROMPT.split("BROWSER (the browser tools;", 1)[1]
+        flattened = " ".join(browser_section.split())
+        assert "no suitable direct tool" in flattened
+        assert "session" in flattened
+        assert "explicit browser request always opens the browser" in flattened
+
+    def test_browser_open_teaches_the_same_order(self) -> None:
+        flattened = " ".join(BROWSER_OPEN.split())
+        assert "Before browser_open" in flattened
+        assert "no suitable direct tool" in flattened
+        assert "integration" in flattened
 
     @pytest.mark.parametrize(
         "text", [EXECUTOR_AGENT_PROMPT, BACKGROUND_EXECUTION_BANNER], ids=["prompt", "banner"]

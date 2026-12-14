@@ -42,7 +42,7 @@ def _make_store():
 
 @pytest.fixture(autouse=True)
 def previous_actions_lookup() -> Iterator[AsyncMock]:
-    """Stub the already-shown-suggestions read so no test reaches Mongo.
+    """Stub the already-shown-suggestions read so no test reaches the database.
 
     Tests that care about dedup set its return value or side effect.
     """
@@ -737,7 +737,7 @@ class TestPreviousActionsContext:
     async def test_a_failing_lookup_yields_no_actions_and_an_error(
         self, previous_actions_lookup: AsyncMock
     ) -> None:
-        previous_actions_lookup.side_effect = RuntimeError("mongo down")
+        previous_actions_lookup.side_effect = RuntimeError("database down")
         llm = AsyncMock()
         with (
             patch(
@@ -753,7 +753,7 @@ class TestPreviousActionsContext:
 
         assert actions == []
         llm.assert_not_awaited()
-        (error,) = [e for e in event["errors"] if e.get("error") == "mongo down"]
+        (error,) = [e for e in event["errors"] if e.get("error") == "database down"]
         assert error["user_id"] == "user-123"
 
 

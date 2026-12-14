@@ -38,7 +38,7 @@ pytestmark = pytest.mark.unit
 
 _TASK = "app.workers.tasks.trigger_expiry_tasks"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 # Relative, not a fixed date: a pinned deadline silently becomes the past.
 DEADLINE = (datetime.now(UTC) + timedelta(hours=1)).replace(microsecond=0)
 AFTER_DEADLINE = DEADLINE + timedelta(minutes=1)
@@ -72,6 +72,7 @@ def _todo(*watches: TriggerSubscription, **overrides: object) -> TodoDocument:
             "trigger_subscriptions": list(watches),
             **overrides,
         }
+        | ({"completed_at": datetime.now(UTC)} if overrides.get("completed") else {})
     )
 
 
@@ -138,7 +139,7 @@ class TestAWatchThatNeverFired:
 
     async def test_a_retry_after_a_failed_delete_queues_no_second_wake(self, seams) -> None:
         seams.repo.get_by_id.return_value = _todo(_watch())
-        seams.unregister.side_effect = [RuntimeError("mongo down"), None]
+        seams.unregister.side_effect = [RuntimeError("database down"), None]
 
         with pytest.raises(RuntimeError):
             await _expire()

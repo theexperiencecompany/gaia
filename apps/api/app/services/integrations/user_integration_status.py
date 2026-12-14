@@ -110,7 +110,7 @@ async def update_user_integration_status(
 async def reconnect_or_unknown(
     connected_before: Awaitable[bool], integration_id: str
 ) -> bool | None:
-    """Await the connected-before lookup for an OAuth callback; None when Mongo cannot answer.
+    """Await the connected-before lookup for an OAuth callback; None when the database cannot answer.
 
     It only labels integration:connected, so like the callbacks' own best-effort
     status write it must never fail the connect the user just completed.
