@@ -6,11 +6,17 @@ import { DEMO_MY_APPS } from "./myApps";
 export default async function ExplorePage({
   searchParams,
 }: {
-  searchParams: Promise<{ user?: string }>;
+  /** ?as=guest shows the page a signed-out visitor sees. */
+  searchParams: Promise<{ user?: string; as?: string }>;
 }) {
   const dir = realDataDir();
   const people = dir ? Object.values((await loadExploreApps(dir)).users) : [];
-  const { user } = await searchParams;
+  const { user, as } = await searchParams;
   const index = Math.max(Number(user) || 1, 1) - 1;
-  return <Editorial mine={people[index] ?? DEMO_MY_APPS} />;
+  return (
+    <Editorial
+      mine={people[index] ?? DEMO_MY_APPS}
+      isSignedIn={as !== "guest"}
+    />
+  );
 }

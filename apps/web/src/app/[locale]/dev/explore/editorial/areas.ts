@@ -1,5 +1,3 @@
-import type { Template } from "../templateModel";
-
 /** The parts of a life Explore is laid out by; a template's categories decide which it sits in. */
 export interface Area {
   id: string;
@@ -29,9 +27,8 @@ export const AREAS: Area[] = [
   },
 ];
 
-/** The area a template belongs to, or undefined for a community one nobody filed. */
-export function areaOf(template: Template): Area | undefined {
-  const { categories } = template.data;
+/** The area a recipe's categories put it in, or undefined for a community one nobody filed. */
+export function areaOf(categories: string[]): Area | undefined {
   return AREAS.find((area) =>
     area.categories.some((category) => categories.includes(category)),
   );

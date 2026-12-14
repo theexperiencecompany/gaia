@@ -47,7 +47,7 @@ export function AppIndex({
                     {connected(app.integrationId)
                       ? "Connected"
                       : count > 0
-                        ? `${count} use-cases`
+                        ? `${count} ${count === 1 ? "recipe" : "recipes"}`
                         : isByGaia(app)
                           ? "Ask GAIA anything in it"
                           : (app.creator?.name ?? "Community")}
