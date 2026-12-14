@@ -54,6 +54,7 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     # ── Public marketing surfaces (no session required) ────────────────────
     "/api/v1/workflows/explore",  # the public template catalogue; use-case pages read it
     "/api/v1/desktop/releases",  # public download lookup for the landing page
+    "/api/v1/link-preview",  # hover previews of allowlisted links on public blog posts
     # ── Support: a blocked user must be able to tell us they are blocked ───
     "/api/v1/support",  # request submission + its rate-limit status
     # ── Self-authenticating callbacks and bridges (no user session) ────────

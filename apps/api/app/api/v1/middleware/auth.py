@@ -203,6 +203,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             # Scoped to /releases so the authed /desktop/tool-result bridge stays
             # protected.
             "/api/v1/desktop/releases",
+            # Hover previews of allowlisted links for signed-out blog readers; the
+            # host allowlist and per-address limit live in link_preview_service.
+            "/api/v1/link-preview",
             # Login-free connect link — self-authenticates via a single-use,
             # server-bound connect code (see connect_link_service).
             "/api/v1/integrations/connect-link",

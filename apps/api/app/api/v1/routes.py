@@ -31,6 +31,7 @@ from app.api.v1.endpoints import (
     instructions,
     lab_events,
     link_content,
+    link_preview,
     mail,
     mcp,
     mcp_proxy,
@@ -86,6 +87,7 @@ router.include_router(image.router, tags=["Image"])
 router.include_router(sandbox_execute.router)
 router.include_router(lab_events.router)
 router.include_router(search.router, tags=["Search"])
+router.include_router(link_preview.router, tags=["Search"])
 router.include_router(calendar.router, tags=["Calendar"])
 router.include_router(notes.router, tags=["Notes/Memories"])
 router.include_router(memory.router, tags=["Memory"], prefix="/memory")
