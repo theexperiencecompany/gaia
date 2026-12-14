@@ -28,8 +28,12 @@ OFFLOAD_BULK_SCRIPT_INSTRUCTION = (
     "(skill: code-mode-scripting) that loads {path}, filters it, acts on each match "
     "through `gaia.execute` and prints counts — one script for the whole file. "
     "When mining reports truncation or cannot express the computation, a bounded "
-    "script printing only aggregates works too."
+    "script printing only aggregates works too"
 )
+
+# Spill-pointer field listing bounds: first records sampled, total chars capped.
+RECORD_FIELD_BUDGET_CHARS = 500
+RECORD_FIELD_SAMPLE_RECORDS = 20
 
 # In-process bounds for `query_json`: cap how much of an offloaded file we read,
 # how many records we parse, and how many queries run at once — so a huge file

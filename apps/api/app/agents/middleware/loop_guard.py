@@ -23,13 +23,14 @@ from typing import Any, TypedDict, cast
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
 
-from app.agents.core.outcome_review import earlier_result
+from app.agents.core.outcome_review import SavedResult, earlier_result
 from app.agents.core.run_progress import StallSignal, call_key
 from app.agents.core.subagents.call_record import tool_call_failed
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.middleware.compaction import as_tool_message_command
 from app.agents.tools.coding._context import canonical_rel
 from app.agents.tools.execute.resolver import resolve_tool
@@ -55,7 +56,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.override.langgraph_bigtool.utils import State
 from app.services.hil.read_only import is_read_only
-from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
+from app.services.hil.utils import GatedCall, raw_tool_call, tool_of, unpack_tool_call
 from app.services.storage import resolve_user_file
 from shared.py.wide_events import log
 
@@ -253,6 +254,59 @@ class LoopGuardMiddleware(AgentMiddleware):
             _stamp(result, signal)
         return result
 
+    @staticmethod
+    def _earlier_retrieval(state: State, raw: GatedCall) -> SavedResult | None:
+        """Return the latest identical retrieval result still in the thread, and what ran after it."""
+        messages = state.get("messages") or []
+        wanted_key = call_key(raw.args)
+        for index in range(len(messages) - 1, -1, -1):  # pragma: no mutate
+            message = messages[index]
+            if not isinstance(message, AIMessage):
+                continue
+            match = next(
+                (
+                    c
+                    for c in message.tool_calls
+                    if c["name"] == raw.name and call_key(c["args"]) == wanted_key
+                ),
+                None,
+            )
+            if match is None:
+                continue
+            result = next(
+                (
+                    m
+                    for m in messages[index + 1 :]
+                    if isinstance(m, ToolMessage) and m.tool_call_id == match["id"]
+                ),
+                None,
+            )
+            if result is None or result.status == "error":
+                return None
+            later = frozenset(
+                c["name"]
+                for m in messages[index + 1 :]  # pragma: no mutate
+                if isinstance(m, AIMessage)
+                for c in m.tool_calls
+            )
+            return SavedResult(
+                extract_text_content(result.content), False, later
+            )  # pragma: no mutate
+        return None
+
+    @staticmethod
+    def _pointer_stub(raw: GatedCall) -> ToolMessage:
+        """Build the pointer answer for a repeat whose full result is still in context above."""
+        return ToolMessage(
+            content=LOOP_GUARD_UNCHANGED_NOTE,
+            tool_call_id=raw.id,
+            name=raw.name,
+            additional_kwargs={
+                LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value,
+                LOOP_GUARD_POINTER_KWARG: True,
+            },
+        )
+
     async def _reused_read(
         self,
         request: ToolCallRequest,
@@ -269,6 +323,24 @@ class LoopGuardMiddleware(AgentMiddleware):
         call = unpack_tool_call(request)
         raw = raw_tool_call(request)
         saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
+        if raw.name == "retrieve_tools" and not (saved is not None and saved.folded):
+            # Retrieval results are not work evidence, so earlier_result never holds
+            # them; a repeat reuses the pointer unless a non-readonly call intervened.
+            if repeat < LOOP_GUARD_REUSE_REPEAT:
+                return None
+            retrieved = self._earlier_retrieval(cast(State, request.state or {}), raw)
+            if retrieved is None:
+                return None
+            if not await _reads_only(request, call.name, configurable):
+                return None
+            for later in retrieved.later_tools - {call.name}:
+                if not await _reads_outside_the_workspace(
+                    await _resolved_tool(later, configurable)
+                ):
+                    return None
+            log.info(f"{LogTag.AGENT} Loop guard answered a repeated retrieval with a stub")
+            log.set_ns("loop_guard", reused_reads=1)
+            return self._pointer_stub(raw)
         if saved is None:
             return None
         if not saved.folded and raw.name == "read":
@@ -288,15 +360,7 @@ class LoopGuardMiddleware(AgentMiddleware):
                 return None
             log.info(f"{LogTag.AGENT} Loop guard answered an unchanged read with a stub")
             log.set_ns("loop_guard", reused_reads=1)
-            return ToolMessage(
-                content=LOOP_GUARD_UNCHANGED_NOTE,
-                tool_call_id=raw.id,
-                name=raw.name,
-                additional_kwargs={
-                    LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value,
-                    LOOP_GUARD_POINTER_KWARG: True,
-                },
-            )
+            return self._pointer_stub(raw)
         if not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
         if not await _reads_only(request, call.name, configurable):
