@@ -685,11 +685,19 @@ class TestWhatABriefMustShow:
 
     def test_salvage_places_again_a_must_show_item_it_filtered_out(self) -> None:
         pool = _pool(_candidate("Ask"), _candidate("Deploy failed", must_show=True))
-        broken = _of(_group(_item(1), _item(2, title="")))
+        blank = ComposedItem(id=2, action=BriefAction.REVIEW, outcome=None, title="", detail=None)
+        broken = _of(_group(_item(1), blank))
 
         blocks = salvaged(broken, pool, pool_values(pool)).blocks
 
         assert sorted(i.id for b in blocks for i in placed_items(b)) == [1, 2]
+
+    def test_salvage_does_not_place_twice_a_must_show_item_that_survived(self) -> None:
+        pool = _pool(_candidate("Deploy failed", must_show=True))
+
+        blocks = salvaged(_of(_group(_item(1))), pool, pool_values(pool)).blocks
+
+        assert [i.id for b in blocks for i in placed_items(b)] == [1]
 
     def test_a_full_page_gives_up_another_ask_before_a_must_show_item(self) -> None:
         asks = [_candidate(f"Ask {n}") for n in range(1, 8)]

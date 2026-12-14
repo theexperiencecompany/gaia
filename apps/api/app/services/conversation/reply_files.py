@@ -13,7 +13,7 @@ _WORKSPACE_PREFIX = re.compile(r"^(?:/workspace/sessions/[^/]+/)?(?:\./)?(?:arti
 
 def artifact_path(reported: str) -> str:
     """Return the artifacts-relative path a card stores for a path as a worker reports it."""
-    return _WORKSPACE_PREFIX.sub("", reported, count=1)
+    return _WORKSPACE_PREFIX.sub("", reported)
 
 
 def reply_files(
