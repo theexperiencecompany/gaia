@@ -291,6 +291,26 @@ class TestProxyRequestSync:
         assert exc.value.public == {"toolkit": "GMAIL", "integration_id": "gmail"}
         assert exc.value.meta == {"cause": str(not_found)}
 
+    def test_an_expired_connected_account_is_reported_as_not_connected(self) -> None:
+        """Seen live: a 422 EXPIRED account surfaced as a raw 502 error, so agents retried it."""
+        composio = _make_composio()
+        expired = Exception(
+            "Error code: 422 - {'error': {'message': 'Connected account is not in an "
+            'ACTIVE state. Current status is "EXPIRED" but ACTIVE state is required.\'}}'
+        )
+        composio.tools.proxy.side_effect = expired
+        with _patch_primary("ca_expired"), _patch_composio(composio):
+            with pytest.raises(IntegrationNotConnectedError) as exc:
+                proxy_request_sync(
+                    ProxyRequest(user_id="u1", toolkit="GMAIL", endpoint="/x", method="GET")
+                )
+        assert exc.value.grant_died is True
+        assert exc.value.status_code == 403
+        assert exc.value.code == INTEGRATION_NOT_CONNECTED
+        assert exc.value.why == "The connected account expired and needs reconnecting"
+        assert exc.value.public == {"toolkit": "GMAIL", "integration_id": "gmail"}
+        assert exc.value.meta == {"cause": str(expired)}
+
     def test_any_other_composio_404_stays_a_loud_502(self) -> None:
         composio = _make_composio()
         not_found = make_composio_not_found(

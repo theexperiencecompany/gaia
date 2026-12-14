@@ -34,6 +34,7 @@ from app.agents.llm.multimodal import extract_text_content
 from app.agents.middleware.compaction import as_tool_message_command
 from app.agents.tools.coding._context import canonical_rel
 from app.agents.tools.execute.resolver import resolve_tool
+from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
     CODING_TOOL_NAMES,
@@ -67,6 +68,10 @@ _UNKNOWN_RUN = "unknown"
 _WORKSPACE_WRITE_TOOLS = frozenset(
     {"write", "edit", "bash", "execute", "spawn_subagent", "download"}
 )
+
+# Account tools that can change what an activation reply would say; a repeat
+# activation is reused unless one of these ran since.
+_ACTIVATION_INVALIDATING_TOOLS = frozenset({"connect_integration", "disconnect_integration"})
 
 #: (thread_id, root_request_id): one run of one graph thread.
 RunKey = tuple[str, str]
@@ -266,7 +271,7 @@ class LoopGuardMiddleware(AgentMiddleware):
         # them; a repeat reuses the pointer unless a non-readonly call intervened.
         if repeat < LOOP_GUARD_REUSE_REPEAT:
             return None
-        retrieved = self._earlier_retrieval(cast(State, request.state or {}), raw)
+        retrieved = self._earlier_live_result(cast(State, request.state or {}), raw)
         if retrieved is None or not await _reads_only(request, call.name, configurable):
             return None
         for later in retrieved.later_tools - {call.name}:
@@ -276,11 +281,26 @@ class LoopGuardMiddleware(AgentMiddleware):
         log.set_ns("loop_guard", reused_reads=1)
         return self._pointer_stub(raw)
 
+    async def _reused_activation(
+        self, request: ToolCallRequest, repeat: int, raw: GatedCall
+    ) -> ToolMessage | None:
+        # Activation is idempotent; a repeat reuses the pointer unless an account
+        # tool ran since (which can change what the activation reply says).
+        if repeat < LOOP_GUARD_REUSE_REPEAT:
+            return None
+        saved = self._earlier_live_result(cast(State, request.state or {}), raw)
+        if saved is None or saved.later_tools & _ACTIVATION_INVALIDATING_TOOLS:
+            return None
+        log.info(f"{LogTag.AGENT} Loop guard answered a repeated activation with a stub")
+        log.set_ns("loop_guard", reused_reads=1)
+        return self._pointer_stub(raw)
+
     @staticmethod
-    def _earlier_retrieval(state: State, raw: GatedCall) -> SavedResult | None:
-        """Return the latest identical retrieval result still in the thread, and what ran after it."""
+    def _earlier_live_result(state: State, raw: GatedCall) -> SavedResult | None:
+        """Return the latest identical result still in the thread, and what ran after it."""
         messages = state.get("messages") or []
-        wanted_key = call_key(raw.args)
+        wanted_name, wanted_args = unwrap_execute_call(raw.name, raw.args)
+        wanted_key = call_key(wanted_args)
         for index in range(len(messages) - 1, -1, -1):  # pragma: no mutate
             message = messages[index]
             if not isinstance(message, AIMessage):
@@ -289,7 +309,7 @@ class LoopGuardMiddleware(AgentMiddleware):
                 (
                     c
                     for c in message.tool_calls
-                    if _effective_call(c)[0] == raw.name
+                    if _effective_call(c)[0] == wanted_name
                     and call_key(_effective_call(c)[1]) == wanted_key
                 ),
                 None,
@@ -379,6 +399,8 @@ class LoopGuardMiddleware(AgentMiddleware):
         saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
         if raw.name == "retrieve_tools" and not (saved is not None and saved.folded):
             return await self._reused_retrieval(request, configurable, repeat, call, raw)
+        if raw.name == "activate_integration":
+            return await self._reused_activation(request, repeat, raw)
         if saved is None:
             return None
         if not saved.folded and raw.name == "read":

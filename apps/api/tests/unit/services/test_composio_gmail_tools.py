@@ -470,9 +470,18 @@ class TestFetchInputsModelsSend:
         request = FetchMessagesInput.model_validate({"fields": ["id", "subject", "bucket"]})
         assert request.fields == ["id", "subject", "bucket"]
 
-    def test_an_unknown_field_is_still_refused(self):
-        with pytest.raises(ValueError, match="isImportant"):
-            FetchMessagesInput.model_validate({"fields": ["from", "isImportant"]})
+    def test_an_unknown_field_is_dropped_not_refused(self):
+        # Projection is a hint: one invented field name must not fail the whole fetch.
+        request = FetchMessagesInput.model_validate({"fields": ["from", "isImportant", "body"]})
+        assert request.fields == ["from", "body"]
+
+    def test_fields_that_are_all_unknown_fall_back_to_the_default_set(self):
+        request = FetchMessagesInput.model_validate({"fields": ["isImportant", "tab"]})
+        assert request.fields == list(DEFAULT_SUMMARY_FIELDS)
+
+    def test_an_explicit_empty_field_list_still_means_every_field(self):
+        request = FetchMessagesInput.model_validate({"fields": []})
+        assert request.fields == []
 
 
 # ---------------------------------------------------------------------------
@@ -1984,3 +1993,12 @@ def test_fetch_fields_accept_the_synonyms_models_actually_send() -> None:
         {"thread_ids": ["t1"], "fields": ["is_unread"]}
     )
     assert thread_request.fields == ["isRead"]
+
+
+@pytest.mark.regression
+def test_fetch_fields_accept_camel_case_and_attachment_spellings_models_send() -> None:
+    request = FetchMessagesInput.model_validate(
+        {"fields": ["draftId", "attachmentList", "messageTimestamp"]}
+    )
+
+    assert request.fields == ["id", "attachments", "time"]

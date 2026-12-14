@@ -1272,7 +1272,7 @@ def test_earlier_retrieval_skips_other_queries_and_names_what_ran_after() -> Non
         ToolMessage(content="B", tool_call_id="c1", name="retrieve_tools"),
     )
 
-    found = LoopGuardMiddleware._earlier_retrieval(state, _retrieve_request("a"))
+    found = LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a"))
 
     assert found is not None
     assert found.result == "A"
@@ -1287,7 +1287,7 @@ def test_earlier_retrieval_matches_the_result_by_call_id() -> None:
         ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
     )
 
-    found = LoopGuardMiddleware._earlier_retrieval(state, _retrieve_request("a"))
+    found = LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a"))
 
     assert found is not None
     assert found.result == "docs"
@@ -1296,7 +1296,7 @@ def test_earlier_retrieval_matches_the_result_by_call_id() -> None:
 def test_earlier_retrieval_without_a_result_is_none() -> None:
     state = _retrieval_state(_retrieve_call("c0", "a"))
 
-    assert LoopGuardMiddleware._earlier_retrieval(state, _retrieve_request("a")) is None
+    assert LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a")) is None
 
 
 def test_earlier_retrieval_latest_failed_is_none() -> None:
@@ -1305,7 +1305,7 @@ def test_earlier_retrieval_latest_failed_is_none() -> None:
         ToolMessage(content="no", tool_call_id="c0", name="retrieve_tools", status="error"),
     )
 
-    assert LoopGuardMiddleware._earlier_retrieval(state, _retrieve_request("a")) is None
+    assert LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a")) is None
 
 
 def test_earlier_retrieval_latest_unanswered_is_none() -> None:
@@ -1315,7 +1315,7 @@ def test_earlier_retrieval_latest_unanswered_is_none() -> None:
         _retrieve_call("c1", "a"),
     )
 
-    assert LoopGuardMiddleware._earlier_retrieval(state, _retrieve_request("a")) is None
+    assert LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a")) is None
 
 
 def test_earlier_retrieval_finds_a_call_at_the_thread_start() -> None:
@@ -1324,7 +1324,7 @@ def test_earlier_retrieval_finds_a_call_at_the_thread_start() -> None:
         ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
     )
 
-    found = LoopGuardMiddleware._earlier_retrieval(state, _retrieve_request("a"))
+    found = LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a"))
 
     assert found is not None
     assert found.result == "docs"
@@ -1394,6 +1394,104 @@ async def test_repeated_retrieval_passes_the_run_configurable_to_the_readonly_ch
         await _wrap(mw, request, handler)
 
     assert reads_only.call_args.args[2] == {"thread_id": "thread-1"}
+
+
+async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(content="activated", tool_call_id="a0", name="activate_integration"),
+        ]
+    }
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=state, tool=_tool_named("activate_integration")
+    )
+
+    first = await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert first.content == "activated"
+    assert second.content == LOOP_GUARD_UNCHANGED_NOTE
+    assert second.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
+    handler.assert_awaited_once()
+
+
+async def test_an_activation_after_an_account_change_runs_again() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(content="activated", tool_call_id="a0", name="activate_integration"),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "disconnect_integration",
+                        "args": {"integration_id": "gmail"},
+                        "id": "d0",
+                    }
+                ],
+            ),
+            ToolMessage(content="disconnected", tool_call_id="d0", name="disconnect_integration"),
+        ]
+    }
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=state, tool=_tool_named("activate_integration")
+    )
+
+    await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert second.content == "activated"
+    assert handler.await_count == 2
+
+
+def test_earlier_live_result_unwraps_an_execute_proxy_activation() -> None:
+    state = _retrieval_state(
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "execute",
+                    "args": {
+                        "tool_name": "activate_integration",
+                        "data": {"integration_id": "gmail"},
+                    },
+                    "id": "e0",
+                }
+            ],
+        ),
+        ToolMessage(content="activated", tool_call_id="e0", name="execute"),
+    )
+
+    found = LoopGuardMiddleware._earlier_live_result(
+        state,
+        GatedCall(
+            name="execute",
+            id="e1",
+            args={"tool_name": "activate_integration", "data": {"integration_id": "gmail"}},
+        ),
+    )
+
+    assert found is not None
+    assert found.result == "activated"
 
 
 async def test_a_repeated_call_is_signalled_identical_repeat() -> None:

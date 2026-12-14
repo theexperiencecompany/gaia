@@ -135,14 +135,20 @@ def _canonical_fields(value: object) -> object:
     """Read omitted fields as the default set and Gmail API spellings as the field they name.
 
     Tool wrappers pass an omitted arg as explicit None; an empty list is kept, it
-    means "all fields". A non-list and unknown names pass through for the list
-    and Literal checks to refuse.
+    means "all fields". Projection is a hint: unknown spellings are dropped rather
+    than refusing the whole fetch, falling back to the default set when none is
+    valid. A non-list passes through for the list check to refuse.
     """
     if value is None:
         return list(DEFAULT_SUMMARY_FIELDS)
     if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
         return value
-    return list(dict.fromkeys(MESSAGE_FIELD_SYNONYMS.get(name, name) for name in value))
+    if not value:
+        return []
+    known = set(get_args(MessageFieldLiteral))
+    mapped = (MESSAGE_FIELD_SYNONYMS.get(name, name) for name in value)
+    fields = list(dict.fromkeys(name for name in mapped if name in known))
+    return fields or list(DEFAULT_SUMMARY_FIELDS)
 
 
 ProjectedFields = Annotated[list[MessageFieldLiteral], BeforeValidator(_canonical_fields)]
