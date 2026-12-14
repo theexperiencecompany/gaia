@@ -173,6 +173,5 @@ def _spans(text: str, words: str) -> list[tuple[int, int]]:
 
 
 def _plain(text: str) -> str:
-    return " ".join(
-        text.translate(_APOSTROPHES).casefold().split()
-    )  # pragma: no mutate — both sides join alike
+    # Both sides of every comparison are joined alike, so the joiner is never observed.
+    return " ".join(text.translate(_APOSTROPHES).casefold().split())  # pragma: no mutate

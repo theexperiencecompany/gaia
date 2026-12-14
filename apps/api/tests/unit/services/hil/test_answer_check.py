@@ -101,7 +101,6 @@ class TestTheUsersWords:
 
 
 class TestARequestIsNoAnswer:
-    @pytest.mark.regression
     def test_words_the_agent_acts_on_as_a_request_answer_nothing(self) -> None:
         """Regression (2026-12-14): the whole calendar request was handed to two waiting questions."""
         said = _said(CALENDAR, *ASKED_SNAPCHAT_THEN_WHOOP)

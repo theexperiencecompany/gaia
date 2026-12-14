@@ -51,6 +51,8 @@ def seams() -> Iterator[SimpleNamespace]:
             approval_ledger_repository,
             "find_waiting_from_run",
             AsyncMock(return_value=None),
+            # create=True: the regression lane runs this suite against a base without the read.
+            create=True,
         ) as waiting,
     ):
         yield SimpleNamespace(ask=ask, wait=wait, notify=notify, waiting=waiting)
