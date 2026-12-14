@@ -1,0 +1,35 @@
+# gaia-planetscale-storage-low: the database disk is running out of space.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-planetscale-storage-low fires past its threshold
+    interval: 1m
+    input_series:
+      - series: 'planetscale_volume_available_bytes{planetscale_role="primary"}'
+        values: '4000000000x30'
+      - series: 'planetscale_volume_capacity_bytes{planetscale_role="primary"}'
+        values: '41875931136x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-storage-low
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                When the Postgres volume fills, every write fails: chats, todos, workflow runs and sign-ups. PlanetScale grows storage on its own only up to the plan's limit. Check the largest tables first (pscale metrics tables gaia main), usually llm_calls, the checkpoint tables and conversation_entries, then raise the storage size in the PlanetScale dashboard.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-storage-low'
+
+  - name: gaia-planetscale-storage-low stays quiet at normal load
+    interval: 1m
+    input_series:
+      - series: 'planetscale_volume_available_bytes{planetscale_role="primary"}'
+        values: '30000000000x30'
+      - series: 'planetscale_volume_capacity_bytes{planetscale_role="primary"}'
+        values: '41875931136x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-storage-low
+        exp_alerts: []

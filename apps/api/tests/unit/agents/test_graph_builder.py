@@ -690,6 +690,8 @@ class TestBuildExecutorGraph:
                 "write",
                 "edit",
                 "bash",
+                "query_json",
+                "grep",
                 "deep_research",
                 "list_running_subagents",
                 "message_subagent",

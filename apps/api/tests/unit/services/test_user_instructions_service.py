@@ -47,7 +47,9 @@ def connected_checks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
         asked.append((user_id, scope))
         return True
 
-    monkeypatch.setattr(svc, "check_user_has_integration", check)
+    monkeypatch.setattr(
+        "app.db.repositories.user_integrations.user_integration_repository.is_connected", check
+    )
     return asked
 
 
@@ -230,7 +232,10 @@ class TestValidation:
     async def test_the_global_scope_needs_no_connected_integration(
         self, fake_collection: FakeInstructionsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", never_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            never_connected,
+        )
         saved = await svc.write_instructions(
             new_user_id(),
             GLOBAL_INSTRUCTIONS_SCOPE,
@@ -242,7 +247,10 @@ class TestValidation:
     async def test_an_unconnected_integration_scope_is_a_404(
         self, fake_collection: FakeInstructionsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", never_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            never_connected,
+        )
         with pytest.raises(AppError) as exc_info:
             await svc.write_instructions(
                 new_user_id(), "slack", "hi", updated_by=InstructionsEditor.USER
@@ -259,7 +267,10 @@ class TestValidation:
     async def test_an_unsafe_scope_is_a_400(
         self, fake_collection: FakeInstructionsStore, monkeypatch: pytest.MonkeyPatch, evil: str
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", always_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            always_connected,
+        )
         with pytest.raises(AppError) as exc_info:
             await svc.write_instructions(
                 new_user_id(), evil, "hi", updated_by=InstructionsEditor.USER
