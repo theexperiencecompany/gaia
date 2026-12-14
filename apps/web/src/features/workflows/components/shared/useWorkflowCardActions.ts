@@ -93,8 +93,8 @@ export function useWorkflowCardActions({
 
     try {
       // Convert PublicWorkflowStep to WorkflowStepData format if steps exist
-      const formattedSteps = steps?.map((step, index) => ({
-        id: step.id || `step_${index}`,
+      const formattedSteps = steps?.map((step) => ({
+        id: step.id,
         title: step.title,
         description: step.description,
         category: step.category,

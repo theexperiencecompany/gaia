@@ -50,7 +50,7 @@ class WeeklyStanding(Standing):
             self.user,
             self.state.schedule,
             self.prior,
-            self.clock.date_str,
+            self.clock.today,
             has_news=not _week_is_empty(pool),
             has_goal=bool(self.goals),
         )
@@ -77,7 +77,7 @@ class WeeklyStanding(Standing):
         )
         return VoiceRequest(
             prompt=build_weekly_voice_prompt(
-                date_local=self.clock.date_str,
+                date_local=self.clock.today,
                 blocks=blocks,
                 recent=inputs.recent,
                 fence=untrusted_fence(),

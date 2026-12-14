@@ -81,7 +81,7 @@ class AsanaTriggerHandler(TriggerHandler):
         )
 
     async def find_workflows(
-        self, event_type: str, trigger_id: str, _data: dict[str, Any]
+        self, event_type: str, trigger_id: str, _data: dict[str, object]
     ) -> list[Workflow]:
         """Find workflows matching an Asana trigger event."""
         log.set_ns("trigger", integration_id="asana", trigger_type=event_type)

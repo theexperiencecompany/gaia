@@ -23,7 +23,6 @@ from app.models.todo_models import TodoDocument
 from app.services.briefing.candidates.subjects import subject_key
 from app.services.briefing.clock import UserClock
 from app.services.question_service import open_todo_questions
-from app.utils.timezone import as_utc
 
 # Open tracked todos the brief reports on (in progress / waiting on the user / failed).
 _TRACKED_WORK_LIMIT = 20
@@ -72,7 +71,7 @@ class CompletedWork:
     def since(self, moment: datetime) -> "CompletedWork":
         """Return what was completed at or after moment."""
         return CompletedWork(
-            [f for f in self.finished if (done := as_utc(f.doc.completed_at)) and done >= moment]
+            [f for f in self.finished if (done := f.doc.completed_at) and done >= moment]
         )
 
     def by(self, closers: frozenset[TodoCompleter | None]) -> list[TodoDocument]:
@@ -201,7 +200,7 @@ class BriefReads:
     def own_todos(self, clock: UserClock) -> OwnTodos:
         """Count the user's own open todos, and those due before today began on their clock."""
         today = clock.day_start()
-        overdue = [d for d in self.open_own if (due := as_utc(d.due_date)) and due < today]
+        overdue = [d for d in self.open_own if (due := d.due_date) and due < today]
         return OwnTodos(open=len(self.open_own), overdue=len(overdue))
 
 

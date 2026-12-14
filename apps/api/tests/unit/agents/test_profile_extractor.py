@@ -6,6 +6,7 @@ import pytest
 
 from app.agents.memory.profile_extractor import (
     PLATFORM_CONFIG,
+    ProfileEmail,
     UsernameExtraction,
     _deduplicate_emails,
     _filter_garbage_content,
@@ -139,16 +140,16 @@ class TestDeduplicateEmails:
 
     def test_no_duplicates(self) -> None:
         emails = [
-            {"messageText": "Hello from GitHub about your PR"},
-            {"messageText": "LinkedIn notification about a new connection"},
+            ProfileEmail(messageText="Hello from GitHub about your PR"),
+            ProfileEmail(messageText="LinkedIn notification about a new connection"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 2
 
     def test_removes_exact_duplicates(self) -> None:
         emails = [
-            {"messageText": "Hello from GitHub about your PR merge"},
-            {"messageText": "Hello from GitHub about your PR merge"},
+            ProfileEmail(messageText="Hello from GitHub about your PR merge"),
+            ProfileEmail(messageText="Hello from GitHub about your PR merge"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 1
@@ -156,30 +157,34 @@ class TestDeduplicateEmails:
     def test_removes_near_duplicates(self) -> None:
         # Very similar content (same template, different IDs)
         emails = [
-            {"messageText": "Your pull request was merged by user in repo"},
-            {"messageText": "Your pull request was merged by user in repo"},
+            ProfileEmail(messageText="Your pull request was merged by user in repo"),
+            ProfileEmail(messageText="Your pull request was merged by user in repo"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 1
 
     def test_keeps_different_emails(self) -> None:
         emails = [
-            {"messageText": "Welcome to GitHub! Your account is ready. Start coding today."},
-            {"messageText": "New security alert for your repository. Please review immediately."},
+            ProfileEmail(
+                messageText="Welcome to GitHub! Your account is ready. Start coding today."
+            ),
+            ProfileEmail(
+                messageText="New security alert for your repository. Please review immediately."
+            ),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 2
 
     def test_skips_empty_content(self) -> None:
         emails = [
-            {"messageText": ""},
-            {"messageText": "Valid content here from a platform notification"},
+            ProfileEmail(messageText=""),
+            ProfileEmail(messageText="Valid content here from a platform notification"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 1
 
     def test_returns_original_if_all_empty(self) -> None:
-        emails = [{"messageText": ""}, {"messageText": ""}]
+        emails = [ProfileEmail(messageText=""), ProfileEmail(messageText="")]
         result = _deduplicate_emails(emails)
         # Falls back to original emails
         assert result == emails
@@ -224,7 +229,7 @@ class TestExtractUsernameWithLLM:
             username="octocat", confidence="high"
         )
 
-        emails = [
+        emails: list[dict[str, object]] = [
             {
                 "messageText": "Welcome back, @octocat! Your PR was merged.",
                 "subject": "PR merged",
@@ -244,7 +249,9 @@ class TestExtractUsernameWithLLM:
             username="@octocat", confidence="high"
         )
 
-        emails = [{"messageText": "Hello @octocat from GitHub", "subject": "Test"}]
+        emails: list[dict[str, object]] = [
+            {"messageText": "Hello @octocat from GitHub", "subject": "Test"}
+        ]
 
         result = await extract_username_with_llm("github", emails, user_id="u1")
         assert result == "octocat"
@@ -257,7 +264,9 @@ class TestExtractUsernameWithLLM:
         mock_settings.DEBUG_EMAIL_PROCESSING = False
         mock_ainvoke_structured.side_effect = RuntimeError("LLM error")
 
-        emails = [{"messageText": "Hello from GitHub notifications", "subject": "Test"}]
+        emails: list[dict[str, object]] = [
+            {"messageText": "Hello from GitHub notifications", "subject": "Test"}
+        ]
 
         result = await extract_username_with_llm("github", emails, user_id="u1")
         assert result == "NOT_FOUND"
@@ -272,7 +281,9 @@ class TestExtractUsernameWithLLM:
             username="jdoe", confidence="high"
         )
 
-        emails = [{"messageText": "Welcome @jdoe to GitHub", "subject": "Test"}]
+        emails: list[dict[str, object]] = [
+            {"messageText": "Welcome @jdoe to GitHub", "subject": "Test"}
+        ]
 
         result = await extract_username_with_llm(
             "github", emails, user_name="John Doe", user_id="u1"
@@ -291,10 +302,72 @@ class TestExtractUsernameWithLLM:
         )
 
         # Email with very short content after cleaning
-        emails = [{"messageText": "hi", "subject": "Test"}]
+        emails: list[dict[str, object]] = [{"messageText": "hi", "subject": "Test"}]
 
         result = await extract_username_with_llm("github", emails, user_id="u1")
         assert result == "NOT_FOUND"
+
+    @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)
+    @patch("app.agents.memory.profile_extractor.ainvoke_structured", new_callable=AsyncMock)
+    async def test_prompt_shows_each_email_subject_and_a_placeholder_when_missing(
+        self, mock_ainvoke_structured: AsyncMock, _mock_debug: AsyncMock
+    ) -> None:
+        mock_ainvoke_structured.return_value = UsernameExtraction(
+            username="octocat", confidence="high"
+        )
+        emails: list[dict[str, object]] = [
+            {"messageText": "Welcome back, @octocat! Your PR was merged.", "subject": "PR merged"},
+            {"messageText": "Security alert for your repository, please review soon."},
+        ]
+
+        await extract_username_with_llm("github", emails, user_id="u1")
+
+        prompt = mock_ainvoke_structured.await_args.args[1]
+        assert "Subject: PR merged\n" in prompt
+        assert "Subject: [No Subject]\n" in prompt
+
+    @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)
+    @patch("app.agents.memory.profile_extractor.ainvoke_structured", new_callable=AsyncMock)
+    async def test_repeated_emails_reach_the_prompt_once(
+        self, mock_ainvoke_structured: AsyncMock, _mock_debug: AsyncMock
+    ) -> None:
+        mock_ainvoke_structured.return_value = UsernameExtraction(
+            username="octocat", confidence="high"
+        )
+        repeated: dict[str, object] = {
+            "messageText": "Your pull request was merged by octocat in the repo",
+            "subject": "PR merged",
+        }
+
+        await extract_username_with_llm("github", [repeated, dict(repeated)], user_id="u1")
+
+        prompt = mock_ainvoke_structured.await_args.args[1]
+        assert prompt.count("Subject: PR merged") == 1
+
+    @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)
+    @patch("app.agents.memory.profile_extractor.ainvoke_structured", new_callable=AsyncMock)
+    async def test_debug_dump_lists_the_deduplicated_emails(
+        self, mock_ainvoke_structured: AsyncMock, mock_debug: AsyncMock
+    ) -> None:
+        mock_ainvoke_structured.return_value = UsernameExtraction(
+            username="octocat", confidence="high"
+        )
+        email: dict[str, object] = {
+            "messageText": "Your pull request was merged by octocat in the repo",
+            "subject": "PR merged",
+            "sender": "noreply@github.com",
+        }
+
+        await extract_username_with_llm("github", [email, dict(email)], user_id="u1")
+
+        dedup_call = next(c for c in mock_debug.await_args_list if c.args[1] == "deduplication")
+        assert dedup_call.args[2] == {
+            "platform": "github",
+            "original_count": 2,
+            "deduplicated_count": 1,
+            "removed_count": 1,
+            "unique_emails": [{"subject": "PR merged", "sender": "noreply@github.com"}],
+        }
 
 
 # ---------------------------------------------------------------------------

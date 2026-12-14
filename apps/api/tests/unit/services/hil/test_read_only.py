@@ -153,7 +153,7 @@ class TestVoicesWriteIntent:
 
 @dataclass
 class _Verdicts:
-    """Stands in for the Mongo verdict cache and the helper model."""
+    """Stands in for the Postgres verdict cache and the helper model."""
 
     cache: dict[tuple[str, str], ToolReadOnlyVerdict] = field(default_factory=dict)
     judge: AsyncMock = field(

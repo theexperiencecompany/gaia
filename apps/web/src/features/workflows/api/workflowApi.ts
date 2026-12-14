@@ -81,7 +81,7 @@ export const workflowApi = {
   regenerateWorkflowSteps: (
     workflowId: string,
     options?: {
-      instruction?: string;
+      reason?: string;
       force_different_tools?: boolean;
       integration_ids?: string[];
     },
@@ -89,7 +89,7 @@ export const workflowApi = {
     api.post("/api/v1/workflows/{workflow_id}/regenerate-steps", {
       path: { workflow_id: workflowId },
       body: {
-        instruction: options?.instruction || "Generate workflow steps",
+        reason: options?.reason || "Generate workflow steps",
         force_different_tools: options?.force_different_tools ?? true,
         integration_ids: options?.integration_ids,
       },

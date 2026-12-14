@@ -1,10 +1,11 @@
 """The standing-instructions service: revision guard, scope validation, caps, projections, events.
 
-The real repository runs against an in-memory collection, so only Mongo I/O is faked.
+The real repository runs against an in-memory store, so only Postgres I/O is faked.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -22,9 +23,9 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import InstructionsConflict, InstructionsUpdated
 from tests.helpers import captured_wide_event
 from tests.user_instructions_fakes import (
-    FakeCollection,
+    FakeInstructionsStore,
     always_connected,
-    install_fake_collection,
+    install_fake_instructions,
     never_connected,
     new_user_id,
 )
@@ -33,8 +34,8 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def fake_collection(monkeypatch: pytest.MonkeyPatch) -> FakeCollection:
-    return install_fake_collection(monkeypatch)
+def fake_collection(monkeypatch: pytest.MonkeyPatch) -> FakeInstructionsStore:
+    return install_fake_instructions(monkeypatch)
 
 
 @pytest.fixture
@@ -66,14 +67,14 @@ def integration_syncs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 @pytest.fixture
-def captured() -> MagicMock:
+def captured() -> Iterator[MagicMock]:
     with patch.object(svc, "capture") as capture:
         yield capture
 
 
 class TestWriteAndRead:
     async def test_roundtrip_bumps_revision_and_records_editor(
-        self, fake_collection: FakeCollection, connected_checks: list[tuple[str, str]]
+        self, fake_collection: FakeInstructionsStore, connected_checks: list[tuple[str, str]]
     ) -> None:
         uid = new_user_id()
         first = await svc.write_instructions(
@@ -107,7 +108,7 @@ class TestWriteAndRead:
         assert connected_checks == [(uid, "slack"), (uid, "slack")]
 
     async def test_an_unwritten_scope_reads_as_revision_zero(
-        self, fake_collection: FakeCollection
+        self, fake_collection: FakeInstructionsStore
     ) -> None:
         record = await svc.get_instructions_record(new_user_id(), GLOBAL_INSTRUCTIONS_SCOPE)
         assert (record.scope, record.content, record.revision, record.updated_by) == (
@@ -117,7 +118,9 @@ class TestWriteAndRead:
             None,
         )
 
-    async def test_reads_are_scoped_to_their_user(self, fake_collection: FakeCollection) -> None:
+    async def test_reads_are_scoped_to_their_user(
+        self, fake_collection: FakeInstructionsStore
+    ) -> None:
         a, b = new_user_id(), new_user_id()
         await svc.write_instructions(
             a, GLOBAL_INSTRUCTIONS_SCOPE, "tenant-a-secret", updated_by=InstructionsEditor.USER
@@ -127,7 +130,7 @@ class TestWriteAndRead:
         assert await svc.get_instructions(a, GLOBAL_INSTRUCTIONS_SCOPE) == "tenant-a-secret"
 
     async def test_whitespace_only_is_stored_as_cleared(
-        self, fake_collection: FakeCollection
+        self, fake_collection: FakeInstructionsStore
     ) -> None:
         uid = new_user_id()
         saved = await svc.write_instructions(
@@ -140,7 +143,7 @@ class TestWriteAndRead:
 
 class TestRevisionGuard:
     async def test_a_stale_base_revision_is_a_409_and_keeps_the_newer_text(
-        self, fake_collection: FakeCollection, captured: MagicMock
+        self, fake_collection: FakeInstructionsStore, captured: MagicMock
     ) -> None:
         uid = new_user_id()
         await svc.write_instructions(
@@ -178,7 +181,7 @@ class TestRevisionGuard:
         captured.assert_called_once_with(UserId(uid), InstructionsConflict(scope_kind="global"))
 
     async def test_a_first_save_racing_an_agent_write_is_a_409(
-        self, fake_collection: FakeCollection
+        self, fake_collection: FakeInstructionsStore
     ) -> None:
         uid = new_user_id()
         await svc.write_instructions(
@@ -198,7 +201,7 @@ class TestRevisionGuard:
 
 class TestValidation:
     async def test_over_the_cap_is_refused_not_truncated(
-        self, fake_collection: FakeCollection
+        self, fake_collection: FakeInstructionsStore
     ) -> None:
         with pytest.raises(AppError) as exc_info:
             await svc.write_instructions(
@@ -213,7 +216,9 @@ class TestValidation:
         assert error.fix == "Shorten the instructions and try again"
         assert fake_collection.docs == []
 
-    async def test_exactly_the_cap_is_accepted(self, fake_collection: FakeCollection) -> None:
+    async def test_exactly_the_cap_is_accepted(
+        self, fake_collection: FakeInstructionsStore
+    ) -> None:
         saved = await svc.write_instructions(
             new_user_id(),
             GLOBAL_INSTRUCTIONS_SCOPE,
@@ -223,7 +228,7 @@ class TestValidation:
         assert len(saved.content) == MAX_INSTRUCTIONS_CHARS
 
     async def test_the_global_scope_needs_no_connected_integration(
-        self, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
+        self, fake_collection: FakeInstructionsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(svc, "check_user_has_integration", never_connected)
         saved = await svc.write_instructions(
@@ -235,7 +240,7 @@ class TestValidation:
         assert saved.revision == 1
 
     async def test_an_unconnected_integration_scope_is_a_404(
-        self, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
+        self, fake_collection: FakeInstructionsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(svc, "check_user_has_integration", never_connected)
         with pytest.raises(AppError) as exc_info:
@@ -252,7 +257,7 @@ class TestValidation:
         "evil", ["../../x", "..", "a/b", "/abs", "with space", "x" * 65, "café"]
     )
     async def test_an_unsafe_scope_is_a_400(
-        self, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch, evil: str
+        self, fake_collection: FakeInstructionsStore, monkeypatch: pytest.MonkeyPatch, evil: str
     ) -> None:
         monkeypatch.setattr(svc, "check_user_has_integration", always_connected)
         with pytest.raises(AppError) as exc_info:
@@ -279,7 +284,7 @@ class TestValidation:
 class TestSideEffects:
     async def test_a_global_write_refreshes_the_account_projection_only(
         self,
-        fake_collection: FakeCollection,
+        fake_collection: FakeInstructionsStore,
         account_syncs: list[str],
         integration_syncs: list[str],
     ) -> None:
@@ -292,7 +297,7 @@ class TestSideEffects:
 
     async def test_an_integration_write_refreshes_its_workspace_projection(
         self,
-        fake_collection: FakeCollection,
+        fake_collection: FakeInstructionsStore,
         connected_checks: list[tuple[str, str]],
         account_syncs: list[str],
         integration_syncs: list[str],
@@ -308,7 +313,7 @@ class TestSideEffects:
 
     async def test_each_save_emits_one_instructions_updated(
         self,
-        fake_collection: FakeCollection,
+        fake_collection: FakeInstructionsStore,
         connected_checks: list[tuple[str, str]],
         captured: MagicMock,
     ) -> None:
@@ -322,7 +327,7 @@ class TestSideEffects:
         )
 
     async def test_a_cleared_save_is_reported_as_cleared(
-        self, fake_collection: FakeCollection, captured: MagicMock
+        self, fake_collection: FakeInstructionsStore, captured: MagicMock
     ) -> None:
         uid = new_user_id()
         await svc.write_instructions(
@@ -336,7 +341,7 @@ class TestSideEffects:
         )
 
     async def test_the_wide_event_names_the_scope_kind_editor_revision_and_size(
-        self, fake_collection: FakeCollection
+        self, fake_collection: FakeInstructionsStore
     ) -> None:
         async with captured_wide_event() as event:
             await svc.write_instructions(

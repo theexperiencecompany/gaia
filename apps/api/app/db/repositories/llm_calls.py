@@ -1,37 +1,44 @@
-"""Repository for the llm_calls collection — one document per model call.
+"""Repository for the llm_calls table: one row per priced model call.
 
-The permanent ledger of every priced LLM call, written from the one seam
-both metering routes share (app.services.llm_metering._record). Answers what
-usage_daily's per-day rollup cannot: which call, on what model, in which
-conversation, under which agent. No prompt or completion text is stored —
-counts and identifiers only.
-
-Any COGS/spend query must filter on charge_to_budget: True is spend metered
-against the user's allowance, False is background work done on their behalf
-(counted for COGS, never charged) — only the charged half mirrors the Redis
-budget windows and usage_daily.cost. created_at carries a 90-day TTL; the
-durable per-day history stays in usage_daily, which this never replaces.
+The permanent ledger of every priced LLM call, written from the one seam both metering routes
+share (app.services.llm_metering._record). Answers which call, on what model, in which
+conversation, under which agent, and is the one source of every per-day usage figure (the
+activity heatmap, the percentile badge) as an aggregate over its rows. No prompt or completion
+text is stored. Rows never expire: they are the durable spend and usage history.
 """
 
-from collections.abc import Sequence
-from datetime import datetime
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from datetime import date as calendar_date, datetime, time, timedelta
 import re
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
-from pydantic import BaseModel, ConfigDict, model_validator
-from pymongo import UpdateOne
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import (
+    ColumnClause,
+    ColumnElement,
+    Date,
+    Select,
+    Subquery,
+    func,
+    literal,
+    literal_column,
+    or_,
+    select,
+)
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.general import EXECUTOR_THREAD_PREFIX, SPAWN_THREAD_PREFIX
-from app.db.repositories.base import MongoRepository
-from app.models.document_models import MongoDocument
-
-CostSource = Literal["provider", "table"]
-CallStatus = Literal["ok", "error"]
-#: Why a call failed: from the exception type, never its (unstable) message.
-#: "no_usage" is a reply that reported no tokens and no cost, so its spend is unknown.
-ErrorFamily = Literal[
-    "rate_limit", "timeout", "provider_unavailable", "invalid_request", "no_usage", "other"
-]
+from app.constants.llm import UNATTENDED_CHANNELS
+from app.db.live_parents import live_parents
+from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow
+from app.db.tables.conversations import ConversationRow
+from app.db.tables.usage import LLMCallRow
+from app.db.unit_of_work import unit_of_work
+from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate
+from app.utils.timezone import Timezone
 
 # EXECUTOR_THREAD_PREFIX puts the conversation uuid at the TAIL, SPAWN_THREAD_PREFIX
 # in the MIDDLE (it appends a tool-call id) — hence separate regexes; the executor
@@ -41,6 +48,16 @@ _EXECUTOR_THREAD_RE = re.compile(
 )
 _SPAWN_THREAD_RE = re.compile(
     rf"^{re.escape(SPAWN_THREAD_PREFIX)}(?P<conversation_id>[^_\s]+)_\S+$"
+)
+
+
+_Owner = InstrumentedAttribute[str] | InstrumentedAttribute[str | None]
+
+#: Each run id a call can name, with the key and owner of the row it names.
+_RUN_PARENTS: tuple[tuple[str, InstrumentedAttribute[str], _Owner], ...] = (
+    ("conversation_id", ConversationRow.conversation_id, ConversationRow.user_id),
+    ("workflow_id", WorkflowRow.id, WorkflowRow.user_id),
+    ("workflow_execution_id", WorkflowExecutionRow.execution_id, WorkflowExecutionRow.user_id),
 )
 
 
@@ -67,150 +84,214 @@ def split_lane_thread(thread_id: str | None) -> LaneThread:
     return LaneThread(thread_id, None)
 
 
-def carries_usage(input_tokens: int, output_tokens: int, cost_usd: float | None) -> bool:
-    """Whether a call reported anything it could be priced from."""
-    return bool(input_tokens or output_tokens or cost_usd)
-
-
-class LLMCallDocument(MongoDocument):
-    """One priced model call, as it lands in the ledger.
-
-    Every field is a count, a flag, a timestamp or an identifier. Adding a field
-    that carries prompt or completion text — even a truncated preview — breaks
-    the collection's one invariant.
-    """
-
-    created_at: datetime
-
-    # --- who and which lane ---
-    #: Absent on system lanes that run without a user (and on any path where the
-    #: user id never reached the metering seam) — a real "nobody", not a default.
-    user_id: str | None = None
-    #: The lane label the ``llm_call`` wide event carries, verbatim.
-    agent_name: str
-    #: Auxiliary/background work GAIA chose to do, rather than the user's turn.
-    background: bool
-    #: Whether this spend counted against the user's daily allowance — see the
-    #: module docstring: charged and uncharged rows answer different questions
-    #: and must not be summed together.
-    charge_to_budget: bool
-
-    # --- what served it ---
-    #: The model we asked for (the lane's configured id).
-    model_requested: str
-    #: The model the provider says answered. ``None`` when the response carried
-    #: no model name.
-    model_served: str | None = None
-    #: The UPSTREAM that served the call, when named. Almost always ``None``:
-    #: ChatOpenRouter drops OpenRouter's ``provider`` field, so
-    #: ``generation_id`` is the handle that resolves it instead. Never guessed.
-    provider: str | None = None
-
-    # --- what it cost ---
-    input_tokens: int = 0
-    cached_tokens: int = 0
-    output_tokens: int = 0
-    reasoning_tokens: int = 0
-    #: Seconds of audio an audio model billed; 0 for every token-priced call.
-    audio_seconds: float = 0.0
-    cost_usd: float = 0.0
-    #: Whether ``cost_usd`` is what the provider charged or what our price table
-    #: guessed. The two disagree by more than 10x per upstream, so coverage of
-    #: the reported price has to be measurable per call.
-    cost_source: CostSource
-    #: OpenRouter's generation id — the spot-audit handle back to the upstream.
-    generation_id: str | None = None
-    #: Why the provider stopped generating ("stop", "length", "tool_calls",
-    #: "content_filter", …). A run of ``length`` across one lane is a truncation
-    #: bug that otherwise only shows up as users reporting cut-off answers.
-    finish_reason: str | None = None
-
-    # --- how it ended ---
-    #: ``"ok"`` or ``"error"`` (after retries exhausted); error rows are kept so
-    #: an outage shows as a spike in failures, not a quiet drop in traffic.
-    status: CallStatus = "ok"
-    #: Set only on ``status="error"``. See :data:`ErrorFamily`.
-    error_family: ErrorFamily | None = None
-
-    # --- where it ran ---
-    #: The TRUE conversation uuid, bare (see :func:`split_lane_thread`).
-    conversation_id: str | None = None
-    #: The wrapped checkpoint thread when the call ran on a child lane.
-    lane_thread: str | None = None
-    #: The agent tree this call belongs to; ``None`` for work not bounded by one.
-    root_request_id: str | None = None
-    workflow_id: str | None = None
-    workflow_execution_id: str | None = None
-    #: ARQ job identity, for calls made inside a worker task.
-    job_id: str | None = None
-    task_name: str | None = None
-    #: The originating surface ("web", "discord", "telegram", "whatsapp", "slack",
-    #: "voice"), or a BackgroundCostChannel for a run no surface started; threaded
-    #: from the request, never inferred from agent name (comms serves every surface).
-    channel: str | None = None
-
-    # --- how long it took ---
-    #: Wall time of the provider call. ``None`` where the seam cannot measure it
-    #: (a message metered after the fact, not around its own invocation).
-    duration_ms: float | None = None
-
-    #: Deterministic identity derived from the log event a backfilled row was
-    #: rebuilt from, making ``--apply`` re-runnable: a unique index turns a
-    #: repeat insert into a no-op. Absent on live rows.
-    backfill_key: str | None = None
-    #: True for rows reconstructed by ``scripts/backfill_llm_calls.py`` rather
-    #: than written live; their costs are re-derived and context ids are only
-    #: as good as the log line, so precision-sensitive analysis can exclude them.
-    backfilled: bool = False
-
-    @model_validator(mode="after")
-    def _a_success_carries_usage(self) -> "LLMCallDocument":
-        """Refuse an ok row with no tokens and no cost: it would book a lost cost as a free call."""
-        if self.status == "ok" and not carries_usage(
-            self.input_tokens, self.output_tokens, self.cost_usd
-        ):
-            raise ValueError("an ok llm_calls row carries no tokens and no cost")
-        return self
-
-
-class LLMCallUpdate(BaseModel):
-    """No field is settable: the ledger is append-only.
-
-    A recorded call is a historical fact. Nothing corrects one in place — a
-    re-pricing writes its own record elsewhere (``usage_daily.cost_actual``).
-    """
+class DailyUsage(BaseModel):
+    """One UTC day of a user's charged usage: user requests and the tokens they burned."""
 
     model_config = ConfigDict(extra="forbid")
 
+    date: calendar_date
+    count: int
+    input_tokens: int
+    output_tokens: int
+    cached_tokens: int
+    reasoning_tokens: int
 
-class LLMCallsRepository(MongoRepository[LLMCallDocument, LLMCallUpdate]):
-    collection_name = "llm_calls"
+
+_UTC_ZONE: ColumnClause[str] = literal_column("'UTC'")
+_DailyUsageSelect = Select[tuple[str, calendar_date, int, int, int, int, int]]
+
+
+def _utc_day() -> ColumnElement[calendar_date]:
+    return func.date(func.timezone(_UTC_ZONE, LLMCallRow.created_at))
+
+
+def _local_midnight(day: calendar_date, zone: Timezone) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=zone.tzinfo)
+
+
+def _zone_argument(zone: Timezone) -> str | timedelta:
+    """Pass a fixed offset to Postgres's timezone() as an interval, since it reads '+05:30' text as west of UTC."""
+    offset = zone.tzinfo.utcoffset(None)
+    return zone.value if offset is None else offset
+
+
+def _started_by_a_person() -> ColumnElement[bool]:
+    return or_(LLMCallRow.channel.is_(None), LLMCallRow.channel.not_in(UNATTENDED_CHANNELS))
+
+
+class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
+    table = LLMCallRow
     document_model = LLMCallDocument
     update_model = LLMCallUpdate
     uses_object_id = True
-    # No cache: the ledger is write-heavy and append-only, and nothing reads a
-    # call back by id — it is queried in ranges by the indexes below.
-    reads_back_inserts = False
 
+    @unit_of_work
+    async def create(self, doc: LLMCallDocument) -> LLMCallDocument:
+        """Insert one call; a run id naming no live row of the call's user is stored as NULL."""
+        [kept] = await self._clear_gone_runs([doc])
+        return await self._insert(kept)
+
+    @unit_of_work
     async def insert_backfilled(self, docs: Sequence[LLMCallDocument]) -> int:
-        """Insert reconstructed rows, skipping any already present.
+        """Insert reconstructed rows, skipping any whose backfill_key is already stored; returns how many landed.
 
-        Idempotent: each row's backfill_key plus $setOnInsert under a unique index
-        turns a re-run into a no-op. ordered=False so one duplicate cannot abort the
-        rest of the batch. Returns the number of rows actually created.
+        ON CONFLICT on the partial unique backfill_key index makes a re-run a no-op, row by row,
+        so one duplicate never aborts the rest of the batch.
         """
         if not docs:
             return 0
-        operations = [
-            UpdateOne(
-                {"backfill_key": doc.backfill_key},
-                {"$setOnInsert": self._storable(doc)},
-                upsert=True,
+        # pragma: no mutate start — backfill_key is the only unique key a fresh id can conflict on
+        statement = (
+            pg_insert(LLMCallRow)
+            .values([self._insert_values(doc) for doc in await self._clear_gone_runs(docs)])
+            .on_conflict_do_nothing(
+                index_elements=[LLMCallRow.backfill_key],
+                index_where=LLMCallRow.backfill_key.is_not(None),
             )
-            for doc in docs
+        )
+        # pragma: no mutate end
+        return await self._rowcount(statement)
+
+    async def _clear_gone_runs(self, docs: Sequence[LLMCallDocument]) -> list[LLMCallDocument]:
+        """Clear each run id naming no live row of its call's user; the live ones stay locked until commit.
+
+        A chat deleted while its call ran is gone, and a brief scout's thread was never a conversation.
+        """
+        cleared: list[dict[str, None]] = [{} for _ in docs]
+        for field, key, owner in _RUN_PARENTS:
+            named: defaultdict[str, set[str]] = defaultdict(set)
+            for doc in docs:
+                run_id = getattr(doc, field)
+                if run_id is not None and doc.user_id is not None:
+                    named[doc.user_id].add(run_id)
+            live = {
+                (user_id, found)
+                for user_id, run_ids in named.items()
+                for found in await self._scalars(live_parents(key, owner, user_id, run_ids))
+            }
+            for index, doc in enumerate(docs):
+                run_id = getattr(doc, field)
+                if run_id is not None and (doc.user_id, run_id) not in live:
+                    cleared[index][field] = None
+        return [doc.model_copy(update=cleared[index]) for index, doc in enumerate(docs)]
+
+    async def cost_since(self, user_id: str, since: datetime) -> float:
+        """Return what one user's calls since since cost, charged and background alike."""
+        [total] = await self._scalars(
+            select(func.coalesce(func.sum(LLMCallRow.cost_usd), 0.0)).where(
+                LLMCallRow.user_id == user_id, LLMCallRow.created_at >= since
+            )
+        )
+        return float(str(total))
+
+    async def daily_usage_since(
+        self, user_id: str, since_day: calendar_date, zone: Timezone
+    ) -> list[DailyUsage]:
+        """Return the user's charged usage per day in zone from since_day (inclusive) on, oldest first.
+
+        A day's count is its distinct user requests (root_request_id, else the call itself), not
+        its model calls, since one agent turn makes many calls, and only those a person started:
+        workflow, todo and system runs are charged but never make the user active. Tokens count
+        every charged call. Background work, not charged to the allowance, is left out.
+        """
+        daily = self._charged_daily(since_day, zone).where(LLMCallRow.user_id == user_id).subquery()
+        # pragma: no mutate start — the distinct count groups on sorted input, so days already arrive in order
+        rows = await self._rows(select(daily).order_by(daily.c.day))
+        # pragma: no mutate end
+        return [
+            DailyUsage(
+                date=row[daily.c.day],
+                count=row[daily.c.count],
+                input_tokens=row[daily.c.input_tokens],
+                output_tokens=row[daily.c.output_tokens],
+                cached_tokens=row[daily.c.cached_tokens],
+                reasoning_tokens=row[daily.c.reasoning_tokens],
+            )
+            for row in rows
         ]
-        result = await self._raw_collection().bulk_write(operations, ordered=False)
-        return int(result.upserted_count)
+
+    async def rank_thresholds(
+        self, window_start: calendar_date, rank_fractions: Mapping[str, float]
+    ) -> dict[str, float]:
+        """Cross-user request-count thresholds at each top-X% RANK position since window_start.
+
+        Reads, per fraction, the window total at rank ceil(fraction * n) from the top
+        (percentile_disc over the totals sorted descending). Rank-based, not value-quantile, so
+        one whale cannot skew it. Returns {} when the window has no usage.
+        """
+        if not rank_fractions:
+            return {}
+        totals = self._window_totals(window_start)
+        thresholds = [
+            func.percentile_disc(literal(fraction)).within_group(totals.c.total.desc()).label(key)
+            for key, fraction in rank_fractions.items()
+        ]
+        # pragma: no mutate start — the count is read back through the label object, not its name
+        users = func.count().label("users")
+        # pragma: no mutate end
+        [row] = await self._rows(select(users, *thresholds))
+        if not row[users]:
+            return {}
+        return {key: float(row[key]) for key in rank_fractions}
+
+    async def user_window_totals(self, window_start: calendar_date) -> list[tuple[str, int]]:
+        """Every active user's summed daily request count since window_start, one pass."""
+        totals = self._window_totals(window_start)
+        rows = await self._rows(select(totals))
+        return [(str(row[totals.c.user_id]), int(row[totals.c.total])) for row in rows]
+
+    async def latest_active_days(self) -> dict[str, str]:
+        """Every user's latest UTC day with a request they started, as YYYY-MM-DD."""
+        # pragma: no mutate start — the day is read back through the label object, not its name
+        day = func.max(_utc_day()).label("day")
+        # pragma: no mutate end
+        rows = await self._rows(
+            select(LLMCallRow.user_id, day)
+            .where(
+                LLMCallRow.charge_to_budget,
+                LLMCallRow.user_id.is_not(None),
+                _started_by_a_person(),
+            )
+            .group_by(LLMCallRow.user_id)
+        )
+        return {str(row[LLMCallRow.__table__.c.user_id]): str(row[day]) for row in rows}
+
+    @staticmethod
+    def _charged_daily(since_day: calendar_date, zone: Timezone) -> _DailyUsageSelect:
+        """Per-user charged usage per day in zone from since_day: the base of every figure above."""
+        request = func.coalesce(LLMCallRow.root_request_id, LLMCallRow.id)
+        # pragma: no mutate start — func.date already returns a date through asyncpg; type_ only labels it
+        day = func.date(
+            func.timezone(literal(_zone_argument(zone)), LLMCallRow.created_at),
+            type_=Date,
+        ).label("day")
+        # pragma: no mutate end
+        return (
+            select(
+                LLMCallRow.user_id.label("user_id"),
+                day,
+                func.count(request.distinct()).filter(_started_by_a_person()).label("count"),
+                func.sum(LLMCallRow.input_tokens).label("input_tokens"),
+                func.sum(LLMCallRow.output_tokens).label("output_tokens"),
+                func.sum(LLMCallRow.cached_tokens).label("cached_tokens"),
+                func.sum(LLMCallRow.reasoning_tokens).label("reasoning_tokens"),
+            )
+            .where(
+                LLMCallRow.charge_to_budget,
+                LLMCallRow.user_id.is_not(None),
+                LLMCallRow.created_at >= _local_midnight(since_day, zone),
+            )
+            .group_by(LLMCallRow.user_id, day)
+        )
+
+    def _window_totals(self, window_start: calendar_date) -> Subquery:
+        daily = self._charged_daily(window_start, Timezone.utc()).subquery()
+        return (
+            select(daily.c.user_id, func.sum(daily.c.count).label("total"))
+            .group_by(daily.c.user_id)
+            .having(func.sum(daily.c.count) > 0)
+            .subquery()
+        )
 
 
 llm_calls_repository = LLMCallsRepository()

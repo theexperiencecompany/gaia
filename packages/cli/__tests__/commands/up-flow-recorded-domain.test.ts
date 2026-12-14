@@ -12,6 +12,16 @@ writeFileSync(
   "WEB_HOST_PORT=80\nHTTPS_HOST_PORT=443\nGAIA_DOMAIN=gaia.test\nGAIA_LINK_DOMAIN=go.gaia.test\nGAIA_VERSION=v0.7.0\n",
 );
 
+/** The order the data upgrade and the stack start ran in. */
+const order = vi.hoisted(() => ({ calls: [] as string[] }));
+vi.mock("../../src/upgrades/runner.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/upgrades/runner.js")>()),
+  runUpgradeSteps: async (install: { repoPath: string }) => {
+    order.calls.push(`upgrade ${install.repoPath}`);
+    return { applied: [] };
+  },
+}));
+
 const readiness = vi.hoisted(() => ({
   waitForUpReadiness: vi.fn(async () => ({ ready: true })),
 }));
@@ -39,7 +49,10 @@ vi.mock("../../src/lib/service-starter.js", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("../../src/lib/service-starter.js")
   >()),
-  startServices: async () => ({ startedServices: 0 }),
+  startServices: async () => {
+    order.calls.push("start");
+    return { startedServices: 0 };
+  },
   installedReleaseImages: async () => ["gaia", "gaia-web"],
 }));
 vi.mock("../../src/lib/prerequisite-install.js", async (importOriginal) => ({
@@ -108,6 +121,14 @@ describe("gaia up again on an install with a domain, without --domain", () => {
       {},
       expect.objectContaining({ shareDomains: { link: "go.gaia.test" } }),
     );
+  });
+
+  it("upgrades the install's data before starting its services", async () => {
+    order.calls = [];
+
+    await runUpFlow(createStore(), { yes: true });
+
+    expect(order.calls).toEqual([`upgrade ${install}`, "start"]);
   });
 
   it("refuses --usercontent-domain naming GAIA's own domain before anything downloads", async () => {

@@ -47,13 +47,14 @@ from app.constants.memory import (
     MemoryRelationType,
 )
 from app.db.redis import delete_cache
+from app.db.tables.memory import MemoryRecord
+from app.db.vector import memory_vectors
 from app.decorators.caching import Cacheable
 from app.embeddings.engine import FAIL_FAST_ERRORS, active_model, embed_query, rerank
-from app.memory import pg_store, vector_store
+from app.memory import pg_store
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store.episodes import entry_text
 from app.memory.user_time import local_today
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import MemoryContext, UserContext, log
@@ -221,8 +222,8 @@ async def recall_episodes(
 
 
 def _episode_hit(date: date_type, entry: pg_store.EpisodeEntry) -> EpisodeHit:
-    """Return one journal match carrying its date; old rows can lack a time."""
-    return EpisodeHit(date=date, text=entry_text(entry), time=entry.get("time"))
+    """Return one journal match carrying its date."""
+    return EpisodeHit(date=date, text=entry_text(entry), time=entry["time"])
 
 
 async def _embed_query_interactive(query: str) -> list[float] | None:
@@ -258,7 +259,7 @@ async def _ann_search(
         return None
 
     stage = time.perf_counter()
-    hits = await vector_store.nearest_memories(
+    hits = await memory_vectors.nearest_memories(
         user_id, active_model().name, embedding, ANN_CANDIDATES
     )
     timings["ann_ms"] = _elapsed_ms(stage)
@@ -544,7 +545,7 @@ async def recall_transcripts(
     embedding = await _embed_query_interactive(query)
     if embedding is None:
         return []
-    hits = await vector_store.nearest_conversation_chunks(
+    hits = await memory_vectors.nearest_conversation_chunks(
         user_id, active_model().name, embedding, limit
     )
     return [(hit.date.isoformat(), hit.content, hit.similarity) for hit in hits]
@@ -555,7 +556,7 @@ async def _episode_summary_search(user_id: str, query: str, limit: int) -> list[
     embedding = await _embed_query_interactive(query)
     if embedding is None:
         return []
-    hits = await vector_store.nearest_episodes(user_id, active_model().name, embedding, limit)
+    hits = await memory_vectors.nearest_episodes(user_id, active_model().name, embedding, limit)
     return [
         EpisodeHit(date=hit.date, text=hit.summary, score=round(hit.similarity, 4)) for hit in hits
     ]

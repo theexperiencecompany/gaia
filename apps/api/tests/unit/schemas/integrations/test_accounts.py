@@ -33,7 +33,6 @@ def _record() -> UserIntegrationDocument:
                 connected_account_id="ca_home",
                 label="me@gmail.com",
                 nickname="Personal",
-                status=IntegrationStatus.EXPIRED,
                 connected_at=CONNECTED_AT,
                 expired_at=EXPIRED_AT,
             ),

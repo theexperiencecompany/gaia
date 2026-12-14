@@ -130,7 +130,6 @@ def _user_toolkit(slug: str, toolkit: str | None = None) -> OAuthIntegration:
         description="A user-added toolkit",
         category="productivity",
         provider=slug,
-        scopes=[],
         managed_by="composio",
         origin="user",
         composio_config=ComposioConfig(auth_config_id="ac_user", toolkit=toolkit or slug.upper()),

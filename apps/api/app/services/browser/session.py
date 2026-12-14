@@ -17,6 +17,7 @@ from app.constants.browser import (
     EngineFailure,
 )
 from app.constants.log_tags import LogTag
+from app.db.unit_of_work import unit_of_work
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
     BrowserAutomationError,
@@ -122,6 +123,7 @@ async def open_host_session(
     return session
 
 
+@unit_of_work
 async def _save_logins(session: BrowserHostSession, user_id: str, state: StorageState) -> None:
     """Save each of the session's login and seeded domains its own slice of state."""
     # Saving every run turned the login store into an invisible preference

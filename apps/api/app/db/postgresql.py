@@ -4,143 +4,158 @@ PostgreSQL Database Configuration.
 This module provides SQLAlchemy setup for PostgreSQL database connection.
 """
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
-from typing import cast
+import json
+import re
+import ssl
+import time
+from typing import TypeVar, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import Connection, text
+from sqlalchemy import MetaData, event
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
-from sqlalchemy.orm import declarative_base
-from sqlalchemy.schema import DDL
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import AsyncAdaptedQueuePool, ConnectionPoolEntry
 
 from app.config.settings import settings
-from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+from app.db.metrics import POOL_WAIT_SECONDS
+from app.db.schema_migrations import require_schema_at_head, upgrade_to_head
 from app.db.store_timing import instrument_postgres
 from shared.py.wide_events import log
 
-# Create a SQLAlchemy base class for declarative models
-Base = declarative_base()
+_T = TypeVar("_T")
 
-# Datetime columns that must store tz-aware instants. create_all only CREATEs
-# missing tables and never ALTERs existing ones, so legacy tables still hold
-# naive timestamp columns; _ensure_timestamptz_columns promotes them in place.
-_TIMESTAMPTZ_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("oauth_tokens", "expires_at"),
-    ("oauth_tokens", "created_at"),
-    ("oauth_tokens", "updated_at"),
-    ("mcp_credentials", "token_expires_at"),
-    ("mcp_credentials", "connected_at"),
-    ("mcp_credentials", "created_at"),
-    ("mcp_credentials", "updated_at"),
-)
+#: Postgres's own default names, so the tables create_all built before Alembic owned
+#: the schema (which left naming to the server) match what migrations name now.
+NAMING_CONVENTION: dict[str, str] = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "%(table_name)s_%(column_0_N_name)s_key",
+    "ck": "%(table_name)s_%(constraint_name)s_check",
+    "fk": "%(table_name)s_%(column_0_N_name)s_fkey",
+    "pk": "%(table_name)s_pkey",
+}
 
 
-def _ensure_timestamptz_columns(connection: Connection) -> None:
-    """Promote legacy naive timestamp columns (stored as UTC wall-clock) to timestamptz in place."""
-    preparer = connection.dialect.identifier_preparer
-    for table, column in _TIMESTAMPTZ_COLUMNS:
-        data_type = connection.execute(
-            text(
-                "SELECT data_type FROM information_schema.columns "
-                "WHERE table_name = :table AND column_name = :column"
-            ),
-            {"table": table, "column": column},
-        ).scalar()
-        if data_type is None or data_type == "timestamp with time zone":
-            continue
-        # DDL, not text(): identifiers can never be bind parameters. Values come from the
-        # _TIMESTAMPTZ_COLUMNS whitelist, not user input.
-        quoted_table = preparer.quote(table)
-        quoted_column = preparer.quote(column)
-        connection.execute(
-            DDL(
-                f"ALTER TABLE {quoted_table} ALTER COLUMN {quoted_column} "
-                f"TYPE timestamptz USING {quoted_column} AT TIME ZONE 'UTC'"
-            )
-        )
-        log.info(f"{LogTag.STARTUP} Promoted column to timestamptz", table=table, column=column)
+class Base(DeclarativeBase):
+    """Every Postgres table's declarative base; Alembic diffs the schema against its metadata."""
+
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-# Columns added to a table that already exists in production (create_all only CREATEs
-# missing tables). Each entry is (table, column, definition); a NOT NULL definition
-# must carry a DEFAULT so existing rows stay valid.
-_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
-    ("memories", "shelf_life", "varchar(20) NOT NULL DEFAULT 'durable'"),
-    ("bridge_device_mcp_servers", "kind", "varchar(20) NOT NULL DEFAULT 'stdio'"),
-    ("bridge_devices", "client", "varchar(20)"),
-)
+#: libpq sslmodes asyncpg takes as they are: each encrypts without verifying the server.
+UNVERIFIED_SSLMODES = frozenset({"allow", "prefer", "require"})
+VERIFIED_SSLMODES = frozenset({"verify-ca", "verify-full"})
+#: The sslrootcert value (libpq 16+) that names the operating system's trust store.
+SYSTEM_ROOT_CERTS = "system"
+AsyncpgSsl = bool | str | ssl.SSLContext
 
 
-def _ensure_added_columns(connection: Connection) -> None:
-    """Add columns declared on a model but missing from an existing table.
-
-    Idempotent — a fresh database already has them from create_all, and a
-    re-run finds them present. Existing rows take the column's DEFAULT, which
-    is why every NOT NULL entry declares one.
-    """
-    preparer = connection.dialect.identifier_preparer
-    for table, column, definition in _ADDED_COLUMNS:
-        exists = connection.execute(
-            text(
-                "SELECT 1 FROM information_schema.columns "
-                "WHERE table_name = :table AND column_name = :column"
-            ),
-            {"table": table, "column": column},
-        ).scalar()
-        if exists:
-            continue
-        # DDL, not text(): identifiers can never be bind parameters. Table,
-        # column and definition all come from the whitelist above, never input.
-        connection.execute(
-            DDL(
-                f"ALTER TABLE {preparer.quote(table)} ADD COLUMN {preparer.quote(column)} {definition}"
-            )
-        )
-        log.info(f"{LogTag.STARTUP} Added missing column", table=table, column=column)
+def _asyncpg_ssl(sslmode: str, sslrootcert: str | None) -> AsyncpgSsl:
+    """Return asyncpg's ssl argument for a libpq sslmode, verifying the server when the mode says so."""
+    if sslmode == "disable":
+        return False
+    if sslmode in UNVERIFIED_SSLMODES:
+        return sslmode
+    if sslmode not in VERIFIED_SSLMODES:
+        raise ValueError(f"sslmode={sslmode} is not a libpq sslmode")
+    if sslrootcert is None:
+        raise ValueError(f"sslmode={sslmode} needs sslrootcert: a CA file, or {SYSTEM_ROOT_CERTS}")
+    context = ssl.create_default_context(
+        cafile=None if sslrootcert == SYSTEM_ROOT_CERTS else sslrootcert
+    )
+    context.check_hostname = sslmode == "verify-full"
+    return context
 
 
-def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, bool]]:
-    """Translate a libpq-style URL into something asyncpg accepts.
+def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, AsyncpgSsl]]:
+    """Translate a libpq-style URL into the URL and connect args asyncpg accepts.
 
-    asyncpg rejects the sslmode= kwarg psycopg accepts natively, so strip it from the URL
-    and translate it into a connect_args ssl value instead.
+    asyncpg takes no sslmode or sslrootcert keyword, so both leave the URL and become its ssl argument.
     """
     parts = urlsplit(postgres_url)
     query = parse_qs(parts.query, keep_blank_values=True)
-    connect_args: dict[str, bool] = {}
-
-    sslmode_values = query.pop("sslmode", None)
-    if sslmode_values:
-        sslmode = sslmode_values[0].lower()
-        # asyncpg's `ssl` kwarg accepts True/False/'require'/etc.
-        # 'disable' → no SSL; everything else → require SSL.
-        connect_args["ssl"] = sslmode != "disable"
+    sslmode = query.pop("sslmode", None)
+    sslrootcert = query.pop("sslrootcert", None)
+    connect_args: dict[str, AsyncpgSsl] = {}
+    if sslmode:
+        connect_args["ssl"] = _asyncpg_ssl(
+            sslmode[0].lower(), sslrootcert[0] if sslrootcert else None
+        )
 
     rebuilt_query = urlencode([(k, v) for k, vs in query.items() for v in vs])
-    # Replace the scheme structurally — a string replace of "postgresql://"
-    # is both fragile and (for the mutator) an equivalent-mutant generator:
-    # the count argument can never matter because the scheme appears once.
     url = urlunsplit(parts._replace(scheme="postgresql+asyncpg", query=rebuilt_query))
     return url, connect_args
 
 
 async def bootstrap_schema(conn: AsyncConnection) -> None:
-    """Bring the schema up to the models: create missing tables, then add and promote columns.
-
-    The advisory lock is the transaction's first statement, so concurrent starters
-    never race CREATE TYPE.
-    """
-    await conn.execute(
-        text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": SCHEMA_BOOTSTRAP_LOCK_ID}
+    """Before the engine serves a query: migrate to head in development, elsewhere refuse a schema behind it."""
+    await conn.run_sync(
+        upgrade_to_head if settings.deployment.migrates_on_boot else require_schema_at_head
     )
-    # Memory embeddings are pgvector columns; the server image must ship the extension.
-    await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-    await conn.run_sync(Base.metadata.create_all)
-    await conn.run_sync(_ensure_added_columns)
-    await conn.run_sync(_ensure_timestamptz_columns)
+
+
+#: What a NUL inside a JSONB value is stored as: Postgres refuses U+0000 there.
+NUL_STAND_IN = "\ufffd"
+#: A JSON \u0000 escape, not one a preceding backslash turns into literal text.
+_NUL_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\u0000")
+
+
+def postgres_json(value: object) -> str:
+    """Serialize value for JSONB, writing each NUL as NUL_STAND_IN."""
+    return _NUL_ESCAPE.sub(rf"\1\\u{ord(NUL_STAND_IN):04x}", json.dumps(value))
+
+
+def without_nul(value: object) -> object:
+    """Return value with each NUL in its text written as NUL_STAND_IN: a text column refuses U+0000, as JSONB does."""
+    if isinstance(value, str):
+        return value.replace("\x00", NUL_STAND_IN)
+    if isinstance(value, tuple):
+        return tuple(without_nul(item) for item in value)
+    if isinstance(value, list):
+        return [without_nul(item) for item in value]
+    if isinstance(value, dict):
+        return {key: without_nul(item) for key, item in value.items()}
+    return value
+
+
+def _bind_text_without_nul(
+    _connection: object,
+    _cursor: object,
+    statement: str,
+    parameters: object,
+    _context: object,
+    _executemany: bool,
+) -> tuple[str, object]:
+    return statement, without_nul(parameters)
+
+
+def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
+    """Build an engine on a libpq-style URL, with the SSL mapping, JSON codec and NUL handling every writer shares."""
+    adapted, connect_args = _adapt_url_for_asyncpg(url)
+    engine = create_async_engine(
+        adapted,
+        connect_args=connect_args,
+        json_serializer=postgres_json,
+        # A DBAPIError's text otherwise carries the bound values: user queries, verbatim.
+        hide_parameters=True,
+        **options,
+    )
+    event.listen(engine.sync_engine, "before_cursor_execute", _bind_text_without_nul, retval=True)
+    return engine
+
+
+class TimedQueuePool(AsyncAdaptedQueuePool):
+    """The app engine's pool, reporting how long each checkout waited for a connection."""
+
+    def _do_get(self) -> ConnectionPoolEntry:
+        started = time.perf_counter()
+        try:
+            return super()._do_get()
+        finally:
+            POOL_WAIT_SECONDS.observe(time.perf_counter() - started)
 
 
 @lazy_provider(
@@ -158,18 +173,14 @@ async def init_postgresql_engine() -> AsyncEngine:
     """
     log.debug(f"{LogTag.STARTUP} Initializing PostgreSQL async engine")
 
-    postgres_url: str = settings.POSTGRES_URL
-    url, connect_args = _adapt_url_for_asyncpg(postgres_url)
-
-    engine = create_async_engine(
-        url=url,
-        future=True,
+    engine = create_postgres_engine(
+        settings.POSTGRES_URL,
+        poolclass=TimedQueuePool,
+        # A PgBouncer restart or failover closes pooled sockets; the ping catches one first.
         pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=10,
-        connect_args=connect_args,
-        # A DBAPIError's text otherwise carries the bound values: user queries, verbatim.
-        hide_parameters=True,
+        pool_size=settings.POSTGRES_POOL_SIZE,
+        max_overflow=settings.POSTGRES_MAX_OVERFLOW,
+        pool_recycle=settings.POSTGRES_POOL_RECYCLE_SECONDS,
     )
     instrument_postgres(engine)
 
@@ -222,3 +233,12 @@ async def close_postgresql_db() -> None:
             error=str(e),
             error_type=type(e).__name__,
         )
+
+
+async def run_with_postgres(work: Awaitable[_T]) -> _T:
+    """Await a standalone script's work with the Postgres engine its repositories use, closed after."""
+    init_postgresql_engine()
+    try:
+        return await work
+    finally:
+        await close_postgresql_db()

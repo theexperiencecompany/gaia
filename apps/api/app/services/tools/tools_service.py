@@ -183,13 +183,6 @@ async def _mcp_tool_infos(
         locked = iid not in connected
         for stored_tool in data.tools:
             tool_name = stored_tool.name
-            if not tool_name:
-                log.warning(
-                    f"{LogTag.TOOL} Skipping tool with missing 'name' from custom MCP",
-                    integration_id=integration_id,
-                    user_id=user_id,
-                )
-                continue
             if tool_name in seen_tool_names:
                 log.debug(
                     f"{LogTag.TOOL} Skipping duplicate tool from custom MCP",

@@ -1,12 +1,12 @@
 """Test data factories for GAIA API tests."""
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, datetime, timedelta
+import hashlib
+from typing import Any, TypedDict, Unpack
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-from bson import ObjectId
 from composio.types import Tool
 import composio_client
 from composio_client.types.tool_list_response import ItemDeprecated, ItemToolkit
@@ -19,7 +19,11 @@ from app.models.conversation_models import StoredConversation
 from app.models.oauth_models import OAuthIntegration
 from app.models.todo_models import TodoDocument
 from app.models.user_models import AuthenticatedUser
+from app.models.workflow_execution_models import RunEndReason, WorkflowExecutionStatus
+from app.services.storage._vfs_common import TodoProjectionMeta
+from app.services.storage.user_todos_vfs import UserTodoProjection
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
+from shared.py.ids import is_object_id, new_object_id
 
 #: The conversation a unit test projects its screen for.
 CONVERSATION_ID = "c1"
@@ -27,20 +31,39 @@ CONVERSATION_ID = "c1"
 
 def make_user_id() -> str:
     """Return a fresh GAIA user id: a real ObjectId, as UserId and every capture require."""
-    return str(ObjectId())
+    return new_object_id()
+
+
+def stable_object_id(label: str) -> str:
+    """Return the ObjectId-format id a label always maps to, so a test names its rows by a readable label."""
+    if is_object_id(label):
+        return label
+    return hashlib.sha256(label.encode()).hexdigest()[: len(new_object_id())]
 
 
 def make_todo(title: str, *labels: str, user_id: str | None = None, **fields: Any) -> TodoDocument:
-    """Build a todo titled title, its id the title unless fields name one; open unless fields say."""
+    """Build a todo titled title, its id the stable id of fields' id or else the title; open unless fields say."""
+    todo_id = fields.pop("id", title)
     return TodoDocument.model_validate(
-        {
-            "id": title,
-            "user_id": user_id or make_user_id(),
-            "title": title,
-            "labels": list(labels),
-            **fields,
-        }
+        closed_when_completed(
+            {
+                "id": stable_object_id(todo_id),
+                "user_id": user_id or make_user_id(),
+                "title": title,
+                "labels": list(labels),
+                **fields,
+            }
+        )
     )
+
+
+def closed_when_completed(fields: dict[str, Any]) -> dict[str, Any]:
+    """Return todo fields that, when they mark it completed, also say when: the two always travel together."""
+    if fields.get("completed") and fields.get("completed_at") is None:
+        return {**fields, "completed_at": datetime.now(UTC)}
+    if fields.get("completed_at") is not None:
+        return {**fields, "completed": True}
+    return fields
 
 
 def make_authenticated_user(**overrides: Any) -> AuthenticatedUser:
@@ -54,7 +77,6 @@ def make_authenticated_user(**overrides: Any) -> AuthenticatedUser:
         "email": "test@example.com",
         "name": "Test User",
         "created_at": datetime.now(UTC),
-        "is_active": True,
     }
     defaults.update(overrides)
     return AuthenticatedUser(**defaults)
@@ -87,7 +109,6 @@ def make_user(**overrides) -> dict:
         "email": "test@example.com",
         "name": "Test User",
         "created_at": datetime.now(UTC).isoformat(),
-        "is_active": True,
         "plan": "free",
         "onboarding_completed": True,
     }
@@ -250,7 +271,9 @@ def make_oauth_integration(**overrides: object) -> OAuthIntegration:
     return OAuthIntegration.model_validate(params)
 
 
-def make_reply_item(text: str, *, reply_id: str = "r1", seq: int = 1) -> ReplyItem:
+def make_reply_item(
+    text: str, *, reply_id: str = "82f3e9c695dc6b8d1b11818d", seq: int = 1
+) -> ReplyItem:
     """Build a settled reply's screen item carrying only its text, as one bubble."""
     return ReplyItem(
         id=reply_id,
@@ -270,3 +293,62 @@ def make_reply_item(text: str, *, reply_id: str = "r1", seq: int = 1) -> ReplyIt
         retry_target=None,
         files=(),
     )
+
+
+class TodoProjectionFields(TypedDict, total=False):
+    """The todo meta fields a projection test sets; the rest keep their defaults."""
+
+    completed: bool
+    priority: str
+    due_date: datetime | None
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
+def todo_projection_meta(title: str, **fields: Unpack[TodoProjectionFields]) -> TodoProjectionMeta:
+    return {
+        "title": title,
+        "completed": False,
+        "completed_at": None,
+        "priority": "none",
+        "due_date": None,
+        "due_date_timezone": None,
+        "labels": [],
+        "project_id": None,
+        "created_at": None,
+        "updated_at": None,
+        **fields,
+    }
+
+
+class RunOutcome(TypedDict, total=False):
+    completed_at: datetime
+    end_reason: RunEndReason | None
+
+
+def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> RunOutcome:
+    """Return the closing fields a stored run of this status carries: when it ended, and why."""
+    if status == "running":
+        return {}
+    if status == "skipped":
+        return {"completed_at": started_at, "end_reason": RunEndReason.OVERLAPPED}
+    reason = RunEndReason.AGENT_ERROR if status == "failed" else None
+    return {"completed_at": started_at + timedelta(minutes=1), "end_reason": reason}
+
+
+def make_user_todo_projection(
+    doc_id: str,
+    title: str = "Buy milk",
+    *,
+    description: str | None = None,
+    **fields: Unpack[TodoProjectionFields],
+) -> UserTodoProjection:
+    return {
+        "id": doc_id,
+        "meta": {
+            **todo_projection_meta(title, **fields),
+            "description": description,
+            "subtasks": [],
+            "workflow_id": None,
+        },
+    }

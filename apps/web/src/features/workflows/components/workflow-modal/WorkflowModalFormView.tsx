@@ -189,7 +189,7 @@ export default function WorkflowModalFormView({
           <div className="flex min-h-0 shrink-0 flex-col lg:w-[22rem] lg:pb-6">
             <WorkflowStepsPreviewCard
               steps={(predefinedSteps ?? []).map((step) => ({
-                id: step.id ?? "",
+                id: step.id,
                 title: step.title,
                 description: step.description,
                 category: step.category,

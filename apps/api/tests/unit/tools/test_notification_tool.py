@@ -1,6 +1,5 @@
 """Unit tests for app.agents.tools.notification_tool."""
 
-from datetime import UTC, datetime
 import inspect
 from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -24,7 +23,7 @@ from app.agents.tools.notification_tool import (
     search_notifications,
     send_notification,
 )
-from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES
+from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES, NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, AgentTurn, build_agent_config
 from app.models.agent_config import agent_configurable, read_agent_configurable
@@ -690,16 +689,18 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
         return Notified(
             target=None,
             record=NotificationRecord(
-                id="notif-9",
-                user_id=FAKE_USER_ID,
+                id=request.id,
+                user_id=request.user_id,
                 status=NotificationStatus.DELIVERED,
-                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                created_at=request.created_at,
                 channels=[
                     ChannelDeliveryStatus(
-                        channel_type="inapp", status=NotificationStatus.DELIVERED
+                        channel_type=NotificationChannel.INAPP, status=NotificationStatus.DELIVERED
                     ),
                     ChannelDeliveryStatus(
-                        channel_type="telegram", status=NotificationStatus.DELIVERED, skipped=True
+                        channel_type=NotificationChannel.TELEGRAM,
+                        status=NotificationStatus.DELIVERED,
+                        skipped=True,
                     ),
                 ],
                 original_request=request,
@@ -721,7 +722,7 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
     # The rate-limiting decorator adds its own _rate_limit_info key.
     assert {k: v for k, v in result.items() if k != "_rate_limit_info"} == {
         "success": True,
-        "notification_id": "notif-9",
+        "notification_id": mock_service.notify.await_args.args[0].id,
         "title": "Build",
         "message": "Build done",
         "notification_type": NotificationType.INFO.value,
@@ -748,10 +749,10 @@ async def _delivered_on_every_channel(request: NotificationRequest) -> Notified:
     return Notified(
         target=None,
         record=NotificationRecord(
-            id="notif-7",
-            user_id=FAKE_USER_ID,
+            id=request.id,
+            user_id=request.user_id,
             status=NotificationStatus.DELIVERED,
-            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            created_at=request.created_at,
             channels=[
                 ChannelDeliveryStatus(
                     channel_type=ch.channel_type, status=NotificationStatus.DELIVERED
@@ -874,7 +875,7 @@ class TestSendNotificationIsMeasured:
         self, mock_service: MagicMock, mock_writer_factory: MagicMock, mock_capture: MagicMock
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_service.notify = AsyncMock(side_effect=RuntimeError("mongo down"))
+        mock_service.notify = AsyncMock(side_effect=RuntimeError("database down"))
 
         result = await tool_coroutine(send_notification, SendNotificationFailure)(
             tool_call_id="call-1",
