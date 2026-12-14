@@ -24,14 +24,14 @@ import { CollectionTile } from "./CollectionTile";
 import { Shelf } from "./Shelf";
 import { UseCaseCard } from "./UseCaseCard";
 
-/** Where a signed-out visitor goes to start; the automation they picked comes with them. */
+/** Where a signed-out visitor goes to start; the template they picked comes with them. */
 const SIGNUP_PATH = "/signup";
 
-type Kind = "all" | "automations" | "apps";
+type Kind = "all" | "templates" | "apps";
 
 const KINDS: { key: Kind; label: string }[] = [
   { key: "all", label: "All" },
-  { key: "automations", label: "Automations" },
+  { key: "templates", label: "Templates" },
   { key: "apps", label: "Integrations" },
 ];
 
@@ -54,14 +54,6 @@ function asCard(app: App): CommunityIntegration {
     publishedAt: app.publishedAt ?? null,
     source: app.source ?? undefined,
   };
-}
-
-/** The apps a set of automations works in, most used first. */
-function appsIn(ids: string[][]): string[] {
-  const counts = new Map<string, number>();
-  for (const list of ids)
-    for (const id of list) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 }
 
 function ShowAll({
@@ -90,9 +82,9 @@ function ShowAll({
 }
 
 /**
- * Explore as one public catalogue of automations: things GAIA does on its own, and the
+ * Explore as one public catalogue of templates: things GAIA does on its own, and the
  * apps it works in, side by side. It reads the same signed in or out; only the
- * actions change, from "Use it" to "Get started", which carries the automation along.
+ * actions change, from "Use it" to "Get started", which carries the template along.
  */
 export function Editorial({ isSignedIn }: { isSignedIn: boolean }) {
   const explore = useExplore(TEMPLATES);
@@ -127,10 +119,10 @@ export function Editorial({ isSignedIn }: { isSignedIn: boolean }) {
   const cards = allCards || query ? recipes : recipes.slice(0, GRID_CARDS);
   const tiles = allApps || query ? apps : apps.slice(0, APP_TILES);
   const showRecipes = kind !== "apps";
-  const showApps = kind !== "automations";
+  const showApps = kind !== "templates";
   const isHome =
     kind === "all" && !query && !openArea && filters.category === ALL;
-  // Your own automation: written in New task when signed in, after sign-up when not.
+  // Your own template: written in New task when signed in, after sign-up when not.
   const makeOwn = (sentence: string) =>
     isSignedIn
       ? setComposing(sentence)
@@ -204,10 +196,10 @@ export function Editorial({ isSignedIn }: { isSignedIn: boolean }) {
                     <CollectionTile
                       key={item.id}
                       title={item.title}
-                      apps={appsIn(inArea.map((data) => data.integration_ids))}
+                      apps={item.apps}
                       count={inArea.length}
                       onOpen={() => {
-                        setKind("automations");
+                        setKind("templates");
                         setArea(item.id);
                       }}
                     />
@@ -220,7 +212,7 @@ export function Editorial({ isSignedIn }: { isSignedIn: boolean }) {
           {showRecipes && (
             <Shelf
               id="recipes"
-              title={openArea ? openArea.title : "Automations"}
+              title={openArea ? openArea.title : "Templates"}
               count={recipes.length}
               action={
                 openArea && (

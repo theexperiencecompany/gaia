@@ -1200,8 +1200,6 @@
 @source "../../[locale]/(main)/todos/upcoming/page.tsx";
 @source "../../[locale]/(main)/workflows/[id]/page.tsx";
 @source "../../[locale]/dev/explore/[slug]/page.dev.tsx";
-@source "../../[locale]/dev/explore/collections/directions.tsx";
-@source "../../[locale]/dev/explore/collections/page.dev.tsx";
 @source "../../[locale]/dev/explore/editorial/areas.ts";
 @source "../../[locale]/dev/explore/editorial/ChipBar.tsx";
 @source "../../[locale]/dev/explore/editorial/CollectionTile.tsx";

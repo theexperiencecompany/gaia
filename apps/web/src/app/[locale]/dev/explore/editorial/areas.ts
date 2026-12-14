@@ -4,6 +4,8 @@ export interface Area {
   title: string;
   description: string;
   categories: string[];
+  /** The apps that part of life runs on, in the order its tile shows them. */
+  apps: string[];
 }
 
 export const AREAS: Area[] = [
@@ -12,18 +14,48 @@ export const AREAS: Area[] = [
     title: "Work",
     description: "Email, meetings, writing and shipping.",
     categories: ["Email", "Meetings", "Content", "Dev", "Focus & planning"],
+    apps: [
+      "gmail",
+      "slack",
+      "googlecalendar",
+      "notion",
+      "linear",
+      "github",
+      "zoom",
+      "jira",
+    ],
   },
   {
     id: "personal",
     title: "Personal",
     description: "Home, money, health and the small things.",
     categories: ["Home admin", "Health & habits"],
+    apps: [
+      "googlecalendar",
+      "todoist",
+      "google_maps",
+      "yelp",
+      "instagram",
+      "googletasks",
+      "dropbox",
+      "reddit",
+    ],
   },
   {
     id: "school",
     title: "School",
     description: "Classes, notes, deadlines and exams.",
     categories: ["Study"],
+    apps: [
+      "notion",
+      "googledocs",
+      "googledrive",
+      "googlecalendar",
+      "googlesheets",
+      "perplexity",
+      "todoist",
+      "googletasks",
+    ],
   },
 ];
 

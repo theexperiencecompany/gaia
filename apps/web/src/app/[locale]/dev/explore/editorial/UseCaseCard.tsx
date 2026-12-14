@@ -6,7 +6,7 @@ import { TaskIconTile } from "../../tasks/TaskIconTile";
 import { EXPLORE_PATH } from "../TemplateRow";
 import type { Template } from "../templateModel";
 
-/** An automation as a card: its icon, its name, what you get, and when it runs beside the apps it uses. */
+/** A template as a card: its icon, its name, what you get, and when it runs beside the apps it uses. */
 export function UseCaseCard({ template }: { template: Template }) {
   const { title, summary, slug, integration_ids } = template.data;
   return (
