@@ -49,7 +49,7 @@ So we write almost all of GAIA's code with agents, inside a tight box, and that 
 
 - **Written rules.** Every agent reads the same `CLAUDE.md` rules first: fail loud, no workarounds, one way to do each thing, and every bug gets a test that fails first.
 - **A design note before a feature**, naming the one place each rule lives, so two parts of the app never keep two copies of it.
-- **Commit hooks** (run by prek) check every commit with Ruff, Biome, mypy and our own lints, so a lint or type error never even gets committed.
+- **Commit hooks** (run by prek) check every commit with Ruff, Biome and our own lints, and a pre-push hook runs the type checks (mypy) before anything leaves the machine, so a lint or type error never reaches CI.
 - **Strict types with a ratchet.** A type hole can't be added to a file. The typed-boundaries lint fails on `Any`, a bare `dict` or a read like `doc["status"]`, and any file you touch has to pay off its old violations.
 - **Our own lints** in `tools/lints/`: route handlers must log their context, services can't hold state, repositories are the only way into the database, and docstrings and comments have to state something instead of narrating.
 - **Baselines only shrink.** Old violations live in baseline files, and CI fails any PR that adds an entry unless I've approved it in writing.
@@ -148,7 +148,7 @@ My rule for the schema: every rule about the data lives in the database. Code ge
 
 Concretely:
 
-- Every timestamp is a `timestamptz` (a time with a timezone), and a time without one is refused. Dates that used to be text are real dates. Money is an exact `numeric`, never a float.
+- Every timestamp is a `timestamptz` (a time with a timezone), and the app refuses to save a time without one. Dates that used to be text are real dates. Money is an exact `numeric`, never a float.
 - Columns that hold a fixed set of values, like a status, get a CHECK constraint, a rule Postgres tests on every write. Ours are generated from the Python enums, so the code and the database can't disagree about what counts as a valid status.
 - Every link is a foreign key that says what happens on delete. Deleting an account is now one `DELETE` that cascades through everything the user owns.
 - One fact lives in one place. Counters that duplicated other tables became queries, and one trigger owns `updated_at`, replacing about 35 places in Python that set it by hand.
@@ -189,7 +189,7 @@ A model will happily write a test that cannot fail. It mocks the thing under tes
 
 ### Mutation testing
 
-Mutation testing is the bar every changed module has to clear. A tool makes small deliberate breaks in the code, like flipping a comparison or changing a number, and reruns the tests against each one. If the tests still pass, nothing is really watching that line, and the check fails.
+Mutation testing is the bar every changed module has to clear. A tool makes small deliberate breaks in the code, like flipping a comparison or changing a number, and reruns the tests against each one. If the tests still pass, nothing is really watching that line, and the check fails for any surviving break on a line the change touched.
 
 Every module this change touched, about 500 of them, cleared it with no surviving break. That's the strongest evidence I have that the new code is actually tested, not just covered.
 
