@@ -78,8 +78,8 @@ const GAIA_BUTTON_FILLS = {
   // a control set into a zinc-800 editor, and one with no fill there
   sunken: "bg-zinc-900 hover:bg-zinc-700 active:bg-zinc-700",
   "raised-ghost": "bg-transparent hover:bg-zinc-700 active:bg-zinc-700",
-  // a gallery card's whole-surface press target: zinc-900 resting, a shade lighter under the pointer, never shrinking
-  card: "bg-zinc-900 hover:bg-zinc-800/70 active:bg-zinc-800/70 active:transform-none data-[pressed=true]:transform-none",
+  // a gallery card's whole-surface press target, as the marketplace's integration cards: zinc-800, lighter under the pointer, never shrinking
+  card: "bg-zinc-800 hover:bg-zinc-700/50 active:bg-zinc-700/50 active:transform-none data-[pressed=true]:transform-none",
   // a list row's full-row press target; aria-current marks the row open in the sidebar
   row: "bg-transparent hover:bg-white/[0.04] active:bg-white/[0.04] active:transform-none aria-[current=true]:not-hover:bg-white/[0.06] data-[pressed=true]:transform-none",
 } as const;

@@ -847,6 +847,9 @@
   .popover.gaia-radius-xl {
     border-radius: var(--gaia-radius-xl);
   }
+  .button.gaia-radius-card {
+    border-radius: var(--gaia-radius-card);
+  }
   /* A shaped ButtonGroup rounds its end buttons, not itself (v2's group radius). */
   .button-group.gaia-pill {
     --gaia-button-group-radius: var(--gaia-radius-pill);

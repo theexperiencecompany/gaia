@@ -124,6 +124,8 @@ html {
   --gaia-radius-md: 0.75rem;
   --gaia-radius-lg: 0.875rem;
   --gaia-radius-xl: 1rem;
+  /* a gallery card: Explore's recipes and the marketplace's integration cards */
+  --gaia-radius-card: 1.5rem;
   --gaia-radius-pill: 9999px;
   --gaia-list-item-height: 2rem;
   --gaia-list-item-padding-x: 0.5rem;

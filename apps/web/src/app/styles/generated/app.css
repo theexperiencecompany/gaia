@@ -572,6 +572,7 @@
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
+@source "../../../features/integrations/components/PublicIntegrationCard.tsx";
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
@@ -923,7 +924,6 @@
 @source "../../[locale]/(main)/workflows/page.tsx";
 @source "../../[locale]/dev/explore/FilterFields.tsx";
 @source "../../[locale]/dev/explore/matchTemplate.ts";
-@source "../../[locale]/dev/explore/myApps.ts";
 @source "../../[locale]/dev/explore/page.dev.tsx";
 @source "../../[locale]/dev/explore/PublishStep.tsx";
 @source "../../[locale]/dev/explore/TemplateFacts.tsx";
@@ -1200,7 +1200,8 @@
 @source "../../[locale]/(main)/todos/upcoming/page.tsx";
 @source "../../[locale]/(main)/workflows/[id]/page.tsx";
 @source "../../[locale]/dev/explore/[slug]/page.dev.tsx";
-@source "../../[locale]/dev/explore/editorial/AppIndex.tsx";
+@source "../../[locale]/dev/explore/collections/directions.tsx";
+@source "../../[locale]/dev/explore/collections/page.dev.tsx";
 @source "../../[locale]/dev/explore/editorial/areas.ts";
 @source "../../[locale]/dev/explore/editorial/ChipBar.tsx";
 @source "../../[locale]/dev/explore/editorial/CollectionTile.tsx";

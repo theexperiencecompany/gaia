@@ -7,7 +7,7 @@ import { GaiaMark } from "../../tasks/TaskIconTile";
 /** Logos a tile shows: enough to recognise the area, few enough to read at a glance. */
 const LOGOS = 4;
 
-/** A collection as a large card: the apps it works in, then its name and how many recipes it holds. */
+/** A collection as a large card: the apps it works in, then its name and how many automations it holds. */
 export function CollectionTile({
   title,
   apps,
@@ -22,7 +22,7 @@ export function CollectionTile({
   return (
     <GaiaButton
       variant="card"
-      shape="xl"
+      shape="card"
       inset="none"
       onPress={onOpen}
       className="h-full w-full min-w-0 text-left"
@@ -42,7 +42,7 @@ export function CollectionTile({
             {title}
           </span>
           <span className="block text-[13px] text-zinc-500">
-            {count} recipes
+            {count} automations
           </span>
         </span>
       </span>

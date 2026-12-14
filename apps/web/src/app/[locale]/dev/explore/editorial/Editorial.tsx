@@ -5,21 +5,26 @@ import { useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { APPS, categoryLabel, isByGaia } from "../../marketplace/appModel";
+import { PublicIntegrationCard } from "@/features/integrations/components/PublicIntegrationCard";
+import type { CommunityIntegration } from "@/features/integrations/types";
+import {
+  APPS,
+  type App,
+  categoryLabel,
+  isByGaia,
+} from "../../marketplace/appModel";
 import NewTaskModal from "../../tasks/NewTaskModal";
 import Segmented from "../../tasks/Segmented";
 import { SearchField } from "../FilterFields";
-import type { MyApps } from "../myApps";
 import { TEMPLATES } from "../templateModel";
 import { ALL, useExplore } from "../useExplore";
-import { AppIndex } from "./AppIndex";
 import { AREAS, areaOf } from "./areas";
 import { ChipBar } from "./ChipBar";
 import { CollectionTile } from "./CollectionTile";
 import { Shelf } from "./Shelf";
 import { UseCaseCard } from "./UseCaseCard";
 
-/** Where a signed-out visitor goes to start; the recipe they picked comes with them. */
+/** Where a signed-out visitor goes to start; the automation they picked comes with them. */
 const SIGNUP_PATH = "/signup";
 
 type Kind = "all" | "automations" | "apps";
@@ -27,13 +32,31 @@ type Kind = "all" | "automations" | "apps";
 const KINDS: { key: Kind; label: string }[] = [
   { key: "all", label: "All" },
   { key: "automations", label: "Automations" },
-  { key: "apps", label: "Apps" },
+  { key: "apps", label: "Integrations" },
 ];
 
 const GRID_CARDS = 9;
 const APP_TILES = 12;
 
-/** The apps a set of recipes works in, most used first. */
+/** An app as the marketplace's own card takes it; the page it opens is the real one. */
+function asCard(app: App): CommunityIntegration {
+  return {
+    integrationId: app.integrationId,
+    name: app.name,
+    description: app.description,
+    category: app.category,
+    iconUrl: app.iconUrl ?? null,
+    slug: app.slug,
+    creator: app.creator ?? null,
+    cloneCount: app.cloneCount ?? 0,
+    toolCount: app.toolCount ?? 0,
+    tools: app.tools ?? [],
+    publishedAt: app.publishedAt ?? null,
+    source: app.source ?? undefined,
+  };
+}
+
+/** The apps a set of automations works in, most used first. */
 function appsIn(ids: string[][]): string[] {
   const counts = new Map<string, number>();
   for (const list of ids)
@@ -67,17 +90,11 @@ function ShowAll({
 }
 
 /**
- * Explore as one public catalogue of recipes: things GAIA does on its own, and the
+ * Explore as one public catalogue of automations: things GAIA does on its own, and the
  * apps it works in, side by side. It reads the same signed in or out; only the
- * actions change, from "Use it" to "Get started", which carries the recipe along.
+ * actions change, from "Use it" to "Get started", which carries the automation along.
  */
-export function Editorial({
-  mine,
-  isSignedIn,
-}: {
-  mine: MyApps;
-  isSignedIn: boolean;
-}) {
+export function Editorial({ isSignedIn }: { isSignedIn: boolean }) {
   const explore = useExplore(TEMPLATES);
   const { filters, setFilters } = explore;
   const query = filters.query.trim();
@@ -90,8 +107,6 @@ export function Editorial({
   const caseCount = (id: string) =>
     TEMPLATES.filter((template) => template.integration_ids.includes(id))
       .length;
-  const isConnected = (id: string) =>
-    isSignedIn && mine.status[id] === "connected";
   const needle = query.toLowerCase();
   const apps = APPS.filter(
     (app) =>
@@ -115,7 +130,7 @@ export function Editorial({
   const showApps = kind !== "automations";
   const isHome =
     kind === "all" && !query && !openArea && filters.category === ALL;
-  // Your own recipe: written in New task when signed in, after sign-up when not.
+  // Your own automation: written in New task when signed in, after sign-up when not.
   const makeOwn = (sentence: string) =>
     isSignedIn
       ? setComposing(sentence)
@@ -129,7 +144,7 @@ export function Editorial({
         <header className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-2">
             <h1 className="text-[40px] leading-none font-semibold tracking-[-0.03em] text-white">
-              Recipes
+              Explore
             </h1>
             <p className="text-[17px] text-zinc-400">
               Set it up once. GAIA keeps doing it.
@@ -251,12 +266,14 @@ export function Editorial({
           )}
 
           {showApps && tiles.length > 0 && (
-            <Shelf id="apps" title="Apps" count={apps.length}>
-              <AppIndex
-                apps={tiles}
-                caseCount={caseCount}
-                connected={isConnected}
-              />
+            <Shelf id="apps" title="Integrations" count={apps.length}>
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {tiles.map((app) => (
+                  <li key={app.integrationId} className="flex">
+                    <PublicIntegrationCard integration={asCard(app)} />
+                  </li>
+                ))}
+              </ul>
               {!query && apps.length > APP_TILES && (
                 <ShowAll
                   isOpen={allApps}

@@ -6,14 +6,14 @@ import { TaskIconTile } from "../../tasks/TaskIconTile";
 import { EXPLORE_PATH } from "../TemplateRow";
 import type { Template } from "../templateModel";
 
-/** A recipe as a card: its icon, its name, what you get, and when it runs beside the apps it uses. */
+/** An automation as a card: its icon, its name, what you get, and when it runs beside the apps it uses. */
 export function UseCaseCard({ template }: { template: Template }) {
   const { title, summary, slug, integration_ids } = template.data;
   return (
     <LinkButton
       href={`${EXPLORE_PATH}/${slug}`}
       variant="card"
-      shape="xl"
+      shape="card"
       inset="none"
       className="h-full w-full min-w-0 text-left"
     >
