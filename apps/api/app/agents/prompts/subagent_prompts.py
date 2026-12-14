@@ -1039,7 +1039,7 @@ PERPLEXITY_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 
 ## Rule 3: Time-Sensitive Queries
 For queries requiring recent information:
-- Use recency_filter parameter appropriately
+- Use the search_recency_filter parameter appropriately
 - 'day' for breaking news or very recent events
 - 'week' for recent developments
 - 'month' for moderately recent information

@@ -44,7 +44,10 @@ from app.constants.integrations import IntegrationStatus
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.catalog_provider import initialize_catalog_store
+from app.db.vector.catalog_store import get_catalog_store
 from app.models.integration_models import Integration
+from app.models.oauth_models import MCPAuthType
 from app.services.composio.user_toolkits import load_user_toolkits
 from app.services.integrations.custom_crud import remove_custom_integration
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
@@ -106,6 +109,7 @@ async def purge(plan: RetiredIntegration) -> bool:
 def is_on_host(server_url: str, host: str) -> bool:
     """Whether a server URL lives on host or one of its subdomains."""
     hostname = urlparse(server_url).hostname  # already lowercased by urlparse
+    host = host.lower()
     return hostname is not None and (hostname == host or hostname.endswith(f".{host}"))
 
 
@@ -119,24 +123,40 @@ async def find_on_dead_hosts(hosts: Sequence[str]) -> list[Integration]:
 
 
 async def reset_moved_server(integration_id: str) -> list[str]:
-    """Drop every user's credentials for a moved built-in; expire them where the new server needs a sign-in."""
+    """Drop each user's old-server OAuth sign-in for a moved built-in; expire them where the new server needs a key.
+
+    Only OAuth credentials are the old server's: a key pasted for the new one is kept, so a rerun undoes nothing.
+    """
     integration = get_integration_by_id(integration_id)
     if integration is None or integration.mcp_config is None:
         raise ValueError(f"not a built-in MCP integration: {integration_id}")
-    user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
-    for user_id in user_ids:
-        await MCPTokenStore(user_id).delete_credentials(integration_id)
+    reset: list[str] = []
+    for user_id in await user_integration_repository.user_ids_with_integration(integration_id):
+        store = MCPTokenStore(user_id)
+        credential = await store.get_credential(integration_id)
+        if credential is None or credential.auth_type != MCPAuthType.OAUTH:
+            continue
+        await store.delete_credentials(integration_id)
         if integration.mcp_config.requires_auth:
             await user_integration_repository.set_status(
                 user_id, integration_id, status=IntegrationStatus.EXPIRED
             )
         await invalidate_user_integration_caches(user_id)
-    return user_ids
+        reset.append(user_id)
+    return reset
+
+
+async def open_catalog_store() -> None:
+    """Open the tool catalogue before any row goes: its cleanup runs after the delete and could not be retried."""
+    initialize_catalog_store()
+    await get_catalog_store()
 
 
 async def _retire_dead_hosts(hosts: Sequence[str], apply: bool) -> None:
     doomed = await find_on_dead_hosts(hosts)
     print(f"\ncustom integrations on {', '.join(hosts)}: {len(doomed)}")
+    if apply and doomed:
+        await open_catalog_store()
     for doc in doomed:
         users = await user_integration_repository.user_ids_with_integration(doc.integration_id)
         print(f"  {doc.name} ({doc.integration_id}): {len(users)} user row(s)")
@@ -150,10 +170,10 @@ async def _reset_moved(integration_ids: Sequence[str], apply: bool) -> None:
     for integration_id in integration_ids:
         if apply:
             reset = await reset_moved_server(integration_id)
-            print(f"  {integration_id}: credentials dropped for {len(reset)} user(s)")
+            print(f"  {integration_id}: old sign-in dropped for {len(reset)} user(s)")
         else:
             users = await user_integration_repository.user_ids_with_integration(integration_id)
-            print(f"  {integration_id}: {len(users)} user(s) would lose stored credentials")
+            print(f"  {integration_id}: {len(users)} user(s); those with an old sign-in lose it")
 
 
 async def _run(args: argparse.Namespace) -> None:

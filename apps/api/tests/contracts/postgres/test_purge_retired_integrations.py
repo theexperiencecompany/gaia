@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from redis.asyncio import Redis
@@ -258,6 +259,11 @@ async def _custom_on(integration_id: str, server_url: str) -> None:
 
 
 class TestDeadHosts:
+    @pytest.fixture(autouse=True)
+    def _no_catalog(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # The vector catalogue is not what this tier tests; opening it would embed every builtin tool.
+        monkeypatch.setattr(script, "open_catalog_store", AsyncMock())
+
     async def test_apply_removes_every_custom_integration_on_the_host_and_only_those(self) -> None:
         await _custom_on("on-smithery", "https://server.smithery.ai/@someone/search")
         await _custom_on("on-smithery-page", "https://smithery.ai/server/@someone/tasks")
@@ -293,20 +299,36 @@ class TestMovedServers:
             [get_integration_by_id("perplexity"), get_integration_by_id("context7")]
         )
 
-    async def test_old_credentials_go_and_a_server_that_needs_a_key_asks_again(self) -> None:
+    async def test_old_sign_ins_go_a_new_key_stays_and_a_rerun_changes_nothing(self) -> None:
         for integration_id in ("perplexity", "context7"):
             await _link(integration_id, U1)
-            await MCPTokenStore(U1).store_bearer_token(integration_id, "old-smithery-token")
+            await MCPTokenStore(U1).store_oauth_tokens(integration_id, "old-smithery-token")
+        await _link("perplexity", U2)
+        await MCPTokenStore(U2).store_bearer_token("perplexity", "pplx-new-key")
+        args = _args(retired_ids=[], moved_servers=["perplexity", "context7"], apply=True)
 
-        await script._run(
-            _args(retired_ids=[], moved_servers=["perplexity", "context7"], apply=True)
+        await script._run(args)
+        await MCPTokenStore(U1).store_bearer_token("perplexity", "pplx-reconnected")
+        await user_integration_repository.set_status(
+            U1, "perplexity", status=IntegrationStatus.CONNECTED
         )
+        await script._run(args)
 
-        store = MCPTokenStore(U1)
-        assert await store.get_credential("perplexity") is None
-        assert await store.get_credential("context7") is None
-        assert await user_integration_repository.is_expired(U1, "perplexity") is True
+        assert await MCPTokenStore(U1).get_credential("context7") is None
         assert await user_integration_repository.is_connected(U1, "context7") is True
+        assert await MCPTokenStore(U1).get_bearer_token("perplexity") == "pplx-reconnected"
+        assert await user_integration_repository.is_connected(U1, "perplexity") is True
+        assert await MCPTokenStore(U2).get_bearer_token("perplexity") == "pplx-new-key"
+        assert await user_integration_repository.is_connected(U2, "perplexity") is True
+
+    async def test_a_server_that_needs_a_key_asks_again(self) -> None:
+        await _link("perplexity", U1)
+        await MCPTokenStore(U1).store_oauth_tokens("perplexity", "old-smithery-token")
+
+        await script._run(_args(retired_ids=[], moved_servers=["perplexity"], apply=True))
+
+        assert await MCPTokenStore(U1).get_credential("perplexity") is None
+        assert await user_integration_repository.is_expired(U1, "perplexity") is True
 
     async def test_a_custom_id_is_not_a_moved_built_in(self) -> None:
         with pytest.raises(ValueError, match="not a built-in MCP integration: custom-one"):
