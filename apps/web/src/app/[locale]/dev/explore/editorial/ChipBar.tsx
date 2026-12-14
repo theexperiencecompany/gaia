@@ -1,10 +1,10 @@
 "use client";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { ALL } from "./useExplore";
+import { ALL } from "../useExplore";
 
-/** What people hand to GAIA, as plain words in one line; the current one is the only cyan on the page. */
-export function CategoryBar({
+/** Categories as soft pills; the chosen one is filled, the rest are text until hovered. */
+export function ChipBar({
   categories,
   value,
   onChange,
@@ -16,7 +16,7 @@ export function CategoryBar({
   return (
     <fieldset
       aria-label="Category"
-      className="no-scrollbar -mx-5 flex min-w-0 gap-0.5 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0"
+      className="no-scrollbar -mx-5 flex min-w-0 gap-1 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0"
     >
       {[ALL, ...categories].map((category) => {
         const isSelected = value === category;
@@ -24,14 +24,13 @@ export function CategoryBar({
           <GaiaButton
             key={category}
             size="sm"
-            variant="quiet"
-            shape="md"
-            tone={isSelected ? "accent" : "muted"}
-            hoverTone={isSelected ? "accent" : "bright"}
-            inset="tight"
+            shape="pill"
+            variant={isSelected ? "default-soft" : "quiet"}
+            tone={isSelected ? "strong" : "muted"}
+            hoverTone="bright"
             aria-pressed={isSelected}
             onPress={() => onChange(category)}
-            className="h-9 min-w-0 shrink-0 text-sm"
+            className="h-8 min-w-0 shrink-0 text-[13px]"
           >
             {category === ALL ? "All" : category}
           </GaiaButton>

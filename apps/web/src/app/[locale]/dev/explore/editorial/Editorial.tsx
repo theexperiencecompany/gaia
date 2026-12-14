@@ -8,15 +8,15 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { APPS, categoryLabel, isByGaia } from "../../marketplace/appModel";
 import NewTaskModal from "../../tasks/NewTaskModal";
 import Segmented from "../../tasks/Segmented";
-import TaskSection from "../../tasks/TaskSection";
-import { CategoryBar } from "../CategoryBar";
 import { SearchField } from "../FilterFields";
 import type { MyApps } from "../myApps";
 import { TEMPLATES } from "../templateModel";
 import { ALL, useExplore } from "../useExplore";
 import { AppIndex } from "./AppIndex";
 import { AREAS, areaOf } from "./areas";
+import { ChipBar } from "./ChipBar";
 import { CollectionTile } from "./CollectionTile";
+import { Shelf } from "./Shelf";
 import { UseCaseCard } from "./UseCaseCard";
 
 /** Where a signed-out visitor goes to start; the recipe they picked comes with them. */
@@ -56,10 +56,10 @@ function ShowAll({
       variant="quiet"
       tone="faint"
       hoverTone="bright"
-      inset="tight"
+      shape="pill"
       aria-expanded={isOpen}
       onPress={onToggle}
-      className="mt-2 h-9 min-w-0 text-[13px]"
+      className="h-9 min-w-0 text-[13px]"
     >
       {isOpen ? "Show fewer" : `Show all ${count}`}
     </GaiaButton>
@@ -125,35 +125,39 @@ export function Editorial({
 
   return (
     <div className="dark min-h-dvh w-full bg-primary-bg text-zinc-100 selection:bg-[#00364b] selection:text-accent">
-      <main className="mx-auto w-full max-w-[64rem] px-5 pt-20 pb-32">
-        <header className="flex flex-col gap-6 px-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-[15px] text-zinc-500">GAIA Recipes</p>
-            <h1 className="mt-1 max-w-xl text-[32px] leading-tight font-semibold tracking-[-0.02em] text-white">
-              Set it up once. GAIA keeps doing it.
+      <main className="mx-auto w-full max-w-[66rem] px-6 pt-24 pb-32">
+        <header className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2">
+            <h1 className="text-[40px] leading-none font-semibold tracking-[-0.03em] text-white">
+              Recipes
             </h1>
+            <p className="text-[17px] text-zinc-400">
+              Set it up once. GAIA keeps doing it.
+            </p>
           </div>
           <div className="flex shrink-0 gap-2">
-            {!isSignedIn && (
-              <LinkButton
-                href={SIGNUP_PATH}
-                variant="primary"
-                className="h-10 font-medium"
-              >
-                Get started free
-              </LinkButton>
-            )}
             <GaiaButton
               variant="default-soft"
+              shape="pill"
               onPress={() => makeOwn(query)}
               className="h-10"
             >
               Create your own
             </GaiaButton>
+            {!isSignedIn && (
+              <LinkButton
+                href={SIGNUP_PATH}
+                variant="primary"
+                shape="pill"
+                className="h-10 font-medium"
+              >
+                Get started free
+              </LinkButton>
+            )}
           </div>
         </header>
 
-        <div className="mt-10 flex flex-col gap-3 px-2 sm:flex-row sm:items-center">
+        <div className="mt-12 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="w-80 shrink-0">
             <Segmented
               label="Kind"
@@ -168,18 +172,15 @@ export function Editorial({
           <SearchField
             value={filters.query}
             onChange={(next) => setFilters({ query: next })}
-            placeholder="Search recipes and apps"
-            className="w-full sm:ml-auto sm:max-w-sm"
+            placeholder="Search"
+            className="w-full sm:ml-auto sm:max-w-xs"
           />
         </div>
 
-        <div className="mt-10 space-y-14">
+        <div className="mt-14 space-y-20">
           {isHome && (
-            <section aria-label="Collections" className="space-y-3">
-              <h2 className="px-2 text-[17px] font-semibold text-zinc-50">
-                Collections
-              </h2>
-              <div className="grid gap-2 px-2 sm:grid-cols-3">
+            <Shelf id="collections" title="Collections">
+              <div className="grid gap-3 sm:grid-cols-3">
                 {AREAS.map((item) => {
                   const inArea = TEMPLATES.filter(
                     (data) => areaOf(data.categories) === item,
@@ -188,7 +189,6 @@ export function Editorial({
                     <CollectionTile
                       key={item.id}
                       title={item.title}
-                      description={item.description}
                       apps={appsIn(inArea.map((data) => data.integration_ids))}
                       count={inArea.length}
                       onOpen={() => {
@@ -199,27 +199,24 @@ export function Editorial({
                   );
                 })}
               </div>
-            </section>
+            </Shelf>
           )}
 
           {showRecipes && (
-            <TaskSection
+            <Shelf
               id="recipes"
-              title={
-                openArea ? openArea.title : query ? "Recipes" : "Automations"
-              }
+              title={openArea ? openArea.title : "Automations"}
               count={recipes.length}
-              description={openArea?.description}
               action={
                 openArea && (
                   <GaiaButton
                     size="sm"
                     variant="quiet"
+                    shape="pill"
                     tone="faint"
                     hoverTone="bright"
-                    inset="tight"
                     onPress={() => setArea(null)}
-                    className="h-7 min-w-0 text-[13px]"
+                    className="h-8 min-w-0 text-[13px]"
                   >
                     All collections
                   </GaiaButton>
@@ -227,18 +224,16 @@ export function Editorial({
               }
             >
               {!query && (
-                <div className="mb-3">
-                  <CategoryBar
-                    categories={explore.categories.filter(
-                      (category) =>
-                        !openArea || openArea.categories.includes(category),
-                    )}
-                    value={filters.category}
-                    onChange={(category) => setFilters({ category })}
-                  />
-                </div>
+                <ChipBar
+                  categories={explore.categories.filter(
+                    (category) =>
+                      !openArea || openArea.categories.includes(category),
+                  )}
+                  value={filters.category}
+                  onChange={(category) => setFilters({ category })}
+                />
               )}
-              <ul className="grid gap-2 px-2 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {cards.map((template) => (
                   <li key={template.data.id} className="flex">
                     <UseCaseCard template={template} />
@@ -252,16 +247,11 @@ export function Editorial({
                   onToggle={() => setAllCards((open) => !open)}
                 />
               )}
-            </TaskSection>
+            </Shelf>
           )}
 
           {showApps && tiles.length > 0 && (
-            <TaskSection
-              id="apps"
-              title="Apps"
-              count={apps.length}
-              description="Connect one and ask GAIA anything in it. Community apps are marked."
-            >
+            <Shelf id="apps" title="Apps" count={apps.length}>
               <AppIndex
                 apps={tiles}
                 caseCount={caseCount}
@@ -274,20 +264,16 @@ export function Editorial({
                   onToggle={() => setAllApps((open) => !open)}
                 />
               )}
-            </TaskSection>
+            </Shelf>
           )}
 
-          <section className="flex flex-col items-start gap-3 rounded-3xl bg-zinc-900 p-6 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-[17px] font-semibold text-zinc-50">
-                Looking for something else?
-              </h2>
-              <p className="text-sm text-zinc-400">
-                Say it in a sentence and GAIA sets it up.
-              </p>
-            </div>
+          <section className="flex flex-col items-center gap-5 rounded-3xl bg-zinc-900 px-6 py-14 text-center">
+            <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-zinc-50">
+              Don't see it? Say it in a sentence.
+            </h2>
             <GaiaButton
               variant="primary"
+              shape="pill"
               onPress={() => makeOwn(query)}
               className="h-10 gap-2 font-medium"
             >
