@@ -22,6 +22,7 @@ from app.constants.search import (
 from app.utils.background_tasks import spawn_background_task
 from app.utils.concurrency import loop_bound_semaphore
 from app.utils.crawl_obscura import crawl_obscura
+from app.utils.crawl_proxy import crawl_egress_proxy_url
 from app.utils.url_safety import assert_public_http_url, assert_safe_url_shape
 from shared.py.wide_events import log
 
@@ -111,7 +112,7 @@ def _is_obscura() -> bool:
     return settings.BROWSER_ENGINE is BrowserEngine.OBSCURA
 
 
-def _browser_config(cdp_url: str | None) -> BrowserConfig:
+def _browser_config(cdp_url: str | None, *, proxy_url: str | None = None) -> BrowserConfig:
     """Return the crawl4ai browser config: over CDP to the crawl Obscura at cdp_url, else a dedicated Chromium.
 
     cdp_cleanup_on_close=False so a crawler's teardown never closes the shared
@@ -124,6 +125,14 @@ def _browser_config(cdp_url: str | None) -> BrowserConfig:
             headless=True,
             verbose=False,
             cdp_cleanup_on_close=False,
+        )
+    if proxy_url is not None:
+        return BrowserConfig(
+            headless=True,
+            browser_mode="dedicated",
+            verbose=False,
+            proxy_config=proxy_url,
+            extra_args=["--proxy-bypass-list=<-loopback>"],
         )
     return BrowserConfig(headless=True, browser_mode="dedicated", verbose=False)
 
@@ -164,7 +173,8 @@ async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncIterator[As
     async with contextlib.AsyncExitStack() as engine_hold:
         # The crawl Obscura is held for the crawler's life, so it is never replaced under it.
         cdp_url = await engine_hold.enter_async_context(crawl_obscura()) if _is_obscura() else None
-        crawler = AsyncWebCrawler(config=_browser_config(cdp_url))
+        proxy_url = await crawl_egress_proxy_url()
+        crawler = AsyncWebCrawler(config=_browser_config(cdp_url, proxy_url=proxy_url))
 
         async def _ssrf_route(page: _PlaywrightPage, **_: object) -> None:
             if getattr(page, "_gaia_ssrf_route_installed", False):

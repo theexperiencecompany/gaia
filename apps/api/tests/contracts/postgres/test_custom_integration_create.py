@@ -13,7 +13,11 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.constants.integrations import IntegrationStatus
 from app.db.redis import set_cache
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.integration_models import CreateCustomIntegrationRequest, UserIntegration
+from app.models.integration_models import (
+    CreateCustomIntegrationRequest,
+    UpdateCustomIntegrationRequest,
+    UserIntegration,
+)
 from app.services.integrations import custom_crud
 from app.services.integrations.user_integrations import add_user_integration
 from shared.py.ids import new_object_id
@@ -109,6 +113,11 @@ async def test_deleting_an_integration_unlinks_every_member_and_clears_their_cac
     monkeypatch.setattr(custom_crud, "drop_local_sessions", drop_local_sessions)
     created = await custom_crud.create_custom_integration(
         creator, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
+    )
+    await custom_crud.update_custom_integration(
+        creator,
+        created.integration_id,
+        UpdateCustomIntegrationRequest(is_public=True),
     )
     await add_user_integration(member, created.integration_id)
     await set_cache(f"tool_namespaces:{member}", ["acme"])

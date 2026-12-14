@@ -312,6 +312,19 @@ class _ParticipantCredentials:
             return
         meta = extract_meta_data(md)
         token, conv_id, voice_id = meta.agent_token, meta.conversation_id, meta.voice_id
+        backend_url = meta.backend_url.rstrip("/") if meta.backend_url else None
+        if update_credentials and backend_url:
+            allowed = self.allowed_backend_urls or frozenset(
+                {get_settings().GAIA_BACKEND_URL.rstrip("/")}
+            )
+            if backend_url not in allowed:
+                log.warning(
+                    f"{LogTag.AGENT} rejected backend url from participant metadata",
+                    phase="backend_url_rejected",
+                    participant=who,
+                    **self.identity,
+                )
+                raise ValueError("participant metadata names a disallowed backend URL")
         if update_credentials and token:
             self.conversation.agent_token = token
             log.debug(
@@ -321,26 +334,14 @@ class _ParticipantCredentials:
                 origin=origin,
                 **self.identity,
             )
-        if update_credentials and meta.backend_url:
-            allowed = self.allowed_backend_urls or frozenset(
-                {get_settings().GAIA_BACKEND_URL.rstrip("/")}
+        if update_credentials and backend_url and backend_url != self.conversation.base_url:
+            self.conversation.set_backend_url(backend_url)
+            log.info(
+                f"{LogTag.AGENT} backend url set",
+                phase="backend_url_set",
+                participant=who,
+                **self.identity,
             )
-            backend_url = meta.backend_url.rstrip("/")
-            if backend_url in allowed and backend_url != self.conversation.base_url:
-                self.conversation.set_backend_url(backend_url)
-                log.info(
-                    f"{LogTag.AGENT} backend url set",
-                    phase="backend_url_set",
-                    participant=who,
-                    **self.identity,
-                )
-            elif backend_url not in allowed:
-                log.warning(
-                    f"{LogTag.AGENT} rejected backend url from participant metadata",
-                    phase="backend_url_rejected",
-                    participant=who,
-                    **self.identity,
-                )
         if voice_id and voice_id != self.applied_voice_id:
             # User-selected ElevenLabs voice (set in Settings → Voice), carried
             # in the participant metadata minted by /token. Applies to all

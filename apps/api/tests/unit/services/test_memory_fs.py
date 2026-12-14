@@ -72,3 +72,21 @@ def test_materialize_memory_blocks_paths_outside_the_memory_root(tmp_path) -> No
     )
 
     assert not (tmp_path / "escaped.md").exists()
+
+
+def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path) -> None:
+    from app.memory.projection import materialize_memory
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    user_root = tmp_path / "user"
+    (user_root / "memory").mkdir(parents=True)
+    (user_root / "memory" / "facts").symlink_to(outside, target_is_directory=True)
+
+    materialize_memory(
+        user_root,
+        [{"id": "evil", "path": "facts/work.md", "content": "secret"}],
+        "# Guide\n",
+    )
+
+    assert not (outside / "work.md").exists()

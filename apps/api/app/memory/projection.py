@@ -17,16 +17,18 @@ The Postgres glue lives in :mod:app.services.memory_fs.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from contextlib import suppress
 from datetime import date as date_type
 import hashlib
+import os
 from pathlib import Path
 
 from app.memory.pg_store.episodes import EpisodeEntry
 from app.services.storage._vfs_common import (
     GUIDE_FILENAME,
+    READONLY_MODE,
     VfsProjection,
-    matches_text,
-    write_readonly_body,
     write_rw_if_changed,
 )
 from shared.py.wide_events import log
@@ -96,6 +98,80 @@ def render_facts_page(category_path: str, facts: list[tuple[str, str, float]]) -
 # ====================================================================
 
 
+_DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW
+_WRITE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+
+
+def _safe_relative_parts(path: str) -> tuple[str, ...] | None:
+    if not path or path.startswith("/") or "\\" in path or "\x00" in path:
+        return None
+    parts = tuple(path.split("/"))
+    if any(part in {"", ".", ".."} for part in parts):
+        return None
+    return parts
+
+
+def _open_subdirs(root_fd: int, names: Sequence[str], *, create: bool) -> int:
+    """Open a chain of directories from root_fd without following any symlink."""
+    fd = os.dup(root_fd)
+    try:
+        for name in names:
+            try:
+                next_fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(name, mode=0o755, dir_fd=fd)
+                next_fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _projected_file_matches(dir_fd: int, name: str, expected: str) -> bool:
+    """Read the file relative to dir_fd; a symlink or unreadable entry never matches."""
+    try:
+        fd = os.open(name, _READ_FLAGS, dir_fd=dir_fd)
+    except OSError:
+        return False
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            return handle.read().decode("utf-8") == expected
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def _write_projected_file(root_fd: int, rel_path: str, content: str) -> bool:
+    """Write one projected body below root_fd using dirfd-relative, no-follow operations."""
+    parts = _safe_relative_parts(rel_path)
+    if parts is None:
+        raise ValueError(f"unsafe memory projection path: {rel_path!r}")
+    parent_fd = _open_subdirs(root_fd, parts[:-1], create=True)
+    try:
+        name = parts[-1]
+        if _projected_file_matches(parent_fd, name, content):
+            return False
+        with suppress(FileNotFoundError):
+            os.unlink(name, dir_fd=parent_fd)
+        fd = os.open(name, _WRITE_FLAGS, 0o600, dir_fd=parent_fd)
+        try:
+            data = content.encode("utf-8")
+            view = memoryview(data)
+            while view:
+                written = os.write(fd, view)
+                view = view[written:]
+            os.fchmod(fd, READONLY_MODE)
+        finally:
+            os.close(fd)
+        return True
+    finally:
+        os.close(parent_fd)
+
+
 def materialize_memory(user_root: Path, docs: list[MemoryFileProjection], guide_md: str) -> int:
     """Idempotently project docs into <user_root>/memory/.
 
@@ -105,25 +181,27 @@ def materialize_memory(user_root: Path, docs: list[MemoryFileProjection], guide_
     """
     memory_root = user_root / MEMORY_DIRNAME
     memory_root.mkdir(parents=True, exist_ok=True)
-    root_resolved = memory_root.resolve()
     write_rw_if_changed(memory_root / GUIDE_FILENAME, guide_md)
 
     written = 0
     expected = {GUIDE_FILENAME}
-    for doc in docs:
-        target = (memory_root / doc["path"]).resolve(strict=False)
-        if target == root_resolved or not target.is_relative_to(root_resolved):
-            log.warning(
-                "memory_projection_path_escape_blocked",
-                path=doc["path"],
-            )
-            continue
-        expected.add(doc["path"])
-        if matches_text(target, doc["content"]):
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_readonly_body(target, doc["content"])
-        written += 1
+    root_fd = os.open(memory_root, _DIRECTORY_FLAGS)
+    try:
+        for doc in docs:
+            try:
+                if _write_projected_file(root_fd, doc["path"], doc["content"]):
+                    written += 1
+            except (OSError, ValueError) as exc:
+                log.warning(
+                    "memory_projection_path_escape_blocked",
+                    path=doc["path"],
+                    error_type=type(exc).__name__,
+                    error=str(exc),
+                )
+                continue
+            expected.add(doc["path"])
+    finally:
+        os.close(root_fd)
 
     _remove_stale_paths(memory_root, expected)
     return written
