@@ -5,7 +5,8 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { listWorkflows, post } = vi.hoisted(() => ({
+const { get, listWorkflows, post } = vi.hoisted(() => ({
+  get: vi.fn(),
   listWorkflows: vi.fn(),
   post: vi.fn(),
 }));
@@ -15,7 +16,10 @@ vi.mock("@/features/workflows/api/workflowApi", () => ({
 }));
 
 vi.mock("@/lib/api/typed", () => ({
-  api: { post: (...args: unknown[]) => post(...args) },
+  api: {
+    get: (...args: unknown[]) => get(...args),
+    post: (...args: unknown[]) => post(...args),
+  },
 }));
 
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
@@ -44,6 +48,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   listWorkflows.mockResolvedValue({ workflows: [] });
   post.mockResolvedValue({ results: { [LINK]: { url: LINK } } });
+  get.mockResolvedValue({ url: LINK });
 });
 
 describe("session-only queries", () => {
@@ -58,9 +63,31 @@ describe("session-only queries", () => {
     await waitFor(() => expect(listWorkflows).toHaveBeenCalledTimes(1));
   });
 
-  it("asks no link preview for a signed-out visitor", async () => {
+  it("asks the public link preview, never the session one, for a signed-out visitor", async () => {
     renderHook(() => useUrlMetadata(LINK), { wrapper: wrapperFor(false) });
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        "/api/v1/link-preview",
+        expect.anything(),
+      ),
+    );
+    expect(get).toHaveBeenCalledWith(
+      "/api/v1/link-preview",
+      expect.objectContaining({ query: { url: LINK } }),
+    );
     await settle();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("asks no link preview for a signed-out visitor's email address", async () => {
+    renderHook(() => useUrlMetadata("ada@example.org"), {
+      wrapper: wrapperFor(false),
+    });
+    await settle();
+    expect(get).not.toHaveBeenCalledWith(
+      "/api/v1/link-preview",
+      expect.anything(),
+    );
     expect(post).not.toHaveBeenCalled();
   });
 

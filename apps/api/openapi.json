@@ -44947,6 +44947,71 @@
         ]
       }
     },
+    "/api/v1/link-preview": {
+      "get": {
+        "description": "Return the preview of one link on the public allowlist; no login needed.",
+        "operationId": "search_link_preview",
+        "parameters": [
+          {
+            "description": "An https link to an allowlisted host.",
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "description": "An https link to an allowlisted host.",
+              "title": "Url",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/URLResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Link Preview",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
     "/api/v1/mcp/oauth/callback": {
       "get": {
         "description": "Handle OAuth callback from MCP server, for the user its state was minted for.\n\nThe flow must come back to a browser that started it: one signed in as that user, or,\nwith no session (a chat app's connect link), the browser the connect link was opened in.\nHandles both success (with code) and error responses from OAuth server.",
