@@ -1361,6 +1361,12 @@ class TestMCPTokenStoreCipher:
             with pytest.raises(ValueError, match="not a valid Fernet key"):
                 store._get_cipher()
 
+    def test_the_harness_key_encrypts(self):
+        """The suite's own MCP_ENCRYPTION_KEY must be a real Fernet key, or no test can store a credential."""
+        store = MCPTokenStore(user_id=USER_ID)
+        cipher = store._get_cipher()
+        assert cipher.decrypt(cipher.encrypt(b"token")) == b"token"
+
     def test_encrypt_decrypt_round_trip(self):
         from cryptography.fernet import Fernet
 
