@@ -117,7 +117,7 @@ async def test_deleting_an_integration_unlinks_every_member_and_clears_their_cac
     await custom_crud.update_custom_integration(
         creator,
         created.integration_id,
-        UpdateCustomIntegrationRequest(is_public=True),
+        UpdateCustomIntegrationRequest.model_validate({"is_public": True}),
     )
     await add_user_integration(member, created.integration_id)
     await set_cache(f"tool_namespaces:{member}", ["acme"])

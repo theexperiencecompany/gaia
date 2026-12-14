@@ -441,3 +441,21 @@ class TestTheAccountAttachedAtInitiate:
             integration_id="gmail",
             connected_account_id="",
         )
+
+
+class TestSafeRedirectPathControlCharacters:
+    """Control characters can be normalized into protocol-relative paths by browsers."""
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/\t/evil.com",
+            "/\n/evil.com",
+            "/\r/evil.com",
+            "/\x00/evil.com",
+            "/c\x1f",
+            "/c\x7f",
+        ],
+    )
+    def test_control_characters_are_rejected(self, path: str) -> None:
+        assert is_safe_redirect_path(path) is False

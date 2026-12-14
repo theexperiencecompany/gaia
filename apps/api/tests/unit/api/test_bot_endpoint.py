@@ -771,6 +771,8 @@ class TestGetSettings:
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
 
         assert response.status_code == 200
+        assert mock_details.await_args_list[0].kwargs == {"user_id": USER_ID}
+        assert mock_details.await_args_list[1].kwargs == {"user_id": USER_ID}
         assert response.json()["connected_integrations"] == [
             {"name": "Gmail", "logo_url": "https://icons/gmail.png", "status": "connected"},
             {"name": "Notion", "logo_url": "https://icons/notion.png", "status": "created"},
@@ -1369,3 +1371,30 @@ class TestBotChatRequestFiles:
         req = BotChatRequest(message="hi", platform="whatsapp", platform_user_id="123")
         assert req.file_ids is None
         assert req.file_data is None
+
+
+class TestBotSettingsVisibilityScope:
+    @patch("app.api.v1.endpoints.bot.get_integration_details", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.bot.get_user_integration_records", new_callable=AsyncMock)
+    @patch("app.utils.auth_utils.user_repository.get_by_platform_id", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
+    async def test_integration_details_are_read_for_the_bot_user(
+        self,
+        mock_auth: AsyncMock,
+        mock_get_user: AsyncMock,
+        mock_integrations: AsyncMock,
+        mock_details: AsyncMock,
+        client: AsyncClient,
+    ):
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
+        mock_integrations.return_value = [
+            make_integration_record(
+                user_id=USER_ID, integration_id="gmail", status=IntegrationStatus.CONNECTED
+            )
+        ]
+        mock_details.return_value = MagicMock(name="Gmail", icon_url=None)
+
+        response = await client.get(f"{BOT_BASE}/settings/discord/u1")
+
+        assert response.status_code == 200
+        mock_details.assert_awaited_once_with("gmail", user_id=USER_ID)

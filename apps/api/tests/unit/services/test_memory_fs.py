@@ -90,3 +90,27 @@ def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path) -> Non
     )
 
     assert not (outside / "work.md").exists()
+
+
+def test_materialize_memory_replaces_a_symlink_file_instead_of_writing_through(
+    tmp_path,
+) -> None:
+    from app.memory.projection import materialize_memory
+
+    outside = tmp_path / "outside.md"
+    outside.write_text("keep", encoding="utf-8")
+    user_root = tmp_path / "user"
+    (user_root / "memory" / "facts").mkdir(parents=True)
+    (user_root / "memory" / "facts" / "work.md").symlink_to(outside)
+
+    written = materialize_memory(
+        user_root,
+        [{"id": "fact", "path": "facts/work.md", "content": "projected"}],
+        "# Guide\n",
+    )
+
+    assert written == 1
+    assert outside.read_text(encoding="utf-8") == "keep"
+    target = user_root / "memory" / "facts" / "work.md"
+    assert not target.is_symlink()
+    assert target.read_text(encoding="utf-8") == "projected"

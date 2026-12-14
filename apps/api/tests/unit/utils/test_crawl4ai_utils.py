@@ -965,3 +965,125 @@ class TestResultToUrlMapping:
             "context_name": "test",
             "unmatched_count": 1,
         }
+
+
+class TestResultVisibilityGuards:
+    def test_result_with_public_urls_is_public(self) -> None:
+        result = MagicMock(url="https://example.com", redirected_url="https://example.com/")
+        assert crawl4ai_utils._result_is_public(result) is True
+
+    def test_result_with_private_redirected_url_is_not_public(self) -> None:
+        result = MagicMock(url="https://example.com", redirected_url="http://127.0.0.1/x")
+        assert crawl4ai_utils._result_is_public(result) is False
+
+    def test_result_with_empty_or_missing_urls_is_public(self) -> None:
+        assert crawl4ai_utils._result_is_public(MagicMock(url=None, redirected_url="")) is True
+
+    def test_extract_content_refuses_a_non_public_result(self) -> None:
+        result = MagicMock(markdown="secret", success=True, redirected_url="http://127.0.0.1/x")
+        content, error = crawl4ai_utils._extract_content_or_error(
+            result=result, context_name="test", max_content_chars=None
+        )
+        assert content is None
+        assert error == "test refused a redirected non-public URL"
+
+
+class TestBatchPrevalidation:
+    @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
+    async def test_one_bad_url_does_not_drop_the_valid_ones(
+        self, mock_crawler_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
+        crawler_inst = _stub_crawler(mock_crawler_cls)
+        result = MagicMock(
+            success=True,
+            markdown="ok",
+            url="https://good.example/",
+            redirected_url=None,
+        )
+        crawler_inst.arun_many = AsyncMock(return_value=[result])
+        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
+
+        contents, errors = await batch_fetch_with_crawl4ai(
+            ["http://127.0.0.1/private", "https://good.example/"],
+            CrawlBatchParams(
+                page_timeout_ms=1000,
+                total_timeout_seconds=10.0,
+                semaphore_count=2,
+                context_name="test",
+            ),
+        )
+
+        assert contents == {"https://good.example/": "ok"}
+        assert errors["http://127.0.0.1/private"].startswith(
+            "test refused non-public URL: refusing to connect to non-public address"
+        )
+        crawler_inst.arun_many.assert_awaited_once()
+
+    @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
+    async def test_all_bad_urls_never_start_a_crawler(
+        self, mock_crawler_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
+        from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
+
+        contents, errors = await batch_fetch_with_crawl4ai(
+            ["http://127.0.0.1/private"],
+            CrawlBatchParams(
+                page_timeout_ms=1000,
+                total_timeout_seconds=10.0,
+                semaphore_count=2,
+                context_name="test",
+            ),
+        )
+
+        assert contents == {}
+        assert list(errors) == ["http://127.0.0.1/private"]
+        mock_crawler_cls.assert_not_called()
+
+
+class TestManagedCrawlerSSRFHook:
+    @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
+    async def test_managed_crawler_installs_and_runs_the_route_guard(
+        self, mock_crawler_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
+        crawler_inst = _stub_crawler(mock_crawler_cls)
+        from app.utils.crawl4ai_utils import managed_crawler
+
+        async with managed_crawler(context_name="test"):
+            pass
+
+        hook_name, hook = crawler_inst.crawler_strategy.set_hook.call_args.args
+        assert hook_name == "on_page_context_created"
+        page = MagicMock()
+        page._gaia_ssrf_route_installed = False
+        page.route = AsyncMock()
+        await hook(page)
+
+        page.route.assert_awaited_once()
+        pattern, handler = page.route.await_args.args
+        assert pattern == "**/*"
+        blocked = MagicMock()
+        blocked.request.url = "http://127.0.0.1/private"
+        blocked.abort = AsyncMock()
+        blocked.continue_ = AsyncMock()
+        await handler(blocked)
+        blocked.abort.assert_awaited_once_with("blockedbyclient")
+        blocked.continue_.assert_not_awaited()
+
+        allowed = MagicMock()
+        allowed.request.url = "http://127.0.0.1/public"
+        allowed.abort = AsyncMock()
+        allowed.continue_ = AsyncMock()
+        with patch(
+            "app.utils.crawl4ai_utils.assert_public_http_url",
+            new_callable=AsyncMock,
+        ):
+            await handler(allowed)
+        allowed.continue_.assert_awaited_once()
+        allowed.abort.assert_not_awaited()
+
+        # Calling the hook again on the same page does not install a second route.
+        await hook(page)
+        page.route.assert_awaited_once()

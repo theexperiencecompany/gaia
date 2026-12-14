@@ -91,6 +91,8 @@ from app.services.integrations.integration_connection_service import (
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
     ResolvedIntegration,
+    can_user_access_integration,
+    is_integration_public,
 )
 from app.services.integrations.integration_service import (
     format_community_integrations,
@@ -342,6 +344,72 @@ class TestIntegrationResolverHelpers:
 
         result = await IntegrationResolver.get_server_url("x")
         assert result is None
+
+
+class TestIntegrationVisibility:
+    """One access predicate: public, caller-owned, or already in the caller's workspace."""
+
+    @staticmethod
+    def _resolved(*, source: str, custom_doc: dict | None) -> ResolvedIntegration:
+        return ResolvedIntegration(
+            integration_id="x",
+            name="X",
+            description="",
+            category="c",
+            managed_by="mcp",
+            source=source,
+            requires_auth=False,
+            auth_type="none",
+            mcp_config=None,
+            platform_integration=None,
+            custom_doc=custom_doc,
+        )
+
+    def test_platform_integrations_are_public(self) -> None:
+        assert is_integration_public(self._resolved(source="platform", custom_doc=None)) is True
+
+    def test_published_custom_integrations_are_public(self) -> None:
+        resolved = self._resolved(source="custom", custom_doc={"is_public": True})
+        assert is_integration_public(resolved) is True
+
+    def test_private_custom_integrations_are_not_public(self) -> None:
+        resolved = self._resolved(source="custom", custom_doc={"is_public": False})
+        assert is_integration_public(resolved) is False
+
+    def test_custom_integration_without_a_doc_is_not_public(self) -> None:
+        assert is_integration_public(self._resolved(source="custom", custom_doc=None)) is False
+
+    async def test_public_integration_is_accessible_to_any_user(self) -> None:
+        resolved = self._resolved(source="custom", custom_doc={"is_public": True})
+        assert await can_user_access_integration(resolved, "user-a") is True
+
+    async def test_creator_can_access_a_private_integration(self) -> None:
+        resolved = self._resolved(
+            source="custom", custom_doc={"is_public": False, "created_by": "user-a"}
+        )
+        assert await can_user_access_integration(resolved, "user-a") is True
+
+    async def test_workspace_member_can_access_a_private_integration(self) -> None:
+        resolved = self._resolved(
+            source="custom", custom_doc={"is_public": False, "created_by": "user-a"}
+        )
+        with patch(
+            "app.services.integrations.integration_resolver.user_integration_repository.exists",
+            new_callable=AsyncMock,
+            return_value=True,
+        ):
+            assert await can_user_access_integration(resolved, "user-b") is True
+
+    async def test_other_user_cannot_access_a_private_integration(self) -> None:
+        resolved = self._resolved(
+            source="custom", custom_doc={"is_public": False, "created_by": "user-a"}
+        )
+        with patch(
+            "app.services.integrations.integration_resolver.user_integration_repository.exists",
+            new_callable=AsyncMock,
+            return_value=False,
+        ):
+            assert await can_user_access_integration(resolved, "user-b") is False
 
 
 # ---------------------------------------------------------------------------
@@ -1030,6 +1098,7 @@ class TestAddUserIntegration:
 
         assert result.status == "connected"
         assert result.connected_at is not None
+        mock_get_details.assert_awaited_once_with("my-int", user_id=USER_ID)
         mock_repo.create_if_absent.assert_awaited_once()
 
     @patch("app.services.integrations.user_integrations.user_integration_repository")
@@ -1220,7 +1289,7 @@ class TestCapabilitiesPayloadAndArguments:
             ),
             patch(
                 f"{CAPABILITIES_MODULE}.get_integration_details", AsyncMock(side_effect=_details)
-            ),
+            ) as mock_details,
         ):
             result = await _uncached(get_user_integration_capabilities)(USER_ID)
 
@@ -1230,6 +1299,7 @@ class TestCapabilitiesPayloadAndArguments:
                 tools=[StoredIntegrationTool(name="create_issue", description="Create")],
             )
         }
+        assert mock_details.await_args.kwargs == {"user_id": USER_ID}
 
     async def test_a_tool_without_a_description_carries_an_empty_string(self) -> None:
         """A None description would render as the literal word "None" in the model's context."""

@@ -5,6 +5,7 @@ Covers:
 - get_integration_details: platform, custom, not found, creator info, stored tools
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -430,3 +431,75 @@ class TestAssembleIntegrationResponse:
         assert result is not None
         assert result.creator is None
         mock_users.get.assert_not_awaited()
+
+
+class TestGetIntegrationDetailsVisibility:
+    """Visibility checks apply only when the caller asks for them."""
+
+    @pytest.fixture
+    def seams(self):
+        with (
+            patch(f"{MODULE}.user_repository"),
+            patch(f"{MODULE}.IntegrationResolver") as resolver,
+            patch(f"{MODULE}.get_integration_tools", new_callable=AsyncMock) as tools,
+            patch(f"{MODULE}.is_integration_public") as is_public,
+            patch(f"{MODULE}.can_user_access_integration", new_callable=AsyncMock) as access,
+        ):
+            resolved = MagicMock()
+            resolved.platform_integration = _make_oauth_integration("x", "X")
+            resolved.custom_doc = None
+            resolved.source = "platform"
+            resolver.resolve = AsyncMock(return_value=resolved)
+            tools.return_value = []
+            is_public.return_value = True
+            access.return_value = True
+            yield SimpleNamespace(
+                resolved=resolved,
+                tools=tools,
+                is_public=is_public,
+                access=access,
+            )
+
+    async def test_public_only_rejects_a_private_integration(self, seams) -> None:
+        from app.services.integrations.marketplace import get_integration_details
+
+        seams.is_public.return_value = False
+        result = await get_integration_details("x", public_only=True)
+        assert result is None
+        seams.is_public.assert_called_once_with(seams.resolved)
+        seams.tools.assert_not_awaited()
+
+    async def test_public_only_allows_a_public_integration(self, seams) -> None:
+        from app.services.integrations.marketplace import get_integration_details
+
+        result = await get_integration_details("x", public_only=True)
+        assert result is not None
+        seams.tools.assert_awaited_once_with("x")
+
+    async def test_user_id_rejects_inaccessible_integration(self, seams) -> None:
+        from app.services.integrations.marketplace import get_integration_details
+
+        seams.is_public.return_value = False
+        seams.access.return_value = False
+        result = await get_integration_details("x", user_id="u1")
+        assert result is None
+        seams.access.assert_awaited_once_with(seams.resolved, "u1")
+        seams.tools.assert_not_awaited()
+
+    async def test_user_id_allows_accessible_integration(self, seams) -> None:
+        from app.services.integrations.marketplace import get_integration_details
+
+        result = await get_integration_details("x", user_id="u1")
+        assert result is not None
+        seams.access.assert_awaited_once_with(seams.resolved, "u1")
+        seams.tools.assert_awaited_once_with("x")
+
+    async def test_no_user_or_public_flag_skips_visibility_checks(self, seams) -> None:
+        from app.services.integrations.marketplace import get_integration_details
+
+        seams.is_public.return_value = False
+        result = await get_integration_details("x")
+        assert result is not None
+        seams.is_public.assert_not_called()
+        seams.access.assert_not_awaited()
+        seams.tools.assert_awaited_once_with("x")
