@@ -132,9 +132,7 @@ async def login_workos(
     if return_url and not is_safe_redirect_path(return_url):
         raise HTTPException(status_code=400, detail="Invalid return_url")
     # Always record the state so the callback can prove this login started here.
-    await _store_login_state(
-        OAUTH_FLOW_WEB, state, return_url or ""
-    )  # pragma: no mutate — omitting it uses the same "" default
+    await _store_login_state(OAUTH_FLOW_WEB, state, return_url or "")
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
         provider="authkit",
