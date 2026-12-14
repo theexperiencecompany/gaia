@@ -470,11 +470,13 @@ class TestFetchInputsModelsSend:
         request = FetchMessagesInput.model_validate({"fields": ["id", "subject", "bucket"]})
         assert request.fields == ["id", "subject", "bucket"]
 
+    @pytest.mark.regression
     def test_an_unknown_field_is_dropped_not_refused(self):
         # Projection is a hint: one invented field name must not fail the whole fetch.
         request = FetchMessagesInput.model_validate({"fields": ["from", "isImportant", "body"]})
         assert request.fields == ["from", "body"]
 
+    @pytest.mark.regression
     def test_fields_that_are_all_unknown_fall_back_to_the_default_set(self):
         request = FetchMessagesInput.model_validate({"fields": ["isImportant", "tab"]})
         assert request.fields == list(DEFAULT_SUMMARY_FIELDS)

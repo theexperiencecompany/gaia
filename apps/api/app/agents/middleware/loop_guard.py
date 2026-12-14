@@ -317,6 +317,10 @@ class LoopGuardMiddleware(AgentMiddleware):
             if match is None:
                 continue
             match_id = next(v for k, v in match.items() if k == "id")
+            # The executor passes the current AIMessage in the request state: skip
+            # the pending call itself and keep looking for an earlier answered one.
+            if match_id == raw.id:
+                continue
             result = next(
                 (
                     m

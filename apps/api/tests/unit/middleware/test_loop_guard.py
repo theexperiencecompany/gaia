@@ -1318,6 +1318,21 @@ def test_earlier_retrieval_latest_unanswered_is_none() -> None:
     assert LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a")) is None
 
 
+def test_earlier_live_result_skips_the_pending_call_it_is_answering() -> None:
+    state = _retrieval_state(
+        _retrieve_call("c0", "a"),
+        ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+        _retrieve_call("again", "a"),
+    )
+
+    found = LoopGuardMiddleware._earlier_live_result(
+        state, GatedCall(name="retrieve_tools", id="again", args={"query": "a"})
+    )
+
+    assert found is not None
+    assert found.result == "docs"
+
+
 def test_earlier_retrieval_finds_a_call_at_the_thread_start() -> None:
     state = _retrieval_state(
         _retrieve_call("c0", "a"),
@@ -1396,6 +1411,7 @@ async def test_repeated_retrieval_passes_the_run_configurable_to_the_readonly_ch
     assert reads_only.call_args.args[2] == {"thread_id": "thread-1"}
 
 
+@pytest.mark.regression
 async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
     mw = LoopGuardMiddleware()
     args = {"integration_id": "gmail"}
@@ -1407,6 +1423,11 @@ async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
                 tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
             ),
             ToolMessage(content="activated", tool_call_id="a0", name="activate_integration"),
+            # The executor passes the current AIMessage in the tool request state.
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "again"}],
+            ),
         ]
     }
     handler = AsyncMock(

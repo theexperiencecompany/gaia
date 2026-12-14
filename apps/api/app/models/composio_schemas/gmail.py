@@ -132,12 +132,9 @@ Timeframe = Annotated[NamedTimeframeLiteral | RelativeTimeframe, BeforeValidator
 
 
 def _canonical_fields(value: object) -> object:
-    """Read omitted fields as the default set and Gmail API spellings as the field they name.
+    """Read omitted fields as defaults and synonyms as canonical; drop unknown names.
 
-    Tool wrappers pass an omitted arg as explicit None; an empty list is kept, it
-    means "all fields". Projection is a hint: unknown spellings are dropped rather
-    than refusing the whole fetch, falling back to the default set when none is
-    valid. A non-list passes through for the list check to refuse.
+    An explicit empty list means "all fields"; a non-list passes through to be refused.
     """
     if value is None:
         return list(DEFAULT_SUMMARY_FIELDS)

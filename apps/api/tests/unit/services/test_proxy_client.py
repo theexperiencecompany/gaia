@@ -291,6 +291,7 @@ class TestProxyRequestSync:
         assert exc.value.public == {"toolkit": "GMAIL", "integration_id": "gmail"}
         assert exc.value.meta == {"cause": str(not_found)}
 
+    @pytest.mark.regression
     def test_an_expired_connected_account_is_reported_as_not_connected(self) -> None:
         """Seen live: a 422 EXPIRED account surfaced as a raw 502 error, so agents retried it."""
         composio = _make_composio()
