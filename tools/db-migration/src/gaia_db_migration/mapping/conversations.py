@@ -1,6 +1,7 @@
 """The conversation runtime: heads, log entries, bot sessions (with owed reactions), the approval ledger."""
 
 from collections.abc import Mapping, Sequence
+import copy
 from dataclasses import replace
 from datetime import datetime
 
@@ -263,9 +264,22 @@ class StoredEntry(BaseModel):
 
 #: The legacy notify flag a run's trigger folds into its workflow_delivery on read.
 ENTRY_FOLDED_FIELDS = frozenset({f"run.trigger.{LEGACY_RUN_NOTIFY_KEY}"})
-#: Retired entry keys no reader needs: the background browser job's flag, and a todo run's
-#: report_form, kept on Mongo only so an older process could read entries during a rollout.
-RETIRED_ENTRY_FIELDS = frozenset({"result_follows", "report_form"})
+#: Retired entry fields no reader needs, as dotted paths: the background browser job's flag,
+#: and a todo run's report_form, kept on Mongo only so an older process could read entries.
+RETIRED_ENTRY_FIELDS = frozenset({"result_follows", "run.report_form"})
+
+
+def _without_retired(fields: RawDocument) -> RawDocument:
+    """Return a copy of fields with every retired path removed, at whatever depth it sits."""
+    kept = copy.deepcopy(fields)
+    for path in RETIRED_ENTRY_FIELDS:
+        *parents, leaf = path.split(".")
+        holder: object = kept
+        for key in parents:
+            holder = holder.get(key) if isinstance(holder, dict) else None
+        if isinstance(holder, dict):
+            holder.pop(leaf, None)
+    return kept
 
 
 def _entry(document: RawDocument) -> StoredEntry:
@@ -274,8 +288,8 @@ def _entry(document: RawDocument) -> StoredEntry:
         envelope = parse(
             StoredEntryEnvelope, {k: document[k] for k in envelope_keys if k in document}
         )
-        retired = envelope_keys | RETIRED_ENTRY_FIELDS | {"_id"}
-        entry_fields = {k: v for k, v in document.items() if k not in retired}
+        outside = envelope_keys | {"_id"}
+        entry_fields = _without_retired({k: v for k, v in document.items() if k not in outside})
         entry = ENTRY_ADAPTER.validate_python(entry_fields)
         parse(type(entry), entry_fields, dropped=ENTRY_FOLDED_FIELDS)
     except UnfaithfulParseError as error:

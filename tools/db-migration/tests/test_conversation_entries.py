@@ -58,3 +58,18 @@ def test_a_run_logged_with_the_legacy_notify_flag_moves_as_its_delivery(
     (row,) = ENTRY_SPEC.move(_stored(fired)).rows["conversation_entries"]
 
     assert row["body"]["run"]["trigger"]["workflow_delivery"] == delivery
+
+
+def test_a_todo_run_logged_with_the_retired_report_form_moves_without_it() -> None:
+    woke = log_helpers.todo_woke("e-woke").model_dump(mode="json")
+    woke["run"]["report_form"] = "write_up"
+    document = _stored(woke)
+
+    (row,) = ENTRY_SPEC.move(document).rows["conversation_entries"]
+
+    assert "report_form" not in row["body"]["run"]
+    _, expected = ENTRY_SPEC.expect(document)
+    _, without = ENTRY_SPEC.expect(
+        _stored(log_helpers.todo_woke("e-woke").model_dump(mode="json"), _id=document["_id"])
+    )
+    assert expected == without
