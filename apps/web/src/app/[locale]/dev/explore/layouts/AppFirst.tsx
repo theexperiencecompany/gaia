@@ -21,7 +21,7 @@ const MORE_TILES = 18;
 const POPULAR_ROWS = 6;
 
 /** An app as a tile: logo, name, and what it means for you (its status, or what it unlocks). */
-function AppTile({
+export function AppTile({
   entry,
   templates,
   onPick,
@@ -35,34 +35,37 @@ function AppTile({
     <GaiaButton
       variant="sunken"
       shape="md"
+      inset="none"
       onPress={onPick}
-      className="h-auto min-w-0 flex-col items-start gap-2 p-3 text-left"
+      className="h-auto min-w-0 text-left"
     >
-      <span className="flex w-full items-center gap-2.5">
-        <IntegrationIcon
-          integrationId={app.integrationId}
-          iconUrl={app.iconUrl}
-          category={app.category}
-          size={22}
-        />
-        <span className="truncate text-sm text-zinc-100">{app.name}</span>
-      </span>
-      <span className="flex h-6 items-center gap-2 text-[13px] text-zinc-500">
-        {entry.status ? (
-          <AppStatusLabel entry={entry} />
-        ) : !isByGaia(app) ? (
-          <MetaChip>{entry.isMine ? "Built by you" : "Community"}</MetaChip>
-        ) : templates > 0 ? (
-          `${templates} templates`
-        ) : (
-          "Ask GAIA anything"
-        )}
+      <span className="flex w-full min-w-0 flex-col items-start gap-2 p-3">
+        <span className="flex w-full items-center gap-2.5">
+          <IntegrationIcon
+            integrationId={app.integrationId}
+            iconUrl={app.iconUrl}
+            category={app.category}
+            size={22}
+          />
+          <span className="truncate text-sm text-zinc-100">{app.name}</span>
+        </span>
+        <span className="flex h-6 items-center gap-2 text-[13px] text-zinc-500">
+          {entry.status ? (
+            <AppStatusLabel entry={entry} />
+          ) : !isByGaia(app) ? (
+            <MetaChip>{entry.isMine ? "Built by you" : "Community"}</MetaChip>
+          ) : templates > 0 ? (
+            `${templates} templates`
+          ) : (
+            "Ask GAIA anything"
+          )}
+        </span>
       </span>
     </GaiaButton>
   );
 }
 
-function TileGrid({ children }: { children: React.ReactNode }) {
+export function TileGrid({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-2 gap-2 px-2 sm:grid-cols-3">{children}</div>
   );

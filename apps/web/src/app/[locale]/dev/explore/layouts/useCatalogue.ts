@@ -2,7 +2,7 @@ import { useMemo } from "react";
 
 import { categoryLabel } from "../../marketplace/appModel";
 import { type AppEntry, catalogueFor, type MyApps, yourApps } from "../myApps";
-import { TEMPLATES } from "../templateModel";
+import { TEMPLATES, type Template } from "../templateModel";
 import { useExplore } from "../useExplore";
 
 function appMatches({ app }: AppEntry, needle: string): boolean {
@@ -33,10 +33,13 @@ export function useCatalogue(mine: MyApps) {
   const apps = needle
     ? entries.filter((entry) => appMatches(entry, needle))
     : entries;
+  const missingFor = (template: Template) =>
+    template.data.integration_ids.filter(
+      (id) => mine.status[id] !== "connected",
+    );
+  // A template that needs no app is ready for everyone.
   const ready = explore.results.filter(
-    ({ data }) =>
-      data.integration_ids.length > 0 &&
-      data.integration_ids.every((id) => mine.status[id] === "connected"),
+    (template) => missingFor(template).length === 0,
   );
   return {
     explore,
@@ -44,6 +47,7 @@ export function useCatalogue(mine: MyApps) {
     apps,
     yours,
     ready,
+    missingFor,
     templateCount: (id: string) => TEMPLATE_COUNT[id] ?? 0,
   };
 }

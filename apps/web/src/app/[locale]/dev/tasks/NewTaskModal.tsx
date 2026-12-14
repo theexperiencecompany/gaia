@@ -17,6 +17,7 @@ import { AppIcon } from "./AppIcon";
 import { blankTask } from "./NewTask";
 import { PropertyRow } from "./PropertyRow";
 import Segmented from "./Segmented";
+import { SentenceField } from "./SentenceField";
 import { readSentence, type SentenceReading } from "./sentenceModel";
 import { GaiaMark } from "./TaskIconTile";
 import { type Assignee, isRepeating, type Task } from "./taskModel";
@@ -36,10 +37,12 @@ const WHO: { key: Assignee; label: string; icon: React.ReactNode }[] = [
   { key: "gaia", label: "GAIA", icon: <GaiaMark size={14} /> },
 ];
 
+/** One of each shape a task can take: a repeat, a date, an app event, a watch. */
 const EXAMPLES = [
   "Every weekday at 8am, summarise my unread Gmail",
-  "Call the dentist tomorrow at 10",
-  "When a PR is opened, review it and post a summary in Slack",
+  "Call the dentist tomorrow at 10, urgent",
+  "Whenever I get an email from my landlord, add it to Notion",
+  "Tell me when the Billy bookcase at IKEA drops under $50",
 ];
 
 /** An app GAIA will use, with a way to take it off. */
@@ -76,15 +79,18 @@ function AppChip({ id, onRemove }: { id: string; onRemove: () => void }) {
  */
 export default function NewTaskModal({
   initialAssignee,
+  initialSentence = "",
   onCreate,
   onClose,
 }: {
   /** Set when opened from a section, so the sentence can't move it. */
   initialAssignee?: Assignee;
+  /** Words already typed elsewhere, as Explore's search hands them over. */
+  initialSentence?: string;
   onCreate: (task: Task) => void;
   onClose: () => void;
 }) {
-  const [sentence, setSentence] = useState("");
+  const [sentence, setSentence] = useState(initialSentence);
   const [changed, setChanged] = useState<Partial<SentenceReading>>(
     initialAssignee ? { assignee: initialAssignee } : {},
   );
@@ -102,6 +108,8 @@ export default function NewTaskModal({
       assignee: read.assignee,
       when: read.when,
       integrations: read.integrations,
+      priority: read.priority,
+      notify: read.notify,
       // GAIA works from the brief; with none written, the sentence is the brief.
       instructions: forGaia ? details.trim() || sentence.trim() : undefined,
     };
@@ -111,34 +119,17 @@ export default function NewTaskModal({
   return (
     <Modal isOpen onOpenChange={(isOpen) => !isOpen && onClose()}>
       <Modal.Backdrop>
-        <Modal.Container placement="top" size="lg" className="mt-[12vh]">
+        <Modal.Container placement="center" size="lg">
           <Modal.Dialog
             aria-label="New task"
             className={modalVariants({ inset: "none" })}
           >
             <div className="space-y-4 px-5 pt-5 pb-4">
-              <TextArea
-                autoFocus
-                rows={2}
-                aria-label="What needs doing"
+              <SentenceField
                 value={sentence}
-                onChange={(event) => setSentence(event.target.value)}
-                onKeyDown={(event) => {
-                  // One sentence: Enter saves rather than starting a new line.
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  create();
-                }}
-                placeholder="What needs doing?"
-                className={inputVariants({
-                  variant: "inline",
-                  placeholder: "subtle",
-                  className: toneVariants({
-                    tone: "strong",
-                    className:
-                      "block w-full resize-none text-xl leading-7 font-medium",
-                  }),
-                })}
+                marks={changed.assignee === "you" ? [] : read.marks}
+                onChange={setSentence}
+                onSubmit={create}
               />
 
               {sentence.trim() ? (
@@ -166,6 +157,20 @@ export default function NewTaskModal({
                     onChange={(when) => change({ when })}
                     forGaia={forGaia}
                   />
+                  {read.priority !== "none" && (
+                    <PropertyRow label="Priority">
+                      <span className="text-sm text-zinc-200 capitalize">
+                        {read.priority}
+                      </span>
+                    </PropertyRow>
+                  )}
+                  {forGaia && !read.notify && (
+                    <PropertyRow label="Notify me">
+                      <span className="text-sm text-zinc-200">
+                        No, it runs quietly
+                      </span>
+                    </PropertyRow>
+                  )}
                   {forGaia && read.integrations.length > 0 && (
                     <PropertyRow label="Apps">
                       <div className="flex flex-wrap gap-1.5">
@@ -205,20 +210,26 @@ export default function NewTaskModal({
                   )}
                 </div>
               ) : (
-                <ul className="space-y-1">
-                  {EXAMPLES.map((example) => (
-                    <li key={example}>
-                      <GaiaButton
-                        variant="row"
-                        tone="faint"
-                        onPress={() => setSentence(example)}
-                        className="text-sm"
-                      >
-                        {example}
-                      </GaiaButton>
-                    </li>
-                  ))}
-                </ul>
+                <div className="-mx-2">
+                  <p className="px-2 pb-1 text-xs text-zinc-500">Try</p>
+                  <ul>
+                    {EXAMPLES.map((example) => (
+                      <li key={example}>
+                        <GaiaButton
+                          variant="row"
+                          shape="md"
+                          tone="muted"
+                          hoverTone="bright"
+                          inset="tight"
+                          onPress={() => setSentence(example)}
+                          className="h-9 w-full min-w-0 justify-start text-sm"
+                        >
+                          <span className="truncate">{example}</span>
+                        </GaiaButton>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
 

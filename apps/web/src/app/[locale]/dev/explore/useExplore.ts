@@ -30,6 +30,17 @@ function haystack(template: Template): string {
     .toLowerCase();
 }
 
+/** The words of a query worth matching: "plan my week" looks for plan and week. */
+function queryWords(query: string): string[] {
+  return query.split(/\s+/).filter((word) => word.length >= 3);
+}
+
+/** How many of the query's words a template mentions; any one is enough to show it. */
+function hits(template: Template, words: string[]): number {
+  const text = haystack(template);
+  return words.filter((word) => text.includes(word)).length;
+}
+
 /** Categories by how many templates they hold, so the busiest come first. */
 function categoriesOf(templates: Template[]): string[] {
   const counts = new Map<string, number>();
@@ -73,17 +84,20 @@ export function useExplore(
   });
   const query = useDeferredValue(filters.query.trim().toLowerCase());
 
+  const words = useMemo(() => queryWords(query), [query]);
   const results = useMemo(
     () =>
-      templates.filter(
-        (template) =>
-          (filters.category === ALL ||
-            template.data.categories.includes(filters.category)) &&
-          (filters.app === ALL ||
-            template.data.integration_ids.includes(filters.app)) &&
-          (!query || haystack(template).includes(query)),
-      ),
-    [templates, filters.category, filters.app, query],
+      templates
+        .filter(
+          (template) =>
+            (filters.category === ALL ||
+              template.data.categories.includes(filters.category)) &&
+            (filters.app === ALL ||
+              template.data.integration_ids.includes(filters.app)) &&
+            (!query || hits(template, words) > 0),
+        )
+        .sort((a, b) => hits(b, words) - hits(a, words)),
+    [templates, filters.category, filters.app, query, words],
   );
 
   const isNarrowed =

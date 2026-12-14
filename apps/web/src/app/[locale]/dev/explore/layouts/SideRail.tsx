@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { cn } from "@/lib/utils";
 import { AppRow } from "../../marketplace/AppRow";
 import { isByGaia } from "../../marketplace/appModel";
 import TaskSection from "../../tasks/TaskSection";
@@ -42,14 +41,13 @@ function RailItem({
 }) {
   return (
     <GaiaButton
-      variant="row"
+      variant={isSelected ? "default-soft" : "row"}
       shape="md"
+      tone={isSelected ? "strong" : "muted"}
+      inset="tight"
       aria-pressed={isSelected}
       onPress={onPress}
-      className={cn(
-        "h-8 w-full min-w-0 justify-between px-2 text-[13px]",
-        isSelected ? "bg-white/[0.06] text-zinc-100" : "text-zinc-400",
-      )}
+      className="h-8 w-full min-w-0 justify-between text-[13px]"
     >
       <span className="truncate">{label}</span>
       <span className="text-xs tabular-nums text-zinc-500">{count}</span>

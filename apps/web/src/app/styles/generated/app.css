@@ -964,6 +964,7 @@
 @source "../../[locale]/dev/tasks/PickMenu.tsx";
 @source "../../[locale]/dev/tasks/PropertyRow.tsx";
 @source "../../[locale]/dev/tasks/Segmented.tsx";
+@source "../../[locale]/dev/tasks/SentenceField.tsx";
 @source "../../[locale]/dev/tasks/sentenceModel.ts";
 @source "../../[locale]/dev/tasks/statusModel.ts";
 @source "../../[locale]/dev/tasks/TaskApps.tsx";
@@ -1210,6 +1211,8 @@
 @source "../../[locale]/dev/explore/layouts/ExploreLayouts.tsx";
 @source "../../[locale]/dev/explore/layouts/OnePage.tsx";
 @source "../../[locale]/dev/explore/layouts/page.dev.tsx";
+@source "../../[locale]/dev/explore/layouts/PickCard.tsx";
+@source "../../[locale]/dev/explore/layouts/Refined.tsx";
 @source "../../[locale]/dev/explore/layouts/SideRail.tsx";
 @source "../../[locale]/dev/explore/layouts/useCatalogue.ts";
 @source "../../[locale]/dev/explore/layouts/YourApps.tsx";
