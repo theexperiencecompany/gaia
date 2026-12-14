@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -41,9 +41,9 @@ def _reader() -> FakeReader:
     )
 
 
-def _truth(**overrides: object) -> Signals:
-    base = Signals(
-        signups=190,
+def _truth(*, signups: int = 190, messages_by_source: Mapping[str, int] | None = None) -> Signals:
+    return Signals(
+        signups=signups,
         support_requests=3,
         subscriptions_started=6,
         billing={
@@ -53,11 +53,10 @@ def _truth(**overrides: object) -> Signals:
             "subscription:renewed": 0,
             "subscription:cancelled": 0,
         },
-        messages_by_source={"web+desktop": 306, "telegram": 88},
+        messages_by_source=messages_by_source or {"web+desktop": 306, "telegram": 88},
         llm_cost_usd=18.5,
         subscribers_now=14,
     )
-    return replace(base, **overrides)
 
 
 class TestWindow:
@@ -102,7 +101,7 @@ class TestPostHogSide:
         assert values["event"] == "chat:message_submitted"
         assert signals.messages_by_source == {"web+desktop": 306, "telegram": 88}
 
-    def test_web_and_desktop_messages_are_one_bucket_as_mongo_cannot_tell_them_apart(
+    def test_web_and_desktop_messages_are_one_bucket(
         self,
     ) -> None:
         reader = _reader()

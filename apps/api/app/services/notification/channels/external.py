@@ -12,7 +12,11 @@ from dataclasses import dataclass
 
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
 from app.config.settings import settings
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import (
+    DeliveryChannelType,
+    NotificationChannel,
+    ProactiveMessageClass,
+)
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
 from app.models.notification.notification_models import (
@@ -73,10 +77,10 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
         ...
 
     @property
-    def channel_type(self) -> str:
+    def channel_type(self) -> DeliveryChannelType:
         # NotificationChannel.X and ConversationSource.X.value are the same string, so
         # derive the channel type from the platform instead of restating it.
-        return self.platform.value
+        return NotificationChannel(self.platform.value)
 
     def can_handle(self, notification: NotificationRequest) -> bool:  # noqa: ARG002 -- polymorphic interface; implementations keep the full signature
         """Return True: an unlinked platform is a skip, decided when sending."""

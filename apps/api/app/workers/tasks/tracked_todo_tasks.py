@@ -63,6 +63,7 @@ from app.constants.user_activity import ActivityStatus
 from app.constants.waits import QUESTION_ANSWERED_TRIGGER, QUESTION_TTL, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import capture_paywall_block, is_paid
 from app.models.conversation_log_models import TodoRun
@@ -139,13 +140,12 @@ PAYWALL_FEATURE_TRACKED_TODO = "tracked_todo"
 async def _load_user_with_tz(user_id: str) -> tuple[AuthenticatedUser, Timezone]:
     """Fetch the owner once and resolve their home timezone; OwnerNotFoundError when there is no owner.
 
-    Timezone.parse keeps a stored ±HH:MM offset from crashing ZoneInfo and reads
-    an unset zone as UTC.
+    A stored ±HH:MM offset resolves like an IANA name; an unset zone is UTC.
     """
     # The full context: narrowing to the fields read here would drop
     # onboarding, which the run's context needs.
     user_data = await require_owner(user_id)
-    return user_data, Timezone.parse(user_data.timezone)
+    return user_data, Timezone.parse_strict(user_data.timezone)
 
 
 async def _retire_ownerless_todo(doc: TodoDocument) -> str:
@@ -938,6 +938,13 @@ def _trigger_type(origin: TriggerOrigin | None) -> TriggerType:
     return TriggerType.SCHEDULED_TODO if origin is None else TriggerType.TODO_TRIGGER
 
 
+@unit_of_work
+async def _open_todo_chat(doc: TodoDocument) -> tuple[str, TodoDocument]:
+    """Return the todo's own chat, created on first use, and the todo as its run reads it."""
+    conversation_id = await get_or_create_todo_conversation(doc.user_id, doc.id, doc.title)
+    return conversation_id, await with_desk_notes(doc)
+
+
 async def _execute_on_executor(
     doc: TodoDocument,
     *,
@@ -962,8 +969,8 @@ async def _execute_on_executor(
     else:
         # The todo's own chat, reused by every run so the user can follow them in one
         # place; run_todo_on_executor starts each new run on an empty executor thread.
-        conversation_id = await get_or_create_todo_conversation(user_id, todo_id, doc.title)
-        task = await _run_brief(doc, user_tz, origin, coalesced)
+        conversation_id, noted = await _open_todo_chat(doc)
+        task = await _run_brief(noted, user_tz, origin, coalesced)
 
     try:
         finished = await run_todo_on_executor(
@@ -1027,8 +1034,7 @@ async def _run_brief(
     origin: TriggerOrigin | None,
     coalesced: Sequence[TriggerOrigin],
 ) -> str:
-    """Build a new run's brief from the todo, its desk notes and its context."""
-    doc = await with_desk_notes(doc)
+    """Build a new run's brief from the todo (its desk notes already in place) and its context."""
     prompt = build_execution_prompt(
         doc,
         context=await collect_run_context(doc, user_tz),
@@ -1305,7 +1311,7 @@ def _compute_next_run(
     croniter for cron expressions. Returns None if unrecognised.
     """
     # Canonical, offset-safe zone resolution (a stored ±HH:MM won't crash here).
-    home_tz = Timezone.parse(recurrence_tz)
+    home_tz = Timezone.parse_strict(recurrence_tz)
     tz = home_tz.tzinfo
 
     now_utc = datetime.now(UTC)

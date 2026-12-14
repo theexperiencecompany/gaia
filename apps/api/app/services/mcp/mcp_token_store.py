@@ -38,13 +38,14 @@ from app.constants.mcp import (
 )
 from app.db.postgresql import get_db_session
 from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.db.tables.oauth import MCPCredential
 from app.models.mcp_config import (
     DCRClientRegistration,
     OAuthDiscovery,
     OAuthPendingState,
     OAuthStateOwner,
 )
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.utils.mcp_oauth_utils import TokenIntrospectionResponse, introspect_token as do_introspect
 from app.utils.redis_lock import DistributedLock
 from shared.py.wide_events import log
@@ -346,7 +347,7 @@ class MCPTokenStore:
         """Store connection for unauthenticated MCP.
 
         Creates a credential record to track that this integration exists.
-        Connection status is managed in MongoDB user_integrations, not here.
+        Connection status is managed in the user_integrations table, not here.
         """
         async with get_db_session() as session:
             # Query within this session
@@ -376,8 +377,8 @@ class MCPTokenStore:
     async def create_oauth_state(self, integration_id: str, code_verifier: str) -> str:
         """Create OAuth state and PKCE code_verifier for CSRF protection, stored in Redis with TTL.
 
-        PostgreSQL only stores the PKCE state for the flow; connection status
-        lives in MongoDB user_integrations.
+        Only the PKCE state for the flow is kept here; connection status
+        lives in the user_integrations table.
         """
         state = secrets.token_urlsafe(32)
 

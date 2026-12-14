@@ -12,6 +12,7 @@ from tests.helpers import captured_wide_event
 
 from app.api.v1.endpoints import browser as browser_ep
 from app.constants.browser import BrowserSessionStatus
+from app.constants.chat import ConversationSource
 from app.schemas.browser import (
     BrowserLoginResponse,
     BrowserTaskResponse,
@@ -49,7 +50,7 @@ def _make_task(task_id: str = "t1") -> BrowserTaskResponse:
         steps=2,
         created_at=datetime.now(UTC),
         conversation_id="c1",
-        source="web",
+        source=ConversationSource.WEB,
         frames=[],
     )
 

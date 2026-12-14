@@ -4,6 +4,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.models.trigger_gate_models import GateCondition
 from app.models.workflow_models import TriggerType
 from app.schemas.common import ResponseModel
+from app.utils.timezone import ValidTimezone
 
 
 class WorkflowDraftData(ResponseModel):
@@ -27,8 +28,7 @@ class WorkflowCreatedTriggerConfig(ResponseModel):
     type: TriggerType
     cron_expression: str | None
     trigger_name: str | None
-    enabled: bool
-    timezone: str | None
+    timezone: ValidTimezone | None
 
 
 class WorkflowCreatedData(ResponseModel):

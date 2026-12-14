@@ -1,12 +1,13 @@
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.constants.notifications import ProactiveMessageClass
-from app.models.document_models import UserScopedDocument
+from app.constants.notifications import DeliveryChannelType, ProactiveMessageClass
+from app.models.document_models import OwnedDocument
+from app.models.field_types import NonBlankStr
 from app.models.notification.details_models import NotificationDetails
 from app.schemas.common import ResponseModel
 
@@ -156,7 +157,7 @@ class NotificationContent(BaseModel):
 class ChannelConfig(BaseModel):
     """Per-channel delivery settings for a notification request."""
 
-    channel_type: str  # 'inapp', 'telegram', 'discord'
+    channel_type: DeliveryChannelType
     enabled: bool = True
     priority: int = 1  # 1 highest
     template: str | None = None
@@ -182,7 +183,6 @@ class NotificationRequest(BaseModel):
     channels: list[ChannelConfig] = Field(default_factory=list)
     content: NotificationContent
     details: NotificationDetails | None = None
-    scheduled_for: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     #: Whether the user's quiet hours may hold its chat-platform copy (in-app is never held).
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -202,11 +202,10 @@ class NotificationRequest(BaseModel):
 class ChannelDeliveryStatus(BaseModel):
     """Delivery outcome of a notification on a single channel."""
 
-    channel_type: str
+    channel_type: DeliveryChannelType
     status: NotificationStatus
     delivered_at: datetime | None = None
     error_message: str | None = None
-    retry_count: int = 0
     skipped: bool = False
 
     @property
@@ -215,23 +214,45 @@ class ChannelDeliveryStatus(BaseModel):
         return self.status == NotificationStatus.DELIVERED and not self.skipped
 
 
-class NotificationRecord(UserScopedDocument):
+def _one_status_per_channel_in_order(
+    channels: list[ChannelDeliveryStatus],
+) -> list[ChannelDeliveryStatus]:
+    """Return the statuses by channel, one each: the table keys them by channel and keeps no other order."""
+    types = [channel.channel_type for channel in channels]
+    if len(types) != len(set(types)):
+        raise ValueError("a notification holds one delivery status per channel")
+    return sorted(channels, key=lambda channel: str(channel.channel_type))
+
+
+class NotificationRecord(OwnedDocument):
     """Persisted notification with its original request and per-channel statuses.
 
-    Identity is the UUID ``id`` (not Mongo's ``_id``); the notification repository
-    sets ``identity_field = "id"``.
+    Identity is the UUID ``id``, stored in the ``notification_id`` column; the notification
+    repository sets ``identity_field = "notification_id"``.
     """
 
-    id: str
+    id: NonBlankStr
     user_id: str
     status: NotificationStatus = NotificationStatus.PENDING
     created_at: datetime
     delivered_at: datetime | None = None
     read_at: datetime | None = None
-    archived_at: datetime | None = None
-    channels: list[ChannelDeliveryStatus] = Field(default_factory=list)
+    channels: Annotated[
+        list[ChannelDeliveryStatus], AfterValidator(_one_status_per_channel_in_order)
+    ] = Field(default_factory=list)
     original_request: NotificationRequest
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def _the_request_is_the_one_stored(self) -> "NotificationRecord":
+        request = self.original_request
+        if (request.id, request.user_id, request.created_at) != (
+            self.id,
+            self.user_id,
+            self.created_at,
+        ):
+            raise ValueError("the stored request carries the record's id, owner and time")
+        return self
 
     def mark_action_as_executed(self, action_id: str) -> bool:
         """Mark a specific action as executed"""
@@ -280,11 +301,10 @@ class NotificationContentView(BaseModel):
 class NotificationChannelView(BaseModel):
     """One channel's delivery outcome as it appears on the wire.
 
-    A narrower projection of ``ChannelDeliveryStatus``: ``retry_count`` is
-    internal and deliberately not serialized.
+    A narrower projection of ``ChannelDeliveryStatus``.
     """
 
-    channel_type: str
+    channel_type: DeliveryChannelType
     status: NotificationStatus
     skipped: bool
     delivered_at: str | None = None
@@ -334,7 +354,6 @@ class NotificationUpdate(BaseModel):
     status: NotificationStatus | None = None
     delivered_at: datetime | None = None
     read_at: datetime | None = None
-    archived_at: datetime | None = None
 
 
 class ActionResult(BaseModel):
@@ -343,9 +362,7 @@ class ActionResult(BaseModel):
     success: bool
     message: str | None = None
     data: dict[str, Any] | None = None
-    next_actions: list[NotificationAction] | None = None
-    update_notification: dict[str, Any] | None = None
-    update_action: dict[str, Any] | None = None
+    update_notification: NotificationUpdate | None = None
     error_code: str | None = None
 
 
@@ -392,7 +409,7 @@ class NotificationListFilters(BaseModel):
     """
 
     status: NotificationStatus | None = None
-    channel_type: str | None = None
+    channel_type: DeliveryChannelType | None = None
     notification_type: NotificationType | None = None
     source: NotificationSourceEnum | None = None
     limit: int = 50

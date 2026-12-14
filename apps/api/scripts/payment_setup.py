@@ -5,18 +5,17 @@ Dodo is the price: each Pro row's amount and currency are read back from its
 Dodo product, and every row is tagged with the tier it sells. Run from apps/api/:
 python scripts/payment_setup.py --monthly-product-id <id> --yearly-product-id <id>
 (also works via PYTHONPATH=/app, or python -m scripts.payment_setup). By default
-it only prints the per-field diff against Mongo; pass --apply to write it.
+it only prints the per-field diff against Postgres; pass --apply to write it.
 
 docker exec skips the image entrypoint, so Infisical's machine-identity
 vars from Docker Swarm secrets are missing in an exec shell; export them
 from /run/secrets/gaia_infisical_* first, like docker-entrypoint.sh does.
 
-Needs DODO_PAYMENTS_API_KEY (Infisical or env var) and MONGO_DB configured.
+Needs DODO_PAYMENTS_API_KEY (Infisical or env var) and POSTGRES_URL configured.
 """
 
 import argparse
 import asyncio
-from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
@@ -43,13 +42,13 @@ sys.path.insert(0, str(backend_dir))
 
 from dodopayments import DodoPayments
 from dodopayments.types.price import RecurringPrice
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 
 from app.config.settings import settings
 from app.constants.cache import PLANS_CACHE_KEYS
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
+from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.redis import redis_cache
-from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
+from app.db.repositories.plans import plan_repository
+from app.models.payment_models import PlanDocument, PlanDuration, PlanTier, PlanUpdate
 from app.services.payments.payment_service import payment_service
 from app.utils.money import format_money
 from scripts.plan_catalogue import (
@@ -102,60 +101,37 @@ def require_advertised_monthly_price(monthly: ProductPrice) -> None:
         )
 
 
-async def deactivate_free_plan(
-    collection: AsyncIOMotorCollection[dict[str, Any]], dry_run: bool
-) -> bool:
+async def deactivate_free_plan(dry_run: bool) -> bool:
     """Retire a leftover Free row: inactive and tagged free, kept as the historical record.
 
     GAIA is paid-only and the catalogue no longer seeds a Free row, but the API
     still reads inactive rows, so the row must carry its tier.
     Idempotent: a no-op once the row is retired or was never seeded.
     """
-    retired = {"is_active": False, "plan_type": PlanTier.FREE.value}
-    existing = await collection.find_one(
-        {"name": "Free", "$or": [{"is_active": True}, {"plan_type": {"$ne": PlanTier.FREE.value}}]}
+    legacy = next(
+        (
+            plan
+            for plan in await plan_repository.list_plans(active_only=False)
+            if plan.name == "Free" and (plan.is_active or plan.plan_type is not PlanTier.FREE)
+        ),
+        None,
     )
-    if existing is None:
+    if legacy is None:
         return False
 
     if dry_run:
         print("   📝 Would retire the Free plan (inactive, tagged free)")
     else:
-        await collection.update_one(
-            {"_id": existing["_id"]},
-            {"$set": {**retired, "updated_at": datetime.now(UTC)}},
+        await plan_repository.update(
+            legacy.id, PlanUpdate(is_active=False, plan_type=PlanTier.FREE)
         )
         print("   🚫 Retired the Free plan (inactive, tagged free)")
     return True
 
 
-async def count_untagged_plans(collection: AsyncIOMotorCollection[dict[str, Any]]) -> int:
-    """Rows the API cannot read: every plan row must name the tier it sells."""
-    return await collection.count_documents({"plan_type": {"$exists": False}})
-
-
-async def cleanup_old_indexes(collection: AsyncIOMotorCollection[dict[str, Any]]) -> None:
-    """Remove old payment gateway indexes that might conflict."""
-    try:
-        # List all indexes
-        indexes = await collection.list_indexes().to_list(length=None)
-
-        # Find and drop old payment gateway indexes
-        old_indexes = ["razorpay_plan_id_1", "stripe_plan_id_1", "paypal_plan_id_1"]
-
-        for index in indexes:
-            index_name = index.get("name")
-            if index_name in old_indexes:
-                print(f"🗑️  Dropping old index: {index_name}")
-                await collection.drop_index(index_name)
-
-    except Exception as e:
-        print(f"⚠️  Warning: Could not clean up old indexes: {e}")
-
-
 def catalogue_fields(plan: PlanDocument) -> dict[str, Any]:
     """Return the plan's content, without the id and the timestamps that always move."""
-    return plan.model_dump(by_alias=True, exclude={"id"} | _TIMESTAMP_FIELDS)
+    return plan.model_dump(exclude={"id"} | _TIMESTAMP_FIELDS)
 
 
 def diff_plan(existing: dict[str, Any], desired: dict[str, Any]) -> dict[str, tuple[Any, Any]]:
@@ -167,27 +143,24 @@ def diff_plan(existing: dict[str, Any], desired: dict[str, Any]) -> dict[str, tu
     }
 
 
-async def reconcile_plan(
-    collection: AsyncIOMotorCollection[dict[str, Any]], plan: PlanDocument, dry_run: bool
-) -> Outcome:
+async def reconcile_plan(plan: PlanDocument, dry_run: bool) -> Outcome:
     """Bring one plan to its desired state, or report what that would take."""
     print(f"⚙️  Processing: {plan.name} ({plan.duration.capitalize()})")
 
-    existing_plan = await collection.find_one({"name": plan.name, "duration": plan.duration})
-    desired = catalogue_fields(plan)
-
+    existing_plan = await plan_repository.get_by_name_and_duration(plan.name, plan.duration)
     if existing_plan is None:
         if dry_run:
             print("   📝 Would create new plan")
         else:
-            await collection.insert_one(plan.model_dump(by_alias=True, exclude={"id"}))
+            await plan_repository.create(plan)
             print("   ✅ Created new plan")
         return "created"
 
-    changes = diff_plan(existing_plan, desired)
+    # name and duration found the row, so they are the same on both sides.
+    changes = diff_plan(existing_plan.model_dump(), catalogue_fields(plan))
     if not changes:
         # Nothing but the timestamps would move, so writing would only churn
-        # updated_at — leave the document alone so the dry run stays honest.
+        # updated_at — leave the row alone so the dry run stays honest.
         print("   ➖ Existing plan already up to date")
         return "unchanged"
 
@@ -196,9 +169,9 @@ async def reconcile_plan(
         for field, (before, after) in changes.items():
             print(f"      - {field}: {before!r} → {after!r}")
     else:
-        await collection.update_one(
-            {"_id": existing_plan["_id"]},
-            {"$set": {**desired, "updated_at": datetime.now(UTC)}},
+        await plan_repository.update(
+            existing_plan.id,
+            PlanUpdate.model_validate({field: after for field, (_, after) in changes.items()}),
         )
         print("   ✅ Updated existing plan")
     return "updated"
@@ -225,18 +198,14 @@ def print_summary(outcomes: list[Outcome], dry_run: bool) -> None:
     print()
 
 
-async def print_active_plans(
-    collection: AsyncIOMotorCollection[dict[str, Any]], dry_run: bool
-) -> None:
+async def print_active_plans(dry_run: bool) -> None:
     """List the active plans as they currently stand in the database."""
-    plans = await collection.find({"is_active": True}).sort("amount", 1).to_list(length=None)
+    plans = await plan_repository.list_plans()
 
     print("📋 Active Plans (current state, before any write):" if dry_run else "📋 Active Plans:")
     for plan in plans:
-        print(
-            f"   • {plan['name']} ({plan['duration']}) - {format_money(plan['amount'], plan['currency'])}"
-        )
-        print(f"     Dodo Product ID: {plan.get('dodo_product_id') or 'N/A'}")
+        print(f"   • {plan.name} ({plan.duration}) - {format_money(plan.amount, plan.currency)}")
+        print(f"     Dodo Product ID: {plan.dodo_product_id or 'N/A'}")
     print()
 
 
@@ -280,41 +249,25 @@ async def setup_payment_plans(
     print()
     require_advertised_monthly_price(monthly)
 
-    client: AsyncIOMotorClient[dict[str, Any]] = AsyncIOMotorClient(settings.MONGO_DB)
+    init_postgresql_engine()
     try:
-        # The API reads the database named by the URI, not a hardcoded GAIA:
-        # a linked worktree or the CI sim stack names its own database.
-        collection = client[MONGO_DATABASE_NAME]["subscription_plans"]
-
-        # Clean up old payment gateway indexes first
-        if not dry_run:
-            await cleanup_old_indexes(collection)
-
         print("📊 Setting up subscription plans...")
         print()
 
         outcomes: list[Outcome] = []
         for plan in build_plan_catalogue(monthly, yearly):
-            outcomes.append(await reconcile_plan(collection, plan, dry_run))
+            outcomes.append(await reconcile_plan(plan, dry_run))
             print_plan_details(plan)
 
-        await deactivate_free_plan(collection, dry_run)
+        await deactivate_free_plan(dry_run)
 
-        # Right after the writes, so no later check or report failing can leave
-        # the API serving a cached catalogue the database has moved past.
+        # Right after the writes, so no later report failing can leave the API
+        # serving a cached catalogue the database has moved past.
         if not dry_run:
             await invalidate_plan_cache()
 
-        untagged = await count_untagged_plans(collection)
-        if dry_run:
-            print(f"   🏷️  {untagged} plan row(s) carry no plan_type before this run")
-        elif untagged:
-            raise RuntimeError(
-                f"{untagged} plan row(s) carry no plan_type; the API cannot read them"
-            )
-
         print_summary(outcomes, dry_run)
-        await print_active_plans(collection, dry_run)
+        await print_active_plans(dry_run)
 
         if dry_run:
             print("✅ Dry run complete — nothing was written.")
@@ -325,7 +278,7 @@ async def setup_payment_plans(
 
         return True
     finally:
-        client.close()
+        await close_postgresql_db()
         print("🔌 Database connection closed")
 
 

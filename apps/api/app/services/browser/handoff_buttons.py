@@ -14,7 +14,7 @@ from app.services.browser.exceptions import BrowserHandoffNotOwned
 from app.services.browser.live import settle_handoff
 from app.services.browser.live_code import revoke_handoff_live_code
 from app.services.browser.registry import get_handoff_entry
-from app.services.conversation.mongo_log_base import not_found
+from app.services.conversation.log_store_base import not_found
 from app.services.conversation.send import send_message
 from app.services.conversation_stop_service import press_stop
 from shared.py.wide_events import log

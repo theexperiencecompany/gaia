@@ -10,12 +10,15 @@ the in-process, sandbox-free replacement for running `jq` on the host.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, TypeAliasType
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
+from pydantic import BaseModel
 
 from app.agents.tools.coding._context import canonical_rel, get_session_id, get_user_id
 from app.constants.log_tags import LogTag
@@ -34,16 +37,20 @@ from shared.py.wide_events import log
 # Condition operators. All are pure comparisons over already-parsed JSON values —
 # note there is deliberately no regex op (ReDoS can't be killed in-process); use
 # `grep` for regex/free-text.
-_OPS = frozenset(
-    {"contains", "equals", "not_equals", "is_true", "is_false", "exists", "gt", "lt", "in"}
-)
-
 JSONScalar = str | int | float | bool | None
 # Recursive, because a parsed JSON value nests arbitrarily deep.
-JSONValue = JSONScalar | dict[str, "JSONValue"] | list["JSONValue"]
+JSONValue = TypeAliasType("JSONValue", "JSONScalar | dict[str, JSONValue] | list[JSONValue]")
 # One record from the queried file. The keys are the user's data, not a schema we
 # control, so the value type stays JSONValue rather than a named shape.
 JSONRecord = dict[str, JSONValue]
+
+
+class _Condition(BaseModel):
+    """One LLM-supplied filter; the tool schema leaves its shape open, so op is checked against _OPS."""
+
+    field: object = None
+    op: object = None
+    value: object = None
 
 
 def _hashable(value: JSONValue) -> JSONScalar:
@@ -76,7 +83,7 @@ async def query_json(
         # An LLM-supplied filter bag, so the condition shape stays an unnamed dict:
         # naming it would publish a per-property JSON schema to the model and change
         # the tool contract. `op` is validated against _OPS below.
-        list[dict[str, Any]] | None,
+        list[dict[str, object]] | None,
         "Filters: [{field, op, value}]; op in contains|equals|not_equals|is_true|is_false|exists|gt|lt|in",
     ] = None,
     match: Annotated[str, "Combine filters with 'all' (AND) or 'any' (OR)"] = "all",
@@ -98,7 +105,8 @@ async def query_json(
 
     if match not in ("all", "any"):
         return "Error: match must be 'all' or 'any'"
-    bad_ops = [c.get("op") for c in (where or []) if c.get("op") not in _OPS]
+    conditions = [_Condition.model_validate(c) for c in where or []]
+    bad_ops = [c.op for c in conditions if c.op not in _OPS]
     if bad_ops:
         return f"Error: unknown filter op(s) {bad_ops}; allowed: {sorted(_OPS)}"
 
@@ -113,15 +121,17 @@ async def query_json(
             records, dropped, truncated = await asyncio.to_thread(_load_records, target)
             result = _apply_query(
                 records,
-                where=where or [],
-                match=match,
-                fields=fields,
-                sort_by=sort_by,
-                order=order,
-                limit=limit,
-                count_only=count_only,
-                unique_by=unique_by,
-                group_count_by=group_count_by,
+                _Query(
+                    where=conditions,
+                    match=match,
+                    fields=fields,
+                    sort_by=sort_by,
+                    order=order,
+                    limit=limit,
+                    count_only=count_only,
+                    unique_by=unique_by,
+                    group_count_by=group_count_by,
+                ),
             )
     except FileNotFoundError:
         return f"Error: file not found at {abs_path}"
@@ -178,92 +188,102 @@ def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
     return records, dropped, truncated
 
 
-def _match_condition(record: JSONRecord, cond: dict[str, Any]) -> bool:
-    field = cond.get("field")
-    op = cond.get("op")
-    value = cond.get("value")
-    present = isinstance(field, str) and field in record
-    actual = record.get(field) if isinstance(field, str) else None
+def _contains(actual: object, value: object) -> bool:
+    """Whether a string field holds value, case-insensitively; value=None must not become the literal "none"."""
+    return value is not None and isinstance(actual, str) and str(value).lower() in actual.lower()
 
-    if op == "exists":
-        return present
-    if op == "is_true":  # present AND truthy (a missing field is neither true nor false)
-        return present and bool(actual)
-    if op == "is_false":
-        return present and not bool(actual)
-    if op == "equals":
-        return bool(actual == value)
-    if op == "not_equals":
-        return bool(actual != value)
-    if op == "contains":  # value=None must not become the literal "none"
-        return (
-            value is not None and isinstance(actual, str) and str(value).lower() in actual.lower()
-        )
-    if op == "in":  # value is present in a list-valued field (e.g. labels)
-        return isinstance(actual, list) and value in actual
-    if op in ("gt", "lt"):
-        try:
-            result = actual > value if op == "gt" else actual < value
-            return bool(result)
-        except TypeError:
-            return False
+
+def _ordered(actual: object, value: object, *, greater: bool) -> bool:
+    """Compare two numbers or two strings; any other pairing is not ordered, hence False."""
+    if isinstance(actual, int | float) and isinstance(value, int | float):
+        return bool(actual > value if greater else actual < value)
+    if isinstance(actual, str) and isinstance(value, str):
+        return actual > value if greater else actual < value
     return False
 
 
-def _match_record(record: JSONRecord, where: list[dict[str, Any]], match: str) -> bool:
+# Each op reads (the field is present, its value, the condition's value). is_true and is_false
+# need presence: a missing field is neither true nor false.
+_PREDICATES: dict[str, Callable[[bool, object, object], bool]] = {
+    "exists": lambda present, _actual, _value: present,
+    "is_true": lambda present, actual, _value: present and bool(actual),
+    "is_false": lambda present, actual, _value: present and not bool(actual),
+    "equals": lambda _present, actual, value: bool(actual == value),
+    "not_equals": lambda _present, actual, value: bool(actual != value),
+    "contains": lambda _present, actual, value: _contains(actual, value),
+    "in": lambda _present, actual, value: isinstance(actual, list) and value in actual,
+    "gt": lambda _present, actual, value: _ordered(actual, value, greater=True),
+    "lt": lambda _present, actual, value: _ordered(actual, value, greater=False),
+}
+_OPS = frozenset(_PREDICATES)
+
+
+def _match_condition(record: JSONRecord, cond: _Condition) -> bool:
+    field = cond.field
+    present = isinstance(field, str) and field in record
+    actual = record.get(field) if isinstance(field, str) else None
+    predicate = _PREDICATES.get(cond.op) if isinstance(cond.op, str) else None
+    return predicate is not None and predicate(present, actual, cond.value)
+
+
+def _match_record(record: JSONRecord, where: list[_Condition], match: str) -> bool:
     if not where:
         return True
     results = (_match_condition(record, c) for c in where)
     return all(results) if match == "all" else any(results)
 
 
-def _apply_query(
-    records: list[JSONRecord],
-    *,
-    where: list[dict[str, Any]],
-    match: str,
-    fields: list[str] | None,
-    sort_by: str | None,
-    order: str,
-    limit: int,
-    count_only: bool,
-    unique_by: str | None,
-    group_count_by: str | None,
-) -> dict[str, int] | list[JSONRecord]:
-    matched = [r for r in records if _match_record(r, where, match)]
+@dataclass(frozen=True)
+class _Query:
+    """What to filter, group, order and return from the records."""
 
-    if count_only:
+    where: list[_Condition]
+    match: str
+    fields: list[str] | None
+    sort_by: str | None
+    order: str
+    limit: int
+    count_only: bool
+    unique_by: str | None
+    group_count_by: str | None
+
+
+def _apply_query(records: list[JSONRecord], query: _Query) -> dict[str, int] | list[JSONRecord]:
+    matched = [r for r in records if _match_record(r, query.where, query.match)]
+
+    if query.count_only:
         return {"count": len(matched)}
 
-    if group_count_by:
-        counts: dict[Any, int] = {}
-        originals: dict[Any, Any] = {}
+    if query.group_count_by:
+        counts: dict[JSONScalar, int] = {}
+        originals: dict[JSONScalar, JSONValue] = {}
         for r in matched:
-            v = r.get(group_count_by)
+            v = r.get(query.group_count_by)
             k = _hashable(v)  # list/dict values would be unhashable otherwise
             counts[k] = counts.get(k, 0) + 1
             originals.setdefault(k, v)
-        grouped = [{"value": originals[k], "count": n} for k, n in counts.items()]
-        grouped.sort(key=lambda g: g["count"], reverse=True)
-        return grouped
+        by_count = sorted(counts.items(), key=lambda item: item[1], reverse=True)
+        return [{"value": originals[k], "count": n} for k, n in by_count]
 
-    if unique_by:
-        seen: set[Any] = set()
+    if query.unique_by:
+        seen: set[JSONScalar] = set()
         deduped = []
         for r in matched:
-            key = _hashable(r.get(unique_by))
+            key = _hashable(r.get(query.unique_by))
             if key not in seen:
                 seen.add(key)
                 deduped.append(r)
         matched = deduped
 
-    if sort_by:
-        matched.sort(key=lambda r: _sort_key(r.get(sort_by)), reverse=(order == "desc"))
+    if query.sort_by:
+        matched.sort(key=lambda r: _sort_key(r.get(query.sort_by)), reverse=(query.order == "desc"))
 
-    matched = matched[: max(0, limit)]  # limit<=0 -> empty (count_only exists for counts)
+    matched = matched[
+        : max(0, query.limit)
+    ]  # query.limit<=0 -> empty (query.count_only exists for counts)
 
-    if fields:
-        matched = [{k: r.get(k) for k in fields} for r in matched]
+    if query.fields:
+        matched = [{k: r.get(k) for k in query.fields} for r in matched]
     return matched
 
 

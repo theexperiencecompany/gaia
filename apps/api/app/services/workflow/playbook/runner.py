@@ -254,7 +254,7 @@ async def _new_run(
         registry=await get_tool_registry(),
         base=RunContext(
             user=user,
-            now=datetime.now(Timezone.parse(user.timezone).tzinfo),
+            now=datetime.now(Timezone.parse_strict(user.timezone).tzinfo),
             trigger=trigger,
             last_run=last_run_index(previous) if previous is not None else {},
         ),

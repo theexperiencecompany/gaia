@@ -75,9 +75,6 @@ EXPORTER_METRIC_ALLOWLIST: frozenset[str] = frozenset(
         "node_memory_MemTotal_bytes",  # node_exporter
         "container_start_time_seconds",  # cadvisor
         "container_oom_events_total",  # cadvisor
-        "pg_up",  # postgres_exporter: its own connect result
-        "pg_stat_activity_count",  # postgres_exporter
-        "pg_settings_max_connections",  # postgres_exporter
         "redis_up",  # redis_exporter: its own connect result
         "redis_memory_used_bytes",  # redis_exporter
         "redis_memory_max_bytes",  # redis_exporter

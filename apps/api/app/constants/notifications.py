@@ -38,16 +38,18 @@ class NotificationChannel(StrEnum):
 CHANNEL_TYPE_PUSH: Final = "push"
 #: A Notice in the conversation the fact belongs to.
 CHANNEL_TYPE_CONVERSATION: Final = "conversation"
+#: A channel a notification's delivery is recorded under: a user-facing channel or an internal route.
+DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
+#: Every DeliveryChannelType value, for the column CHECK.
+DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNEL_TYPE_CONVERSATION)
 #: The push category the mobile app answers with approve/deny buttons.
 APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
 #: The title a pending approval's push carries.
 APPROVAL_PUSH_TITLE: Final = "GAIA needs your approval"
-#: The link under an approval sent to a chat app, which opens the chat it was asked in.
-APPROVAL_CHAT_LINK_LABEL: Final = "Approve or decline it in GAIA"
 #: The line over the asks from GAIA's own work that arrive together; many says how many.
 ASKS_HEADING_ONE: Final = "One thing needs you"
 ASKS_HEADING_MANY: Final = "{count} things need you"
-#: The link under an ask, which opens the chat the run asked in.
+#: The link under a question sent where no chat can answer it (a push or an in-app notice), which opens the chat the run asked in.
 ASK_CHAT_LINK_LABEL: Final = "Open the chat"
 #: The link under a step the user takes in the live browser.
 ASK_BROWSER_LINK_LABEL: Final = "Open the browser"
@@ -220,3 +222,6 @@ BriefNotificationKind = Literal[
     NotificationKind.BRIEFING_WEEKLY,
     NotificationKind.BRIEFING_NOTE,
 ]
+
+# The notification_id kind of an in-app notification the dev seed delivers, keyed by its title.
+DEV_SEED_NOTIFICATION_KIND = "dev_seed"

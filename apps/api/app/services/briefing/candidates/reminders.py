@@ -11,7 +11,6 @@ from app.models.brief_candidate_models import (
     GaiaRefKind,
 )
 from app.models.brief_item_models import ItemState
-from app.models.reminder_models import StaticReminderPayload
 
 
 async def reminder_candidates(
@@ -33,5 +32,4 @@ async def reminder_candidates(
         for reminder in await reminder_repository.find_scheduled_between(
             user_id, day_start, day_end
         )
-        if isinstance(reminder.payload, StaticReminderPayload)
     ]

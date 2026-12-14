@@ -1,14 +1,19 @@
-"""Repository for the waits collection: who to pick back up once the user does what GAIA asked.
+"""Repository for the waits table: who to pick back up once the user does what GAIA asked.
 
-Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique index. A wait is
-live for its condition's WAIT_TTL from the latest ask; a TTL index on created_at removes it
-once the longest of those has passed.
+Keyed by (user_id, condition, subject, waiter) under a unique constraint, where the subject and
+the waiter are each stored in the column of their kind and callers name them by id. A wait
+is live for its condition's WAIT_TTL from the latest ask, read here on every query; purge_expired
+drops it once the longest of those has passed. A resume job holds its wait through the
+claimed_by / claimed_at lease until it settles it.
 """
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from pymongo.errors import DuplicateKeyError
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update as sql_update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import RowMapping
 
 from app.constants.waits import (
     ASK_CLAIM_LEASE,
@@ -18,43 +23,117 @@ from app.constants.waits import (
     WaitCondition,
     WaiterKind,
 )
-from app.db.repositories.base import UserScopedRepository
+from app.db.repositories.postgres_base import (
+    ASCENDING,
+    DESCENDING,
+    UserScopedPostgresRepository,
+)
+from app.db.tables.automation import WAIT_SUBJECT_COLUMNS, WAITER_COLUMNS, WaitRow
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
+from shared.py.ids import new_object_id
+
+_SUBJECT = "subject_id"
+_WAITER = "waiter_id"
+_SUBJECT_COLUMNS = list(WAIT_SUBJECT_COLUMNS.values())
+_KEY_COLUMNS = [
+    WaitRow.user_id,
+    WaitRow.condition,
+    *(getattr(WaitRow, column) for column in _SUBJECT_COLUMNS),
+    WaitRow.waiter,
+    *(getattr(WaitRow, column) for column in WAITER_COLUMNS.values()),
+]
 
 
-class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
-    collection_name = "waits"
+def _kind_columns(key: WaitKey | WaitDocument) -> dict[str, str]:
+    """Return the subject and waiter ids under the columns of their kinds."""
+    return {
+        WAIT_SUBJECT_COLUMNS[key.condition]: key.subject_id,
+        WAITER_COLUMNS[key.waiter]: key.waiter_id,
+    }
+
+
+class _Lease(BaseModel):
+    """The resume lease a claim takes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claimed_by: str
+    claimed_at: datetime
+
+
+class _ReplyTo(BaseModel):
+    """The bot chat a question was sent to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reply_to: str
+
+
+class _Announcement(BaseModel):
+    """Where an ask stands in reaching the user."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    announcement: AskAnnouncement
+    announcement_claimed_by: str | None = None
+    announcement_claimed_at: datetime | None = None
+
+
+class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
+    table = WaitRow
     document_model = WaitDocument
     update_model = WaitUpdate
     uses_object_id = True
+    composed_fields = frozenset({_SUBJECT, _WAITER})
+
+    def _document_columns(self) -> list[ColumnElement[object]]:
+        return [
+            *super()._document_columns(),
+            func.coalesce(*(self._column(column) for column in _SUBJECT_COLUMNS)).label(_SUBJECT),
+            func.coalesce(*(self._column(column) for column in WAITER_COLUMNS.values())).label(
+                _WAITER
+            ),
+        ]
+
+    def _row_values(self, doc: WaitDocument) -> dict[str, object]:
+        return {**super()._row_values(doc), **_kind_columns(doc)}
+
+    def _to_model(self, row: RowMapping) -> WaitDocument:
+        return WaitDocument.model_validate({name: row[name] for name in WaitDocument.model_fields})
 
     async def keep(self, key: WaitKey, update: WaitUpdate) -> WaitDocument | None:
-        """Keep the waiter on the condition; a repeat ask restarts its time to live.
+        """Keep the waiter on the condition and return it; a repeat ask restarts its time to live.
 
-        Two first asks can both miss and insert; the unique index rejects the loser,
-        and its retry overwrites the winner.
+        One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
+        repeat ask clears the lease: the resume holding the old ask then settles nothing.
         """
-        write = {
-            "$set": {**update.model_dump(exclude_unset=True), "created_at": datetime.now(UTC)},
-            # A fresh ask outlives the resume holding the old one: that job's settle won't match.
-            "$unset": _LEASE_CLEARED,
-        }
-        try:
-            return await self._apply_raw_update(key.model_dump(), write, upsert=True)
-        except DuplicateKeyError:
-            return await self._apply_raw_update(key.model_dump(), write, upsert=True)
+        asked = {**update.model_dump(), "created_at": func.now()}
+        statement = (
+            pg_insert(WaitRow)
+            .values(
+                id=new_object_id(),
+                user_id=key.user_id,
+                condition=key.condition.value,
+                waiter=key.waiter.value,
+                **_kind_columns(key),
+                **asked,
+            )
+            .on_conflict_do_update(
+                index_elements=_KEY_COLUMNS,
+                set_={**asked, "claimed_by": None, "claimed_at": None},
+            )
+            .returning(*self._document_columns())
+        )
+        return await self._one(statement)
 
     async def find_met(
         self, user_id: str, condition: WaitCondition, subject_id: str
     ) -> list[WaitDocument]:
         """Return the live waits on the subject without taking them; claim() hands each one out."""
         return await self._find(
-            {
-                "user_id": user_id,
-                "condition": condition.value,
-                "subject_id": subject_id,
-                **_live(condition),
-            }
+            WaitRow.user_id == user_id,
+            self._column(WAIT_SUBJECT_COLUMNS[condition]) == subject_id,
+            _live(condition),
         )
 
     async def find_waiting(
@@ -62,14 +141,11 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
     ) -> list[WaitDocument]:
         """Return the waiter's live waits on the condition, newest ask first."""
         return await self._find(
-            {
-                "user_id": user_id,
-                "condition": condition.value,
-                "waiter": waiter.value,
-                "waiter_id": waiter_id,
-                **_live(condition),
-            },
-            sort=[("created_at", -1)],
+            WaitRow.user_id == user_id,
+            WaitRow.waiter == waiter.value,
+            self._column(WAITER_COLUMNS[waiter]) == waiter_id,
+            _live(condition),
+            sort=[("created_at", DESCENDING)],
         )
 
     async def find_open(
@@ -81,91 +157,91 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
         reply_to: str | None = None,
     ) -> list[WaitDocument]:
         """Return the user's live waits on the condition, of one kind of waiter or sent to one chat when given, oldest first."""
-        narrowed = {
-            key: value
-            for key, value in (("waiter", waiter and waiter.value), ("reply_to", reply_to))
-            if value is not None
-        }
+        narrowed = [
+            clause
+            for clause, given in (
+                (WaitRow.waiter == (waiter and waiter.value), waiter),
+                (WaitRow.reply_to == reply_to, reply_to),
+            )
+            if given is not None
+        ]
         return await self._find(
-            {"user_id": user_id, "condition": condition.value, **narrowed, **_live(condition)},
-            sort=[("created_at", 1)],
+            WaitRow.user_id == user_id,
+            _live(condition),
+            *narrowed,
+            sort=[("created_at", ASCENDING)],
         )
 
     async def address(self, wait_id: str, *, reply_to: str) -> None:
         """Record the bot chat a question was sent to, where a reply answers it."""
-        await self._raw_collection().update_one(
-            self._identity_filter(wait_id), {"$set": {"reply_to": reply_to}}
-        )
+        await self._update_one(_ReplyTo(reply_to=reply_to), self._identity_is(wait_id))
 
     async def queue_announcement(self, wait: WaitDocument) -> bool:
         """Queue a question to be told to the user; False when it was queued or told already."""
-        queued = await self._apply_raw_update(
-            {
-                **self._identity_filter(wait.id),
-                "user_id": wait.user_id,
-                "announcement": None,
-            },
-            {"$set": {"announcement": AskAnnouncement.PENDING.value}},
+        queued = await self._update_one(
+            _Announcement(announcement=AskAnnouncement.PENDING),
+            self._identity_is(wait.id),
+            WaitRow.user_id == wait.user_id,
+            WaitRow.announcement.is_(None),
         )
         return queued is not None
 
     async def claim_announcements(self, user_id: str, batch_id: str) -> list[WaitDocument]:
         """Take every live ask queued for the user, oldest first, for the batch to tell.
 
-        One document at a time, each by its own atomic write: an ask queued while the rest
-        are taken stays queued for the next batch. A claim past ASK_CLAIM_LEASE is up for
-        taking again, so a batch that died holding asks loses none.
+        One statement: the rows it locks are skipped by a concurrent batch, so none is taken
+        twice. A claim past ASK_CLAIM_LEASE is up for taking again, so a batch that died
+        holding asks loses none, and the same job rerun by ARQ takes back what it held.
         """
-        claimed: list[WaitDocument] = []
-        while (
-            wait := await self._apply_raw_update(
-                {
-                    "user_id": user_id,
-                    "_id": {"$nin": [self._id_value(wait.id) for wait in claimed]},
-                    "$and": [
-                        {"$or": _live_by_condition()},
-                        {
-                            "$or": [
-                                {"announcement": AskAnnouncement.PENDING.value},
-                                # A job ARQ reran after a restart takes back what it held.
-                                {
-                                    "announcement": AskAnnouncement.CLAIMED.value,
-                                    "announcement_claimed_by": batch_id,
-                                },
-                                {
-                                    "announcement": AskAnnouncement.CLAIMED.value,
-                                    "announcement_claimed_at": {
-                                        "$lt": datetime.now(UTC) - ASK_CLAIM_LEASE
-                                    },
-                                },
-                            ]
-                        },
-                    ],
-                },
-                {
-                    "$set": {
-                        "announcement": AskAnnouncement.CLAIMED.value,
-                        "announcement_claimed_by": batch_id,
-                        "announcement_claimed_at": datetime.now(UTC),
-                    }
-                },
+        now = datetime.now(UTC)
+        takeable = (
+            select(WaitRow.id)
+            .where(
+                WaitRow.user_id == user_id,
+                _live_by_condition(),
+                or_(
+                    WaitRow.announcement == AskAnnouncement.PENDING.value,
+                    and_(
+                        WaitRow.announcement == AskAnnouncement.CLAIMED.value,
+                        or_(
+                            WaitRow.announcement_claimed_by == batch_id,
+                            WaitRow.announcement_claimed_at < now - ASK_CLAIM_LEASE,
+                        ),
+                    ),
+                ),
             )
-        ) is not None:
-            claimed.append(wait)
+            .with_for_update(skip_locked=True)
+        )
+        claimed = await self._all(
+            sql_update(WaitRow)
+            .where(WaitRow.id.in_(takeable.scalar_subquery()))
+            .values(
+                announcement=AskAnnouncement.CLAIMED.value,
+                announcement_claimed_by=batch_id,
+                announcement_claimed_at=now,
+            )
+            .returning(*self._document_columns())
+        )
         return sorted(claimed, key=lambda wait: wait.created_at)
 
     async def mark_announced(self, wait_ids: Sequence[str]) -> None:
         """Record that the user was told these asks, or that the brief carries them."""
-        await self._raw_collection().update_many(
-            {"_id": {"$in": [self._id_value(wait_id) for wait_id in wait_ids]}},
-            {"$set": {"announcement": AskAnnouncement.SENT.value}},
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(WaitRow.id.in_(wait_ids))
+            .values(announcement=AskAnnouncement.SENT.value)
         )
 
     async def release_announcements(self, wait_ids: Sequence[str]) -> None:
         """Queue claimed asks again after the batch that took them failed to tell the user."""
-        await self._raw_collection().update_many(
-            {"_id": {"$in": [self._id_value(wait_id) for wait_id in wait_ids]}},
-            {"$set": {"announcement": AskAnnouncement.PENDING.value}},
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(WaitRow.id.in_(wait_ids))
+            .values(
+                announcement=AskAnnouncement.PENDING.value,
+                announcement_claimed_by=None,
+                announcement_claimed_at=None,
+            )
         )
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:
@@ -176,68 +252,57 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
         RESUME_WAITER_LEASE goes to whichever job asks next.
         """
         now = datetime.now(UTC)
-        return await self._apply_raw_update(
-            {
-                **self._identity_filter(wait_id),
-                "user_id": user_id,
-                "$and": [
-                    {"$or": _live_by_condition()},
-                    {
-                        "$or": [
-                            {"claimed_by": None},
-                            {"claimed_by": job_id},
-                            {"claimed_at": {"$lt": now - RESUME_WAITER_LEASE}},
-                        ]
-                    },
-                ],
-            },
-            {"$set": {"claimed_by": job_id, "claimed_at": now}},
+        return await self._update_one(
+            _Lease(claimed_by=job_id, claimed_at=now),
+            self._identity_is(wait_id),
+            WaitRow.user_id == user_id,
+            _live_by_condition(),
+            or_(
+                WaitRow.claimed_by.is_(None),
+                WaitRow.claimed_by == job_id,
+                WaitRow.claimed_at < now - RESUME_WAITER_LEASE,
+            ),
         )
 
     async def take(self, wait: WaitDocument) -> WaitDocument | None:
         """Remove this ask of the wait while live and return it; None when another taker, its expiry or a newer ask came first."""
-        raw = await self._raw_collection().find_one_and_delete(
-            {
-                **self._identity_filter(wait.id),
-                "user_id": wait.user_id,
+        return await self._one(
+            delete(WaitRow)
+            .where(
+                self._identity_is(wait.id),
+                WaitRow.user_id == wait.user_id,
                 # A repeat ask refreshes created_at; taking the older one must leave it.
-                "created_at": wait.created_at,
-                "$or": _live_by_condition(),
-            }
+                WaitRow.created_at == wait.created_at,
+                _live_by_condition(),
+            )
+            .returning(*self._document_columns())
         )
-        return None if raw is None else self._to_model(raw)
 
     async def settle(self, wait_id: str, *, job_id: str) -> None:
         """Drop the wait the job resumed; a newer ask on the same waiter cleared the lease and stays."""
-        await self._raw_collection().delete_one(
-            {**self._identity_filter(wait_id), "claimed_by": job_id}
-        )
+        await self._delete_where(self._identity_is(wait_id), WaitRow.claimed_by == job_id)
 
     async def release(self, wait_id: str, *, job_id: str) -> None:
         """Give up the job's lease, so the next report of the condition can resume the waiter."""
-        await self._raw_collection().update_one(
-            {**self._identity_filter(wait_id), "claimed_by": job_id},
-            {"$unset": _LEASE_CLEARED},
-        )
-
-    async def drop_subject(self, user_id: str, condition: WaitCondition, subject_id: str) -> None:
-        """Remove every wait on the subject, live or not: what it waited on is gone."""
-        await self._raw_collection().delete_many(
-            {"user_id": user_id, "condition": condition.value, "subject_id": subject_id}
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(self._identity_is(wait_id), WaitRow.claimed_by == job_id)
+            .values(claimed_by=None, claimed_at=None)
         )
 
 
-_LEASE_CLEARED: dict[str, object] = {"claimed_by": "", "claimed_at": ""}
+def _live(condition: WaitCondition) -> ColumnElement[bool]:
+    # Read here, not left to purge_expired: it keeps a wait past its condition's life until its hourly run.
+    # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+    now = datetime.now(UTC)
+    # pragma: no mutate end
+    return and_(
+        WaitRow.condition == condition.value, WaitRow.created_at >= now - WAIT_TTL[condition]
+    )
 
 
-def _live(condition: WaitCondition) -> dict[str, object]:
-    # Read here, not left to the TTL index: the index keeps a wait past its condition's
-    # life, and its monitor sweeps only about once a minute.
-    return {"created_at": {"$gte": datetime.now(UTC) - WAIT_TTL[condition]}}
-
-
-def _live_by_condition() -> list[dict[str, object]]:
-    return [{"condition": condition.value, **_live(condition)} for condition in WaitCondition]
+def _live_by_condition() -> ColumnElement[bool]:
+    return or_(*(_live(condition) for condition in WaitCondition))
 
 
 wait_repository = WaitsRepository()

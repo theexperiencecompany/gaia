@@ -19,6 +19,7 @@ from app.constants.notifications import (
     ASK_BATCH_WINDOW,
     ASK_HANDOFFS_KEY_PREFIX,
     ASK_HANDOFFS_TTL_SECONDS,
+    NotificationChannel,
     NotificationKind,
 )
 from app.constants.waits import WaitCondition, WaiterKind
@@ -41,12 +42,13 @@ from app.services.hil.notify import (
     schedule_ask_batch,
 )
 from app.services.hil.utils import GatedApproval, GatedCall
-from app.utils.artifact_utils import FILE_LINKS
+from tests.factories import stable_object_id
 
 from .conftest import CONVERSATION_ID, USER_ID
 
 MODULE = "app.services.hil.notify"
 UNWATCHED = "app.services.delivery.unwatched"
+QUESTION_ID = stable_object_id("q1")
 
 APPROVAL = GatedApproval(
     approval_id="ap_1",
@@ -70,10 +72,7 @@ def _request(channels: list[ChannelConfig]) -> NotificationRequest:
         details=ApprovalNotification(
             kind=NotificationKind.APPROVAL, conversation_id=CONVERSATION_ID, approval_id="ap_1"
         ),
-        message=(
-            "**OK to send the deck to Bob?**\n\n"
-            f"[Approve or decline it in GAIA]({FILE_LINKS.conversation_page(CONVERSATION_ID)})"
-        ),
+        message="OK to send the deck to Bob?",
     )
 
 
@@ -101,7 +100,9 @@ def _user_whose_chat_app_is_telegram(
             new=AsyncMock(return_value=MagicMock() if followed else None),
         ),
         patch(f"{MODULE}.notification_service.notify", new=AsyncMock()) as notify,
+        patch(f"{MODULE}.approval_ledger_repository.address", new=AsyncMock()) as address,
     ):
+        notify.address = address
         yield notify
 
 
@@ -111,6 +112,8 @@ async def test_an_approval_in_a_bot_followed_chat_is_only_pushed() -> None:
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(_request([ChannelConfig(channel_type="push")]))
+    # The bot already renders it in the chat it follows: nothing is addressed elsewhere.
+    notify.address.assert_not_awaited()
 
 
 @time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
@@ -122,7 +125,12 @@ async def test_an_approval_in_a_bot_chat_no_session_follows_also_goes_to_the_use
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(
-        _request([ChannelConfig(channel_type="push"), ChannelConfig(channel_type="telegram")])
+        _request(
+            [
+                ChannelConfig(channel_type="push"),
+                ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
+            ]
+        )
     )
 
 
@@ -132,13 +140,21 @@ async def test_an_approval_in_background_work_also_goes_to_the_users_chat_app() 
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(
-        _request([ChannelConfig(channel_type="push"), ChannelConfig(channel_type="telegram")])
+        _request(
+            [
+                ChannelConfig(channel_type="push"),
+                ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
+            ]
+        )
     )
+    # The chat message is the question alone: a reply there decides it (open_items.py).
+    assert notify.await_args.args[0].message == "OK to send the deck to Bob?"
+    notify.address.assert_awaited_once_with("ap_1", f"telegram:{USER_ID}")
 
 
 def _asked() -> WaitDocument:
     return WaitDocument(
-        id="q1",
+        id=QUESTION_ID,
         user_id=USER_ID,
         condition=WaitCondition.QUESTION_ANSWERED,
         subject_id=CONVERSATION_ID,

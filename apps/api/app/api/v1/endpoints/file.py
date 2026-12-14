@@ -141,7 +141,7 @@ async def delete_file_endpoint(
     file_id: str,
     user_id: str = Depends(get_user_id),
 ) -> FileDeletedResponse:
-    """Delete a file from the blob store, MongoDB, and the vector index."""
+    """Delete a file from the blob store, Postgres, and the vector index."""
     try:
         result = await FileService.delete(
             file_id=file_id,

@@ -322,7 +322,6 @@ def _make_skill() -> Skill:
         user_id=UID,
         name="my-skill",
         description="A test skill",
-        target="executor",
         body_content="# My Skill",
         vfs_path="/skills/my-skill",
         enabled=True,
@@ -579,8 +578,9 @@ def _notif_record() -> NotificationRecord:
         status=NotificationStatus.READ,
         created_at=_dt(2026, 1, 1, tzinfo=_UTC),
         original_request=NotificationRequest(
-            id="n-read",
+            id="n1",
             user_id=UID,
+            created_at=_dt(2026, 1, 1, tzinfo=_UTC),
             source=NotificationSourceEnum.AI_AGENT,
             type=NotificationType.INFO,
             content=NotificationContent(title="Hi", body="Body"),
@@ -1002,7 +1002,7 @@ class TestTodoNewEvents:
         from app.models.todo_models import SubTask, TodoDocument
 
         base: dict = {
-            "id": "todo-1",
+            "id": "d7071d09ca908f903e13d1b4",
             "user_id": UID,
             "title": "Test",
             "created_at": datetime(2025, 1, 1, tzinfo=UTC),
@@ -1019,7 +1019,9 @@ class TestTodoNewEvents:
             patch(_TODOS_CAPTURE) as mock_capture,
         ):
             m.return_value = self._doc()
-            resp = await client.post("/api/v1/todos/todo-1/subtasks", json={"title": "Milk"})
+            resp = await client.post(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4/subtasks", json={"title": "Milk"}
+            )
         assert resp.status_code == 201
         mock_capture.assert_called_once_with(UserId(UID), TodosUpdated(is_subtask=True))
 
@@ -1192,7 +1194,6 @@ class TestInstructionsUpdate:
     ) -> None:
         saved = UserInstructionsDocument(
             user_id=UID,
-            scope=GLOBAL_INSTRUCTIONS_SCOPE,
             content="Be brief",
             revision=1,
             updated_by=InstructionsEditor.USER,
@@ -1219,7 +1220,7 @@ class TestInstructionsUpdate:
 
 
 class TestPostHogIdentityBinding:
-    """The middleware must bind the request to the stable Mongo user id.
+    """The middleware must bind the request to the stable user id.
 
     Captures pass their UserId explicitly, so none of the above would notice a
     middleware regression to an anonymous or wrong context identity, which is

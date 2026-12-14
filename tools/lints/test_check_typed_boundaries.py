@@ -58,6 +58,19 @@ def test_string_key_reads_are_get_and_subscript_loads(
     assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [3, 4]
 
 
+def test_a_models_config_is_a_typed_dict_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("check_typed_boundaries.REPO_ROOT", tmp_path)
+    source = (
+        "def f(model, payload):\n"
+        "    a = model.model_config.get('extra')\n"
+        "    b = model.model_config['extra']\n"
+        "    return payload.get('extra')\n"
+    )
+    assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [4]
+
+
 def test_a_quoted_forward_reference_in_an_annotation_is_not_a_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

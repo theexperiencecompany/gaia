@@ -20,6 +20,8 @@ os.environ.setdefault("ENV", "development")
 logger = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
+#: Alembic entry points: they run a migration on import and only import inside an alembic run.
+ALEMBIC_ENTRY_MODULES = frozenset({"app.db.migrations.env"})
 
 
 def _git_tracked_py_files() -> list[Path]:
@@ -38,7 +40,7 @@ def test_every_app_module_imports_cleanly() -> None:
         if not all(part.isidentifier() for part in parts):
             continue
         module = ".".join(parts)
-        if module.split(".")[-1] == "__init__":
+        if module.split(".")[-1] == "__init__" or module in ALEMBIC_ENTRY_MODULES:
             continue
         try:
             importlib.import_module(module)
@@ -59,7 +61,7 @@ def test_the_conversation_core_imports_without_settings() -> None:
         "import app.services.conversation.reducer, app.services.conversation.verdict\n"
         "import app.services.conversation.ports, app.services.conversation.log\n"
         "import app.services.conversation.step\n"
-        "banned = ('app.config.settings', 'langgraph', 'pymongo', 'motor', 'redis')\n"
+        "banned = ('app.config.settings', 'langgraph', 'sqlalchemy', 'asyncpg', 'redis')\n"
         "loaded = [name for name in banned if name in sys.modules]\n"
         "sys.exit(f'imported {loaded}' if loaded else 0)\n"
     )

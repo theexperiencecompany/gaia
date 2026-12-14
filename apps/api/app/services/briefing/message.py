@@ -50,7 +50,7 @@ def greeting(payload: BriefingPayload) -> str | None:
     """Greet the reader by first name for the hour the brief was written; None on a legacy row without one."""
     if payload.generated_at is None:
         return None
-    hour = datetime.strptime(payload.generated_at, "%I:%M %p").hour
+    hour = datetime.strptime(payload.generated_at, "%I:%M %p").hour  # noqa: DTZ007 -- a wall-clock reading, no instant
     words = next(said for start, said in reversed(BRIEF_GREETINGS) if hour >= start)
     first = (payload.recipient_name or "").partition(" ")[0]
     return f"{words}, {first}." if first else f"{words}."
@@ -77,7 +77,7 @@ def _week_span(last: date) -> str:
 
 def brief_title(kind: BriefingKind, payload: BriefingPayload) -> str:
     """Return what the brief is and when: "Your daily brief · Mon, Nov 30"."""
-    on = date.fromisoformat(payload.date)
+    on = payload.date
     when = on.strftime("%a, %b %-d") if kind is BriefingKind.DAILY else _week_span(on)
     return BRIEF_TITLES[kind].format(when=when)
 
@@ -98,7 +98,7 @@ def email_subject(kind: BriefingKind, payload: BriefingPayload) -> str:
     """Return the brief's email subject: its kind and day, then its headline."""
     return BRIEF_EMAIL_SUBJECT.format(
         label=BRIEF_EMAIL_SUBJECT_LABELS[kind],
-        day=day(date.fromisoformat(payload.date)),
+        day=day(payload.date),
         headline=payload.headline,
     )
 

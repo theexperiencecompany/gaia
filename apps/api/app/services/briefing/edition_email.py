@@ -54,9 +54,9 @@ _WEEKLY_WORDING = _EmailWording(
 )
 
 
-def _edition_no(iso_date: str) -> int:
-    """Return the edition number: days since the epoch; an unparseable date raises."""
-    return (date_cls.fromisoformat(iso_date) - _EDITION_EPOCH).days + 1
+def _edition_no(day: date_cls) -> int:
+    """Return the edition number: days since the epoch."""
+    return (day - _EDITION_EPOCH).days + 1
 
 
 def _line_html(line: str) -> str:

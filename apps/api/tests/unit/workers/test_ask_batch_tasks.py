@@ -22,14 +22,25 @@ from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.models.notification.notification_models import NotificationStatus, notification_id
 from app.models.wait_models import WaitDocument
-from app.services.delivery.chat_channel import ChatChannel
+from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
 from app.utils.artifact_utils import FILE_LINKS
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.ask_batch_tasks import AskBatchUndeliveredError, deliver_ask_batch
+from tests.factories import stable_object_id
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 MODULE = "app.workers.tasks.ask_batch_tasks"
+
+
+def wid(n: int) -> str:
+    return stable_object_id(f"wait-{n}")
+
+
+def sid(n: int) -> str:
+    return stable_object_id(f"signed-out-{n}")
+
+
 CTX: ArqJobContext = {"job_id": "batch-1"}
 LAST_TRY: ArqJobContext = {"job_id": "batch-1", "job_try": ASK_BATCH_MAX_TRIES}
 CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority")
@@ -37,7 +48,7 @@ CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1", 
 
 def _ask(n: int, *, waiter: WaiterKind = WaiterKind.TODO) -> WaitDocument:
     return WaitDocument(
-        id=f"w{n}",
+        id=wid(n),
         user_id=USER,
         condition=WaitCondition.QUESTION_ANSWERED,
         subject_id=f"chat-{n}",
@@ -72,6 +83,7 @@ class World:
     marks_cleared: int = 0
     expired: set[str] = field(default_factory=lambda: {"posthog", "notion"})
     address: AsyncMock = field(default_factory=AsyncMock)
+    target: ChatChannel | InApp = CHAT
     carries: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=True))
 
 
@@ -136,9 +148,9 @@ def world() -> Iterator[World]:
         for handoff_id in handoff_ids:
             state.handoffs.pop(handoff_id, None)
 
-    async def reaches(user_id: str) -> ChatChannel:
+    async def reaches(user_id: str) -> ChatChannel | InApp:
         assert user_id == USER
-        return CHAT
+        return state.target
 
     with (
         patch(f"{MODULE}.wait_repository.claim_announcements", new=claim_announcements),
@@ -174,10 +186,10 @@ async def test_five_asks_inside_one_window_are_one_notification(world: World) ->
 
     message = _sent(world)
     for n in range(1, 6):
-        assert f"Question {n}?" in message
-        assert FILE_LINKS.conversation_page(f"chat-{n}") in message
+        assert f"{n}. Question {n}?" in message
     assert "5 things need you" in message
-    assert sorted(world.announced) == ["w1", "w2", "w3", "w4", "w5"]
+    assert "http" not in message
+    assert sorted(world.announced) == sorted(wid(n) for n in range(1, 6))
 
 
 async def test_an_ask_of_a_brief_delivery_todo_is_held_for_the_brief_and_sends_nothing(
@@ -199,7 +211,7 @@ async def test_an_ask_of_a_brief_delivery_todo_is_held_for_the_brief_and_sends_n
     )
     assert result == f"ask batch {USER}: sent 0, held 1"
     assert list(world.hold.await_args.args[2]) == ["Question 1?"]
-    assert world.announced == ["w1"]
+    assert world.announced == [wid(1)]
 
 
 async def test_an_ask_of_a_brief_delivery_workflow_is_held_under_the_workflows_name(
@@ -253,7 +265,7 @@ async def test_a_sign_in_and_the_question_about_it_are_one_item(world: World) ->
     assert "Sign in to Notion in the browser" in message
     assert "https://app.example/live/abc" in message
     assert "Question 1?" not in message
-    assert world.announced == ["w1"]
+    assert world.announced == [wid(1)]
     assert world.handoffs == {}
 
 
@@ -285,29 +297,73 @@ async def test_the_one_message_is_addressed_to_the_users_chat_app_and_each_quest
     await deliver_ask_batch(CTX, USER)
 
     request = world.notify.await_args.args[0]
-    assert request.id == notification_id(USER, "ask_batch", "w1,w2")
+    assert request.id == notification_id(USER, "ask_batch", ",".join(sorted([wid(1), wid(2)])))
     assert request.user_id == USER
     assert [c.channel_type for c in request.channels] == ["push", "telegram"]
     assert request.content.title == "2 things need you"
     assert request.content.body == "Question 1?\nQuestion 2?"
     assert request.message_class is ProactiveMessageClass.ROUTINE
     reply_to = f"telegram:{USER}"
-    assert [call.args for call in world.address.await_args_list] == [("w1",), ("w2",)]
+    assert [call.args for call in world.address.await_args_list] == [(wid(1),), (wid(2),)]
     assert {call.kwargs["reply_to"] for call in world.address.await_args_list} == {reply_to}
 
 
-async def test_one_message_names_each_ask_in_order_under_the_heading(world: World) -> None:
+async def test_a_chat_that_can_be_replied_in_gets_the_numbered_questions_and_no_link(
+    world: World,
+) -> None:
     world.asks = [_ask(1), _ask(2)]
     world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _sent(world) == "2 things need you:\n\n1. Question 1?\n\n2. Question 2?"
+
+
+async def test_one_question_is_not_numbered(world: World) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _sent(world) == "One thing needs you:\n\nQuestion 1?"
+
+
+async def test_a_notice_with_no_chat_to_reply_in_links_the_chat_each_question_was_asked_in(
+    world: World,
+) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+    world.target = InApp(reason="no_chat_app")
 
     await deliver_ask_batch(CTX, USER)
 
     page = FILE_LINKS.conversation_page
     assert _sent(world) == (
         "2 things need you:\n\n"
-        f"**Question 1?**\n[Open the chat]({page('chat-1')})\n\n"
-        f"**Question 2?**\n[Open the chat]({page('chat-2')})"
+        f"1. Question 1?\n[Open the chat]({page('chat-1')})\n\n"
+        f"2. Question 2?\n[Open the chat]({page('chat-2')})"
     )
+    world.address.assert_not_awaited()
+
+
+async def test_a_sign_in_and_a_browser_step_keep_their_links_among_the_questions(
+    world: World,
+) -> None:
+    world.asks = [_ask(1), _signed_out(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {
+        "h1": PendingHandoffAsk(conversation_id="c", text="Solve it", link="[Open the browser](u)")
+    }
+
+    await deliver_ask_batch(CTX, USER)
+
+    message = _sent(world)
+    assert (
+        "1. Question 1?\n\n2. Solve it\n[Open the browser](u)\n\n3. PostHog has signed out"
+        in message
+    )
+    assert "[Sign in again](" in message
+    assert "[Open the chat]" not in message
 
 
 async def test_a_browser_step_is_sent_past_quiet_hours_because_it_lapses(world: World) -> None:
@@ -366,7 +422,7 @@ async def test_every_brief_ask_is_held_and_counted(world: World) -> None:
 def _signed_out(n: int) -> WaitDocument:
     return _ask(n).model_copy(
         update={
-            "id": f"s{n}",
+            "id": sid(n),
             "condition": WaitCondition.INTEGRATION_CONNECTED,
             "subject_id": "posthog",
             "subject_name": "PostHog",
@@ -386,14 +442,14 @@ async def test_three_runs_hitting_the_same_signed_out_integration_are_one_item_a
     assert message.count("PostHog has signed out") == 1
     assert "One thing needs you" in message
     assert "/integrations?connect=posthog" in message
-    assert sorted(world.announced) == ["s1", "s2", "s3"]
+    assert sorted(world.announced) == sorted([sid(1), sid(2), sid(3)])
 
 
 async def test_a_signed_out_integration_already_told_and_still_open_is_not_told_again(
     world: World,
 ) -> None:
     world.asks = [_signed_out(1), _signed_out(2)]
-    world.announced = ["s1"]
+    world.announced = [sid(1)]
 
     await deliver_ask_batch(CTX, USER)
 
@@ -430,13 +486,13 @@ async def test_an_ask_queued_while_the_batch_sends_is_left_for_the_next_batch(
     with patch(f"{MODULE}.clear_ask_batch_mark", new=clear_ask_batch_mark):
         await deliver_ask_batch(CTX, USER)
 
-    assert world.announced == ["w1"]
+    assert world.announced == [wid(1)]
     assert len(await arq_queue.queued_jobs()) == 2
 
     world.notify.side_effect = None
     await deliver_ask_batch(CTX, USER)
     assert "Question 2?" in world.notify.await_args.args[0].message
-    assert world.announced == ["w1", "w2"]
+    assert world.announced == [wid(1), wid(2)]
 
 
 async def test_a_batch_that_fails_to_send_queues_what_it_took_again_and_retries(
@@ -449,7 +505,7 @@ async def test_a_batch_that_fails_to_send_queues_what_it_took_again_and_retries(
     with pytest.raises(Retry) as retried:
         await deliver_ask_batch(CTX, USER)
 
-    assert sorted(world.released) == ["w1", "w2"]
+    assert sorted(world.released) == sorted([wid(1), wid(2)])
     assert world.announced == []
     assert retried.value.defer_score == ASK_BATCH_RETRY_DELAY.total_seconds() * 1000
 
@@ -474,7 +530,7 @@ async def test_the_last_try_of_a_failing_batch_lets_the_failure_surface(world: W
     with pytest.raises(RuntimeError, match="delivery down"):
         await deliver_ask_batch(LAST_TRY, USER)
 
-    assert world.released == ["w1"]
+    assert world.released == [wid(1)]
 
 
 async def test_a_channel_that_failed_to_deliver_keeps_the_asks_and_the_browser_step(
@@ -490,7 +546,7 @@ async def test_a_channel_that_failed_to_deliver_keeps_the_asks_and_the_browser_s
     with pytest.raises(AskBatchUndeliveredError, match="telegram failed to deliver 2 asks"):
         await deliver_ask_batch(LAST_TRY, USER)
 
-    assert world.released == ["w1"]
+    assert world.released == [wid(1)]
     assert world.announced == []
     assert "h1" in world.handoffs
 
@@ -503,7 +559,7 @@ async def test_no_channel_to_try_is_not_a_failure_to_retry(world: World) -> None
 
     await deliver_ask_batch(CTX, USER)
 
-    assert world.announced == ["w1"]
+    assert world.announced == [wid(1)]
 
 
 async def test_a_browser_step_that_ended_before_the_batch_is_not_sent(world: World) -> None:
@@ -553,7 +609,7 @@ async def test_a_held_question_remembers_its_wait_so_answering_it_removes_it_fro
 
     await deliver_ask_batch(CTX, USER)
 
-    assert world.hold.await_args.args[1].ask_wait_id == "w1"
+    assert world.hold.await_args.args[1].ask_wait_id == wid(1)
 
 
 async def test_the_batch_says_no_job_is_waiting_before_it_takes_anything(world: World) -> None:
@@ -584,7 +640,7 @@ async def test_the_question_a_browser_step_stands_for_is_addressed_to_the_chat_a
 
     await deliver_ask_batch(CTX, USER)
 
-    world.address.assert_awaited_once_with("w1", reply_to=f"telegram:{USER}")
+    world.address.assert_awaited_once_with(wid(1), reply_to=f"telegram:{USER}")
 
 
 async def test_runs_hitting_an_integration_that_does_not_read_signed_out_tell_nothing(

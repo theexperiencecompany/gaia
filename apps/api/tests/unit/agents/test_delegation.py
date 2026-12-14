@@ -516,7 +516,7 @@ class TestABackgroundRunOwnsItsStream:
                 f"{MODULE}.execute_subagent_stream",
                 new=AsyncMock(return_value=SubagentOutcome(text="the summary")),
             ),
-            patch(f"{FOLDED}.record_work_finished", side_effect=RuntimeError("mongo down")),
+            patch(f"{FOLDED}.record_work_finished", side_effect=RuntimeError("database down")),
         ):
             await delegate(_delegation(), background=True)
             await _drain()
@@ -530,7 +530,7 @@ class TestABackgroundRunOwnsItsStream:
                 "conversation_id": CONVERSATION,
                 "stream_id": _OwnStream(),
                 "error_type": "RuntimeError",
-                "error": "mongo down",
+                "error": "database down",
             }
         ]
 

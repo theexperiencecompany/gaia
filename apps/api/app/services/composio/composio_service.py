@@ -235,7 +235,7 @@ class ComposioService:
         return result
 
     async def _store_tool_metadata(self, toolkit_name: str, tools: list) -> None:
-        """Store Composio tool metadata in MongoDB for frontend visibility."""
+        """Store Composio tool metadata for frontend visibility."""
         if not tools:
             return
 

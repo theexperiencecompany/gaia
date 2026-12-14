@@ -23,8 +23,8 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
+from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
-from app.models.memory_db_models import MemoryRecord
 from app.scripts import repair_memory_store
 from app.scripts.repair_memory_store import (
     _repair_user,

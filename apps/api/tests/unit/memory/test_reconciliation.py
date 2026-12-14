@@ -18,11 +18,12 @@ from app.constants.memory import (
     MemoryShelfLife,
     ReconcileOutcome,
 )
+from app.db.tables.memory import MemoryRecord
+from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
-from app.memory import pg_store, reconciliation, vector_store
+from app.memory import pg_store, reconciliation
 from app.memory.extraction import SimilarMemory
 from app.memory.schemas import ExtractedFact, ReconcileBatchResult, ReconcileDecision
-from app.models.memory_db_models import MemoryRecord
 
 USER = "user-1"
 EMBEDDING = [0.1, 0.2]
@@ -72,7 +73,6 @@ def make_row(
         created_at=NOW - timedelta(days=2),
         updated_at=NOW,
         source_type="conversation",
-        metadata_json={},
     )
 
 
@@ -87,7 +87,7 @@ async def _reconcile_one(
     llm_mock = llm if llm is not None else AsyncMock(return_value=ReconcileBatchResult())
     with (
         patch.object(
-            vector_store,
+            memory_vectors,
             "nearest_memories",
             AsyncMock(return_value=[(str(row.id), similarity)]),
         ),
@@ -215,7 +215,7 @@ class TestCandidateLiveness:
         llm = AsyncMock(return_value=ReconcileBatchResult())
         with (
             patch.object(
-                vector_store,
+                memory_vectors,
                 "nearest_memories",
                 AsyncMock(return_value=[(str(dead_row.id), 0.99), (str(live.id), 0.98)]),
             ),
@@ -242,7 +242,7 @@ class TestCandidateLiveness:
         llm = AsyncMock(return_value=ReconcileBatchResult())
         with (
             patch.object(
-                vector_store,
+                memory_vectors,
                 "nearest_memories",
                 AsyncMock(
                     side_effect=[[(str(dead.id), 0.99)], [(str(live.id), 0.99)]],
@@ -268,13 +268,13 @@ class TestCandidateLiveness:
 class TestNeighbourLookup:
     async def test_each_fact_is_looked_up_for_its_own_user_model_and_vector(self) -> None:
         nearest = AsyncMock(return_value=[])
-        with patch.object(vector_store, "nearest_memories", nearest):
+        with patch.object(memory_vectors, "nearest_memories", nearest):
             await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
 
         nearest.assert_awaited_once_with(USER, active_model().name, EMBEDDING, RECONCILE_CANDIDATES)
 
     async def test_a_fact_with_no_neighbours_is_new(self) -> None:
-        with patch.object(vector_store, "nearest_memories", AsyncMock(return_value=[])):
+        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
             (reconciled,) = await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
 
         assert reconciled.outcome is ReconcileOutcome.NEW
@@ -285,7 +285,7 @@ class TestNeighbourLookup:
         hydrate = AsyncMock(return_value=[row])
         with (
             patch.object(
-                vector_store, "nearest_memories", AsyncMock(return_value=[(str(row.id), floor)])
+                memory_vectors, "nearest_memories", AsyncMock(return_value=[(str(row.id), floor)])
             ),
             patch.object(pg_store, "get_memories_by_ids", hydrate),
             patch.object(
@@ -304,7 +304,7 @@ class TestNeighbourLookup:
         below = active_model().reconcile_similarity - 0.001
         with (
             patch.object(
-                vector_store, "nearest_memories", AsyncMock(return_value=[(str(row.id), below)])
+                memory_vectors, "nearest_memories", AsyncMock(return_value=[(str(row.id), below)])
             ),
             patch.object(pg_store, "get_memories_by_ids", hydrate),
         ):

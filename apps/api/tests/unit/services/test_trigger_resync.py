@@ -26,7 +26,6 @@ def _wf(wf_id: str, trigger_name: str, ids: list[str] | None) -> WorkflowDocumen
         trigger_config=TriggerConfig(
             type=TriggerType.INTEGRATION,
             trigger_name=trigger_name,
-            enabled=True,
             composio_trigger_ids=ids,
         ),
     )

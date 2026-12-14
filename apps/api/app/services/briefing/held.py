@@ -16,12 +16,10 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
-from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.notification.notification_models import (
@@ -110,7 +108,8 @@ async def hold_for_brief(user_id: str, source: HeldSource, texts: Iterable[str])
                 PendingBriefItemDocument(
                     user_id=user_id,
                     source=source.kind,
-                    source_id=source.id,
+                    workflow_id=source.id if source.kind is BriefItemSource.WORKFLOW else None,
+                    todo_id=source.id if source.kind is BriefItemSource.TODO else None,
                     source_title=source.title,
                     conversation_id=source.conversation_id,
                     ask_wait_id=source.ask_wait_id,
@@ -122,22 +121,9 @@ async def hold_for_brief(user_id: str, source: HeldSource, texts: Iterable[str])
 async def held_items(user_id: str) -> list[PendingBriefItemDocument]:
     """Return what is held for the user's next daily brief, oldest first.
 
-    A held question the user answered since is no longer open, so it is dropped here.
+    A held question the user answered went with its wait, so it is not here.
     """
-    items = await pending_brief_items_repository.list_for_user(user_id, sort=[("created_at", 1)])
-    if not any(item.source is BriefItemSource.ASK for item in items):
-        return items
-    open_asks = {
-        wait.id
-        for wait in await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED)
-    }
-    answered = [
-        item
-        for item in items
-        if item.source is BriefItemSource.ASK and item.ask_wait_id not in open_asks
-    ]
-    await pending_brief_items_repository.consume(user_id, [item.id for item in answered])
-    return [item for item in items if item not in answered]
+    return await pending_brief_items_repository.list_for_user(user_id, sort=[("created_at", 1)])
 
 
 def held_text(doc: PendingBriefItemDocument) -> str:

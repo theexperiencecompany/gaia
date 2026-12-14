@@ -129,3 +129,25 @@ def test_a_mise_shim_is_bypassed_for_the_real_uv(tmp_path_factory: pytest.TempPa
     subprocess.run(["bash", str(SCRIPT), "-q"], cwd=REPO_ROOT, env=env, check=True)
 
     assert log.read_text().strip() == "real"
+
+
+def test_a_db_migration_test_runs_with_its_conftest_and_extras() -> None:
+    """Regression: tools/db-migration's conftest imports tests.offline_env and faker, which test:one could not see."""
+    env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    env["MISE_ORIGINAL_CWD"] = str(REPO_ROOT)
+    done = subprocess.run(
+        [
+            "bash",
+            str(SCRIPT),
+            "tools/db-migration/tests/test_deploy_steps.py",
+            "-p",
+            "no:cacheprovider",
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout + done.stderr)[-1500:]
+    assert " passed" in done.stdout

@@ -11,7 +11,7 @@ never spin up the E2B sandbox. system_docs.py re-exports the per-directory
 guide bodies from here.
 
 Scale note: fine in RAM at the current scale (a handful of docs, a few KB);
-move to a Redis/Mongo read-through cache if this ever grows to thousands.
+move to a Redis read-through cache if this ever grows to thousands.
 """
 
 from __future__ import annotations
@@ -274,7 +274,7 @@ The user's own action items (the ones they see in their UI) project to:
 - `cat todos/<slug>-<shortid>/meta.json`: title, due, priority, labels,
   project_id, subtasks.
 
-These are read-only projections of MongoDB. The user normally mutates todos via
+These are read-only projections of Postgres. The user normally mutates todos via
 the UI; you can mutate them through the todo tools when explicitly asked
 ("mark my dentist todo done"); the projection re-syncs after the tool commits.
 

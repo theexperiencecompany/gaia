@@ -15,6 +15,7 @@ from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL, WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
+from app.models.agent_config import home_timezone_from_config
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.trigger_config import TriggerSearchResult
 from app.models.workflow_models import DraftedWorkflow
@@ -28,7 +29,6 @@ from app.schemas.integrations.responses import (
 # workflow_tool -> workflow_utils -> workflow.subagent_output -> workflow.__init__ -> service -> workflow_utils
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
 from app.services.workflow.subagent_output import FinalizedOutput
-from app.utils.timezone import home_timezone_from_config
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 
@@ -96,7 +96,7 @@ def _make_draft(
         prompt="Do the thing",
         trigger_type=trigger_type,
         cron_expression="0 9 * * *" if trigger_type == "scheduled" else None,
-        trigger_slug="github_pr_opened" if trigger_type == "integration" else None,
+        trigger_slug="github_pr_event" if trigger_type == "integration" else None,
         direct_create=direct_create,
     )
 
@@ -293,14 +293,17 @@ class TestCreateWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_runner.execute = AsyncMock(return_value="output")
 
+            config = _make_config()
+            config["configurable"]["conversation_id"] = "conv-from-chat"
             result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-                config=_make_config(),
+                config=config,
                 user_request="run daily at 9am",
                 delivery=WorkflowDelivery.NOW,
             )
 
         assert result == direct_result
         assert mock_direct.await_args.kwargs["delivery"] is WorkflowDelivery.NOW
+        assert mock_direct.await_args.kwargs["source_conversation_id"] == "conv-from-chat"
 
     async def test_direct_creation_fallback_to_draft(self) -> None:
         """When direct creation fails, falls back to streaming draft."""
@@ -347,6 +350,8 @@ class TestCreateDraftedWorkflow:
     async def test_running_it_creates_the_drafted_workflow(self) -> None:
         from app.agents.tools.workflow_tool import create_drafted_workflow
 
+        config = _make_config()
+        config["configurable"]["conversation_id"] = "conv-src"
         created = {"success": True, "data": {"status": "created", "workflow_id": "wf-1"}}
         writer = _writer_mock()
         with (
@@ -354,7 +359,7 @@ class TestCreateDraftedWorkflow:
             patch(f"{MODULE}.create_drafted", new_callable=AsyncMock, return_value=created) as make,
         ):
             result = await create_drafted_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-                config=_make_config(),
+                config=config,
                 title="Morning digest",
                 prompt="Summarize my unread email",
                 trigger_config={"type": "schedule", "cron_expression": "0 9 * * *"},
@@ -363,6 +368,7 @@ class TestCreateDraftedWorkflow:
 
         assert result == created
         drafted, user_id, wrote_to, user_timezone = make.await_args.args
+        assert make.await_args.kwargs == {"source_conversation_id": "conv-src"}
         assert isinstance(drafted, DraftedWorkflow)
         assert (user_id, wrote_to) == (FAKE_USER_ID, writer)
         assert user_timezone == home_timezone_from_config(_make_config()).value

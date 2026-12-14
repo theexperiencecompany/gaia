@@ -267,7 +267,7 @@ class TestAnApprovalNoBriefHasShown:
             update={
                 "memory": SignalMemoryDocument(
                     user_id="u",
-                    integration_id="gaia",
+                    integration_id=None,
                     external_id="approval:1",
                     first_seen=datetime(2026, 11, 9, tzinfo=UTC),
                     times_shown=1,

@@ -4,7 +4,7 @@ The approval's entry in the conversation log is its record: open clients render
 it off the events stream and a bot's conversation follower asks about it. The
 phone is woken by a push. An approval asked in GAIA's own work (a todo's or a
 workflow's chat) has no follower, so it also goes to the chat app that work's
-results go to, as its question and a link to that chat.
+results go to, as its question alone: a reply there decides it (open_items.py).
 
 A question or a browser step from GAIA's own work is not sent when it is made: it
 is queued, and the ask batch (ask_batch_tasks.py) sends everything queued for the user
@@ -15,7 +15,6 @@ there. In a chat someone follows, the reply that asks it is already in front of 
 from pydantic import BaseModel
 
 from app.constants.notifications import (
-    APPROVAL_CHAT_LINK_LABEL,
     APPROVAL_PUSH_TITLE,
     ASK_BATCH_SCHEDULED_KEY_PREFIX,
     ASK_BATCH_SCHEDULED_MARGIN,
@@ -26,6 +25,7 @@ from app.constants.notifications import (
     NotificationKind,
 )
 from app.db.redis import redis_cache
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
@@ -35,10 +35,10 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.wait_models import WaitDocument
+from app.services.delivery.chat_channel import bot_chat_address
 from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
 from app.services.hil.utils import GatedApproval
 from app.services.notification_service import notification_service
-from app.utils.artifact_utils import FILE_LINKS
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 
@@ -55,6 +55,11 @@ class PendingHandoffAsk(BaseModel):
 async def notify_approval_pending(approval: GatedApproval) -> None:
     """Push the pending approval to the user's phones, and to their chat app when no bot follows its chat."""
     chat = await unwatched_chat(approval.user_id, approval.conversation_id)
+    if chat is not None:
+        # A reply in that chat decides it: it is one of that chat's open items.
+        await approval_ledger_repository.address(
+            approval.approval_id, bot_chat_address(chat.source, approval.user_id)
+        )
     await notification_service.notify(
         NotificationRequest(
             id=notification_id(approval.user_id, "approval", approval.approval_id),
@@ -67,9 +72,7 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
                 conversation_id=approval.conversation_id,
                 approval_id=approval.approval_id,
             ),
-            message=_asked_in(
-                approval.conversation_id, approval.question, APPROVAL_CHAT_LINK_LABEL
-            ),
+            message=approval.question,
         )
     )
 
@@ -134,9 +137,3 @@ async def schedule_ask_batch(user_id: str) -> None:
 async def clear_ask_batch_mark(user_id: str) -> None:
     """Say no ask batch job is waiting for the user: it started, or it could not be queued."""
     await redis_cache.client.delete(f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{user_id}")
-
-
-def _asked_in(conversation_id: str, question: str, link_label: str) -> str:
-    """Word what waits as its question, then a link to its chat."""
-    link = f"[{link_label}]({FILE_LINKS.conversation_page(conversation_id)})"
-    return f"**{question}**\n\n{link}"

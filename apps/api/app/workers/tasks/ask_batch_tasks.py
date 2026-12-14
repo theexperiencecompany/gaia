@@ -31,6 +31,7 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.notification.notification_models import (
     NotificationContent,
     NotificationRecord,
@@ -75,10 +76,14 @@ class _Owner:
 
 @dataclass(frozen=True, slots=True)
 class _Ask:
-    """One item of the message: what the run asked, its link, and the waits and browser steps it stands for."""
+    """One item of the message: what the run asked, its link, and the waits and browser steps it stands for.
+
+    No link means a reply in the chat app answers it; a push or an in-app notice has no chat to
+    reply in, so it links the chat the run asked in.
+    """
 
     text: str
-    link: str
+    link: str | None
     waits: tuple[WaitDocument, ...]
     handoff_ids: tuple[str, ...]
 
@@ -94,8 +99,11 @@ async def _owner_of(wait: WaitDocument) -> _Owner | None:
 
 
 def _question_ask(wait: WaitDocument) -> _Ask:
-    page = FILE_LINKS.conversation_page(wait.subject_id)
-    return _Ask(wait.subject_name, f"[{ASK_CHAT_LINK_LABEL}]({page})", (wait,), ())
+    return _Ask(wait.subject_name, None, (wait,), ())
+
+
+def _chat_link(wait: WaitDocument) -> str:
+    return f"[{ASK_CHAT_LINK_LABEL}]({FILE_LINKS.conversation_page(wait.subject_id)})"
 
 
 def _handoff_ask(
@@ -120,8 +128,19 @@ def _heading(count: int) -> str:
     return ASKS_HEADING_ONE if count == 1 else ASKS_HEADING_MANY.format(count=count)
 
 
-def _message(asks: list[_Ask]) -> str:
-    items = "\n\n".join(f"**{ask.text}**\n{ask.link}" for ask in asks)
+def _item(number: int | None, ask: _Ask, *, chat_replies: bool) -> str:
+    """Return one item of the message: its text, numbered among several, then the link the user must follow."""
+    link = ask.link or (None if chat_replies else _chat_link(ask.waits[0]))
+    text = ask.text if number is None else f"{number}. {ask.text}"
+    return text if link is None else f"{text}\n{link}"
+
+
+def _message(asks: list[_Ask], *, chat_replies: bool) -> str:
+    numbered = len(asks) > 1
+    items = "\n\n".join(
+        _item(number if numbered else None, ask, chat_replies=chat_replies)
+        for number, ask in enumerate(asks, start=1)
+    )
     return f"{_heading(len(asks))}:\n\n{items}"
 
 
@@ -170,7 +189,7 @@ async def _tell(user_id: str, taken: list[WaitDocument]) -> tuple[int, int]:
         owner and owner.delivery is WorkflowDelivery.BRIEF for owner in owners.values()
     ) and await brief_carries_today(user_id)
     asks: list[_Ask] = []
-    held = 0
+    held: list[tuple[HeldSource, str]] = []
     for wait in questions:
         handoff = _handoff_about(wait, handoffs)
         ask = _handoff_ask(*handoff, wait) if handoff else _question_ask(wait)
@@ -182,18 +201,18 @@ async def _tell(user_id: str, taken: list[WaitDocument]) -> tuple[int, int]:
             and owner.delivery is WorkflowDelivery.BRIEF
             and not ask.handoff_ids
         ):
-            await hold_for_brief(
-                user_id,
-                HeldSource(
-                    BriefItemSource.ASK,
-                    wait.waiter_id,
-                    owner.title,
-                    wait.subject_id,
-                    ask_wait_id=wait.id,
-                ),
-                [ask.text],
+            held.append(
+                (
+                    HeldSource(
+                        BriefItemSource.ASK,
+                        wait.waiter_id,
+                        owner.title,
+                        wait.subject_id,
+                        ask_wait_id=wait.id,
+                    ),
+                    ask.text,
+                )
             )
-            held += 1
         else:
             asks.append(ask)
     asked_about = {wait.subject_id for wait in questions}
@@ -205,8 +224,18 @@ async def _tell(user_id: str, taken: list[WaitDocument]) -> tuple[int, int]:
     asks.extend(sign_ins)
     if asks:
         await _send(user_id, asks)
-    await wait_repository.mark_announced([wait.id for wait in taken])
-    return len(asks), held
+    await _record_told(user_id, held, [wait.id for wait in taken])
+    return len(asks), len(held)
+
+
+@unit_of_work
+async def _record_told(
+    user_id: str, held: list[tuple[HeldSource, str]], told_wait_ids: list[str]
+) -> None:
+    """Hold what reports in the brief and mark every taken ask told, together: a rerun never holds one twice."""
+    for source, text in held:
+        await hold_for_brief(user_id, source, [text])
+    await wait_repository.mark_announced(told_wait_ids)
 
 
 async def _still_waiting(
@@ -292,7 +321,7 @@ async def _send(user_id: str, asks: list[_Ask]) -> None:
             content=NotificationContent(
                 title=_heading(len(asks)), body="\n".join(ask.text for ask in asks)
             ),
-            message=_message(asks),
+            message=_message(asks, chat_replies=chat is not None),
             # A browser step lapses within minutes: quiet hours must not hold it.
             message_class=(
                 ProactiveMessageClass.EXPIRING if handoff_ids else ProactiveMessageClass.ROUTINE

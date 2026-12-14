@@ -28,6 +28,7 @@ from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.agent_models import get_user_id
 from app.models.playbook_models import (
     BLOCKED_DECLINE_KINDS,
@@ -273,24 +274,30 @@ async def write_playbook(
         body = built.body
 
         now = datetime.now(UTC)
-        stored = await playbook_repository.upsert_for_workflow(
-            PlaybookDocument(
-                workflow_id=workflow_id,
-                user_id=user_id,
-                workflow_hash=current_hash,
-                authored_run=get_stream_id(config),
-                created_at=now,
-                updated_at=now,
-                description=body.description,
-                steps=body.steps,
-                result_brief=body.result_brief,
+
+        @unit_of_work
+        async def save() -> PlaybookDocument:
+            written = await playbook_repository.upsert_for_workflow(
+                PlaybookDocument(
+                    workflow_id=workflow_id,
+                    user_id=user_id,
+                    workflow_hash=current_hash,
+                    authored_run_id=get_stream_id(config),
+                    created_at=now,
+                    updated_at=now,
+                    description=body.description,
+                    steps=body.steps,
+                    result_brief=body.result_brief,
+                )
             )
-        )
-        # A written playbook supersedes the discard that recorded why the last one
-        # was thrown away.
-        await workflow_repository.update_for_user(
-            workflow_id, user_id, WorkflowUpdate(last_playbook_discard=None)
-        )
+            # A written playbook supersedes the discard that recorded why the last one
+            # was thrown away.
+            await workflow_repository.update_for_user(
+                workflow_id, user_id, WorkflowUpdate(last_playbook_discard=None)
+            )
+            return written
+
+        stored = await save()
         log.set_ns("playbook", id=stored.playbook_id, steps=len(stored.steps))
         record_write(PlaybookDecisionOutcome.ACCEPTED)
         return success_response(
@@ -577,7 +584,7 @@ async def _record_decline(
         )
 
     playbook = await playbook_repository.get_for_workflow(workflow_id, user_id)
-    if playbook is not None and playbook.authored_run == get_stream_id(config):
+    if playbook is not None and playbook.authored_run_id == get_stream_id(config):
         # Seen on the real model: a valid write, then a decline in the same
         # turn. The write was checked against the run and stored; the
         # decline is a second voice of a decision already made.

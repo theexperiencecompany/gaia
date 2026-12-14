@@ -1,0 +1,36 @@
+# gaia-postgres-slow-queries: fires when over 1% of statements take past 1s, over at least
+# 100 in 15 minutes. The le labels mirror _STATEMENT_BUCKETS in apps/api/app/db/metrics.py.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-postgres-slow-queries fires when one statement in twenty takes over 1s
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_statement_seconds_bucket{job="gaia-api",le="1"}'
+        values: '0+95x60'
+      - series: 'gaia_db_statement_seconds_count{job="gaia-api"}'
+        values: '0+100x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: gaia-postgres-slow-queries
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                One statement in a hundred takes over a second, which API response times and chat turn latency feel next. PlanetScale Insights ranks the slow query patterns: look for a sequential scan an index should serve, a lock wait, or the branch at its CPU or IOPS limit.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-slow-queries
+
+  - name: gaia-postgres-slow-queries stays quiet when statements are fast
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_statement_seconds_bucket{job="gaia-api",le="1"}'
+        values: '0+100x60'
+      - series: 'gaia_db_statement_seconds_count{job="gaia-api"}'
+        values: '0+100x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: gaia-postgres-slow-queries
+        exp_alerts: []

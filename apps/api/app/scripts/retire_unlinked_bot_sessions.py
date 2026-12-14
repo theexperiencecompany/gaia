@@ -31,6 +31,7 @@ import asyncio
 from enum import StrEnum
 from typing import NamedTuple
 
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.users import user_repository
@@ -100,7 +101,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="Persist (otherwise dry run).")
     parser.add_argument("--platform", help="Restrict to one platform.")
-    raise SystemExit(asyncio.run(_run(parser.parse_args())))
+    raise SystemExit(asyncio.run(run_with_postgres(_run(parser.parse_args()))))
 
 
 if __name__ == "__main__":
