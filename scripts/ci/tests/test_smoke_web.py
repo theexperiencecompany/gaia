@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 
@@ -60,7 +61,7 @@ def test_a_cached_binary_that_was_swapped_is_downloaded_again_and_refused(tmp_pa
 def test_an_unknown_subcommand_prints_the_usage(tmp_path: Path) -> None:
     proc = _run(tmp_path, "nope")
     assert proc.returncode == 2
-    assert "audit | squirrel | audit-build | tighten | indexnow" in proc.stderr
+    assert "audit | squirrel | audit-build | diff-base | tighten | indexnow" in proc.stderr
 
 
 def test_the_free_port_it_picks_is_digits_under_force_color() -> None:
@@ -77,3 +78,40 @@ def test_the_free_port_it_picks_is_digits_under_force_color() -> None:
         check=True,
     )
     assert proc.stdout.isdigit(), repr(proc.stdout)
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_a_shallow_checkout_fetches_the_diff_history_without_file_contents(
+    tmp_path: Path,
+) -> None:
+    origin = tmp_path / "origin"
+    (origin / "scripts").mkdir(parents=True)
+    shutil.copytree(SCRIPT.parent, origin / "scripts" / "ci")
+    _git(origin, "init", "-q", "-b", "master")
+    _git(origin, "config", "uploadpack.allowFilter", "true")
+    _git(origin, "add", ".")
+    _git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+    base = _git(origin, "rev-parse", "HEAD")
+    (origin / "page.txt").write_text("changed\n")
+    _git(origin, "add", ".")
+    _git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "head")
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--depth", "1", f"file://{origin}", str(clone))
+
+    done = subprocess.run(
+        ["bash", str(clone / "scripts/ci/smoke-web.sh"), "diff-base"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "GAIA_PR_BASE": base, "GITHUB_ACTIONS": "true"},
+        cwd=clone,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == base
+    assert _git(clone, "config", "remote.origin.partialclonefilter") == "blob:none"
