@@ -104,7 +104,7 @@ _WRITE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
 
 
 def _safe_relative_parts(path: str) -> tuple[str, ...] | None:
-    if not path or path.startswith("/") or "\\" in path or "\x00" in path:
+    if not path or "\\" in path or "\x00" in path:
         return None
     parts = tuple(path.split("/"))
     if any(part in {"", ".", ".."} for part in parts):
@@ -140,7 +140,8 @@ def _projected_file_matches(dir_fd: int, name: str, expected: str) -> bool:
         return False
     try:
         with os.fdopen(fd, "rb") as handle:
-            return handle.read().decode("utf-8") == expected
+            decoded = handle.read().decode("utf-8")  # pragma: no mutate — utf-8 aliases
+            return decoded == expected
     except (OSError, UnicodeDecodeError):
         return False
 
@@ -159,7 +160,7 @@ def _write_projected_file(root_fd: int, rel_path: str, content: str) -> bool:
             os.unlink(name, dir_fd=parent_fd)
         fd = os.open(name, _WRITE_FLAGS, 0o600, dir_fd=parent_fd)
         try:
-            data = content.encode("utf-8")
+            data = content.encode("utf-8")  # pragma: no mutate — utf-8 aliases
             view = memoryview(data)
             while view:
                 written = os.write(fd, view)

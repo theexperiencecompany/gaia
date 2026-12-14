@@ -5,7 +5,7 @@ to verify routing, status codes, redirects, and cookie handling.
 """
 
 from typing import Literal
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from fastapi import BackgroundTasks, HTTPException
 from httpx import AsyncClient
@@ -251,6 +251,7 @@ class TestWorkOSMobileCallback:
         assert response.status_code == 307
         assert "token=" in response.headers["location"]
         mock_store.assert_awaited_once_with(*STORED_PROFILE, auth_method="GoogleOAuth")
+        mock_redirect.assert_awaited_once_with("xyz")
 
     @patch(
         "app.api.v1.endpoints.oauth._get_and_delete_mobile_redirect",
@@ -292,6 +293,32 @@ class TestWorkOSMobileCallback:
         )
         assert response.status_code == 307
         assert "error=" in response.headers["location"]
+
+    async def test_mobile_callback_without_state_uses_the_default_deep_link(
+        self, client: AsyncClient
+    ):
+        response = await client.get(f"{OAUTH_BASE}/workos/mobile/callback", follow_redirects=False)
+        assert response.headers["location"] == "gaiamobile://auth/callback?error=missing_code"
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch(
+        "app.api.v1.endpoints.oauth._get_and_delete_mobile_redirect",
+        new_callable=AsyncMock,
+        return_value="gaiamobile://auth/callback",
+    )
+    async def test_mobile_callback_url_encodes_http_error_details(
+        self, mock_redirect: AsyncMock, mock_workos: MagicMock, client: AsyncClient
+    ):
+        mock_workos.return_value.user_management.authenticate_with_code.side_effect = HTTPException(
+            status_code=400, detail="bad /plus+space"
+        )
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/mobile/callback?code=abc&state=xyz",
+            follow_redirects=False,
+        )
+        assert response.headers["location"] == (
+            "gaiamobile://auth/callback?error=bad+%2Fplus%2Bspace"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +381,7 @@ class TestWorkOSDesktopCallback:
         assert response.status_code == 307
         assert "gaia://auth/callback?token=" in response.headers["location"]
         mock_store.assert_awaited_once_with(*STORED_PROFILE, auth_method="GoogleOAuth")
+        mock_redis.client.getdel.assert_awaited_once_with("oauth_login_state:desktop:xyz")
 
     async def test_desktop_callback_no_code(self, client: AsyncClient):
         response = await client.get(
@@ -528,6 +556,7 @@ class TestWorkOSCallback:
         )
         assert response.status_code == 307
         assert "/settings" in response.headers["location"]
+        mock_redis.client.getdel.assert_awaited_once_with("oauth_login_state:web:xyz")
 
     @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
@@ -1165,6 +1194,8 @@ class TestOAuthStateHelpers:
             "gaiamobile://auth/callback?x=1",
             "gaiamobile://auth/callback#frag",
             "gaiamobile://user:pass@auth/callback",
+            "gaiamobile://user@auth/callback",
+            "gaiamobile://:pass@auth/callback",
         ],
     )
     def test_rejects_every_other_mobile_redirect_shape(self, redirect_uri: str) -> None:
@@ -1256,8 +1287,9 @@ class TestOAuthStateHelpers:
                 f"{OAUTH_BASE}/{path}?code=abc&state=unknown", follow_redirects=False
             )
             assert "error=invalid_state" in response.headers["location"]
-        mock_observe.assert_called_with(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
-        assert mock_observe.call_count == 3
+        assert (
+            mock_observe.call_args_list == [call(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)] * 3
+        )
         mock_workos.return_value.user_management.authenticate_with_code.assert_not_called()
 
     @patch("app.api.v1.endpoints.oauth.observe_oauth_callback")

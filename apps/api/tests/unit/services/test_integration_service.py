@@ -1360,6 +1360,44 @@ class TestCapabilitiesPayloadAndArguments:
 
 
 class TestGetUserIntegrationCapabilities:
+    @patch("app.decorators.caching.set_cache", new_callable=AsyncMock)
+    @patch("app.decorators.caching.get_cache", new_callable=AsyncMock, return_value=None)
+    @patch(
+        "app.agents.core.integration_capabilities.get_integration_details",
+        new_callable=AsyncMock,
+    )
+    @patch(
+        "app.agents.core.integration_capabilities.get_connected_integration_ids",
+        new_callable=AsyncMock,
+    )
+    @patch(
+        "app.agents.core.integration_capabilities.get_tool_registry",
+        new_callable=AsyncMock,
+    )
+    async def test_public_call_passes_the_user_id_to_the_visibility_filter(
+        self,
+        mock_registry: AsyncMock,
+        mock_connected: AsyncMock,
+        mock_details: AsyncMock,
+        mock_get_cache: AsyncMock,
+        mock_set_cache: AsyncMock,
+    ):
+        del mock_get_cache, mock_set_cache
+        registry = MagicMock()
+        registry.get_core_categories.return_value = []
+        mock_registry.return_value = registry
+        mock_connected.return_value = {"private-integration"}
+        mock_details.return_value = _integration_response(
+            "private-integration",
+            "Private",
+            [StoredIntegrationTool(name="read", description="Read")],
+        )
+
+        result = await get_user_integration_capabilities(USER_ID_2)
+
+        assert result.capabilities["private-integration"].tools[0].name == "read"
+        mock_details.assert_awaited_once_with("private-integration", user_id=USER_ID_2)
+
     @patch(
         "app.agents.core.integration_capabilities.get_integration_details",
         new_callable=AsyncMock,

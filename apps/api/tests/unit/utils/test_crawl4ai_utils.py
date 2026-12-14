@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager, suppress
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -309,6 +310,17 @@ class TestBrowserConfig:
         assert config.verbose is False
         assert config.cdp_url is None
 
+    def test_chromium_routes_through_the_egress_proxy_including_loopback(self) -> None:
+        from app.utils.crawl4ai_utils import _browser_config
+
+        config = _browser_config(None, proxy_url="http://127.0.0.1:8888")
+
+        assert config.browser_mode == "dedicated"
+        assert config.headless is True
+        assert config.verbose is False
+        assert config.proxy_config.server == "http://127.0.0.1:8888"
+        assert config.extra_args == ["--proxy-bypass-list=<-loopback>"]
+
 
 class TestBuildRunConfig:
     """A content query is what switches the markdown generator to BM25 ranking."""
@@ -354,6 +366,26 @@ class TestManagedCrawler:
         config = mock_crawler_cls.call_args.kwargs["config"]
         assert isinstance(config, BrowserConfig)
         assert config.browser_mode == "dedicated"
+
+    @patch("app.utils.crawl4ai_utils.crawl_egress_proxy_url", new_callable=AsyncMock)
+    @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
+    async def test_the_crawler_uses_the_configured_egress_proxy(
+        self,
+        mock_crawler_cls: MagicMock,
+        mock_proxy: AsyncMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _pin_engine(monkeypatch, BrowserEngine.CHROMIUM)
+        _stub_crawler(mock_crawler_cls)
+        mock_proxy.return_value = "http://127.0.0.1:8888"
+        from app.utils.crawl4ai_utils import managed_crawler
+
+        async with managed_crawler(context_name="test"):
+            pass
+
+        config = mock_crawler_cls.call_args.kwargs["config"]
+        assert config.proxy_config.server == "http://127.0.0.1:8888"
+        assert config.extra_args == ["--proxy-bypass-list=<-loopback>"]
 
     @patch("app.utils.crawl4ai_utils.crawl_obscura", side_effect=_held_engine)
     @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
@@ -978,6 +1010,11 @@ class TestResultVisibilityGuards:
 
     def test_result_with_empty_or_missing_urls_is_public(self) -> None:
         assert crawl4ai_utils._result_is_public(MagicMock(url=None, redirected_url="")) is True
+        assert crawl4ai_utils._result_is_public(SimpleNamespace(url="https://example.com")) is True
+
+    def test_result_with_private_requested_url_is_not_public(self) -> None:
+        result = SimpleNamespace(url="http://127.0.0.1/x", redirected_url="https://example.com/")
+        assert crawl4ai_utils._result_is_public(result) is False
 
     def test_extract_content_refuses_a_non_public_result(self) -> None:
         result = MagicMock(markdown="secret", success=True, redirected_url="http://127.0.0.1/x")
@@ -1056,9 +1093,7 @@ class TestManagedCrawlerSSRFHook:
 
         hook_name, hook = crawler_inst.crawler_strategy.set_hook.call_args.args
         assert hook_name == "on_page_context_created"
-        page = MagicMock()
-        page._gaia_ssrf_route_installed = False
-        page.route = AsyncMock()
+        page = SimpleNamespace(route=AsyncMock())
         await hook(page)
 
         page.route.assert_awaited_once()

@@ -279,3 +279,49 @@ async def test_httpx_fetcher_decodes_the_response_charset() -> None:
     )
     markdown = await HttpxFetcher().fetch("https://example.com/latin")
     assert "café" in markdown
+
+
+class _ChunkStream(httpx.AsyncByteStream):
+    def __init__(self, chunks: list[bytes]) -> None:
+        self.chunks = chunks
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+
+
+@respx.mock
+async def test_httpx_fetcher_caps_the_sum_across_streamed_chunks() -> None:
+    from app.utils import webpage_fetch
+
+    half = webpage_fetch._MAX_RESPONSE_BYTES // 2 + 1
+    stream = _ChunkStream([b"<html><body><main>", b"a" * half, b"b" * half, b"</main>"])
+    respx.get("https://example.com/chunked-huge").mock(
+        return_value=httpx.Response(200, stream=stream)
+    )
+    with pytest.raises(FetchError) as exc_info:
+        await HttpxFetcher().fetch("https://example.com/chunked-huge")
+    assert exc_info.value.message == "response exceeded size limit"
+
+
+@respx.mock
+async def test_httpx_fetcher_concatenates_chunks_without_a_separator() -> None:
+    stream = _ChunkStream([b"<html><body><main>hel", b"lo world</main></body></html>"])
+    respx.get("https://example.com/chunked").mock(return_value=httpx.Response(200, stream=stream))
+
+    markdown = await HttpxFetcher().fetch("https://example.com/chunked")
+
+    assert "hello world" in markdown
+    assert "XXXX" not in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_replaces_invalid_utf8_bytes() -> None:
+    html = b"<html><body><main>bad \xff byte</main></body></html>"
+    respx.get("https://example.com/invalid-utf8").mock(
+        return_value=httpx.Response(200, content=html)
+    )
+
+    markdown = await HttpxFetcher().fetch("https://example.com/invalid-utf8")
+
+    assert "bad \ufffd byte" in markdown

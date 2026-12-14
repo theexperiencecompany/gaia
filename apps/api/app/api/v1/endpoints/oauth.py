@@ -1,6 +1,6 @@
 import secrets
 from typing import cast
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, quote_plus, urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -75,8 +75,6 @@ def _validate_mobile_redirect(redirect_uri: str | None) -> str:
         or parsed.path != "/callback"
         or parsed.query
         or parsed.fragment
-        or parsed.username
-        or parsed.password
     ):
         raise HTTPException(status_code=400, detail="Invalid redirect_uri")
     return MOBILE_DEEP_LINK
@@ -134,7 +132,9 @@ async def login_workos(
     if return_url and not is_safe_redirect_path(return_url):
         raise HTTPException(status_code=400, detail="Invalid return_url")
     # Always record the state so the callback can prove this login started here.
-    await _store_login_state(OAUTH_FLOW_WEB, state, return_url or "")
+    await _store_login_state(
+        OAUTH_FLOW_WEB, state, return_url or ""
+    )  # pragma: no mutate — omitting it uses the same "" default
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
         provider="authkit",
@@ -308,7 +308,7 @@ async def workos_mobile_callback(
             status_code=e.status_code,
         )
         observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
-        return RedirectResponse(url=f"{mobile_redirect}?error={quote(str(e.detail), safe='')}")
+        return RedirectResponse(url=f"{mobile_redirect}?error={quote_plus(str(e.detail))}")
 
     except Exception as e:
         log.error(

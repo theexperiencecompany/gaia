@@ -47,6 +47,14 @@ class TestIsSafeRedirectPath:
     def test_valid_path_with_query_params(self):
         assert is_safe_redirect_path("/c?tab=chat") is True
 
+    def test_control_characters_return_false(self):
+        assert is_safe_redirect_path("/bad\x00path") is False
+        assert is_safe_redirect_path("/bad\x1fpath") is False
+        assert is_safe_redirect_path("/bad\x7fpath") is False
+
+    def test_ordinary_space_is_not_a_control_character(self):
+        assert is_safe_redirect_path("/ok path") is True
+
     def test_empty_string_returns_false(self):
         assert is_safe_redirect_path("") is False
 
