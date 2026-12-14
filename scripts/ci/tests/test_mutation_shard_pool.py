@@ -21,6 +21,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MUTATION_PY = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 
@@ -145,3 +147,31 @@ def test_a_shard_reads_its_modules_from_the_plan_file_by_label(tmp_path: Path) -
 
     assert process.returncode != 0
     assert "USE_REAL_SERVICES" in process.stdout + process.stderr
+
+
+@pytest.mark.parametrize(
+    ("plan_text", "label", "reason"),
+    [
+        (None, "shard 1/1", "No such file"),
+        ("{not json", "shard 1/1", "Expecting property name"),
+        ('{"shard 2/2": "[]"}', "shard 1/1", "shard 1/1"),
+    ],
+    ids=["missing-file", "invalid-json", "label-absent"],
+)
+def test_a_shard_names_the_plan_and_label_when_the_plan_is_unusable(
+    tmp_path: Path, plan_text: str | None, label: str, reason: str
+) -> None:
+    plan = tmp_path / "mutation-plan.json"
+    if plan_text is not None:
+        plan.write_text(plan_text)
+
+    process = _shard(
+        tmp_path, "tests/unit/unused.py", GROUP="", MUTATION_PLAN=str(plan), SHARD_LABEL=label
+    )
+
+    combined = process.stdout + process.stderr
+    assert process.returncode == 2
+    assert "Traceback" not in combined
+    assert f"::error::mutation shard could not read its plan {plan}" in combined
+    assert label in combined
+    assert reason in combined

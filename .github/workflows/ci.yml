@@ -338,7 +338,7 @@ jobs:
         with:
           name: mutation-plan
           path: ${{ runner.temp }}/mutation-plan.json
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
           overwrite: true
 
