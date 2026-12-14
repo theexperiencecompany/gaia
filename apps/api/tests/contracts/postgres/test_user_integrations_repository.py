@@ -129,9 +129,11 @@ class TestMarkConnected:
 
         assert await repo.mark_connected(U, "slack") == ConnectTransition(True, True)
 
-    async def test_a_connected_record_is_a_reauth_and_left_as_it_was(self, repo):
+    async def test_a_connected_record_is_a_reauth_and_left_as_it_was(self, repo, pg_engine):
         await repo.mark_connected(U, "slack")
+        await repo.create(_ui(V, "slack", status="connected"))
         before = await repo.get_for_user(U, "slack")
+        other_before = await repo.get_for_user(V, "slack")
 
         assert await repo.mark_connected(U, "slack") == ConnectTransition(False, True)
         # Left as it was, save the verification stamp the re-auth refreshes so
@@ -139,7 +141,23 @@ class TestMarkConnected:
         after = await repo.get_for_user(U, "slack")
         assert after is not None and before is not None
         assert after.last_verified_at is not None
+        assert before.last_verified_at is not None
+        assert after.last_verified_at > before.last_verified_at
         assert after.model_copy(update={"last_verified_at": before.last_verified_at}) == before
+        # The stamp is scoped to this user's record alone (raw SQL bypasses
+        # the per-user read cache, which would mask an unscoped stamp).
+        assert await repo.get_for_user(V, "slack") == other_before
+        async with pg_engine.connect() as connection:
+            stamped = (
+                await connection.execute(
+                    text(
+                        "SELECT last_verified_at FROM user_integrations "
+                        "WHERE user_id = :user AND integration_id = 'slack'"
+                    ),
+                    {"user": V},
+                )
+            ).scalar_one()
+        assert stamped is None
 
     async def test_the_connect_clears_the_expiry_and_stamps_the_record(self, repo):
         await repo.create(
@@ -714,8 +732,32 @@ class TestRecordVerification:
         assert doc.expired_at is not None
         assert doc.last_verified_at is not None
 
+    async def test_a_conditional_write_misses_a_row_stamped_since(self, repo):
+        await repo.create(_ui(U, "gmail", status="connected"))
+
+        # A re-auth stamps the verification time; a verifier still holding the
+        # pre-callback snapshot (last_verified_at=None) must lose its write.
+        assert await repo.record_verification(
+            U,
+            "gmail",
+            status=IntegrationStatus.CONNECTED,
+            expected_status=IntegrationStatus.CONNECTED,
+            expected_last_verified_at=None,
+        )
+        assert not await repo.record_verification(
+            U,
+            "gmail",
+            status=IntegrationStatus.EXPIRED,
+            expired_reason="revoked",
+            expected_status=IntegrationStatus.CONNECTED,
+            expected_last_verified_at=None,
+        )
+        doc = await repo.get_for_user(U, "gmail")
+        assert doc.status == IntegrationStatus.CONNECTED
+
     async def test_a_conditional_verification_never_overwrites_a_moved_row(self, repo):
         await repo.create(_ui(U, "gmail", status="connected"))
+        await repo.create(_ui(V, "gmail", status="connected"))
 
         written = await repo.record_verification(
             U,
@@ -739,6 +781,9 @@ class TestRecordVerification:
         doc = await repo.get_for_user(U, "gmail")
         assert doc.status == IntegrationStatus.EXPIRED
         assert doc.expired_reason == "revoked"
+        # The write was scoped to this user's record alone.
+        other = await repo.get_for_user(V, "gmail")
+        assert other is not None and other.status == IntegrationStatus.CONNECTED
 
     async def test_same_status_reverification_preserves_transition_timestamps(self, repo):
         await repo.create(_ui(U, "gmail", status="connected"))
@@ -803,3 +848,24 @@ class TestRecordVerification:
             exclude=[(U, "gmail"), (U, "slack")],
         )
         assert [d.integration_id for d in excluded] == ["notion"]
+
+    async def test_list_unverified_exclude_is_scoped_to_the_pair(self, repo):
+        await repo.create(_ui(U, "gmail"))
+        await repo.create(_ui(V, "gmail"))
+
+        rows = await repo.list_unverified(
+            before=datetime.now(UTC) - timedelta(hours=12),
+            limit=10,
+            exclude=[(U, "gmail")],
+        )
+
+        assert [(d.user_id, d.integration_id) for d in rows] == [(V, "gmail")]
+
+    async def test_list_unverified_excludes_the_exact_horizon(self, repo):
+        horizon = datetime.now(UTC) - timedelta(hours=12)
+        await repo.create(_ui(U, "slack", last_verified_at=horizon))
+        await repo.create(_ui(V, "slack"))
+
+        rows = await repo.list_unverified(before=horizon, limit=10)
+
+        assert [(d.user_id, d.integration_id) for d in rows] == [(V, "slack")]
