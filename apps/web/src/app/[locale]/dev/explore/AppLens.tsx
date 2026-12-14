@@ -5,15 +5,27 @@ import { Cancel01Icon } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import { type App, MARKETPLACE_PATH } from "../marketplace/appModel";
-import { CONNECTED_APPS } from "./templateModel";
+import { MARKETPLACE_PATH } from "../marketplace/appModel";
+import type { AppEntry } from "./myApps";
+
+const CONNECT_LABEL = {
+  expired: "Sign in again",
+  pending: "Finish connecting",
+  none: "Connect",
+};
 
 /**
  * Explore seen through one app: what the app is, whether GAIA can use it yet, and,
  * below it, only the templates that use it. Clearing it brings everything back.
  */
-export function AppLens({ app, onClear }: { app: App; onClear: () => void }) {
-  const isConnected = CONNECTED_APPS.includes(app.integrationId);
+export function AppLens({
+  entry,
+  onClear,
+}: {
+  entry: AppEntry;
+  onClear: () => void;
+}) {
+  const { app, status } = entry;
   return (
     <section
       aria-label={app.name}
@@ -47,11 +59,12 @@ export function AppLens({ app, onClear }: { app: App; onClear: () => void }) {
         </div>
         <p className="text-sm leading-6 text-zinc-400">{app.description}</p>
         <div className="mt-3 flex items-center gap-2">
-          {isConnected ? (
+          {status === "connected" ? (
             <span className="text-[13px] text-emerald-400">Connected</span>
           ) : (
             <GaiaButton size="sm" variant="primary" className="h-9">
-              Connect {app.name}
+              {CONNECT_LABEL[status ?? "none"]}
+              {status ? "" : ` ${app.name}`}
             </GaiaButton>
           )}
           <LinkButton

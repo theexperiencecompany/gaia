@@ -8,7 +8,7 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { toast } from "@/lib/toast";
 import { EXPLORE_PATH } from "../explore/TemplateRow";
 import { blankTask, NewTodoRow } from "./NewTask";
-import NewTaskPanel from "./NewTaskPanel";
+import NewTaskModal from "./NewTaskModal";
 import type { AskAnswer } from "./TaskAsk";
 import { OwnerSection, Rows, SelectedTask } from "./TaskList";
 import TaskPanel from "./TaskPanel";
@@ -84,12 +84,13 @@ export default function TasksBoard({
     setComposing(null);
     setCreating(assignee);
   };
-  /** The full new-task panel in the sidebar: what, then who and when. */
-  const [composing, setComposing] = useState<Assignee | null>(null);
-  const compose = (assignee: Assignee) => {
-    setOpenTask(null);
+  /** The new-task modal; a section's plus fixes who does it, the header's leaves it to the sentence. */
+  const [composing, setComposing] = useState<{ assignee?: Assignee } | null>(
+    null,
+  );
+  const compose = (assignee?: Assignee) => {
     setCreating(null);
-    setComposing(assignee);
+    setComposing({ assignee });
   };
   const open = (task: Task) => {
     setCreating(null);
@@ -175,7 +176,7 @@ export default function TasksBoard({
                   size="sm"
                   variant="tertiary"
                   tone="strong"
-                  onPress={() => compose("you")}
+                  onPress={() => compose()}
                 >
                   <PlusSignIcon className="size-4" />
                   New task
@@ -247,41 +248,40 @@ export default function TasksBoard({
         </main>
       </div>
 
-      {(opened || composing) && (
+      {composing && (
+        <NewTaskModal
+          initialAssignee={composing.assignee}
+          onClose={() => setComposing(null)}
+          onCreate={(task) => {
+            add(task);
+            open(task);
+          }}
+        />
+      )}
+
+      {opened && (
         <RightSidebarPanel
           mode="sidebar"
           onClose={() => {
             setOpenTask(null);
             setCreating(null);
-            setComposing(null);
           }}
         >
-          {opened ? (
-            <TaskPanel
-              key={opened.id}
-              task={opened}
-              parent={tasks.find((task) => task.id === opened.parentId)}
-              childTasks={tasks.filter((task) => task.parentId === opened.id)}
-              onChange={replace}
-              onAnswer={answer}
-              onDelete={remove}
-              onOpen={open}
-              onToggleDone={toggleDone}
-              onAcceptOffer={acceptOffer}
-              isPublished={published.includes(opened.id)}
-              onPublish={() => publish(opened)}
-              onUnpublish={() => unpublish(opened)}
-            />
-          ) : (
-            <NewTaskPanel
-              key={composing ?? "new"}
-              initialAssignee={composing ?? "you"}
-              onCreate={(task) => {
-                add(task);
-                open(task);
-              }}
-            />
-          )}
+          <TaskPanel
+            key={opened.id}
+            task={opened}
+            parent={tasks.find((task) => task.id === opened.parentId)}
+            childTasks={tasks.filter((task) => task.parentId === opened.id)}
+            onChange={replace}
+            onAnswer={answer}
+            onDelete={remove}
+            onOpen={open}
+            onToggleDone={toggleDone}
+            onAcceptOffer={acceptOffer}
+            isPublished={published.includes(opened.id)}
+            onPublish={() => publish(opened)}
+            onUnpublish={() => unpublish(opened)}
+          />
         </RightSidebarPanel>
       )}
     </SelectedTask.Provider>

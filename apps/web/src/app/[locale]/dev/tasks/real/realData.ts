@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { MyApps } from "../../explore/myApps";
 import type { MigratedFile, ParityFile } from "./realTypes";
 
 const DATA_DIR_VARIABLE = "TASKS_REAL_DATA_DIR";
@@ -18,6 +19,10 @@ async function readJson<T>(dir: string, file: string): Promise<T> {
 
 export const loadMigrated = (dir: string) =>
   readJson<MigratedFile>(dir, "migrated.json");
+
+/** explore.json: each user's app statuses and the apps they built, keyed like migrated.json. */
+export const loadExploreApps = (dir: string) =>
+  readJson<{ users: Record<string, MyApps> }>(dir, "explore.json");
 
 export const loadParity = (dir: string) =>
   readJson<ParityFile>(dir, "parity.json");

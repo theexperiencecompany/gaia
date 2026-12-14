@@ -2,12 +2,45 @@
 
 import { LinkButton } from "@/components/shared/LinkButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import { CONNECTED_APPS } from "../explore/templateModel";
-import { type App, isByGaia, MARKETPLACE_PATH } from "./appModel";
+import type { AppEntry } from "../explore/myApps";
+import { MetaChip } from "../tasks/MetaChip";
+import { isByGaia, MARKETPLACE_PATH } from "./appModel";
 
-/** An app in the marketplace list: its logo, its name, one line of what it is. */
-export function AppRow({ app }: { app: App }) {
-  const isConnected = CONNECTED_APPS.includes(app.integrationId);
+/** Who made an app, when it wasn't GAIA: you, or the community member who published it. */
+function Maker({ entry }: { entry: AppEntry }) {
+  if (isByGaia(entry.app)) return null;
+  if (entry.isMine)
+    return (
+      <span className="shrink-0 text-[13px] text-zinc-500">
+        {entry.isPrivate ? "Built by you, private" : "Built by you"}
+      </span>
+    );
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <MetaChip>Community</MetaChip>
+      {entry.app.creator?.name && (
+        <span className="truncate text-[13px] text-zinc-500">
+          by {entry.app.creator.name}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** How the app stands for you, only when it says something: connected, or needing you. */
+export function AppStatusLabel({ entry }: { entry: AppEntry }) {
+  if (entry.status === "connected")
+    return <span className="text-[13px] text-zinc-500">Connected</span>;
+  if (entry.status === "expired")
+    return <MetaChip tone="warning">Sign in again</MetaChip>;
+  if (entry.status === "pending")
+    return <MetaChip tone="warning">Finish setup</MetaChip>;
+  return null;
+}
+
+/** An app in a list: its logo, its name and maker, one line of what it is, and how it stands for you. */
+export function AppRow({ entry }: { entry: AppEntry }) {
+  const { app } = entry;
   return (
     <li className="relative">
       <LinkButton
@@ -32,21 +65,15 @@ export function AppRow({ app }: { app: App }) {
             <p className="truncate text-[15px] leading-6 text-zinc-100">
               {app.name}
             </p>
-            {!isByGaia(app) && app.creator?.name && (
-              <span className="shrink-0 truncate text-[13px] text-zinc-500">
-                by {app.creator.name}
-              </span>
-            )}
+            <Maker entry={entry} />
           </div>
           <p className="text-[13px] leading-5 text-zinc-500 sm:line-clamp-2">
             {app.description}
           </p>
         </div>
-        {isConnected && (
-          <span className="flex h-7 shrink-0 items-center text-[13px] text-zinc-500">
-            Connected
-          </span>
-        )}
+        <span className="flex h-7 shrink-0 items-center">
+          <AppStatusLabel entry={entry} />
+        </span>
       </div>
     </li>
   );

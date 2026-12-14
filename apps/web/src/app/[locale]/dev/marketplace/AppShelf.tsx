@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import type { AppEntry } from "../explore/myApps";
 import TaskSection from "../tasks/TaskSection";
 import { AppRow } from "./AppRow";
-import type { App } from "./appModel";
 
 /** Rows a shelf shows before "Show all"; the rest open in place, below, so nothing above moves. */
 const SHELF_ROWS = 12;
@@ -14,29 +14,29 @@ export function AppShelf({
   id,
   title,
   description,
-  apps,
+  entries,
 }: {
   id: string;
   title: string;
   description: string;
-  apps: App[];
+  entries: AppEntry[];
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  if (apps.length === 0) return null;
-  const shown = isOpen ? apps : apps.slice(0, SHELF_ROWS);
+  if (entries.length === 0) return null;
+  const shown = isOpen ? entries : entries.slice(0, SHELF_ROWS);
   return (
     <TaskSection
       id={id}
       title={title}
-      count={apps.length}
+      count={entries.length}
       description={description}
     >
       <ul>
-        {shown.map((app) => (
-          <AppRow key={app.integrationId} app={app} />
+        {shown.map((entry) => (
+          <AppRow key={entry.app.integrationId} entry={entry} />
         ))}
       </ul>
-      {apps.length > SHELF_ROWS && (
+      {entries.length > SHELF_ROWS && (
         <GaiaButton
           size="sm"
           variant="quiet"
@@ -47,7 +47,7 @@ export function AppShelf({
           onPress={() => setIsOpen((open) => !open)}
           className="mt-1 h-9 min-w-0 text-[13px]"
         >
-          {isOpen ? "Show fewer" : `Show all ${apps.length}`}
+          {isOpen ? "Show fewer" : `Show all ${entries.length}`}
         </GaiaButton>
       )}
     </TaskSection>

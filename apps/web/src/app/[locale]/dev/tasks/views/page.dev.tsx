@@ -79,12 +79,10 @@ export default function TaskViewsPage() {
                   variant="row"
                   shape="md"
                   inset="tight"
+                  tone={id === taskId ? "white" : "dim"}
                   aria-pressed={id === taskId}
                   onPress={() => setTaskId(id)}
-                  className={cn(
-                    "h-10 w-full min-w-0 justify-start text-[15px]",
-                    id === taskId ? "text-zinc-50" : "text-zinc-300",
-                  )}
+                  className="h-10 w-full min-w-0 justify-start text-[15px]"
                 >
                   {pick.title}
                 </GaiaButton>

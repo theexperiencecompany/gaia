@@ -928,6 +928,7 @@
 @source "../../[locale]/dev/explore/ExploreShelves.tsx";
 @source "../../[locale]/dev/explore/ExploreStates.tsx";
 @source "../../[locale]/dev/explore/FilterFields.tsx";
+@source "../../[locale]/dev/explore/myApps.ts";
 @source "../../[locale]/dev/explore/page.dev.tsx";
 @source "../../[locale]/dev/explore/PublishStep.tsx";
 @source "../../[locale]/dev/explore/TemplateFacts.tsx";
@@ -958,11 +959,12 @@
 @source "../../[locale]/dev/tasks/layout.tsx";
 @source "../../[locale]/dev/tasks/MetaChip.tsx";
 @source "../../[locale]/dev/tasks/NewTask.tsx";
-@source "../../[locale]/dev/tasks/NewTaskPanel.tsx";
+@source "../../[locale]/dev/tasks/NewTaskModal.tsx";
 @source "../../[locale]/dev/tasks/page.dev.tsx";
 @source "../../[locale]/dev/tasks/PickMenu.tsx";
 @source "../../[locale]/dev/tasks/PropertyRow.tsx";
 @source "../../[locale]/dev/tasks/Segmented.tsx";
+@source "../../[locale]/dev/tasks/sentenceModel.ts";
 @source "../../[locale]/dev/tasks/statusModel.ts";
 @source "../../[locale]/dev/tasks/TaskApps.tsx";
 @source "../../[locale]/dev/tasks/TaskAsk.tsx";
@@ -1204,6 +1206,13 @@
 @source "../../[locale]/(main)/todos/upcoming/page.tsx";
 @source "../../[locale]/(main)/workflows/[id]/page.tsx";
 @source "../../[locale]/dev/explore/[slug]/page.dev.tsx";
+@source "../../[locale]/dev/explore/layouts/AppFirst.tsx";
+@source "../../[locale]/dev/explore/layouts/ExploreLayouts.tsx";
+@source "../../[locale]/dev/explore/layouts/OnePage.tsx";
+@source "../../[locale]/dev/explore/layouts/page.dev.tsx";
+@source "../../[locale]/dev/explore/layouts/SideRail.tsx";
+@source "../../[locale]/dev/explore/layouts/useCatalogue.ts";
+@source "../../[locale]/dev/explore/layouts/YourApps.tsx";
 @source "../../[locale]/dev/marketplace/[slug]/page.dev.tsx";
 @source "../../[locale]/dev/tasks/real/mapTask.ts";
 @source "../../[locale]/dev/tasks/real/NoRealData.tsx";

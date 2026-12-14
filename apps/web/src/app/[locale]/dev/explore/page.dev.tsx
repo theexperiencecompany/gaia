@@ -14,6 +14,7 @@ import { CategoryBar } from "./CategoryBar";
 import { ExploreShelves } from "./ExploreShelves";
 import { EmptyState, LoadingRows } from "./ExploreStates";
 import { SearchField } from "./FilterFields";
+import { DEMO_MY_APPS, entryFor } from "./myApps";
 import { atScale, TEMPLATES } from "./templateModel";
 import { ALL, type ExploreState, useExplore } from "./useExplore";
 
@@ -110,7 +111,10 @@ function Explore() {
       }
     >
       {lensApp && (
-        <AppLens app={lensApp} onClear={() => setFilters({ app: ALL })} />
+        <AppLens
+          entry={entryFor(lensApp, DEMO_MY_APPS)}
+          onClear={() => setFilters({ app: ALL })}
+        />
       )}
       <ExploreBody
         explore={explore}
@@ -123,13 +127,13 @@ function Explore() {
             id="apps-gaia"
             title="Apps"
             description="Connect one and GAIA can read, write and act there."
-            apps={market.gaia}
+            entries={market.gaia.map((app) => entryFor(app, DEMO_MY_APPS))}
           />
           <AppShelf
             id="apps-community"
             title="From the community"
             description="Apps other people added to GAIA. Some ask for an access key from the app."
-            apps={market.community}
+            entries={market.community.map((app) => entryFor(app, DEMO_MY_APPS))}
           />
         </div>
       )}

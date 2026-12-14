@@ -1,0 +1,245 @@
+"use client";
+
+import { Chip, Kbd, Modal, TextArea } from "@heroui/react";
+import { Cancel01Icon, UserIcon } from "@icons";
+import { useState } from "react";
+
+import {
+  chipVariants,
+  inputVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { shapeVariants } from "@/components/shared/shape";
+import { toneVariants } from "@/components/shared/tone";
+import { appName } from "../marketplace/appModel";
+import { AppIcon } from "./AppIcon";
+import { blankTask } from "./NewTask";
+import { PropertyRow } from "./PropertyRow";
+import Segmented from "./Segmented";
+import { readSentence, type SentenceReading } from "./sentenceModel";
+import { GaiaMark } from "./TaskIconTile";
+import { type Assignee, isRepeating, type Task } from "./taskModel";
+import WhenField from "./WhenField";
+
+/** Where a new GAIA task starts: repeating, watching, waiting for its date, or at work now. */
+function firstState(task: Task): Pick<Task, "state" | "status"> {
+  if (task.assignee === "you") return { state: "open" };
+  if (isRepeating(task.when)) return { state: "standing" };
+  if (task.when.kind === "watch") return { state: "waiting" };
+  if (task.when.kind === "at") return { state: "scheduled" };
+  return { state: "running", status: "Getting started" };
+}
+
+const WHO: { key: Assignee; label: string; icon: React.ReactNode }[] = [
+  { key: "you", label: "Me", icon: <UserIcon className="size-4" /> },
+  { key: "gaia", label: "GAIA", icon: <GaiaMark size={14} /> },
+];
+
+const EXAMPLES = [
+  "Every weekday at 8am, summarise my unread Gmail",
+  "Call the dentist tomorrow at 10",
+  "When a PR is opened, review it and post a summary in Slack",
+];
+
+/** An app GAIA will use, with a way to take it off. */
+function AppChip({ id, onRemove }: { id: string; onRemove: () => void }) {
+  return (
+    <Chip
+      size="sm"
+      className={chipVariants({
+        status: "default",
+        inset: "compact",
+        className: shapeVariants({ shape: "sm", className: "h-7 gap-1.5" }),
+      })}
+    >
+      <AppIcon id={id} size={16} />
+      <Chip.Label className="text-[13px]">{appName(id)}</Chip.Label>
+      <GaiaButton
+        isIconOnly
+        size="sm"
+        variant="quiet"
+        aria-label={`Don't use ${appName(id)}`}
+        onPress={onRemove}
+        className="size-5 min-w-0"
+      >
+        <Cancel01Icon className="size-3" />
+      </GaiaButton>
+    </Chip>
+  );
+}
+
+/**
+ * A new task in one sentence. GAIA reads who does it, when and which apps from what
+ * you typed and shows each as a row you can change; a change you make sticks while
+ * you keep typing.
+ */
+export default function NewTaskModal({
+  initialAssignee,
+  onCreate,
+  onClose,
+}: {
+  /** Set when opened from a section, so the sentence can't move it. */
+  initialAssignee?: Assignee;
+  onCreate: (task: Task) => void;
+  onClose: () => void;
+}) {
+  const [sentence, setSentence] = useState("");
+  const [changed, setChanged] = useState<Partial<SentenceReading>>(
+    initialAssignee ? { assignee: initialAssignee } : {},
+  );
+  const [details, setDetails] = useState("");
+  const read = { ...readSentence(sentence), ...changed };
+  const forGaia = read.assignee === "gaia";
+  const change = (patch: Partial<SentenceReading>) =>
+    setChanged({ ...changed, ...patch });
+
+  const create = () => {
+    if (!read.title) return;
+    const task: Task = {
+      ...blankTask(read.assignee),
+      title: read.title,
+      assignee: read.assignee,
+      when: read.when,
+      integrations: read.integrations,
+      // GAIA works from the brief; with none written, the sentence is the brief.
+      instructions: forGaia ? details.trim() || sentence.trim() : undefined,
+    };
+    onCreate({ ...task, ...firstState(task) });
+  };
+
+  return (
+    <Modal isOpen onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <Modal.Backdrop>
+        <Modal.Container placement="top" size="lg" className="mt-[12vh]">
+          <Modal.Dialog
+            aria-label="New task"
+            className={modalVariants({ inset: "none" })}
+          >
+            <div className="space-y-4 px-5 pt-5 pb-4">
+              <TextArea
+                autoFocus
+                rows={2}
+                aria-label="What needs doing"
+                value={sentence}
+                onChange={(event) => setSentence(event.target.value)}
+                onKeyDown={(event) => {
+                  // One sentence: Enter saves rather than starting a new line.
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  create();
+                }}
+                placeholder="What needs doing?"
+                className={inputVariants({
+                  variant: "inline",
+                  placeholder: "subtle",
+                  className: toneVariants({
+                    tone: "strong",
+                    className:
+                      "block w-full resize-none text-xl leading-7 font-medium",
+                  }),
+                })}
+              />
+
+              {sentence.trim() ? (
+                <div>
+                  {read.title !== sentence.trim() && (
+                    <PropertyRow label="Saved as">
+                      <span className="truncate text-sm text-zinc-200">
+                        {read.title}
+                      </span>
+                    </PropertyRow>
+                  )}
+                  <PropertyRow
+                    label="Who"
+                    hint="Me: it goes on your list and GAIA reminds you. GAIA: GAIA does it and tells you when it's done."
+                  >
+                    <Segmented
+                      label="Who does it"
+                      options={WHO}
+                      value={read.assignee}
+                      onChange={(assignee) => change({ assignee })}
+                    />
+                  </PropertyRow>
+                  <WhenField
+                    when={read.when}
+                    onChange={(when) => change({ when })}
+                    forGaia={forGaia}
+                  />
+                  {forGaia && read.integrations.length > 0 && (
+                    <PropertyRow label="Apps">
+                      <div className="flex flex-wrap gap-1.5">
+                        {read.integrations.map((id) => (
+                          <AppChip
+                            key={id}
+                            id={id}
+                            onRemove={() =>
+                              change({
+                                integrations: read.integrations.filter(
+                                  (app) => app !== id,
+                                ),
+                              })
+                            }
+                          />
+                        ))}
+                      </div>
+                    </PropertyRow>
+                  )}
+                  {forGaia && (
+                    <TextArea
+                      aria-label="Anything GAIA should know"
+                      value={details}
+                      onChange={(event) => setDetails(event.target.value)}
+                      placeholder="Anything GAIA should know? (optional)"
+                      rows={3}
+                      className={inputVariants({
+                        variant: "filled",
+                        placeholder: "faint",
+                        className: toneVariants({
+                          tone: "strong",
+                          className:
+                            "mt-3 block w-full resize-none text-sm leading-6",
+                        }),
+                      })}
+                    />
+                  )}
+                </div>
+              ) : (
+                <ul className="space-y-1">
+                  {EXAMPLES.map((example) => (
+                    <li key={example}>
+                      <GaiaButton
+                        variant="row"
+                        tone="faint"
+                        onPress={() => setSentence(example)}
+                        className="text-sm"
+                      >
+                        {example}
+                      </GaiaButton>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 bg-zinc-950/40 px-5 py-3">
+              <span className="flex items-center gap-2 text-xs text-zinc-500">
+                <Kbd>Enter</Kbd>
+                Write it how you'd say it. Who, when and apps fill in.
+              </span>
+              <GaiaButton
+                variant="primary"
+                size="sm"
+                isDisabled={!read.title}
+                onPress={create}
+                className="shrink-0 gap-2 font-medium"
+              >
+                {forGaia ? "Hand to GAIA" : "Add task"}
+              </GaiaButton>
+            </div>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </Modal>
+  );
+}
