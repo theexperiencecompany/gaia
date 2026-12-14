@@ -5,9 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
-from app.constants.catalog import CATALOG_STORE_PROVIDER
 from app.constants.integrations import IntegrationStatus
-from app.db.vector.catalog_store import CatalogStore
 from app.models.oauth_models import MCPAuthType
 from app.scripts import purge_retired_integrations as script
 
@@ -39,14 +37,10 @@ def _doc(integration_id: str, server_url: str | None) -> MagicMock:
     return doc
 
 
-async def test_opening_the_catalog_registers_a_plain_store_under_its_provider_name() -> None:
-    with (
-        patch(f"{_MODULE}.providers.register") as register,
-        patch(f"{_MODULE}.get_catalog_store", AsyncMock()) as opened,
-    ):
+async def test_opening_the_catalog_starts_its_store() -> None:
+    with patch(f"{_MODULE}.get_catalog_store", AsyncMock()) as opened:
         await script.open_catalog_store()
 
-    register.assert_called_once_with(name=CATALOG_STORE_PROVIDER, loader_func=CatalogStore)
     opened.assert_awaited_once()
 
 

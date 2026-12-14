@@ -51,7 +51,7 @@ from app.services.mcp.custom_mcp_index import (
     index_custom_mcp_as_subagent,
 )
 from app.services.mcp.device_connector import DeviceConnector
-from app.services.mcp.mcp_client_pool import get_mcp_client_pool, is_mcp_client_pool_open
+from app.services.mcp.mcp_client_pool import get_mcp_client_pool
 from app.services.mcp.mcp_errors import (
     MCPAuthorizationRequiredError,
     MCPIntegrationNotFoundError,
@@ -1437,8 +1437,6 @@ async def mcp_tool_owner(user_id: str, tool_name: str) -> McpToolOwner | None:
 
 async def drop_local_sessions(integration_id: str, user_ids: Iterable[str]) -> None:
     """Drop this process's live sessions of a deleted integration for the given users."""
-    if not is_mcp_client_pool_open():
-        return
     pool = await get_mcp_client_pool()
     for user_id in user_ids:
         if (client := pool.peek(user_id)) is not None:

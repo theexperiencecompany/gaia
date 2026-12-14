@@ -17,10 +17,14 @@ from app.config.oauth_config import (
     get_integration_by_id,
     set_user_toolkit_integrations,
 )
+from app.constants.catalog import CATALOG_STORE_PROVIDER
 from app.constants.integrations import IntegrationStatus
+from app.core.lazy_loader import providers
+from app.core.provider_registration import boot_process
 from app.db.repositories.composio_toolkits import composio_toolkits_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.catalog_store import CatalogStore
 from app.models.composio_toolkit_models import ComposioToolkitDoc
 from app.models.integration_models import Integration, StoredIntegrationTool
 from app.scripts import purge_retired_integrations as script
@@ -270,6 +274,16 @@ async def _custom_on(integration_id: str, server_url: str) -> None:
 
 
 class TestDeadHosts:
+    @pytest.fixture(autouse=True)
+    def _unseeded_catalog(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Boot for real, but swap the catalogue's boot seeding (it embeds every builtin tool) for a plain store."""
+
+        def boot() -> None:
+            boot_process()
+            providers.register(name=CATALOG_STORE_PROVIDER, loader_func=CatalogStore)
+
+        monkeypatch.setattr(script, "boot_process", boot)
+
     async def test_apply_removes_every_custom_integration_on_the_host_and_only_those(
         self, pg_engine: AsyncEngine
     ) -> None:

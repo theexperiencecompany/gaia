@@ -55,7 +55,6 @@ from app.constants.mcp import (
     MCP_RENAMED_TOOL_NOTE,
     MCP_UNLISTED_CONNECT_MAX,
 )
-from app.core.lazy_loader import providers
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.devices import Device
@@ -84,14 +83,7 @@ from app.services.mcp.mcp_client import (
     get_mcp_client,
     mcp_tool_owner,
 )
-from app.services.mcp.mcp_client_pool import (
-    MCP_CLIENT_POOL,
-    MCPClientPool,
-    PooledClient,
-    get_mcp_client_pool,
-    init_mcp_client_pool,
-    is_mcp_client_pool_open,
-)
+from app.services.mcp.mcp_client_pool import MCPClientPool, PooledClient
 from app.services.mcp.mcp_errors import (
     DCRNotSupportedError,
     MCPAuthorizationRequiredError,
@@ -1300,40 +1292,13 @@ class TestDropLocalSessions:
         warm.drop_local = AsyncMock()
         pool._clients["warm_user"] = PooledClient(client=warm)
 
-        with (
-            patch(
-                "app.services.mcp.mcp_client.get_mcp_client_pool",
-                new=AsyncMock(return_value=pool),
-            ),
-            patch("app.services.mcp.mcp_client.is_mcp_client_pool_open", return_value=True),
+        with patch(
+            "app.services.mcp.mcp_client.get_mcp_client_pool", new=AsyncMock(return_value=pool)
         ):
             await drop_local_sessions(INTEGRATION_ID, ["warm_user", "cold_user"])
 
         warm.drop_local.assert_awaited_once_with(INTEGRATION_ID)
         assert pool.size == 1
-
-    async def test_a_process_that_never_opened_the_pool_has_nothing_to_drop(self):
-        opened = AsyncMock()
-        with (
-            patch("app.services.mcp.mcp_client.get_mcp_client_pool", new=opened),
-            patch("app.services.mcp.mcp_client.is_mcp_client_pool_open", return_value=False),
-        ):
-            await drop_local_sessions(INTEGRATION_ID, ["warm_user"])
-
-        opened.assert_not_awaited()
-
-
-class TestMCPClientPoolProvider:
-    async def test_the_pool_is_open_only_once_something_has_fetched_it(self):
-        init_mcp_client_pool()
-        await providers.areset(MCP_CLIENT_POOL)
-        try:
-            assert is_mcp_client_pool_open() is False
-            pool = await get_mcp_client_pool()
-            assert isinstance(pool, MCPClientPool)
-            assert is_mcp_client_pool_open() is True
-        finally:
-            await providers.areset(MCP_CLIENT_POOL)
 
 
 class TestMCPClientPoolEvict:

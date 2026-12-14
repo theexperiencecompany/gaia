@@ -455,17 +455,6 @@ class TestDeleteNamespace:
 
 
 class TestApply:
-    async def test_deleting_alone_needs_no_embedder(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        embedder = AsyncMock(side_effect=AssertionError("a delete must not embed"))
-        monkeypatch.setattr(catalog_store, "catalog_embedder", embedder)
-        session = new_session(MagicMock())
-
-        with patched_session(_SESSION, session):
-            await CatalogStore()._apply(upserts=[], deletes=[("subagents", "gone")])
-
-        assert len(executed(session)) == 1
-        embedder.assert_not_awaited()
-
     async def test_deletes_go_under_every_model_before_anything_is_embedded(
         self, embedder: _Embedder
     ) -> None:

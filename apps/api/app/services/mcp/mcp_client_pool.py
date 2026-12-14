@@ -122,11 +122,8 @@ class MCPClientPool:
         return len(self._clients)
 
 
-MCP_CLIENT_POOL = "mcp_client_pool"
-
-
 @lazy_provider(
-    name=MCP_CLIENT_POOL,
+    name="mcp_client_pool",
     required_keys=[],
     strategy=MissingKeyStrategy.ERROR,
     auto_initialize=True,
@@ -138,14 +135,9 @@ async def init_mcp_client_pool() -> MCPClientPool:
 
 async def get_mcp_client_pool() -> MCPClientPool:
     """Get the MCP client pool from lazy provider."""
-    pool = await providers.aget(MCP_CLIENT_POOL)
+    pool = await providers.aget("mcp_client_pool")
     if pool is None:
         raise RuntimeError("MCPClientPool not available")
-    # aget() is typed Any | None; MCP_CLIENT_POOL is always registered via
+    # aget() is typed Any | None; "mcp_client_pool" is always registered via
     # init_mcp_client_pool(), which returns MCPClientPool.
     return cast(MCPClientPool, pool)
-
-
-def is_mcp_client_pool_open() -> bool:
-    """Whether this process has opened the pool; a script never does, so it holds no sessions."""
-    return providers.is_initialized(MCP_CLIENT_POOL)
