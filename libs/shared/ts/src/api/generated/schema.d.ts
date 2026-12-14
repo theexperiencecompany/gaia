@@ -8777,10 +8777,50 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CalendarPacketNotification
+         * @description The starting-soon packet for one calendar event instance's todo.
+         */
+        CalendarPacketNotification: {
+            /** Event Id */
+            event_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "calendar_packet";
+            /**
+             * Lead Bucket
+             * @enum {string}
+             */
+            lead_bucket: "late" | "t10" | "t24h";
+            /** Todo Id */
+            todo_id: string | null;
+        };
+        /**
          * CalendarPreferencesResponse
          * @description Response for ``GET /calendar/preferences``.
          */
         CalendarPreferencesResponse: {
+            /**
+             * Alldayreminders
+             * @default true
+             */
+            allDayReminders?: boolean;
+            /**
+             * Autoaddproviderbookings
+             * @default true
+             */
+            autoAddProviderBookings?: boolean;
+            /**
+             * Packetleadminutes
+             * @default 10
+             */
+            packetLeadMinutes?: number;
+            /**
+             * Prepleadminutes
+             * @default 60
+             */
+            prepLeadMinutes?: number;
             /** Selectedcalendars */
             selectedCalendars: string[];
         };
@@ -8789,8 +8829,16 @@ export interface components {
          * @description Request to replace the user's selected-calendar preference set.
          */
         CalendarPreferencesUpdateRequest: {
+            /** All Day Reminders */
+            all_day_reminders?: boolean | null;
+            /** Auto Add Provider Bookings */
+            auto_add_provider_bookings?: boolean | null;
+            /** Packet Lead Minutes */
+            packet_lead_minutes?: number | null;
+            /** Prep Lead Minutes */
+            prep_lead_minutes?: number | null;
             /** Selected Calendars */
-            selected_calendars: string[];
+            selected_calendars?: string[] | null;
         };
         /**
          * CalendarPreferencesUpdateResponse
@@ -11917,6 +11965,8 @@ export interface components {
             /** Recurrence */
             recurrence?: string[] | null;
             start?: components["schemas"]["GoogleCalendarEventDateTime"] | null;
+            /** Status */
+            status?: string | null;
             /** Summary */
             summary?: string | null;
         } & {
@@ -14732,7 +14782,7 @@ export interface components {
              */
             created_at?: string;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["CalendarPacketNotification"]) | null;
             /** Id */
             id: string;
             /** Message */
@@ -14827,7 +14877,7 @@ export interface components {
             /** Delivered At */
             delivered_at?: string | null;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["CalendarPacketNotification"]) | null;
             /** Id */
             id: string;
             /** Read At */
@@ -22313,6 +22363,7 @@ export type CalendarFetchDataCard = components['schemas']['CalendarFetchDataCard
 export type CalendarListCard = components['schemas']['CalendarListCard'];
 export type CalendarListFetchDataCard = components['schemas']['CalendarListFetchDataCard'];
 export type CalendarListResponse = components['schemas']['CalendarListResponse'];
+export type CalendarPacketNotification = components['schemas']['CalendarPacketNotification'];
 export type CalendarPreferencesResponse = components['schemas']['CalendarPreferencesResponse'];
 export type CalendarPreferencesUpdateRequest = components['schemas']['CalendarPreferencesUpdateRequest'];
 export type CalendarPreferencesUpdateResponse = components['schemas']['CalendarPreferencesUpdateResponse'];

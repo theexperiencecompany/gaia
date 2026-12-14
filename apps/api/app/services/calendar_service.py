@@ -9,6 +9,7 @@ from app.constants.calendar import (
 )
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories.calendar import calendar_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.calendar_models import (
     CalendarEventDisplay,
     CalendarEventFetchResult,
@@ -16,6 +17,7 @@ from app.models.calendar_models import (
     CalendarEventsResponse,
     CalendarListResponse,
     CalendarPreferencesResponse,
+    CalendarPreferencesUpdate,
     CalendarPreferencesUpdateResponse,
     CalendarSearchResult,
     CalendarSummary,
@@ -408,6 +410,26 @@ async def get_calendar_events(
     )
 
 
+async def get_calendar_event(
+    calendar_id: str, event_id: str, user_id: str
+) -> GoogleCalendarEventResource | None:
+    """Fetch one event by id; None when Google says it is gone (404), errors otherwise."""
+    try:
+        event = GoogleCalendarEventResource.model_validate(
+            await _proxy(
+                user_id,
+                endpoint=calendar_events_endpoint(calendar_id, event_id),
+                method="GET",
+            )
+        )
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            return None
+        raise
+    event.calendarId = calendar_id
+    return event
+
+
 async def get_calendar_events_by_id(
     calendar_id: str,
     user_id: str,
@@ -568,27 +590,56 @@ async def get_user_calendar_preferences(user_id: str) -> CalendarPreferencesResp
     """Retrieve the user's selected calendar preferences from the database."""
     preferences = await calendar_repository.get_for_user(user_id)
     if preferences is not None:
-        return CalendarPreferencesResponse(selected_calendars=preferences.selected_calendars)
+        return CalendarPreferencesResponse(
+            selected_calendars=preferences.selected_calendars,
+            prep_lead_minutes=preferences.prep_lead_minutes,
+            packet_lead_minutes=preferences.packet_lead_minutes,
+            auto_add_provider_bookings=preferences.auto_add_provider_bookings,
+            all_day_reminders=preferences.all_day_reminders,
+        )
     raise HTTPException(status_code=404, detail="Calendar preferences not found")
 
 
 async def update_user_calendar_preferences(
-    user_id: str, selected_calendars: list[str]
+    user_id: str,
+    selected_calendars: list[str] | None,
+    proactive: CalendarPreferencesUpdate | None = None,
 ) -> CalendarPreferencesUpdateResponse:
     """Store the selection as the real ids of the listed calendars it names, dropping the rest."""
-    matched, stale_ids = _match_calendars((await list_calendars(user_id)).items, selected_calendars)
-    if stale_ids:
-        log.warning(
-            "Dropping calendar ids the user's calendar list does not contain",
-            user_id=user_id,
-            stale_calendar_ids=stale_ids,
+    matched_ids: list[str] | None = None
+    if selected_calendars is not None:
+        matched, stale_ids = _match_calendars(
+            (await list_calendars(user_id)).items, selected_calendars
         )
-    changed = await calendar_repository.set_selected_calendars(user_id, [cal.id for cal in matched])
+        if stale_ids:
+            log.warning(
+                "Dropping calendar ids the user's calendar list does not contain",
+                user_id=user_id,
+                stale_calendar_ids=stale_ids,
+            )
+        matched_ids = [cal.id for cal in matched]
+    changed = await _store_calendar_preferences(user_id, matched_ids, proactive)
     if changed:
         return CalendarPreferencesUpdateResponse(
             message="Calendar preferences updated successfully"
         )
     return CalendarPreferencesUpdateResponse(message="No changes made to calendar preferences")
+
+
+@unit_of_work
+async def _store_calendar_preferences(
+    user_id: str,
+    matched_ids: list[str] | None,
+    proactive: CalendarPreferencesUpdate | None,
+) -> bool:
+    """Both preference writes in one unit, so a crash cannot store one without the other."""
+    changed = False
+    if matched_ids is not None:
+        changed = await calendar_repository.set_selected_calendars(user_id, matched_ids)
+    if proactive is not None:
+        await calendar_repository.set_proactive_preferences(user_id, proactive)
+        changed = True
+    return changed
 
 
 async def _search_calendars(

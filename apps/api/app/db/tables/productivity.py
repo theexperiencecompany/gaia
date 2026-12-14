@@ -513,6 +513,12 @@ class CalendarPreferencesRow(Base):
     selected_calendars: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default="{}"
     )
+    prep_lead_minutes: Mapped[int] = mapped_column(Integer, nullable=False, server_default="60")
+    packet_lead_minutes: Mapped[int] = mapped_column(Integer, nullable=False, server_default="10")
+    auto_add_provider_bookings: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="true"
+    )
+    all_day_reminders: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (PrimaryKeyConstraint("user_id"),)

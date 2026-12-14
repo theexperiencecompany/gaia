@@ -22,7 +22,7 @@ from app.models.trigger_configs import (
     CalendarEventStartingSoonConfig,
 )
 from app.models.workflow_models import TriggerConfig, Workflow
-from app.services.triggers.base import TriggerHandler
+from app.services.triggers.base import TriggerEventResult, TriggerHandler
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.wide_events import TriggerContext, log
 
@@ -70,6 +70,56 @@ class CalendarTriggerHandler(TriggerHandler):
         if not event.event_id:
             return None
         return f"{event.event_id}:{event.start_time or event.start_timestamp}"
+
+    async def process_event(
+        self,
+        event_type: str,
+        trigger_id: str | None,
+        user_id: str | None,
+        data: dict[str, object],
+    ) -> TriggerEventResult:
+        """Spawn the per-event todo for a created event, then run the shared fan-out."""
+        if event_type == "GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER" and user_id:
+            await self._spawn_created_todo(user_id, data)
+        return await super().process_event(event_type, trigger_id, user_id, data)
+
+    async def _spawn_created_todo(self, user_id: str, data: dict[str, object]) -> None:
+        """Fetch the full created event (the trigger payload has no attendees/RSVP) and spawn.
+
+        A spawn failure is logged loudly and never blocks the workflow fan-out:
+        SCAN reconciliation re-derives the todo within one cycle.
+        """
+        # Deferred imports: the spawner chain re-enters the trigger-handler modules.
+        from app.services import calendar_service  # noqa: PLC0415 -- calendar cycle
+        from app.services.calendar.spawn import spawn_event_todo  # noqa: PLC0415 -- calendar cycle
+
+        try:
+            payload = GoogleCalendarEventCreatedPayload.model_validate(data)
+            if not payload.event_id:
+                log.info("calendar.spawn_no_event_id", user_id=user_id)
+                return
+            event = await calendar_service.get_calendar_event(
+                payload.calendar_id or "primary", payload.event_id, user_id
+            )
+            if event is None:
+                log.info("calendar.spawn_event_gone", user_id=user_id, event_id=payload.event_id)
+                return
+            outcome = await spawn_event_todo(user_id, event)
+            log.set(
+                calendar_spawn={
+                    "event_id": payload.event_id,
+                    "todo_id": outcome.todo_id,
+                    "reason": outcome.reason.value,
+                }
+            )
+        except Exception as exc:
+            log.error(
+                "calendar.spawn_failed",
+                user_id=user_id,
+                error_type=type(exc).__name__,
+                error=str(exc),
+                exc_info=True,
+            )
 
     async def register(
         self,

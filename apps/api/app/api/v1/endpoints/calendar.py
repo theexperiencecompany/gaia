@@ -20,6 +20,7 @@ from app.models.calendar_models import (
     CalendarEventsResponse,
     CalendarListResponse,
     CalendarPreferencesResponse,
+    CalendarPreferencesUpdate,
     CalendarPreferencesUpdateRequest,
     CalendarPreferencesUpdateResponse,
     EventCreateRequest,
@@ -332,7 +333,14 @@ async def update_calendar_preferences(
     try:
         log.set(user={"id": user_id}, calendar={"operation": "update_preferences"})
         result = await calendar_service.update_user_calendar_preferences(
-            user_id, preferences.selected_calendars
+            user_id,
+            preferences.selected_calendars,
+            proactive=CalendarPreferencesUpdate(
+                prep_lead_minutes=preferences.prep_lead_minutes,
+                packet_lead_minutes=preferences.packet_lead_minutes,
+                auto_add_provider_bookings=preferences.auto_add_provider_bookings,
+                all_day_reminders=preferences.all_day_reminders,
+            ),
         )
         capture(UserId(user_id), CalendarPreferencesUpdated())
         return result

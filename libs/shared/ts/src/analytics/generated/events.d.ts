@@ -28,7 +28,9 @@ export type ServerEventName =
   | "calendar:event_created"
   | "calendar:event_deleted"
   | "calendar:event_updated"
+  | "calendar:packet_delivered"
   | "calendar:preferences_updated"
+  | "calendar:todo_spawned"
   | "chat:background_update_resolved"
   | "chat:conversation_created"
   | "chat:conversation_deleted"
@@ -569,10 +571,27 @@ export interface EventProperties {
     "success_count"?: number;
     "failure_count"?: number;
   };
+  "calendar:packet_delivered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "event_kind"?: string;
+    "packet_depth"?: string;
+    "lead_bucket"?: string;
+  };
   "calendar:preferences_updated": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+  };
+  "calendar:todo_spawned": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "event_kind"?: string;
+    "packet_depth"?: string;
+    "lead_bucket"?: string;
+    "is_recurring"?: boolean;
   };
   "chat:background_update_resolved": {
     "actor": "user" | "staff" | "agent";

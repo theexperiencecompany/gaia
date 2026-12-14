@@ -53,6 +53,9 @@ class ExternalRefSource(StrEnum):
     INBOX_DESK = "inbox_desk"
     # The one todo that learns the user from their connected apps, keyed by APP_LEARNER_REF_ID.
     APP_LEARNER = "app_learner"
+    # One calendar event instance, keyed "event_id:instance_start"; its watches are
+    # registered by the calendar spawner, not by the generic ref watch.
+    CALENDAR_EVENT = "calendar_event"
 
     @property
     def stands_open(self) -> bool:

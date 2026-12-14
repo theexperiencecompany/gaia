@@ -26,7 +26,11 @@ from app.utils.timezone import ValidTimezone
 class CalendarPreferencesUpdateRequest(BaseModel):
     """Request to replace the user's selected-calendar preference set."""
 
-    selected_calendars: list[str]
+    selected_calendars: list[str] | None = None
+    prep_lead_minutes: int | None = Field(default=None, ge=1, le=1440)
+    packet_lead_minutes: int | None = Field(default=None, ge=1, le=1440)
+    auto_add_provider_bookings: bool | None = None
+    all_day_reminders: bool | None = None
 
 
 class GooglePassthroughModel(BaseModel):
@@ -129,6 +133,7 @@ class GoogleCalendarEventResource(GooglePassthroughModel):
     summary: str | None = None
     description: str | None = None
     location: str | None = None
+    status: str | None = None
     eventType: str | None = None
     start: GoogleCalendarEventDateTime | None = None
     end: GoogleCalendarEventDateTime | None = None
@@ -342,6 +347,12 @@ class CalendarPreferencesResponse(BaseModel):
     """Response for ``GET /calendar/preferences``."""
 
     selected_calendars: list[str] = Field(serialization_alias="selectedCalendars")
+    prep_lead_minutes: int = Field(default=60, serialization_alias="prepLeadMinutes")
+    packet_lead_minutes: int = Field(default=10, serialization_alias="packetLeadMinutes")
+    auto_add_provider_bookings: bool = Field(
+        default=True, serialization_alias="autoAddProviderBookings"
+    )
+    all_day_reminders: bool = Field(default=True, serialization_alias="allDayReminders")
 
 
 class CalendarPreferencesUpdateResponse(BaseModel):
@@ -633,9 +644,17 @@ class EventUpdateRequest(WireModel):
 
 
 class CalendarPreferencesDocument(OwnedDocument):
-    """A user's calendar preferences: the ids of the calendars they have selected. One per user."""
+    """A user's calendar preferences: selected calendars and proactive-event behaviour. One per user."""
 
     selected_calendars: list[str] = Field(default_factory=list)
+    #: Minutes before an event its prep run starts (the T-60 EXECUTE watch).
+    prep_lead_minutes: int = Field(default=60, ge=1, le=1440)
+    #: Minutes before an event its packet delivers (the T-10 watch).
+    packet_lead_minutes: int = Field(default=10, ge=1, le=1440)
+    #: Provider-confirmed own bookings from mail become calendar events without asking.
+    auto_add_provider_bookings: bool = True
+    #: All-day deadline events get a T-24h packet todo instead of being left alone.
+    all_day_reminders: bool = True
 
 
 class CalendarPreferencesUpdate(BaseModel):
@@ -644,6 +663,10 @@ class CalendarPreferencesUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     selected_calendars: list[str] | None = None
+    prep_lead_minutes: int | None = Field(default=None, ge=1, le=1440)
+    packet_lead_minutes: int | None = Field(default=None, ge=1, le=1440)
+    auto_add_provider_bookings: bool | None = None
+    all_day_reminders: bool | None = None
 
 
 class BaseCalendarEvent(BaseModel):

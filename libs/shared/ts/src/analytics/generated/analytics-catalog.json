@@ -2169,6 +2169,64 @@
       }
     },
     {
+      "event": "calendar:packet_delivered",
+      "class": "CalendarPacketDelivered",
+      "owner": "server",
+      "domain": "calendar",
+      "description": "The starting-soon packet for one calendar occurrence reached the user.",
+      "previous_names": [],
+      "budget_per_user_day": 200,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The starting-soon packet for one calendar occurrence reached the user.",
+        "properties": {
+          "event_kind": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Event Kind"
+          },
+          "packet_depth": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Packet Depth"
+          },
+          "lead_bucket": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lead Bucket"
+          }
+        },
+        "title": "CalendarPacketDelivered",
+        "type": "object"
+      }
+    },
+    {
       "event": "calendar:preferences_updated",
       "class": "CalendarPreferencesUpdated",
       "owner": "server",
@@ -2183,6 +2241,76 @@
         "description": "A user changed which calendars are selected.",
         "properties": {},
         "title": "CalendarPreferencesUpdated",
+        "type": "object"
+      }
+    },
+    {
+      "event": "calendar:todo_spawned",
+      "class": "CalendarTodoSpawned",
+      "owner": "server",
+      "domain": "calendar",
+      "description": "GAIA opened the per-event tracked todo for one calendar occurrence.",
+      "previous_names": [],
+      "budget_per_user_day": 200,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "GAIA opened the per-event tracked todo for one calendar occurrence.",
+        "properties": {
+          "event_kind": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Event Kind"
+          },
+          "packet_depth": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Packet Depth"
+          },
+          "lead_bucket": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lead Bucket"
+          },
+          "is_recurring": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Recurring"
+          }
+        },
+        "title": "CalendarTodoSpawned",
         "type": "object"
       }
     },

@@ -61,6 +61,7 @@ from app.workers.tasks import (
 )
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
+from app.workers.tasks.calendar_scan_tasks import reconcile_calendar_events
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
     conversation_sweep_cron,
@@ -164,6 +165,7 @@ _expire_trigger_subscription = func(
 _safety_net_expire_trigger_subscriptions = arq_task(safety_net_expire_trigger_subscriptions)
 _safety_net_check_orphaned_todos = arq_task(safety_net_check_orphaned_todos)
 _maintenance_sweep_tracked_todos = arq_task(maintenance_sweep_tracked_todos)
+_reconcile_calendar_events = arq_task(reconcile_calendar_events)
 _rescan_pending_scheduled_tasks = arq_task(rescan_pending_scheduled_tasks)
 _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
@@ -355,6 +357,13 @@ WorkerSettings.cron_jobs = [
     # Recovery safety net: re-enqueue due scheduled tasks whose ARQ job was lost
     # (Redis eviction/flush). Idempotent via the deterministic _job_id.
     cron(cast(WorkerCoroutine, _rescan_pending_scheduled_tasks), minute={0, 30}, second=0),
+    # Calendar SCAN: Composio has no updated/deleted trigger, so per-event todos are
+    # reconciled against the live calendar every 15 minutes.
+    cron(
+        cast(WorkerCoroutine, _reconcile_calendar_events),
+        minute={0, 15, 30, 45},
+        second=0,
+    ),
     # Seed long-term memory for active pre-launch users (capped per run; the
     # marker makes it resume and pick up returning users).
     cron(

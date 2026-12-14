@@ -5807,9 +5807,72 @@
         "title": "CalendarListResponse",
         "type": "object"
       },
+      "CalendarPacketNotification": {
+        "additionalProperties": false,
+        "description": "The starting-soon packet for one calendar event instance's todo.",
+        "properties": {
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "calendar_packet",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lead_bucket": {
+            "enum": [
+              "late",
+              "t10",
+              "t24h"
+            ],
+            "title": "Lead Bucket",
+            "type": "string"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          }
+        },
+        "required": [
+          "kind",
+          "todo_id",
+          "event_id",
+          "lead_bucket"
+        ],
+        "title": "CalendarPacketNotification",
+        "type": "object"
+      },
       "CalendarPreferencesResponse": {
         "description": "Response for ``GET /calendar/preferences``.",
         "properties": {
+          "allDayReminders": {
+            "default": true,
+            "title": "Alldayreminders",
+            "type": "boolean"
+          },
+          "autoAddProviderBookings": {
+            "default": true,
+            "title": "Autoaddproviderbookings",
+            "type": "boolean"
+          },
+          "packetLeadMinutes": {
+            "default": 10,
+            "title": "Packetleadminutes",
+            "type": "integer"
+          },
+          "prepLeadMinutes": {
+            "default": 60,
+            "title": "Prepleadminutes",
+            "type": "integer"
+          },
           "selectedCalendars": {
             "items": {
               "type": "string"
@@ -5827,17 +5890,69 @@
       "CalendarPreferencesUpdateRequest": {
         "description": "Request to replace the user's selected-calendar preference set.",
         "properties": {
+          "all_day_reminders": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Day Reminders"
+          },
+          "auto_add_provider_bookings": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Add Provider Bookings"
+          },
+          "packet_lead_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packet Lead Minutes"
+          },
+          "prep_lead_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prep Lead Minutes"
+          },
           "selected_calendars": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Selected Calendars",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Calendars"
           }
         },
-        "required": [
-          "selected_calendars"
-        ],
         "title": "CalendarPreferencesUpdateRequest",
         "type": "object"
       },
@@ -12700,6 +12815,17 @@
               }
             ]
           },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
           "summary": {
             "anyOf": [
               {
@@ -18659,6 +18785,7 @@
                     "briefing_daily": "#/components/schemas/BriefEditionNotification",
                     "briefing_note": "#/components/schemas/BriefNoteNotification",
                     "briefing_weekly": "#/components/schemas/BriefEditionNotification",
+                    "calendar_packet": "#/components/schemas/CalendarPacketNotification",
                     "dormant_todos": "#/components/schemas/DormantTodosNotification",
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
@@ -18723,6 +18850,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/QuestionNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CalendarPacketNotification"
                   }
                 ]
               },
@@ -18973,6 +19103,7 @@
                     "briefing_daily": "#/components/schemas/BriefEditionNotification",
                     "briefing_note": "#/components/schemas/BriefNoteNotification",
                     "briefing_weekly": "#/components/schemas/BriefEditionNotification",
+                    "calendar_packet": "#/components/schemas/CalendarPacketNotification",
                     "dormant_todos": "#/components/schemas/DormantTodosNotification",
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
@@ -19037,6 +19168,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/QuestionNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CalendarPacketNotification"
                   }
                 ]
               },

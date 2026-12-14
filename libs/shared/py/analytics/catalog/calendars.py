@@ -9,7 +9,9 @@ __all__ = [
     "CalendarEventCreated",
     "CalendarEventDeleted",
     "CalendarEventUpdated",
+    "CalendarPacketDelivered",
     "CalendarPreferencesUpdated",
+    "CalendarTodoSpawned",
 ]
 
 
@@ -55,3 +57,26 @@ class CalendarPreferencesUpdated(ServerEvent):
 
     event: ClassVar[str] = "calendar:preferences_updated"
     budget_per_user_day: ClassVar[int] = 50
+
+
+class CalendarTodoSpawned(ServerEvent):
+    """GAIA opened the per-event tracked todo for one calendar occurrence."""
+
+    event: ClassVar[str] = "calendar:todo_spawned"
+    budget_per_user_day: ClassVar[int] = 200
+
+    event_kind: Identifier | None = None
+    packet_depth: Identifier | None = None
+    lead_bucket: Identifier | None = None
+    is_recurring: bool | None = None
+
+
+class CalendarPacketDelivered(ServerEvent):
+    """The starting-soon packet for one calendar occurrence reached the user."""
+
+    event: ClassVar[str] = "calendar:packet_delivered"
+    budget_per_user_day: ClassVar[int] = 200
+
+    event_kind: Identifier | None = None
+    packet_depth: Identifier | None = None
+    lead_bucket: Identifier | None = None

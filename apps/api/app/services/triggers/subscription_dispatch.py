@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 
+from pydantic import ValidationError
 from redis.exceptions import RedisError
 
 from app.constants.integrations import EVENT_ACCOUNT_ID_KEY
@@ -32,6 +33,7 @@ from app.constants.todos import (
 from app.constants.trigger_gates import GateOwner
 from app.db.redis import redis_cache
 from app.db.repositories.todos import todo_repository
+from app.models.composio_schemas.google_calendar import GoogleCalendarEventStartingSoonPayload
 from app.models.notification.details_models import TodoTriggerFiredNotification
 from app.models.notification.notification_models import (
     NotificationContent,
@@ -48,6 +50,12 @@ from app.models.trigger_subscription_models import (
     TriggerSubscriptionStatus,
 )
 from app.services.analytics_service import capture
+from app.services.calendar.packet import (
+    PacketContext,
+    brief_lines_from_canvas,
+    classification_from_canvas,
+    deliver_calendar_packet,
+)
 from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_redirect_action
@@ -558,6 +566,9 @@ async def _notify(
     todo: TodoDocument, subscription: TriggerSubscription, payload: dict[str, object]
 ) -> None:
     """Tell the user the event landed, once per event however often it is redelivered."""
+    if _is_calendar_packet(todo, subscription):
+        await _deliver_calendar_packet(todo, subscription, payload)
+        return
     event = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
     await notification_service.notify(
         NotificationRequest(
@@ -577,6 +588,73 @@ async def _notify(
         )
     )
     log.info("todo_subscription.notified", todo_id=todo.id)
+
+
+def _is_calendar_packet(todo: TodoDocument, subscription: TriggerSubscription) -> bool:
+    """Whether this NOTIFY watch is a per-event todo's starting-soon packet."""
+    ref = todo.external_ref
+    return (
+        ref is not None
+        and ref.source is ExternalRefSource.CALENDAR_EVENT
+        and subscription.trigger_name == "calendar_event_starting_soon"
+    )
+
+
+async def _deliver_calendar_packet(
+    todo: TodoDocument, subscription: TriggerSubscription, payload: dict[str, object]
+) -> None:
+    """Deliver the T-10 (or T-24h) packet, quoting the prep brief the T-60 run wrote."""
+    try:
+        event = GoogleCalendarEventStartingSoonPayload.model_validate(payload)
+    except ValidationError as exc:
+        log.warning(
+            "calendar.packet_invalid_payload",
+            todo_id=todo.id,
+            subscription_id=subscription.id,
+            error_type=type(exc).__name__,
+        )
+        return
+    start_at = _payload_start(event)
+    if not event.event_id or start_at is None:
+        log.warning(
+            "calendar.packet_missing_facts",
+            todo_id=todo.id,
+            subscription_id=subscription.id,
+        )
+        return
+    event_kind, packet_depth = classification_from_canvas(todo.canvas_content)
+    await deliver_calendar_packet(
+        PacketContext(
+            user_id=todo.user_id,
+            todo_id=todo.id,
+            event_id=event.event_id,
+            occurrence_key=f"{event.event_id}:{start_at.isoformat()}",
+            lead_bucket="t24h" if event.countdown_window_minutes == 1440 else "t10",
+            title=event.summary or todo.title,
+            start_at=start_at,
+            end_at=None,
+            location=event.location,
+            join_url=event.hangout_link or event.html_link,
+            brief_lines=brief_lines_from_canvas(todo.canvas_content),
+            event_kind=event_kind,
+            packet_depth=packet_depth,
+        )
+    )
+    log.info("todo_subscription.calendar_packet_sent", todo_id=todo.id)
+
+
+def _payload_start(event: GoogleCalendarEventStartingSoonPayload) -> datetime | None:
+    """Return the occurrence start from a starting-soon payload, aware like the spawner's."""
+    if event.start_time:
+        try:
+            parsed = datetime.fromisoformat(event.start_time)
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+    if event.start_timestamp is not None:
+        return datetime.fromtimestamp(event.start_timestamp, tz=UTC)
+    return None
 
 
 async def _complete(todo: TodoDocument, subscription: TriggerSubscription) -> None:

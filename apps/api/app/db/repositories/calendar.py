@@ -48,6 +48,24 @@ class CalendarRepository(
         )
         return await self._rowcount(statement) > 0
 
+    async def set_proactive_preferences(
+        self, user_id: str, update: CalendarPreferencesUpdate
+    ) -> None:
+        """Upsert the proactive-calendar fields the update names; absent fields keep stored values."""
+        values = {
+            field: value
+            for field, value in update.model_dump(exclude_unset=True).items()
+            if field != "selected_calendars" and value is not None
+        }
+        if not values:
+            return
+        insert = pg_insert(CalendarPreferencesRow).values(user_id=user_id, **values)
+        statement = insert.on_conflict_do_update(
+            index_elements=[CalendarPreferencesRow.user_id],
+            set_={field: getattr(insert.excluded, field) for field in values},
+        )
+        await self._rowcount(statement)
+
     async def repair_selected_calendars(
         self, user_id: str, loaded: list[str] | None, repaired: list[str]
     ) -> None:

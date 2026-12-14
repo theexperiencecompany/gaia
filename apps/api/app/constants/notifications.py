@@ -197,6 +197,8 @@ class NotificationKind(StrEnum):
     APPROVAL = "approval"
     #: A run waits on the user's answer to its question.
     QUESTION = "question"
+    #: A calendar event is starting: the join/agenda/people packet for its todo.
+    CALENDAR_PACKET = "calendar_packet"
 
 
 #: The kinds a brief's notification takes.

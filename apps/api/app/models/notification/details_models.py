@@ -145,6 +145,18 @@ class QuestionNotification(BaseModel):
     conversation_id: str | None
 
 
+class CalendarPacketNotification(BaseModel):
+    """The starting-soon packet for one calendar event instance's todo."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.CALENDAR_PACKET]
+    todo_id: str | None
+    event_id: str
+    #: "t10" timed packet, "t24h" all-day deadline packet, or "late" short-lead packet.
+    lead_bucket: Literal["late", "t10", "t24h"]
+
+
 #: A notification's details, told apart by their kind.
 NotificationDetails = Annotated[
     BriefEditionNotification
@@ -162,6 +174,7 @@ NotificationDetails = Annotated[
     | MemoryReadyNotification
     | GmailPersonalizedNotification
     | ApprovalNotification
-    | QuestionNotification,
+    | QuestionNotification
+    | CalendarPacketNotification,
     Field(discriminator="kind"),
 ]
