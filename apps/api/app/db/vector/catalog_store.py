@@ -283,6 +283,8 @@ class CatalogStore(BaseStore):
                     )
                 )
                 await session.commit()
+        if not upserts:
+            return
         embedder = await catalog_embedder()
         for start in range(0, len(upserts), CATALOG_WRITE_CHUNK_DOCS):
             chunk = upserts[start : start + CATALOG_WRITE_CHUNK_DOCS]

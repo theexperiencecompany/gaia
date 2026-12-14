@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
 
 import pytest
 from redis.asyncio import Redis
@@ -240,6 +239,18 @@ class TestRetiredRowReport:
         assert "gone-too: 1 user row(s)" in out
 
 
+async def _catalog_pointer(engine: AsyncEngine, integration_id: str) -> None:
+    """Index an integration's subagent pointer as the catalogue stores it, with a stand-in vector."""
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO catalog_embeddings (namespace, key, model, value, content_hash, embedding)"
+                " VALUES ('subagents', :key, 'test-model', '{}'::jsonb, 'h', '[0.1, 0.2]')"
+            ),
+            {"key": integration_id},
+        )
+
+
 async def _custom_on(integration_id: str, server_url: str) -> None:
     await integration_repository.create(
         Integration.model_validate(
@@ -259,18 +270,17 @@ async def _custom_on(integration_id: str, server_url: str) -> None:
 
 
 class TestDeadHosts:
-    @pytest.fixture(autouse=True)
-    def _no_catalog(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # The vector catalogue is not what this tier tests; opening it would embed every builtin tool.
-        monkeypatch.setattr(script, "open_catalog_store", AsyncMock())
-
-    async def test_apply_removes_every_custom_integration_on_the_host_and_only_those(self) -> None:
+    async def test_apply_removes_every_custom_integration_on_the_host_and_only_those(
+        self, pg_engine: AsyncEngine
+    ) -> None:
         await _custom_on("on-smithery", "https://server.smithery.ai/@someone/search")
         await _custom_on("on-smithery-page", "https://smithery.ai/server/@someone/tasks")
         await _custom_on("lookalike", "https://notsmithery.ai/mcp")
         await _custom_on("elsewhere", "https://mcp.granola.ai/mcp")
         await _link("on-smithery", U1, U2)
         await _link("elsewhere", U3)
+        for integration_id in ("on-smithery", "elsewhere"):
+            await _catalog_pointer(pg_engine, integration_id)
 
         await script._run(_args(retired_ids=[], dead_hosts=["smithery.ai"], apply=True))
 
@@ -278,6 +288,18 @@ class TestDeadHosts:
         assert await integration_repository.get_custom("on-smithery-page") is None
         assert await user_integration_repository.user_ids_with_integration("on-smithery") == []
         assert await integration_repository.get_custom("lookalike") is not None
+        assert (
+            await _count(
+                pg_engine, "SELECT count(*) FROM catalog_embeddings WHERE key = 'on-smithery'"
+            )
+            == 0
+        )
+        assert (
+            await _count(
+                pg_engine, "SELECT count(*) FROM catalog_embeddings WHERE key = 'elsewhere'"
+            )
+            == 1
+        )
         assert await user_integration_repository.user_ids_with_integration("elsewhere") == [U3]
 
     async def test_a_dry_run_names_them_and_removes_nothing(

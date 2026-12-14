@@ -5,7 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
+from app.constants.catalog import CATALOG_STORE_PROVIDER
 from app.constants.integrations import IntegrationStatus
+from app.db.vector.catalog_store import CatalogStore
 from app.models.oauth_models import MCPAuthType
 from app.scripts import purge_retired_integrations as script
 
@@ -35,6 +37,17 @@ def _doc(integration_id: str, server_url: str | None) -> MagicMock:
     doc.name = integration_id.title()
     doc.mcp_config = MagicMock(server_url=server_url) if server_url else None
     return doc
+
+
+async def test_opening_the_catalog_registers_a_plain_store_under_its_provider_name() -> None:
+    with (
+        patch(f"{_MODULE}.providers.register") as register,
+        patch(f"{_MODULE}.get_catalog_store", AsyncMock()) as opened,
+    ):
+        await script.open_catalog_store()
+
+    register.assert_called_once_with(name=CATALOG_STORE_PROVIDER, loader_func=CatalogStore)
+    opened.assert_awaited_once()
 
 
 async def test_find_on_dead_hosts_keeps_only_custom_rows_served_from_them() -> None:
@@ -90,6 +103,16 @@ async def test_a_moved_server_that_needs_a_key_drops_each_users_credentials_and_
         call("u2", "perplexity", status=IntegrationStatus.EXPIRED),
     ]
     assert seams.invalidate.await_args_list == [call("u1"), call("u2")]
+
+
+async def test_a_user_is_expired_before_their_credential_goes(seams: MagicMock) -> None:
+    order = MagicMock()
+    order.attach_mock(seams.set_status, "expire")
+    order.attach_mock(seams.store.return_value.delete_credentials, "delete")
+
+    await script.reset_moved_server("perplexity")
+
+    assert [name for name, *_ in order.mock_calls][:2] == ["expire", "delete"]
 
 
 async def test_a_moved_server_with_no_sign_in_keeps_users_connected(seams: MagicMock) -> None:

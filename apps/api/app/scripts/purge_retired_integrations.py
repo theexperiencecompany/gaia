@@ -40,12 +40,13 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from app.config.oauth_config import get_integration_by_id
+from app.constants.catalog import CATALOG_STORE_PROVIDER
 from app.constants.integrations import IntegrationStatus
+from app.core.lazy_loader import providers
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.vector.catalog_provider import initialize_catalog_store
-from app.db.vector.catalog_store import get_catalog_store
+from app.db.vector.catalog_store import CatalogStore, get_catalog_store
 from app.models.integration_models import Integration
 from app.models.oauth_models import MCPAuthType
 from app.services.composio.user_toolkits import load_user_toolkits
@@ -136,19 +137,23 @@ async def reset_moved_server(integration_id: str) -> list[str]:
         credential = await store.get_credential(integration_id)
         if credential is None or credential.auth_type != MCPAuthType.OAUTH:
             continue
-        await store.delete_credentials(integration_id)
+        # Expire first: a run stopped between the two writes leaves the credential, so a rerun finishes it.
         if integration.mcp_config.requires_auth:
             await user_integration_repository.set_status(
                 user_id, integration_id, status=IntegrationStatus.EXPIRED
             )
+        await store.delete_credentials(integration_id)
         await invalidate_user_integration_caches(user_id)
         reset.append(user_id)
     return reset
 
 
 async def open_catalog_store() -> None:
-    """Open the tool catalogue before any row goes: its cleanup runs after the delete and could not be retried."""
-    initialize_catalog_store()
+    """Make the tool catalogue reachable before any row goes: its cleanup runs after the delete and is never retried.
+
+    The API seeds the catalogue at boot; this process only removes rows, which needs no embedder or tool registry.
+    """
+    providers.register(name=CATALOG_STORE_PROVIDER, loader_func=CatalogStore)
     await get_catalog_store()
 
 
