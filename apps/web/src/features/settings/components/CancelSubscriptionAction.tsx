@@ -58,7 +58,6 @@ export function CancelSubscriptionAction({
         <GaiaButton
           variant="danger-soft"
           size="sm"
-          className="w-full"
           isPending={isCancelling}
           onPress={handleCancelSubscription}
         >

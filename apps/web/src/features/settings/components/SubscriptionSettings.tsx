@@ -8,6 +8,7 @@ import {
   useUserSubscriptionStatus,
 } from "@/features/pricing/hooks/usePricing";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
+import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import {
   formatDate,
@@ -87,14 +88,22 @@ export function SubscriptionSettings() {
           nextBillingLabel={null}
         />
 
-        <SettingsSection title="Actions">
-          <div className="space-y-2 px-4 py-3.5">
-            {needsRecovery ? (
+        {needsRecovery && latest.cancel_at_next_billing_date !== true ? (
+          <SettingsSection>
+            <SettingsRow
+              label="Cancel subscription"
+              description="Your subscription will be cancelled. You can resubscribe anytime."
+              variant="danger"
+            >
               <CancelSubscriptionAction
                 subscription={latest}
                 refetchStatus={refetchStatus}
               />
-            ) : (
+            </SettingsRow>
+          </SettingsSection>
+        ) : (
+          <SettingsSection title="Actions">
+            <div className="px-4 py-3.5">
               <GaiaButton
                 variant="accent-soft"
                 onPress={() =>
@@ -108,9 +117,9 @@ export function SubscriptionSettings() {
               >
                 View plans
               </GaiaButton>
-            )}
-          </div>
-        </SettingsSection>
+            </div>
+          </SettingsSection>
+        )}
       </SettingsPage>
     );
   }
@@ -199,7 +208,7 @@ export function SubscriptionSettings() {
 
       {/* Actions */}
       <SettingsSection title="Actions">
-        <div className="space-y-2 px-4 py-3.5">
+        <div className="px-4 py-3.5">
           <GaiaButton
             variant="accent-soft"
             onPress={() =>
@@ -213,15 +222,23 @@ export function SubscriptionSettings() {
           >
             View plans
           </GaiaButton>
+        </div>
+      </SettingsSection>
 
-          {subscription && (
+      {subscription && !cancellationScheduled && (
+        <SettingsSection>
+          <SettingsRow
+            label="Cancel subscription"
+            description="You'll keep Pro until the end of your current billing period, then it won't renew."
+            variant="danger"
+          >
             <CancelSubscriptionAction
               subscription={subscription}
               refetchStatus={refetchStatus}
             />
-          )}
-        </div>
-      </SettingsSection>
+          </SettingsRow>
+        </SettingsSection>
+      )}
     </SettingsPage>
   );
 }
