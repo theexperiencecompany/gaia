@@ -693,6 +693,8 @@ class TestGetIntegrationTools:
             await get_integration_tools("custom-tool", USER_ID)
 
         assert exc_info.value.status_code == 403
+        assert exc_info.value.message == "Integration not accessible"
+        assert exc_info.value.why == "This integration is private and not in your workspace"
         mock_deps.has.assert_awaited_once_with(resolved, USER_ID)
         mock_deps.tools.assert_not_awaited()
 
