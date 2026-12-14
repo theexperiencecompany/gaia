@@ -103,21 +103,23 @@ export function SubscriptionSettings() {
           </SettingsSection>
         ) : (
           <SettingsSection title="Actions">
-            <div className="px-4 py-3.5">
+            <SettingsRow
+              label="Plans"
+              description="Monthly and yearly Pro, side by side."
+            >
               <GaiaButton
                 variant="accent-soft"
+                size="sm"
                 onPress={() =>
                   openUpgradeModal(undefined, {
                     dismissible: true,
                     source: "settings_subscription",
                   })
                 }
-                size="sm"
-                className="w-full"
               >
                 View plans
               </GaiaButton>
-            </div>
+            </SettingsRow>
           </SettingsSection>
         )}
       </SettingsPage>
@@ -208,25 +210,24 @@ export function SubscriptionSettings() {
 
       {/* Actions */}
       <SettingsSection title="Actions">
-        <div className="px-4 py-3.5">
+        <SettingsRow
+          label="Change plan"
+          description="Switch between monthly and yearly billing."
+        >
           <GaiaButton
             variant="accent-soft"
+            size="sm"
             onPress={() =>
               openUpgradeModal(undefined, {
                 dismissible: true,
                 source: "settings_subscription",
               })
             }
-            size="sm"
-            className="w-full"
           >
             View plans
           </GaiaButton>
-        </div>
-      </SettingsSection>
-
-      {subscription && !cancellationScheduled && (
-        <SettingsSection>
+        </SettingsRow>
+        {subscription && !cancellationScheduled && (
           <SettingsRow
             label="Cancel subscription"
             description="You'll keep Pro until the end of your current billing period, then it won't renew."
@@ -237,8 +238,8 @@ export function SubscriptionSettings() {
               refetchStatus={refetchStatus}
             />
           </SettingsRow>
-        </SettingsSection>
-      )}
+        )}
+      </SettingsSection>
     </SettingsPage>
   );
 }
