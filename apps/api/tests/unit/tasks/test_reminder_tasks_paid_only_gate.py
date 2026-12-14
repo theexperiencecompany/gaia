@@ -59,7 +59,7 @@ async def test_free_user_reminder_does_not_fire() -> None:
     with (
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ) as notify,
         patch(f"{MODULE}.capture") as capture,
     ):
@@ -76,7 +76,7 @@ async def test_the_block_reaches_the_funnel_under_the_blocked_users_own_id() -> 
     with (
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.capture_paywall_block") as block,
     ):
@@ -90,7 +90,7 @@ async def test_a_paying_users_reminder_is_never_captured_as_blocked() -> None:
         patch(f"{MODULE}.is_paid", AsyncMock(return_value=True)),
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.capture_paywall_block") as block,
     ):
@@ -105,7 +105,7 @@ async def test_the_skip_is_recorded_on_the_wide_event_with_both_ids() -> None:
     with (
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.log") as mock_log,
     ):
@@ -133,7 +133,7 @@ async def test_a_user_who_just_paid_fires_off_the_row_not_the_stale_cache() -> N
         patch("app.decorators.entitlements.invalidate_plan_cache", new_callable=AsyncMock),
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ) as notify,
         patch(f"{MODULE}.capture"),
     ):
@@ -149,7 +149,7 @@ async def test_the_gate_asks_about_the_reminders_own_owner() -> None:
         patch(f"{MODULE}.is_paid", is_active),
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.capture"),
     ):

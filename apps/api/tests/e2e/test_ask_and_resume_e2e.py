@@ -109,7 +109,7 @@ def _answers_read_as_answers() -> Iterator[None]:
 @contextmanager
 def _told_in_telegram() -> Iterator[None]:
     """Make Telegram the user's chat app, so a question is sent there and a reply there answers it."""
-    chat = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1", "priority")
+    chat = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1")
     with (
         patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=chat)),
         patch("app.services.hil.notify.waiting_channels", lambda _chat: waiting_channels(None)),
