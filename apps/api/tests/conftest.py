@@ -45,7 +45,7 @@ load_hypothesis_profile()
 # here (not at the top) because it must run before any app module loads.
 import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side effects
 
-# Imported after the env setup above: document models extend MongoDocument,
+# Imported after the env setup above: document models extend StoredDocument,
 # pulling in app.config.settings which instantiates settings at import
 # time; without ENV set first it boots as production and fails.
 from app.config.posthog import init_posthog
@@ -64,8 +64,8 @@ from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySur
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
-# via the global _get_mongodb_instance mock. CI sets USE_REAL_SERVICES=1 so
-# integration/service/e2e tests reach the real Postgres/Redis/MongoDB/pgvector.
+# via the Redis fence below. CI sets USE_REAL_SERVICES=1 so
+# integration/service/e2e tests reach the real Postgres (with pgvector) and Redis.
 
 _USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
 
@@ -106,7 +106,7 @@ _rate_limiting_patches = [
 ]
 
 # ---------------------------------------------------------------------------
-# Redis fence — mirror of the MongoDB fence, at the same gate.
+# Redis fence, behind the USE_REAL_SERVICES gate.
 
 # The unit tier is hermetic, but Redis was not fenced: any path reaching
 # redis_cache.client opened a real socket, which hangs where the port is
@@ -253,17 +253,13 @@ class _FenceAsyncRedis:
 
 _fence_redis_client = _FenceAsyncRedis()
 
-# Only mock MongoDB/Redis when real services are NOT available. When
-# USE_REAL_SERVICES=1 the CI service containers are running MongoDB/Redis and
+# Only fence Redis when real services are NOT available. When
+# USE_REAL_SERVICES=1 the CI service containers are running Postgres/Redis and
 # integration/e2e/service tests should reach them.
 _infra_patches = (
     []
     if _USE_REAL_SERVICES
     else [
-        patch(
-            "app.db.mongodb.collections._get_mongodb_instance",
-            return_value=MagicMock(),
-        ),
         patch(
             "app.db.redis.TimedRedis.from_url",
             return_value=_fence_redis_client,
@@ -629,7 +625,7 @@ def pytest_configure(config):
     )
     config.addinivalue_line(
         "markers",
-        "service: Service integration tests (require real Postgres/Redis/MongoDB)",
+        "service: Service integration tests (require real Postgres/Redis)",
     )
     config.addinivalue_line("markers", "e2e: End-to-end tests (real or near-real services)")
     config.addinivalue_line("markers", "composio: Composio integration tests (require credentials)")
@@ -802,11 +798,6 @@ def core_tool_registry() -> Iterator[None]:
         return_value=registry,
     ):
         yield
-
-
-@pytest.fixture
-def mock_mongodb():
-    return AsyncMock()
 
 
 @pytest.fixture

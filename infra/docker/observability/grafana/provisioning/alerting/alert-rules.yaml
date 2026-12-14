@@ -307,56 +307,6 @@ groups:
           severity: warning
           service: api
 
-      # 5. Postgres connections >80% of max
-      - uid: gaia-postgres-connections
-        title: Postgres is running out of connections
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: sum(pg_stat_activity_count{datname="langgraph"}) / on() pg_settings_max_connections
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: gt, params: [0.8] }
-        noDataState: OK
-        execErrState: Error
-        for: 5m
-        annotations:
-          summary: >-
-            {{ if $values.B }}Postgres is using
-            {{ $values.B.Value | humanizePercentage }} of its connection limit
-            (threshold 80%){{ else }}Unable to read Postgres connection usage — this
-            rule could not be evaluated, which almost always means Prometheus is down or
-            unreachable.{{ end }}
-          description: >-
-            The langgraph database is the LangGraph checkpointer — it holds
-            conversation thread state. Once connections are exhausted new chat
-            turns cannot check one out and fall back to in-memory state, which
-            loses thread continuity. Check "Connections by State" for idle or
-            idle-in-transaction connections that are not being released.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-connections
-          __dashboardUid__: gaia-databases
-          __panelId__: "1"
-        labels:
-          severity: warning
-          service: postgres
-
       # 7. Host disk root >85%
       - uid: gaia-host-disk
         title: Host disk is nearly full
@@ -783,7 +733,7 @@ groups:
             Same signal as the warning-tier latency rule, at the point where the
             product is effectively unusable rather than merely slow. Treat it as an incident: check whether the API is
             saturated (event-loop lag, CPU) or a database it reads on every
-            request (Mongo, Redis, Postgres) is slow.
+            request (Postgres, Redis) is slow.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-p95-latency-critical
           __dashboardUid__: gaia-api-prometheus
           __panelId__: "6"
@@ -1025,69 +975,11 @@ groups:
           severity: critical
           service: api
 
-      # 20. Postgres itself is refusing connections. `up{job="postgres"}` (rule
-      # 10) scrapes postgres_exporter:9187 — the sidecar, which keeps answering
-      # scrapes while the database behind it is dead, so rule 10 stays green.
-      # pg_up is the exporter's own connect result and is the only signal for the
-      # database itself. noDataState is OK deliberately: pg_up vanishing means the
-      # *exporter* died, and rule 10 already owns that — alerting here would print
-      # a false cause. No dashboard link: no panel charts pg_up.
-      - uid: gaia-postgres-down
-        title: Postgres is not accepting connections
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: pg_up
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: lt, params: [1] }
-        noDataState: OK
-        execErrState: Error
-        for: 2m
-        annotations:
-          summary: >-
-            {{ if $values.B }}Postgres has not accepted a connection from its exporter
-            for 2 minutes (pg_up is {{ printf "%.0f" $values.B.Value }}, healthy is
-            1){{ else }}Unable to read Postgres connectivity — this rule could not be
-            evaluated, which almost always means Prometheus is down or
-            unreachable.{{ end }}
-          description: >-
-            The langgraph database is the LangGraph checkpointer holding
-            conversation thread state. While it is unreachable every chat turn
-            fails to check out a connection and silently falls back to in-memory
-            state, so users lose thread continuity with no error shown. The
-            connection-saturation rule cannot see this — its metric disappears
-            along with the database. This is the database, not its exporter:
-            the exporter is still up and answering scrapes. Check the postgres
-            container and its logs first.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-down
-        labels:
-          severity: critical
-          service: postgres
-          incident: availability
-
-      # 21. Redis itself is refusing connections. Same structural blind spot as
-      # rule 20: `up{job="redis"}` scrapes redis_exporter:9121, not Redis.
-      # redis_up is emitted on every scrape and goes 0 when the exporter cannot
-      # reach Redis. noDataState OK for the same reason as rule 20 — an absent
-      # redis_up means the exporter died, which rule 10 owns.
+      # 21. Redis itself is refusing connections. `up{job="redis"}` (rule 10)
+      # scrapes redis_exporter:9121, the sidecar, which keeps answering while Redis
+      # is dead. redis_up is emitted on every scrape and goes 0 when the exporter
+      # cannot reach Redis. noDataState OK: an absent redis_up means the exporter
+      # died, which rule 10 owns.
       - uid: gaia-redis-down
         title: Redis is not accepting connections
         condition: C
@@ -1264,9 +1156,8 @@ groups:
           incident: availability
 
       # 34. The API cannot reach one of the services it needs. /health/ready
-      # makes a real round trip to Mongo, Postgres, Redis and RabbitMQ
-      # and answers 503 when any fails. MongoDB has no exporter, so this probe is
-      # its only signal. No dashboard link: nothing charts this probe.
+      # makes a real round trip to Postgres, Redis and RabbitMQ and answers
+      # 503 when any fails. No dashboard link: nothing charts this probe.
       - uid: gaia-api-dependencies-not-ready
         title: API cannot reach one of its databases
         condition: C
@@ -1295,10 +1186,9 @@ groups:
         annotations:
           summary: The API readiness check has been failing for 3 minutes
           description: >-
-            The API is up but one of MongoDB, Postgres, Redis or RabbitMQ
-            did not answer it. MongoDB down means no sign-in, no
-            conversations and no settings for anyone; the others have their own
-            alerts, which will be in this thread if they are the cause. Read
+            The API is up but one of Postgres, Redis or RabbitMQ did
+            not answer it. Each has its own alert, which will be in this thread
+            if it is the cause. Read
             /health/ready from inside the stack: its body names the service that
             failed and the error.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-dependencies-not-ready
@@ -1959,7 +1849,7 @@ groups:
             Users whose brief run failed got no brief this morning. The kind label
             says daily or weekly. Find the failed runs in the worker's wide events
             (workflow.briefing_outcome is absent, errors[] holds the cause) and fix
-            what they share: a model provider, the edition renderer, Mongo.
+            what they share: a model provider, the edition renderer, Postgres.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-run-failures
         labels:
           severity: critical
@@ -2063,7 +1953,7 @@ groups:
 
       # 32. Share links cannot be minted. gaia_link_mint_total{outcome} counts every
       # short-link mint; a failed one leaves a brief, artifact or file without the
-      # link the user was promised. Mints touch only Mongo and the blob store, so a
+      # link the user was promised. Mints touch only Postgres and the blob store, so a
       # few failing in an hour is already a dependency problem.
       - uid: gaia-link-mint-failures
         title: Share links are failing to mint
@@ -2744,7 +2634,7 @@ groups:
             todos that react to them did not start, so a user's 'when I get an
             email from X' automation silently did nothing. The API logs 'Webhook
             background processing failed' or 'timed out' with the event type.
-            Check Mongo and Redis health, then the last deploy.
+            Check Postgres and Redis health, then the last deploy.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-trigger-webhooks-failing
         labels:
           severity: warning
@@ -3183,6 +3073,237 @@ groups:
         labels:
           severity: warning
           service: api
+
+      # 20. An outbox effect was given up on. gaia_outbox_effect_total{effect,outcome}
+      # counts every attempt the outbox drain makes; failed means a row ran out of
+      # retries (about four hours of backoff), so the email, billing follow-up or
+      # support mail it carried never happened. One is already a lost effect.
+      - uid: gaia-outbox-effect-failed
+        title: An outbox effect failed for good
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_outbox_effect_total{outcome="failed"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} outbox effects
+            failed for good in the last hour{{ else }}Unable to read the outbox
+            effect count — this rule could not be evaluated, which almost always
+            means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A committed change owed an effect that never ran: a welcome email, a
+            workflow pause or resume, an inbox desk, the paid state in PostHog or
+            a support email. The row stays in the outbox table with status failed
+            and its last_error; the "Outbox effect failed for good" log line names
+            the row id, effect and error. Fix the cause, then set the row back to
+            pending with attempts 0 to run it again.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-outbox-effect-failed
+        labels:
+          severity: warning
+          service: api
+
+      # The app engine's Postgres pool, statements and errors (apps/api/app/db/metrics.py).
+      # Ratio rules need a minimum volume, so a quiet hour's single slow checkout stays quiet.
+      - uid: gaia-postgres-pool-wait
+        title: Requests are waiting for a database connection
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                (sum(rate(gaia_db_pool_wait_seconds_count{job="gaia-api"}[5m]))
+                - sum(rate(gaia_db_pool_wait_seconds_bucket{job="gaia-api", le="0.5"}[5m])))
+                / sum(rate(gaia_db_pool_wait_seconds_count{job="gaia-api"}[5m]))
+                and on() (sum(increase(gaia_db_pool_wait_seconds_count{job="gaia-api"}[5m])) >= 20)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of database
+            checkouts waited over 0.5s for a connection in the last 5 minutes (threshold
+            5%){{ else }}Unable to read the database pool wait — this rule could not be
+            evaluated, which almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The API's Postgres pool is exhausted: every request and background job that
+            touches the database queues behind it, and a checkout that waits 30s fails
+            with a pool timeout. Look for a long transaction holding connections
+            (PlanetScale Insights, pscale branch connections show) or a burst of jobs
+            before raising the pool: the pools of every API process share PgBouncer's
+            20 server connections (POSTGRES_POOL_SIZE in app/config/settings.py).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-pool-wait
+        labels:
+          severity: critical
+          service: postgres
+
+      - uid: gaia-postgres-query-errors
+        title: Database queries are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                sum(rate(gaia_db_errors_total{job="gaia-api", sqlstate_class!~"23|40"}[10m]))
+                / (sum(rate(gaia_db_statement_seconds_count{job="gaia-api"}[10m]))
+                + sum(rate(gaia_db_errors_total{job="gaia-api"}[10m])))
+                and on() (sum(increase(gaia_db_statement_seconds_count{job="gaia-api"}[10m])) >= 100)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.01] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of database
+            statements failed in the last 10 minutes (threshold 1%){{ else }}Unable to
+            read the database error rate — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Statements the API sends Postgres are failing, so the requests and jobs
+            behind them fail too. Constraint violations (class 23, an expected
+            duplicate) and lost conflicts (class 40, re-run, their own alert) are not
+            counted. Split gaia_db_errors_total by sqlstate_class: none is a dropped
+            connection or PgBouncer refusing clients, 57 a statement_timeout cancel, 55 a
+            lock_timeout, 53 the server out of resources, 42 a query the schema does not
+            match (a migration not applied).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-query-errors
+        labels:
+          severity: critical
+          service: postgres
+
+      - uid: gaia-postgres-slow-queries
+        title: Database queries are slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                1 - sum(rate(gaia_db_statement_seconds_bucket{job="gaia-api", le="1"}[15m]))
+                / sum(rate(gaia_db_statement_seconds_count{job="gaia-api"}[15m]))
+                and on() (sum(increase(gaia_db_statement_seconds_count{job="gaia-api"}[15m])) >= 100)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.01] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of database
+            statements took over 1s in the last 15 minutes (threshold 1%){{ else }}Unable
+            to read the database statement latency — this rule could not be evaluated,
+            which almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            One statement in a hundred takes over a second, which API response times and
+            chat turn latency feel next. PlanetScale Insights ranks the slow query
+            patterns: look for a sequential scan an index should serve, a lock wait, or
+            the branch at its CPU or IOPS limit.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-slow-queries
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-postgres-conflicts
+        title: Transactions keep deadlocking
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_db_errors_total{job="gaia-api", sqlstate_class="40"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [10] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} transactions lost a
+            deadlock or serialization conflict in the last hour (threshold 10){{ else }}Unable
+            to read the database conflict count — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Postgres aborted transactions as deadlock or serialization losers (SQLSTATE
+            class 40). run_in_unit_of_work re-runs them, so users mostly see slower
+            writes, but one that loses four times in a row fails. Find them in Loki: the
+            wide events carry db.retry, and each loss logs "transaction lost a conflict,
+            re-running it from the start" with its sqlstate. Two code paths take the
+            same rows in opposite orders.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-conflicts
+        labels:
+          severity: warning
+          service: postgres
 
   # Log rules read Loki, not Prometheus, so pint and promtool cannot test them:
   # tools/alert-rules/extract_promql.py validates their shape and names them as

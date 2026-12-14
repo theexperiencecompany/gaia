@@ -1,7 +1,6 @@
 """The quiet note: what a brief says instead of an edition when nothing new needs the reader."""
 
 from dataclasses import dataclass, field, replace
-from datetime import date
 
 from app.constants.briefing import (
     QUIET_NOTE_CALENDAR_UNREAD,
@@ -73,7 +72,7 @@ def _quiet_news(spec: BriefKindSpec, facts: QuietFacts, clock: UserClock) -> str
     if edition is None:
         return QUIET_NOTE_STILL
     when = when_sent(edition, clock)
-    days = (clock.today - date.fromisoformat(edition.date)).days
+    days = (clock.today - edition.date).days
     if days == 1:
         return QUIET_NOTE_STILL_SINCE.format(when=when)
     return QUIET_NOTE_STILL_FOR.format(days=days, when=when)
@@ -100,7 +99,7 @@ def quiet_note(clock: UserClock, spec: BriefKindSpec, facts: QuietFacts) -> Brie
     return BriefingPayload(
         form=BriefForm.QUIET_NOTE,
         kicker=spec.kicker,
-        date=clock.date_str,
+        date=clock.today,
         headline=QUIET_NOTE_UNREAD_HEADLINE if facts.unread else spec.quiet.headline,
         lede="",
         caption="",

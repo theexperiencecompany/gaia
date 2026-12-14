@@ -14,8 +14,7 @@ from app.models.conversation_screen_models import ScreenInsertFrame, ScreenUpdat
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.services.conversation.event_stream import event_lines, follow_screen
 from app.services.conversation.shown_links import shown_frame
-from app.services.links.placeholder_tokens import link_placeholder
-from app.services.links.placeholders import UNAVAILABLE_LINK
+from app.services.links.placeholders import UNAVAILABLE_LINK, link_placeholder
 from app.services.links.urls import build_url
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyItem
 from tests.factories import make_reply_item
@@ -34,7 +33,7 @@ URL = build_url("ab12cd")
 @pytest.fixture
 def live_link() -> Iterator[AsyncMock]:
     live = AsyncMock(return_value=[ShortLink(slug="ab12cd", user_id=USER, target=TARGET)])
-    with patch.object(short_link_repository, "live_for_owner", live):
+    with patch.object(short_link_repository, "live_by_short_ids", live):
         yield live
 
 

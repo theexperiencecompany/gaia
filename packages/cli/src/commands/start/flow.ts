@@ -21,6 +21,7 @@ import {
   waitForGaia,
 } from "../../lib/start-steps.js";
 import type { CLIStore } from "../../ui/store.js";
+import { UPGRADE_STEP, upgradeData } from "../../upgrades/upgrade-row.js";
 
 function fail(store: CLIStore, error: Error): void {
   endActiveStep(store, "failed");
@@ -38,6 +39,7 @@ export async function runStartFlow(
       doneLabel: "Docker is ready",
       minor: true,
     },
+    UPGRADE_STEP,
     imagesStep(options.build === true),
     START_STEP,
   ]);
@@ -74,6 +76,12 @@ export async function runStartFlow(
 
   const portOverrides = readDockerComposePortOverrides(repoPath);
   const webPort = portOverrides[DEFAULT_WEB_PORT] ?? DEFAULT_WEB_PORT;
+  try {
+    await upgradeData(store, repoPath, { build: options.build });
+  } catch (e) {
+    fail(store, e as Error);
+    return;
+  }
   let startedServices: number;
   try {
     startedServices = await startSelfhostServices(

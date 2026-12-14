@@ -17,6 +17,28 @@
       "repositoryName": "theexperiencecompany/gaia"
     }
   },
+  "namedInputs": {
+    "dbSchema": [
+      "{projectRoot}/app/**/*",
+      "{projectRoot}/alembic.ini",
+      "{projectRoot}/scripts/alembic_offline.py",
+      "{projectRoot}/scripts/schema_db.py",
+      "{projectRoot}/scripts/schema_parity.py",
+      "{projectRoot}/scripts/splinter/**/*",
+      "{projectRoot}/scripts/pg_index_health/**/*",
+      "{projectRoot}/pyproject.toml",
+      "{workspaceRoot}/scripts/dev/db-gates.sh",
+      "{workspaceRoot}/scripts/dev/real-uv.sh",
+      "{workspaceRoot}/scripts/ci/test-services.sh",
+      "{workspaceRoot}/scripts/ci/lib/**/*",
+      "{workspaceRoot}/infra/docker/postgres/**/*",
+      "{workspaceRoot}/config/squawk.toml",
+      "{workspaceRoot}/config/tbls.yml",
+      "{workspaceRoot}/mise.toml",
+      "{workspaceRoot}/libs/shared/py/**/*",
+      "python"
+    ]
+  },
   "targets": {
     "build": {
       "executor": "nx:noop",
@@ -160,6 +182,126 @@
           "job": "lint-python",
           "check": "mypy-api",
           "area": "python"
+        }
+      }
+    },
+    "db-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh check",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-db",
+          "check": "db-check",
+          "area": "contracts"
+        }
+      }
+    },
+    "db-lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lint",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-db",
+          "check": "db-lint",
+          "area": "contracts"
+        }
+      }
+    },
+    "db-schema-lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh schema-lint",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-db",
+          "check": "db-schema-lint",
+          "area": "contracts"
+        }
+      }
+    },
+    "db-splinter": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh splinter",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-db",
+          "check": "db-splinter",
+          "area": "security"
+        }
+      }
+    },
+    "db-plpgsql-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh plpgsql-check",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-db",
+          "check": "db-plpgsql-check",
+          "area": "contracts"
         }
       }
     },

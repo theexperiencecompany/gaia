@@ -1,7 +1,10 @@
 """Composio toolkit test fakes, apart from tests/helpers.py so suites that never touch user toolkits never import their repository."""
 
+from collections.abc import Sequence
+
 from app.db.repositories.composio_toolkits import InsertOutcome
 from app.models.composio_toolkit_models import ComposioToolkitDoc
+from app.models.oauth_models import OAuthIntegration
 
 
 class FakeToolkitsRepository:
@@ -19,3 +22,13 @@ class FakeToolkitsRepository:
 
     async def delete(self, slug: str) -> bool:
         return self.docs.pop(slug, None) is not None
+
+
+class FakeIntegrationRegistry:
+    """Stands in for integration_repository.register_platform; records the ids each save registered."""
+
+    def __init__(self) -> None:
+        self.registered: set[str] = set()
+
+    async def register_platform(self, integrations: Sequence[OAuthIntegration]) -> None:
+        self.registered.update(i.id for i in integrations)

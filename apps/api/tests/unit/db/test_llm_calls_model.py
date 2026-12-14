@@ -12,12 +12,8 @@ from datetime import UTC, datetime
 from pydantic import ValidationError
 import pytest
 
-from app.db.repositories.llm_calls import (
-    LLMCallDocument,
-    LLMCallUpdate,
-    carries_usage,
-    split_lane_thread,
-)
+from app.db.repositories.llm_calls import split_lane_thread
+from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate, carries_usage
 
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
 
@@ -129,7 +125,7 @@ def test_the_document_round_trips_every_field_it_was_given() -> None:
         workflow_execution_id="exec_wf-1_ab12cd34",
         job_id="job-9",
         task_name="run_workflow",
-        duration_ms=1843.5,
+        duration_ms=1843,
     )
 
     assert LLMCallDocument.model_validate(doc.model_dump()) == doc
@@ -161,7 +157,6 @@ def test_token_counts_and_cost_default_to_zero_not_none() -> None:
         charge_to_budget=True,
         model_requested="deepseek/deepseek-v4-flash",
         cost_source="table",
-        status="error",
         error_family="timeout",
     )
 

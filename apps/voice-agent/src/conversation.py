@@ -42,11 +42,15 @@ from src.constants import (
     EVENTS_WIRE,
     FOLLOW_RECONNECT_DELAY_S,
     FRONTEND_STREAM_TOPIC,
+    MAINTENANCE_ERROR_CODE,
+    MAINTENANCE_LINE,
     SSE_DATA_PREFIX,
     VOICE_SYSTEM_PROMPT,
     LogTag,
 )
 from src.speech import Flush, ReplySpeech
+
+HTTP_SERVICE_UNAVAILABLE = 503
 
 _Item = Annotated[ReplyItem | ScreenItemHeader, Field(union_mode="left_to_right")]
 
@@ -101,10 +105,16 @@ class StaleScreen(Exception):
     """A patch was written against a copy of a reply this session does not hold."""
 
 
+class MaintenanceError(Exception):
+    """The API refused a request because GAIA is switched off for an upgrade."""
+
+
 class Speaker(Protocol):
     """What speaks a reply: the AgentSession, whose say() plays a text stream as one interruptible speech."""
 
     def say(self, text: AsyncIterable[str]) -> SpeechHandle: ...
+
+    def shutdown(self, *, drain: bool = True) -> None: ...
 
 
 class VoiceConversation:
@@ -146,15 +156,34 @@ class VoiceConversation:
             # A session started outside a conversation opens a new one; the client mints its id.
             await self.set_conversation_id(str(uuid4()))
         conversation_id = self._conversation()
-        accepted = await self._post(
-            f"/api/v1/conversations/{conversation_id}/messages",
-            {"message_id": uuid4().hex, "text": text, "voice": True},
-        )
+        try:
+            accepted = await self._post(
+                f"/api/v1/conversations/{conversation_id}/messages",
+                {"message_id": uuid4().hex, "text": text, "voice": True},
+            )
+        except MaintenanceError:
+            await self._end_for_maintenance()
+            return
         seq = accepted["seq"]
         if not isinstance(seq, int):
             raise TypeError(f"the API accepted the turn without a seq: {accepted!r}")
         if self._follower is None or self._follower.done():
             self._follower = asyncio.create_task(self._follow(conversation_id, seq))
+
+    async def _end_for_maintenance(self) -> None:
+        """Say the maintenance line, then ask the session to end.
+
+        shutdown, not aclose: the close drains the session's speech tasks, and the user-turn
+        callback this may run in is one of them, so awaiting it here would wait on itself.
+        """
+        if self.speaker is None:
+            raise RuntimeError("the voice session has no speaker yet")
+        # The line queues behind any reply still speaking, and no more of its text will come.
+        for speech in self._speeches.values():
+            if not speech.settled:
+                speech.finish()
+        await self.speaker.say(_one_utterance(MAINTENANCE_LINE)).wait_for_playout()
+        self.speaker.shutdown()
 
     async def forward(self, payload: str) -> None:
         """Send a display event to the frontend over the room's data channel."""
@@ -171,15 +200,18 @@ class VoiceConversation:
         """Speak every reply opened after after_seq, reopening the stream as it ends.
 
         A stream that cannot be opened is retried under STREAM_RECONNECT and then raised; a refusal
-        (a 4xx other than 408 and 429) is raised at once.
+        (a 4xx other than 408 and 429) is raised at once, and maintenance ends the session.
         """
         # The first turn's own entry: the stream then opens on what came after it.
         self._head = after_seq
-        while True:
-            async for attempt in retrying(STREAM_RECONNECT, _reconnectable, _log_drop):
-                with attempt:
-                    await self._follow_once(conversation_id, after_seq)
-            await asyncio.sleep(FOLLOW_RECONNECT_DELAY_S)
+        try:
+            while True:
+                async for attempt in retrying(STREAM_RECONNECT, _reconnectable, _log_drop):
+                    with attempt:
+                        await self._follow_once(conversation_id, after_seq)
+                await asyncio.sleep(FOLLOW_RECONNECT_DELAY_S)
+        except MaintenanceError:
+            await self._end_for_maintenance()
 
     async def _follow_once(self, conversation_id: str, after_seq: int) -> None:
         """Read one connection; a drop after it delivered ends it like a close, so the retries start over."""
@@ -330,7 +362,7 @@ class VoiceConversation:
             headers=self._headers(),
             timeout=aiohttp.ClientTimeout(total=None, sock_read=None),
         ) as resp:
-            resp.raise_for_status()
+            await _raise_for_refusal(resp)
             async for raw in resp.content:
                 line = raw.decode("utf-8").strip()
                 if line.startswith(SSE_DATA_PREFIX):
@@ -346,7 +378,7 @@ class VoiceConversation:
                     status=resp.status,
                     body=(await resp.text())[:500],
                 )
-            resp.raise_for_status()
+            await _raise_for_refusal(resp)
             payload: dict[str, object] = await resp.json()
             return payload
 
@@ -373,6 +405,26 @@ class VoiceConversation:
     async def _send_room_text(self, text: str, topic: str) -> None:
         if self.room.local_participant is not None:
             await self.room.local_participant.send_text(text, topic=topic)
+
+
+async def _raise_for_refusal(resp: aiohttp.ClientResponse) -> None:
+    """Raise MaintenanceError for the API's 503 MAINTENANCE, ClientResponseError for any other refusal."""
+    if (
+        resp.status == HTTP_SERVICE_UNAVAILABLE
+        and _error_code(await resp.text()) == MAINTENANCE_ERROR_CODE
+    ):
+        raise MaintenanceError
+    resp.raise_for_status()
+
+
+def _error_code(body: str) -> str | None:
+    """Return the ``code`` of an error envelope body, or None when the body is not one."""
+    try:
+        envelope = json.loads(body)
+    except ValueError:
+        return None
+    code = envelope.get("code") if isinstance(envelope, dict) else None
+    return code if isinstance(code, str) else None
 
 
 async def _one_utterance(text: str) -> AsyncIterator[str]:

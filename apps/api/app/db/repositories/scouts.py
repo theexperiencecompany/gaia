@@ -1,34 +1,41 @@
-"""Repository for the scouts collection: one document per (user, connected integration)."""
+"""Repository for the scouts table: one row per (user, connected integration), UNIQUE."""
 
-from collections.abc import Mapping
-
-from app.db.repositories.base import UserScopedRepository
+from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.tables.briefings import ScoutRow
 from app.models.scout_models import ScoutDocument, ScoutUpdate
 
+_KEY = (ScoutRow.user_id, ScoutRow.integration_id)
 
-class ScoutsRepository(UserScopedRepository[ScoutDocument, ScoutUpdate]):
-    collection_name = "scouts"
+
+class ScoutsRepository(UserScopedPostgresRepository[ScoutDocument, ScoutUpdate]):
+    table = ScoutRow
     document_model = ScoutDocument
     update_model = ScoutUpdate
     uses_object_id = True
-    cache_policy = None
 
     async def find_for(self, user_id: str, integration_id: str) -> ScoutDocument | None:
-        return await self._find_one({"user_id": user_id, "integration_id": integration_id})
+        return await self._find_one(
+            self._owned_by(user_id), ScoutRow.integration_id == integration_id
+        )
 
     async def replace(self, scout: ScoutDocument) -> None:
         """Store scout as the user's one scout for its integration, replacing any earlier one."""
-        key = {"user_id": scout.user_id, "integration_id": scout.integration_id}
-        update: dict[str, Mapping[str, object]] = {"$set": scout.model_dump(exclude={"id"})}
-        await self._apply_raw_update_unfetched(key, update, upsert=True)
+        upsert = self._insert_statement(scout)
+        replaced = {
+            name: upsert.excluded[name]
+            for name in (*ScoutDocument.model_fields, "updated_at")
+            if name != "id"
+        }
+        await self._rowcount(upsert.on_conflict_do_update(index_elements=list(_KEY), set_=replaced))
 
     async def count_on_recipe(self, recipe_id: str) -> int:
         """Count the users whose scout replays the recipe, across every user."""
-        return await self._raw_collection().count_documents({"recipe_id": recipe_id})
+        return await self._count(ScoutRow.recipe_id == recipe_id)
 
     async def delete_for(self, user_id: str, integration_id: str) -> int:
-        key = {"user_id": user_id, "integration_id": integration_id}
-        return await self._delete_many(key)
+        return await self._delete_where(
+            self._owned_by(user_id), ScoutRow.integration_id == integration_id
+        )
 
 
 scouts_repository = ScoutsRepository()

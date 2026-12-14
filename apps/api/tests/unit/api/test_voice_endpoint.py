@@ -354,7 +354,7 @@ class TestSelectVoice:
 
     @patch("app.api.v1.endpoints.voice.set_user_voice", new_callable=AsyncMock)
     async def test_service_error_is_500(self, mock_set: AsyncMock, client: AsyncClient):
-        mock_set.side_effect = Exception("mongo down")
+        mock_set.side_effect = Exception("database down")
         resp = await client.put(f"{VOICE_BASE}/voice/voices/selected", json={"voice_id": "voice-1"})
         assert resp.status_code == 500
 
@@ -419,7 +419,7 @@ class TestStarVoice:
 
     @patch("app.api.v1.endpoints.voice.set_voice_star", new_callable=AsyncMock)
     async def test_service_error_is_500(self, mock_star: AsyncMock, client: AsyncClient):
-        mock_star.side_effect = Exception("mongo down")
+        mock_star.side_effect = Exception("database down")
         resp = await client.put(f"{VOICE_BASE}/voice/voices/voice-1/star", json={"starred": True})
         assert resp.status_code == 500
 

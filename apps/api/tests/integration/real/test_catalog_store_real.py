@@ -16,9 +16,9 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from app.db.tables.vectors import CatalogEmbedding
 from app.db.vector import catalog_store
 from app.db.vector.catalog_store import CatalogEmbedder, CatalogStore
-from app.models.vector_db_models import CatalogEmbedding
 
 pytestmark = pytest.mark.integration
 

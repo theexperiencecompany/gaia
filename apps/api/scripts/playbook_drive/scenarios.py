@@ -235,7 +235,7 @@ def executor_failed(observation: Observation, ctx: Context) -> bool:
     return (
         observation.execution.status == "failed"
         and bool(observation.execution.error_message)
-        and ctx.store.count_notifications(ctx.user_id, ctx.marks["started"], "X1 an executor") == 1
+        and ctx.client.count_notifications(ctx.marks["started"], "X1 an executor") == 1
     )
 
 

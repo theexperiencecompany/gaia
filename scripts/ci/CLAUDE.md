@@ -18,9 +18,9 @@ lane without grepping the workflow first.
 | Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
 | Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path`, `retry-scope` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
-| The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `mongo`, `logs` |
+| The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `postgres`, `logs` |
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
-| Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
+| Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
 | The PostHog project: the event catalog contract, and the CSP soak its violation reports measure | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak` |
 | Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `queue-verified` |
 | Publishing what a green master produced | `release.sh` | `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
@@ -46,9 +46,8 @@ Release and deploy are two concepts, not one: `release.sh` publishes artifacts
 A backend deploy runs in this order, and each step must succeed before the next:
 `deploy.sh migrate` runs the release's data migrations (`apps/api/scripts/post_deploy.py`)
 as a one-off Swarm job of the image about to roll, with the backend's environment,
-secrets, networks and working directory copied from its live task template, then the
-conversation check (and, only when it finds work, the catch-up with the old writers
-stopped); then `deploy.sh stack` rolls the services; then convergence, `verify-commit`, the
+secrets, networks and working directory copied from its live task template; then
+`deploy.sh stack` rolls the services; then convergence, `verify-commit`, the
 `:latest` retag, and `deploy.sh smoke`, which reads prod as an anonymous visitor
 (`lib/prod_smoke.py` over `lib/prod-smoke-targets.toml`) and alerts on a failure without
 changing production: rolling back stays a person's call. No API or
@@ -56,9 +55,7 @@ worker of a release ever serves before its migrations finished. The previous rel
 keeps serving while the job runs, so a migration that moves a field leaves it reading
 that field's default for those minutes, so a migration that moves a field is
 expand/contract: the expand copies and keeps the old field, and the contract step that drops
-it runs a release later. `apps/api/scripts/contract_moved_fields.py` is the pending contract
-for the todo and notification moves; the next release appends it to `POST_DEPLOY_STEPS`
-(`infra/docker/CLAUDE.md`). Self-host gets the same order from the
+it runs a release later. Self-host gets the same order from the
 `migrate` service in `packages/cli/selfhost/docker-compose.selfhost.yml`, which the API
 and worker wait on; Render runs it as their `preDeployCommand`.
 
@@ -160,8 +157,10 @@ mutation-driven commits: the 4 real bugs were all decision logic) and approved
 by the founder in that narrow form. Modules: `mutation_matrix.exclusion`, read
 by `plan`, `local` and a `module` run that derives its own scope, skips `app/scripts/migrate_*` and `backfill_*`
 (one-shot data migrations; every other operator script, such as deleting a
-user, stays mutated; `apps/api/scripts/` is outside `app/` and never reached the lane)
-and declarative modules — every top-level statement an import, docstring, enum
+user, stays mutated; `apps/api/scripts/` is outside `app/` and never reached the lane),
+`app/db/migrations/` (Alembic loads them by path; the schema contract tests run every
+upgrade and downgrade), a skill's `templates/` (example code the agent copies; both
+approved 2026-12-09) and declarative modules — every top-level statement an import, docstring, enum
 or assignment with no branch, comprehension or lambda (prompt text, constants;
 an enum member is held to the same assignment rule).
 Mutants: `mutation_classify.py` grades a survivor inside a call on the logger
@@ -216,7 +215,7 @@ from 1.1 GB to 8 GB in 50 s and the OOM killer took the whole hosted runner,
 which GitHub reports as "the runner has received a shutdown signal". The constants were fitted
 to PR #1799 (runs 43665639573 and 43677307541), where packing by count left shard 3/6 with 54
 modules and a 30-minute timeout. The same run stopped
-`repositories/conversations.py` and `conversation/mongo_log.py` at the fixed
+`repositories/conversations.py` and `conversation/mongo_log.py` (both since replaced) at the fixed
 720 s cap with 452/519 and 383/521 mutants graded. Refit them from a later
 run's `shard.log` phases when the lane's machines or worker counts change.
 

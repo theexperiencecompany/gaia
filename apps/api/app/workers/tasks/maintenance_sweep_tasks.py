@@ -319,11 +319,11 @@ def _is_dormant(todo: TodoDocument, now: datetime) -> bool:
     label has sat past WAITING_LABEL_MAX_DAYS, at which point it's stuck and
     should surface anyway.
     """
-    updated_at = todo.updated_at
-    if not updated_at:
+    activity_at = todo.activity_at
+    if not activity_at:
         return False
 
-    idle_days = (now - updated_at).days
+    idle_days = (now - activity_at).days
     if idle_days <= DORMANT_DAYS:
         return False
 
@@ -335,7 +335,7 @@ def _is_dormant(todo: TodoDocument, now: datetime) -> bool:
         return True
 
     # Blocking label present: only surface if it has been stuck too long
-    # Use idle_days as proxy for label age (label changes trigger updated_at)
+    # Use idle_days as proxy for label age (label changes move activity_at)
     return idle_days > WAITING_LABEL_MAX_DAYS
 
 
@@ -403,10 +403,10 @@ async def _health_check_dormant(todo: TodoDocument, pool: ArqRedis) -> DormantOu
     todo_id = todo.id
     user_id = todo.user_id
     title = todo.title
-    updated_at = todo.updated_at
+    activity_at = todo.activity_at
     now = datetime.now(UTC)
 
-    idle_days = (now - updated_at).days if updated_at else DORMANT_DAYS
+    idle_days = (now - activity_at).days if activity_at else DORMANT_DAYS
 
     canvas = bounded_canvas(await _read_canvas(todo))
 
@@ -520,7 +520,7 @@ async def _send_user_dormant_digest(
     """Send one dormant-todo digest notification to a single user."""
     lines: list[str] = []
     for todo in user_todos:
-        idle_days = (now - todo.updated_at).days if todo.updated_at else DORMANT_DAYS
+        idle_days = (now - todo.activity_at).days if todo.activity_at else DORMANT_DAYS
         lines.append(f"- {todo.title} (idle {idle_days}d)")
 
     count = len(user_todos)

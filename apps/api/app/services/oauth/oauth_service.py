@@ -12,6 +12,7 @@ from app.constants.integrations import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.oauth_models import OAuthIntegration
 from app.models.user_models import BioStatus, UserDocument, UserUpdate
 from app.services.analytics_service import track_login, track_signup
@@ -59,11 +60,8 @@ def _returning_user_profile(
         update_fields["name"] = name
         stored_name = name
 
-    # Update picture URL if provided, otherwise keep existing or set empty
     if picture_url:
         update_fields["picture"] = picture_url
-    elif not existing_user.picture:
-        update_fields["picture"] = ""
 
     return update_fields, stored_name
 
@@ -72,7 +70,7 @@ async def _run_signup_side_effects(
     user_id: str, email: str, signup_name: str | None, auth_method: AuthenticationMethod | None
 ) -> None:
     """Outbound effects of a signup — none of them may fail the signup itself."""
-    # Track signup with the stable Mongo user id as the PostHog distinct id.
+    # Track signup with the stable user id as the PostHog distinct id.
     try:
         track_signup(
             user_id=UserId(user_id),
@@ -127,55 +125,68 @@ async def store_user_info(
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")
 
-    # Check if user already exists
-    existing_user = await user_repository.get_by_email(email)
-
-    if existing_user:
-        update_fields, stored_name = _returning_user_profile(existing_user, name, picture_url)
-
-        if update_fields:
-            await user_repository.update(existing_user.id, UserUpdate(**update_fields))
-        if external_side_effects:
-            try:
-                track_login(
-                    user_id=UserId(existing_user.id),
+    @unit_of_work
+    async def sign_in() -> tuple[UserDocument, bool, str | None]:
+        # Check if user already exists
+        existing_user = await user_repository.get_by_email(email)
+        if existing_user is None:
+            # Email-code signups carry no name: store none rather than guess one from the
+            # address. A later login that brings a name fills it, as does settings.
+            signup_name = name or None
+            # Suppressed side effects mean this user owes no signup delivery, so stamps
+            # are set on insert (the recovery sweep selects on a *missing* stamp and
+            # would otherwise mail/enrol every seeded account an hour later).
+            settled_at = None if external_side_effects else datetime.now(UTC)
+            existing_user, created_here = await user_repository.get_or_create_by_email(
+                UserDocument(
+                    name=signup_name,
                     email=email,
-                    name=stored_name,
-                    login_method=auth_method,
+                    picture=picture_url or None,
+                    welcome_email_sent_at=settled_at,
+                    marketing_contact_added_at=settled_at,
+                    signup_method=auth_method,
+                    last_login_at=datetime.now(UTC),
+                    last_login_method=auth_method,
                 )
-            except Exception as e:
-                log.error(
-                    f"{LogTag.OAUTH} Failed to track login in PostHog for",
-                    user={"id": existing_user.id},
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-
-        return existing_user.id, False
-
-    # Email-code signups carry no name: store none rather than guess one from the
-    # address. A later login that brings a name fills it, as does settings.
-    signup_name = name or None
-    # Suppressed side effects mean this user owes no signup delivery, so stamps
-    # are set on insert (the recovery sweep selects on a *missing* stamp and
-    # would otherwise mail/enrol every seeded account an hour later).
-    settled_at = None if external_side_effects else datetime.now(UTC)
-    created = await user_repository.create(
-        UserDocument(
-            name=signup_name,
-            email=email,
-            picture=picture_url or "",
-            welcome_email_sent_at=settled_at,
-            marketing_contact_added_at=settled_at,
+            )
+            if created_here:
+                return existing_user, True, None
+        update_fields, stored_name = _returning_user_profile(existing_user, name, picture_url)
+        await user_repository.update(
+            existing_user.id,
+            UserUpdate.model_validate(
+                {
+                    **update_fields,
+                    "last_login_at": datetime.now(UTC),
+                    "last_login_method": auth_method,
+                }
+            ),
         )
-    )
+        return existing_user, False, stored_name
 
-    if not external_side_effects:
-        return created.id, True
+    existing_user, created_here, stored_name = await sign_in()
+    if created_here:
+        if external_side_effects:
+            await _run_signup_side_effects(existing_user.id, email, name or None, auth_method)
+        return existing_user.id, True
 
-    await _run_signup_side_effects(created.id, email, signup_name, auth_method)
+    if external_side_effects:
+        try:
+            track_login(
+                user_id=UserId(existing_user.id),
+                email=email,
+                name=stored_name,
+                login_method=auth_method,
+            )
+        except Exception as e:
+            log.error(
+                f"{LogTag.OAUTH} Failed to track login in PostHog for",
+                user={"id": existing_user.id},
+                error=str(e),
+                error_type=type(e).__name__,
+            )
 
-    return created.id, True
+    return existing_user.id, False
 
 
 async def check_integration_status(integration_id: str, user_id: str) -> bool:

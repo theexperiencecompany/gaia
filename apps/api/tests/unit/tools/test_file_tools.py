@@ -14,8 +14,8 @@ from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.file_tools import _construct_content, search_uploaded_files
+from app.db.vector.document_vectors import DocumentHit
 from app.models.files_models import FileDocument
-from app.services.files.store import DocumentHit
 
 MODULE = "app.agents.tools.file_tools"
 
@@ -48,7 +48,7 @@ def _file(file_id: str, summary: Any = None, description: str | None = None) -> 
         user_id="user-1",
         file_id=file_id,
         filename="a.pdf",
-        type="pdf",
+        type="application/pdf",
         size=10,
         url="https://x/a.pdf",
         description=description,

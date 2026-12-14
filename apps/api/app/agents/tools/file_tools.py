@@ -5,10 +5,10 @@ from langchain_core.tools import tool
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.files import file_repository
+from app.db.vector.document_vectors import DocumentHit, search_documents
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import read_agent_configurable
 from app.models.files_models import FileDocument
-from app.services.files.store import DocumentHit, search_documents
 from app.templates.docstrings.file_tool_docs import SEARCH_UPLOADED_FILES
 from shared.py.wide_events import log
 
@@ -100,7 +100,7 @@ async def _get_similar_documents(
 ) -> list[DocumentHit]:
     """Semantic search over files uploaded in this conversation, scored by similarity.
 
-    Scope is resolved from MongoDB (files carrying this ``conversation_id``, plus
+    Scope is resolved from Postgres (files carrying this ``conversation_id``, plus
     legacy unscoped files) and applied as a ``file_id`` filter on the vector
     search — so the tool can never surface a file from another conversation,
     regardless of what the vector rows say.
@@ -132,12 +132,12 @@ def _construct_content(documents: list[FileDocument], similar_documents: list[Do
     """
     Helper function to construct a formatted response from similar documents.
 
-    This function takes the document metadata from MongoDB and similar document sections
+    This function takes the document metadata from Postgres and similar document sections
     from the vector index to build a human-readable response. It handles different document formats
     and extracts the relevant content, organizing it by document ID and page number.
 
     Args:
-        documents: List of document metadata from MongoDB
+        documents: List of document metadata from Postgres
         similar_documents: List of similar document sections from the vector index, best first
 
     Returns:

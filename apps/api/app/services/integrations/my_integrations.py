@@ -62,7 +62,7 @@ async def get_my_integrations(user_id: str) -> MyIntegrationsResponse:
 
 
 async def get_my_integrations_snapshot(user_id: str) -> MyIntegrationsResponse:
-    """Return the cached catalog from Mongo without external status checks."""
+    """Return the cached catalog from Postgres without external status checks."""
     snapshot = cast(
         MyIntegrationsResponse,
         await _get_cached_my_integrations_snapshot(user_id),
@@ -135,7 +135,7 @@ def _platform_item(
     counts: dict[str, int],
 ) -> MyIntegrationItem:
     """One catalogued integration with the user's connection state, if they added it."""
-    # Mongo-only snapshot: not added means not connected here; liveness
+    # Database-only snapshot: not added means not connected here; liveness
     # arrives via the overlay in get_my_integrations, never here.
     status: MyIntegrationStatus = ui.status if ui is not None else "not_connected"
     catalog_count = counts.get(cfg.id.lower(), 0)
@@ -185,7 +185,7 @@ def _build_my_integrations_response(
         user_toolkit = get_integration_by_id(ui.integration_id)
         if user_toolkit is not None:
             # A Composio toolkit this user added: catalogued for them alone, so it
-            # is never a custom Mongo integration and never in the shared config.
+            # is never a custom integration row and never in the shared config.
             items.append(_platform_item(user_toolkit, ui, counts))
             continue
         integ = ui.integration

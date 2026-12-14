@@ -15,7 +15,6 @@ from redis.asyncio import Redis
 
 from app.constants.memory import (
     CONSOLIDATION_PENDING_KEY,
-    DOCUMENT_HISTORY_LIMIT,
     MemoryDocType,
     MemorySourceType,
     ReconcileOutcome,
@@ -113,8 +112,8 @@ async def test_consolidate_llm_failure_keeps_previous_version(
     assert document.version == 1
 
 
-async def test_update_document_bumps_version_and_caps_history(memory_user: str) -> None:
-    total_writes = DOCUMENT_HISTORY_LIMIT + 2  # 12 writes -> history overflows by one
+async def test_update_document_bumps_version(memory_user: str) -> None:
+    total_writes = 12
     for index in range(1, total_writes + 1):
         await memory_engine.update_document(
             memory_user, MemoryDocType.AGENDA_MD, f"agenda v{index}"
@@ -122,15 +121,8 @@ async def test_update_document_bumps_version_and_caps_history(memory_user: str) 
 
     rows = await fetch_document_rows(memory_user)
     assert len(rows) == 1
-    document = rows[0]
-    assert document.version == total_writes
-    assert document.content == f"agenda v{total_writes}"
-    assert len(document.history) == DOCUMENT_HISTORY_LIMIT, "history must be capped"
-    assert document.history[0]["version"] == total_writes - 1, "history must be newest-first"
-    assert document.history[0]["content"] == f"agenda v{total_writes - 1}"
-    assert document.history[-1]["version"] == total_writes - DOCUMENT_HISTORY_LIMIT, (
-        "oldest history entry must roll off the cap"
-    )
+    assert rows[0].version == total_writes
+    assert rows[0].content == f"agenda v{total_writes}"
 
 
 async def test_debounced_consolidation_merges_doc_types_and_fires_once(

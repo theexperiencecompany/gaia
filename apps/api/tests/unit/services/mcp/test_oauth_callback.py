@@ -304,7 +304,7 @@ class TestCompleteOauth:
         self, connected_before, handle_oauth_callback: AsyncMock
     ):
         """Whether it is a reconnect is analytics; the user's connect must not hinge on it."""
-        connected_before.side_effect = RepositoryError("mongo down")
+        connected_before.side_effect = RepositoryError("db down")
         client = _client()
 
         with (

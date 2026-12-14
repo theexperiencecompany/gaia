@@ -1,5 +1,5 @@
 """
-Tracked todo service — Mongo-backed lifecycle for GAIA's working memory todos.
+Tracked todo service — Postgres-backed lifecycle for GAIA's working memory todos.
 
 A tracked todo is a regular todo with:
 - vfs_path (display label) set to /workspace/gaia-tasks/{todo_id}
@@ -35,6 +35,11 @@ from app.constants.todos import (
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
+from app.db.vector.canvas_vectors import (
+    CanvasRow,
+    update_canvas_embedding,
+)
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     ExternalRef,
@@ -90,11 +95,6 @@ from app.services.todos.todo_service import (
 )
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import release_trigger_events_held_while_paused
-from app.utils.canvas_vector_utils import (
-    CanvasRow,
-    set_canvas_completed,
-    update_canvas_embedding,
-)
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -254,8 +254,8 @@ def _format_tracked_todo_line(
     questions: dict[str, str],
 ) -> str:
     """Format one tracked-todo doc as a context-injection summary line."""
-    age_days = (now - (doc.created_at or now)).days
-    last_update = (now - (doc.updated_at or now)).days
+    age_days = (now - doc.created_at).days
+    last_update = (now - (doc.activity_at or now)).days
     labels = [lbl for lbl in doc.labels if lbl != GAIA_TRACKED_LABEL]
     labels_str = f" [{', '.join(labels)}]" if labels else ""
     prefix = "⭐ ACTIVE " if doc.id == active_todo_id else ""
@@ -432,7 +432,6 @@ class TrackedTodoService:
             CanvasRow(
                 todo_id=todo_id,
                 user_id=user_id,
-                title=title,
                 text="\n\n".join(p for p in (canvas_content, activity_content) if p),
             )
         )
@@ -564,8 +563,6 @@ class TrackedTodoService:
             ),
         )
 
-        await set_canvas_completed(todo_id, completed=True)
-
         # A completed todo must stop watching. Teardown lives here rather than at
         # the callers (tool, sweep, worker) so no completion path can forget it.
         await teardown_subscriptions(todo_id, user_id, reason="completed")
@@ -650,6 +647,7 @@ class TrackedTodoService:
         )
 
     @staticmethod
+    @unit_of_work
     async def normalize_stored_canvas(doc: TodoDocument) -> bool:
         """Repair a canvas into the template's shape (see normalize_canvas). True when it wrote.
 
@@ -695,7 +693,7 @@ class TrackedTodoService:
         and a fire whose todo has moved off its stamp is dropped as stale, which is
         how a reschedule retires the job ARQ cannot cancel. defer_until only delays it.
         """
-        # Mongo stores a naive datetime as UTC, so the stamp must name that instant.
+        # A naive datetime is read as UTC, so the stamp must name that instant.
         armed_for = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=UTC)
         stamp = occurrence_stamp(armed_for)
         pool = await RedisPoolManager.get_pool()
@@ -723,6 +721,15 @@ class TrackedTodoService:
         await release_trigger_events_held_while_paused(todo.id)
 
     @staticmethod
+    @unit_of_work
+    async def _resume(todo: TodoDocument) -> None:
+        """Un-pause the todo and re-arm it as one unit: a failed re-arm rolls the un-pause back, so the retry finds it by reason."""
+        await todo_repository.update(
+            todo.id, user_id=todo.user_id, update=TodoUpdate(pause_reason=None)
+        )
+        await TrackedTodoService._rearm_resumed(todo)
+
+    @staticmethod
     async def resume_paused_for(user_id: str, reason: DeactivationReason) -> int:
         """Resume the user's tracked todos the system paused for reason; return the count resumed.
 
@@ -734,17 +741,7 @@ class TrackedTodoService:
         failures: list[Exception] = []
         for todo in await todo_repository.find_paused_for_reason(user_id, reason):
             try:
-                await todo_repository.update(
-                    todo.id, user_id=user_id, update=TodoUpdate(pause_reason=None)
-                )
-                try:
-                    await TrackedTodoService._rearm_resumed(todo)
-                except Exception:
-                    # Re-paused so the resume retry, which finds todos by this reason, re-arms it.
-                    await todo_repository.update(
-                        todo.id, user_id=user_id, update=TodoUpdate(pause_reason=reason)
-                    )
-                    raise
+                await TrackedTodoService._resume(todo)
             except Exception as e:  # the rest of the user's todos must still resume
                 log.warning(
                     "tracked_todo.resume_failed",

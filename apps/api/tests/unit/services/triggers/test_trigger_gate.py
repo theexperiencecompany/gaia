@@ -260,7 +260,7 @@ class TestTheSkipLine:
         self, seams: SimpleNamespace
     ) -> None:
         seams.jev.mock(return_value=httpx.Response(200, json=_answer(0.95)))
-        seams.workflow_skips.side_effect = RuntimeError("mongo down")
+        seams.workflow_skips.side_effect = RuntimeError("db down")
 
         async with captured_wide_event() as event:
             assert isinstance(await _skip(), GateSkip)
@@ -274,7 +274,7 @@ class TestTheSkipLine:
                 "job_id": OWNER_ID,
                 "user_id": USER_ID,
                 "error_type": "RuntimeError",
-                "error": "mongo down",
+                "error": "db down",
             }
         ]
 

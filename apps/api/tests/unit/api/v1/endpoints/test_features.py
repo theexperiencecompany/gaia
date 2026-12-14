@@ -21,7 +21,7 @@ SERVICE = "app.services.feature_flags"
 
 
 class _UserStore:
-    """Stands in for the users collection holding the session's user: set_feature_flag writes what get reads back."""
+    """Stands in for the user store holding the session's user: set_feature_flag writes what get reads back."""
 
     def __init__(self) -> None:
         self.choices: dict[str, bool] = {}
@@ -30,7 +30,9 @@ class _UserStore:
     async def get(self, user_id: str) -> UserDocument | None:
         if not self.exists or user_id != USER_ID:
             return None
-        return UserDocument.model_validate({"id": user_id, "feature_flags": self.choices})
+        return UserDocument.model_validate(
+            {"email": "user@example.com", "id": user_id, "feature_flags": self.choices}
+        )
 
     async def set_feature_flag(self, user_id: str, flag: FeatureFlag, enabled: bool) -> bool:
         if not self.exists or user_id != USER_ID:
