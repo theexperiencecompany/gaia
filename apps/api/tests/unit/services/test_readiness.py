@@ -1,6 +1,7 @@
 """Readiness aggregation: every dependency answers for itself, and none can stall the probe."""
 
 import asyncio
+import gc
 from types import SimpleNamespace
 
 import pytest
@@ -121,3 +122,52 @@ async def test_each_failure_is_warned_naming_its_dependency(checks: None) -> Non
             "error_type": "TimeoutError",
         },
     ]
+
+
+async def test_an_abandoned_ping_is_held_until_it_finishes_then_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = asyncio.Event()
+
+    async def slow_to_stop() -> None:
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            await release.wait()
+            raise
+
+    monkeypatch.setattr(readiness, "READINESS_CHECK_TIMEOUT_SECONDS", 0.01)
+
+    with pytest.raises(TimeoutError):
+        await readiness._bounded(slow_to_stop)
+    [held] = readiness._cancelling_pings
+    release.set()
+    await asyncio.wait({held})
+    await asyncio.sleep(0)
+
+    assert readiness._cancelling_pings == set()
+
+
+async def test_an_abandoned_ping_that_fails_while_stopping_is_never_reported_unretrieved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fails_while_stopping() -> None:
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            raise ConnectionError("pool closed") from None
+
+    unretrieved: list[dict[str, object]] = []
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "call_exception_handler", unretrieved.append)
+    monkeypatch.setattr(readiness, "READINESS_CHECK_TIMEOUT_SECONDS", 0.01)
+
+    with pytest.raises(TimeoutError):
+        await readiness._bounded(fails_while_stopping)
+    [held] = readiness._cancelling_pings
+    await asyncio.wait({held})
+    await asyncio.sleep(0)
+    del held
+    gc.collect()
+
+    assert unretrieved == []
