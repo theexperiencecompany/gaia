@@ -1065,7 +1065,7 @@ class TestCancelSubscription:
     ):
         """An on-hold payer must be able to cancel from the app, not be stranded."""
         held = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_held",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -1100,7 +1100,7 @@ class TestCancelSubscription:
     ):
         """Older active A beside newer on-hold B: cancellation must target A, the one still renewing."""
         held = SubscriptionDocument(
-            id="s2",
+            id="507f1f77bcf86cd799439098",
             dodo_subscription_id="sub_held",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -1130,7 +1130,7 @@ class TestCancelSubscription:
         mock_subscription_repository,
     ):
         cancelled = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_old",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -1915,7 +1915,7 @@ class TestGetUserSubscriptionStatus:
     ):
         """No active subscription but a row in history — the paywall's "ended" copy must not read the same as never having paid."""
         cancelled = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_old",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -1942,7 +1942,7 @@ class TestGetUserSubscriptionStatus:
     ):
         """A failed renewal must read as on_hold with a cancellable latest row, never as pending/never-paid."""
         held = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_held",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2635,7 +2635,7 @@ class TestCustomerPortal:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             customer_id="cus_9",
@@ -2657,7 +2657,7 @@ class TestCustomerPortal:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2681,7 +2681,7 @@ class TestCustomerPortal:
         mock_subscription_repository.get_latest_for_user.assert_awaited_once_with(FAKE_USER_ID)
         mock_dodo_client.customers.customer_portal.create.assert_called_once_with("cus_9")
         update = mock_subscription_repository.update.await_args
-        assert update.args[0] == "s1"
+        assert update.args[0] == "507f1f77bcf86cd799439099"
         assert update.args[1].customer_id == "cus_9"
 
     async def test_no_subscription_is_a_404(self, payment_service, mock_subscription_repository):
@@ -2701,7 +2701,7 @@ class TestCustomerPortal:
         import httpx
 
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_gone",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2728,7 +2728,7 @@ class TestCustomerPortal:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2749,7 +2749,7 @@ class TestCustomerPortal:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2771,7 +2771,7 @@ class TestCustomerPortal:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             customer_id="cus_9",
@@ -2797,7 +2797,7 @@ class TestInvoiceDownload:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2822,7 +2822,7 @@ class TestInvoiceDownload:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2847,7 +2847,7 @@ class TestInvoiceDownload:
         import httpx
 
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2884,7 +2884,7 @@ class TestInvoiceDownload:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2908,7 +2908,7 @@ class TestInvoiceDownload:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2928,7 +2928,7 @@ class TestInvoiceDownload:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2950,7 +2950,7 @@ class TestInvoiceDownload:
         import httpx
 
         sub = SubscriptionDocument(
-            id="s1",
+            id="507f1f77bcf86cd799439099",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",

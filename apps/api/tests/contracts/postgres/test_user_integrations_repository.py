@@ -134,7 +134,12 @@ class TestMarkConnected:
         before = await repo.get_for_user(U, "slack")
 
         assert await repo.mark_connected(U, "slack") == ConnectTransition(False, True)
-        assert await repo.get_for_user(U, "slack") == before
+        # Left as it was, save the verification stamp the re-auth refreshes so
+        # a concurrent verifier's conditional write loses instead of expiring it.
+        after = await repo.get_for_user(U, "slack")
+        assert after is not None and before is not None
+        assert after.last_verified_at is not None
+        assert after.model_copy(update={"last_verified_at": before.last_verified_at}) == before
 
     async def test_the_connect_clears_the_expiry_and_stamps_the_record(self, repo):
         await repo.create(
@@ -778,23 +783,23 @@ class TestRecordVerification:
         stale_old = datetime.now(UTC) - timedelta(days=2)
         stale_new = datetime.now(UTC) - timedelta(days=1)
         fresh = datetime.now(UTC)
-        await repo.create(_ui(U, "stale_new", last_verified_at=stale_new))
-        await repo.create(_ui(U, "fresh", last_verified_at=fresh))
-        await repo.create(_ui(U, "never"))
-        await repo.create(_ui(U, "stale_old", last_verified_at=stale_old))
+        await repo.create(_ui(U, "notion", last_verified_at=stale_new))
+        await repo.create(_ui(U, "github", last_verified_at=fresh))
+        await repo.create(_ui(U, "gmail"))
+        await repo.create(_ui(U, "slack", last_verified_at=stale_old))
 
         rows = await repo.list_unverified(before=datetime.now(UTC) - timedelta(hours=12), limit=10)
 
-        assert [d.integration_id for d in rows] == ["never", "stale_old", "stale_new"]
+        assert [d.integration_id for d in rows] == ["gmail", "slack", "notion"]
 
         bounded = await repo.list_unverified(
             before=datetime.now(UTC) - timedelta(hours=12), limit=1
         )
-        assert [d.integration_id for d in bounded] == ["never"]
+        assert [d.integration_id for d in bounded] == ["gmail"]
 
         excluded = await repo.list_unverified(
             before=datetime.now(UTC) - timedelta(hours=12),
             limit=10,
-            exclude=[(U, "never"), (U, "stale_old")],
+            exclude=[(U, "gmail"), (U, "slack")],
         )
-        assert [d.integration_id for d in excluded] == ["stale_new"]
+        assert [d.integration_id for d in excluded] == ["notion"]
