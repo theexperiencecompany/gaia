@@ -42,7 +42,7 @@ import time_machine
 
 from app.config.settings import settings
 from app.constants.device_bridge import DEVICE_TRANSPORT
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import (
     MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS,
@@ -242,7 +242,7 @@ def _mock_tool(name: str = "test_tool", description: str = "A test tool") -> Mag
 
 @pytest.fixture(autouse=True)
 def _no_persisted_mcp_state() -> Iterator[MagicMock]:
-    """Keep connect/disconnect hermetic: no other connected MCPs in Postgres, background post-connect not run."""
+    """Keep connect/disconnect hermetic: no other connected MCPs in Postgres, no read status written, background post-connect not run."""
 
     def _drop(operation: str, coro: Any, **context: Any) -> MagicMock:
         coro.close()
@@ -254,6 +254,7 @@ def _no_persisted_mcp_state() -> Iterator[MagicMock]:
             new=AsyncMock(return_value=[]),
         ),
         patch("app.services.mcp.mcp_client.spawn_logged_task", side_effect=_drop) as spawn,
+        patch("app.services.mcp.mcp_client.record_read", new=AsyncMock()),
     ):
         yield spawn
 
@@ -5235,6 +5236,7 @@ class TestRecordConnectionExact:
                 "app.services.mcp.mcp_client.update_user_integration_status",
                 new_callable=AsyncMock,
             ) as mock_status,
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock),
             patch("app.services.mcp.mcp_client.log") as mock_log,
         ):
             await client._record_connection(_make_mcp_config(), INTEGRATION_ID)
@@ -5246,7 +5248,26 @@ class TestRecordConnectionExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_unauthenticated", "update_status_connected"]
+        assert ok_labels == [
+            "store_unauthenticated",
+            "update_status_connected",
+            "clear_connect_failed",
+        ]
+
+    async def test_a_connect_that_succeeds_clears_only_an_earlier_failed_connect(self):
+        client = MCPClient(user_id=USER_ID)
+        with (
+            patch(
+                "app.services.mcp.mcp_client.update_user_integration_status",
+                new_callable=AsyncMock,
+            ),
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock) as recorded,
+        ):
+            await client._record_connection(_make_mcp_config(requires_auth=True), INTEGRATION_ID)
+
+        recorded.assert_awaited_once_with(
+            USER_ID, INTEGRATION_ID, None, only_from=ReadIssue.CONNECT_FAILED
+        )
 
     async def test_failing_write_logs_warning_with_its_label_only(self):
         client = MCPClient(user_id=USER_ID)
@@ -5257,6 +5278,7 @@ class TestRecordConnectionExact:
                 new_callable=AsyncMock,
                 side_effect=Exception("status write failed"),
             ),
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock),
             patch("app.services.mcp.mcp_client.log") as mock_log,
         ):
             await client._record_connection(_make_mcp_config(requires_auth=True), INTEGRATION_ID)
@@ -5534,12 +5556,26 @@ class TestHandleConnectFailureExact:
             error_type="RuntimeError",
         )
         mock_log.warning.assert_called_once_with(
-            f"{LogTag.MCP} Transient connection failure — keeping "
-            f"connected status so next attempt retries with current tokens",
+            f"{LogTag.MCP} Connect failed with the sign-in intact — keeping its status, "
+            "recording it as unreadable",
             integration_id=INTEGRATION_ID,
             error="connection reset by peer",
             error_type="RuntimeError",
         )
+
+    async def test_a_failed_connect_that_is_no_sign_in_problem_records_the_app_unreadable(self):
+        """Seen live: connecting Manicule raised KeyError, logged as transient, and nothing recorded it."""
+        client = MCPClient(user_id=USER_ID)
+        client._reset_to_disconnected = AsyncMock()
+        with (
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock) as recorded,
+            patch("app.services.mcp.mcp_client.log"),
+        ):
+            await client._handle_connect_failure(
+                KeyError("shopping_search"), INTEGRATION_ID, _make_mcp_config()
+            )
+
+        recorded.assert_awaited_once_with(USER_ID, INTEGRATION_ID, ReadIssue.CONNECT_FAILED)
 
     async def test_terminal_auth_failure_expires_the_sign_in_and_says_so(self):
         """A dead credential reaches every caller as a sign-in error, so the brief says reconnect."""

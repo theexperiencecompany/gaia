@@ -17,7 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.providers import CredentialProviderName
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import (
@@ -177,6 +177,9 @@ class UserIntegrationRow(Base):
         Text, **provider_vocabulary(IdIssuer.COMPOSIO)
     )
     tools_setup: Mapped[str | None] = mapped_column(Text)
+    #: Why GAIA could not read it the last time it tried; None while it reads (services/integrations/read_status.py).
+    read_issue: Mapped[str | None] = mapped_column(Text)
+    read_issue_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     primary_account_id: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -184,6 +187,7 @@ class UserIntegrationRow(Base):
         PrimaryKeyConstraint("user_id", "integration_id"),
         one_of("status", members(IntegrationStatus)),
         one_of("tools_setup", members(ToolsSetup)),
+        one_of("read_issue", members(ReadIssue)),
         # The primary account is one of the record's own; checked at commit, since replacing the
         # account list deletes and reinserts the rows it names.
         ForeignKeyConstraint(

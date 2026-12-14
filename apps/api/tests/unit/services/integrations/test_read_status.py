@@ -1,0 +1,95 @@
+"""Whether GAIA can read an integration, and why not, as the one owner every surface reads."""
+
+from unittest.mock import AsyncMock
+
+import pytest
+from tests.factories import make_user_id
+
+from app.constants.integrations import IntegrationStatus, ReadIssue, ReadReason
+from app.db.repositories.user_integrations import user_integration_repository
+from app.models.integration_models import UserIntegrationDocument
+from app.services.integrations import read_status
+from app.services.integrations.read_status import (
+    UnreadIntegration,
+    read_reason,
+    record_read,
+    unread_integrations,
+)
+
+USER_ID = make_user_id()
+
+
+def _record(
+    integration_id: str, status: IntegrationStatus, issue: ReadIssue | None = None
+) -> UserIntegrationDocument:
+    return UserIntegrationDocument(
+        user_id=USER_ID, integration_id=integration_id, status=status, read_issue=issue
+    )
+
+
+class TestReadReason:
+    @pytest.mark.parametrize(
+        ("status", "issue", "reason"),
+        [
+            (IntegrationStatus.CONNECTED, None, None),
+            (IntegrationStatus.CONNECTED, ReadIssue.READ_FAILED, ReadReason.READ_FAILED),
+            (IntegrationStatus.CONNECTED, ReadIssue.CONNECT_FAILED, ReadReason.CONNECT_FAILED),
+            (IntegrationStatus.CONNECTED, ReadIssue.NO_READ_TOOLS, ReadReason.NO_READ_TOOLS),
+            # A dead sign-in is the reason whatever the last read recorded.
+            (IntegrationStatus.EXPIRED, ReadIssue.READ_FAILED, ReadReason.SIGNED_OUT),
+            (IntegrationStatus.EXPIRED, None, ReadReason.SIGNED_OUT),
+            # Never signed in: not an app GAIA reads.
+            (IntegrationStatus.CREATED, ReadIssue.READ_FAILED, None),
+        ],
+    )
+    def test_the_reason_follows_the_sign_in_then_the_last_read(
+        self, status: IntegrationStatus, issue: ReadIssue | None, reason: ReadReason | None
+    ) -> None:
+        assert read_reason(_record("notion", status, issue)) is reason
+
+
+class TestRecordRead:
+    async def test_a_change_is_written_and_told_to_open_pages(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        written = AsyncMock(return_value=True)
+        announced = AsyncMock()
+        monkeypatch.setattr(user_integration_repository, "set_read_issue", written)
+        monkeypatch.setattr(read_status, "invalidate_user_integration_caches", AsyncMock())
+        monkeypatch.setattr(read_status, "announce_integration_changed", announced)
+
+        await record_read(USER_ID, "notion", ReadIssue.READ_FAILED)
+
+        written.assert_awaited_once_with(USER_ID, "notion", ReadIssue.READ_FAILED, only_from=None)
+        announced.assert_awaited_once_with(USER_ID, "notion")
+
+    async def test_a_read_that_changes_nothing_tells_no_page(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        announced = AsyncMock()
+        monkeypatch.setattr(
+            user_integration_repository, "set_read_issue", AsyncMock(return_value=False)
+        )
+        monkeypatch.setattr(read_status, "announce_integration_changed", announced)
+
+        await record_read(USER_ID, "notion", None)
+
+        announced.assert_not_awaited()
+
+
+async def test_the_unread_integrations_are_named_with_their_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [
+        _record("notion", IntegrationStatus.CONNECTED, ReadIssue.READ_FAILED),
+        _record("github", IntegrationStatus.EXPIRED),
+        _record("linear", IntegrationStatus.CONNECTED),
+    ]
+    monkeypatch.setattr(
+        user_integration_repository, "list_for_user", AsyncMock(return_value=records)
+    )
+
+    assert await unread_integrations(USER_ID) == [
+        UnreadIntegration("github", "GitHub", ReadReason.SIGNED_OUT),
+        UnreadIntegration("notion", "Notion", ReadReason.READ_FAILED),
+    ]
