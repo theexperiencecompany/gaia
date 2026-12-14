@@ -1201,7 +1201,7 @@ class TestCapabilitiesPayloadAndArguments:
         async def _connected(user_id: str) -> set[str]:
             return {"github"} if user_id == USER_ID else set()
 
-        async def _details(integration_id: str):
+        async def _details(integration_id: str, **kwargs: object):
             if integration_id != "github":
                 return None
             return _integration_response(
@@ -1261,7 +1261,7 @@ class TestCapabilitiesPayloadAndArguments:
     async def test_an_integration_that_no_longer_exists_does_not_end_the_scan(self) -> None:
         """The deleted integration is first: breaking instead of continuing would drop the rest."""
 
-        async def _details(integration_id: str):
+        async def _details(integration_id: str, **kwargs: object):
             if integration_id == "deleted":
                 return None
             return _integration_response(

@@ -28,6 +28,7 @@ from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.work_cancel_models import ConversationStopResponse, WorkCancelled
 from app.services.audio_transcription_service import AudioTooLargeError
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.bots import BotAudioTranscribed, BotSessionReset
 from shared.py.analytics.catalog.chat import ChatMessageRefused
@@ -765,7 +766,7 @@ class TestGetSettings:
         }
         details["gmail"].name = "Gmail"
         details["notion"].name = "Notion"
-        mock_details.side_effect = lambda integration_id: details[integration_id]
+        mock_details.side_effect = lambda integration_id, **kwargs: details[integration_id]
 
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
 
@@ -844,7 +845,10 @@ class TestUnlinkAccount:
         mock_unlink.assert_awaited_once_with(USER_ID, "discord")
         mock_redis.client.delete.assert_awaited_once_with("bot_user:discord:u1")
         mock_log.audit.assert_called_once_with(
-            "platform account unlinked", actor=USER_ID, resource="u1", provider="discord"
+            "platform account unlinked",
+            actor=USER_ID,
+            resource=hash_platform_user_id("u1"),
+            provider="discord",
         )
         mock_capture.assert_called_once_with(
             UserId(USER_ID), IntegrationDisconnected(integration_id="discord")

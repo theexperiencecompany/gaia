@@ -7,6 +7,7 @@ across mcp_client.py, integrations.py, and integration_service.py.
 """
 
 from dataclasses import dataclass
+from typing import TypedDict, cast
 
 from app.config.oauth_config import get_integration_by_id
 from app.db.repositories.integrations import integration_repository
@@ -35,11 +36,22 @@ class ResolvedIntegration:
     icon_url: str | None = None
 
 
+class _CustomDocVisibility(TypedDict, total=False):
+    """Visibility flags on a dumped custom-integration doc."""
+
+    is_public: bool | None
+    created_by: str | None
+
+
+def _custom_doc_visibility(resolved: ResolvedIntegration) -> _CustomDocVisibility:
+    return cast(_CustomDocVisibility, resolved.custom_doc or {})
+
+
 def is_integration_public(resolved: ResolvedIntegration) -> bool:
     """Platform integrations and published custom integrations are public."""
     if resolved.source == "platform":
         return True
-    doc = resolved.custom_doc or {}
+    doc: _CustomDocVisibility = _custom_doc_visibility(resolved)
     return bool(doc.get("is_public"))
 
 
@@ -47,7 +59,7 @@ async def can_user_access_integration(resolved: ResolvedIntegration, user_id: st
     """One visibility predicate: public, owned by the caller, or in their workspace."""
     if is_integration_public(resolved):
         return True
-    doc = resolved.custom_doc or {}
+    doc: _CustomDocVisibility = _custom_doc_visibility(resolved)
     if doc.get("created_by") == user_id:
         return True
     return await user_integration_repository.exists(user_id, resolved.integration_id)

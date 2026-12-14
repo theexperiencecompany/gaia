@@ -237,7 +237,12 @@ async def workos_mobile_callback(
     if stored_redirect:
         try:
             mobile_redirect = _validate_mobile_redirect(stored_redirect)
-        except HTTPException:
+        except HTTPException as e:
+            log.warning(
+                f"{LogTag.OAUTH} Rejected stored mobile redirect URI",
+                error_type=type(e).__name__,
+                error=str(e),
+            )
             stored_redirect = None
 
     log.set(
