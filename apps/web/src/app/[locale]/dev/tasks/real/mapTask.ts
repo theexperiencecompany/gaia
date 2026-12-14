@@ -265,7 +265,7 @@ export function toTask({ task, runs }: MigratedTask): Task {
     checklist: [],
     runs: taskRuns,
     runCount: task.total_runs,
-    notify: task.notify,
+    delivery: task.delivery,
     doneToday: task.completed_at ? isToday(parseISO(task.completed_at)) : false,
   };
 }

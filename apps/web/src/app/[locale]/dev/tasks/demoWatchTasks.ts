@@ -11,7 +11,7 @@ const base = {
   integrations: [],
   checklist: [],
   runs: [],
-  notify: true,
+  delivery: "now",
   priority: "none",
 } satisfies Partial<Task>;
 

@@ -114,7 +114,7 @@ export function taskFromTemplate(
     priority: "none",
     checklist: [],
     runs: [],
-    notify: true,
+    delivery: "now",
   };
 }
 

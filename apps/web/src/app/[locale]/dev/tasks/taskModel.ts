@@ -7,6 +7,8 @@ import type { Priority, SubTask } from "@/types/features/todoTypes";
 
 export type Assignee = "you" | "gaia";
 
+export type Delivery = "now" | "brief" | "silent";
+
 export type WhenKind = "anytime" | "at" | "schedule" | "event" | "watch";
 
 /** An event's own settings: trigger_config.trigger_data, by the trigger schema's keys. */
@@ -262,7 +264,8 @@ export interface Task {
   runs: TaskRun[];
   /** occurrence_count: runs so far, read against ends.afterRuns. */
   runCount?: number;
-  notify: boolean;
+  /** delivery: tell you right away, fold it into your brief, or say nothing. */
+  delivery: Delivery;
   /** completed_at falls on today: stays visible, crossed out, until tomorrow. */
   doneToday?: boolean;
 }

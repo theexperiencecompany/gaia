@@ -32,7 +32,7 @@ function subtasksOf(task: Task, all: Task[]): Task[] {
     integrations: [],
     checklist: [],
     runs: [],
-    notify: false,
+    delivery: "silent",
   }));
   return [...filed, ...ticks];
 }

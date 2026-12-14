@@ -12,7 +12,7 @@ const MARK_TINT: Record<MarkKind, string> = {
   app: "bg-violet-400/20",
   who: "bg-zinc-400/20",
   priority: "bg-amber-400/20",
-  notify: "bg-zinc-400/20",
+  delivery: "bg-zinc-400/20",
 };
 
 /** Same box, font and wrapping for the text and the tint behind it, so every mark sits under its word. */

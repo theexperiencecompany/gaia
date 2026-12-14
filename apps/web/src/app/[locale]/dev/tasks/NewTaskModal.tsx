@@ -12,6 +12,7 @@ import {
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { toneVariants } from "@/components/shared/tone";
+import { matchTemplate } from "../explore/matchTemplate";
 import { appName } from "../marketplace/appModel";
 import { AppIcon } from "./AppIcon";
 import { blankTask } from "./NewTask";
@@ -20,6 +21,8 @@ import Segmented from "./Segmented";
 import { SentenceField } from "./SentenceField";
 import { readSentence, type SentenceReading } from "./sentenceModel";
 import { GaiaMark } from "./TaskIconTile";
+import { DELIVERY_OPTIONS } from "./TaskProperties";
+import { TemplateMatch } from "./TemplateMatch";
 import { type Assignee, isRepeating, type Task } from "./taskModel";
 import WhenField from "./WhenField";
 
@@ -97,6 +100,7 @@ export default function NewTaskModal({
   const [details, setDetails] = useState("");
   const read = { ...readSentence(sentence), ...changed };
   const forGaia = read.assignee === "gaia";
+  const template = matchTemplate(read.title);
   const change = (patch: Partial<SentenceReading>) =>
     setChanged({ ...changed, ...patch });
 
@@ -109,7 +113,7 @@ export default function NewTaskModal({
       when: read.when,
       integrations: read.integrations,
       priority: read.priority,
-      notify: read.notify,
+      delivery: read.delivery,
       // GAIA works from the brief; with none written, the sentence is the brief.
       instructions: forGaia ? details.trim() || sentence.trim() : undefined,
     };
@@ -132,15 +136,10 @@ export default function NewTaskModal({
                 onSubmit={create}
               />
 
+              {template && <TemplateMatch template={template} />}
+
               {sentence.trim() ? (
                 <div>
-                  {read.title !== sentence.trim() && (
-                    <PropertyRow label="Saved as">
-                      <span className="truncate text-sm text-zinc-200">
-                        {read.title}
-                      </span>
-                    </PropertyRow>
-                  )}
                   <PropertyRow
                     label="Who"
                     hint="Me: it goes on your list and GAIA reminds you. GAIA: GAIA does it and tells you when it's done."
@@ -164,13 +163,14 @@ export default function NewTaskModal({
                       </span>
                     </PropertyRow>
                   )}
-                  {forGaia && !read.notify && (
-                    <PropertyRow label="Notify me">
-                      <span className="text-sm text-zinc-200">
-                        No, it runs quietly
-                      </span>
-                    </PropertyRow>
-                  )}
+                  <PropertyRow label={forGaia ? "Tell me" : "Remind me"}>
+                    <Segmented
+                      label={forGaia ? "Tell me" : "Remind me"}
+                      options={DELIVERY_OPTIONS}
+                      value={read.delivery}
+                      onChange={(delivery) => change({ delivery })}
+                    />
+                  </PropertyRow>
                   {forGaia && read.integrations.length > 0 && (
                     <PropertyRow label="Apps">
                       <div className="flex flex-wrap gap-1.5">

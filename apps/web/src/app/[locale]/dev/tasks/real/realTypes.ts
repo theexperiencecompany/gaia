@@ -58,7 +58,7 @@ export interface TaskResponse {
   created_at: string;
   updated_at: string;
   priority: "none" | "low" | "medium" | "high";
-  notify: boolean;
+  delivery: "now" | "brief" | "silent";
   when: TaskWhenResponse;
   waiting: WaitingResponse | null;
   next_check_at: string | null;

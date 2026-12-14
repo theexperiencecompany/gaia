@@ -928,6 +928,7 @@
 @source "../../[locale]/dev/explore/ExploreShelves.tsx";
 @source "../../[locale]/dev/explore/ExploreStates.tsx";
 @source "../../[locale]/dev/explore/FilterFields.tsx";
+@source "../../[locale]/dev/explore/matchTemplate.ts";
 @source "../../[locale]/dev/explore/myApps.ts";
 @source "../../[locale]/dev/explore/page.dev.tsx";
 @source "../../[locale]/dev/explore/PublishStep.tsx";
@@ -983,6 +984,7 @@
 @source "../../[locale]/dev/tasks/TaskSection.tsx";
 @source "../../[locale]/dev/tasks/TasksMovedBanner.tsx";
 @source "../../[locale]/dev/tasks/TaskSubtasks.tsx";
+@source "../../[locale]/dev/tasks/TemplateMatch.tsx";
 @source "../../[locale]/dev/tasks/useFocusAfterMenu.ts";
 @source "../../[locale]/dev/tasks/WatchIcon.tsx";
 @source "../../[locale]/dev/tasks/watchModel.ts";

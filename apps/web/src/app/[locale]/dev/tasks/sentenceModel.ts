@@ -1,13 +1,14 @@
 import { parse as parseDates } from "chrono-node";
-
+import { addDays, addMonths, addWeeks, format } from "date-fns";
 import type { Priority } from "@/types/features/todoTypes";
 import { lookDaily, readSentence as readWatch } from "./demoWatches";
-import type { Assignee, TaskWhen } from "./taskModel";
+
+import type { Assignee, Delivery, TaskEnds, TaskWhen } from "./taskModel";
 import { onWatch } from "./watchModel";
 import { onDate, onEvent, onSchedule, type Repeat, toCron } from "./whenModel";
 
 /** What a highlighted stretch of the sentence set, so the field can colour it like the row it fills. */
-export type MarkKind = "when" | "app" | "who" | "priority" | "notify";
+export type MarkKind = "when" | "app" | "who" | "priority" | "delivery";
 
 export interface Mark {
   start: number;
@@ -26,7 +27,7 @@ export interface SentenceReading {
   when: TaskWhen;
   integrations: string[];
   priority: Priority;
-  notify: boolean;
+  delivery: Delivery;
   marks: Mark[];
 }
 
@@ -82,6 +83,52 @@ const PRIORITY_WORDS: [RegExp, Priority][] = [
 ];
 
 const QUIET = /\b(quietly|silently|no need to tell me|don'?t notify me)\b/i;
+const IN_BRIEF = /\b(in|into|with) my (morning |daily )?brief(ing)?\b/i;
+
+/** "for 4 weeks", "until March 1", "10 times": when a repeat or an event stops on its own. */
+const FOR_SPAN = /\bfor (\d+|a|one|two|three) (day|week|month)s?\b/i;
+const UNTIL = /\buntil ([^,]+)/i;
+const TIMES = /\b(\d+) times\b/i;
+const SMALL: Record<string, number> = { a: 1, one: 1, two: 2, three: 3 };
+
+function readEnds(
+  text: string,
+  now: Date,
+): { ends: TaskEnds; mark: Mark } | null {
+  const times = TIMES.exec(text);
+  if (times)
+    return {
+      ends: { afterRuns: Number(times[1]) },
+      mark: spanOf(times, "when") as Mark,
+    };
+  const span = FOR_SPAN.exec(text);
+  if (span) {
+    const count = SMALL[span[1].toLowerCase()] ?? Number(span[1]);
+    const unit = span[2].toLowerCase();
+    const end =
+      unit === "day"
+        ? addDays(now, count)
+        : unit === "week"
+          ? addWeeks(now, count)
+          : addMonths(now, count);
+    return {
+      ends: { onDate: format(end, "yyyy-MM-dd") },
+      mark: spanOf(span, "when") as Mark,
+    };
+  }
+  const until = UNTIL.exec(text);
+  const [date] = until ? parseDates(until[1], now, { forwardDate: true }) : [];
+  if (until && date)
+    return {
+      ends: { onDate: format(date.start.date(), "yyyy-MM-dd") },
+      mark: {
+        start: until.index,
+        end: until.index + 6 + date.index + date.text.length,
+        kind: "when",
+      },
+    };
+  return null;
+}
 
 const REMIND_ME =
   /^(remind me to|i need to|i have to|i should|don'?t forget to)\b/i;
@@ -211,7 +258,13 @@ function readWhen(text: string, now: Date): { when: TaskWhen; marks: Mark[] } {
 }
 
 export function readSentence(text: string, now = new Date()): SentenceReading {
-  const { when, marks: whenMarks } = readWhen(text, now);
+  const read = readWhen(text, now);
+  const stops =
+    read.when.kind === "schedule" || read.when.kind === "event"
+      ? readEnds(text, now)
+      : null;
+  const when = stops ? { ...read.when, ends: stops.ends } : read.when;
+  const whenMarks = stops ? [...read.marks, stops.mark] : read.marks;
   const appMarks: Mark[] = [];
   const integrations: string[] = [];
   for (const [words, id] of APP_WORDS) {
@@ -228,13 +281,15 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
     ([words, level]) => [words.exec(text), level] as const,
   ).find(([match]) => match);
   const quiet = QUIET.exec(text);
+  const inBrief = IN_BRIEF.exec(text);
   const remind = REMIND_ME.exec(text);
   const askGaia = ASK_GAIA.exec(text);
 
   const taken = [
     ...whenMarks,
     spanOf(priorityHit?.[0] ?? null, "priority"),
-    spanOf(quiet, "notify"),
+    spanOf(quiet, "delivery"),
+    spanOf(inBrief, "delivery"),
     spanOf(remind, "who"),
     spanOf(askGaia, "who"),
   ].filter((mark): mark is Mark => mark !== null);
@@ -242,7 +297,7 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
   const keepsTrigger = when.kind === "event" || when.kind === "watch";
   const title = titleWithout(
     text,
-    keepsTrigger ? taken.filter((mark) => mark.kind !== "when") : taken,
+    keepsTrigger ? taken.filter((mark) => !read.marks.includes(mark)) : taken,
   );
   const handsOver =
     !remind &&
@@ -258,7 +313,7 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
     when,
     integrations: isYours ? [] : integrations,
     priority: priorityHit?.[1] ?? "none",
-    notify: !quiet,
+    delivery: quiet ? "silent" : inBrief ? "brief" : "now",
     // App words only light up when GAIA will use the app.
     marks: [...taken, ...(isYours ? [] : appMarks)],
   };

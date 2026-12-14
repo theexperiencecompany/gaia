@@ -20,7 +20,7 @@ export function blankTask(assignee: Assignee): Task {
     integrations: [],
     checklist: [],
     runs: [],
-    notify: true,
+    delivery: "now",
   };
 }
 

@@ -10,7 +10,7 @@ const base = {
   integrations: [],
   checklist: [],
   runs: [],
-  notify: true,
+  delivery: "now",
   priority: "none",
 } satisfies Partial<Task>;
 
@@ -144,7 +144,7 @@ export const DEMO_TASKS: Task[] = [
         ],
       },
     ],
-    notify: false,
+    delivery: "silent",
   },
   {
     ...base,
@@ -194,7 +194,7 @@ export const DEMO_TASKS: Task[] = [
     assignee: "you",
     state: "open",
     when: NO_WHEN,
-    notify: false,
+    delivery: "silent",
   },
   {
     ...base,
@@ -492,7 +492,7 @@ export const DEMO_TASKS: Task[] = [
         trace: [],
       },
     ],
-    notify: false,
+    delivery: "silent",
   },
   {
     ...base,
@@ -506,7 +506,7 @@ export const DEMO_TASKS: Task[] = [
       "Before stand-up, post what I did yesterday and what's next from Linear to #team in Slack.",
     integrations: ["slack", "linear"],
     icon: { name: "CheckListIcon", color: "#09b7dc" },
-    notify: false,
+    delivery: "silent",
   },
   {
     ...base,

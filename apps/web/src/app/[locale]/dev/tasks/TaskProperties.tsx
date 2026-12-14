@@ -1,10 +1,9 @@
 "use client";
 
-import { Popover, Switch } from "@heroui/react";
+import { Popover } from "@heroui/react";
 import { Flag02Icon, Tick02Icon } from "@icons";
 import { type ReactNode, useState } from "react";
 
-import { switchVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { cn } from "@/lib/utils";
@@ -12,10 +11,12 @@ import type { Priority } from "@/types/features/todoTypes";
 import { appName } from "../marketplace/appModel";
 import { AppIcon } from "./AppIcon";
 import { PropertyRow } from "./PropertyRow";
+import Segmented from "./Segmented";
 import { statusLine } from "./statusModel";
 import TaskApps from "./TaskApps";
 import { TaskIconTile } from "./TaskIconTile";
 import {
+  type Delivery,
   isRepeating,
   type StatusFlag,
   type Task,
@@ -26,7 +27,12 @@ import { ago } from "./watchModel";
 
 type Update = (patch: Partial<Task>) => void;
 
-const notifySwitch = switchVariants({ size: "sm" });
+/** Where GAIA's word about a task goes: straight to you, into the morning brief, or nowhere. */
+export const DELIVERY_OPTIONS: { key: Delivery; label: string }[] = [
+  { key: "now", label: "Now" },
+  { key: "brief", label: "In brief" },
+  { key: "silent", label: "Off" },
+];
 
 const PRIORITY: { key: Priority; label: string; color: string }[] = [
   { key: "high", label: "High", color: "text-red-500" },
@@ -132,7 +138,6 @@ export default function TaskProperties({
   onWhenOpenChange: (isOpen: boolean) => void;
 }) {
   const isYours = task.assignee === "you";
-  const notifyLabel = isYours ? "Nudges" : "Notify me";
   // A stopped task says so above its properties, and a question says it in the ask.
   const status =
     !isYours && !isRepeating(task.when) && task.state !== "paused"
@@ -202,22 +207,19 @@ export default function TaskProperties({
       {takesPriority(task.when) && <PriorityRow task={task} update={update} />}
       {!isYours && <TaskApps task={task} update={update} />}
       <PropertyRow
-        label={notifyLabel}
+        label={isYours ? "Remind me" : "Tell me"}
         hint={
           isYours
-            ? "GAIA reminds you before this is due: in the app, and on Telegram, WhatsApp or wherever you talk to it."
-            : "GAIA tells you when this finishes: in the app, and on Telegram, WhatsApp or wherever you talk to it."
+            ? "Now: GAIA reminds you before it's due, in the app and wherever you talk to it. Brief: it's in your morning brief instead. Off: no reminder."
+            : "Now: GAIA tells you when it's done, in the app and wherever you talk to it. Brief: the result waits for your morning brief. Off: it runs without a word."
         }
       >
-        <Switch
-          aria-label={notifyLabel}
-          isSelected={task.notify}
-          onChange={(notify) => update({ notify })}
-        >
-          <Switch.Control className={notifySwitch.control()}>
-            <Switch.Thumb className={notifySwitch.thumb()} />
-          </Switch.Control>
-        </Switch>
+        <Segmented
+          label={isYours ? "Remind me" : "Tell me"}
+          options={DELIVERY_OPTIONS}
+          value={task.delivery}
+          onChange={(delivery) => update({ delivery })}
+        />
       </PropertyRow>
       {task.source && (
         <PropertyRow label="From">
