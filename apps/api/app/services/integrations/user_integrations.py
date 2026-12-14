@@ -179,12 +179,12 @@ async def connected_tool_records(user_id: str) -> list[IntegrationToolsRecord]:
 
 async def get_connected_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return connected integration ids paired with their display name."""
-    return await integrations_named(await get_connected_integration_ids(user_id))
+    return await _named(await get_connected_integration_ids(user_id))
 
 
 async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return the expired integrations, paired with their display name: each needs a reconnect."""
-    return await integrations_named(
+    return await _named(
         {
             record.integration_id
             for record in await get_user_integration_records(user_id)
@@ -193,8 +193,14 @@ async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedInteg
     )
 
 
-async def integrations_named(integration_ids: set[str]) -> list[ConnectedIntegration]:
-    """Pair each integration id with its display name, in id order.
+async def _named(integration_ids: set[str]) -> list[ConnectedIntegration]:
+    """Pair each integration id with its display name, in id order."""
+    names = await integration_names(integration_ids)
+    return [ConnectedIntegration(id=iid, name=name) for iid, name in names.items()]
+
+
+async def integration_names(integration_ids: set[str]) -> dict[str, str]:
+    """Map each integration id to its display name, in id order.
 
     Platform names resolve from the in-memory OAuth config; custom MCP names
     (UUIDs, absent from that config) come from a single batched catalog query. A retired id
@@ -202,7 +208,7 @@ async def integrations_named(integration_ids: set[str]) -> list[ConnectedIntegra
     """
     connected = sorted({canonical_integration_id(iid) for iid in integration_ids})
     if not connected:
-        return []
+        return {}
 
     names: dict[str, str] = {}
     unresolved: list[str] = []
@@ -222,7 +228,7 @@ async def integrations_named(integration_ids: set[str]) -> list[ConnectedIntegra
     if unnamed:
         # A record naming no integration is not an app the user has; never show its raw id.
         log.warning("integrations.unnamed_connection_records", integration_ids=unnamed)
-    return [ConnectedIntegration(id=iid, name=names[iid]) for iid in connected if iid in names]
+    return {iid: names[iid] for iid in connected if iid in names}
 
 
 async def invalidate_user_integration_caches(user_id: str) -> None:

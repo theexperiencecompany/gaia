@@ -13,7 +13,7 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations.user_integration_status import announce_integration_changed
 from app.services.integrations.user_integrations import (
-    integrations_named,
+    integration_names,
     invalidate_user_integration_caches,
 )
 from shared.py.wide_events import log
@@ -60,9 +60,5 @@ async def unread_integrations(user_id: str) -> list[UnreadIntegration]:
         for record in await user_integration_repository.list_for_user(user_id)
         if (reason := read_reason(record)) is not None
     }
-    return [
-        UnreadIntegration(
-            integration_id=named["id"], name=named["name"], reason=reasons[named["id"]]
-        )
-        for named in await integrations_named(set(reasons))
-    ]
+    names = await integration_names(set(reasons))
+    return [UnreadIntegration(iid, name, reasons[iid]) for iid, name in names.items()]
