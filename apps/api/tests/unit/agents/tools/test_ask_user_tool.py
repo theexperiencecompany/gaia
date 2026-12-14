@@ -65,6 +65,24 @@ async def _ask(**args: object) -> ToolMessage:
 
 
 class TestAskUser:
+    @pytest.mark.parametrize("missing", ["conversation_id", "stream_id"])
+    async def test_a_run_it_cannot_place_is_not_looked_up_for_approvals(
+        self, seams: SimpleNamespace, missing: str
+    ) -> None:
+        placed = {**CONFIG["configurable"], missing: None}
+        result = await ask_user.ainvoke(
+            {
+                "type": "tool_call",
+                "name": "ask_user",
+                "id": "call-1",
+                "args": {"question": "Which database?", "about": "Notion"},
+            },
+            config={**CONFIG, "configurable": placed},
+        )
+
+        assert isinstance(result, ToolMessage)
+        seams.waiting.assert_not_awaited()
+
     @pytest.mark.regression
     async def test_a_run_waiting_on_its_own_approval_asks_nothing_more(
         self, seams: SimpleNamespace
@@ -75,7 +93,10 @@ class TestAskUser:
         asked = await _ask(question="Please approve the pending WHOOP connection", about="WHOOP")
 
         assert asked.status == "error"
-        assert "Connect “WHOOP MCP”" in str(asked.content)
+        assert asked.content == (
+            "The user was already asked to approve Connect “WHOOP MCP”; that ask is this run's "
+            "question. Do not ask about it again: finish, saying the run waits on it."
+        )
         seams.waiting.assert_awaited_once_with("todo-chat", "stream-1")
         seams.ask.assert_not_awaited()
         seams.notify.assert_not_awaited()

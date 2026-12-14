@@ -220,7 +220,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         return await self._find_one(
             ApprovalLedgerRow.conversation_id == conversation_id,
             ApprovalLedgerRow.proposing_run_id == run_id,
-            APPROVAL_LIVE,
+            ApprovalLedgerRow.outcome.is_(None),
         )
 
     async def list_pending_for_user(self, user_id: str) -> list[ApprovalLedgerDocument]:

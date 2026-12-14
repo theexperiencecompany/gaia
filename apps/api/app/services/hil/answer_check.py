@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+import re
 from typing import TYPE_CHECKING, Literal, get_args
 
 from app.db.repositories.conversation_log import conversation_log_repository
@@ -168,13 +169,10 @@ def _free_of_requests(text: str, words: str, requests: list[str]) -> bool:
 
 
 def _spans(text: str, words: str) -> list[tuple[int, int]]:
-    spans: list[tuple[int, int]] = []
-    at = text.find(words)
-    while at != -1:
-        spans.append((at, at + len(words)))
-        at = text.find(words, at + 1)
-    return spans
+    return [(found.start(), found.end()) for found in re.finditer(re.escape(words), text)]
 
 
 def _plain(text: str) -> str:
-    return " ".join(text.translate(_APOSTROPHES).casefold().split())
+    return " ".join(
+        text.translate(_APOSTROPHES).casefold().split()
+    )  # pragma: no mutate — both sides join alike

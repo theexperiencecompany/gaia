@@ -3,12 +3,17 @@
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 import pytest
 
-from app.agents.tools.open_items_tool import answer_open_item
+from app.agents.tools.open_items_tool import (
+    ALREADY_RESULT,
+    TAKEN_RESULT,
+    UNSURE_RESULT,
+    answer_open_item,
+)
 from app.constants.chat import ConversationSource
 from app.constants.conversation import LOG_SEQ
 from app.models.conversation_log_models import UserMessage
@@ -161,3 +166,55 @@ class TestAnswerOpenItem:
             "change",
         }
         assert set(shown["required"]) == {"item_id", "user_words", "anchor", "sure"}
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("said")
+class TestWhatTheToolReads:
+    async def _given(self, **overrides: Any) -> ItemAnswer:
+        taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
+        with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
+            await _call(_args(**overrides))
+        given = answer.await_args.args[3]
+        assert isinstance(given, ItemAnswer)
+        return given
+
+    async def test_the_choice_they_picked_travels_with_the_answer(self) -> None:
+        assert (await self._given(choice="Work")).why.choice == "Work"
+
+    async def test_a_hand_off_in_an_earlier_step_is_not_this_ones(self) -> None:
+        earlier = AIMessage(
+            content="", tool_calls=[{"name": "call_executor", "args": {}, "id": "tc_old"}]
+        )
+        later = ToolMessage(content="Handed off.", tool_call_id="tc_other")
+        messages = [earlier, *_chat(), later]
+        assert (await self._given(messages=messages)).why.handing_off is False
+
+    async def test_a_hand_off_in_this_step_is_seen_past_later_results(self) -> None:
+        messages = [*_chat("call_executor"), ToolMessage(content="ok", tool_call_id="tc_x")]
+        assert (await self._given(messages=messages)).why.handing_off is True
+
+    async def test_with_no_step_making_this_call_nothing_is_handed_off(self) -> None:
+        assert (await self._given(messages=_chat()[:2])).why.handing_off is False
+
+    async def test_the_users_message_is_read_past_notes_logged_after_it(
+        self, said: AsyncMock
+    ) -> None:
+        note = HumanMessage(content="[A note]", additional_kwargs={LOG_SEQ: 8})
+        unlogged = HumanMessage(content="[#9] typed but not logged")
+        await self._given(messages=[*_chat(), note, unlogged])
+        said.assert_awaited_once_with("conv-1", USER, 7)
+
+    async def test_each_outcome_reads_whole(self) -> None:
+        for outcome, wording in [
+            (AnswerOutcome.TAKEN, TAKEN_RESULT),
+            (AnswerOutcome.UNSURE, UNSURE_RESULT),
+            (AnswerOutcome.ALREADY, ALREADY_RESULT),
+        ]:
+            answered = Answered(outcome, "Reconnect WHOOP?")
+            with patch(f"{MODULE}.answer_item", AsyncMock(return_value=answered)):
+                assert await _call(_args()) == wording.format(summary="Reconnect WHOOP?")
+
+    async def test_no_user_message_reads_whole(self) -> None:
+        reply = await _call(_args(messages=[AIMessage(content="hi")]))
+        assert reply == "There's no message from the user in this turn to read an answer from."

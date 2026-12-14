@@ -29,6 +29,7 @@ from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import LedgerDecision
 from app.services.hil.open_items import (
+    Answered,
     AnswerOutcome,
     ItemAnswer,
     OpenItemKind,
@@ -457,11 +458,12 @@ class TestTheAiAnswer:
         self, seams: Seams
     ) -> None:
         seams.sent.side_effect = [[_question()], []]
+        answered_item = "Which calendar?"
         with _waiting():
             answered = await answer_open_item(
                 USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
             )
-            assert answered.outcome is AnswerOutcome.ALREADY
+            assert answered == Answered(AnswerOutcome.ALREADY, answered_item)
 
         seams.resume.assert_not_awaited()
 
@@ -470,11 +472,12 @@ class TestTheAiAnswer:
         seams.decide.return_value = LedgerDecision(
             committed=False, approval_id="ap1", outcome=None, action=None
         )
+        answered_item = "Email bob@x.com about Q3"
         with _waiting(_row("ap1")):
             answered = await answer_open_item(
                 USER, CHAT, "ap1", _answer("yes", "approve"), _said("yes", _asked("ap1"))
             )
-            assert answered.outcome is AnswerOutcome.ALREADY
+            assert answered == Answered(AnswerOutcome.ALREADY, answered_item)
 
     @pytest.mark.parametrize(
         ("item_id", "answer", "refusal"),
