@@ -6177,6 +6177,39 @@ class TestCrossMcpToolNameCollisions:
 
         assert tool.name == "posthog_search"
 
+    async def test_a_server_that_warms_while_names_are_read_is_named_from_its_live_tools(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Seen live: two scouts connected Firecrawl and Manicule at once and one crashed with KeyError."""
+        tool = _mock_tool("search")
+        client = MCPClient(user_id=USER_ID)
+        _serve(monkeypatch, client, [tool])
+        resolved = _resolved_named("PostHog")
+        # Context7's stored list predates the tool its server added since.
+        stored = MagicMock(integration_id="context7", tools=[MagicMock()])
+        stored.tools[0].name = "search"
+        context7 = MagicMock(mcp_config=_make_mcp_config())
+        context7.name = "Context7"
+        added = _stamped_tool("docs_query", "Docs.", "Context7", "context7")
+
+        async def records_while_context7_warms(user_id: str) -> list[MagicMock]:
+            client._tools["context7"] = [added]
+            return [stored]
+
+        with (
+            patch(
+                "app.services.mcp.mcp_client.connected_tool_records",
+                new=AsyncMock(side_effect=records_while_context7_warms),
+            ),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+        ):
+            mock_resolver.resolve = AsyncMock(
+                side_effect=lambda iid: resolved if iid == "posthog" else context7
+            )
+            await client._do_connect("posthog")
+
+        assert (tool.name, added.name) == ("search", "docs_query")
+
     async def test_disconnecting_one_server_drops_the_prefix_it_forced_on_the_other(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -589,23 +589,19 @@ class MCPClient:
     async def _user_server_tool_names(self, leaving: str | None) -> dict[str, ServerToolNames]:
         """Server-side tool names of the user's MCP integrations: warm ones from memory, other connected ones from Postgres.
 
-        leaving is being disconnected: its stored record can still read connected here.
+        leaving is being disconnected: its stored record can still read connected here. The warm
+        tools are read after the last await, so a connect that finishes meanwhile is named by
+        its live tools, which the caller then renames, never by its stored list.
         """
-        server_tools = {
-            integration_id: live_server_tool_names(tools)
-            for integration_id, tools in self._tools.items()
-            if tools
-        }
         records = [
             record
             for record in await connected_tool_records(self.user_id)
-            if record.integration_id not in server_tools and record.integration_id != leaving
+            if not self._tools.get(record.integration_id) and record.integration_id != leaving
         ]
-        if not records:
-            return server_tools
         resolved = await asyncio.gather(
             *(IntegrationResolver.resolve(record.integration_id) for record in records)
         )
+        server_tools: dict[str, ServerToolNames] = {}
         # gather returns exactly one result per record, so zip's strict check can never trip
         for record, integration in zip(records, resolved, strict=True):  # pragma: no mutate
             # Composio integrations also store catalog tools; only MCP servers share a namespace here.
@@ -614,7 +610,12 @@ class MCPClient:
                     source_name=integration.name,
                     server_names=[tool.name for tool in record.tools],
                 )
-        return server_tools
+        warm = {
+            integration_id: live_server_tool_names(tools)
+            for integration_id, tools in self._tools.items()
+            if tools
+        }
+        return {**server_tools, **warm}
 
     async def _gaia_tool_names(
         self,
