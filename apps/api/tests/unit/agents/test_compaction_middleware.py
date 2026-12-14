@@ -838,7 +838,7 @@ class TestDigestComposition:
             spilled=("jsonl", "/w/t.jsonl"),
             existing_additional_kwargs={},
         )
-        assert msg.text.split("saved at /w/t.jsonl.", 1)[1].split("If the digest")[0] == (
+        assert str(msg.content).split("saved at /w/t.jsonl.", 1)[1].split("If the digest")[0] == (
             " Record fields: from, subject. "
         )
 
@@ -864,7 +864,7 @@ class TestDigestComposition:
             "[t compacted: r] the digest\n\n"
             '[Envelope fields: {"fetched_at": "2026-11-04T10:00:00Z", "truncated": true}]\n\n'
         )
-        assert msg.text.split("saved at /w/t.jsonl.", 1)[1].split("If the digest")[0] == (
+        assert str(msg.content).split("saved at /w/t.jsonl.", 1)[1].split("If the digest")[0] == (
             " Record fields: i. "
         )
 
@@ -898,7 +898,7 @@ class TestStubSpillBody:
         assert "Returned 40 items" in msg.content
         assert f"{len(content) / 1024:.1f} KB" in msg.content
         assert WROTE[1] in msg.content
-        assert [line for line in msg.content.splitlines() if "Record fields:" in line] == [
+        assert [line for line in str(msg.content).splitlines() if "Record fields:" in line] == [
             "[Record fields: i]"
         ]
         assert "[Mine only the matching slice into context with the tools below; " in msg.content
@@ -961,7 +961,9 @@ class TestStubSpillBody:
             status="success",
             existing_additional_kwargs={},
         )
-        (fields_line,) = [line for line in msg.content.splitlines() if "Record fields:" in line]
+        (fields_line,) = [
+            line for line in str(msg.content).splitlines() if "Record fields:" in line
+        ]
         assert "a" * 300 in fields_line
         assert "b" * 196 in fields_line
         assert "c" * 10 not in fields_line
@@ -981,7 +983,9 @@ class TestStubSpillBody:
             status="success",
             existing_additional_kwargs={},
         )
-        (fields_line,) = [line for line in msg.content.splitlines() if "Record fields:" in line]
+        (fields_line,) = [
+            line for line in str(msg.content).splitlines() if "Record fields:" in line
+        ]
         assert fields_line == "[Record fields: from, subject, isRead, threadId]"
 
     @pytest.mark.parametrize("fmt", ["json", "text"])
@@ -997,7 +1001,7 @@ class TestStubSpillBody:
             existing_additional_kwargs={},
         )
         assert "ONE `bash` script" in msg.text
-        assert "/w/x.json" in msg.text.split("ONE `bash` script")[1]
+        assert "/w/x.json" in str(msg.content).split("ONE `bash` script")[1]
         assert "gaia.execute" in msg.text
         assert msg.content.index("ONE `bash` script") < msg.content.index("single lookup")
 

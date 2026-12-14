@@ -1276,6 +1276,7 @@ def test_earlier_retrieval_skips_other_queries_and_names_what_ran_after() -> Non
 
     assert found is not None
     assert found.result == "A"
+    assert found.folded is False
     assert found.later_tools == frozenset({"retrieve_tools"})
 
 
@@ -1327,6 +1328,7 @@ def test_earlier_retrieval_finds_a_call_at_the_thread_start() -> None:
 
     assert found is not None
     assert found.result == "docs"
+    assert found.folded is False
 
 
 async def test_a_retrieval_after_a_readonly_call_still_gets_the_pointer_stub(

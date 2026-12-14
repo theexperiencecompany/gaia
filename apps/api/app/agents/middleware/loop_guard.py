@@ -27,7 +27,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
 
-from app.agents.core.outcome_review import SavedResult, earlier_result
+from app.agents.core.outcome_review import SavedResult, _effective_call, earlier_result
 from app.agents.core.run_progress import StallSignal, call_key
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.multimodal import extract_text_content
@@ -254,6 +254,28 @@ class LoopGuardMiddleware(AgentMiddleware):
             _stamp(result, signal)
         return result
 
+    async def _reused_retrieval(
+        self,
+        request: ToolCallRequest,
+        configurable: AgentConfigurable,
+        repeat: int,
+        call: GatedCall,
+        raw: GatedCall,
+    ) -> ToolMessage | None:
+        # Retrieval results are not work evidence, so earlier_result never holds
+        # them; a repeat reuses the pointer unless a non-readonly call intervened.
+        if repeat < LOOP_GUARD_REUSE_REPEAT:
+            return None
+        retrieved = self._earlier_retrieval(cast(State, request.state or {}), raw)
+        if retrieved is None or not await _reads_only(request, call.name, configurable):
+            return None
+        for later in retrieved.later_tools - {call.name}:
+            if not await _reads_outside_the_workspace(await _resolved_tool(later, configurable)):
+                return None
+        log.info(f"{LogTag.AGENT} Loop guard answered a repeated retrieval with a stub")
+        log.set_ns("loop_guard", reused_reads=1)
+        return self._pointer_stub(raw)
+
     @staticmethod
     def _earlier_retrieval(state: State, raw: GatedCall) -> SavedResult | None:
         """Return the latest identical retrieval result still in the thread, and what ran after it."""
@@ -267,31 +289,33 @@ class LoopGuardMiddleware(AgentMiddleware):
                 (
                     c
                     for c in message.tool_calls
-                    if c["name"] == raw.name and call_key(c["args"]) == wanted_key
+                    if _effective_call(c)[0] == raw.name
+                    and call_key(_effective_call(c)[1]) == wanted_key
                 ),
                 None,
             )
             if match is None:
                 continue
+            match_id = next(v for k, v in match.items() if k == "id")
             result = next(
                 (
                     m
                     for m in messages[index + 1 :]
-                    if isinstance(m, ToolMessage) and m.tool_call_id == match["id"]
+                    if isinstance(m, ToolMessage) and m.tool_call_id == match_id
                 ),
                 None,
             )
             if result is None or result.status == "error":
                 return None
             later = frozenset(
-                c["name"]
+                _effective_call(c)[0]
                 for m in messages[index + 1 :]  # pragma: no mutate
                 if isinstance(m, AIMessage)
                 for c in m.tool_calls
             )
-            return SavedResult(
-                extract_text_content(result.content), False, later
-            )  # pragma: no mutate
+            # Retrieval lookup only finds live thread results; folded ones re-retrieve.
+            folded = False  # pragma: no mutate
+            return SavedResult(extract_text_content(result.content), folded, later)
         return None
 
     @staticmethod
@@ -306,6 +330,36 @@ class LoopGuardMiddleware(AgentMiddleware):
                 LOOP_GUARD_POINTER_KWARG: True,
             },
         )
+
+    async def _reused_workspace_read(
+        self,
+        request: ToolCallRequest,
+        configurable: AgentConfigurable,
+        repeat: int,
+        counters: _RunCounters,
+        args_key: str,
+    ) -> ToolMessage | None:
+        raw = raw_tool_call(request)
+        saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
+        if saved is None or saved.folded:  # pragma: no mutate
+            return None
+        # Workspace reads are never answered from a saved result (files
+        # change under the run). A repeat with no intervening write still
+        # gets a pointer stub: the earlier result above is current.
+        if repeat < LOOP_GUARD_REUSE_REPEAT or (saved.later_tools & _WORKSPACE_WRITE_TOOLS):
+            return None
+        # Parent tool history cannot see a spawned child's writes to the shared
+        # workspace, so freshness is the file's own fingerprint: recorded at the
+        # last successful read, rechecked now. No record or a moved file re-reads.
+        recorded = counters.read_fingerprints.get(args_key)
+        if (
+            recorded is None
+            or await self._read_fingerprint(configurable, cast(_ReadArgs, raw.args)) != recorded
+        ):
+            return None
+        log.info(f"{LogTag.AGENT} Loop guard answered an unchanged read with a stub")
+        log.set_ns("loop_guard", reused_reads=1)
+        return self._pointer_stub(raw)
 
     async def _reused_read(
         self,
@@ -324,43 +378,13 @@ class LoopGuardMiddleware(AgentMiddleware):
         raw = raw_tool_call(request)
         saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
         if raw.name == "retrieve_tools" and not (saved is not None and saved.folded):
-            # Retrieval results are not work evidence, so earlier_result never holds
-            # them; a repeat reuses the pointer unless a non-readonly call intervened.
-            if repeat < LOOP_GUARD_REUSE_REPEAT:
-                return None
-            retrieved = self._earlier_retrieval(cast(State, request.state or {}), raw)
-            if retrieved is None:
-                return None
-            if not await _reads_only(request, call.name, configurable):
-                return None
-            for later in retrieved.later_tools - {call.name}:
-                if not await _reads_outside_the_workspace(
-                    await _resolved_tool(later, configurable)
-                ):
-                    return None
-            log.info(f"{LogTag.AGENT} Loop guard answered a repeated retrieval with a stub")
-            log.set_ns("loop_guard", reused_reads=1)
-            return self._pointer_stub(raw)
+            return await self._reused_retrieval(request, configurable, repeat, call, raw)
         if saved is None:
             return None
         if not saved.folded and raw.name == "read":
-            # Workspace reads are never answered from a saved result (files
-            # change under the run). A repeat with no intervening write still
-            # gets a pointer stub: the earlier result above is current.
-            if repeat < LOOP_GUARD_REUSE_REPEAT or (saved.later_tools & _WORKSPACE_WRITE_TOOLS):
-                return None
-            # Parent tool history cannot see a spawned child's writes to the shared
-            # workspace, so freshness is the file's own fingerprint: recorded at the
-            # last successful read, rechecked now. No record or a moved file re-reads.
-            recorded = counters.read_fingerprints.get(args_key)
-            if (
-                recorded is None
-                or await self._read_fingerprint(configurable, cast(_ReadArgs, raw.args)) != recorded
-            ):
-                return None
-            log.info(f"{LogTag.AGENT} Loop guard answered an unchanged read with a stub")
-            log.set_ns("loop_guard", reused_reads=1)
-            return self._pointer_stub(raw)
+            return await self._reused_workspace_read(
+                request, configurable, repeat, counters, args_key
+            )
         if not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
         if not await _reads_only(request, call.name, configurable):
