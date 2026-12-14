@@ -61,7 +61,7 @@ pytestmark = pytest.mark.unit
 
 _TZ = ZoneInfo("Asia/Kolkata")
 _NOW = datetime(2026, 11, 11, 2, 30, tzinfo=UTC)
-_CLOCK = UserClock(tz=_TZ, now_local=_NOW.astimezone(_TZ), date_str="2026-11-11", day_of_year=315)
+_CLOCK = UserClock(tz=_TZ, now_local=_NOW.astimezone(_TZ))
 _SERIES = DataSeries(
     id="gmail_sorted",
     label="Mail sorted",
@@ -123,7 +123,7 @@ def _sources(
     blocks: list[BriefBlock] | None = None,
 ) -> FactSources:
     read = calendar if isinstance(calendar, CalendarRead) else CalendarRead(events=calendar or [])
-    events = calendar_candidates(read.events, _CLOCK.date_str)
+    events = calendar_candidates(read.events, _CLOCK.today)
     return FactSources(
         artifacts=artifacts or {},
         open_todos=open_todos,
@@ -616,7 +616,7 @@ class TestTheAppsBlock:
 class TestARepeatIsSaidAsStillOpen:
     _SHOWN = SignalMemoryDocument(
         user_id=make_user_id(),
-        integration_id="gaia",
+        integration_id=None,
         external_id="todo:t1",
         first_seen=datetime(2026, 11, 8, 3, tzinfo=UTC),
         times_shown=3,

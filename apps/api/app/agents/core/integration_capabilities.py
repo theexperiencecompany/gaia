@@ -46,7 +46,6 @@ async def get_user_integration_capabilities(user_id: str) -> UserIntegrationCapa
     # follow-up suggestions, so a not-yet-connected one must not surface.
     connected_ids = await get_connected_integration_ids(user_id)
 
-    integration_names: list[str] = []
     capabilities: dict[str, IntegrationCapability] = {}
     degraded = False
 
@@ -68,7 +67,6 @@ async def get_user_integration_capabilities(user_id: str) -> UserIntegrationCapa
         if not integration:
             continue
 
-        integration_names.append(integration.name)
         tool_names_set.update(tool.name for tool in integration.tools)
 
         if integration.tools:
@@ -77,7 +75,6 @@ async def get_user_integration_capabilities(user_id: str) -> UserIntegrationCapa
             )
 
     return UserIntegrationCapabilities(
-        integration_names=integration_names,
         tool_names=list(tool_names_set),
         capabilities=capabilities,
         degraded=degraded,

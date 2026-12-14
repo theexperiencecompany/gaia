@@ -953,9 +953,12 @@ class TestDeleteProject:
         mock_delete: AsyncMock,
         mock_writer_factory: MagicMock,
     ) -> None:
-        mock_writer_factory.return_value = _writer_mock()
-        project = _make_project_response(id="proj-1", name="To Delete")
-        mock_get_all.return_value = [project]
+        writer = _writer_mock()
+        mock_writer_factory.return_value = writer
+        mock_get_all.return_value = [
+            _make_project_response(id="proj-0", name="Keep Me"),
+            _make_project_response(id="proj-1", name="To Delete"),
+        ]
 
         from app.agents.tools.todo_tool import delete_project
 
@@ -966,6 +969,9 @@ class TestDeleteProject:
 
         assert result["success"] is True
         assert result["error"] is None
+        mock_get_all.assert_awaited_once_with(FAKE_USER_ID)
+        mock_delete.assert_awaited_once_with("proj-1", FAKE_USER_ID)
+        assert "Deleted project: To Delete" in str(writer.call_args_list)
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.delete_project_service", new_callable=AsyncMock)
@@ -991,7 +997,7 @@ class TestDeleteProject:
         assert result["success"] is True
         # Verify writer was called with "Unknown Project"
         call_args = writer.call_args_list
-        assert any("Unknown Project" in str(c) for c in call_args)
+        assert any("Deleted project: Unknown Project" in str(c) for c in call_args)
 
 
 # ---------------------------------------------------------------------------

@@ -12,7 +12,11 @@ from httpx import AsyncClient
 import pytest
 import time_machine
 
-from app.models.reminder_models import AgentType, ReminderCreation, ReminderDocument
+from app.models.reminder_models import (
+    ReminderCreation,
+    ReminderDocument,
+    StaticReminderPayload,
+)
 from app.models.scheduler_models import ScheduledTaskStatus
 from tests.conftest import FAKE_USER
 
@@ -50,7 +54,6 @@ def _reminder_model(
     m = MagicMock()
     m.id = reminder_id
     m.user_id = USER_ID
-    m.agent = "static"
     m.repeat = None
     m.recurrence = None
     m.scheduled_at = FUTURE
@@ -65,7 +68,6 @@ def _reminder_model(
     m.model_dump.return_value = {
         "id": reminder_id,
         "user_id": USER_ID,
-        "agent": "static",
         "repeat": None,
         "scheduled_at": FUTURE,
         "status": status,
@@ -85,7 +87,6 @@ def _create_payload(
     """Build a valid CreateReminderRequest body."""
     at = scheduled_at or (NOW + timedelta(hours=1)).isoformat()
     return {
-        "agent": "static",
         "scheduled_at": at,
         "payload": {"title": "Water plants", "body": "Don't forget"},
     }
@@ -128,11 +129,7 @@ class TestCreateReminder:
         assert resp.status_code == 500
 
     async def test_create_reminder_validation_missing_payload(self, client: AsyncClient) -> None:
-        resp = await client.post(API, json={"agent": "static"})
-        assert resp.status_code == 422
-
-    async def test_create_reminder_validation_missing_agent(self, client: AsyncClient) -> None:
-        resp = await client.post(API, json={"payload": {"title": "X", "body": "Y"}})
+        resp = await client.post(API, json={})
         assert resp.status_code == 422
 
     async def test_create_reminder_requires_auth(self, unauthed_client: AsyncClient) -> None:
@@ -430,12 +427,11 @@ class TestResumeReminder:
         paused = ReminderDocument(
             id="64b64b64b64b64b64b64b64b",
             user_id=USER_ID,
-            agent=AgentType.STATIC,
             repeat="0 9 * * *",
             timezone="Asia/Kolkata",
             status=ScheduledTaskStatus.PAUSED,
             scheduled_at=datetime(2026, 9, 1, 3, 30, tzinfo=UTC),
-            payload={"title": "Meds", "body": "Take your meds"},
+            payload=StaticReminderPayload(title="Meds", body="Take your meds"),
         )
         update = AsyncMock(return_value=paused)
         with (
@@ -456,11 +452,10 @@ class TestResumeReminder:
         paused = ReminderDocument(
             id="64b64b64b64b64b64b64b64b",
             user_id=USER_ID,
-            agent=AgentType.STATIC,
             repeat="* * * * *",
             status=ScheduledTaskStatus.PAUSED,
             scheduled_at=datetime(2026, 9, 1, 3, 30, tzinfo=UTC),
-            payload={"title": "Meds", "body": "Take your meds"},
+            payload=StaticReminderPayload(title="Meds", body="Take your meds"),
         )
         update = AsyncMock(return_value=paused)
         with (

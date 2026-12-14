@@ -1,7 +1,7 @@
-"""The three playbook tools, against the real validator and a fake collection.
+"""The three playbook tools, against the real validator and a fake store.
 
 Only the two seams are stood in for: the workflow lookup and the playbook
-collection. The shape check is the tool's own bound schema and the registry
+store. The shape check is the tool's own bound schema and the registry
 check is the real one, so a rejected write is rejected for the reason
 production would reject it.
 """
@@ -68,7 +68,7 @@ class _FakeRegistry:
 
 
 class _FakePlaybookStore:
-    """Stands in for the playbooks collection, keeping the one-per-workflow rule."""
+    """Stands in for the playbooks store, keeping the one-per-workflow rule."""
 
     def __init__(self) -> None:
         self.documents: dict[tuple[str, str], PlaybookDocument] = {}
@@ -122,7 +122,7 @@ def _workflow() -> WorkflowDocument:
         title="Daily agenda",
         prompt="Mail the agenda",
         steps=[],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
     )
 
 
@@ -729,7 +729,9 @@ class TestPlaybookToolContract:
         """The agent must learn the write did not happen, or it moves on believing it did."""
         with (
             patch.object(
-                store, "upsert_for_workflow", new=AsyncMock(side_effect=RuntimeError("mongo down"))
+                store,
+                "upsert_for_workflow",
+                new=AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
             patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
@@ -738,7 +740,7 @@ class TestPlaybookToolContract:
         ):
             result = await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
-        assert result == {"success": False, "error": "write_failed", "message": "mongo down"}
+        assert result == {"success": False, "error": "write_failed", "message": "database down"}
         log.error.assert_called_once_with(
             f"{LogTag.TOOL} write_playbook: exception", error_type="RuntimeError", exc_info=True
         )
@@ -758,14 +760,14 @@ class TestPlaybookToolContract:
     async def test_a_read_failure_is_reported_as_a_failure(self, store: _FakePlaybookStore) -> None:
         with (
             patch.object(
-                store, "get_for_workflow", new=AsyncMock(side_effect=RuntimeError("mongo down"))
+                store, "get_for_workflow", new=AsyncMock(side_effect=RuntimeError("database down"))
             ),
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
             result = await read_playbook.ainvoke({}, config=_config())
 
-        assert result == {"success": False, "error": "read_failed", "message": "mongo down"}
+        assert result == {"success": False, "error": "read_failed", "message": "database down"}
         log.error.assert_called_once_with(
             f"{LogTag.TOOL} read_playbook: exception", error_type="RuntimeError", exc_info=True
         )
@@ -775,7 +777,7 @@ class TestPlaybookToolContract:
     ) -> None:
         """A decline that fails to persist must not report success, or the agent thinks an unanswered question is answered."""
         workflows = MagicMock()
-        workflows.get_for_user = AsyncMock(side_effect=RuntimeError("mongo down"))
+        workflows.get_for_user = AsyncMock(side_effect=RuntimeError("database down"))
 
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
@@ -792,7 +794,7 @@ class TestPlaybookToolContract:
                 config=_config(),
             )
 
-        assert result == {"success": False, "error": "decline_failed", "message": "mongo down"}
+        assert result == {"success": False, "error": "decline_failed", "message": "database down"}
         log.error.assert_called_once_with(
             f"{LogTag.TOOL} decline_playbook: exception", error_type="RuntimeError", exc_info=True
         )
@@ -802,14 +804,16 @@ class TestPlaybookToolContract:
     ) -> None:
         with (
             patch.object(
-                store, "delete_for_workflow", new=AsyncMock(side_effect=RuntimeError("mongo down"))
+                store,
+                "delete_for_workflow",
+                new=AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
             result = await disable_playbook.ainvoke({"reason": "r"}, config=_config())
 
-        assert result == {"success": False, "error": "disable_failed", "message": "mongo down"}
+        assert result == {"success": False, "error": "disable_failed", "message": "database down"}
         log.error.assert_called_once_with(
             f"{LogTag.TOOL} disable_playbook: exception", error_type="RuntimeError", exc_info=True
         )
@@ -1821,7 +1825,7 @@ class TestOneDecisionPerRun:
             "message": "This run already wrote a playbook, and that is its decision; nothing "
             "to record.",
         }
-        assert store.documents[(WORKFLOW_ID, USER_ID)].authored_run == RUN_ID
+        assert store.documents[(WORKFLOW_ID, USER_ID)].authored_run_id == RUN_ID
 
     async def test_a_quiet_day_claim_is_refused_when_the_run_did_the_work(
         self, store: _FakePlaybookStore

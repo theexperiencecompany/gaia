@@ -10,7 +10,7 @@ be reconstructed instead of lost.
 Sources, in the order a row's cost is trusted:
 
 - **OpenRouter** ``GET /api/v1/generation?id=<id>`` — what was actually charged.
-  The same lookup ``backfill_true_cost.py`` uses, cached per day so a re-run
+  The generation lookup, cached per day so a re-run
   only asks about ids it has not resolved.
 - **The event itself**, when it recorded ``cost_source="provider"`` — the
   provider's own figure, captured live.
@@ -20,8 +20,7 @@ Sources, in the order a row's cost is trusted:
 - **The logged cost**, for a model the table does not know. Kept rather than
   zeroed, and counted separately so the fallback's share is visible.
 
-Reconstructed rows are stamped ``backfilled: true`` and carry a deterministic
-``backfill_key``, so ``--apply`` is safe to re-run: the key is derived from the
+Reconstructed rows carry a deterministic ``backfill_key``, so ``--apply`` is safe to re-run: the key is derived from the
 event, a unique index enforces it, and a second run inserts nothing.
 
 Dropped deliberately: events with neither tokens nor cost (heartbeat echoes that
@@ -81,13 +80,9 @@ import httpx
 from pydantic import BaseModel
 
 from app.config.model_pricing import MODEL_PRICING, calculate_token_cost
-from app.db.mongodb.mongodb import init_mongodb
-from app.db.repositories.llm_calls import (
-    LLMCallDocument,
-    carries_usage,
-    llm_calls_repository,
-    split_lane_thread,
-)
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
+from app.models.llm_call_models import LLMCallDocument, carries_usage
 from scripts._events import finite_cost
 from scripts._loki import MAX_DAYS, fetch_day
 from scripts._openrouter import GenerationRecord, default_cache_dir, resolve_generations
@@ -249,7 +244,7 @@ def build_document(event: LedgerEvent, record: GenerationRecord | None) -> LLMCa
     The context ids are only as good as the event carried — the wide event never
     logged workflow_execution_id, job_id or latency, so those stay unset
     rather than being invented. That is exactly why rows are marked
-    backfilled: an analysis needing first-party precision can exclude them.
+    keyed: an analysis needing first-party precision can exclude them.
     """
     priced = price_event(event, record)
     lane = split_lane_thread(event.thread_id)
@@ -276,7 +271,6 @@ def build_document(event: LedgerEvent, record: GenerationRecord | None) -> LLMCa
         conversation_id=event.conversation_id or lane.conversation_id,
         lane_thread=lane.lane_thread,
         channel=event.channel,
-        backfilled=True,
         backfill_key=event.backfill_key,
     )
 
@@ -427,9 +421,6 @@ async def backfill(days: int, cache_dir: Path, apply: bool) -> None:
         # printed loudly since that changes what the dollar column means.
         print("NO OPENROUTER_API_KEY — generation lookups skipped; costs are unverified\n")
 
-    if apply:
-        init_mongodb()
-
     summaries: list[DaySummary] = []
     anomalies = Anomalies()
     written = 0
@@ -490,7 +481,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.days < 1:
         raise SystemExit("--days must be at least 1")
-    asyncio.run(backfill(min(args.days, MAX_DAYS), args.cache_dir, args.apply))
+    asyncio.run(run_with_postgres(backfill(min(args.days, MAX_DAYS), args.cache_dir, args.apply)))
 
 
 if __name__ == "__main__":

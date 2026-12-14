@@ -45,6 +45,7 @@ from app.constants.todos import (
 from app.constants.trigger_gates import GateAuthor
 from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.db.repositories.todos import todo_repository
+from app.db.vector.canvas_vectors import search_canvas_context
 from app.models.agent_models import get_user_id, read_agent_configurable
 from app.models.brief_settings_models import BriefFreeDelivery
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
@@ -91,7 +92,6 @@ from app.services.triggers.subscription_service import (
     unregister_subscription,
 )
 from app.services.triggers.subscription_validation import validate_scope
-from app.utils.canvas_vector_utils import search_canvas_context
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
 
@@ -532,14 +532,13 @@ async def complete_tracked_todo(
         return f"Error: could not complete tracked todo {todo_id}, not found or missing vfs_path"
     # Linked here, not in the service: this is the one completion path that hands
     # the result to the user. Sweeps, sub-todo cascades and the UI share nothing.
-    link = await attach_link(
-        user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
-    )
+    deliverable = RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+    link = await attach_link(user_id, deliverable)
     if link is None:
         return f"Tracked todo {todo_id} completed and archived."
     return (
         f"Tracked todo {todo_id} completed and archived. {LINK_NOTE} Link to the result: "
-        f"{link_placeholder(link.target)}"
+        f"{link_placeholder(deliverable)}"
     )
 
 

@@ -25,7 +25,7 @@ from app.constants.hil import (
     PermissionScope,
 )
 from app.models.conversation_log_models import UserMessage, WorkStarted
-from app.models.hil_models import StandingPermission
+from app.models.hil_models import HILPreferences, StandingPermission
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.hil import gate
@@ -44,8 +44,9 @@ class UserStore:
     permissions: list[StandingPermission] = field(default_factory=list)
 
     async def get(self, user_id: str) -> SimpleNamespace | None:
-        held = [p.model_dump(mode="json") for p in self.permissions]
-        return SimpleNamespace(hil_preferences={"standing_permissions": held})
+        return SimpleNamespace(
+            hil_preferences=HILPreferences(standing_permissions=list(self.permissions))
+        )
 
     async def add_standing_permission(
         self, user_id: str, permission: StandingPermission

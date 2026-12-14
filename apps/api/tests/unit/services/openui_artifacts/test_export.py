@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 _SVC = "app.services.openui_artifacts.export"
 OWNER = "6ad86cdfb9e7ae0b43a0efea"
 ARTIFACT = OpenUIArtifact(
-    id="a1",
+    id="f55ff16f66f43360266b95db",
     user_id=OWNER,
     kind=ArtifactKind.REPORT,
     title="Pilot",
@@ -41,7 +41,7 @@ def printer() -> Iterator[MagicMock]:
 
 
 async def test_an_unshared_artifact_still_exports_for_its_owner(printer: MagicMock) -> None:
-    artifact, pdf = await owner_artifact_pdf(OWNER, "a1")
+    artifact, pdf = await owner_artifact_pdf(OWNER, "f55ff16f66f43360266b95db")
 
     assert (artifact, pdf) == (ARTIFACT, b"%PDF-1.7")
     assert printer.await_args.args[0] == ARTIFACT.program
@@ -54,9 +54,9 @@ async def test_an_export_reads_the_callers_artifact_prints_it_and_counts_it() ->
         patch(f"{_SVC}.capture") as capture,
     ):
         async with captured_wide_event() as event:
-            await owner_artifact_pdf(OWNER, "a1")
+            await owner_artifact_pdf(OWNER, "f55ff16f66f43360266b95db")
 
-    read.assert_awaited_once_with(OWNER, "a1")
+    read.assert_awaited_once_with(OWNER, "f55ff16f66f43360266b95db")
     capture.assert_called_once_with(UserId(OWNER), ArtifactPdfExported(kind="report", pages=2))
     assert event["artifact"] == {"pdf_rendered": True, "pages": 2, "pdf_bytes": 8}
 

@@ -19,6 +19,7 @@ from app.constants.log_tags import LogTag
 from app.constants.notifications import (
     EXPO_TOKEN_PATTERN,
     MAX_DEVICES_PER_USER,
+    DeliveryChannelType,
     NotificationChannel,
 )
 from app.db.repositories.users import user_repository
@@ -131,7 +132,9 @@ async def get_notifications(
     status: NotificationStatus | None = Query(None, description="Filter by status"),
     limit: int = Query(50, ge=1, le=100, description="Number of notifications to return"),
     offset: int = Query(default=0, ge=0, description="Number of notifications to skip"),
-    channel_type: str | None = Query(None, description="Filter by channel type (e.g., email, sms)"),
+    channel_type: DeliveryChannelType | None = Query(
+        None, description="Filter by channel type (e.g., email, sms)"
+    ),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> PaginatedNotificationsResponse:
     """Get user's notifications with pagination."""
@@ -400,7 +403,9 @@ async def bulk_actions(
 
 @router.post("/notifications/mark-all-read")
 async def mark_all_read(
-    channel_type: str | None = Query(None, description="Only mark notifications on this channel"),
+    channel_type: DeliveryChannelType | None = Query(
+        None, description="Only mark notifications on this channel"
+    ),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> NotificationResponse[MarkAllReadSummary]:
     """Mark every delivered notification for the user as read, server-side.

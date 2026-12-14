@@ -212,8 +212,8 @@ Four layers, from cheap to precise, all decided in the one `detect` job:
    handed a file outside what it reads, and `__FULL__` when nx reached the
    task through its config or the CI harness.
    The base is `detect`'s `base_ref`: the PR's real parent, or on a merge
-   group the commit the group was built on (`merge_group.base_sha` — for the
-   second PR in the queue that is the first PR's group commit, not master).
+   group the queue's target branch (`merge_group.base_ref`), so the run that
+   turns a HEADGREEN queue green covers every PR it merges, not only its own.
    `changes.sh base-rev` is the one place that turns it into a revision.
    Jobs using it need `fetch-depth: 0` checkouts.
 4. **`verdict.py reuse-plan` in `detect`** — across pushes to the same PR.
@@ -255,7 +255,7 @@ gets fixed. A PR push never retries; neither do the browser and bridge slices
 audit or scan lane.
 
 `test-python` (and `coverage`) run pytest directly on the runner
-against PostgreSQL/Redis/MongoDB/RabbitMQ started by
+against PostgreSQL/Redis/RabbitMQ started by
 `scripts/ci/test-services.sh` via the composite action
 `actions/setup-python-test-env`. Plain `docker run`, not GitHub `services:`,
 because Redis needs a command override (`--databases 32` for xdist isolation)

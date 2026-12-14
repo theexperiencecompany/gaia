@@ -159,10 +159,9 @@ class TestPricing:
 
 
 class TestDocument:
-    def test_the_row_is_marked_backfilled_and_keyed_for_re_runs(self) -> None:
+    def test_the_row_is_keyed_for_re_runs(self) -> None:
         doc = build_document(_event(generation_id="gen-1"), None)
 
-        assert doc.backfilled is True
         assert doc.backfill_key
 
     def test_the_key_is_the_same_every_run_for_the_same_event(self) -> None:

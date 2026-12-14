@@ -119,7 +119,7 @@ async def test_mcp_connection(
             capture(UserId(user_id), McpConnectionTested(status="failed"))
             return MCPConnectionTestResponse(status="failed", error=str(e))
 
-    # OAuth required - update MongoDB with discovered auth requirements
+    # OAuth required - record the discovered auth requirements
     auth_type = probe_result.get("auth_type", "oauth")
     await client.update_integration_auth_status(
         integration_id, requires_auth=True, auth_type=auth_type

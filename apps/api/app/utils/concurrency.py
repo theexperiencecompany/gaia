@@ -27,7 +27,7 @@ _P = ParamSpec("_P")
 # key -> (semaphore, the loop it was created under)
 _loop_semaphores: dict[str, tuple[asyncio.Semaphore, asyncio.AbstractEventLoop]] = {}
 
-# The process's server loop — the one the Motor/Redis clients are created on.
+# The process's server loop — the one the Redis clients are created on.
 # Worker threads dispatch coroutines back onto it (see run_on_captured_loop).
 _captured_loop: asyncio.AbstractEventLoop | None = None
 
@@ -57,7 +57,7 @@ def reset_captured_loop() -> None:
 def run_on_captured_loop(coro: Coroutine[object, None, _T], *, timeout: float | None = None) -> _T:
     """Run coro to completion from a worker thread that has no running loop.
 
-    Dispatches onto the captured server loop via run_coroutine_threadsafe so a loop-bound client (Motor/Redis) stays on its own loop; without a captured loop (tests, scripts) a fresh loop is used instead, and a genuinely loop-bound client reached with no capture still fails loud rather than passing silently.
+    Dispatches onto the captured server loop via run_coroutine_threadsafe so a loop-bound client (Redis) stays on its own loop; without a captured loop (tests, scripts) a fresh loop is used instead, and a genuinely loop-bound client reached with no capture still fails loud rather than passing silently.
     """
     loop = _captured_loop
     if loop is None:

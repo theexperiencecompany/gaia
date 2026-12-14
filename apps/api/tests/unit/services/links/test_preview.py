@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkAccess,
     LinkPreviewMeta,
     LinkSnapshot,
@@ -131,6 +132,11 @@ async def test_a_snapshot_capped_below_the_links_access_is_withheld_from_the_pre
     capped = SNAPSHOT.model_copy(update={"max_access": LinkAccess.UNLISTED})
     await preview_meta(_link(access=LinkAccess.PUBLIC, snapshot=capped))
     previewer.assert_awaited_once_with("owner", RecordTarget(type=TODO, id="t1"), None)
+
+
+async def test_a_link_whose_target_was_deleted_previews_as_gone(previewer: AsyncMock) -> None:
+    assert await preview_meta(_link(target=DeletedTarget(type=TODO))) == DEAD
+    previewer.assert_not_awaited()
 
 
 async def test_a_deleted_target_previews_as_gone(previewer: AsyncMock) -> None:

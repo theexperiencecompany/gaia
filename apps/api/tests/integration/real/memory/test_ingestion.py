@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 from app.constants.memory import CONSOLIDATION_PENDING_KEY, MemorySourceType, ReconcileOutcome
 from app.memory import consolidation
 from app.memory.engine import RetainResult, memory_engine
+from app.memory.pg_store import journal_entries
 from app.memory.schemas import ExtractedMemoryBatch
 from tests.integration.real.memory.llm import (
     FakeMemoryLLM,
@@ -105,7 +106,7 @@ async def test_full_retain_persists_facts_graph_and_journal(
 
     episodes = await fetch_episode_rows(memory_user)
     assert len(episodes) == 1
-    assert [entry["text"] for entry in episodes[0].entries] == [
+    assert [entry["text"] for entry in journal_entries(episodes[0])] == [
         "Discussed Nadia's birthday plans",
         "GAIA noted the dietary preference",
     ]
@@ -296,5 +297,5 @@ async def test_concurrent_retains_do_not_corrupt_graph_or_journal(
 
     episodes = await fetch_episode_rows(memory_user)
     assert len(episodes) == 1, "concurrent retains must converge on one journal row"
-    texts = {entry["text"] for entry in episodes[0].entries}
+    texts = {entry["text"] for entry in journal_entries(episodes[0])}
     assert texts == set(entry_texts), "concurrent retains lost journal entries"

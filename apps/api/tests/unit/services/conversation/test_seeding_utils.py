@@ -11,6 +11,7 @@ from uuid import UUID
 import pytest
 
 from app.constants.log_tags import LogTag
+from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice
 from app.models.user_models import OnboardingPreferences
 from app.services.conversation.runtime import install_runtime_ports
@@ -109,7 +110,7 @@ class TestSeedFirstConversation:
     ) -> None:
         """A missing welcome must never fail completion, but the error must name its cause."""
         with (
-            patch(f"{MODULE}.accept", AsyncMock(side_effect=RuntimeError("mongo down"))),
+            patch(f"{MODULE}.accept", AsyncMock(side_effect=RuntimeError("database down"))),
             patch(f"{MODULE}.log") as log,
         ):
             assert await seed_first_conversation(USER, _composed()) is None
@@ -117,7 +118,7 @@ class TestSeedFirstConversation:
         log.error.assert_called_once_with(
             f"{LogTag.ONBOARDING} Failed to seed first conversation for user",
             user_id=USER,
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
 
@@ -135,7 +136,7 @@ class TestSeedHoloCardConversation:
         conversation = create.await_args.args[0]
         assert conversation.conversation_id == conversation_id
         assert conversation.description == "Your holo card is ready"
-        assert conversation.is_system_generated is True
+        assert conversation.system_purpose is SystemPurpose.HOLO_CARD
         # Unread is what raises the badge: a read conversation is a reward nobody is told about.
         assert conversation.is_unread is True
         assert create.await_args.args[1].user_id == USER
@@ -166,7 +167,7 @@ class TestSeedHoloCardConversation:
         with (
             patch(
                 f"{MODULE}.create_conversation_service",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(f"{MODULE}.log") as log,
         ):
@@ -175,6 +176,6 @@ class TestSeedHoloCardConversation:
         log.error.assert_called_once_with(
             f"{LogTag.STARTUP} Failed to seed holo card conversation for user",
             user_id=USER,
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )

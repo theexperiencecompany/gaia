@@ -21,6 +21,7 @@ from app.constants.browser import (
 )
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
@@ -289,7 +290,7 @@ def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
     session = BotSessionDocument(
         session_key=f"telegram:42:{channel_id or 42}",
         conversation_id="c1",
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id="42",
         channel_id=channel_id,
     )

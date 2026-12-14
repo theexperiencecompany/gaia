@@ -83,8 +83,8 @@ def test_the_run_resolves_the_real_base_once(named_workflow: tuple[str, dict[str
     env = resolver[0].get("env", {})
     assert "GITHUB_TOKEN" in env
     assert "pull_request.number" in str(env.get("PR_NUMBER", ""))
-    # A merge group has no PR number: its base is the commit it was built on.
-    assert "merge_group.base_sha" in str(env.get("MERGE_GROUP_BASE_SHA", ""))
+    # A merge group has no PR number: its base is the queue's target branch.
+    assert "merge_group.base_ref" in str(env.get("MERGE_GROUP_BASE_REF", ""))
 
 
 def test_the_resolved_base_is_published_as_a_job_output(

@@ -1,59 +1,59 @@
-"""Repository for a conversation's head (the conversations collection) and its entry log (conversation_entries).
+"""Repository for a conversation's head (the conversations table) and the reads of its entry log.
 
-Identity is the business key conversation_id scoped to user_id, never Mongo's
-ObjectId _id. The log's entries are one document each, ordered by a seq that
-only one conditional head write allocates. A committed entry sits in the
-head's outbox until a flush copies it into conversation_entries; every read
-unions the two through _union_for, head first. A conversation reads as pages of
-its entries (_page); only search and pins project entries into messages.
+Identity is the business key conversation_id scoped to user_id. A head carries the log's runtime
+columns (log_head, state, the step's epoch) beside what the conversation list shows; its entries
+are conversation_entries rows, inserted only by the log's append in the transaction that moves
+log_head, so every entry at or below a head's log_head is committed. A conversation reads as
+pages of its entries (_page); only search and pins project entries into messages.
 
-Uncached. createdAt (ISO string) and updatedAt (BSON date) are a legacy camelCase pair;
-each mutating method that must advance the sync clock bumps updatedAt explicitly.
+Uncached. The document keeps the legacy camelCase pair: createdAt (an ISO string) reads
+created_at, and updatedAt reads activity_at, which only the writes that change what the user
+sees advance (updated_at, kept by the table's trigger, moves on every write).
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from datetime import datetime
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import ClassVar, Final
 
-from pymongo import ReplaceOne, UpdateOne
-from pymongo.errors import BulkWriteError, DuplicateKeyError
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    delete,
+    func,
+    inspect,
+    or_,
+    select,
+    true,
+    update as sql_update,
+)
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import RowMapping
 
 from app.constants.chat import (
-    CONVERSATION_ENTRIES_COLLECTION,
     CONVERSATION_READ_LIMIT,
+    SEARCH_RESULT_LIMIT,
+    SYNC_PAGE_READ_CONCURRENCY,
 )
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.core.websocket_manager import websocket_manager
-from app.db.repositories.base import UserScopedRepository
 from app.db.repositories.conversation_entries import (
-    AWAITING_APPROVAL,
-    AWAITING_APPROVAL_STAGE,
-    DROP_EMBEDDED_STAGE,
-    LOG_HEAD_FIELD,
+    ENTRIES,
+    ENTRY_COLUMNS,
     OPENER_KINDS,
-    OUTBOX_FIELD,
-    REVISION_FIELD,
-    STATE_FIELD,
     EntryWindow,
-    Head,
-    StoredRow,
-    at_its_seq,
-    committed_at,
     current_state,
-    head_fields,
-    head_from_raw,
-    head_with_existing,
-    is_same_entry,
-    logged_of,
-    newest,
+    logged_from_row,
     openers_outside,
-    outbox_entries_matching,
-    store_errors,
-    stored_entries_matching,
-    stored_row,
 )
+from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.tables.conversations import ConversationRow
+from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import (
     BOT_CONVERSATION_SOURCES,
@@ -65,6 +65,7 @@ from app.models.conversation_frame_models import EntryFrame, state_frame
 from app.models.conversation_log_models import (
     PINNABLE_KINDS,
     TEXT_KINDS,
+    ConversationState,
     EntryKind,
     LoggedEntry,
     Notice,
@@ -73,144 +74,149 @@ from app.models.conversation_log_models import (
 )
 from app.models.conversation_models import (
     BotReplyRow,
-    BulkWriteDetails,
     ConversationDescriptionHit,
     ConversationDocument,
-    ConversationHead,
     ConversationMessageHit,
     ConversationSearchResults,
     ConversationSummary,
     ConversationUpdate,
-    EntryAddress,
     LogPage,
     StoredConversation,
-    StoredEntry,
-    _ConversationIdRow,
-    _ConversationOwnerRow,
-    _SourceRow,
-    _SystemGeneratedRow,
-    _TodoBindingRow,
 )
 from app.services.conversation.screen import RELATED_KINDS, needed_beside, text_item
 from app.utils.artifact_utils import FILE_LINKS
-from app.utils.errors import (
-    ConversationAlreadyExistsError,
-    ConversationIdTakenError,
-    ConversationStoreError,
-)
-from app.utils.hot_path import after_reply_shown
+from app.utils.errors import ConversationAlreadyExistsError, ConversationIdTakenError
 from shared.py.wide_events import spawn_logged_task
 
+_Head = ConversationRow
+_HEAD_COLUMNS = inspect(_Head).columns
 #: A quote, a settle's quote, an approval, its work: the longest chain a message reads beside it.
 _BESIDE_PASSES = 4
-_BOT_SOURCE_VALUES: list[str] = [s.value for s in BOT_CONVERSATION_SOURCES]
+_BOT_SOURCE_VALUES: Final = [s.value for s in BOT_CONVERSATION_SOURCES]
 #: The entries that carry follow-up actions: GAIA's replies and notices.
 _FOLLOW_UP_KINDS: frozenset[str] = frozenset({EntryKind.REPLY, EntryKind.NOTICE})
-_NEWEST_FIRST: list[tuple[str, int]] = [("seq", -1)]
-_OUTBOX_FIELDS: dict[str, object] = {"conversation_id": 1, "user_id": 1, OUTBOX_FIELD: 1}
-_ENTRY_KEY_FIELDS: dict[str, object] = {"_id": 0, "id": 1, "seq": 1}
-_DUPLICATE_KEY_CODE = 11000
-_SUMMARY_PROJECTION: dict[str, object] = {
-    "_id": 0,
-    "conversation_id": 1,
-    "user_id": 1,
-    "description": 1,
-    "starred": 1,
-    "is_system_generated": 1,
-    "system_purpose": 1,
-    "is_unread": 1,
-    "source": 1,
-    "awaiting_approval": AWAITING_APPROVAL,
-    "createdAt": 1,
-    "updatedAt": 1,
-}
+_CREATED_AT = "created_at"
+_ACTIVITY_AT = "activity_at"
+_AWAITING = "awaiting_approval"
+_TIMES: Final = frozenset({_CREATED_AT, _ACTIVITY_AT})
 
 
-class ConversationRepository(UserScopedRepository[ConversationDocument, ConversationUpdate]):
-    """The conversations collection repository (the chat hot path).
+@dataclass(frozen=True)
+class Head:
+    """A conversation head as the log reads it: the document and the log's runtime columns."""
 
-    Identity is the business key conversation_id; caching is disabled
-    (see the module docstring for why)."""
+    document: ConversationDocument
+    log_head: int
+    # The fold at log_head: the stored state, or the empty one before the first entry.
+    state: ConversationState
 
-    collection_name = "conversations"
+    @property
+    def conversation_id(self) -> str:
+        return self.document.conversation_id
+
+    @property
+    def user_id(self) -> str:
+        return self.document.user_id
+
+
+@dataclass(frozen=True)
+class StoredRow:
+    """A stored log entry with the conversation it belongs to."""
+
+    conversation_id: str
+    logged: LoggedEntry
+
+
+def head_is(conversation_id: str, user_id: str) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """Match the user's head of this conversation."""
+    return _Head.conversation_id == conversation_id, _Head.user_id == user_id
+
+
+def entries_of(conversation_id: str, user_id: str) -> tuple[ColumnElement[bool], ...]:
+    """Match the entries of the user's conversation."""
+    return ENTRIES.conversation_id == conversation_id, ENTRIES.user_id == user_id
+
+
+class ConversationRepository(
+    UserScopedPostgresRepository[ConversationDocument, ConversationUpdate]
+):
+    """The conversations table repository (the chat hot path); uncached, see the module docstring."""
+
+    table = ConversationRow
     document_model = ConversationDocument
     update_model = ConversationUpdate
     uses_object_id = True
     identity_field = "conversation_id"
+    auto_stamp_timestamps = False
+    composed_fields: ClassVar[frozenset[str]] = frozenset({"createdAt", "updatedAt", _AWAITING})
 
-    # ---- conversation-list reads (projected: no messages) ----
+    # ---- conversation-list reads ----
 
     async def list_starred_summaries(self, user_id: str) -> list[ConversationSummary]:
-        """Return the user's starred conversations (projected summaries, newest first)."""
-        return await self._aggregate(
-            [
-                {"$match": {"user_id": user_id, "starred": True, **self._listed()}},
-                {"$sort": {"createdAt": -1}},
-                {"$project": _SUMMARY_PROJECTION},
-            ],
-            ConversationSummary,
+        """Return the user's starred conversations (summaries, newest first)."""
+        return await self._summaries(
+            _Head.user_id == user_id, _Head.starred.is_(True), *self._listed()
         )
 
     async def list_active_summaries(
         self, user_id: str, *, skip: int, limit: int
     ) -> list[ConversationSummary]:
         """Paginated active conversation summaries for the sidebar, newest first."""
-        return await self._aggregate(
-            [
-                {"$match": self._active_filter(user_id)},
-                {"$sort": {"createdAt": -1}},
-                {"$skip": skip},
-                {"$limit": limit},
-                {"$project": _SUMMARY_PROJECTION},
-            ],
-            ConversationSummary,
-        )
+        return await self._summaries(*self._active(user_id), skip=skip, limit=limit)
 
     async def count_active(self, user_id: str) -> int:
         """How many active (non-starred, non-bot) conversations the user has."""
-        return await self._count(self._active_filter(user_id))
+        return await self._count(*self._active(user_id))
 
     async def count_non_onboarding(self, user_id: str) -> int:
-        """Real (non-onboarding) conversations for a user — the chat-usage signal.
-
-        Excludes onboarding demo conversations."""
+        """Real (non-onboarding) conversations for a user, the chat-usage signal; a todo's chat is its runs' log."""
         return await self._count(
-            {
-                "user_id": user_id,
-                "is_onboarding_demo": {"$ne": True},
-                # A tracked todo's chat is its runs' log, not a chat the user had.
-                "todo_id": None,
-            }
+            _Head.user_id == user_id, _Head.is_onboarding_demo.is_(False), _Head.todo_id.is_(None)
         )
 
     async def has_sent_message(self, user_id: str) -> bool:
         """Whether the user has ever sent a message, from any surface.
 
-        Workflow-execution threads also carry user messages (the workflow's
-        own prompt), so system-generated conversations are excluded — the
-        signal is a human typing, not an automation running.
+        A workflow run's own prompt is a user message too, so system-generated conversations are
+        excluded: the signal is a human typing, not an automation running.
         """
-        sent = await self._first_entry(
+        sent = await self._find_entries(
             user_id,
-            {"kind": EntryKind.USER_MESSAGE.value},
-            excluding={"is_system_generated": True},
+            ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+            counted=_Head.system_purpose.is_(None),
+            limit=1,
         )
-        return sent is not None
+        return bool(sent)
 
     async def owned_ids(self, user_id: str, conversation_ids: Sequence[str]) -> set[str]:
         """Which of these conversation ids the user owns."""
         return set(
             await self._distinct(
                 "conversation_id",
-                {"user_id": user_id, "conversation_id": {"$in": list(conversation_ids)}},
+                _Head.user_id == user_id,
+                _Head.conversation_id.in_(list(conversation_ids)),
             )
+        )
+
+    async def ids_for_user(self, user_id: str) -> list[str]:
+        """Every conversation id the user owns."""
+        return await self._distinct("conversation_id", _Head.user_id == user_id)
+
+    async def chat_ids_for_user(self, user_id: str) -> list[str]:
+        """Every conversation id the user owns that is not a tracked todo's own chat."""
+        return await self._distinct(
+            "conversation_id", _Head.user_id == user_id, _Head.todo_id.is_(None)
         )
 
     async def exists(self, conversation_id: str, *, user_id: str) -> bool:
         """Whether the user owns a conversation with this id."""
-        return await self._count({"conversation_id": conversation_id, "user_id": user_id}) > 0
+        return await self._exists(*head_is(conversation_id, user_id))
 
-    # ---- conversation-level writes (bump updatedAt) ----
+    async def any_exist(self) -> bool:
+        """Whether the install holds any conversation at all, of any user."""
+        return await self._exists()
+
+    # ---- conversation-level writes ----
 
     async def set_starred(self, conversation_id: str, *, user_id: str, starred: bool) -> bool:
         """Set the conversation's starred flag."""
@@ -227,64 +233,24 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         return await self._set_fields(conversation_id, user_id, {"is_unread": unread})
 
     async def set_workflow_binding(
-        self, conversation_id: str, *, user_id: str, workflow_id: str, workflow_title: str
+        self, conversation_id: str, *, user_id: str, workflow_id: str
     ) -> bool:
-        """Bind an existing conversation to a workflow (source + metadata); does not advance updatedAt."""
-        matched = await self._apply_raw_update_unfetched(
-            {"conversation_id": conversation_id},
-            {
-                "$set": {
-                    "source": ConversationSource.WORKFLOW_SYSTEM.value,
-                    "metadata": {
-                        "workflow_id": workflow_id,
-                        "workflow_title": workflow_title,
-                        "created_by": ConversationSource.WORKFLOW_SYSTEM.value,
-                    },
-                }
-            },
-            extra_filter={"user_id": user_id},
+        """Bind an existing conversation to a workflow; does not advance its activity time."""
+        # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
+        bound = await self._scalars(
+            sql_update(_Head)
+            .where(*head_is(conversation_id, user_id))
+            .values(source=ConversationSource.WORKFLOW_SYSTEM.value, workflow_id=workflow_id)
+            .returning(_Head.conversation_id)
         )
-        return matched > 0
-
-    # ---- the entry log: append, flush, read ----
-
-    async def flush_outbox(self, conversation_id: str, *, user_id: str) -> None:
-        """Copy every outbox entry into conversation_entries, then drop it from the head: insert first, always."""
-        head = {"conversation_id": conversation_id, "user_id": user_id}
-        with store_errors("flush"):  # pragma: no mutate — error label only
-            # The projection only trims the read: the head model ignores every other field.
-            raw = await self._raw_collection().find_one(head, _OUTBOX_FIELDS)  # pragma: no mutate
-        outbox = ConversationHead.model_validate(raw).outbox if raw else {}
-        await self._flush(conversation_id, user_id, list(outbox.values()))
-
-    async def _flush(
-        self, conversation_id: str, user_id: str, staged: Sequence[StoredEntry]
-    ) -> None:
-        """Write staged into conversation_entries in one bulk write, then drop what it wrote from the outbox in one update.
-
-        An entry staged again at a newer revision meanwhile stays for the next flush.
-        """
-        if not staged:
-            return
-        head = {"conversation_id": conversation_id, "user_id": user_id}
-        with store_errors("flush"):  # pragma: no mutate — error label only
-            await self._write_entries(staged)
-            dropped = await self._raw_collection().update_one(head, [_drop_flushed(staged)])
-            if not dropped.matched_count:
-                # The conversation was deleted while this flush ran: take back what it inserted.
-                await self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION).delete_many(
-                    {
-                        "user_id": user_id,
-                        "conversation_id": conversation_id,
-                        "seq": {"$in": [entry.seq for entry in staged]},
-                    }
-                )
+        # pragma: no mutate end
+        return bool(bound)
 
     async def artifacts_state(
         self, conversation_id: str, *, user_id: str
     ) -> tuple[list[ArtifactRegistryEntry], bool]:
         """Return the artifact registry and whether a recreation still owes it a seed from disk."""
-        document = await self._find_one({"conversation_id": conversation_id, "user_id": user_id})
+        document = await self._find_one(*head_is(conversation_id, user_id))
         if document is None:
             return [], False
         return list(document.artifacts), document.artifacts_unseeded
@@ -299,24 +265,29 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
     async def set_artifacts(
         self, conversation_id: str, *, user_id: str, entries: Sequence[ArtifactRegistryEntry]
     ) -> None:
-        """Replace the conversation's artifact registry and clear its unseeded mark; the list row and updatedAt are untouched."""
-        owned = {"conversation_id": conversation_id, "user_id": user_id}
-        update: dict[str, dict[str, object]] = {
-            "$set": {"artifacts": list(entries)},
-            "$unset": {"artifacts_unseeded": ""},
-        }
-        await self._apply_raw_update_unfetched(owned, update)
+        """Replace the artifact registry and clear its unseeded mark; the list row and activity time are untouched."""
+        await self._rowcount(
+            sql_update(_Head)
+            .where(*head_is(conversation_id, user_id))
+            .values(
+                artifacts=[dict(entry) for entry in entries],
+                artifacts_unseeded=False,
+            )
+        )
 
     async def mark_artifacts_unseeded(self, conversation_id: str, *, user_id: str) -> None:
         """Record that the registry could not be read from disk, so the next finished work seeds it instead of carding."""
-        owned = {"conversation_id": conversation_id, "user_id": user_id}
-        await self._apply_raw_update_unfetched(owned, {"$set": {"artifacts_unseeded": True}})
+        await self._rowcount(
+            sql_update(_Head)
+            .where(*head_is(conversation_id, user_id))
+            .values(artifacts_unseeded=True)
+        )
 
-    # ---- targeted / projected reads ----
+    # ---- targeted reads ----
 
     async def get(self, doc_id: str, *, user_id: str) -> StoredConversation | None:
         """Read the conversation with its newest page of entries."""
-        heads = await self._read_heads({"conversation_id": doc_id, "user_id": user_id})
+        heads = await self._read_heads(*head_is(doc_id, user_id))
         if not heads:
             return None
         return await self._with_page(heads[0])
@@ -325,450 +296,478 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         self, conversation_id: str, *, user_id: str, before_seq: int, limit: int
     ) -> LogPage | None:
         """Read the page of entries before before_seq; None for a missing conversation."""
-        heads = await self._read_heads({"conversation_id": conversation_id, "user_id": user_id})
+        heads = await self._read_heads(*head_is(conversation_id, user_id))
         if not heads:
             return None
         return await self._page(heads[0], before_seq=before_seq, limit=limit)
 
     async def get_source(self, conversation_id: str, *, user_id: str) -> ConversationSource | None:
         """Return the conversation's source, or None when it doesn't exist."""
-        row = await self._find_one_projected(
-            {"conversation_id": conversation_id, "user_id": user_id},
-            {"_id": 0, "source": 1},
-            _SourceRow,
-        )
-        return None if row is None else row.source
+        found = await self._scalars(select(_Head.source).where(*head_is(conversation_id, user_id)))
+        return ConversationSource(str(found[0])) if found else None
 
     async def list_bot_replies_since(
         self, user_id: str, since: datetime, *, limit: int
     ) -> list[BotReplyRow]:
-        """Return the newest limit messages the user sent on a bot platform after since, newest first.
-
-        The briefing engine's reply-sync read.
-        """
-        said = {
-            "kind": EntryKind.USER_MESSAGE.value,
-            "surface": {"$in": _BOT_SOURCE_VALUES},
-            "at": {"$gt": since},
-        }
-        rows = await self._find_entries(user_id, said)
-        newest_first = [row.logged.entry for row in reversed(rows)][:limit]
+        """Return the newest limit messages the user sent on a bot platform after since, newest first (the briefing's reply sync)."""
+        # pragma: no mutate start — surface is generated from a user message's body, so only user messages match it
+        rows = await self._find_entries(
+            user_id,
+            ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+            ENTRIES.surface.in_(_BOT_SOURCE_VALUES),
+            ENTRIES.at > since,
+            newest_first=True,
+            limit=limit,
+        )
+        # pragma: no mutate end
         return [
             BotReplyRow(source=entry.surface.value, text=entry.text)
-            for entry in newest_first
-            if isinstance(entry, UserMessage)
+            for row in rows
+            if isinstance(entry := row.logged.entry, UserMessage)
         ]
 
     async def get_recent_follow_up_actions(
         self, user_id: str, conversation_id: str, *, window: int
     ) -> list[str]:
-        """Return the follow-up actions GAIA's newest window messages offered, deduped in first-seen order.
-
-        The generator reads them so it does not repeat a suggestion.
-        """
-        heads = await self._read_heads({"conversation_id": conversation_id, "user_id": user_id})
+        """Return the follow-up actions GAIA's newest window messages offered, deduped in first-seen order."""
+        heads = await self._read_heads(*head_is(conversation_id, user_id))
         if not heads:
             return []
-        gaia_said = EntryWindow(limit=window, kinds=_FOLLOW_UP_KINDS)
-        [(_, stored)] = await self._union_for(heads, gaia_said)
+        said = await self._entries(heads[0], EntryWindow(limit=window, kinds=_FOLLOW_UP_KINDS))
         seen: list[str] = []
-        for logged in map(logged_of, stored):
-            entry = logged.entry
-            if isinstance(entry, Reply | Notice):
-                for action in entry.follow_up_actions:
-                    if action not in seen:
-                        seen.append(action)
+        for logged in said:
+            if isinstance(entry := logged.entry, Reply | Notice):
+                seen += [action for action in entry.follow_up_actions if action not in seen]
         return seen
 
     async def owner_ids(self, conversation_id: str) -> set[str]:
-        """Every user holding a conversation under this id; more than one means they share its agent thread."""
-        return set(await self._distinct("user_id", {"conversation_id": conversation_id}))
+        """Every user holding a conversation under this id (at most one: the id is unique)."""
+        return set(await self._distinct("user_id", _Head.conversation_id == conversation_id))
 
     async def is_system_generated(self, conversation_id: str) -> bool:
-        """Whether GAIA created this conversation itself (workflow/email/reminder runs).
+        """Whether GAIA created this conversation itself (workflow, email or reminder runs).
 
-        Passive memory ingestion asks before learning from a transcript: a
-        workflow execution is GAIA talking to itself, and its "user" turn is a
-        generated instruction, not a disclosure by the person.
+        Passive memory ingestion asks before learning from a transcript: a workflow run's "user"
+        turn is a generated instruction, not a disclosure by the person.
         """
-        row = await self._find_one_projected(
-            {"conversation_id": conversation_id},
-            {"_id": 0, "is_system_generated": 1},
-            _SystemGeneratedRow,
+        return await self._exists(
+            _Head.conversation_id == conversation_id, _Head.system_purpose.is_not(None)
         )
-        return bool(row and row.is_system_generated)
 
     async def is_workflow_execution(self, conversation_id: str) -> bool:
-        """Whether this is the conversation a workflow's runs execute in.
-
-        Narrower than is_system_generated: email and reminder runs are
-        system-generated too, and the workflow thread reset must not touch them.
-        """
-        row = await self._find_one_projected(
-            {"conversation_id": conversation_id},
-            {"_id": 0, "is_system_generated": 1, "system_purpose": 1},
-            _SystemGeneratedRow,
-        )
-        return bool(
-            row
-            and row.is_system_generated
-            and row.system_purpose == SystemPurpose.WORKFLOW_EXECUTION
+        """Whether this is the conversation a workflow's runs execute in (narrower than is_system_generated)."""
+        return await self._exists(
+            _Head.conversation_id == conversation_id,
+            _Head.system_purpose == SystemPurpose.WORKFLOW_EXECUTION.value,
         )
 
     async def find_owner_of_message(self, user_id: str, reply_id: str) -> str | None:
         """Return the conversation id owning GAIA's reply with this id."""
-        found = await self._first_entry(
-            user_id, {"kind": EntryKind.REPLY.value, "reply_id": reply_id}
+        # pragma: no mutate start — reply_id is unique in its conversation and a settle names the same conversation, so neither the kind nor the limit changes the answer
+        found = await self._find_entries(
+            user_id,
+            ENTRIES.kind == EntryKind.REPLY.value,
+            ENTRIES.reply_id == reply_id,
+            limit=1,
         )
-        return None if found is None else found.conversation_id
+        # pragma: no mutate end
+        return found[0].conversation_id if found else None
 
     async def find_user_message(
         self, user_id: str, conversation_id: str, message_id: str
     ) -> UserMessage | None:
         """Return the user message with this id in the user's conversation."""
-        found = await self._first_entry(
+        # pragma: no mutate start — (conversation_id, entry_id) is unique, so neither the kind nor the limit changes the answer
+        found = await self._find_entries(
             user_id,
-            {
-                "kind": EntryKind.USER_MESSAGE.value,
-                "conversation_id": conversation_id,
-                "id": message_id,
-            },
+            ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+            ENTRIES.conversation_id == conversation_id,
+            ENTRIES.entry_id == message_id,
+            limit=1,
         )
-        entry = None if found is None else found.logged.entry
+        # pragma: no mutate end
+        entry = found[0].logged.entry if found else None
         return entry if isinstance(entry, UserMessage) else None
 
     async def find_workflow_conversation_id(self, user_id: str, workflow_id: str) -> str | None:
         """Return the id of the system-generated conversation a workflow's runs execute in."""
-        row = await self._find_one_projected(
-            {
-                "user_id": user_id,
-                "is_system_generated": True,
-                "system_purpose": SystemPurpose.WORKFLOW_EXECUTION.value,
-                "metadata.workflow_id": workflow_id,
-            },
-            # Equivalent under mutation: any truthy flag projects the field, and the row ignores _id.
-            {"_id": 0, "conversation_id": 1},  # pragma: no mutate
-            _ConversationIdRow,
+        # pragma: no mutate start — the workflow foreign key is owned (workflow_id, user_id), so its chats are the user's own; found[0] makes the limit moot
+        found = await self._scalars(
+            select(_Head.conversation_id)
+            .where(
+                _Head.user_id == user_id,
+                _Head.system_purpose == SystemPurpose.WORKFLOW_EXECUTION.value,
+                _Head.workflow_id == workflow_id,
+            )
+            .limit(1)
         )
-        return None if row is None else row.conversation_id
+        # pragma: no mutate end
+        return str(found[0]) if found else None
 
     async def find_system_conversation(
         self, user_id: str, purpose: SystemPurpose
     ) -> ConversationDocument | None:
         """Return the user's one system-generated conversation for a purpose, if it exists."""
-        # One conversation per purpose, so heads[0] is it whatever the limit.
-        heads = await self._read_heads(  # pragma: no mutate
-            {"user_id": user_id, "is_system_generated": True, "system_purpose": purpose.value},
-            limit=1,
+        return await self._find_one(
+            _Head.user_id == user_id,
+            _Head.system_purpose == purpose.value,
         )
-        return self._to_model(heads[0].fields) if heads else None
 
     async def recent_for_user(self, user_id: str, *, limit: int) -> list[StoredConversation]:
         """Return the user's most recent conversations, each with its newest page of entries."""
-        heads = await self._read_heads({"user_id": user_id}, sort={"createdAt": -1}, limit=limit)
-        return list(await asyncio.gather(*(self._with_page(head) for head in heads)))
+        heads = await self._read_heads(_Head.user_id == user_id, newest_first=True, limit=limit)
+        return await self._with_pages(heads)
 
     async def find_todo_conversation_id(self, user_id: str, todo_id: str) -> str | None:
         """Return the id of the chat bound to a tracked todo, or None before its first open or run."""
-        row = await self._find_one_projected(
-            {"user_id": user_id, **_todo_binding(todo_id)},
-            # Equivalent under mutation: any truthy flag projects the field, and the row ignores _id.
-            {"_id": 0, "conversation_id": 1},  # pragma: no mutate
-            _ConversationIdRow,
+        found = await self._scalars(
+            select(_Head.conversation_id).where(_Head.user_id == user_id, _Head.todo_id == todo_id)
         )
-        return None if row is None else row.conversation_id
+        return str(found[0]) if found else None
 
     async def get_todo_id(self, conversation_id: str, *, user_id: str) -> str | None:
         """Return the tracked todo this conversation belongs to, or None for any other chat."""
-        row = await self._find_one_projected(
-            {"conversation_id": conversation_id, "user_id": user_id},
-            # Equivalent under mutation: any truthy flag projects the field, and the row ignores _id.
-            {"_id": 0, "todo_id": 1},  # pragma: no mutate
-            _TodoBindingRow,
-        )
-        return None if row is None else row.todo_id
+        found = await self._scalars(select(_Head.todo_id).where(*head_is(conversation_id, user_id)))
+        return None if not found or found[0] is None else str(found[0])
 
     async def create(self, doc: ConversationDocument) -> StoredConversation:
         """Insert the conversation's head at an empty log.
 
         conversation_id is unique across every user: an id this user already holds raises
-        ConversationAlreadyExistsError (a concurrent first send lost the race), one another
-        user holds raises ConversationIdTakenError.
+        ConversationAlreadyExistsError (a concurrent first send lost the race), one another user
+        holds raises ConversationIdTakenError, and a second chat for one tracked todo raises
+        AlreadyExistsError.
         """
-        head = doc.model_dump(exclude={"id"}, exclude_none=True)
-        head[LOG_HEAD_FIELD] = 0
-        if doc.artifacts_unseeded:
-            # Excluded from the model dump so it never reaches a client, but the owed
-            # seed must be durable in this same insert: a crash before adoption would
-            # otherwise leave the empty registry looking seeded.
-            head["artifacts_unseeded"] = True
-        key = {"user_id": doc.user_id, "conversation_id": doc.conversation_id}
-        with store_errors("create"):  # pragma: no mutate — error label only
-            if not await self._raw_collection().count_documents(key):
-                await self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION).delete_many(key)
-        try:
-            await self._raw_collection().insert_one(head)
-        except DuplicateKeyError as e:
-            await self._raise_held(doc, e)
+        now = datetime.now(UTC)
+        values = {
+            **self._dump(doc),
+            _CREATED_AT: datetime.fromisoformat(doc.createdAt) if doc.createdAt else now,
+            _ACTIVITY_AT: doc.updatedAt or now,
+            "log_head": 0,
+            "artifacts_unseeded": doc.artifacts_unseeded,
+        }
+        # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
+        inserted = await self._scalars(
+            pg_insert(_Head)
+            .values(values)
+            .on_conflict_do_nothing()
+            .returning(_Head.conversation_id)
+        )
+        # pragma: no mutate end
+        if not inserted:
+            await self._raise_held(doc)
         created = await self.get(doc.conversation_id, user_id=doc.user_id)
         if created is None:
-            # pragma: no mutate start — error text only
-            raise ConversationStoreError(message="inserted conversation could not be read back")
-            # pragma: no mutate end
+            raise ConversationAlreadyExistsError(
+                message=f"conversation {doc.conversation_id} was deleted as it was created",
+                meta={"conversation_id": doc.conversation_id},
+            )
         return created
 
     async def try_create(self, doc: ConversationDocument) -> bool:
-        """Insert the conversation; False when a unique index already holds its key.
+        """Insert the conversation; False when a unique key already holds it.
 
-        The partial unique index on (user_id, todo_id) admits one chat per tracked
-        todo, so the loser of a creation race learns it here instead of duplicating it.
+        The partial unique index on (user_id, todo_id) admits one chat per tracked todo, so the
+        loser of a creation race learns it here instead of duplicating it.
         """
         try:
             await self.create(doc)
-        except (DuplicateKeyError, ConversationAlreadyExistsError):
+        except (AlreadyExistsError, ConversationAlreadyExistsError):
             return False
         return True
 
-    async def _raise_held(self, doc: ConversationDocument, error: DuplicateKeyError) -> None:
-        """Say who already holds doc's conversation id; re-raise when another unique key refused it."""
-        with store_errors("create"):  # pragma: no mutate — error label only
-            holder = await self._raw_collection().find_one(
-                {"conversation_id": doc.conversation_id},
-                # Any truthy value includes a field, and the owner row ignores _id.
-                {"_id": 0, "conversation_id": 1, "user_id": 1},  # pragma: no mutate
-            )
+    async def _raise_held(self, doc: ConversationDocument) -> None:
+        """Say who already holds doc's conversation id; a held todo binding is AlreadyExistsError."""
         meta: dict[str, object] = {"conversation_id": doc.conversation_id}
-        if holder is None:
-            raise error
-        if _ConversationOwnerRow.model_validate(holder).user_id != doc.user_id:
+        holders = await self._scalars(
+            select(_Head.user_id).where(_Head.conversation_id == doc.conversation_id)
+        )
+        if not holders:
+            raise AlreadyExistsError(f"todo {doc.todo_id} already has a conversation")
+        if holders[0] != doc.user_id:
             raise ConversationIdTakenError(
                 message=f"conversation id {doc.conversation_id} belongs to another user",
                 meta=meta,
-            ) from error
+            )
         raise ConversationAlreadyExistsError(
             message=f"conversation {doc.conversation_id} already exists", meta=meta
-        ) from error
+        )
 
     async def delete(self, doc_id: str, *, user_id: str) -> bool:
-        """Delete the conversation and every one of its entries."""
-        return bool(await self._delete_conversations({"conversation_id": doc_id}, user_id))
+        """Delete the conversation; its entries and everything else it owns go with it."""
+        return bool(await self._delete_conversations(user_id, _Head.conversation_id == doc_id))
 
     async def delete_for_todos(self, user_id: str, todo_ids: Sequence[str]) -> list[str]:
         """Delete the chats bound to these todos, returning their ids for checkpoint cleanup."""
-        return await self._delete_conversations(_todo_chats(user_id, todo_ids), user_id)
+        return await self._delete_conversations(user_id, _Head.todo_id.in_(list(todo_ids)))
 
+    @unit_of_work
     async def retitle_todo_chats(
         self, user_id: str, todo_ids: Sequence[str], description: str
     ) -> None:
         """Give the chats bound to these todos their todo's new title."""
-        for conversation_id in await self._distinct(
-            "conversation_id", _todo_chats(user_id, todo_ids)
-        ):
-            await self._set_fields(conversation_id, user_id, {"description": description})
+        uow = current_unit()
+        retitled = await self._scalars(
+            sql_update(_Head)
+            .where(_Head.user_id == user_id, _Head.todo_id.in_(list(todo_ids)))
+            .values(description=description, activity_at=func.now())
+            .returning(_Head.conversation_id)
+        )
+        for conversation_id in retitled:
+            uow.after_commit(self._row_changed(str(conversation_id), user_id))
 
     async def find_updated_since(
         self, user_id: str, items: list[ConversationSyncItem]
     ) -> list[StoredConversation]:
-        """Batch-fetch conversations updated since each item's last-seen timestamp, with their newest entries.
+        """Batch-fetch conversations changed since each item's last-seen time, with their newest entries.
 
-        A missing/unparseable timestamp includes that conversation unconditionally.
+        A missing or unparseable time includes that conversation unconditionally.
         """
-        conditions: list[dict[str, object]] = []
-        for item in items:
-            condition: dict[str, object] = {
-                "user_id": user_id,
-                "conversation_id": item.conversation_id,
-            }
-            if item.last_updated:
-                try:
-                    cutoff = datetime.fromisoformat(item.last_updated)
-                    condition["$or"] = [
-                        {"updatedAt": {"$gt": cutoff}},
-                        {"updatedAt": {"$exists": False}},
-                    ]
-                except (ValueError, AttributeError):
-                    pass
-            conditions.append(condition)
-        if not conditions:
+        if not items:
             return []
-        heads = await self._read_heads({"$or": conditions})
-        return list(await asyncio.gather(*(self._with_page(head) for head in heads)))
+        heads = await self._read_heads(
+            _Head.user_id == user_id, or_(*(_changed_since(item) for item in items))
+        )
+        return await self._with_pages(heads)
 
     # ---- search / pinned ----
 
     async def list_pinned_messages(self, user_id: str) -> list[ConversationMessageHit]:
         """Every pinned message across the user's conversations."""
-        pinned = {"pinned": True, "kind": {"$in": sorted(PINNABLE_KINDS)}}
-        return await self._hits(user_id, await self._find_entries(user_id, pinned))
+        pinned = await self._find_entries(
+            user_id, ENTRIES.pinned, ENTRIES.kind.in_(sorted(PINNABLE_KINDS))
+        )
+        return await self._hits(user_id, pinned)
 
-    async def search(self, user_id: str, *, pattern: str) -> ConversationSearchResults:
-        """Regex search across message responses and conversation descriptions.
+    async def search(
+        self, user_id: str, *, pattern: str, limit: int = SEARCH_RESULT_LIMIT
+    ) -> ConversationSearchResults:
+        """Case-insensitive regex search across message text and conversation descriptions, newest first, at most limit of each.
 
-        pattern is treated as a literal — the caller passes an escaped query.
+        pattern is treated as a literal: the caller passes an escaped query. A tracked todo's chat
+        is reached from its todo, never from search.
         """
-        regex = {"$regex": pattern, "$options": "i"}
-        # A tracked todo's chat is reached from its todo, never from search.
-        todo_chat = {"todo_id": {"$type": "string"}}
-        texts = {"text": regex, "kind": {"$in": sorted(TEXT_KINDS)}}
-        found = await self._find_entries(user_id, texts, excluding=todo_chat)
-        described = await self._aggregate(
-            [
-                {"$match": {"user_id": user_id, "todo_id": None, "description": regex}},
-                {
-                    "$project": {
-                        # Equivalent under mutation: the hit model ignores _id.
-                        "_id": 0,  # pragma: no mutate
-                        "conversation_id": 1,
-                        "description": 1,
-                    }
-                },
-            ],
-            ConversationDescriptionHit,
+        found = await self._find_entries(
+            user_id,
+            ENTRIES.kind.in_(sorted(TEXT_KINDS)),
+            ENTRIES.text.regexp_match(pattern, flags="i"),
+            counted=_Head.todo_id.is_(None),
+            newest_first=True,
+            limit=limit,
+        )
+        described = await self._rows(
+            select(_Head.conversation_id, _Head.description)
+            .where(
+                _Head.user_id == user_id,
+                _Head.todo_id.is_(None),
+                _Head.description.regexp_match(pattern, flags="i"),
+            )
+            .order_by(_Head.activity_at.desc().nulls_last(), _Head.conversation_id)
+            .limit(limit)
         )
         return ConversationSearchResults(
-            messages=await self._hits(user_id, found), conversations=described
+            messages=await self._hits(user_id, found),
+            conversations=[ConversationDescriptionHit.model_validate(row) for row in described],
         )
 
-    # ---- bulk deletes / maintenance sweeps ----
+    # ---- bulk deletes / maintenance ----
 
     async def delete_all_for_user(self, user_id: str) -> list[str]:
-        """Delete every conversation for a user, returning the deleted ids.
-
-        Callers use the ids to clean up the (non-user-scoped) checkpoint threads.
-        """
-        return await self._delete_conversations({}, user_id)
+        """Delete every conversation for a user, returning the ids for checkpoint cleanup."""
+        return await self._delete_conversations(user_id)
 
     async def delete_all_chats_for_user(self, user_id: str) -> list[str]:
         """Delete the user's chats, keeping each tracked todo's, which goes only with its todo."""
-        return await self._delete_conversations({"todo_id": None}, user_id)
-
-    async def delete_if_never_written(self, conversation_id: str, *, user_id: str) -> bool:
-        """Delete the conversation only while no entry was ever committed to it, outbox included."""
-        never_written = {"conversation_id": conversation_id, "log_head": {"$in": [0, None]}}
-        return bool(await self._delete_conversations(never_written, user_id))
+        return await self._delete_conversations(user_id, _Head.todo_id.is_(None))
 
     async def delete_onboarding_demos(self, user_id: str) -> int:
         """Delete the user's onboarding-demo conversations."""
-        return len(await self._delete_conversations({"is_onboarding_demo": True}, user_id))
+        return len(await self._delete_conversations(user_id, _Head.is_onboarding_demo.is_(True)))
 
     async def all_conversation_ids(self) -> list[str]:
-        """Every live conversation id across all users — the checkpoint orphan sweep's source of truth.
-
-        Intentionally unscoped (a maintenance sweep).
-        """
+        """Every live conversation id across all users, the checkpoint orphan sweep's source of truth (unscoped)."""
         return await self._distinct("conversation_id")
 
     async def owners_of(self, conversation_ids: Sequence[str]) -> dict[str, str]:
-        """Map each existing conversation id to its owner's user id.
-
-        Intentionally unscoped (a maintenance migration that has ids but no user).
-        """
-        rows = await self._aggregate(
-            [
-                {"$match": {"conversation_id": {"$in": list(conversation_ids)}}},
-                {"$project": {"_id": 0, "conversation_id": 1, "user_id": 1}},
-            ],
-            _ConversationOwnerRow,
+        """Map each existing conversation id to its owner (unscoped: a maintenance read with ids but no user)."""
+        rows = await self._rows(
+            select(_Head.conversation_id, _Head.user_id).where(
+                _Head.conversation_id.in_(list(conversation_ids))
+            )
         )
-        return {row.conversation_id: row.user_id for row in rows}
+        return {
+            str(row[_HEAD_COLUMNS.conversation_id]): str(row[_HEAD_COLUMNS.user_id]) for row in rows
+        }
 
-    # ---- internal helpers ----
+    # ---- the document and the head ----
 
-    def _to_model(self, raw: Mapping[str, object]) -> ConversationDocument:
-        return super()._to_model(head_fields(raw))
-
-    def _announce_row_changed(self, conversation_id: str, user_id: str) -> None:
-        """Tell the user's clients a conversation's list row changed, once its write committed, off the writer's path."""
-        spawn_logged_task(
-            "conversation_list_push",
-            websocket_manager.announce(
-                user_id,
-                {"type": CONVERSATION_LIST_CHANGED_EVENT, "conversation_id": conversation_id},
-            ),
-            conversation_id=conversation_id,
+    def _document_select(self) -> Select[tuple[object, ...]]:
+        return select(
+            *self._document_columns(),
+            self._column(_CREATED_AT),
+            self._column(_ACTIVITY_AT),
+            _Head.awaiting_approval,
         )
 
-    def _spawn_flush(
-        self, conversation_id: str, user_id: str, staged: Sequence[StoredEntry]
-    ) -> None:
-        """Flush what the caller staged and read still unflushed, once a reply being shown has opened."""
-        spawn_logged_task(
-            "conversation_flush",
-            self._flush_after_reply_shown(conversation_id, user_id, staged),
-            conversation_id=conversation_id,
+    def _to_model(self, row: RowMapping) -> ConversationDocument:
+        created: datetime | None = row[_CREATED_AT]
+        return ConversationDocument.model_validate(
+            {
+                **{
+                    name: row[self._columns[name]]
+                    for name in ConversationDocument.model_fields
+                    if name not in self.composed_fields
+                },
+                "createdAt": None if created is None else created.isoformat(),
+                "updatedAt": row[_ACTIVITY_AT],
+                _AWAITING: row[_AWAITING],
+            }
         )
 
-    async def _flush_after_reply_shown(
-        self, conversation_id: str, user_id: str, staged: Sequence[StoredEntry]
-    ) -> None:
-        await after_reply_shown()
-        await self._flush(conversation_id, user_id, staged)
+    def _head_select(self) -> Select[tuple[object, ...]]:
+        return self._document_select().add_columns(_Head.log_head, _Head.state)
 
+    def _head_from_row(self, row: RowMapping) -> Head:
+        log_head = int(row[_HEAD_COLUMNS.log_head] or 0)
+        stored = row[_HEAD_COLUMNS.state]
+        state = None if stored is None else ConversationState.model_validate(stored)
+        return Head(
+            document=self._to_model(row),
+            log_head=log_head,
+            state=current_state(state, log_head),
+        )
+
+    # The unordered default is a sync read, which promises no order; newest_first=True is the pinned one.
     async def _read_heads(
         self,
-        match: Mapping[str, object],
-        *,
-        sort: Mapping[str, int] | None = None,
+        *where: ColumnElement[bool],
+        newest_first: bool = False,  # pragma: no mutate
         limit: int = 0,
     ) -> list[Head]:
-        """Read heads without their embedded arrays."""
-        pipeline: list[Mapping[str, object]] = [{"$match": dict(match)}]
-        if sort:
-            pipeline.append({"$sort": dict(sort)})
+        statement = self._head_select().where(*where)
+        if newest_first:
+            statement = statement.order_by(_Head.created_at.desc().nulls_last())
         if limit:
-            pipeline.append({"$limit": limit})
-        pipeline += [AWAITING_APPROVAL_STAGE, DROP_EMBEDDED_STAGE]
-        with store_errors("head read"):
-            raws = await self._raw_collection().aggregate(pipeline).to_list(length=None)
-        return [head_from_raw(raw) for raw in raws]
+            statement = statement.limit(limit)
+        return [self._head_from_row(row) for row in await self._rows(statement)]
 
-    async def _read_head_for_append(
-        self, conversation_id: str, user_id: str, ids: Sequence[str]
-    ) -> Head | None:
-        """Read the head and which of ids the collection already holds, in one round trip, head first.
+    def _row_changed(self, conversation_id: str, user_id: str) -> AfterCommit:
+        """Return the after-commit effect telling the user's clients a conversation's list row changed."""
 
-        The $lookup runs after its head is read, so an entry flushed out of the outbox in
-        between is still seen in the collection.
-        """
-        entries = self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION).name
-        pipeline = head_with_existing(conversation_id, user_id, ids, entries_collection=entries)
-        with store_errors("head read"):  # pragma: no mutate — error label only
-            raws = await self._raw_collection().aggregate(pipeline).to_list(length=None)
-        return head_from_raw(raws[0]) if raws else None
+        async def announce() -> None:
+            spawn_logged_task(
+                "conversation_list_push",
+                websocket_manager.announce(
+                    user_id,
+                    {"type": CONVERSATION_LIST_CHANGED_EVENT, "conversation_id": conversation_id},
+                ),
+                conversation_id=conversation_id,
+            )
 
-    async def _write_entries(self, entries: Sequence[StoredEntry]) -> None:
-        """Insert each entry, or replace its older revision; a seq already holding another entry is a bug."""
-        collection = self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION)
-        try:
-            await collection.bulk_write([_entry_write(entry) for entry in entries], ordered=False)
-        except BulkWriteError as exc:
-            for error in BulkWriteDetails.model_validate(exc.details).write_errors:
-                entry = entries[error.index]
-                if error.code != _DUPLICATE_KEY_CODE:
-                    raise
-                # The upsert found this seq taken: by this entry (flushed before, or newer), or a conflict.
-                # The projection only trims the read: the key model ignores every other field.
-                stored = await collection.find_one(
-                    at_its_seq(entry), _ENTRY_KEY_FIELDS
-                )  # pragma: no mutate
-                if not is_same_entry(stored, entry):
-                    raise ConversationStoreError(
-                        message="an outbox entry conflicts with a stored entry",
-                        why=str(error.errmsg),
-                    ) from exc
+        return announce
+
+    @unit_of_work
+    async def _set_fields(
+        self, conversation_id: str, user_id: str, fields: dict[str, object]
+    ) -> bool:
+        uow = current_unit()
+        # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
+        changed = await self._scalars(
+            sql_update(_Head)
+            .where(*head_is(conversation_id, user_id))
+            .values(**fields, activity_at=func.now())
+            .returning(_Head.conversation_id)
+        )
+        # pragma: no mutate end
+        if changed:
+            uow.after_commit(self._row_changed(conversation_id, user_id))
+        return bool(changed)
+
+    async def _summaries(
+        self, *where: ColumnElement[bool], skip: int = 0, limit: int = 0
+    ) -> list[ConversationSummary]:
+        statement = (
+            select(
+                _Head.conversation_id,
+                _Head.user_id,
+                _Head.description,
+                _Head.starred,
+                _Head.system_purpose,
+                _Head.is_unread,
+                _Head.source,
+                _Head.awaiting_approval,
+                _Head.created_at,
+                _Head.activity_at,
+            )
+            .where(*where)
+            .order_by(_Head.created_at.desc().nulls_last())
+        )
+        if skip:
+            statement = statement.offset(skip)
+        if limit:
+            statement = statement.limit(limit)
+        return [
+            ConversationSummary.model_validate(
+                {
+                    **{key: value for key, value in row.items() if key not in _TIMES},
+                    "createdAt": None if row[_CREATED_AT] is None else row[_CREATED_AT].isoformat(),
+                    "updatedAt": row[_ACTIVITY_AT],
+                }
+            )
+            for row in await self._rows(statement)
+        ]
+
+    def _listed(self) -> tuple[ColumnElement[bool], ...]:
+        # Bot conversations live on their platform and a tracked todo's chat on its todo.
+        return _Head.source.not_in(_BOT_SOURCE_VALUES), _Head.todo_id.is_(None)
+
+    def _active(self, user_id: str) -> tuple[ColumnElement[bool], ...]:
+        # Background runs stay out of the sidebar unless their work awaits the user's approval.
+        return (
+            _Head.user_id == user_id,
+            _Head.starred.is_not(True),
+            or_(_Head.source != ConversationSource.BACKGROUND.value, _Head.awaiting_approval),
+            *self._listed(),
+        )
+
+    async def _delete_conversations(self, user_id: str, *where: ColumnElement[bool]) -> list[str]:
+        """Delete the user's conversations matching where, returning their ids; their rows cascade."""
+        deleted = await self._scalars(
+            delete(_Head).where(_Head.user_id == user_id, *where).returning(_Head.conversation_id)
+        )
+        return [str(conversation_id) for conversation_id in deleted]
+
+    # ---- the entry log's reads ----
+
+    async def _entries(self, head: Head, window: EntryWindow) -> list[LoggedEntry]:
+        """Read head's entries in window, in seq order (newest first when the window says so)."""
+        statement = select(*ENTRY_COLUMNS).where(
+            *entries_of(head.conversation_id, head.user_id), *window.clauses(head.log_head)
+        )
+        descending = bool(window.limit) or window.newest_first
+        statement = statement.order_by(ENTRIES.seq.desc() if descending else ENTRIES.seq)
+        if window.limit:
+            statement = statement.limit(window.limit)
+        logged = [logged_from_row(row) for row in await self._rows(statement)]
+        if descending and not window.newest_first:
+            logged.reverse()
+        return logged
 
     async def _page(self, head: Head, *, before_seq: int | None, limit: int) -> LogPage:
         """Read the newest limit entries before before_seq, reaching back to every opener they complete."""
-        [(_, stored)] = await self._union_for(
-            [head], EntryWindow(before_seq=before_seq, limit=limit)
+        page = await self._with_openers(
+            head, await self._entries(head, EntryWindow(before_seq=before_seq, limit=limit))
         )
-        page = await self._with_openers(head, [logged_of(entry) for entry in stored])
-        older = bool(page) and await self._holds_before(head, page[0].seq)
+        # pragma: no mutate start — only existence is read: the limit bounds the read, never the answer
+        older = bool(page) and bool(
+            await self._entries(head, EntryWindow(before_seq=page[0].seq, limit=1))
+        )
+        # pragma: no mutate end
         return LogPage(
             entries=[
                 EntryFrame(seq=logged.seq, at=logged.at, entry=logged.entry) for logged in page
             ],
-            state=state_frame(current_state(head.document)),
+            state=state_frame(head.state),
             has_older=older,
             cursor=page[0].seq if older else None,
         )
@@ -785,29 +784,39 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
             missing = openers_outside(page, running, replying)
             if not missing:
                 return page
-            # Both only narrow the read: an opener is the earliest entry naming it, before the page.
-            named = EntryWindow(  # pragma: no mutate
-                before_seq=page[0].seq, named=missing, kinds=OPENER_KINDS
-            )
-            [(_, openers)] = await self._union_for([head], named)
+            # pragma: no mutate start — missing openers precede the page and are opener kinds: both filters only bound the read
+            named = EntryWindow(before_seq=page[0].seq, named=missing, kinds=OPENER_KINDS)
+            # pragma: no mutate end
+            openers = await self._entries(head, named)
             if not openers:
                 return page
             span = EntryWindow(after_seq=openers[0].seq - 1, before_seq=page[0].seq)
-            [(_, earlier)] = await self._union_for([head], span)
-            page = [*(logged_of(entry) for entry in earlier), *page]
+            page = [*await self._entries(head, span), *page]
         return page
 
-    async def _holds_before(self, head: Head, seq: int) -> bool:
-        # Any limit, or none, holds an entry exactly when one exists; one is the cheapest read.
-        window = EntryWindow(before_seq=seq, limit=1)  # pragma: no mutate
-        [(_, stored)] = await self._union_for([head], window)
-        return bool(stored)
+    async def _with_pages(self, heads: Sequence[Head]) -> list[StoredConversation]:
+        """Read each head's newest page, only SYNC_PAGE_READ_CONCURRENCY at a time."""
+        slots = asyncio.Semaphore(SYNC_PAGE_READ_CONCURRENCY)
+
+        async def read_page(head: Head) -> StoredConversation:
+            async with slots:
+                return await self._with_page(head)
+
+        return list(await asyncio.gather(*(read_page(head) for head in heads)))
+
+    async def _with_page(self, head: Head) -> StoredConversation:
+        page = await self._page(head, before_seq=None, limit=CONVERSATION_READ_LIMIT)
+        return StoredConversation.model_validate({**dict(head.document), **dict(page)})
 
     async def _hits(self, user_id: str, rows: Sequence[StoredRow]) -> list[ConversationMessageHit]:
         """Project cross-conversation rows one message apiece, with their settles and quotes."""
 
         async def lookup(ids: Sequence[str], reply_ids: Sequence[str]) -> list[StoredRow]:
-            return await self._related_rows(user_id, ids, reply_ids)
+            return await self._find_entries(
+                user_id,
+                ENTRIES.kind.in_(sorted(RELATED_KINDS)),
+                or_(ENTRIES.entry_id.in_(list(ids)), ENTRIES.reply_id.in_(list(reply_ids))),
+            )
 
         beside = await read_beside(rows, lookup)
         related: dict[str, list[LoggedEntry]] = {}
@@ -824,195 +833,60 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
             is not None
         ]
 
-    async def _related_rows(
-        self, user_id: str, ids: Sequence[str], reply_ids: Sequence[str]
-    ) -> list[StoredRow]:
-        named = [{"id": {"$in": list(ids)}}, {"reply_id": {"$in": list(reply_ids)}}]
-        return await self._find_entries(
-            user_id, {"kind": {"$in": sorted(RELATED_KINDS)}, "$or": named}
-        )
-
-    async def _union_for(
-        self, heads: Sequence[Head], window: EntryWindow
-    ) -> list[tuple[Head, list[StoredEntry]]]:
-        """Union each head's outbox with its collection entries, up to the log_head the head read saw."""
-        if not heads:
-            return []
-        # Log entries share the seq space, so only a read per head can bound its newest limit messages.
-        batches = [[head] for head in heads] if window.limit else [list(heads)]
-        reads = await asyncio.gather(*(self._stored_rows(batch, window) for batch in batches))
-        return union_with_outboxes(heads, [row for read in reads for row in read], window)
-
-    async def _stored_rows(
-        self, heads: Sequence[Head], window: EntryWindow
-    ) -> list[dict[str, object]]:
-        """Read the collection's entries in window for heads, newest first."""
-        clauses = [
-            {
-                "user_id": head.user_id,
-                "conversation_id": head.conversation_id,
-                "seq": window.seq_range(head.log_head),
-                **window.clauses(),
-            }
-            for head in heads
-        ]
-        cursor = (
-            self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION)
-            .find({"$or": clauses})
-            .sort(_NEWEST_FIRST)
-        )
-        # pragma: no mutate start — the limit only spares reading rows take() drops
-        if window.limit:
-            cursor = cursor.limit(window.limit)
-        # pragma: no mutate end
-        with store_errors("entry read"):  # pragma: no mutate — error label only
-            return await cursor.to_list(length=None)
-
     async def _find_entries(
         self,
         user_id: str,
-        match: Mapping[str, object],
-        *,
-        excluding: Mapping[str, object] | None = None,
+        *where: ColumnElement[bool],
+        counted: ColumnElement[bool] | None = None,
+        newest_first: bool = False,
         limit: int = 0,
     ) -> list[StoredRow]:
-        """Log entries matching match across the user's conversations, outboxes first, then the collection.
+        """Log entries matching where across the user's conversations, by commit time.
 
-        excluding names the heads whose entries never count; limit bounds the collection
-        read for callers that need only whether one exists. Only entries under a live head
-        count.
+        counted names the heads whose entries count (every head by default).
         """
-        with store_errors("entry search"):  # pragma: no mutate — error label only
-            pending = await (
-                self._raw_collection()
-                .aggregate(outbox_entries_matching(user_id, match, excluding=excluding))
-                .to_list(length=None)
-            )
-            # An entry still in an outbox is newer than any stored copy of it, matching or not.
-            revised = await (
-                self._raw_collection()
-                .aggregate(
-                    [
-                        # Every head: an excluded head's stored entries never count anyway.
-                        *outbox_entries_matching(user_id, {}, excluding=None),
-                        {
-                            "$project": {
-                                # Equivalent under mutation: any truthy value includes, and EntryAddress ignores _id.
-                                "_id": 0,  # pragma: no mutate
-                                "conversation_id": 1,  # pragma: no mutate
-                                "seq": 1,  # pragma: no mutate
-                            }
-                        },
-                    ]
-                )
-                .to_list(length=None)
-            )
-            stored = stored_entries_matching(
-                user_id,
-                match,
-                excluding=excluding,
-                heads_collection=self._raw_collection().name,
-                limit=limit,
-            )
-            rows = await (
-                self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION)
-                .aggregate(stored)
-                .to_list(length=None)
-            )
-        staged = {EntryAddress.model_validate(row).key for row in revised}
-        found: dict[tuple[str, int], StoredRow] = {}
-        for raw in pending:
-            row = stored_row(raw)
-            found[(row.conversation_id, row.logged.seq)] = row
-        for raw in rows:
-            row = stored_row(raw)
-            key = (row.conversation_id, row.logged.seq)
-            if key not in staged:
-                found[key] = row
-        return sorted(found.values(), key=lambda row: (row.logged.at, row.logged.seq))
-
-    async def _first_entry(
-        self,
-        user_id: str,
-        match: Mapping[str, object],
-        *,
-        excluding: Mapping[str, object] | None = None,
-    ) -> StoredRow | None:
-        """Return one log entry matching match across the user's conversations, or None."""
-        # pragma: no mutate start — limit only bounds a read whose callers ask whether one exists
-        found = await self._find_entries(user_id, match, excluding=excluding, limit=1)
-        # pragma: no mutate end
-        return found[0] if found else None
-
-    async def _delete_conversations(self, match: Mapping[str, object], user_id: str) -> list[str]:
-        """Delete the user's conversations matching match and their entries, returning their ids.
-
-        Heads, entries and the result are the one set read up front, so a chat created
-        meanwhile is neither deleted nor left without its entries.
-        """
-        ids = await self._distinct("conversation_id", {"user_id": user_id, **match})
-        if not ids:
-            return []
-        these = {"user_id": user_id, "conversation_id": {"$in": ids}}
-        with store_errors("delete"):  # pragma: no mutate — error label only
-            # Entries first: a delete that dies between the two leaves the head, which the user can
-            # delete again, never entries a later head under the same id would inherit.
-            await self._sibling_collection(CONVERSATION_ENTRIES_COLLECTION).delete_many(these)
-            await self._raw_collection().delete_many({**match, **these})
-        return ids
-
-    async def _with_page(self, head: Head) -> StoredConversation:
-        page = await self._page(head, before_seq=None, limit=CONVERSATION_READ_LIMIT)
-        return StoredConversation.model_validate(
-            {**dict(self._to_model(head.fields)), **dict(page)}
+        statement = select(ENTRIES.conversation_id, *ENTRY_COLUMNS).where(
+            ENTRIES.user_id == user_id, *where
         )
-
-    def _listed(self) -> dict[str, object]:
-        # Bot conversations live on their platform and a tracked todo's chat on its
-        # todo: neither is listed. {todo_id: None} matches a null AND a missing field.
-        return {"source": {"$nin": _BOT_SOURCE_VALUES}, "todo_id": None}
-
-    def _active_filter(self, user_id: str) -> dict[str, object]:
-        # Background runs stay out of the sidebar unless their work awaits the user's approval
-        # (its card is the only way to reach it). Sourceless legacy rows match $ne
-        # and stay visible; {starred: null} matches a null AND a missing starred.
-        return {
-            "user_id": user_id,
-            "$and": [
-                {
-                    "$or": [
-                        {"starred": False},
-                        {"starred": None},
-                    ]
-                },
-                {
-                    "$or": [
-                        {"source": {"$ne": ConversationSource.BACKGROUND.value}},
-                        {f"{STATE_FIELD}.work.pending_approvals.0": {"$exists": True}},
-                    ]
-                },
-            ],
-            **self._listed(),
-        }
-
-    async def _set_fields(
-        self, conversation_id: str, user_id: str, fields: dict[str, object] | None = None
-    ) -> bool:
-        update: dict[str, dict[str, object]] = {"$currentDate": {"updatedAt": {"$type": "date"}}}
-        if fields:
-            update["$set"] = fields
-        matched = await self._apply_raw_update_unfetched(
-            {"conversation_id": conversation_id},
-            update,
-            extra_filter={"user_id": user_id},
+        if counted is not None:
+            # pragma: no mutate start — the entries' foreign key to the head is the only join SQLAlchemy can infer
+            statement = statement.join(
+                _Head, _Head.conversation_id == ENTRIES.conversation_id
+            ).where(counted)
+            # pragma: no mutate end
+        order = (ENTRIES.at, ENTRIES.seq)
+        statement = statement.order_by(
+            *(column.desc() for column in order) if newest_first else order
         )
-        if not matched:
-            return False
-        self._announce_row_changed(conversation_id, user_id)
-        return True
+        if limit:
+            statement = statement.limit(limit)
+        return [
+            StoredRow(
+                conversation_id=str(row[ENTRIES.conversation_id]), logged=logged_from_row(row)
+            )
+            for row in await self._rows(statement)
+        ]
 
 
 conversation_repository = ConversationRepository()
+
+
+def _changed_since(item: ConversationSyncItem) -> ColumnElement[bool]:
+    """Match item's conversation when it changed after the time the client last saw, or always without one."""
+    cutoff = _parsed(item.last_updated)
+    changed = (
+        true() if cutoff is None else or_(_Head.activity_at > cutoff, _Head.activity_at.is_(None))
+    )
+    return and_(_Head.conversation_id == item.conversation_id, changed)
+
+
+def _parsed(last_updated: str | None) -> datetime | None:
+    if not last_updated:
+        return None
+    try:
+        return datetime.fromisoformat(last_updated)
+    except ValueError:
+        return None
 
 
 async def read_beside(
@@ -1033,63 +907,3 @@ async def read_beside(
         asked |= {*ids, *reply_ids}
         related += await lookup(ids, reply_ids)
     return related
-
-
-def _entry_write(
-    entry: StoredEntry,
-) -> UpdateOne | ReplaceOne[dict[str, object]]:
-    """Upsert entry at its seq: once-only entries never overwrite, an amendable one replaces only its older revision."""
-    if entry.revision is None:
-        return UpdateOne(
-            {**at_its_seq(entry), "id": entry.id}, {"$setOnInsert": entry.document()}, upsert=True
-        )
-    older = {**at_its_seq(entry), "id": entry.id, REVISION_FIELD: {"$lt": entry.revision}}
-    return ReplaceOne(older, entry.document(), upsert=True)
-
-
-def _drop_flushed(staged: Sequence[StoredEntry]) -> dict[str, object]:
-    """Return the head update stage removing each staged entry from the outbox, unless restaged at another revision."""
-    flushed = [_staged_as(entry) for entry in staged]
-    kept = {
-        "$filter": {
-            "input": {"$objectToArray": {"$ifNull": [f"${OUTBOX_FIELD}", {}]}},
-            "as": "staged",
-            "cond": {"$not": [{"$or": flushed}]},
-        }
-    }
-    return {"$set": {OUTBOX_FIELD: {"$arrayToObject": kept}}}
-
-
-def _staged_as(entry: StoredEntry) -> dict[str, object]:
-    """Match the outbox slot still holding entry as flushed: its seq, and for an amendable entry its revision."""
-    at_seq: dict[str, object] = {"$eq": ["$$staged.k", str(entry.seq)]}
-    if entry.revision is None:
-        return at_seq
-    return {"$and": [at_seq, {"$eq": [f"$$staged.v.{REVISION_FIELD}", entry.revision]}]}
-
-
-def _todo_binding(todo_id: str) -> dict[str, object]:
-    # $type keeps the query inside the binding index's partial filter; a bare equality is not, and scans.
-    return {"todo_id": {"$eq": todo_id, "$type": "string"}}
-
-
-def _todo_chats(user_id: str, todo_ids: Sequence[str]) -> dict[str, object]:
-    return {"user_id": user_id, "todo_id": {"$in": list(todo_ids), "$type": "string"}}
-
-
-def union_with_outboxes(
-    heads: Sequence[Head], rows: Sequence[Mapping[str, object]], window: EntryWindow
-) -> list[tuple[Head, list[StoredEntry]]]:
-    """Union each head's outbox with the collection rows read for it, its newer copy winning, within window."""
-    stored: dict[tuple[str, str], dict[int, StoredEntry]] = {}
-    for entry in map(StoredEntry.model_validate, rows):
-        committed_at(entry)
-        stored.setdefault((entry.user_id, entry.conversation_id), {})[entry.seq] = entry
-    result: list[tuple[Head, list[StoredEntry]]] = []
-    for head in heads:
-        union = dict(stored.get((head.user_id, head.conversation_id), {}))
-        for seq, entry in head.outbox.items():
-            if window.admits(entry, head.log_head):
-                union[seq] = newest(union.get(seq), entry)
-        result.append((head, window.take(union)))
-    return result

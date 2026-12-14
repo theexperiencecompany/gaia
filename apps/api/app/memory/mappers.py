@@ -12,7 +12,7 @@ from app.constants.memory import (
     MemoryRelationType,
     MemorySourceType,
 )
-from app.models.memory_db_models import (
+from app.db.tables.memory import (
     MemoryDocument as MemoryDocumentRecord,
     MemoryEntity,
     MemoryEpisode as MemoryEpisodeRecord,
@@ -51,7 +51,7 @@ def row_to_entry(
         forget_after=row.forget_after,
         forget_reason=row.forget_reason,
         source_type=MemorySourceType(row.source_type),
-        source_id=row.source_id,
+        source_conversation_id=row.source_conversation_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
         relevance_score=relevance_score,
@@ -71,11 +71,7 @@ def episode_to_model(row: MemoryEpisodeRecord) -> MemoryEpisode:
     return MemoryEpisode(
         date=row.date.isoformat(),
         entries=[
-            MemoryEpisodeEntry(
-                time=entry.get("time", ""),
-                text=entry.get("text", ""),
-                source=entry.get("source", ""),
-            )
+            MemoryEpisodeEntry(time=entry.time, text=entry.text, source=entry.source)
             for entry in row.entries
         ],
         summary=row.summary,

@@ -37,3 +37,19 @@ def test_main_parses_flags(capsys: pytest.CaptureFixture, monkeypatch: pytest.Mo
     out = capsys.readouterr().out
     assert "sync_user_workspaces" in out
     assert "--all       Process every user, dormant ones included.\n" in out
+
+
+def test_main_runs_the_sync_with_the_parsed_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.argv", ["sync_user_workspaces", "--all", "--force"])
+    result = WorkspaceSyncResult(scanned=1, synced=1, skipped=0)
+    with (
+        patch.object(
+            sync_user_workspaces,
+            "sync_stale_user_workspaces",
+            AsyncMock(return_value=result),
+        ) as sync,
+        pytest.raises(SystemExit) as exc,
+    ):
+        sync_user_workspaces.main()
+    assert exc.value.code == 0
+    sync.assert_awaited_once_with(active_only=False, force=True)

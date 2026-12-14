@@ -1,7 +1,7 @@
 """Backfill user:signed_up and subscription:activated for records that predate their tracking.
 
 Each event goes through prepare_capture with a Dedupe built from its record (the
-user or subscription id, and its Mongo created_at), so its uuid and timestamp
+user or subscription id, and its stored created_at), so its uuid and timestamp
 are the same on every run: PostHog upserts a resend instead of adding a row,
 and a record whose person already has the event is not planned at all. Events
 are marked backfilled and carry no $set, which would overwrite today's person
@@ -19,8 +19,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from pymongo.database import Database
-
+from app.db.repositories.analytics_ground_truth import UserCreated, analytics_ground_truth
+from app.db.repositories.subscriptions import subscription_repository
 from app.models.payment_models import SubscriptionDocument
 from app.utils.money import to_major_units
 from shared.py.analytics import Dedupe, UserId, prepare_capture
@@ -30,7 +30,6 @@ from shared.py.analytics.catalog.base import ServerEvent, Surface
 from shared.py.analytics.catalog.billing import SubscriptionActivated
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 
-from .mongo import Document
 from .posthog_api import PostHogReader, Sender, hogql_complete
 
 # The first user:signed_up PostHog holds; signups before it were never captured.
@@ -95,19 +94,25 @@ class HistoryPlan:
         )
 
 
-def _earliest(db: Database[Document], collection: str) -> datetime:
-    first = db[collection].find_one({"created_at": {"$type": "date"}}, sort=[("created_at", 1)])
-    if first is None:
-        return FIRST_TRACKED_SIGNUP
-    return _created_at(first)
+@dataclass(frozen=True)
+class HistoryFacts:
+    """The stored records the two backfills are planned from."""
+
+    users_before_tracking: list[UserCreated]
+    earliest_user: datetime | None
+    subscriptions: list[SubscriptionDocument]
+    earliest_subscription: datetime | None
 
 
-def _created_at(record: Document) -> datetime:
-    """Return a record's created_at; the queries select only records whose created_at is a date."""
-    created = record["created_at"]
-    if not isinstance(created, datetime):
-        raise TypeError(f"{record['_id']} has created_at {created!r}, not a date")
-    return created
+async def load_facts() -> HistoryFacts:
+    """Read the records both backfills plan from."""
+    truth = analytics_ground_truth
+    return HistoryFacts(
+        users_before_tracking=await truth.users_created_before(FIRST_TRACKED_SIGNUP),
+        earliest_user=await truth.earliest_user_created_at(),
+        subscriptions=await subscription_repository.list_all(),
+        earliest_subscription=await truth.earliest_subscription_created_at(),
+    )
 
 
 def _already_tracked(
@@ -121,25 +126,24 @@ def _already_tracked(
     return {str(distinct_id) for (distinct_id,) in rows}
 
 
-def plan_signups(read: PostHogReader, db: Database[Document]) -> list[Backfill]:
+def plan_signups(read: PostHogReader, facts: HistoryFacts) -> list[Backfill]:
     """Plan a signup for every user created before tracking whose person has none."""
-    users = list(
-        db.users.find(
-            {"created_at": {"$lt": FIRST_TRACKED_SIGNUP, "$type": "date"}}, {"created_at": 1}
-        )
-    )
+    users = facts.users_before_tracking
     tracked = _already_tracked(
-        read, [str(user["_id"]) for user in users], UserSignedUp.event, _earliest(db, "users")
+        read,
+        [user.user_id for user in users],
+        UserSignedUp.event,
+        facts.earliest_user or FIRST_TRACKED_SIGNUP,
     )
-    return [signup(user) for user in users if str(user["_id"]) not in tracked]
+    return [signup(user) for user in users if user.user_id not in tracked]
 
 
-def signup(user: Document) -> Backfill:
+def signup(user: UserCreated) -> Backfill:
     """Build the signup a users record reports, keyed and timed by the record."""
     return Backfill(
-        UserId(str(user["_id"])),
+        UserId(user.user_id),
         UserSignedUp(backfilled=True),
-        Dedupe(key=str(user["_id"]), occurred_at=_created_at(user)),
+        Dedupe(key=user.user_id, occurred_at=user.created_at),
     )
 
 
@@ -168,12 +172,10 @@ def activation(row: SubscriptionDocument) -> Backfill:
     )
 
 
-def plan_activations(
-    read: PostHogReader, db: Database[Document]
-) -> tuple[list[Backfill], list[str]]:
+def plan_activations(read: PostHogReader, facts: HistoryFacts) -> tuple[list[Backfill], list[str]]:
     """Plan an activation for every subscription PostHog has none for, by id or by an unmatched one on its owner's person."""
-    rows = [SubscriptionDocument.model_validate(raw) for raw in db.subscriptions.find({})]
-    earliest = _earliest(db, "subscriptions")
+    rows = facts.subscriptions
+    earliest = facts.earliest_subscription or FIRST_TRACKED_SIGNUP
     since = earliest.strftime("%Y-%m-%d %H:%M:%S")
     tracked_ids = {
         str(subscription_id)
@@ -233,10 +235,10 @@ def untracked_activations(
     return to_backfill, review
 
 
-def plan(read: PostHogReader, db: Database[Document]) -> HistoryPlan:
+def plan(read: PostHogReader, facts: HistoryFacts) -> HistoryPlan:
     """Plan both backfills."""
-    activations, unbuildable = plan_activations(read, db)
-    return HistoryPlan(plan_signups(read, db), activations, unbuildable)
+    activations, unbuildable = plan_activations(read, facts)
+    return HistoryPlan(plan_signups(read, facts), activations, unbuildable)
 
 
 def apply(sender: Sender, backfills: list[Backfill]) -> None:

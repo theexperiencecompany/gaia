@@ -6,22 +6,18 @@ keeps its verdict for two days; the last day's verdicts, by bucket, are how the 
 that arrived since yesterday was sorted.
 """
 
-from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping
 from datetime import timedelta
 
 from app.constants.desk_buckets import DeskBucket
 from app.constants.integrations import GMAIL_INTEGRATION_ID
-from app.models.brief_pool_models import DataSeries, SeriesPoint
-from app.models.email_verdict_models import EmailVerdictDocument
-from app.models.todo_models import TodoDocument
+from app.models.brief_pool_models import DataSeries, SeriesPoint, ThreadActivity
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.clock import DayWindow
 from app.services.briefing.fact_pool.series import (
     SeriesName,
     categorical_series,
     day_series,
-    per_day,
 )
 
 #: How each desk bucket reads as a category of the day's mail.
@@ -46,34 +42,31 @@ def _name(series_id: str, label: str, unit: str) -> SeriesName:
     )
 
 
-def thread_series(threads: Sequence[TodoDocument], window: DayWindow) -> list[DataSeries]:
+def thread_series(activity: ThreadActivity, window: DayWindow) -> list[DataSeries]:
     """Return the threads the desk took on and closed on each day; a series with none is left out."""
-    taken = [t.created_at for t in threads if t.created_at is not None]
-    closed = [t.completed_at for t in threads if t.completed_at is not None]
     found = (
         day_series(
             _name("gmail_threads_taken", "Mail threads GAIA took on", "threads"),
-            per_day(taken, window),
+            [float(n) for n in activity.taken],
             window,
         ),
         day_series(
             _name("gmail_threads_closed", "Mail threads closed", "threads"),
-            per_day(closed, window),
+            [float(n) for n in activity.closed],
             window,
         ),
     )
     return [series for series in found if series is not None]
 
 
-def sorted_mail_series(verdicts: Sequence[EmailVerdictDocument]) -> list[DataSeries]:
+def sorted_mail_series(buckets: Mapping[DeskBucket, int]) -> list[DataSeries]:
     """Return the last day's verdicts by what the desk does with each email; empty when none was sorted."""
-    buckets = Counter(v.bucket for v in verdicts)
     series = categorical_series(
         _name(SORTED_SERIES_ID, "Mail sorted since yesterday", "emails"),
         [
             SeriesPoint(x=label, y=float(buckets[bucket]))
             for bucket, label in BUCKET_LABELS.items()
-            if buckets[bucket]
+            if buckets.get(bucket)
         ],
     )
     return [series] if series is not None else []

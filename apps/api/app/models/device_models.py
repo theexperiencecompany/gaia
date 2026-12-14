@@ -1,6 +1,21 @@
-"""Typed shapes for the list_devices agent tool (LLM-facing, so ISO strings)."""
+"""Paired-device states, and the typed shapes of the list_devices agent tool (LLM-facing, so ISO strings)."""
 
+from enum import StrEnum
 from typing import TypedDict
+
+
+class DeviceStatus(StrEnum):
+    """Lifecycle of a paired device."""
+
+    ACTIVE = "active"
+    REVOKED = "revoked"
+
+
+class DeviceServerStatus(StrEnum):
+    """Connection state of one MCP server a device exposes."""
+
+    CONNECTED = "connected"
+    ERROR = "error"
 
 
 class DeviceServerInfo(TypedDict):

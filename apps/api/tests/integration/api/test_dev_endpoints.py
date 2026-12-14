@@ -8,7 +8,6 @@ from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 import zipfile
 
-from bson import ObjectId
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -19,7 +18,6 @@ from app.api.v1.endpoints.dev import run_briefing_now, seed_dev_user_data
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.briefing import BriefingKind, BriefingRunOutcome
 from app.constants.payments import DEV_PRO_PRODUCT_ID, DEV_PRO_TERM_DAYS
-from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
@@ -39,6 +37,7 @@ from app.services import dev_service
 from app.services.briefing.errors import BriefingGenerationError
 from app.services.platform_link_service import PlatformLinkService
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event
 
 DEV_EMAIL = "dev@gaia.local"
@@ -139,11 +138,11 @@ def _ingestion_edges_stubbed(capture_metadata=None):
     """Stub only the external edges of FileService.upload.
 
     Validation, MIME/magic-byte checks, and the local anydoc extraction all run
-    for real — those are the behaviour under test. Cloudinary, Mongo, pgvector,
+    for real — those are the behaviour under test. Cloudinary, Postgres, pgvector,
     the JuiceFS mirror, and the summarization LLM are the process boundaries a
     CI run cannot reach.
     """
-    user = UserDocument.model_validate({"id": str(ObjectId()), "email": DEV_EMAIL, "name": "dev"})
+    user = UserDocument.model_validate({"id": new_object_id(), "email": DEV_EMAIL, "name": "dev"})
 
     async def summarize(inputs, config=None):
         del config
@@ -163,7 +162,7 @@ def _ingestion_edges_stubbed(capture_metadata=None):
             return_value=MagicMock(put=AsyncMock(return_value="https://cdn.test/file")),
         ),
         patch(
-            "app.services.files.service.insert_metadata",
+            "app.services.files.service.file_repository.create",
             new_callable=AsyncMock,
             side_effect=capture_metadata,
         ),
@@ -210,7 +209,7 @@ class TestDevRouterMounting:
             "app.api.v1.endpoints.dev.mint_dev_user",
             new_callable=AsyncMock,
             return_value=UserDocument.model_validate(
-                {"id": "u1", "email": DEV_EMAIL, "name": "dev"}
+                {"id": new_object_id(), "email": DEV_EMAIL, "name": "dev"}
             ),
         ) as mock_mint:
             client = await _client(app)
@@ -296,6 +295,7 @@ class TestDevRouterMounting:
                 platforms_linked=["telegram"],
                 platform_user_ids={"telegram": "dev-telegram-u1"},
                 pro=True,
+                notifications_created=0,
             ),
         ) as mock_seed:
             client = await _client(app)
@@ -343,6 +343,7 @@ class TestDevRouterMounting:
             platforms_linked=[],
             platform_user_ids={},
             pro=False,
+            notifications_created=0,
         )
         with patch(
             "app.api.v1.endpoints.dev.seed_dev_data",
@@ -378,7 +379,7 @@ class TestDevServiceLogic:
         """Repeated mints return the same user id (find-or-create delegated)."""
         from app.services import dev_service
 
-        oid = ObjectId()
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": str(oid), "email": DEV_EMAIL, "name": "dev"})
 
         with (
@@ -402,10 +403,10 @@ class TestDevServiceLogic:
 
         created: list[UserDocument] = []
 
-        async def capture_create(document: UserDocument) -> UserDocument:
-            stored = document.model_copy(update={"id": str(ObjectId())})
+        async def capture_create(document: UserDocument) -> tuple[UserDocument, bool]:
+            stored = document.model_copy(update={"id": new_object_id()})
             created.append(stored)
-            return stored
+            return stored, True
 
         async def load_created(user_id: str) -> UserDocument:
             return created[-1]
@@ -417,7 +418,7 @@ class TestDevServiceLogic:
                 new_callable=AsyncMock,
                 return_value=None,
             ),
-            patch.object(user_repository, "create", side_effect=capture_create),
+            patch.object(user_repository, "get_or_create_by_email", side_effect=capture_create),
             patch.object(user_repository, "get", side_effect=load_created),
         ):
             user = await dev_service.mint_dev_user(DEV_EMAIL, name="Ada Lovelace")
@@ -431,10 +432,10 @@ class TestDevServiceLogic:
 
         created: list[UserDocument] = []
 
-        async def capture_create(document: UserDocument) -> UserDocument:
-            stored = document.model_copy(update={"id": str(ObjectId())})
+        async def capture_create(document: UserDocument) -> tuple[UserDocument, bool]:
+            stored = document.model_copy(update={"id": new_object_id()})
             created.append(stored)
-            return stored
+            return stored, True
 
         async def load_created(user_id: str) -> UserDocument:
             return created[-1]
@@ -446,7 +447,7 @@ class TestDevServiceLogic:
                 new_callable=AsyncMock,
                 return_value=None,
             ),
-            patch.object(user_repository, "create", side_effect=capture_create),
+            patch.object(user_repository, "get_or_create_by_email", side_effect=capture_create),
             patch.object(user_repository, "get", side_effect=load_created),
         ):
             user = await dev_service.mint_dev_user("ada.lovelace@gaia.local")
@@ -458,7 +459,7 @@ class TestDevServiceLogic:
         """Seed calls the real create paths exactly N times each."""
         from app.services import dev_service
 
-        oid = ObjectId()
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": str(oid), "email": DEV_EMAIL})
         mock_complete = AsyncMock()
         with (
@@ -523,13 +524,32 @@ class TestDevServiceLogic:
             response_style="casual",
         )
 
+    async def test_seed_delivers_each_requested_notification_to_the_seeded_user(self):
+        user = UserDocument.model_validate({"id": str(new_object_id()), "email": DEV_EMAIL})
+        with (
+            patch.object(
+                user_repository, "get_by_email", new_callable=AsyncMock, return_value=user
+            ),
+            patch.object(user_repository, "complete_onboarding", new_callable=AsyncMock),
+            patch.object(dev_service, "seed_dev_postmarks", new_callable=AsyncMock),
+            patch.object(dev_service, "seed_dev_editions", new_callable=AsyncMock),
+            patch.object(dev_service, "_notify_in_app", new_callable=AsyncMock) as notify,
+        ):
+            await dev_service.seed_dev_data(
+                SeedDevDataRequest(
+                    email=DEV_EMAIL, todos=0, conversations=0, notifications=["First", "Second"]
+                )
+            )
+
+        assert [c.args for c in notify.await_args_list] == [(user.id, "First"), (user.id, "Second")]
+
     @pytest.mark.parametrize(("already_active", "expect_created"), [(False, True), (True, False)])
     async def test_seed_pro_grants_one_active_subscription(
         self, already_active: bool, expect_created: bool
     ):
         from app.services import dev_service
 
-        oid = ObjectId()
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": str(oid), "email": DEV_EMAIL})
         existing = MagicMock() if already_active else None
         with (
@@ -569,10 +589,9 @@ class TestDevServiceLogic:
             assert created.product_id == DEV_PRO_PRODUCT_ID
             assert created.created_at is not None
             assert created.created_at.utcoffset() == timedelta(0)
-            assert created.previous_billing_date == created.created_at.isoformat()
-            assert (
-                created.next_billing_date
-                == (created.created_at + timedelta(days=DEV_PRO_TERM_DAYS)).isoformat()
+            assert created.previous_billing_date == created.created_at
+            assert created.next_billing_date == created.created_at + timedelta(
+                days=DEV_PRO_TERM_DAYS
             )
             mock_invalidate.assert_awaited_once_with(str(oid))
 
@@ -620,7 +639,7 @@ class TestDevServiceLogic:
             )
 
     async def test_seed_links_the_seeded_identity_the_harness_injects_as(self):
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         linked: dict[tuple[str, str], dict[str, object]] = {}
 
         result = await self._seed_telegram(user_id, linked)
@@ -634,7 +653,7 @@ class TestDevServiceLogic:
 
     async def test_seed_replaces_a_different_account_already_linked_on_that_platform(self):
         """A real Telegram account and the harness's synthetic one cannot share the slot; the seed wins."""
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         linked: dict[tuple[str, str], dict[str, object]] = {
             (user_id, "telegram"): {"platform_user_id": "tg-real", "profile": {"username": "me"}}
         }
@@ -650,7 +669,7 @@ class TestDevServiceLogic:
 
     async def test_reseeding_keeps_the_seeded_link_without_unlinking_it(self):
         """Only a different account is replaced: the harness's own id, already linked, stays put."""
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         seeded = {"platform_user_id": f"dev-telegram-{user_id}", "profile": {"username": "x"}}
         linked: dict[tuple[str, str], dict[str, object]] = {(user_id, "telegram"): seeded}
         unlinks: list[str] = []
@@ -664,7 +683,7 @@ class TestDevServiceLogic:
         from app.services import dev_service
         from app.utils.errors import AppError
 
-        user = UserDocument.model_validate({"id": str(ObjectId()), "email": DEV_EMAIL})
+        user = UserDocument.model_validate({"id": new_object_id(), "email": DEV_EMAIL})
         with (
             patch.object(
                 user_repository,
@@ -693,7 +712,7 @@ class TestDevServiceLogic:
         from app.services.platform_link_service import PlatformAccountTakenError
         from app.utils.errors import AppError
 
-        user = UserDocument.model_validate({"id": str(ObjectId()), "email": DEV_EMAIL})
+        user = UserDocument.model_validate({"id": new_object_id(), "email": DEV_EMAIL})
         with (
             patch.object(
                 user_repository,
@@ -732,10 +751,10 @@ class TestDevServiceLogic:
         from app.services import dev_service, platform_link_service
         from app.utils.errors import AppError
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         user = UserDocument.model_validate({"id": oid, "email": DEV_EMAIL})
         other_user = UserDocument.model_validate(
-            {"id": str(ObjectId()), "email": "other@gaia.local"}
+            {"id": new_object_id(), "email": "other@gaia.local"}
         )
 
         async def holder(platform: str, _platform_user_id: str):
@@ -783,7 +802,7 @@ class TestDevServiceLogic:
         assert DEV_USER_MISSING_HINT in exc.value.fix
 
     async def test_deleting_a_dev_user_removes_its_brief_state_and_reports_the_counts(self):
-        user_id = str(ObjectId())
+        user_id = new_object_id()
         user = UserDocument.model_validate({"id": user_id, "email": DEV_EMAIL})
         with (
             patch.object(
@@ -792,26 +811,26 @@ class TestDevServiceLogic:
             patch.object(todo_repository, "list_for_user", new_callable=AsyncMock, return_value=[]),
             patch.object(
                 todo_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=3
-            ),
+            ) as todos_delete,
             patch.object(
                 conversation_repository,
                 "delete_all_for_user",
                 new_callable=AsyncMock,
                 return_value=["c1", "c2"],
-            ),
+            ) as conversations_delete,
             patch.object(
                 project_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=1
-            ),
-            patch.object(briefing_state_repository, "delete", new_callable=AsyncMock) as state,
+            ) as projects_delete,
             patch.object(
-                subscription_repository, "delete_all_for_user", new_callable=AsyncMock
-            ) as subscriptions,
-            patch.object(user_repository, "delete", new_callable=AsyncMock, return_value=True),
+                user_repository, "delete", new_callable=AsyncMock, return_value=True
+            ) as user_delete,
         ):
             result = await dev_service.delete_dev_user(DEV_EMAIL)
 
-        state.assert_awaited_once_with(user_id)
-        subscriptions.assert_awaited_once_with(user_id)
+        todos_delete.assert_awaited_once_with(user_id)
+        conversations_delete.assert_awaited_once_with(user_id)
+        projects_delete.assert_awaited_once_with(user_id)
+        user_delete.assert_awaited_once_with(user_id)
         assert result == DeleteDevUserResponse(
             email=DEV_EMAIL,
             user_id=user_id,
@@ -847,7 +866,7 @@ class TestDevUserImpersonation:
     def bypass_users(self):
         return {
             email: UserDocument.model_validate(
-                {"id": str(ObjectId()), "email": email, "name": name}
+                {"id": new_object_id(), "email": email, "name": name}
             )
             for email, name in ((DEV_EMAIL, "Dev"), ("other@gaia.local", "Other"))
         }
@@ -902,7 +921,7 @@ class TestDevAttachments:
     route that re-implemented extraction would make the benchmark green while
     testing code no user runs, so these tests let the REAL anydoc extraction run
     and assert on cell text only a real .xlsx parse can produce. Only the
-    genuinely external edges (Cloudinary, Mongo, pgvector, the summary LLM, the
+    genuinely external edges (Cloudinary, Postgres, pgvector, the summary LLM, the
     JuiceFS mirror) are stubbed.
     """
 

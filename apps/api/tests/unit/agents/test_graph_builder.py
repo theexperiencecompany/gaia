@@ -11,6 +11,7 @@ Covers:
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+from psycopg.sql import SQL, Composed, Identifier
 import pytest
 
 from app.agents.core.background.executor_channel import drain_inbox_hook
@@ -20,8 +21,10 @@ from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_no
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.ask_user_tool import asks_user
+from app.config.deployment import DeploymentKind, baseline_profile
+from app.config.settings import Settings
 from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
-from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
+from app.constants.db import LANGGRAPH_REDUNDANT_INDEXES, LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 
 _MOD = "app.agents.core.graph_builder.build_graph"
@@ -102,6 +105,18 @@ def _mock_pool() -> AsyncMock:
 class TestCheckpointerManager:
     """Tests for CheckpointerManager lifecycle."""
 
+    @pytest.fixture(autouse=True)
+    def lock_connection(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """Stand in for the connection migrate_langgraph_tables locks and runs the saver's DDL on."""
+        conn = AsyncMock()
+        opened = AsyncMock()
+        opened.__aenter__ = AsyncMock(return_value=conn)
+        opened.__aexit__ = AsyncMock(return_value=False)
+        self.connect = AsyncMock(return_value=opened)
+        monkeypatch.setattr(f"{_CM_MOD}.AsyncConnection.connect", self.connect)
+        self.lock_conn = conn
+        return conn
+
     def _make_manager(self, conninfo: str = _TEST_DB_URL):
         from app.agents.core.graph_builder.checkpointer_manager import (
             CheckpointerManager,
@@ -135,24 +150,14 @@ class TestCheckpointerManager:
         mgr.checkpointer = fake_cp
         assert mgr.get_checkpointer() is fake_cp
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_setup_creates_pool_and_checkpointer(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls
-    ):
+    async def test_setup_creates_pool_and_checkpointer(self, mock_pool_cls, mock_saver_cls):
         mock_pool = _mock_pool()
         mock_pool_cls.return_value = mock_pool
 
         mock_saver = AsyncMock()
         mock_saver_cls.return_value = mock_saver
-
-        # AsyncPostgresStore.from_conn_string returns an async context manager
-        mock_store_instance = AsyncMock()
-        mock_store_ctx = AsyncMock()
-        mock_store_ctx.__aenter__ = AsyncMock(return_value=mock_store_instance)
-        mock_store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = mock_store_ctx
 
         mgr = self._make_manager()
         result = await mgr.setup()
@@ -160,37 +165,24 @@ class TestCheckpointerManager:
         assert result is mgr
         mock_pool.open.assert_awaited_once_with(wait=True, timeout=30)
         mock_saver.setup.assert_awaited_once()
-        mock_store_instance.setup.assert_awaited_once()
         assert mgr.pool is mock_pool
         assert mgr.checkpointer is mock_saver
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_setup_returns_self(self, mock_pool_cls, mock_saver_cls, mock_store_cls):
+    async def test_setup_returns_self(self, mock_pool_cls, mock_saver_cls):
         mock_pool_cls.return_value = _mock_pool()
         mock_saver_cls.return_value = AsyncMock()
-        mock_store_ctx = AsyncMock()
-        mock_store_ctx.__aenter__ = AsyncMock(return_value=AsyncMock())
-        mock_store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = mock_store_ctx
 
         mgr = self._make_manager()
         result = await mgr.setup()
         assert result is mgr
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_setup_pool_connection_kwargs(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls
-    ):
+    async def test_setup_pool_connection_kwargs(self, mock_pool_cls, mock_saver_cls):
         mock_pool_cls.return_value = _mock_pool()
         mock_saver_cls.return_value = AsyncMock()
-        mock_store_ctx = AsyncMock()
-        mock_store_ctx.__aenter__ = AsyncMock(return_value=AsyncMock())
-        mock_store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = mock_store_ctx
 
         mgr = self._make_manager()
         await mgr.setup()
@@ -202,6 +194,33 @@ class TestCheckpointerManager:
         conn_kwargs = pool_kwargs["kwargs"]
         assert conn_kwargs["autocommit"] is True
         assert conn_kwargs["prepare_threshold"] == 0
+
+    @patch(f"{_CM_MOD}.AsyncPostgresSaver")
+    @patch(f"{_CM_MOD}.AsyncConnectionPool")
+    async def test_outside_development_setup_runs_no_ddl(
+        self, mock_pool_cls, mock_saver_cls, monkeypatch
+    ):
+        """The release step owns LangGraph's tables there; the app's role may not create them."""
+        monkeypatch.setattr(
+            Settings, "deployment", property(lambda _: baseline_profile(DeploymentKind.PRODUCTION))
+        )
+        mock_pool_cls.return_value = _mock_pool()
+
+        mgr = await self._make_manager().setup()
+
+        assert mgr.checkpointer is mock_saver_cls.return_value
+        mock_saver_cls.return_value.setup.assert_not_called()
+        self.lock_conn.execute.assert_not_called()
+
+    @patch(f"{_CM_MOD}.AsyncPostgresSaver")
+    @patch(f"{_CM_MOD}.AsyncConnectionPool")
+    async def test_setup_migrates_the_managers_own_database(self, mock_pool_cls, mock_saver_cls):
+        mock_pool_cls.return_value = _mock_pool()
+        mock_saver_cls.return_value = AsyncMock()
+
+        await self._make_manager(conninfo="postgresql://localhost/own").setup()
+
+        assert self.connect.await_args.args == ("postgresql://localhost/own",)
 
     async def test_close_closes_pool(self):
         mgr = self._make_manager()
@@ -216,22 +235,20 @@ class TestCheckpointerManager:
         # Should not raise
         await mgr.close()
 
-    @staticmethod
     def _record_setup_order(
+        self,
         mock_pool_cls,
         mock_saver_cls,
-        mock_store_cls,
         *,
-        store_error: Exception | None = None,
         lock_answers: tuple[bool, ...] = (True,),
     ) -> MagicMock:
         """Record setup's statements in order; pg_try_advisory_lock answers lock_answers in turn, then True."""
         order = MagicMock()
         pool = _mock_pool()
-        conn = pool.connection.return_value.__aenter__.return_value
+        conn = self.lock_conn
         answers = iter(lock_answers)
 
-        def execute(sql: str, params: tuple[int, ...]) -> MagicMock:
+        def execute(sql: str | Composed, params: tuple[int, ...] | None = None) -> MagicMock:
             order.execute(sql, params)
             cursor = MagicMock()
             cursor.fetchone = AsyncMock(return_value=(next(answers, True),))
@@ -243,46 +260,39 @@ class TestCheckpointerManager:
         saver = AsyncMock()
         saver.setup.side_effect = lambda: order.saver_setup()
         mock_saver_cls.return_value = saver
-
-        store = AsyncMock()
-        store.setup.side_effect = store_error or (lambda: order.store_setup())
-        store_ctx = AsyncMock()
-        store_ctx.__aenter__ = AsyncMock(return_value=store)
-        store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = store_ctx
         return order
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_migrations_run_under_the_advisory_lock(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls
-    ):
+    async def test_migrations_run_under_the_advisory_lock(self, mock_pool_cls, mock_saver_cls):
         """Concurrent starters must not race langgraph's CREATE TYPE checkpoint_migrations."""
-        order = self._record_setup_order(mock_pool_cls, mock_saver_cls, mock_store_cls)
+        order = self._record_setup_order(mock_pool_cls, mock_saver_cls)
 
         await self._make_manager().setup()
 
-        mock_store_cls.from_conn_string.assert_called_once_with(_TEST_DB_URL)
         lock = (LANGGRAPH_SETUP_LOCK_ID,)
         assert order.mock_calls == [
             call.execute("SELECT pg_try_advisory_lock(%s)", lock),
             call.saver_setup(),
-            call.store_setup(),
+            *(
+                call.execute(
+                    SQL("DROP INDEX CONCURRENTLY IF EXISTS {}").format(Identifier(index)), None
+                )
+                for index in LANGGRAPH_REDUNDANT_INDEXES
+            ),
             call.execute("SELECT pg_advisory_unlock(%s)", lock),
         ]
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
     async def test_a_starter_waits_for_the_lock_by_asking_again_never_inside_a_statement(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls, monkeypatch
+        self, mock_pool_cls, mock_saver_cls, monkeypatch
     ):
         """A blocking wait sits in a transaction the holder's CREATE INDEX CONCURRENTLY waits on."""
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_POLL_SECONDS", 0)
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_ATTEMPTS", 3)
         order = self._record_setup_order(
-            mock_pool_cls, mock_saver_cls, mock_store_cls, lock_answers=(False, False, True)
+            mock_pool_cls, mock_saver_cls, lock_answers=(False, False, True)
         )
 
         await self._make_manager().setup()
@@ -295,16 +305,15 @@ class TestCheckpointerManager:
             call.saver_setup(),
         ]
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
     async def test_a_lock_never_released_fails_setup_loud_without_migrating(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls, monkeypatch
+        self, mock_pool_cls, mock_saver_cls, monkeypatch
     ):
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_POLL_SECONDS", 0)
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_ATTEMPTS", 3)
         order = self._record_setup_order(
-            mock_pool_cls, mock_saver_cls, mock_store_cls, lock_answers=(False, False, False)
+            mock_pool_cls, mock_saver_cls, lock_answers=(False, False, False)
         )
 
         with pytest.raises(RuntimeError, match=f"setup lock {LANGGRAPH_SETUP_LOCK_ID} still held"):
