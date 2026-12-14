@@ -90,6 +90,14 @@ apiVersion: 1
 # that does not report inodes) — a silent dead rule that `up{job="node"}` cannot
 # see. `for` absorbs an exporter restart.
 
+# Rules removed from this file; file provisioning keeps them loaded until listed here.
+# gaia-postgres-down and gaia-postgres-connections read the retired Hetzner Postgres exporter.
+deleteRules:
+  - orgId: 1
+    uid: gaia-postgres-down
+  - orgId: 1
+    uid: gaia-postgres-connections
+
 groups:
   - orgId: 1
     name: gaia-critical
