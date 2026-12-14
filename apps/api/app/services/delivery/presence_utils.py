@@ -6,7 +6,7 @@ from app.constants.notifications import PRESENCE_ACTIVE_WINDOW_SECONDS
 from app.models.agent_config import ExecutionMode
 from app.models.chat_models import ConversationSource, SourceCategory
 from app.models.presence_models import PresenceSnapshot
-from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget, is_active_place
+from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.delivery.presence import previous_surface, surfaces_by_recency
 from shared.py.analytics.catalog.attribution import EntrySurface
 
@@ -61,33 +61,29 @@ _OWN_MESSAGES = "Messages you send on your own (reminders, tracked todo updates,
 
 
 def own_messages_phrase(target: ProactiveTarget) -> str:
-    """Where each kind of message GAIA sends on its own lands, forked as reminder delivery forks on is_active_place."""
-    if is_active_place(target):
-        if isinstance(target, ChatChannel):
-            return (
-                f"{_OWN_MESSAGES} go to {target.source.display_name}, where they are active "
-                f"(they wrote there within {active_window_phrase()})."
-            )
-        return f"{_OWN_MESSAGES} stay in the GAIA app, where they are active; nothing goes to a chat app."
-    # Nobody reachable is active: reminders return to the chat they were set in.
+    """Where the messages GAIA sends on its own land: the one place target names, reminders included."""
     unreachable = (
         f"They are on {target.unreachable_active.display_name} right now, which you cannot "
         "message on your own. "
         if target.unreachable_active is not None
         else ""
     )
-    if isinstance(target, ChatChannel):
-        name = target.source.display_name
-        return (
-            f"{unreachable or 'They are not active anywhere right now. '}Reminders land back in "
-            f"the chat they were set in and on {name} too when that chat is not {name}; tracked "
-            f"todo updates and workflow results go to {name}, first in their chat order."
-        )
+    match target:
+        case ChatChannel(basis="recent_activity"):
+            return (
+                f"{_OWN_MESSAGES} go to {target.source.display_name}, where they are active "
+                f"(they wrote there within {active_window_phrase()})."
+            )
+        case ChatChannel():
+            idle = unreachable or "They are not active anywhere right now. "
+            return (
+                f"{idle}{_OWN_MESSAGES} go to {target.source.display_name}, first in their "
+                "chat order."
+            )
+        case InApp(reason="active_in_app"):
+            return f"{_OWN_MESSAGES} stay in the GAIA app, where they are active; nothing goes to a chat app."
     linked = "" if unreachable else " (no chat app linked)"
-    return (
-        f"{unreachable}Reminders land back in the chat they were set in; tracked todo "
-        f"updates and workflow results only show in the GAIA app{linked}."
-    )
+    return f"{unreachable}{_OWN_MESSAGES} only show in the GAIA app{linked}."
 
 
 def is_live_chat(source: str | None, execution_mode: ExecutionMode) -> bool:

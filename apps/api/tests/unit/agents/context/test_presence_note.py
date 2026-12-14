@@ -109,16 +109,15 @@ class TestTheNote:
 
         assert note is not None
         assert note.endswith(
-            "They are on Telegram right now, which you cannot message on your own. Reminders "
-            "land back in the chat they were set in and on WhatsApp too when that chat is not "
-            "WhatsApp; tracked todo updates and workflow results go to WhatsApp, first in "
-            "their chat order.]"
+            "They are on Telegram right now, which you cannot message on your own. Messages you "
+            "send on your own (reminders, tracked todo updates, workflow results) go to "
+            "WhatsApp, first in their chat order.]"
         )
         assert only_app is not None
         assert only_app.endswith(
-            "They are on Telegram right now, which you cannot message on your own. Reminders "
-            "land back in the chat they were set in; tracked todo updates and workflow results "
-            "only show in the GAIA app.]"
+            "They are on Telegram right now, which you cannot message on your own. Messages you "
+            "send on your own (reminders, tracked todo updates, workflow results) only show in "
+            "the GAIA app.]"
         )
 
     def test_a_background_run_for_a_user_on_a_chat_app_that_cannot_be_messaged(self) -> None:
@@ -161,9 +160,8 @@ class TestTheNote:
 
         assert note is not None
         assert note.endswith(
-            "They are not active anywhere right now. Reminders land back in the chat they were "
-            "set in and on WhatsApp too when that chat is not WhatsApp; tracked todo updates and "
-            "workflow results go to WhatsApp, first in their chat order.]"
+            "They are not active anywhere right now. Messages you send on your own (reminders, "
+            "tracked todo updates, workflow results) go to WhatsApp, first in their chat order.]"
         )
 
     def test_a_background_run_with_nobody_active_names_the_first_chat_app(self) -> None:
@@ -196,8 +194,8 @@ class TestTheNote:
 
         assert switch is not None
         assert switch.endswith(
-            "Reminders land back in the chat they were set in; tracked todo updates and "
-            "workflow results only show in the GAIA app (no chat app linked).]"
+            "Messages you send on your own (reminders, tracked todo updates, workflow results) "
+            "only show in the GAIA app (no chat app linked).]"
         )
         assert background is not None
         assert background.endswith(

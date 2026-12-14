@@ -435,6 +435,24 @@ async def test_finished_work_in_a_conversation_with_no_head_is_refused_not_answe
     seams.turn_context.assert_not_awaited()
 
 
+async def test_an_asked_for_reply_and_its_handed_off_result_stay_in_the_chat_the_user_wrote_from(
+    seams: Seams,
+) -> None:
+    """Only proactive messages follow the chat priority: with iMessage first, a Telegram ask is answered on Telegram."""
+    seams.target.return_value = ChatChannel(
+        source=ConversationSource.IMESSAGE, platform_user_id="im-1", basis="priority"
+    )
+    seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
+
+    await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.TELEGRAM)]))
+    reply = seams.agent_config.await_args.kwargs["turn"].source
+    await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
+    handed_off_result = seams.agent_config.await_args.kwargs["turn"].source
+
+    assert (reply, handed_off_result) == ("telegram", "telegram")
+    seams.target.assert_not_awaited()
+
+
 @pytest.mark.parametrize(
     ("surface", "renders_openui"),
     [(ConversationSource.TELEGRAM, False), (ConversationSource.WEB, True)],

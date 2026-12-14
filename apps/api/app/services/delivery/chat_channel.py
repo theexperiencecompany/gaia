@@ -108,17 +108,6 @@ def proactive_surface(target: ProactiveTarget) -> ConversationSource:
     return target.source if isinstance(target, ChatChannel) else ConversationSource.WEB
 
 
-def is_active_place(target: ProactiveTarget) -> bool:
-    """Whether target is where the user is active now, not a fallback chosen with nobody reachable active.
-
-    A reminder follows this fork: to the active place only, else back to the chat it was set in.
-    """
-    match target:
-        case ChatChannel(basis="recent_activity") | InApp(reason="active_in_app"):
-            return True
-    return False
-
-
 def proactive_destination(target: ProactiveTarget | None) -> ProactiveDestination:
     """Return the analytics properties naming where target sends a proactive message; None is unresolved."""
     if target is None:

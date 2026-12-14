@@ -24,7 +24,6 @@ from app.services.delivery.chat_channel import (
     ChatChannel,
     InApp,
     ProactiveTarget,
-    is_active_place,
     pick_chat_channel,
     proactive_destination,
     resolve_channel_priority,
@@ -69,42 +68,6 @@ def _two_linked_user() -> UserDocument:
             "notification_channel_prefs": {},
         }
     )
-
-
-class TestIsActivePlace:
-    """The one fork reminder delivery and the agent's presence note both follow."""
-
-    @pytest.mark.parametrize(
-        ("target", "active"),
-        [
-            (ChatChannel(ConversationSource.TELEGRAM, "tg-1", "recent_activity"), True),
-            (InApp(reason="active_in_app"), True),
-            (ChatChannel(ConversationSource.TELEGRAM, "tg-1", "priority"), False),
-            (
-                ChatChannel(
-                    ConversationSource.SLACK,
-                    "sl-1",
-                    "priority",
-                    unreachable_active=ConversationSource.TELEGRAM,
-                ),
-                False,
-            ),
-            (InApp(reason="no_chat_app"), False),
-            (InApp(reason="no_chat_app", unreachable_active=ConversationSource.TELEGRAM), False),
-        ],
-        ids=[
-            "chat_app_active",
-            "app_active",
-            "by_order",
-            "by_order_unreachable_active",
-            "no_chat_app",
-            "no_chat_app_unreachable_active",
-        ],
-    )
-    def test_only_a_target_chosen_by_activity_is_the_active_place(
-        self, target: ProactiveTarget, active: bool
-    ) -> None:
-        assert is_active_place(target) is active
 
 
 class TestProactiveDestination:

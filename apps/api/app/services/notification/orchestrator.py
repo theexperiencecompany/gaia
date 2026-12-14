@@ -8,17 +8,15 @@ from fastapi import Request
 
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
-    CHANNEL_TYPE_CONVERSATION,
     CHANNEL_TYPE_PUSH,
     EXTERNAL_NOTIFICATION_CHANNELS,
     DeliveryChannelType,
     NotificationChannel,
 )
 from app.core.websocket_manager import websocket_manager
-from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.notifications import notification_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
+from app.models.chat_models import ConversationSource
 from app.models.notification.notification_models import (
     ActionResult,
     BulkActions,
@@ -37,7 +35,6 @@ from app.services.delivery.chat_channel import (
     ChatChannel,
     InApp,
     ProactiveTarget,
-    is_active_place,
     resolve_proactive_target,
 )
 from app.services.notification.actions import (
@@ -83,16 +80,6 @@ class Notified:
             if channel.channel_type in EXTERNAL_NOTIFICATION_CHANNELS and channel.reached_user:
                 return ConversationSource(channel.channel_type)
         return None
-
-
-def _lands_in_conversation(target: ProactiveTarget, source: ConversationSource | None) -> bool:
-    """Whether a fact goes back into its conversation: yes, unless the user is active somewhere else."""
-    if not is_active_place(target):
-        return True
-    if isinstance(target, ChatChannel):
-        return source is target.source
-    # Anything not a chat app's conversation is an app chat.
-    return source not in BOT_CONVERSATION_SOURCES
 
 
 class NotificationOrchestrator:
@@ -237,9 +224,8 @@ class NotificationOrchestrator:
     ) -> tuple[list[DeliveryChannelType], ProactiveTarget | None]:
         """Choose the channels once: the ones the request names, else by where the user is reached.
 
-        By default: the inbox; the conversation the fact belongs to, unless the
-        user is active somewhere else; the chat app the user is reached on, unless
-        that conversation already is its chat; and push to the user's phones for an approval.
+        By default: the inbox, the one chat app the user is reached on wherever the
+        fact began, and push to the user's phones for an approval.
         """
         if request.channels:
             named = [
@@ -251,14 +237,6 @@ class NotificationOrchestrator:
         target = await self._proactive_target(request.user_id)
         channels: list[DeliveryChannelType] = [NotificationChannel.INAPP]
         chat_app = target.source if isinstance(target, ChatChannel) else None
-        if request.conversation_id is not None:
-            source = await conversation_repository.get_source(
-                request.conversation_id, user_id=request.user_id
-            )
-            if _lands_in_conversation(target, source):
-                channels.append(CHANNEL_TYPE_CONVERSATION)
-                if source is chat_app:
-                    chat_app = None
         if chat_app is not None:
             channels.append(NotificationChannel(chat_app.value))
         if self._can_send(CHANNEL_TYPE_PUSH, request):
