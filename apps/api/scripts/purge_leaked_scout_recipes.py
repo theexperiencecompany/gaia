@@ -30,11 +30,7 @@ LEAKED_RECIPE_IDS: Final[tuple[str, ...]] = ("6b0da433e44dab570bce7e13", "6b1247
 @unit_of_work
 async def purge_leaked_recipes(*, apply: bool) -> tuple[int, int]:
     """Return (recipes, adopter scouts) found, and deleted when apply."""
-    recipes = [
-        recipe_id
-        for recipe_id in LEAKED_RECIPE_IDS
-        if await scout_recipes_repository.get(recipe_id) is not None
-    ]
+    recipes = await scout_recipes_repository.lock_existing(LEAKED_RECIPE_IDS)
     scouts = sum([await scouts_repository.count_on_recipe(recipe_id) for recipe_id in recipes])
     if apply and recipes:
         await scouts_repository.delete_on_recipes(recipes)
@@ -44,6 +40,7 @@ async def purge_leaked_recipes(*, apply: bool) -> tuple[int, int]:
 
 
 async def main() -> None:
+    """Run the purge as a dry run, or for real with --apply, and print what it found or deleted."""
     apply = apply_requested(__doc__)
     recipes, scouts = await purge_leaked_recipes(apply=apply)
     if not apply:

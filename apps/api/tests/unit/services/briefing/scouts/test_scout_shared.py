@@ -148,3 +148,30 @@ def test_dates_words_and_small_numbers_are_not_entity_ids(arg: object) -> None:
     steps = [ToolStep(id="recent", tool="search", args={"query": arg})]
 
     assert is_shared(steps, [], ADA) is True
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["from:ada", "from:ada@example.com is:unread", "assignee:u-92 open", "to Ada Lovelace"],
+    ids=["first_name", "email", "returned_short_id", "name_words"],
+)
+def test_a_query_that_mentions_the_learner_or_a_returned_id_is_the_learners_alone(
+    query: str,
+) -> None:
+    calls = [LearnCall(tool_name="get_team", args={}, result={"member_id": ["u-92"]})]
+    steps = [ToolStep(id="found", tool="search", args={"query": query})]
+
+    assert is_shared(steps, calls, ADA) is False
+
+
+def test_a_word_that_only_contains_a_personal_value_is_still_shared() -> None:
+    steps = [ToolStep(id="found", tool="search", args={"query": "adaptive roadmap"})]
+
+    assert is_shared(steps, [], ADA) is True
+
+
+def test_a_query_naming_the_learners_email_handle_is_theirs_alone() -> None:
+    learner = PlaybookUser(email="grace.h@example.com", name="Zed", timezone="UTC")
+    steps = [ToolStep(id="found", tool="search", args={"query": "from:grace.h"})]
+
+    assert is_shared(steps, [], learner) is False

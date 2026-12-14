@@ -6,13 +6,13 @@ then replayed with no model through the production runner, exactly as the brief 
 """
 
 import asyncio
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import json
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -220,9 +220,13 @@ class _Greedy(ScriptedModel):
         return super().turn_for(messages)
 
 
+class _HasTools(Protocol):
+    def tools(self) -> dict[str, BaseTool]: ...
+
+
 @contextmanager
 def _seams(
-    app: _App,
+    app: _HasTools,
     report: str,
     model: ScriptedModel | None = None,
     fallback: ScriptedModel | None = None,
@@ -1052,7 +1056,7 @@ class _Slack:
         }
 
 
-def _slack_report(history_step: dict[str, object]) -> str:
+def _slack_report(history_step: Mapping[str, object]) -> str:
     one_dm = "for_each" not in history_step
     report = {
         "watching": "Slack direct messages that wait for the user",
@@ -1073,7 +1077,7 @@ def _slack_report(history_step: dict[str, object]) -> str:
     return f"```json\n{json.dumps(report)}\n```"
 
 
-_SHAPE_ONLY = {
+_SHAPE_ONLY: dict[str, object] = {
     "id": "history",
     "tool": "fetch_history",
     "args": {"channel": "$item"},
@@ -1081,10 +1085,14 @@ _SHAPE_ONLY = {
     "max_items": 5,
 }
 #: What the real Slack recipe froze: a step per DM, named for the person, each with a literal channel id.
-_LITERAL = {"id": "history", "tool": "fetch_history", "args": {"channel": "D0AAA1111"}}
+_LITERAL: dict[str, object] = {
+    "id": "history",
+    "tool": "fetch_history",
+    "args": {"channel": "D0AAA1111"},
+}
 
 
-def _learner(app: _Slack, history_step: dict[str, object], channels: Sequence[str]) -> _Learner:
+def _learner(app: _Slack, history_step: Mapping[str, object], channels: Sequence[str]) -> _Learner:
     del app
     return _Learner(
         script=[
@@ -1095,7 +1103,7 @@ def _learner(app: _Slack, history_step: dict[str, object], channels: Sequence[st
     )
 
 
-async def _learn_for_ada(app: _Slack, history_step: dict[str, object]) -> Any:
+async def _learn_for_ada(app: _Slack, history_step: Mapping[str, object]) -> Any:
     tools = ScoutTools(integration_id="slack", read_only=app.tools(), total=2, fingerprint="fp-1")
     model = _learner(app, history_step, ["D0AAA1111"])
     with _seams(app, "", model=model):

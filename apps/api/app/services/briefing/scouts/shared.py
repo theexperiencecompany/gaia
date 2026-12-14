@@ -33,6 +33,8 @@ _ID_SHAPE = re.compile(
 _TEXT_PAIR = re.compile(r'"(?P<key>[A-Za-z_]+)"\s*:\s*"(?P<value>[^"]+)"')
 #: A piece of a literal that could be an id: a query like "in:D04ABC123XY from:ada@x.com" holds two.
 _TOKEN = re.compile(r"[^\s:,;/=()\"'?&]+")
+#: Shortest own value looked for inside longer text: a shorter one ("u1") is noise.
+_MIN_MENTION = 3
 _WORD = re.compile(r"[A-Za-z0-9]{3,}")
 _NO_PLACEHOLDER = "\x00"
 
@@ -69,7 +71,7 @@ def _pairs(value: object, key: str = "") -> Iterator[tuple[str, str]]:
             yield from _pairs(item, key)
     elif isinstance(value, str):
         yield key, value
-        yield from ((m["key"], m["value"]) for m in _TEXT_PAIR.finditer(value))
+        yield from ((m.group("key"), m.group("value")) for m in _TEXT_PAIR.finditer(value))
     elif isinstance(value, int) and not isinstance(value, bool):
         yield key, str(value)
 
@@ -87,11 +89,22 @@ def _returned(calls: Sequence[LearnCall]) -> tuple[set[str], set[str]]:
     return ids, names
 
 
-def _carries(steps: Sequence[ToolStep | ForEachStep], own: set[str]) -> bool:
-    """Whether any step arg is an entity id by shape or holds one of the learner's own values."""
+def _mentions(literal: str, own: set[str]) -> bool:
+    """Whether the literal is, or holds as whole words, one of the learner's own values."""
+    folded = literal.casefold()
+    if folded in own:
+        return True
     return any(
-        literal.casefold() in own
-        or any(_ID_SHAPE.match(token) for token in _TOKEN.findall(literal))
+        len(value) >= _MIN_MENTION
+        and re.search(rf"(?<![a-z0-9]){re.escape(value)}(?![a-z0-9])", folded)
+        for value in own
+    )
+
+
+def _carries(steps: Sequence[ToolStep | ForEachStep], own: set[str]) -> bool:
+    """Whether any step arg is an entity id by shape or mentions one of the learner's own values."""
+    return any(
+        _mentions(literal, own) or any(_ID_SHAPE.match(token) for token in _TOKEN.findall(literal))
         for step in steps
         for value in step.args.values()
         for literal in _literals(value)
@@ -109,7 +122,9 @@ def _names_a_person(steps: Sequence[ToolStep | ForEachStep], names: set[str]) ->
 
 
 def _identity(user: PlaybookUser) -> set[str]:
-    return {value.casefold() for value in (user.email, user.name) if value}
+    """Return what names the learner: their email and its local part, their name and each word of it."""
+    values = {user.email, user.email.split("@")[0], user.name, *user.name.split()}
+    return {value.casefold() for value in values if value}
 
 
 def is_shared(

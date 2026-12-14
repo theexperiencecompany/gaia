@@ -10,12 +10,15 @@ _KEY = (ScoutRow.user_id, ScoutRow.integration_id)
 
 
 class ScoutsRepository(UserScopedPostgresRepository[ScoutDocument, ScoutUpdate]):
+    """One scout per (user, connected integration), each naming the recipe it replays."""
+
     table = ScoutRow
     document_model = ScoutDocument
     update_model = ScoutUpdate
     uses_object_id = True
 
     async def find_for(self, user_id: str, integration_id: str) -> ScoutDocument | None:
+        """Return the user's scout for the integration, or None."""
         return await self._find_one(
             self._owned_by(user_id), ScoutRow.integration_id == integration_id
         )
@@ -39,6 +42,7 @@ class ScoutsRepository(UserScopedPostgresRepository[ScoutDocument, ScoutUpdate])
         return await self._delete_where(ScoutRow.recipe_id.in_(recipe_ids))
 
     async def delete_for(self, user_id: str, integration_id: str) -> int:
+        """Delete the user's scout for the integration; return how many went."""
         return await self._delete_where(
             self._owned_by(user_id), ScoutRow.integration_id == integration_id
         )

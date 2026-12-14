@@ -32,6 +32,7 @@ class LearnSlot:
     taken: bool = False
 
     def take(self) -> bool:
+        """Claim the slot; False when an earlier scout already has."""
         if self.taken:
             return False
         self.taken = True
@@ -39,6 +40,7 @@ class LearnSlot:
 
 
 def playbook_user(user: UserDocument) -> PlaybookUser:
+    """Return the user as a replay sees them: email, name (empty when unset) and timezone (UTC when unset)."""
     return PlaybookUser(
         email=user.email,
         name=user.name or "",
@@ -47,6 +49,7 @@ def playbook_user(user: UserDocument) -> PlaybookUser:
 
 
 def skipped(integration: ScoutIntegration, reason: ScoutSkipReason) -> ScoutResult:
+    """Return the result of a scout that did not run, with why."""
     return ScoutResult(
         integration_id=integration.integration_id,
         app=integration.name,
