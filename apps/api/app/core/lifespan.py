@@ -151,11 +151,17 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             _create_alerted_series()
             # Last: jobs run on everything above. On a non-blocking boot they wait
             # for the background init to bring the required services up.
-            jobs_starter = spawn_background_task(
-                _start_background_jobs(services_ready, background_jobs),
-                name="background_jobs_start",
-                on_done=_stop_process_if_jobs_failed_to_start,
-            )
+            if settings.background_work_enabled:
+                jobs_starter = spawn_background_task(
+                    _start_background_jobs(services_ready, background_jobs),
+                    name="background_jobs_start",
+                    on_done=_stop_process_if_jobs_failed_to_start,
+                )
+            else:
+                log.warning(
+                    f"{LogTag.STARTUP} BACKGROUND_WORK is off: no queue workers, crons, "
+                    "dead-letter tap or boot-time scheduling; serving requests only"
+                )
         yield
 
     except Exception as e:

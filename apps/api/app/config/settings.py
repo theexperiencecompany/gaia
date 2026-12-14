@@ -94,6 +94,9 @@ class Settings(BrowserHostSettings):
     # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
     # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
     MAINTENANCE_MODE: bool = False
+    # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
+    # boot-time job scheduling; for a private copy that must not act on user data.
+    BACKGROUND_WORK: bool = True
     # Where files live; unset is the deployment's default (see deployment_profile).
     BLOB_STORE: BlobStoreKind | None = None
     # Where blobs live under BLOB_STORE=local; the self-host compose mounts the
@@ -207,6 +210,11 @@ class Settings(BrowserHostSettings):
             local_code_sandbox=self.LOCAL_CODE_SANDBOX,
             blob_store=self.BLOB_STORE,
         )
+
+    @property
+    def background_work_enabled(self) -> bool:
+        """Whether this process may start or enqueue background work; the one owner of that decision."""
+        return self.BACKGROUND_WORK and not self.MAINTENANCE_MODE
 
     @property
     def telegram_bot_username(self) -> str | None:

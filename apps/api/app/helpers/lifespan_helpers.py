@@ -22,8 +22,9 @@ async def init_reminder_service() -> None:
     """Initialize reminder scheduler and scan for pending reminders."""
     try:
         await reminder_scheduler.initialize()
-        await reminder_scheduler.scan_and_schedule_pending_tasks()
-        log.info("Reminder scheduler initialized and pending reminders scheduled")
+        if settings.background_work_enabled:
+            await reminder_scheduler.scan_and_schedule_pending_tasks()
+        log.info("Reminder scheduler initialized")
     except Exception as e:
         log.error(
             "Failed to initialize reminder scheduler", error=str(e), error_type=type(e).__name__
@@ -35,7 +36,8 @@ async def init_workflow_service() -> None:
     """Initialize workflow service."""
     try:
         await workflow_scheduler.initialize()
-        await workflow_scheduler.scan_and_schedule_pending_tasks()
+        if settings.background_work_enabled:
+            await workflow_scheduler.scan_and_schedule_pending_tasks()
         log.info("Workflow service initialized")
     except Exception as e:
         log.error(

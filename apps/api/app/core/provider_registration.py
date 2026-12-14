@@ -212,9 +212,10 @@ async def unified_startup() -> asyncio.Event:
     )
     # Re-sync active users whose skill catalog is stale (deploy shipped new
     # skills). Detached so it never blocks boot.
-    _background_tasks.append(
-        spawn_logged_task("workspace_stale_resync", resync_stale_user_workspaces())
-    )
+    if settings.background_work_enabled:
+        _background_tasks.append(
+            spawn_logged_task("workspace_stale_resync", resync_stale_user_workspaces())
+        )
 
     startup_services: list[StartupService] = list(eager_services)
     startup_services.append(
