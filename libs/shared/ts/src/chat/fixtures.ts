@@ -467,6 +467,7 @@ function fixtureTodo(
     due_date: null,
     due_date_timezone: null,
     expires_at: null,
+    external_ref: null,
     gaia_retry_count: 0,
     labels: [],
     parent_todo_id: null,

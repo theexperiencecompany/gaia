@@ -80,6 +80,7 @@ const TODO: Todo = {
     ),
   ],
   gaia_retry_count: 0,
+  external_ref: null,
   pending_approval: null,
   parent_todo_id: null,
   reads_only_from_apps: false,

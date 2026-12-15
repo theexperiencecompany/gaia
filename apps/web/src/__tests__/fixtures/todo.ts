@@ -21,6 +21,7 @@ export function makeTodo(id: string, overrides: Partial<Todo> = {}): Todo {
     scheduled_at: null,
     recurrence: null,
     expires_at: null,
+    external_ref: null,
     references: [],
     workflow_categories: [],
     trigger_subscriptions: [],

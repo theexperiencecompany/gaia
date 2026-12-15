@@ -235,6 +235,7 @@ export function createTodoStore(
               scheduled_at: todoData.scheduled_at ?? null,
               recurrence: todoData.recurrence ?? null,
               expires_at: null,
+              external_ref: null,
               references: [],
               workflow_categories: [],
               trigger_subscriptions: [],
