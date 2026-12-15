@@ -1,7 +1,7 @@
 """App signals as candidates: what the scouts found in the user's connected apps."""
 
 from collections.abc import Sequence
-from datetime import UTC, timedelta
+from datetime import timedelta
 import math
 
 from app.constants.briefing import APP_ROW_NEWS_DAYS
@@ -68,8 +68,7 @@ def _stale(item: RememberedSignal, clock: UserClock) -> bool:
     touched = as_utc(item.signal.updated_at or item.signal.created_at)
     if touched is None and item.memory is not None:
         touched = as_utc(item.memory.first_seen)
-    now = clock.now_local.astimezone(UTC)
-    return touched is not None and now - touched >= timedelta(days=APP_ROW_NEWS_DAYS)
+    return touched is not None and clock.now_local - touched >= timedelta(days=APP_ROW_NEWS_DAYS)
 
 
 def _touched(item: RememberedSignal) -> float:
