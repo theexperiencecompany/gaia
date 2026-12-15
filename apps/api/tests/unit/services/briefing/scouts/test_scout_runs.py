@@ -458,6 +458,7 @@ class TestScoutSignals:
             ),
         ]
         monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
+        monkeypatch.setattr(service, "record_first_read", AsyncMock(return_value=True))
         monkeypatch.setattr(service, "remember", AsyncMock(return_value=[]))
 
         signals = await service.scout_signals(USER, _NOW)
@@ -712,6 +713,45 @@ class TestTypedSkips:
         assert [r.baseline for r in first.remembered] == [True]
         assert [r.baseline for r in again.remembered] == [False]
         assert scouts.read_before == {"linear"}
+
+    async def test_a_learn_is_the_apps_first_read_so_a_later_baseline_is_news(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: a learned read left the stamp unset, so the next baseline read called new rows backlog."""
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+        await service.scout_signals(USER, _NOW)
+        scouts.watch.side_effect = _RATE_LIMITED
+        scouts.stored["linear"] = scouts.stored["linear"].model_copy(
+            update={"next_learn_at": _NOW + timedelta(days=1)}
+        )
+
+        later = await service.scout_signals(USER, _NOW)
+
+        assert [r.baseline for r in later.remembered] == [False]
+
+    async def test_an_app_skipped_before_another_never_stops_the_others_first_read(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scouts.integrations = [
+            ScoutIntegration("github", "GitHub", IntegrationStatus.EXPIRED),
+            LINEAR,
+        ]
+        scouts.stored["linear"] = _failed(1, _NOW + timedelta(days=1))
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+
+        signals = await service.scout_signals(USER, _NOW)
+
+        assert [(r.signal.integration_id, r.baseline) for r in signals.remembered] == [
+            ("linear", True)
+        ]
 
     async def test_a_failed_read_never_stamps_a_first_read(self, scouts: Scouts) -> None:
         scouts.read_only = {}
@@ -1415,6 +1455,7 @@ class TestSharedRecipes:
             )
         ]
         monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
+        monkeypatch.setattr(service, "record_first_read", AsyncMock(return_value=True))
         monkeypatch.setattr(
             service,
             "remember",

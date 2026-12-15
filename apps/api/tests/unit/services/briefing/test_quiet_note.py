@@ -5,6 +5,7 @@ import datetime as dt
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 
+from pydantic import ValidationError
 import pytest
 from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id
@@ -222,6 +223,30 @@ class TestTheModelWritesTheNote:
         )
 
         assert note.message == "Nothing new today."
+
+    async def test_a_blank_note_is_never_sent(
+        self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: whitespace passed the length check and the reader got an empty-looking note."""
+        asked = AsyncMock(
+            side_effect=[
+                {"headline": "   ", "message": "  \n "},
+                {"headline": "Quiet", "message": "Nothing new today."},
+            ]
+        )
+
+        async def structured(schema: type[QuietVoice], prompt: str, **_: object) -> QuietVoice:
+            try:
+                return schema.model_validate(await asked(schema, prompt))
+            except ValidationError as exc:
+                raise MalformedStructuredOutputError(f"QuietVoice: {exc}") from exc
+
+        monkeypatch.setattr(checked_call, "ainvoke_structured", structured)
+
+        note = await write_quiet_note(_USER, clock, _DAILY, QuietFacts(calendar=None))
+
+        assert (note.headline, note.message) == ("Quiet", "Nothing new today.")
+        assert asked.await_count == 2
 
     async def test_a_model_that_never_answers_readably_fails_the_run(
         self, clock: UserClock, monkeypatch: pytest.MonkeyPatch

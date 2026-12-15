@@ -181,6 +181,14 @@ class TestReadingTheAnswer:
 
         assert source is not None and source.items_path == "issues"
 
+    def test_a_list_under_an_empty_key_is_never_chosen(self) -> None:
+        """Review: an empty key gave the path "" and the extractor read the whole answer instead."""
+        answer = {"": [{"id": "x", "title": "meta"}], "items": [{"id": "i", "title": "task"}]}
+
+        source = baseline_source(answer, "items")
+
+        assert source is not None and source.items_path == "items"
+
     def test_of_two_lists_as_long_the_first_is_read(self) -> None:
         answer = {"open": [{"id": "1", "title": "a"}], "closed": [{"id": "2", "title": "b"}]}
 

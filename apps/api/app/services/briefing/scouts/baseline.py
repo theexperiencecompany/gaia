@@ -99,7 +99,8 @@ def _readable(items: list[object], fields: SignalFields) -> int:
 def _readable_lists(value: object, kind: str, path: str = "") -> list[tuple[int, SignalSource]]:
     """Return every list of objects in value whose items read as signals, with how many read.
 
-    A key holding a dot is passed over: the items path reads dots as nesting.
+    A key holding a dot, or an empty one, is passed over: the items path reads dots as nesting
+    and an empty path as the whole answer.
     """
     found: list[tuple[int, SignalSource]] = []
     if isinstance(value, list) and value and all(isinstance(item, Mapping) for item in value):
@@ -108,7 +109,7 @@ def _readable_lists(value: object, kind: str, path: str = "") -> list[tuple[int,
             found.append((_readable(value, source.fields), source))
     if isinstance(value, Mapping):
         for key, child in value.items():
-            if isinstance(key, str) and "." not in key:
+            if isinstance(key, str) and key and "." not in key:
                 found += _readable_lists(child, kind, f"{path}.{key}" if path else key)
     return found
 

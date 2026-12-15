@@ -1281,6 +1281,11 @@ class MCPClient:
         naming = await self._naming()
         owner = naming.owner_of(tool_name)
         if owner is None:
+            # Another process may have rewritten a stored list since this client read it.
+            self._stored_names = None
+            naming = await self._naming()
+            owner = naming.owner_of(tool_name)
+        if owner is None:
             await self._connect_unlisted(listed=naming.names.keys())
             owner = (await self._naming()).owner_of(tool_name)
         if owner is None or not await self._connected_in_db(owner):

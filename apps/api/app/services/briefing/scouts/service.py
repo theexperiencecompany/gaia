@@ -41,6 +41,8 @@ from shared.py.wide_events import log
 
 #: Outcomes whose rows are an app's first read: its backlog, never news.
 _FIRST_READS = frozenset({ScoutOutcome.LEARNED, ScoutOutcome.ADOPTED})
+#: Outcomes that read the app: each stamps its first read, so a later baseline read is news.
+_READ_OUTCOMES = frozenset({*_FIRST_READS, ScoutOutcome.REPLAYED, ScoutOutcome.BASELINE})
 #: Skips whose cause another writer owns on the integration's record: the sign-in's status, or
 #: a record naming no integration at all.
 _NOT_A_READ = frozenset({ScoutSkipReason.SIGNED_OUT, ScoutSkipReason.UNKNOWN_INTEGRATION})
@@ -109,11 +111,13 @@ async def _remembered(
     Stamped here, where the rows are remembered, so a read at connect time never uses it up.
     """
     remembered = await remember(user_id, [s for r in results for s in r.signals], seen)
-    first_reads = {r.integration_id for r in results if r.outcome in _FIRST_READS}
+    first_reads: set[str] = set()
     for result in results:
-        if result.outcome is ScoutOutcome.BASELINE and await record_first_read(
-            user_id, result.integration_id
-        ):
+        if result.outcome not in _READ_OUTCOMES:
+            continue
+        stamped = await record_first_read(user_id, result.integration_id)
+        # A learn or adoption reads a backlog whatever the stamp held; a baseline read only its first time.
+        if result.outcome in _FIRST_READS or (result.outcome is ScoutOutcome.BASELINE and stamped):
             first_reads.add(result.integration_id)
     return [
         r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r

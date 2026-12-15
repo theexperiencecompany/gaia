@@ -6389,6 +6389,39 @@ class TestADeletedOrRemotelyDisconnectedIntegration:
 
 @pytest.mark.usefixtures("core_tool_registry")
 class TestResolveToolOwner:
+    async def test_a_miss_reads_the_stored_lists_again_before_connecting_anything(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: another user's reconnect rewrote a shared stored list this client had kept."""
+        client = MCPClient(user_id=USER_ID)
+        monkeypatch.setattr(client, "is_connected_db", AsyncMock(return_value=True))
+        connect_unlisted = AsyncMock()
+        monkeypatch.setattr(client, "_connect_unlisted", connect_unlisted)
+        connected = [MagicMock(integration_id="context7", status=IntegrationStatus.CONNECTED)]
+        monkeypatch.setattr(
+            user_integration_repository, "list_for_user", AsyncMock(return_value=connected)
+        )
+        old, new = (
+            MagicMock(integration_id="context7", tools=[MagicMock()]),
+            MagicMock(integration_id="context7", tools=[MagicMock(), MagicMock()]),
+        )
+        old.tools[0].name = "search"
+        new.tools[0].name, new.tools[1].name = "search", "docs_query"
+        context7 = MagicMock(mcp_config=_make_mcp_config())
+        context7.name = "Context7"
+        with (
+            patch(
+                "app.services.mcp.mcp_client.connected_tool_records",
+                new=AsyncMock(side_effect=[[old], [new]]),
+            ),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=context7)
+            assert await client.resolve_tool_owner("search") == "context7"
+            assert await client.resolve_tool_owner("docs_query") == "context7"
+
+        connect_unlisted.assert_not_awaited()
+
     async def test_a_warm_owner_is_found_without_connecting_anything(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
