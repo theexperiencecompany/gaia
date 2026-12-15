@@ -16,8 +16,9 @@ export default function SearchedImageDialog() {
               className: "h-full max-w-5xl text-foreground dark",
             })}
           >
-            <Modal.CloseTrigger aria-label="Close" />
-            <Modal.Body className="max-h-[80vh] overflow-auto">
+            {/* The body overlaps the dialog corner the close button sits in and paints after it. */}
+            <Modal.CloseTrigger aria-label="Close" className="z-10" />
+            <Modal.Body className="relative h-[80vh] overflow-auto">
               {selectedImage && (
                 // Opened on search results and browser screenshots from any host, which remotePatterns cannot list.
                 <Image
