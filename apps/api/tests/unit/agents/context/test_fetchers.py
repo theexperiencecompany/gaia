@@ -1721,6 +1721,18 @@ class TestOpenItemsBlock:
             "- id=q1 | question | asked 3d | Which calendar?\n" + OPEN_ITEMS_REVOKE_LINE
         )
 
+    async def test_an_item_shows_what_it_is_about_and_what_it_offered(self) -> None:
+        about = replace(
+            self._item("q1", "Was that login you?", number=None, kind=OpenItemKind.QUESTION),
+            about="Snapchat",
+            choices=("Yes", "No"),
+        )
+        text = await self._render([about])
+
+        assert text.splitlines()[1] == (
+            "- id=q1 | question | asked 3d | about Snapchat | offers Yes / No | Was that login you?"
+        )
+
     async def test_comms_is_told_to_answer_with_the_tool(self) -> None:
         text = await self._render([self._item()], tier=AgentTier.COMMS)
 
