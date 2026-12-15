@@ -10,25 +10,14 @@ message is ever worded by code.
 
 from app.agents.llm.client import ainvoke_structured, metered_config
 from app.agents.prompts.comms_prompts import tell_prompt
-from app.constants.notifications import (
-    LINK_BUTTON_LABELS,
-    TELL_JOB_PREFIX,
-    TELL_TASK,
-    LinkPurpose,
-)
-from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
-    RedirectConfig,
-)
-from app.models.tell_models import Tell, TellLink, WrittenTell
+from app.constants.notifications import LINK_BUTTON_LABELS, TELL_JOB_PREFIX, TELL_TASK
+from app.models.message_models import MessageDict
+from app.models.notification.notification_models import NotificationContent, NotificationRequest
+from app.models.tell_models import Tell, WrittenTell
 from app.services.conversation.metrics import TellOutcome, count_tell
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.turns_before import turns_before
+from app.services.notification.link_buttons import link_button
 from app.services.notification_service import notification_service
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -50,11 +39,14 @@ async def write_and_send(tell: Tell) -> None:
             id=tell.id,
             user_id=tell.user_id,
             source=tell.source,
+            type=tell.type,
+            priority=tell.priority,
             channels=list(tell.channels),
+            conversation_id=tell.conversation_id,
             content=NotificationContent(
                 title=written.title,
                 body=written.message,
-                actions=[_button(link) for link in tell.links] or None,
+                actions=[link_button(link) for link in tell.links] or None,
             ),
             details=tell.details,
             message=written.message,
@@ -78,20 +70,6 @@ def report_tell_failed(tell: Tell, cause: BaseException) -> None:
     )
 
 
-def _button(link: TellLink) -> NotificationAction:
-    """Attach a link as a button under the message; the live browser opens outside the app."""
-    return NotificationAction(
-        type=ActionType.REDIRECT,
-        label=LINK_BUTTON_LABELS[link.purpose],
-        style=ActionStyle.PRIMARY,
-        config=ActionConfig(
-            redirect=RedirectConfig(
-                url=link.url, open_in_new_tab=link.purpose is LinkPurpose.LIVE_BROWSER
-            )
-        ),
-    )
-
-
 async def _write(tell: Tell) -> WrittenTell:
     """Have the comms voice write the message from the facts."""
     return await ainvoke_structured(
@@ -104,11 +82,16 @@ async def _write(tell: Tell) -> WrittenTell:
 
 async def _prompt(tell: Tell) -> str:
     """Render the facts, the buttons under the message and the chat they come from for the writer."""
-    log_port = runtime_ports().log
-    state = await log_port.state(tell.conversation_id, tell.user_id)
-    turns = await turns_before(log_port, tell.conversation_id, tell.user_id, state.head + 1)
+    turns = await _recent_turns(tell.conversation_id, tell.user_id) if tell.conversation_id else []
     return tell_prompt(
         facts="\n".join(fact.model_dump_json() for fact in tell.facts),
         buttons=[LINK_BUTTON_LABELS[link.purpose] for link in tell.links],
         conversation="\n".join(f"{turn['role']}: {turn['content']}" for turn in turns),
     )
+
+
+async def _recent_turns(conversation_id: str, user_id: str) -> list[MessageDict]:
+    """Return the conversation's recent turns, newest last."""
+    log_port = runtime_ports().log
+    state = await log_port.state(conversation_id, user_id)
+    return await turns_before(log_port, conversation_id, user_id, state.head + 1)

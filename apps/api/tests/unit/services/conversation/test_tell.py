@@ -26,10 +26,12 @@ from app.models.notification.notification_models import (
     ChannelConfig,
     NotificationRequest,
     NotificationSourceEnum,
+    NotificationType,
 )
 from app.models.tell_models import (
     ApprovalAsk,
     AskedWhere,
+    MemoriesAdded,
     QuestionAsk,
     Tell,
     TellLink,
@@ -178,3 +180,26 @@ async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted
     assert sent == []
     assert _failed_tells() == failed_before + 1
     assert logged.error.call_args.kwargs["error_type"] == "TimeoutError"
+
+
+async def test_a_fact_of_no_conversation_is_routed_by_the_pipeline_with_its_kind_and_weight(
+    sent: list[NotificationRequest],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    routed = Tell(
+        id="tell-2",
+        user_id=USER_ID,
+        facts=(MemoriesAdded(learned_from="their inbox"),),
+        source=NotificationSourceEnum.BACKGROUND_JOB,
+        type=NotificationType.SUCCESS,
+        priority=2,
+    )
+    writer = AsyncMock(return_value=WrittenTell(title="Memories", message="Saved a lot."))
+    monkeypatch.setattr(tell, "ainvoke_structured", writer)
+
+    await tell.write_and_send(routed)
+
+    [request] = sent
+    assert (request.channels, request.conversation_id) == ([], None)
+    assert (request.type, request.priority) == (NotificationType.SUCCESS, 2)
+    assert "The conversation these come from" not in writer.await_args.args[1]

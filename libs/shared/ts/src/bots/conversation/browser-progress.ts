@@ -90,10 +90,8 @@ export class BrowserProgress {
         this.handoff(card);
         return;
       case "result":
-        if (card.replay_url)
-          await this.notify([
-            `📽 Here's a recap of the run: ${card.replay_url}`,
-          ]);
+        // The recap is its link alone: the chat app shows it, and nothing is worded around it.
+        if (card.replay_url) await this.notify([card.replay_url]);
         return;
       default: {
         const unhandled: never = card;

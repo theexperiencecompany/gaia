@@ -125,12 +125,12 @@ class TestSeedFirstConversation:
 
 @pytest.mark.unit
 class TestSeedHoloCardConversation:
-    """The holo card announcement is a one-shot reward turn: written once, never regenerated."""
+    """The holo card's conversation: GAIA's message about the card lands in it, written by GAIA."""
 
-    async def test_logs_one_notice_in_an_unread_conversation(
+    async def test_opens_an_unread_conversation_with_no_code_written_turn(
         self, runtime: Runtime, create: AsyncMock
     ) -> None:
-        conversation_id = await seed_holo_card_conversation(USER, "Your card is here")
+        conversation_id = await seed_holo_card_conversation(USER)
 
         assert conversation_id is not None
         conversation = create.await_args.args[0]
@@ -140,15 +140,14 @@ class TestSeedHoloCardConversation:
         # Unread is what raises the badge: a read conversation is a reward nobody is told about.
         assert conversation.is_unread is True
         assert create.await_args.args[1].user_id == USER
-        [notice] = await _notices(runtime, conversation_id)
-        assert notice.text == "Your card is here"
+        assert await _notices(runtime, conversation_id) == []
 
     async def test_each_seed_gets_its_own_random_conversation_id(
         self, runtime: Runtime, create: AsyncMock
     ) -> None:
         """A constant id would land the second user's card in the first user's conversation."""
-        first = await seed_holo_card_conversation(USER, "one")
-        second = await seed_holo_card_conversation(USER, "two")
+        first = await seed_holo_card_conversation(USER)
+        second = await seed_holo_card_conversation(USER)
 
         assert first is not None and second is not None
         assert first != second
@@ -158,7 +157,7 @@ class TestSeedHoloCardConversation:
         self, runtime: Runtime, create: AsyncMock
     ) -> None:
         with patch(f"{MODULE}.log") as log:
-            await seed_holo_card_conversation(USER, "Your card is here")
+            await seed_holo_card_conversation(USER)
 
         log.set.assert_called_once_with(operation="seed_holo_card_conversation", user_id=USER)
 
@@ -171,7 +170,7 @@ class TestSeedHoloCardConversation:
             ),
             patch(f"{MODULE}.log") as log,
         ):
-            assert await seed_holo_card_conversation(USER, "Your card is here") is None
+            assert await seed_holo_card_conversation(USER) is None
 
         log.error.assert_called_once_with(
             f"{LogTag.STARTUP} Failed to seed holo card conversation for user",
