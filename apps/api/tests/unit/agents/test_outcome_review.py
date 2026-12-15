@@ -24,6 +24,7 @@ from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -600,6 +601,27 @@ class TestAnEarlierResult:
         failed = _call("read_mail", {"id": "t1"}, "c1", error=True)
         read = _answered("read_mail", {"id": "t1"}, "c2", "the thread")
         state = State(messages=[request, *failed, *read], work_log=[])
+
+        assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
+            "the thread", folded=False, later_tools=frozenset()
+        )
+
+    def test_a_pointer_stub_is_never_the_saved_result(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        live = _answered("read_mail", {"id": "t1"}, "c1", "the thread")
+        stub = [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read_mail", "args": {"id": "t1"}, "id": "c2"}],
+            ),
+            ToolMessage(
+                content="[Loop guard: unchanged; its result is above.]",
+                tool_call_id="c2",
+                name="read_mail",
+                additional_kwargs={LOOP_GUARD_POINTER_KWARG: True},
+            ),
+        ]
+        state = State(messages=[request, *live, *stub], work_log=[])
 
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False, later_tools=frozenset()

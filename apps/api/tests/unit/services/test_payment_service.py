@@ -124,8 +124,10 @@ def mock_subscription_repository():
     with patch("app.services.payments.payment_service.subscription_repository") as mock_repo:
         mock_repo.get_active_for_user = AsyncMock(return_value=None)
         mock_repo.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_repo.get_latest_for_user = AsyncMock(return_value=None)
+        mock_repo.list_for_user = AsyncMock(return_value=[])
+        mock_repo.update = AsyncMock()
         mock_repo.apply_update_by_dodo_id = AsyncMock(return_value=True)
-        mock_repo.has_any_for_user = AsyncMock(return_value=False)
         yield mock_repo
 
 
@@ -929,6 +931,9 @@ class TestCancelSubscription:
         mock_dodo_client,
     ):
         """Dodo is asked for a period-end cancel; the local row is written as scheduled regardless of what Dodo echoes back."""
+        mock_subscription_repository.get_latest_for_user = AsyncMock(
+            return_value=SAMPLE_SUBSCRIPTION
+        )
         mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
@@ -950,6 +955,10 @@ class TestCancelSubscription:
         assert mock_dodo_client.subscriptions.update.call_args == call(
             "sub_xyz789", cancel_at_next_billing_date=True
         )
+        assert mock_subscription_repository.get_active_for_user.await_args_list[0].args == (
+            FAKE_USER_ID,
+        )
+        mock_subscription_repository.get_latest_for_user.assert_not_awaited()
         event = apply_event.await_args.args[0]
         assert event.kind is SubscriptionEventKind.CANCELLED
         assert event.data.subscription_id == "sub_xyz789"
@@ -968,7 +977,7 @@ class TestCancelSubscription:
         mock_dodo_client,
     ):
         """Dodo accepted the cancellation; surfacing success with nothing recorded locally would leave the status stale forever."""
-        mock_subscription_repository.get_active_for_user = AsyncMock(
+        mock_subscription_repository.get_latest_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
         mock_dodo_client.subscriptions = MagicMock()
@@ -1020,12 +1029,13 @@ class TestCancelSubscription:
         payment_service,
         mock_subscription_repository,
     ):
-        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=None)
 
         with pytest.raises(HTTPException) as exc_info:
             await payment_service.cancel_subscription(FAKE_USER_ID)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "No subscription to cancel"
 
     async def test_raises_502_on_dodo_error(
         self,
@@ -1033,7 +1043,7 @@ class TestCancelSubscription:
         mock_subscription_repository,
         mock_dodo_client,
     ):
-        mock_subscription_repository.get_active_for_user = AsyncMock(
+        mock_subscription_repository.get_latest_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
         mock_dodo_client.subscriptions = MagicMock()
@@ -1044,6 +1054,95 @@ class TestCancelSubscription:
 
         assert exc_info.value.status_code == 502
         assert "Payment service error" in str(exc_info.value.detail)
+
+    async def test_cancels_an_on_hold_subscription(
+        self,
+        payment_service,
+        mock_subscription_repository,
+        mock_plan_repository,
+        mock_redis_cache,
+        mock_dodo_client,
+    ):
+        """An on-hold payer must be able to cancel from the app, not be stranded."""
+        held = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_held",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="on_hold",
+        )
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=held)
+        mock_dodo_client.subscriptions = MagicMock()
+        mock_dodo_client.subscriptions.update = MagicMock(
+            return_value=self._dodo_subscription(status="on_hold")
+        )
+        applied = SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, FAKE_USER_ID)
+
+        with patch(f"{SERVICE_MODULE}.apply_subscription_event", AsyncMock(return_value=applied)):
+            result = await payment_service.cancel_subscription(FAKE_USER_ID)
+
+        assert mock_dodo_client.subscriptions.update.call_args == call(
+            "sub_held", cancel_at_next_billing_date=True
+        )
+        assert result.status == SubscriptionStatus.ON_HOLD
+        assert result.latest_subscription is held
+        assert mock_subscription_repository.get_latest_for_user.await_args_list[0].args == (
+            FAKE_USER_ID,
+        )
+
+    async def test_an_active_subscription_is_cancelled_before_a_newer_held_one(
+        self,
+        payment_service,
+        mock_subscription_repository,
+        mock_plan_repository,
+        mock_redis_cache,
+        mock_dodo_client,
+    ):
+        """Older active A beside newer on-hold B: cancellation must target A, the one still renewing."""
+        held = SubscriptionDocument(
+            id="507f1f77bcf86cd799439098",
+            dodo_subscription_id="sub_held",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="on_hold",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(
+            return_value=SAMPLE_SUBSCRIPTION
+        )
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=held)
+        mock_dodo_client.subscriptions = MagicMock()
+        mock_dodo_client.subscriptions.update = MagicMock(
+            return_value=self._dodo_subscription(status="active")
+        )
+        applied = SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, FAKE_USER_ID)
+
+        with patch(f"{SERVICE_MODULE}.apply_subscription_event", AsyncMock(return_value=applied)):
+            await payment_service.cancel_subscription(FAKE_USER_ID)
+
+        assert mock_dodo_client.subscriptions.update.call_args == call(
+            SAMPLE_SUBSCRIPTION.dodo_subscription_id, cancel_at_next_billing_date=True
+        )
+        mock_subscription_repository.get_latest_for_user.assert_not_awaited()
+
+    async def test_a_terminal_latest_subscription_cannot_cancel(
+        self,
+        payment_service,
+        mock_subscription_repository,
+    ):
+        cancelled = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_old",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="cancelled",
+        )
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=cancelled)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.cancel_subscription(FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "No subscription to cancel"
 
 
 class TestGetCachedPlanType:
@@ -1126,6 +1225,7 @@ class TestGetCachedPlanType:
             "user_id": FAKE_USER_ID,
             "current_plan": None,
             "subscription": None,
+            "latest_subscription": None,
             "is_subscribed": False,
             "days_remaining": None,
             "can_upgrade": False,
@@ -1814,16 +1914,70 @@ class TestGetUserSubscriptionStatus:
         mock_subscription_repository,
     ):
         """No active subscription but a row in history — the paywall's "ended" copy must not read the same as never having paid."""
+        cancelled = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_old",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="cancelled",
+        )
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.has_any_for_user = AsyncMock(return_value=True)
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=cancelled)
 
         status = await payment_service.get_user_subscription_status(FAKE_USER_ID)
 
         assert status.is_subscribed is False
+        assert status.has_subscription is False
         assert status.has_ever_subscribed is True
-        # Scoped to this user: an unscoped history read would show the "your
-        # subscription ended" copy to everyone the moment anyone had ever paid.
-        mock_subscription_repository.has_any_for_user.assert_awaited_once_with(FAKE_USER_ID)
+        assert status.status == SubscriptionStatus.CANCELLED
+        assert status.latest_subscription is cancelled
+        assert status.subscription is None
+        assert status.can_downgrade is False
+        mock_subscription_repository.get_latest_for_user.assert_awaited_once_with(FAKE_USER_ID)
+
+    async def test_on_hold_latest_reports_recovery_not_pending(
+        self,
+        payment_service,
+        mock_subscription_repository,
+    ):
+        """A failed renewal must read as on_hold with a cancellable latest row, never as pending/never-paid."""
+        held = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_held",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="on_hold",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=held)
+
+        status = await payment_service.get_user_subscription_status(FAKE_USER_ID)
+
+        assert status.is_subscribed is False
+        assert status.has_subscription is False
+        assert status.has_ever_subscribed is True
+        assert status.status == SubscriptionStatus.ON_HOLD
+        assert status.plan_type == PlanType.FREE
+        assert status.latest_subscription is held
+        assert status.subscription is None
+        assert status.can_downgrade is True
+        mock_subscription_repository.get_latest_for_user.assert_awaited_once_with(FAKE_USER_ID)
+
+    async def test_active_subscription_carries_latest_subscription(
+        self,
+        payment_service,
+        mock_subscription_repository,
+        mock_plan_repository,
+    ):
+        mock_subscription_repository.get_active_for_user = AsyncMock(
+            return_value=SAMPLE_SUBSCRIPTION
+        )
+        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
+
+        status = await payment_service.get_user_subscription_status(FAKE_USER_ID)
+
+        assert status.latest_subscription is SAMPLE_SUBSCRIPTION
+        assert status.subscription is SAMPLE_SUBSCRIPTION
 
     async def test_active_subscription_returns_pro_status(
         self,
@@ -2387,6 +2541,7 @@ class TestGetSubscriptionDetails:
             status="cancelled",
         )
         mock_subscription_repository.list_for_user = AsyncMock(return_value=[cancelled])
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=cancelled)
         mock_dodo_client.payments.list = MagicMock(
             return_value=_payment_page(_payment("pay_old", datetime(2025, 6, 1, tzinfo=UTC)))
         )
@@ -2395,7 +2550,9 @@ class TestGetSubscriptionDetails:
 
         assert details.plan_type == PlanType.FREE
         assert details.is_subscribed is False
+        assert details.status == SubscriptionStatus.CANCELLED
         assert [entry.payment_id for entry in details.payments] == ["pay_old"]
+        mock_subscription_repository.get_latest_for_user.assert_awaited_once_with(FAKE_USER_ID)
         mock_subscription_repository.list_for_user.assert_awaited_once_with(FAKE_USER_ID)
         list_call = mock_dodo_client.payments.list.call_args
         assert list_call.kwargs["subscription_id"] == "sub_old"
@@ -2469,6 +2626,354 @@ class TestGetSubscriptionDetails:
 # ============================================================================
 # DodoPaymentService Initialization Tests
 # ============================================================================
+
+
+class TestCustomerPortal:
+    """Tests for DodoPaymentService.get_customer_portal_url."""
+
+    async def test_stored_customer_id_opens_the_portal_without_a_dodo_read(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            customer_id="cus_9",
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=sub)
+        mock_dodo_client.customers.customer_portal.create = MagicMock(
+            return_value=SimpleNamespace(link="https://portal.dodo.test/sess")
+        )
+
+        link = await payment_service.get_customer_portal_url(FAKE_USER_ID)
+
+        assert link.url == "https://portal.dodo.test/sess"
+        mock_dodo_client.subscriptions.retrieve.assert_not_called()
+        mock_subscription_repository.update.assert_not_awaited()
+
+    async def test_a_missing_customer_id_is_backfilled_from_dodo(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="on_hold",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=sub)
+        mock_dodo_client.subscriptions = MagicMock()
+        mock_dodo_client.subscriptions.retrieve = MagicMock(
+            return_value=SimpleNamespace(customer=SimpleNamespace(customer_id="cus_9"))
+        )
+        mock_dodo_client.customers.customer_portal.create = MagicMock(
+            return_value=SimpleNamespace(link="https://portal.dodo.test/sess")
+        )
+
+        link = await payment_service.get_customer_portal_url(FAKE_USER_ID)
+
+        assert link.url == "https://portal.dodo.test/sess"
+        mock_dodo_client.subscriptions.retrieve.assert_called_once_with("sub_1")
+        mock_subscription_repository.get_active_for_user.assert_awaited_once_with(FAKE_USER_ID)
+        mock_subscription_repository.get_latest_for_user.assert_awaited_once_with(FAKE_USER_ID)
+        mock_dodo_client.customers.customer_portal.create.assert_called_once_with("cus_9")
+        update = mock_subscription_repository.update.await_args
+        assert update.args[0] == "507f1f77bcf86cd799439099"
+        assert update.args[1].customer_id == "cus_9"
+
+    async def test_no_subscription_is_a_404(self, payment_service, mock_subscription_repository):
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=None)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_customer_portal_url(FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "No subscription found"
+
+    async def test_a_missing_remote_subscription_is_a_404(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        from dodopayments import NotFoundError
+        import httpx
+
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_gone",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=sub)
+        mock_dodo_client.subscriptions = MagicMock()
+        mock_dodo_client.subscriptions.retrieve = MagicMock(
+            side_effect=NotFoundError(
+                "gone",
+                response=httpx.Response(404, request=httpx.Request("GET", "https://test")),
+                body=None,
+            )
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_customer_portal_url(FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "No subscription found"
+        mock_subscription_repository.update.assert_not_awaited()
+
+    async def test_a_remote_subscription_without_a_customer_is_a_502(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=sub)
+        mock_dodo_client.subscriptions = MagicMock()
+        mock_dodo_client.subscriptions.retrieve = MagicMock(return_value=SimpleNamespace())
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_customer_portal_url(FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 502
+        assert exc_info.value.detail == "Dodo subscription has no customer to open billing for"
+        mock_subscription_repository.update.assert_not_awaited()
+
+    async def test_a_remote_customer_without_an_id_is_a_502(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=sub)
+        mock_dodo_client.subscriptions = MagicMock()
+        mock_dodo_client.subscriptions.retrieve = MagicMock(
+            return_value=SimpleNamespace(customer=SimpleNamespace())
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_customer_portal_url(FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 502
+        assert exc_info.value.detail == "Dodo subscription has no customer to open billing for"
+
+    async def test_a_failing_portal_create_is_a_502(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            customer_id="cus_9",
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=sub)
+        mock_dodo_client.customers.customer_portal.create = MagicMock(
+            side_effect=RuntimeError("portal down")
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_customer_portal_url(FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 502
+        assert exc_info.value.detail == "Payment service error: portal down"
+
+
+class TestInvoiceDownload:
+    """Tests for DodoPaymentService.get_invoice_pdf_bytes."""
+
+    async def test_own_payment_returns_the_pdf_bytes(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
+        mock_dodo_client.payments.retrieve = MagicMock(
+            return_value=SimpleNamespace(subscription_id="sub_1")
+        )
+        mock_dodo_client.invoices.payments.retrieve = MagicMock(
+            return_value=SimpleNamespace(read=lambda: b"%PDF-1.4 fake")
+        )
+
+        data = await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_1")
+
+        assert data == b"%PDF-1.4 fake"
+        mock_subscription_repository.list_for_user.assert_awaited_once_with(FAKE_USER_ID)
+        mock_dodo_client.payments.retrieve.assert_called_once_with("pay_1")
+        mock_dodo_client.invoices.payments.retrieve.assert_called_once_with("pay_1")
+
+    async def test_another_customers_payment_is_a_404(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
+        mock_dodo_client.payments.retrieve = MagicMock(
+            return_value=SimpleNamespace(subscription_id="sub_other")
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_other")
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "Invoice not found"
+        mock_dodo_client.invoices.payments.retrieve.assert_not_called()
+
+    async def test_a_missing_payment_is_a_404(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        from dodopayments import NotFoundError
+        import httpx
+
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
+        mock_dodo_client.payments.retrieve = MagicMock(
+            side_effect=NotFoundError(
+                "nope",
+                response=httpx.Response(404, request=httpx.Request("GET", "https://test")),
+                body=None,
+            )
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_gone")
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "Invoice not found"
+
+    async def test_no_subscriptions_is_a_404(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[])
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_1")
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "Invoice not found"
+        mock_dodo_client.payments.retrieve.assert_not_called()
+
+    async def test_a_failing_pdf_download_is_a_502(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
+        mock_dodo_client.payments.retrieve = MagicMock(
+            return_value=SimpleNamespace(subscription_id="sub_1")
+        )
+        mock_dodo_client.invoices.payments.retrieve = MagicMock(
+            side_effect=RuntimeError("dodo down")
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_1")
+
+        assert exc_info.value.status_code == 502
+        assert exc_info.value.detail == "Payment service error: dodo down"
+
+    async def test_a_payment_without_a_subscription_is_a_404(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
+        mock_dodo_client.payments.retrieve = MagicMock(return_value=SimpleNamespace())
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_1")
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "Invoice not found"
+        mock_dodo_client.invoices.payments.retrieve.assert_not_called()
+
+    async def test_a_failing_payment_retrieve_is_a_502(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
+        mock_dodo_client.payments.retrieve = MagicMock(side_effect=RuntimeError("dodo down"))
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_1")
+
+        assert exc_info.value.status_code == 502
+        assert exc_info.value.detail == "Payment service error: dodo down"
+
+    async def test_a_missing_invoice_pdf_is_a_404(
+        self, payment_service, mock_subscription_repository, mock_dodo_client
+    ):
+        from dodopayments import NotFoundError
+        import httpx
+
+        sub = SubscriptionDocument(
+            id="507f1f77bcf86cd799439099",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="active",
+        )
+        mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
+        mock_dodo_client.payments.retrieve = MagicMock(
+            return_value=SimpleNamespace(subscription_id="sub_1")
+        )
+        mock_dodo_client.invoices.payments.retrieve = MagicMock(
+            side_effect=NotFoundError(
+                "nope",
+                response=httpx.Response(404, request=httpx.Request("GET", "https://test")),
+                body=None,
+            )
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await payment_service.get_invoice_pdf_bytes(FAKE_USER_ID, "pay_1")
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "Invoice not found"
+        mock_dodo_client.invoices.payments.retrieve.assert_called_once_with("pay_1")
 
 
 class TestDodoPaymentServiceInit:

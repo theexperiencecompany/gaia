@@ -38,6 +38,7 @@ from app.models.payment_models import (
     CheckoutSessionDocument,
     CheckoutSource,
     CreateSubscriptionResponse,
+    CustomerPortalLink,
     PaymentHistoryEntry,
     PaymentVerificationResponse,
     PlanDuration,
@@ -48,6 +49,7 @@ from app.models.payment_models import (
     SubscriptionDetails,
     SubscriptionDocument,
     SubscriptionStatus,
+    SubscriptionUpdate,
     UserSubscriptionStatus,
 )
 from app.models.webhook_models import DodoSubscriptionData
@@ -84,6 +86,30 @@ class _CachedBillingDay(BaseModel):
     """The record get_cached_billing_day caches under SUBSCRIPTION_BILLING_DAY_CACHE_PREFIX."""
 
     billing_day: int | None
+
+
+#: Statuses whose subscription can still be cancelled at period end.
+_CANCELLABLE_STATUSES = frozenset(
+    {
+        SubscriptionStatus.ACTIVE.value,
+        SubscriptionStatus.ON_HOLD.value,
+        SubscriptionStatus.FAILED.value,
+        SubscriptionStatus.PENDING.value,
+    }
+)
+
+
+def _subscription_status(value: str | None) -> SubscriptionStatus:
+    """Map a stored Dodo status string; an unknown value degrades to PENDING, logged."""
+    try:
+        return SubscriptionStatus(value) if value else SubscriptionStatus.PENDING
+    except ValueError:
+        log.warning(
+            f"{LogTag.PAYMENT} Unknown subscription status read as pending",
+            failure_reason="unknown_subscription_status",
+            subscription_status=value,
+        )
+        return SubscriptionStatus.PENDING
 
 
 def _billing_day(subscription: SubscriptionDocument | None) -> int | None:
@@ -320,9 +346,14 @@ class DodoPaymentService:
         auto-renewal promise. Dodo returns the updated subscription; the local
         row is synced with it.
         """
-        subscription = await subscription_repository.get_active_for_user(user_id)
-        if not subscription:
-            raise HTTPException(404, "No active subscription to cancel")
+        # The ACTIVE subscription is the one renewing; the latest row may be a
+        # newer on-hold attempt beside an older active one. Fall back to the
+        # latest only when nothing is active (recovery states stay cancellable).
+        subscription = await subscription_repository.get_active_for_user(user_id) or (
+            await subscription_repository.get_latest_for_user(user_id)
+        )
+        if not subscription or subscription.status not in _CANCELLABLE_STATUSES:
+            raise HTTPException(404, "No subscription to cancel")
 
         if not subscription.dodo_subscription_id:
             raise HTTPException(400, "Subscription has no Dodo id to cancel")
@@ -559,35 +590,54 @@ class DodoPaymentService:
             )
         subscription = await subscription_repository.get_active_for_user(user_id)
 
-        if not subscription:
+        if subscription:
+            plan = await self._plan_for_subscription(subscription)
+
+            return UserSubscriptionStatus(
+                user_id=user_id,
+                current_plan=plan,
+                subscription=subscription,
+                latest_subscription=subscription,
+                is_subscribed=True,
+                has_subscription=True,
+                has_ever_subscribed=True,
+                plan_type=PlanType.PRO,
+                status=_subscription_status(subscription.status),
+            )
+
+        # No active row: report the newest subscription's real status so an
+        # on_hold/failed payer sees recovery, not a generic upsell. A user who
+        # never paid has no latest row and keeps the PENDING read.
+        latest = await subscription_repository.get_latest_for_user(user_id)
+        if latest is None:
             return UserSubscriptionStatus(
                 user_id=user_id,
                 current_plan=None,
                 subscription=None,
+                latest_subscription=None,
                 is_subscribed=False,
                 days_remaining=None,
                 can_upgrade=True,
                 can_downgrade=False,
                 has_subscription=False,
-                has_ever_subscribed=await subscription_repository.has_any_for_user(user_id),
+                has_ever_subscribed=False,
                 plan_type=PlanType.FREE,
                 status=SubscriptionStatus.PENDING,
             )
 
-        plan = await self._plan_for_subscription(subscription)
-
         return UserSubscriptionStatus(
             user_id=user_id,
-            current_plan=plan,
-            subscription=subscription,
-            is_subscribed=True,
+            current_plan=None,
+            subscription=None,
+            latest_subscription=latest,
+            is_subscribed=False,
             days_remaining=None,
             can_upgrade=True,
-            can_downgrade=True,
-            has_subscription=True,
+            can_downgrade=latest.status in _CANCELLABLE_STATUSES,
+            has_subscription=False,
             has_ever_subscribed=True,
-            plan_type=PlanType.PRO,
-            status=SubscriptionStatus(subscription.status),
+            plan_type=PlanType.FREE,
+            status=_subscription_status(latest.status),
         )
 
     async def _plan_for_subscription(
@@ -694,6 +744,94 @@ class DodoPaymentService:
         entries.sort(key=lambda entry: entry.created_at, reverse=True)
         return entries[:limit]
 
+    async def _subscription_customer_id(self, subscription: SubscriptionDocument) -> str:
+        """Return the Dodo customer id for this subscription, backfilled from Dodo when absent.
+
+        Legacy rows predate the stored field; the remote read is the only way to
+        learn the customer, and persisting it makes every later call local.
+        """
+        if subscription.customer_id:
+            return subscription.customer_id
+        try:
+            remote = await asyncio.to_thread(
+                self.client.subscriptions.retrieve, subscription.dodo_subscription_id
+            )
+        except NotFoundError as e:
+            raise HTTPException(404, "No subscription found") from e
+        customer_id = getattr(getattr(remote, "customer", None), "customer_id", None)
+        if not customer_id:
+            raise HTTPException(502, "Dodo subscription has no customer to open billing for")
+        await subscription_repository.update(
+            subscription.id, SubscriptionUpdate(customer_id=str(customer_id))
+        )
+        return str(customer_id)
+
+    async def get_customer_portal_url(self, user_id: str) -> CustomerPortalLink:
+        """Mint a Dodo customer-portal session: invoices, payment method, cancel, reactivation."""
+        subscription = await subscription_repository.get_active_for_user(user_id) or (
+            await subscription_repository.get_latest_for_user(user_id)
+        )
+        if not subscription:
+            raise HTTPException(404, "No subscription found")
+        customer_id = await self._subscription_customer_id(subscription)
+        try:
+            session = await asyncio.to_thread(
+                self.client.customers.customer_portal.create, customer_id
+            )
+        except Exception as e:
+            log.error(
+                f"{LogTag.PAYMENT} Error creating customer portal session",
+                error_type=type(e).__name__,
+                error=str(e),
+                user_id=user_id,
+            )
+            raise HTTPException(502, f"Payment service error: {e!s}") from e
+        return CustomerPortalLink(url=session.link)
+
+    async def get_invoice_pdf_bytes(self, user_id: str, payment_id: str) -> bytes:
+        """Return the PDF bytes for one of this user's payments; ownership is checked first.
+
+        Dodo is the ledger, so ownership is settled against Dodo's own payment
+        record: a payment whose subscription is not one of this user's is a 404,
+        never a leak of another customer's invoice.
+        """
+        subscriptions = await subscription_repository.list_for_user(user_id)
+        own_ids = {sub.dodo_subscription_id for sub in subscriptions if sub.dodo_subscription_id}
+        if not own_ids:
+            raise HTTPException(404, "Invoice not found")
+        try:
+            payment = await asyncio.to_thread(self.client.payments.retrieve, payment_id)
+        except NotFoundError as e:
+            raise HTTPException(404, "Invoice not found") from e
+        except Exception as e:
+            log.error(
+                f"{LogTag.PAYMENT} Error retrieving payment for invoice",
+                error_type=type(e).__name__,
+                error=str(e),
+                user_id=user_id,
+                payment_id=payment_id,
+            )
+            raise HTTPException(502, f"Payment service error: {e!s}") from e
+        if getattr(payment, "subscription_id", None) not in own_ids:
+            raise HTTPException(404, "Invoice not found")
+
+        def _download() -> bytes:
+            return self.client.invoices.payments.retrieve(payment_id).read()
+
+        try:
+            return await asyncio.to_thread(_download)
+        except NotFoundError as e:
+            raise HTTPException(404, "Invoice not found") from e
+        except Exception as e:
+            log.error(
+                f"{LogTag.PAYMENT} Error downloading invoice PDF",
+                error_type=type(e).__name__,
+                error=str(e),
+                user_id=user_id,
+                payment_id=payment_id,
+            )
+            raise HTTPException(502, f"Payment service error: {e!s}") from e
+
     async def get_subscription_details(
         self, user_id: str, history_limit: int = PAYMENT_HISTORY_LIMIT
     ) -> SubscriptionDetails:
@@ -702,12 +840,15 @@ class DodoPaymentService:
             return SubscriptionDetails(plan_type=PlanType.PRO, is_subscribed=False)
         subscription = await subscription_repository.get_active_for_user(user_id)
         if not subscription:
-            # No ACTIVE subscription — but a former subscriber's charges still
-            # live in Dodo under their cancelled/expired subscription ids, so the
-            # ledger is read before declaring this user plain free.
+            # No ACTIVE row: charges still live in Dodo under the latest
+            # subscription id, and its status says lapsed/on-hold, not never-paid.
+            latest = await subscription_repository.get_latest_for_user(user_id)
             payments = await self.get_payment_history(user_id, history_limit)
             return SubscriptionDetails(
-                plan_type=PlanType.FREE, is_subscribed=False, payments=payments
+                plan_type=PlanType.FREE,
+                is_subscribed=False,
+                status=_subscription_status(latest.status) if latest else None,
+                payments=payments,
             )
 
         plan = await self._plan_for_subscription(subscription)
@@ -716,7 +857,7 @@ class DodoPaymentService:
         return SubscriptionDetails(
             plan_type=PlanType.PRO,
             is_subscribed=True,
-            status=SubscriptionStatus(subscription.status),
+            status=_subscription_status(subscription.status),
             plan_name=plan.name if plan else None,
             amount=plan.amount if plan else None,
             currency=plan.currency if plan else None,

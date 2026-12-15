@@ -8697,6 +8697,21 @@
         "title": "CustomIntegrationConnectionResult",
         "type": "object"
       },
+      "CustomerPortalLink": {
+        "description": "A hosted Dodo portal session: invoices, payment method, cancel, reactivation.",
+        "properties": {
+          "url": {
+            "description": "Dodo customer portal URL",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "CustomerPortalLink",
+        "type": "object"
+      },
       "DailyBriefDays": {
         "description": "Which weekdays the daily brief lands on.",
         "enum": [
@@ -17841,6 +17856,18 @@
             ],
             "title": "Ispublic"
           },
+          "lastVerifiedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastverifiedat"
+          },
           "managedBy": {
             "enum": [
               "composio",
@@ -20109,6 +20136,59 @@
           "bubbles"
         ],
         "title": "PartialReply",
+        "type": "object"
+      },
+      "PaymentHistoryEntry": {
+        "description": "One charge from Dodo's payment ledger, flattened for display.\n\nDodo is the ledger \u2014 nothing local records individual charges \u2014 so these are\nread live from ``payments.list`` rather than a collection.",
+        "properties": {
+          "amount": {
+            "description": "Charged amount in the currency's minor unit",
+            "title": "Amount",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "payment_id": {
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "payment_id",
+          "amount",
+          "currency",
+          "created_at"
+        ],
+        "title": "PaymentHistoryEntry",
         "type": "object"
       },
       "PaymentVerificationResponse": {
@@ -27392,6 +27472,17 @@
             ],
             "title": "Currency"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "discount_id": {
             "anyOf": [
               {
@@ -33125,6 +33216,17 @@
             "title": "Is Subscribed",
             "type": "boolean"
           },
+          "latest_subscription": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionDocument"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null"
+          },
           "plan_type": {
             "anyOf": [
               {
@@ -33173,6 +33275,7 @@
           "can_upgrade",
           "can_downgrade",
           "has_ever_subscribed",
+          "latest_subscription",
           "has_subscription",
           "plan_type",
           "status"
@@ -44960,6 +45063,71 @@
         ]
       }
     },
+    "/api/v1/link-preview": {
+      "get": {
+        "description": "Return the preview of one link on the public allowlist; no login needed.",
+        "operationId": "search_link_preview",
+        "parameters": [
+          {
+            "description": "An https link to an allowlisted host.",
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "description": "An https link to an allowlisted host.",
+              "title": "Url",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/URLResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Link Preview",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
     "/api/v1/mcp/oauth/callback": {
       "get": {
         "description": "Handle OAuth callback from MCP server, for the user its state was minted for.\n\nThe flow must come back to a browser that started it: one signed in as that user, or,\nwith no session (a chat app's connect link), the browser the connect link was opened in.\nHandles both success (with code) and error responses from OAuth server.",
@@ -49226,6 +49394,58 @@
         ]
       }
     },
+    "/api/v1/payments/customer-portal": {
+      "post": {
+        "description": "Mint a Dodo customer-portal session (invoices, payment method, cancel, reactivation).",
+        "operationId": "payments_create_customer_portal_endpoint",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerPortalLink"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Create Customer Portal Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
     "/api/v1/payments/discount-codes": {
       "get": {
         "description": "Get the discount codes the clients advertise.",
@@ -49273,6 +49493,130 @@
           }
         },
         "summary": "Get Discount Codes Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/invoices/{payment_id}": {
+      "get": {
+        "description": "Download one of this user's invoice PDFs.",
+        "operationId": "payments_download_invoice_endpoint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "title": "Payment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Download Invoice Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/payment-history": {
+      "get": {
+        "description": "This user's charges, newest first (Dodo is the ledger).",
+        "operationId": "payments_get_payment_history_endpoint",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentHistoryEntry"
+                  },
+                  "title": "Response Payments Get Payment History Endpoint",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Payment History Endpoint",
         "tags": [
           "Payments"
         ]

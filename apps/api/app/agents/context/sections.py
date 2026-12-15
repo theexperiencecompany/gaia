@@ -11,6 +11,7 @@ stable (DYNAMIC_STABLE, leading every request). Getting that backwards
 silently destroys the prompt cache.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -225,8 +226,13 @@ async def _skills(ctx: SectionContext) -> str:
         return ""
     block = ""
     try:
-        block = await get_available_skills_text(
-            user_id=ctx.user_id, agent_name=ctx.subagent_id or EXECUTOR_SUBAGENT_ID
+        # Inner deadline: a slow remote lookup must not eat the section budget and
+        # take the locally rendered integration indexes below with it.
+        block = await asyncio.wait_for(
+            get_available_skills_text(
+                user_id=ctx.user_id, agent_name=ctx.subagent_id or EXECUTOR_SUBAGENT_ID
+            ),
+            timeout=0.8,
         )
     except Exception as e:
         log.warning(
@@ -235,12 +241,21 @@ async def _skills(ctx: SectionContext) -> str:
             error_type=type(e).__name__,
             error=str(e),
         )
+    appended: set[str] = set()
     if ctx.subagent_id:
         # ``subagent_id`` carries the agent_name ("docgen_agent") but
         # skills_by_subagent is keyed by the subagent id ("docgen"). Mapped the
         # same way the loader builds those keys, or this silently finds nothing.
-        if integration_block := integration_skills_block(target_to_subagent(ctx.subagent_id)):
+        target = target_to_subagent(ctx.subagent_id)
+        if integration_block := integration_skills_block(target):
             block = f"{block}\n\n{integration_block}" if block else integration_block
+            appended.add(target)
+    for skill_id in ctx.skill_integration_ids:
+        if skill_id in appended:
+            continue
+        if integration_block := integration_skills_block(skill_id):
+            block = f"{block}\n\n{integration_block}" if block else integration_block
+            appended.add(skill_id)
     return block
 
 

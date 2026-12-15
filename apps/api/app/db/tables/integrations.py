@@ -176,6 +176,9 @@ class UserIntegrationRow(Base):
     expired_reason: Mapped[str | None] = mapped_column(
         Text, **provider_vocabulary(IdIssuer.COMPOSIO)
     )
+    # When the stored status was last confirmed against its provider; the
+    # daily verification sweep orders by it (null = never verified).
+    last_verified_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     tools_setup: Mapped[str | None] = mapped_column(Text)
     #: Why GAIA could not read it the last time it tried; None while it reads (services/integrations/read_status.py).
     read_issue: Mapped[str | None] = mapped_column(Text)
@@ -205,6 +208,7 @@ class UserIntegrationRow(Base):
             use_alter=True,
         ),
         Index("ix_user_integrations_user_id_status_created_at", "user_id", "status", "created_at"),
+        Index("user_integration_last_verified", "last_verified_at"),
         Index("ix_user_integrations_user_id_created_at", "user_id", "created_at"),
         # An integration's adders: its clone count and the cascade from the integration both read it.
         Index("ix_user_integrations_integration_id_user_id", "integration_id", "user_id"),
