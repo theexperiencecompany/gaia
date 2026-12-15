@@ -3,6 +3,7 @@
 import pytest
 from tests.briefing_factories import make_briefing_payload
 
+from app.config.settings import settings
 from app.constants.briefing import BriefingKind
 from app.models.brief_payload_models import NewStamp
 from app.models.conversation_log_models import NoticeLink
@@ -125,7 +126,7 @@ class TestNewStamp:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Code once wrote "New stamp: Lima, Peru. 3 of 85 collected." under GAIA's message."""
-        monkeypatch.setattr(briefing_message.settings, "FRONTEND_URL", "https://app.example")
+        monkeypatch.setattr(settings, "FRONTEND_URL", "https://app.example")
         payload = make_briefing_payload(message=_MESSAGE, new_stamp=self._STAMP)
 
         [stamps] = brief_links(payload, None)
