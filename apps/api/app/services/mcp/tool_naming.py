@@ -94,6 +94,13 @@ def named_copies(tools: list[BaseTool], names: dict[str, str]) -> list[BaseTool]
     return copies
 
 
+class StoredServerNames(NamedTuple):
+    """The connected servers' stored tool names, and the connected set they were read for."""
+
+    connected: frozenset[str]
+    servers: dict[str, ServerToolNames]
+
+
 class ToolNaming(NamedTuple):
     """The user's warm MCP tools, by integration, and the GAIA names computed from that same snapshot."""
 

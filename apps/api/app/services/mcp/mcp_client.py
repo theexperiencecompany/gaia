@@ -74,6 +74,7 @@ from app.services.mcp.token_management import (
 )
 from app.services.mcp.tool_naming import (
     ServerToolNames,
+    StoredServerNames,
     ToolNaming,
     gaia_names_by_integration,
     live_server_tool_names,
@@ -153,6 +154,8 @@ class MCPClient:
         self.token_store = MCPTokenStore(user_id)
         self._clients: dict[str, BaseMCPClient] = {}
         self._tools: dict[str, list[BaseTool]] = {}
+        # The connected servers' stored tool names, kept until the connected set moves.
+        self._stored_names: StoredServerNames | None = None
         self._connecting: dict[str, asyncio.Event] = {}
         self._connect_results: dict[str, list[BaseTool] | None] = {}
         # Integrations whose token refresh is already in flight on this call
@@ -594,24 +597,42 @@ class MCPClient:
         snapshot.
         """
         reserved = await reserved_tool_names()
-        records = await connected_tool_records(self.user_id)
-        resolved = await asyncio.gather(
-            *(IntegrationResolver.resolve(record.integration_id) for record in records)
-        )
-        server_tools: dict[str, ServerToolNames] = {}
-        # gather returns exactly one result per record, so zip's strict check can never trip
-        for record, integration in zip(records, resolved, strict=True):  # pragma: no mutate
-            # Composio integrations also store catalog tools; only MCP servers share a namespace here.
-            if integration is not None and integration.mcp_config is not None:
-                server_tools[record.integration_id] = ServerToolNames(
-                    source_name=integration.name,
-                    server_names=[tool.name for tool in record.tools],
-                )
+        server_tools = dict(await self._stored_server_names())
         warm = {
             integration_id: list(tools) for integration_id, tools in self._tools.items() if tools
         }
         server_tools |= {iid: live_server_tool_names(tools) for iid, tools in warm.items()}
         return ToolNaming(warm=warm, names=gaia_names_by_integration(server_tools, reserved))
+
+    async def _stored_server_names(self) -> dict[str, ServerToolNames]:
+        """Return each connected MCP server's stored tool names, read again only when the connected set moved.
+
+        Keyed by the user's connected integrations (a cached read); a connect or a drop in this
+        process clears it, since the stored list it rewrites may name new tools.
+        """
+        connected = frozenset(
+            record.integration_id
+            for record in await user_integration_repository.list_for_user(self.user_id)
+            if record.status == IntegrationStatus.CONNECTED
+        )
+        stored = self._stored_names
+        if stored is not None and stored.connected == connected:
+            return stored.servers
+        records = await connected_tool_records(self.user_id)
+        resolved = await asyncio.gather(
+            *(IntegrationResolver.resolve(record.integration_id) for record in records)
+        )
+        servers: dict[str, ServerToolNames] = {}
+        # gather returns exactly one result per record, so zip's strict check can never trip
+        for record, integration in zip(records, resolved, strict=True):  # pragma: no mutate
+            # Composio integrations also store catalog tools; only MCP servers share a namespace here.
+            if integration is not None and integration.mcp_config is not None:
+                servers[record.integration_id] = ServerToolNames(
+                    source_name=integration.name,
+                    server_names=[tool.name for tool in record.tools],
+                )
+        self._stored_names = StoredServerNames(connected=connected, servers=servers)
+        return servers
 
     async def named_tools(self) -> dict[str, list[BaseTool]]:
         """Return each warm integration's tools under the names GAIA gives them now, as copies; the held tools keep the server's names."""
@@ -935,6 +956,7 @@ class MCPClient:
 
             self._clients[integration_id] = client
             self._tools[integration_id] = tools
+            self._stored_names = None
 
             tool_names_sample = [t.name for t in tools[:5]]
             log.set_ns(
@@ -1203,6 +1225,7 @@ class MCPClient:
 
         if integration_id in self._tools:
             del self._tools[integration_id]
+        self._stored_names = None
 
     async def disconnect(self, integration_id: str) -> None:
         """Disconnect from an MCP server.
