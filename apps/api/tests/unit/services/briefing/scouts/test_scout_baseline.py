@@ -231,7 +231,11 @@ class TestTheBaselineRead:
         with pytest.raises(ScoutSourceFailed) as failed:
             await baseline_read(user, "u1", app, _tools(list_open_tickets))
 
-        assert failed.value.why == failure
+        assert (failed.value.message, failed.value.why, failed.value.fix) == (
+            "the acme baseline call answered in text",
+            failure,
+            "the app is read again on the next brief",
+        )
 
     async def test_an_answer_with_nothing_readable_is_a_read_with_no_items(
         self, monkeypatch: pytest.MonkeyPatch

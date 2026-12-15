@@ -48,14 +48,16 @@ async def record_read(
     if await user_integration_repository.set_read_issue(
         user_id, integration_id, issue, only_from=only_from
     ):
-        await _changed(user_id, integration_id, issue)
+        log.info("integrations.read_issue_changed", integration_id=integration_id, read_issue=issue)
+        await _changed(user_id, integration_id)
 
 
 async def record_read_ok(user_id: str, integration_id: str) -> bool:
     """Record that GAIA read the integration; True when it was its first read ever."""
     cleared, first = await _clear_and_stamp(user_id, integration_id)
     if cleared:
-        await _changed(user_id, integration_id, None)
+        log.info("integrations.read_issue_changed", integration_id=integration_id, read_issue=None)
+        await _changed(user_id, integration_id)
     return first
 
 
@@ -67,9 +69,8 @@ async def _clear_and_stamp(user_id: str, integration_id: str) -> tuple[bool, boo
     return cleared, first
 
 
-async def _changed(user_id: str, integration_id: str, issue: ReadIssue | None) -> None:
+async def _changed(user_id: str, integration_id: str) -> None:
     """Tell every surface caching the record, and open pages, that its read status moved."""
-    log.info("integrations.read_issue_changed", integration_id=integration_id, read_issue=issue)
     await invalidate_user_integration_caches(user_id)
     await announce_integration_changed(user_id, integration_id)
 

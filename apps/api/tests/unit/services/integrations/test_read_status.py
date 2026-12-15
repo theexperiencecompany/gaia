@@ -93,6 +93,23 @@ class TestRecordRead:
         stamped.assert_awaited_once_with(USER_ID, "googledocs")
         announced.assert_not_awaited()
 
+    async def test_a_read_that_clears_an_issue_tells_open_pages(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        invalidated, announced = AsyncMock(), AsyncMock()
+        monkeypatch.setattr(
+            user_integration_repository, "set_read_issue", AsyncMock(return_value=True)
+        )
+        monkeypatch.setattr(
+            user_integration_repository, "mark_first_read", AsyncMock(return_value=False)
+        )
+        monkeypatch.setattr(read_status, "invalidate_user_integration_caches", invalidated)
+        monkeypatch.setattr(read_status, "announce_integration_changed", announced)
+
+        assert await record_read_ok(USER_ID, "notion") is False
+        invalidated.assert_awaited_once_with(USER_ID)
+        announced.assert_awaited_once_with(USER_ID, "notion")
+
     async def test_a_read_that_changes_nothing_tells_no_page(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
