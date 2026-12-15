@@ -691,6 +691,17 @@ class TestAccountRows:
         stored = await repo.get_for_user(U, "notion")
         assert stored is not None and (stored.read_issue, stored.read_issue_at) == (None, None)
 
+    async def test_only_the_first_read_is_stamped(self, repo):
+        await repo.create(_ui(U, "notion"))
+
+        assert await repo.mark_first_read(U, "notion") is True
+        first = await repo.get_for_user(U, "notion")
+        assert await repo.mark_first_read(U, "notion") is False
+        again = await repo.get_for_user(U, "notion")
+        assert first is not None and again is not None
+        assert first.first_read_at is not None and again.first_read_at == first.first_read_at
+        assert await repo.mark_first_read(U, "absent") is False
+
     async def test_user_ids_with_integration_spans_users(self, repo):
         await repo.create(_ui(U, "slack"))
         await repo.create(_ui(V, "slack"))

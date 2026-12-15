@@ -22,6 +22,10 @@ def upgrade() -> None:
         "user_integrations",
         sa.Column("read_issue_at", sa.DateTime(timezone=True), nullable=True),
     )
+    op.add_column(
+        "user_integrations",
+        sa.Column("first_read_at", sa.DateTime(timezone=True), nullable=True),
+    )
     op.create_check_constraint(
         op.f("user_integrations_read_issue_check"),
         "user_integrations",
@@ -33,5 +37,6 @@ def downgrade() -> None:
     op.drop_constraint(
         op.f("user_integrations_read_issue_check"), "user_integrations", type_="check"
     )
+    op.drop_column("user_integrations", "first_read_at")
     op.drop_column("user_integrations", "read_issue_at")
     op.drop_column("user_integrations", "read_issue")

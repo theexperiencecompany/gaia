@@ -592,3 +592,13 @@ class InMemoryUserIntegrations(Store):
             self.rows[index] = row.model_copy(update={"read_issue": issue})
             return True
         return False
+
+    async def mark_first_read(self, user_id: str, integration_id: str) -> bool:
+        for index, row in enumerate(self.rows):
+            if (row.user_id, row.integration_id) != (user_id, integration_id):
+                continue
+            if row.first_read_at is not None:
+                return False
+            self.rows[index] = row.model_copy(update={"first_read_at": datetime.now(UTC)})
+            return True
+        return False

@@ -83,6 +83,16 @@ async def _record_failed_learn(
     )
 
 
+def _learn_failed(integration: ScoutIntegration, why: str | None) -> ScoutResult:
+    return ScoutResult(
+        integration_id=integration.integration_id,
+        app=integration.name,
+        outcome=ScoutOutcome.SKIPPED,
+        skip_reason=ScoutSkipReason.LEARN_FAILED,
+        error=why,
+    )
+
+
 async def learn_on_brief(
     user: UserDocument,
     integration: ScoutIntegration,
@@ -115,15 +125,12 @@ async def learn_on_brief(
             error=str(exc),
             error_type=type(exc).__name__,
         )
-        return ScoutResult(
-            integration_id=integration.integration_id,
-            app=integration.name,
-            outcome=ScoutOutcome.SKIPPED,
-            skip_reason=ScoutSkipReason.LEARN_FAILED,
-            error=f"{type(exc).__name__}: {exc}",
-        )
+        return _learn_failed(integration, f"{type(exc).__name__}: {exc}")
     if learned.recipe is None:
         await _record_failed_learn(user.id, tools, stale, now)
+        if not learned.signals:
+            # Neither a recipe nor a found item: the learn read nothing the brief can use.
+            return _learn_failed(integration, learned.freeze_problem)
         watch = None
     else:
         await store_learned(user.id, learned.recipe)

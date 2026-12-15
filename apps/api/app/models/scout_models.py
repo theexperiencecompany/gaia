@@ -350,6 +350,8 @@ class ScoutResult(BaseModel):
     error: str | None = None
     #: Whether the integration has tools that change things, so GAIA can act in it, not only read.
     can_write: bool = False
+    #: The first time GAIA ever read the app: everything it found is backlog, never news.
+    first_read: bool = False
 
 
 class SignalMemoryDocument(UserScopedDocument):

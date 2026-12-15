@@ -852,3 +852,36 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_give
         UnreadSource(app="Slack", reason=ReadReason.READ_FAILED)
     ]
     assert gathered.mostly_unread is False
+
+
+async def test_a_sign_in_this_run_found_dead_is_named_before_its_record_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review: a scope step-up raises signed out without expiring the record; the app vanished."""
+    scouts = ScoutSignals(
+        results=[
+            ScoutResult(
+                integration_id="linear",
+                app="Linear",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+            ),
+            ScoutResult(
+                integration_id="todoist",
+                app="Todoist",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+            ),
+        ],
+        remembered=[],
+        criteria={},
+    )
+    records = [UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT)]
+    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
+
+    gathered = await _gathered(TrackedWork(), scouts)
+
+    assert gathered.sources_unavailable == [
+        UnreadSource(app="Todoist", reason=ReadReason.SIGNED_OUT),
+        UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT),
+    ]

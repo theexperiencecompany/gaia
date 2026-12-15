@@ -17,6 +17,7 @@ from app.constants.scouts import (
     BASELINE_ID_KEYS,
     BASELINE_STATE_KEYS,
     BASELINE_STEP_ID,
+    BASELINE_TEXT_ANSWER_CHARS,
     BASELINE_TITLE_KEYS,
     BASELINE_UPDATED_KEYS,
     BASELINE_URL_KEYS,
@@ -27,7 +28,7 @@ from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import Signal, SignalFields, SignalSource
 from app.services.briefing.scouts.extract import extract_signals
 from app.services.briefing.scouts.tools import ScoutIntegration
-from app.services.briefing.scouts.watch import replay_scout_calls
+from app.services.briefing.scouts.watch import ScoutSourceFailed, replay_scout_calls
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.parser import required_args
 from shared.py.wide_events import log
@@ -53,21 +54,6 @@ def baseline_tool(read_only: Mapping[str, BaseTool]) -> str | None:
     return min(callable_bare, key=lambda name: (_rank(name), name), default=None)
 
 
-def _longest_object_list(value: object, path: str = "") -> tuple[str, list[object]] | None:
-    """Return the dotted path to the longest list of objects in value, and that list."""
-    best: tuple[str, list[object]] | None = None
-    if isinstance(value, list) and value and all(isinstance(item, Mapping) for item in value):
-        best = (path, value)
-    if isinstance(value, Mapping):
-        for key, child in value.items():
-            if not isinstance(key, str) or "." in key:
-                continue
-            found = _longest_object_list(child, f"{path}.{key}" if path else key)
-            if found is not None and (best is None or len(found[1]) > len(best[1])):
-                best = found
-    return best
-
-
 def _first_key(item: Mapping[object, object], keys: tuple[str, ...]) -> str | None:
     """Return the first of keys the item holds as plain text or a number, the only values a field reads."""
     return next((key for key in keys if _is_text(item.get(key))), None)
@@ -77,12 +63,8 @@ def _is_text(value: object) -> bool:
     return isinstance(value, str | int | float) and not isinstance(value, bool) and value != ""
 
 
-def baseline_source(result: object, kind: str) -> SignalSource | None:
-    """Return where the result's items are and how to read them; None when it lists no item with an id and a title."""
-    found = _longest_object_list(result)
-    if found is None:
-        return None
-    path, items = found
+def _source_at(path: str, items: list[object], kind: str) -> SignalSource | None:
+    """Return how to read a list of items, by the keys its first item holds; None when it has no id and title."""
     first = items[0]
     if not isinstance(first, Mapping):
         return None
@@ -104,6 +86,32 @@ def baseline_source(result: object, kind: str) -> SignalSource | None:
     )
 
 
+def _readable_lists(value: object, kind: str, path: str = "") -> list[tuple[int, SignalSource]]:
+    """Return every list of objects in value whose items read as signals, with its length.
+
+    A key holding a dot is passed over: the items path reads dots as nesting.
+    """
+    found: list[tuple[int, SignalSource]] = []
+    if isinstance(value, list) and value and all(isinstance(item, Mapping) for item in value):
+        source = _source_at(path, value, kind)
+        if source is not None:
+            found.append((len(value), source))
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            if isinstance(key, str) and "." not in key:
+                found += _readable_lists(child, kind, f"{path}.{key}" if path else key)
+    return found
+
+
+def baseline_source(result: object, kind: str) -> SignalSource | None:
+    """Return the longest list of readable items in the result, the first of equals; None when it lists none."""
+    readable = _readable_lists(result, kind)
+    if not readable:
+        return None
+    longest = max(length for length, _ in readable)
+    return next(source for length, source in readable if length == longest)
+
+
 def _kind(tool_name: str) -> str:
     """Name what the tool lists, as its name does without its verbs: LINEAR_LIST_ISSUES is linear issues."""
     verbs = frozenset().union(*BASELINE_VERB_RANKS)
@@ -118,8 +126,8 @@ async def baseline_read(
 ) -> list[Signal] | None:
     """Read the app by its baseline call; None when it has no tool to call bare.
 
-    An answer that lists nothing readable is a read with no items: the first item names the keys,
-    so it always reads. Raises ScoutSourceFailed when the call fails.
+    Data that lists nothing readable is a read with no items. Raises ScoutSourceFailed when
+    the call fails, or answers in text: an MCP tool's failure reaches the replay as its text.
     """
     tool = baseline_tool(read_only)
     if tool is None:
@@ -130,7 +138,14 @@ async def baseline_read(
         result_brief=SCOUT_RESULT_BRIEF,
     )
     values = await replay_scout_calls(user, user_id, integration, playbook, read_only)
-    source = baseline_source(values.get(BASELINE_STEP_ID), _kind(tool))
+    answer = values.get(BASELINE_STEP_ID)
+    if isinstance(answer, str):
+        raise ScoutSourceFailed(
+            message=f"the {integration.integration_id} baseline call answered in text",
+            why=answer[:BASELINE_TEXT_ANSWER_CHARS],
+            fix="the app is read again on the next brief",
+        )
+    source = baseline_source(answer, _kind(tool))
     if source is None:
         log.info("briefing.scout_baseline_empty", integration_id=integration.integration_id)
         return []

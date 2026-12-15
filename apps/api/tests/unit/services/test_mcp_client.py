@@ -53,6 +53,7 @@ from app.constants.mcp import (
     MCP_RENAMED_TOOL_NOTE,
     MCP_UNLISTED_CONNECT_MAX,
 )
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.devices import Device
@@ -5577,6 +5578,29 @@ class TestHandleConnectFailureExact:
 
         recorded.assert_awaited_once_with(USER_ID, INTEGRATION_ID, ReadIssue.CONNECT_FAILED)
 
+    async def test_a_failed_status_write_never_hides_the_connects_own_failure(self):
+        """Review: a repository error replaced the connect error its callers handle."""
+        client = MCPClient(user_id=USER_ID)
+        client._reset_to_disconnected = AsyncMock()
+        connect_failure = KeyError("shopping_search")
+        with (
+            patch(
+                "app.services.mcp.mcp_client.record_read",
+                new_callable=AsyncMock,
+                side_effect=RepositoryError("database is down"),
+            ),
+            patch("app.services.mcp.mcp_client.log"),
+            pytest.raises(KeyError) as raised,
+        ):
+            await client._handle_connect_failure(
+                connect_failure, INTEGRATION_ID, _make_mcp_config()
+            )
+
+        assert raised.value is connect_failure
+        assert raised.value.__notes__ == [
+            "recording the failed connect also failed: database is down"
+        ]
+
     async def test_terminal_auth_failure_expires_the_sign_in_and_says_so(self):
         """A dead credential reaches every caller as a sign-in error, so the brief says reconnect."""
         client = MCPClient(user_id=USER_ID)
@@ -6266,6 +6290,37 @@ class TestCrossMcpToolNameCollisions:
             await client._do_connect("posthog")
 
         assert [c.args for c in mock_resolver.resolve.await_args_list] == [("posthog",)]
+
+    async def test_a_warm_server_evicted_while_names_are_read_still_names_its_tools(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: an eviction during the stored-list lookup lost the evicted server's names."""
+        tool = _mock_tool("search")
+        client = MCPClient(user_id=USER_ID)
+        client._tools["context7"] = [_stamped_tool("search", "Docs.", "Context7", "context7")]
+        _serve(monkeypatch, client, [tool])
+        stored = MagicMock(integration_id="linear", tools=[MagicMock()])
+        stored.tools[0].name = "issues"
+        posthog = _resolved_named("PostHog")
+
+        async def resolve_while_context7_is_evicted(iid: str) -> MagicMock:
+            if iid == "posthog":
+                return posthog
+            # Linear's stored list is being resolved: context7's session drops meanwhile.
+            client._tools.pop("context7", None)
+            return MagicMock(mcp_config=None)
+
+        with (
+            patch(
+                "app.services.mcp.mcp_client.connected_tool_records",
+                new=AsyncMock(return_value=[stored]),
+            ),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+        ):
+            mock_resolver.resolve = AsyncMock(side_effect=resolve_while_context7_is_evicted)
+            await client._do_connect("posthog")
+
+        assert tool.name == "posthog_search"
 
     async def test_disconnecting_one_server_drops_the_prefix_it_forced_on_the_other(
         self, monkeypatch: pytest.MonkeyPatch

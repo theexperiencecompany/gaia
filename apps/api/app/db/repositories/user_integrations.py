@@ -418,6 +418,18 @@ class UserIntegrationsRepository(
         )
         return stored is not None
 
+    async def mark_first_read(self, user_id: str, integration_id: str) -> bool:
+        """Stamp the first time GAIA read the integration; True only for the read that stamped it."""
+        # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+        now = datetime.now(UTC)
+        # pragma: no mutate end
+        stored = await self._set(
+            {"first_read_at": now},
+            *_record_of(user_id, integration_id),
+            UserIntegrationRow.first_read_at.is_(None),
+        )
+        return stored is not None
+
     @unit_of_work
     async def save_accounts(
         self,

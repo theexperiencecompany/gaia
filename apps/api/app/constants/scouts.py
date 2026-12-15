@@ -77,6 +77,8 @@ BASELINE_VERB_RANKS: Final[tuple[frozenset[str], ...]] = (
 )
 #: The step a baseline read replays its one call as.
 BASELINE_STEP_ID: Final[str] = "baseline"
+#: How much of a baseline call's text answer (an MCP tool's failure) the skip keeps as its reason.
+BASELINE_TEXT_ANSWER_CHARS: Final[int] = 200
 #: Keys a baseline read names each item's fields by; the first one the first item holds is read.
 BASELINE_ID_KEYS: Final[tuple[str, ...]] = ("id", "uuid", "key", "identifier", "number", "slug")
 BASELINE_TITLE_KEYS: Final[tuple[str, ...]] = (

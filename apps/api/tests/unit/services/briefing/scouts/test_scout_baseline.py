@@ -11,6 +11,7 @@ from app.models.scout_models import SignalFields, SignalSource
 from app.services.briefing.scouts import baseline
 from app.services.briefing.scouts.baseline import baseline_read, baseline_source, baseline_tool
 from app.services.briefing.scouts.tools import ScoutIntegration
+from app.services.briefing.scouts.watch import ScoutSourceFailed
 from app.services.workflow.playbook.evaluator import PlaybookUser
 
 
@@ -148,6 +149,17 @@ class TestReadingTheAnswer:
 
         assert source is not None and source.items_path == "items"
 
+    def test_a_shorter_list_of_readable_items_beats_a_longer_one_of_none(self) -> None:
+        """Review: two metadata rows outranked the one notification and the app read as empty."""
+        answer = {
+            "metadata": [{"value": 1}, {"value": 2}],
+            "notifications": [{"id": "n1", "title": "urgent"}],
+        }
+
+        source = baseline_source(answer, "notifications")
+
+        assert source is not None and source.items_path == "notifications"
+
     def test_of_two_lists_as_long_the_first_is_read(self) -> None:
         answer = {"open": [{"id": "1", "title": "a"}], "closed": [{"id": "2", "title": "b"}]}
 
@@ -205,13 +217,29 @@ class TestTheBaselineRead:
             ("A-1", "Invoices fail", "open tickets")
         ]
 
+    async def test_a_text_answer_is_a_failed_read_never_an_empty_one(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: an MCP tool's failure reaches the replay as text and read as an empty app."""
+        user = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
+        app = ScoutIntegration(integration_id="acme", name="Acme")
+        failure = "MCP tool error: upstream timed out"
+        monkeypatch.setattr(
+            baseline, "replay_scout_calls", AsyncMock(return_value={"baseline": failure})
+        )
+
+        with pytest.raises(ScoutSourceFailed) as failed:
+            await baseline_read(user, "u1", app, _tools(list_open_tickets))
+
+        assert failed.value.why == failure
+
     async def test_an_answer_with_nothing_readable_is_a_read_with_no_items(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         user = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
         app = ScoutIntegration(integration_id="acme", name="Acme")
         monkeypatch.setattr(
-            baseline, "replay_scout_calls", AsyncMock(return_value={"baseline": "ok"})
+            baseline, "replay_scout_calls", AsyncMock(return_value={"baseline": {"tickets": []}})
         )
 
         assert await baseline_read(user, "u1", app, _tools(list_open_tickets)) == []

@@ -48,7 +48,6 @@ from app.models.scout_models import (
     ScoutWatch,
     Signal,
     SignalFields,
-    SignalMemoryDocument,
     SignalSource,
 )
 from app.models.user_models import UserDocument
@@ -228,6 +227,16 @@ class Scouts:
         assert user_id == USER_ID
         self.read_issues[integration_id] = issue
 
+    #: The apps GAIA has read before, by the stamp on their records.
+    read_before: set[str] = field(default_factory=set)
+
+    async def record_read_ok(self, user_id: str, integration_id: str) -> bool:
+        assert user_id == USER_ID
+        self.read_issues[integration_id] = None
+        first = integration_id not in self.read_before
+        self.read_before.add(integration_id)
+        return first
+
     recipes: dict[str, ScoutRecipeDocument] = field(default_factory=dict)
 
     async def replace(self, scout: ScoutDocument) -> None:
@@ -321,6 +330,7 @@ def scouts(
     monkeypatch.setattr(service, "is_paid", paid)
     monkeypatch.setattr(baseline, "replay_scout_calls", s.baseline)
     monkeypatch.setattr(service, "record_read", s.record_read)
+    monkeypatch.setattr(service, "record_read_ok", s.record_read_ok)
     with time_machine.travel(_NOW, tick=False):
         yield s
 
@@ -670,6 +680,38 @@ class TestTypedSkips:
         await service.run_scouts(USER)
 
         assert scouts.read_issues == {"linear": None}
+
+    async def test_only_the_apps_first_read_ever_is_marked_first(self, scouts: Scouts) -> None:
+        scouts.keep(_scout(LINEAR))
+
+        [first] = await service.run_scouts(USER)
+        [again] = await service.run_scouts(USER)
+
+        assert (first.first_read, again.first_read) == (True, False)
+
+    async def test_a_failed_read_is_never_the_apps_first_read(self, scouts: Scouts) -> None:
+        scouts.read_only = {}
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.first_read, scouts.read_before) == (False, set())
+
+    async def test_a_learn_that_froze_nothing_and_found_nothing_reads_by_the_baseline_call(
+        self, scouts: Scouts
+    ) -> None:
+        """Review: an empty report counted as LEARNED, so the app was recorded read with nothing read."""
+        scouts.learn.side_effect = lambda *_: Learned(
+            signals=[], recipe=None, freeze_problem="the report froze no calls"
+        )
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, result.missed, result.error, _ids(result)) == (
+            ScoutOutcome.BASELINE,
+            ScoutSkipReason.LEARN_FAILED,
+            "the report froze no calls",
+            ["base-1"],
+        )
 
     async def test_a_newly_connected_app_records_how_its_first_read_went(
         self, scouts: Scouts
@@ -1199,6 +1241,7 @@ class TestSharedRecipes:
             app="Linear",
             outcome=ScoutOutcome.NOTHING_TO_WATCH,
             can_write=True,
+            first_read=True,
         )
         scouts.learn.assert_not_awaited()
         scouts.watch.assert_not_awaited()
@@ -1294,40 +1337,30 @@ class TestSharedRecipes:
 
         assert [r.baseline for r in signals.remembered] == [True]
 
-    @pytest.mark.parametrize(
-        ("remembered_before", "baseline"), [(False, True), (True, False)], ids=["first", "later"]
-    )
-    async def test_a_baseline_read_is_backlog_only_the_first_time_the_app_is_read(
-        self, monkeypatch: pytest.MonkeyPatch, remembered_before: bool, baseline: bool
+    @pytest.mark.parametrize("first", [True, False], ids=["first-read", "read-before"])
+    async def test_a_baseline_read_is_backlog_only_on_the_apps_first_read_ever(
+        self, monkeypatch: pytest.MonkeyPatch, first: bool
     ) -> None:
-        """A first baseline read finds the app's whole list: news only once it was read before."""
+        """Review: yesterday's rows gone and today's all new must still be news, not a first read."""
         results = [
             ScoutResult(
                 integration_id="linear",
                 app="Linear",
                 outcome=ScoutOutcome.BASELINE,
-                signals=[_signal(LINEAR, "ENG-1"), _signal(LINEAR, "ENG-2")],
+                signals=[_signal(LINEAR, "ENG-9")],
+                first_read=first,
             )
         ]
-        memory = SignalMemoryDocument(user_id=USER_ID, integration_id="linear", external_id="ENG-1")
         monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
         monkeypatch.setattr(
             service,
             "remember",
-            AsyncMock(
-                side_effect=lambda _u, sent, _n: [
-                    RememberedSignal(
-                        signal=s,
-                        memory=memory if remembered_before and s.external_id == "ENG-1" else None,
-                    )
-                    for s in sent
-                ]
-            ),
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
         )
 
         signals = await service.scout_signals(USER, _NOW)
 
-        assert [r.baseline for r in signals.remembered] == [baseline, baseline]
+        assert [r.baseline for r in signals.remembered] == [first]
 
 
 class TestWhatEachScoutIsHanded:

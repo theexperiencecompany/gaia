@@ -23,6 +23,7 @@ from app.constants.mcp import (
 )
 from app.constants.providers import CredentialProviderName
 from app.db.redis import delete_cache
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.vector.catalog_store import get_catalog_store
@@ -591,14 +592,16 @@ class MCPClient:
         """Server-side tool names of the user's MCP integrations: warm ones from memory, other connected ones from Postgres.
 
         leaving is being disconnected: its stored record can still read connected here. The warm
-        tools are read after the last await, so a connect that finishes meanwhile is named by
-        its live tools, which the caller then renames, never by its stored list.
+        tools are read again after the last await, so a connect that finishes meanwhile is named
+        by its live tools, which the caller then renames, never by its stored list; one evicted
+        meanwhile keeps the names it was warm with.
         """
         records = [
             record
             for record in await connected_tool_records(self.user_id)
             if not self._tools.get(record.integration_id) and record.integration_id != leaving
         ]
+        was_warm = self._warm_names(leaving)
         resolved = await asyncio.gather(
             *(IntegrationResolver.resolve(record.integration_id) for record in records)
         )
@@ -611,12 +614,14 @@ class MCPClient:
                     source_name=integration.name,
                     server_names=[tool.name for tool in record.tools],
                 )
-        warm = {
+        return {**server_tools, **was_warm, **self._warm_names(leaving)}
+
+    def _warm_names(self, leaving: str | None) -> dict[str, ServerToolNames]:
+        return {
             integration_id: live_server_tool_names(tools)
             for integration_id, tools in self._tools.items()
-            if tools
+            if tools and integration_id != leaving
         }
-        return {**server_tools, **warm}
 
     async def _gaia_tool_names(
         self,
@@ -912,7 +917,12 @@ class MCPClient:
             error=str(e),
             error_type=type(e).__name__,
         )
-        await record_read(self.user_id, integration_id, ReadIssue.CONNECT_FAILED)
+        try:
+            await record_read(self.user_id, integration_id, ReadIssue.CONNECT_FAILED)
+        except RepositoryError as write_failed:
+            # The connect's own failure is what its caller handles; the lost write rides on it.
+            e.add_note(f"recording the failed connect also failed: {write_failed}")
+            raise e from None
         return None
 
     async def _do_connect(self, integration_id: str) -> list[BaseTool]:

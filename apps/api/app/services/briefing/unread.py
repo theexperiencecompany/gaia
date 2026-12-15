@@ -9,7 +9,7 @@ from app.constants.briefing import (
 )
 from app.constants.integrations import ReadReason
 from app.models.brief_payload_models import UnreadSource
-from app.models.scout_models import ScoutOutcome, ScoutResult
+from app.models.scout_models import ScoutOutcome, ScoutResult, ScoutSkipReason
 from app.services.briefing.formats import listed
 from app.services.integrations.read_status import unread_integrations
 
@@ -18,13 +18,22 @@ async def unread_sources(user_id: str, results: list[ScoutResult]) -> list[Unrea
     """Return the apps this brief's scouts covered that GAIA cannot read now, as their records say.
 
     An app with no read-only tool is never named: reading it is not something that failed today.
+    A sign-in this run found dead that the record does not say yet (a scope step-up, a token the
+    store could not refresh) is named signed out too.
     """
     covered = {r.integration_id for r in results}
-    return [
+    recorded = [
         UnreadSource(app=u.name, reason=u.reason)
         for u in await unread_integrations(user_id)
         if u.integration_id in covered and u.reason is not ReadReason.NO_READ_TOOLS
     ]
+    named = {source.app for source in recorded}
+    signed_out_now = [
+        UnreadSource(app=r.app, reason=ReadReason.SIGNED_OUT)
+        for r in results
+        if r.skip_reason is ScoutSkipReason.SIGNED_OUT and r.app not in named
+    ]
+    return [*recorded, *signed_out_now]
 
 
 def mostly_unread(results: list[ScoutResult], unread: list[UnreadSource]) -> bool:

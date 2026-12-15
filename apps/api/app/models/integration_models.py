@@ -316,6 +316,8 @@ class UserIntegrationDocument(OwnedDocument):
     # Why GAIA could not read it the last time it tried; None while it reads.
     read_issue: ReadIssue | None = None
     read_issue_at: datetime | None = None
+    # When GAIA first read it; None until it has.
+    first_read_at: datetime | None = None
     # Composio integrations only: every connected account, oldest first, and the
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)

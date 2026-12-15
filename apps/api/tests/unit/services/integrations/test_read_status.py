@@ -13,6 +13,7 @@ from app.services.integrations.read_status import (
     UnreadIntegration,
     read_reason,
     record_read,
+    record_read_ok,
     unread_integrations,
 )
 
@@ -76,6 +77,21 @@ class TestRecordRead:
         await record_read(USER_ID, "notion", ReadIssue.READ_FAILED)
 
         written.assert_awaited_once_with(USER_ID, "notion", ReadIssue.READ_FAILED, only_from=None)
+
+    async def test_a_read_clears_the_issue_and_stamps_the_first_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        cleared = AsyncMock(return_value=False)
+        stamped = AsyncMock(return_value=True)
+        announced = AsyncMock()
+        monkeypatch.setattr(user_integration_repository, "set_read_issue", cleared)
+        monkeypatch.setattr(user_integration_repository, "mark_first_read", stamped)
+        monkeypatch.setattr(read_status, "announce_integration_changed", announced)
+
+        assert await record_read_ok(USER_ID, "googledocs") is True
+        cleared.assert_awaited_once_with(USER_ID, "googledocs", None)
+        stamped.assert_awaited_once_with(USER_ID, "googledocs")
+        announced.assert_not_awaited()
 
     async def test_a_read_that_changes_nothing_tells_no_page(
         self, monkeypatch: pytest.MonkeyPatch

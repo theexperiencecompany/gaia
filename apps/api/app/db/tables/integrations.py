@@ -180,6 +180,8 @@ class UserIntegrationRow(Base):
     #: Why GAIA could not read it the last time it tried; None while it reads (services/integrations/read_status.py).
     read_issue: Mapped[str | None] = mapped_column(Text)
     read_issue_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    #: When GAIA first read it: the read before it is an app's backlog, never news.
+    first_read_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     primary_account_id: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
