@@ -265,3 +265,21 @@ async def test_a_job_that_cannot_be_queued_leaves_no_mark_that_would_silence_the
         await schedule_ask_batch(USER_ID)
 
     assert await fake_redis.exists(f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{USER_ID}") == 0
+
+
+async def test_a_connection_the_question_waits_on_is_queued_with_it(arq_queue: ArqRedis) -> None:
+    connection = _asked().model_copy(
+        update={
+            "id": stable_object_id("connection"),
+            "condition": WaitCondition.INTEGRATION_CONNECTED,
+            "subject_id": "notion",
+        }
+    )
+    queue = AsyncMock(return_value=True)
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND),
+        patch(f"{MODULE}.wait_repository.queue_announcement", new=queue),
+    ):
+        await notify_question_pending(_asked(), connection)
+
+    assert [call.args[0].id for call in queue.await_args_list] == [QUESTION_ID, connection.id]

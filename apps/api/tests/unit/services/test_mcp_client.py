@@ -2542,9 +2542,9 @@ class TestTryRefreshToken:
                 _make_oauth_discovery(),
             )
 
-        assert [call.args[2] for call in status.await_args_list] == [
-            IntegrationStatus.EXPIRED,
-            IntegrationStatus.CONNECTED,
+        assert [call.args[:3] for call in status.await_args_list] == [
+            (USER_ID, INTEGRATION_ID, IntegrationStatus.EXPIRED),
+            (USER_ID, INTEGRATION_ID, IntegrationStatus.CONNECTED),
         ]
 
     async def test_a_status_write_that_fails_leaves_the_grant_for_the_next_refresh(self):

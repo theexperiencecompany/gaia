@@ -351,3 +351,16 @@ async def test_a_held_ask_names_the_todo_or_workflow_that_asked_so_tell_me_now_r
     item = create.await_args.args[0]
     assert (item.workflow_id, item.todo_id) == (workflow_id, todo_id)
     assert item.source_id == "owner-1"
+
+
+async def test_a_held_todo_result_names_the_todo_and_no_workflow() -> None:
+    create = AsyncMock()
+    with patch.object(pending_brief_items_repository, "create", create):
+        await held.hold_for_brief(
+            make_user_id(),
+            held.HeldSource(BriefItemSource.TODO, "todo-9", "Venue", "c1"),
+            ["Booked"],
+        )
+
+    item = create.await_args.args[0]
+    assert (item.workflow_id, item.todo_id) == (None, "todo-9")

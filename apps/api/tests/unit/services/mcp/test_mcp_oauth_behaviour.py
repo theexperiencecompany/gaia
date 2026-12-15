@@ -438,8 +438,10 @@ class TestHandleOauthCallback:
 
         flow.store.grant_lock.return_value.hold = not_held
 
-        with pytest.raises(OAuthGrantLockUnavailableError):
+        with pytest.raises(OAuthGrantLockUnavailableError) as unavailable:
             await flow.run(respx_mock)
+
+        assert INTEGRATION_ID in str(unavailable.value)
 
         flow.store.store_oauth_tokens.assert_not_awaited()
         flow.status.assert_not_awaited()
