@@ -64,13 +64,16 @@ def _is_text(value: object) -> bool:
 
 
 def _source_at(path: str, items: list[object], kind: str) -> SignalSource | None:
-    """Return how to read a list of items, by the keys its first item holds; None when it has no id and title."""
-    first = items[0]
-    if not isinstance(first, Mapping):
+    """Return how to read a list of items, by the keys its first readable item holds; None when none has an id and title."""
+    keyed = (
+        (item, _first_key(item, BASELINE_ID_KEYS), _first_key(item, BASELINE_TITLE_KEYS))
+        for item in items
+        if isinstance(item, Mapping)
+    )
+    readable = next((k for k in keyed if k[1] is not None and k[2] is not None), None)
+    if readable is None:
         return None
-    external_id, title = _first_key(first, BASELINE_ID_KEYS), _first_key(first, BASELINE_TITLE_KEYS)
-    if external_id is None or title is None:
-        return None
+    first, external_id, title = readable
     return SignalSource(
         step_id=BASELINE_STEP_ID,
         kind=kind,

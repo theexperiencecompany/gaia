@@ -189,6 +189,24 @@ class TestReadingTheAnswer:
 
         assert source is not None and source.items_path == "items"
 
+    @pytest.mark.parametrize(
+        "items",
+        [[{}, {"id": "i1", "title": "one"}], [{"id": "i1", "title": "one"}, {}]],
+        ids=["blank-first", "blank-last"],
+    )
+    def test_a_blank_row_never_hides_the_readable_ones_beside_it(
+        self, items: list[dict[str, str]]
+    ) -> None:
+        """Review: a blank first row rejected the whole list and the app read as empty."""
+        source = baseline_source({"items": items}, "items")
+
+        assert source is not None
+        assert (source.items_path, source.fields.external_id, source.fields.title) == (
+            "items",
+            "id",
+            "title",
+        )
+
     def test_of_two_lists_as_long_the_first_is_read(self) -> None:
         answer = {"open": [{"id": "1", "title": "a"}], "closed": [{"id": "2", "title": "b"}]}
 
