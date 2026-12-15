@@ -1486,7 +1486,6 @@ score:Security=96
 /use-cases/exam-revision-pack	content/word-count/word-count
 /use-cases/focus-time	content/word-count/word-count
 /use-cases/follow-up-reminders	content/word-count/word-count
-/use-cases/hackernewsfrontpage-6763ab	content/word-count/word-count
 /use-cases/inbox-triage	content/keyword-stuffing/keyword-stuffing	action
 /use-cases/lecture-notes-summarizer	content/keyword-stuffing/keyword-stuffing	notes
 /use-cases/lecture-notes-summarizer	content/word-count/word-count
