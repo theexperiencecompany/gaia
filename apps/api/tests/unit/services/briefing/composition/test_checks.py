@@ -571,6 +571,22 @@ class TestTheSchemaAProviderHolds:
         assert kinds == {"lead", "items", "chart", "quote", "progress", "note"}
 
 
+class TestANoteCoversOnlyGroupsThePoolHas:
+    def test_a_note_naming_a_group_the_pool_lacks_is_sent_back_naming_only_the_missing(
+        self,
+    ) -> None:
+        note = {"kind": "note", "text": "A light day.", "covers": ["G1", "G7", "G9"]}
+
+        assert _problems(note) == [
+            says.NO_POOL_GROUP.format(
+                where=says.BLOCK_AT.format(number=1, kind="note"), ids="G7, G9"
+            )
+        ]
+
+    def test_a_note_covering_real_groups_holds(self) -> None:
+        assert _problems({"kind": "note", "text": "A light day.", "covers": ["G1"]}) == []
+
+
 class TestNoFreeNumbers:
     def test_an_events_time_and_a_due_date_are_slots(self) -> None:
         note: dict[str, object] = {
