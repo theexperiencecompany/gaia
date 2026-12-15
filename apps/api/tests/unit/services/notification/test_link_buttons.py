@@ -43,3 +43,11 @@ def test_the_live_browser_opens_outside_the_app() -> None:
     assert button.label == "Open the browser"
     assert button.config.redirect is not None
     assert button.config.redirect.open_in_new_tab is True
+
+
+def test_a_reconnect_button_names_its_app() -> None:
+    button = link_button(
+        TellLink(purpose=LinkPurpose.RECONNECT, url="/integrations?connect=gmail", name="Gmail")
+    )
+
+    assert button.label == "Reconnect Gmail"
