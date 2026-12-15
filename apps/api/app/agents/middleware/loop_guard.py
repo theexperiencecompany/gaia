@@ -397,9 +397,7 @@ class LoopGuardMiddleware(AgentMiddleware):
         # Workspace reads are never answered from a saved result (files change
         # under the run). A repeat with no intervening write is answered from the
         # saved result, or a pointer stub when that result is still above.
-        if (not saved.folded and repeat < LOOP_GUARD_REUSE_REPEAT) or (
-            saved.later_tools & _WORKSPACE_WRITE_TOOLS
-        ):
+        if repeat < LOOP_GUARD_REUSE_REPEAT or (saved.later_tools & _WORKSPACE_WRITE_TOOLS):
             return None
         # Parent tool history cannot see a spawned child's writes to the shared
         # workspace, so freshness is the file's own fingerprint: recorded at the
