@@ -15,17 +15,22 @@ from collections.abc import Iterator
 import contextvars
 from dataclasses import replace
 from typing import Any
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
-from app.constants.notifications import MEMORY_SETTINGS_URL, NotificationKind
+from app.constants.notifications import (
+    CHANNEL_TYPE_CONVERSATION,
+    MEMORY_SETTINGS_URL,
+    LinkPurpose,
+    NotificationChannel,
+    NotificationKind,
+)
 from app.constants.onboarding import GMAIL_PERSONALIZATION_MARKER
 from app.models.notification.details_models import GmailPersonalizedNotification
 from app.models.notification.notification_models import (
-    ActionStyle,
-    ActionType,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
@@ -37,13 +42,14 @@ from app.models.onboarding_models import (
     WritingStyleExampleBlocks,
     WritingStyleProfile,
 )
+from app.models.tell_models import MemoriesAdded, TellLink
 from app.models.user_models import UserDocument
+from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.onboarding import intelligence_service
 from app.services.onboarding.intelligence_service import (
     InboxScanContext,
     OnboardingContext,
     _announce_personalization,
-    _holo_card_message,
     _scan_then_enqueue_memory,
     holo_card_url,
     process_onboarding_intelligence,
@@ -567,17 +573,26 @@ class TestProcessOnboardingIntelligenceCreatesNothingToCleanUp:
 CARD_URL = "https://app.example.test/profile/6d894aa3ee802549d7f340e7"
 
 
+async def _telegram_for_user(user_id: str) -> ProactiveTarget:
+    """Only USER reaches Telegram, so the announcement must look up its own user."""
+    if user_id != USER:
+        return InApp(reason="no_chat_app")
+    return ChatChannel(
+        source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
+    )
+
+
 @pytest.fixture
 def announce_stack() -> Any:
     frontend = MagicMock()
     frontend.FRONTEND_URL = "https://app.example.test"
     with (
         patch(f"{MODULE}.settings", frontend),
-        patch(f"{MODULE}.notification_service") as notifications,
+        patch(f"{MODULE}.tell_user", AsyncMock()) as told,
         patch(f"{MODULE}.seed_holo_card_conversation", AsyncMock(return_value="conv-1")) as seed,
+        patch(f"{MODULE}.resolve_proactive_target", _telegram_for_user),
     ):
-        notifications.notify = AsyncMock()
-        yield notifications, seed
+        yield told, seed
 
 
 class TestHoloCardUrl:
@@ -601,80 +616,61 @@ class TestHoloCardUrl:
             )
 
 
-class TestHoloCardMessage:
-    def test_the_card_travels_as_its_public_link(self) -> None:
-        # Chat has no holo-card renderer, so a payload the client would drop is
-        # not an option — the link has to be in the message body.
-        assert CARD_URL in _holo_card_message(CARD_URL)
-
-    def test_the_message_is_the_whole_reward_the_user_reads(self) -> None:
-        """The entire hand-off after a Gmail connect, seeded as GAIA's own turn — prose a user reads, not a log line."""
-        assert _holo_card_message(CARD_URL) == (
-            "Your holo card is ready — I built it from what I learned in your inbox.\n\n"
-            f"{CARD_URL}\n\n"
-            "I also added a lot to your memories while I was in there."
-        )
+MEMORIES = TellLink(purpose=LinkPurpose.OPEN_MEMORIES, url=MEMORY_SETTINGS_URL)
+CARD = TellLink(purpose=LinkPurpose.OPEN_HOLO_CARD, url=CARD_URL)
 
 
 class TestAnnouncePersonalization:
-    @pytest.mark.parametrize("card_ready", [True, False])
-    async def test_creates_exactly_one_notification(
-        self, announce_stack: Any, card_ready: bool
-    ) -> None:
-        notifications, _ = announce_stack
-
-        await _announce_personalization(USER, card_ready=card_ready)
-
-        assert notifications.notify.await_count == 1
-        request = notifications.notify.await_args.args[0]
-        assert request.user_id == USER
-        assert request.source is NotificationSourceEnum.BACKGROUND_JOB
-        assert request.content.title == "Check your memories — I just added a lot"
-
-    async def test_the_notification_offers_the_memories_and_the_card(
+    async def test_gaia_is_told_the_facts_and_writes_the_one_message(
         self, announce_stack: Any
     ) -> None:
-        notifications, _ = announce_stack
+        told, _ = announce_stack
 
         await _announce_personalization(USER, card_ready=True)
 
-        content = notifications.notify.await_args.args[0].content
-        assert [a.type for a in content.actions] == [ActionType.REDIRECT, ActionType.REDIRECT]
-        assert [a.config.redirect.url for a in content.actions] == [MEMORY_SETTINGS_URL, CARD_URL]
-        assert content.body.endswith("Your holo card is ready too.")
+        told.assert_awaited_once()
+        tell = told.await_args.args[0]
+        assert (tell.user_id, tell.source) == (USER, NotificationSourceEnum.BACKGROUND_JOB)
+        assert tell.facts == (MemoriesAdded(learned_from="their inbox", holo_card_ready=True),)
+        # The memories and the card are buttons under GAIA's words, never in them.
+        assert tell.links == (MEMORIES, CARD)
 
     async def test_a_card_that_does_not_exist_is_never_linked(self, announce_stack: Any) -> None:
         """The public card page 404s until the card is persisted, so a failed card must leave no link anywhere."""
-        notifications, seed = announce_stack
+        told, seed = announce_stack
 
         assert await _announce_personalization(USER, card_ready=False) is None
 
-        content = notifications.notify.await_args.args[0].content
-        assert [a.config.redirect.url for a in content.actions] == [MEMORY_SETTINGS_URL]
-        assert CARD_URL not in content.body
-        assert "holo card" not in content.body
+        tell = told.await_args.args[0]
+        assert tell.links == (MEMORIES,)
+        assert tell.facts == (MemoriesAdded(learned_from="their inbox", holo_card_ready=False),)
+        assert (tell.conversation_id, tell.channels) == (None, ())
         assert seed.await_count == 0
 
-    async def test_the_seeded_conversation_holds_the_card_url(self, announce_stack: Any) -> None:
-        _, seed = announce_stack
+    async def test_the_seeded_conversation_holds_the_message(self, announce_stack: Any) -> None:
+        told, seed = announce_stack
 
         assert await _announce_personalization(USER, card_ready=True) == "conv-1"
 
-        assert seed.await_args.args[0] == USER
-        assert seed.await_args.args[1] == _holo_card_message(CARD_URL)
-        assert CARD_URL in seed.await_args.args[1]
+        seed.assert_awaited_once_with(USER)
+        tell = told.await_args.args[0]
+        assert tell.conversation_id == "conv-1"
+        assert [c.channel_type for c in tell.channels] == [
+            NotificationChannel.INAPP,
+            CHANNEL_TYPE_CONVERSATION,
+            "push",
+            NotificationChannel.TELEGRAM,
+        ]
 
-    async def test_an_undeliverable_notification_still_seeds_the_conversation(
+    async def test_an_untold_message_still_seeds_the_conversation(
         self, announce_stack: Any
     ) -> None:
-        # Delivery is fail-soft: the user must not lose the card link because a
-        # notification channel was down.
-        notifications, seed = announce_stack
-        notifications.notify = AsyncMock(side_effect=RuntimeError("channel down"))
+        told, seed = announce_stack
+        told.side_effect = RuntimeError("queue down")
 
         assert await _announce_personalization(USER, card_ready=True) == "conv-1"
 
-        assert seed.await_args.args == (USER, ANY)
+        assert seed.await_args.args == (USER,)
 
     async def test_a_failed_seed_reports_no_conversation(self, announce_stack: Any) -> None:
         with patch(f"{MODULE}.seed_holo_card_conversation", AsyncMock(return_value=None)):
@@ -683,47 +679,33 @@ class TestAnnouncePersonalization:
     async def test_a_retried_announcement_reuses_the_one_id_this_fact_has(
         self, announce_stack: Any
     ) -> None:
-        """The id is the dedupe key, so a retry must reproduce it exactly or the user is notified twice."""
-        notifications, _ = announce_stack
+        """The id is the dedupe key, so a retry must reproduce it exactly or the user is told twice."""
+        told, _ = announce_stack
 
         await _announce_personalization(USER, card_ready=True)
         await _announce_personalization(USER, card_ready=False)
 
-        first, retry = (call.args[0].id for call in notifications.notify.await_args_list)
+        first, retry = (call.args[0].id for call in told.await_args_list)
         assert first == retry == notification_id(USER, "personalization_ready", USER)
 
-    async def test_the_notification_is_built_field_for_field(self, announce_stack: Any) -> None:
-        """Every field here is rendered or acted on by the client — nothing is filler."""
-        notifications, _ = announce_stack
+    async def test_the_notification_keeps_its_kind_and_weight(self, announce_stack: Any) -> None:
+        told, _ = announce_stack
 
         await _announce_personalization(USER, card_ready=True)
 
-        request = notifications.notify.await_args.args[0]
-        assert request.type is NotificationType.SUCCESS
-        assert request.priority == 2
-        assert request.details == GmailPersonalizedNotification(
+        tell = told.await_args.args[0]
+        assert (tell.type, tell.priority) == (NotificationType.SUCCESS, 2)
+        assert tell.details == GmailPersonalizedNotification(
             kind=NotificationKind.GMAIL_PERSONALIZED
         )
-        memories, card = request.content.actions
-        assert memories.label == "View memories"
-        assert memories.style is ActionStyle.PRIMARY
-        assert memories.config.redirect.url == MEMORY_SETTINGS_URL
-        assert memories.config.redirect.open_in_new_tab is False
-        assert memories.config.redirect.close_notification is True
-        assert card.label == "See your holo card"
-        assert card.style is ActionStyle.SECONDARY
-        assert card.config.redirect.url == CARD_URL
-        assert card.config.redirect.open_in_new_tab is True
 
-    async def test_an_undeliverable_notification_is_visible_in_the_wide_event(
+    async def test_an_untold_message_is_visible_in_the_wide_event(
         self, quiet_logs: MagicMock, announce_stack: Any
     ) -> None:
         """Delivery is swallowed on purpose, so the warning is the ONLY evidence a user was never told."""
-        notifications, _ = announce_stack
-        # Long on purpose: a provider stack trace is what actually lands here,
-        # and the 200-char cap is what keeps one failure from flooding the event.
-        blurb = "channel down: " + "x" * 500
-        notifications.notify = AsyncMock(side_effect=RuntimeError(blurb))
+        told, _ = announce_stack
+        blurb = "queue down: " + "x" * 500
+        told.side_effect = RuntimeError(blurb)
 
         await _announce_personalization(USER, card_ready=True)
 

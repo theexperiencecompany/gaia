@@ -237,6 +237,21 @@ async def assert_public_http_url(url: str) -> None:
     await asyncio.to_thread(assert_public_http_url_sync, url)
 
 
+async def resolve_public_addresses(host: str, port: int) -> list[str]:
+    """Resolve host once and return its addresses after proving every one is public."""
+    if host.lower().rstrip(".") in _METADATA_HOSTNAMES:
+        raise ValueError(f"refusing to connect to metadata host {host}")
+    try:
+        addresses = await asyncio.to_thread(_resolve, host, port)
+    except OSError as e:
+        raise ValueError(f"DNS resolution failed: {e}") from e
+    if not addresses:
+        raise ValueError(f"DNS resolution returned no addresses for {host}")
+    for address in addresses:
+        _assert_ip_public(ipaddress.ip_address(address))
+    return addresses
+
+
 @asynccontextmanager
 async def open_public_http_url(
     url: str,

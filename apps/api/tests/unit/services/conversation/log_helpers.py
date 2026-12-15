@@ -130,13 +130,12 @@ def started(entry_id: str, task_id: str, cause_through: int) -> WorkStarted:
 SEND_EMAIL = ApprovalDescription(
     action="Send an email",
     headline='Send an email to sam@x.com: "Q3 numbers"',
-    confirm="send it",
     details=[ApprovalDetail(label="To", value="sam@x.com")],
 )
 
 
 def described(headline: str) -> ApprovalDescription:
-    return ApprovalDescription(action=headline, headline=headline, confirm="do it", details=[])
+    return ApprovalDescription(action=headline, headline=headline, details=[])
 
 
 def asked(

@@ -372,6 +372,5 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
             ],
             settlement=standing.settlement(),
             composition_salvaged=composed.salvaged,
-            voice_salvaged=voiced.salvaged,
         ),
     )

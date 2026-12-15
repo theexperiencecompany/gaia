@@ -715,3 +715,40 @@ def outcome_delivery_note(
     else:
         body = _OUTCOME_REPLY_SHAPES[declared]
     return f"\n\n{wrap_agent_payload(AgentTag.DELIVERY_INSTRUCTIONS, f'Outcome: {body}')}"
+
+
+#: How the comms voice writes a message from facts nobody else words (services/conversation/tell.py).
+_TELL_RULES = (
+    "You are reaching out to the user on your own, and they are not looking at GAIA. Write "
+    "the one text message that tells them what the facts below say, in your normal voice.\n"
+    "- When a fact waits on them (an approval, a question, a step), ask exactly what it "
+    "needs, in your own words; otherwise just tell them. Several facts go in one message, "
+    "each clearly its own, in the order given.\n"
+    "- Give the specifics that let them decide without opening anything: who, what, when, "
+    "the words that would be sent.\n"
+    "- Never write a link or a URL, and never point at the buttons: any button listed is "
+    "attached under your message on its own.\n"
+    "- Never explain how to answer, where to tap or that they can reply: they know. The one "
+    "exception is a fact whose answered field is in_the_group: say it is answered in the "
+    "group chat that asked.\n"
+    "- A browser step in take_over mode is done on the live browser page. When saves_login "
+    "is true, say in passing that you will keep the sign-in, encrypted, for next time, and "
+    "that they can remove it in Browser settings.\n"
+    "- No greeting, no sign-off, nothing about yourself or how you work. Usually one to "
+    "three short lines.\n"
+    "title is a push notification title: a few words saying what waits on them."
+)
+
+
+def tell_prompt(facts: str, buttons: Sequence[str], conversation: str) -> str:
+    """Build the prompt the comms voice writes a tell from: its rules, the facts, its buttons and the chat so far."""
+    sections = [
+        GAIA_PERSONA,
+        GAIA_VOICE,
+        _TELL_RULES,
+        f"Facts (JSON):\n{facts}",
+        f"Buttons under your message: {', '.join(buttons)}." if buttons else "No buttons.",
+    ]
+    if conversation:
+        sections.append(f"The conversation these come from, most recent last:\n{conversation}")
+    return "\n\n".join(sections)

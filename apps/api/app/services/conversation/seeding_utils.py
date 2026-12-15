@@ -25,12 +25,12 @@ async def _say(conversation_id: str, user_id: str, notices: list[Notice]) -> Non
         await accept(runtime_ports(), conversation_id, user_id, entry)
 
 
-async def seed_holo_card_conversation(user_id: str, message: str) -> str | None:
+async def seed_holo_card_conversation(user_id: str) -> str | None:
     """Seed the conversation that hands the user their holo card.
 
-    One unread GAIA turn holding a statically composed message — no LLM, no user
-    turn to answer. Returns the conversation id, or None if seeding failed
-    (the announcement is a reward, never a reason to fail the pipeline).
+    An unread conversation GAIA's message about the card lands in (intelligence_service
+    tells it). Returns the conversation id, or None if seeding failed (the announcement
+    is a reward, never a reason to fail the pipeline).
     """
     log.set(operation="seed_holo_card_conversation", user_id=user_id)
     try:
@@ -44,8 +44,6 @@ async def seed_holo_card_conversation(user_id: str, message: str) -> str | None:
         )
 
         await create_conversation_service(conversation, AuthenticatedUser(user_id=user_id))
-
-        await _say(conversation_id, user_id, [Notice(id=_SEEDED, text=message, origin=_SEEDED)])
 
         log.info(
             f"{LogTag.STARTUP} Seeded holo card conversation for user",

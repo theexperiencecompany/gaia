@@ -157,7 +157,7 @@ class TestRequestIntegrationConnection:
         frames = [call.args[0] for call in writer.call_args_list]
         card = next(f for f in frames if "integration_connection_required" in f)
         assert card["integration_connection_required"]["integration_id"] == "posthog"
-        assert "PostHog" in card["integration_connection_required"]["message"]
+        assert card["integration_connection_required"]["integration_name"] == "PostHog"
 
     @pytest.mark.parametrize("category", ["bot", "bg"])
     async def test_non_ui_prefers_login_free_connect_link(self, category: str) -> None:
@@ -261,18 +261,11 @@ class TestExpiredConnectionPrompt:
             await request_integration_connection("gmail", "Gmail", "user1")
         assert self._card(writer)["expired"] is False
 
-    async def test_expired_card_copy_asks_the_user_to_sign_in_again(self) -> None:
+    async def test_the_card_carries_facts_and_no_sentence_of_its_own(self) -> None:
+        """The chat reply says why; the card is the integration, its state and its button."""
         with _graph_run("ui", expired=True) as writer:
             await request_integration_connection("gmail", "Gmail", "user1")
-        assert self._card(writer)["message"] == (
-            "Your Gmail connection expired. Sign in again to keep using it."
-        )
-
-        with _graph_run("ui", expired=False) as writer:
-            await request_integration_connection("gmail", "Gmail", "user1")
-        assert self._card(writer)["message"] == (
-            "To use Gmail features, please connect your account first."
-        )
+        assert "message" not in self._card(writer)
 
     @pytest.mark.regression
     async def test_forced_reauthorization_is_presented_as_reconnect_and_mints_a_fresh_link(
@@ -287,7 +280,6 @@ class TestExpiredConnectionPrompt:
         assert _MCP_AUTH_URL in ui_message
         card = self._card(writer)
         assert card["expired"] is True
-        assert "reauthorize" in str(card["message"]).lower()
 
         with _graph_run("bot"):
             bot_message = await request_integration_connection(
@@ -299,16 +291,12 @@ class TestExpiredConnectionPrompt:
         assert "reconnect" in bot_message.lower()
 
     @pytest.mark.regression
-    async def test_forced_reauthorization_copy_is_exact(self) -> None:
-        """The reconnect wording is user-facing copy; pin it verbatim."""
-        with _graph_run("ui") as writer:
+    async def test_forced_reauthorization_is_told_to_the_agent_exactly(self) -> None:
+        """The agent words the reconnect ask; what it is told about the connection is pinned verbatim."""
+        with _graph_run("ui"):
             ui_message = await request_integration_connection(
                 "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
             )
-        card = self._card(writer)
-        assert card["message"] == (
-            "Your PostHog connection needs fresh authorization. Reauthorize to keep using it."
-        )
         assert (
             "The user's PostHog connection needs fresh authorization; "
             "they need to reconnect to refresh access. A reconnect button has been shown"
@@ -677,7 +665,6 @@ class TestAddAccountPrompt:
             "integration_name": "Gmail",
             "expired": False,
             "add_account": True,
-            "message": "Add another Gmail account. Sign in with the account you want to add.",
             # The primary first, so the card reads the way the user thinks of them.
             "connected_accounts": ["Work", "me@gmail.com"],
             "reconnect_account": None,
@@ -740,8 +727,6 @@ class TestAccountReconnectPrompt:
             "integration_name": "Gmail",
             "expired": True,
             "add_account": False,
-            "message": "Your Gmail account work@acme.com lost its connection. Sign in as "
-            "work@acme.com again to keep using it.",
             "connected_accounts": [],
             "reconnect_account": {"id": "ca_work", "name": "work@acme.com"},
         }

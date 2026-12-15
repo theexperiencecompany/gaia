@@ -18,6 +18,8 @@ from app.constants.email import (
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.constants.notifications import (
     DEFERRED_CHAT_MESSAGE_TASK,
+    TELL_MAX_TRIES,
+    TELL_TASK,
 )
 from app.constants.onboarding import INTELLIGENCE_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
@@ -87,6 +89,7 @@ from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
+from app.workers.tasks.tell_tasks import tell_user_job
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
     execute_tracked_todo,
@@ -206,6 +209,8 @@ _finish_tracked_todo_run = func(
     name=TODO_RUN_FINISH_TASK,
     max_tries=TODO_RUN_FINISH_MAX_TRIES,
 )
+# Named from the constant tell_user enqueues by; tell_user_job bounds its own tries.
+_tell_user = func(arq_task(tell_user_job), name=TELL_TASK, max_tries=TELL_MAX_TRIES)
 # Named from the constant post_to_platform_chat schedules quiet-hours deliveries by.
 _deliver_deferred_chat_message = func(
     arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK
@@ -249,6 +254,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _continue_tracked_todo,
     _continue_workflow_fire,
     _finish_tracked_todo_run,
+    _tell_user,
     _deliver_deferred_chat_message,
     _dispatch_todo_subscriptions,
     _expire_trigger_subscription,

@@ -7,6 +7,7 @@ import { AuthShell } from "@/features/auth/components/AuthShell";
 import { LoginForm } from "@/features/auth/components/LoginForm";
 import { apiBaseUrl } from "@/lib/api/client";
 import { generatePageMetadata } from "@/lib/seo";
+import { isSafeInternalPath } from "@/lib/url-safety";
 
 export const metadata: Metadata = generatePageMetadata({
   title: "Login",
@@ -23,11 +24,10 @@ export default async function LoginPage({
   searchParams: Promise<{ return_url?: string }>;
 }) {
   const { return_url: returnUrl } = await searchParams;
-  // Only accept relative paths starting with `/` and a non-slash, non-backslash
-  // character. Rejects `//evil.com` and `/\evil.com` (browsers normalize `\`
-  // to `/`, making the latter protocol-relative).
+  // URL-parser validation rejects `//evil.com`, `/\evil.com`, and
+  // whitespace/control-character smuggling (`/\t/evil.com`).
   const safeReturnUrl =
-    returnUrl && /^\/[^/\\]/.test(returnUrl) ? returnUrl : undefined;
+    returnUrl && isSafeInternalPath(returnUrl) ? returnUrl : undefined;
   // Self-host instances run local email/password auth; everything else keeps
   // the classic WorkOS OAuth redirect.
   const authMode = await resolveInstanceAuthMode();

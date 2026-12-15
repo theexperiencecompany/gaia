@@ -52,10 +52,11 @@ from app.services.briefing.edition_draws import persist_draws
 from app.services.briefing.edition_image import edition_url
 from app.services.briefing.lifecycle import settle_brief
 from app.services.briefing.message import (
+    brief_links,
+    brief_message,
     brief_path,
     brief_title,
     chat_text,
-    delivered_message,
     email_subject,
     notification_body,
 )
@@ -142,8 +143,9 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
         channel=channel,
         message=ProactiveMessage(
             notice_id=f"brief:{brief.id}:{channel.source.value}",
-            text=chat_text(brief.kind, payload, brief.link),
+            text=chat_text(brief.kind, payload),
             origin=f"{brief.kind} brief",
+            links=brief_links(payload, brief.link),
             message_class=ProactiveMessageClass.ROUTINE,
             image_url=await edition_url(
                 edition.key,
@@ -202,7 +204,13 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
     if DeliveryStep.CONVERSATION not in plan.done:
         await _record_steps(user.id, brief.id, done)
         done = []
-        await post_brief_message(user.id, brief.id, delivered_message(brief.payload), card)
+        await post_brief_message(
+            user.id,
+            brief.id,
+            brief_message(brief.payload),
+            card,
+            brief_links(brief.payload, link=None),
+        )
         done.append((DeliveryStep.CONVERSATION, []))
     if plan.push and BriefChannel.CHAT in plan.channels and DeliveryStep.CHAT not in plan.done:
         await _record_steps(user.id, brief.id, done)

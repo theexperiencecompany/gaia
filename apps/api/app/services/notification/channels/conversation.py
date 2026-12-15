@@ -3,12 +3,16 @@
 from dataclasses import dataclass
 
 from app.constants.notifications import CHANNEL_TYPE_CONVERSATION, DeliveryChannelType
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.notification.notification_models import ChannelDeliveryStatus, NotificationRequest
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.notification.channels.base import ChannelAdapter
-from app.services.notification.channels.external import notice_origin, render_notification_text
+from app.services.notification.channels.external import (
+    notice_origin,
+    notification_links,
+    render_notification_text,
+)
 from app.utils.errors import ConversationNotFoundError
 
 
@@ -20,6 +24,7 @@ class ConversationPayload:
     notification_id: str
     text: str
     origin: str
+    links: tuple[NoticeLink, ...] = ()
 
 
 class ConversationChannelAdapter(ChannelAdapter[ConversationPayload]):
@@ -42,6 +47,7 @@ class ConversationChannelAdapter(ChannelAdapter[ConversationPayload]):
             notification_id=notification.id,
             text=render_notification_text(notification),
             origin=notice_origin(notification),
+            links=notification_links(notification),
         )
 
     async def deliver(self, content: ConversationPayload, user_id: str) -> ChannelDeliveryStatus:
@@ -49,7 +55,10 @@ class ConversationChannelAdapter(ChannelAdapter[ConversationPayload]):
         if not content.text.strip():
             return self._skipped("conversation: nothing to say")
         notice = Notice(
-            id=f"notice:{content.notification_id}", text=content.text, origin=content.origin
+            id=f"notice:{content.notification_id}",
+            text=content.text,
+            origin=content.origin,
+            links=content.links,
         )
         try:
             await accept(runtime_ports(), content.conversation_id, user_id, notice)

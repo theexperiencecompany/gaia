@@ -1,0 +1,177 @@
+"""Check the chat agent's reasons before an open item takes its answer: the one owner of that rule.
+
+The agent quotes the user's words, names the parts of the message it acts on as new requests,
+and says why the words are this item's: the message names what the item is about, the item was
+the last thing GAIA sent before it, or the platform says the message replies to the item's
+message. Code checks each against the message and the conversation log, so a request is never
+read as an answer to something that was only waiting nearby.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+import re
+from typing import TYPE_CHECKING, Literal, get_args
+
+from app.db.repositories.conversation_log import conversation_log_repository
+from app.models.conversation_log_models import (
+    ApprovalRequested,
+    Entry,
+    Notice,
+    Reply,
+    UserMessage,
+)
+
+if TYPE_CHECKING:
+    # open_items answers through this check, so it cannot be imported at run time.
+    from app.services.hil.open_items import OpenItem
+
+#: Why the agent reads the user's words as this item's answer.
+Anchor = Literal["follows", "named", "reply_to"]
+_ANCHORS: tuple[Anchor, ...] = get_args(Anchor)
+#: How far back the log is read for what GAIA last sent before the message.
+_LOOKBACK = 40
+_APOSTROPHES = str.maketrans({"’": "'", "‘": "'"})
+
+
+@dataclass(frozen=True)
+class Justification:
+    """The agent's reasons for one answer: the user's words, the requests beside them, and why this item."""
+
+    user_words: str
+    anchor: Anchor
+    requests: tuple[str, ...] = ()
+    choice: str | None = None
+    # The same turn also hands work off, so the message holds a request.
+    handing_off: bool = False
+
+
+@dataclass(frozen=True)
+class SaidTurn:
+    """The user's message an answer is read from, and the log entries before it, oldest first."""
+
+    message: UserMessage
+    before: tuple[Entry, ...]
+
+
+async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTurn | None:
+    """Return the user's message at seq with what came before it; None when seq holds no user message."""
+    logged = await conversation_log_repository.read_log(
+        conversation_id, user_id=user_id, after_seq=max(0, seq - _LOOKBACK), through_seq=seq
+    )
+    if not logged or not isinstance(message := logged[-1].entry, UserMessage):
+        return None
+    return SaidTurn(message=message, before=tuple(entry.entry for entry in logged[:-1]))
+
+
+def refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+    """Return, in words for the agent, why the answer cannot stand; None when every check holds."""
+    text = _plain(said.message.text)
+    quoted = [why.user_words, *why.requests]
+    if any(not _plain(words) or _plain(words) not in text for words in quoted):
+        return (
+            "That isn't recorded: the quote has to be words the user actually wrote in this "
+            "message, and they didn't write that. Leave the item waiting."
+        )
+    if why.handing_off and not why.requests:
+        return (
+            "That isn't recorded: you're also handing off a request from this message. Name "
+            "its words in requests, so they aren't read as this answer too."
+        )
+    if not _free_of_requests(text, _plain(why.user_words), [_plain(r) for r in why.requests]):
+        return (
+            f"That isn't recorded: those words include the request you're acting on, so they "
+            f"don't answer “{item.summary}”. Quote only the part that answers it, without the "
+            "request's words, or leave it waiting."
+        )
+    refused = _anchor_refusal(item, why, said)
+    if refused is not None:
+        holding = [
+            a
+            for a in _ANCHORS
+            if a != why.anchor and _anchor_refusal(item, replace(why, anchor=a), said) is None
+        ]
+        hint = (
+            f" Here {' or '.join(holding)} holds: call answer_open_item again with "
+            f"anchor={holding[0]!r} if their words answer it."
+            if holding
+            else " No reason holds here, so ask them."
+        )
+        return refused + hint
+    return _choice_refusal(item, why.choice)
+
+
+def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+    match why.anchor:
+        case "named":
+            if item.about and _plain(item.about) in _plain(why.user_words):
+                return None
+            return (
+                f"That isn't recorded: the quote doesn't name what “{item.summary}” is about"
+                f"{f' ({item.about})' if item.about else ''}."
+            )
+        case "follows":
+            if _is_items(item, _last_sent(said.before)):
+                return None
+            return (
+                f"That isn't recorded: “{item.summary}” wasn't the last thing GAIA sent before "
+                "their message."
+            )
+        case "reply_to":
+            replied = next(
+                (entry for entry in said.before if entry.id == said.message.reply_to), None
+            )
+            if said.message.reply_to is not None and _is_items(item, replied):
+                return None
+            return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
+
+
+def _choice_refusal(item: OpenItem, choice: str | None) -> str | None:
+    if not item.choices or (
+        choice is not None and _plain(choice) in {_plain(c) for c in item.choices}
+    ):
+        return None
+    offered = " or ".join(f"“{c}”" for c in item.choices)
+    return f"That isn't recorded: “{item.summary}” offered {offered}; pass the one they chose in choice."
+
+
+def _last_sent(before: Sequence[Entry]) -> Entry | None:
+    """Return what GAIA last sent before the message, or None when the user spoke last or nothing was sent."""
+    for entry in reversed(before):
+        match entry:
+            case UserMessage():
+                return None
+            case Notice() | ApprovalRequested():
+                return entry
+            case Reply(text=text) if text.strip():
+                return entry
+    return None
+
+
+def _is_items(item: OpenItem, entry: Entry | None) -> bool:
+    """Return whether entry is the item's own ask: its approval request, or the notice carrying its words."""
+    match entry:
+        case ApprovalRequested(approval_id=approval_id):
+            return approval_id == item.id
+        case Notice(text=text):
+            return _plain(item.summary) in _plain(text)
+    return False
+
+
+def _free_of_requests(text: str, words: str, requests: list[str]) -> bool:
+    """Return whether some occurrence of words in text overlaps no occurrence of any request."""
+    taken = [span for request in requests for span in _spans(text, request)]
+    return any(
+        all(end <= start or begin >= stop for start, stop in taken)
+        for begin, end in _spans(text, words)
+    )
+
+
+def _spans(text: str, words: str) -> list[tuple[int, int]]:
+    return [(found.start(), found.end()) for found in re.finditer(re.escape(words), text)]
+
+
+def _plain(text: str) -> str:
+    # Both sides of every comparison are joined alike, so the joiner is never observed.
+    return " ".join(text.translate(_APOSTROPHES).casefold().split())  # pragma: no mutate

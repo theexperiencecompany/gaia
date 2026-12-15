@@ -13,6 +13,7 @@ from app.constants.platform_links import Platform
 from app.models.oauth_models import OAuthStateData
 from app.services.platform_link_completion import complete_platform_link
 from app.utils.errors import AppError
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.wide_events import log
 
 
@@ -227,7 +228,7 @@ async def _link_platform_account(
         log.audit(
             "platform account link failed",
             actor=user_id,
-            resource=platform_user_id,
+            resource=hash_platform_user_id(platform_user_id),
             provider=config.platform,
             error_type=type(e).__name__,
         )
@@ -235,7 +236,7 @@ async def _link_platform_account(
     log.audit(
         "platform account linked",
         actor=user_id,
-        resource=platform_user_id,
+        resource=hash_platform_user_id(platform_user_id),
         provider=config.platform,
         is_new_link=completion.link.is_new_link,
     )

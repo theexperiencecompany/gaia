@@ -332,15 +332,12 @@ async def authenticate_workos_session(
         # Retrieve user from database
         try:
             user_email = workos_user.email
-            log.set(auth_provider="workos", user_email=user_email)
+            log.set(auth_provider="workos")
             user_doc = await user_repository.get_by_email(user_email)
 
             if user_doc is None:
                 # User doesn't exist in our database
-                log.warning(
-                    f"{LogTag.AGENT} User authenticated but not found in database",
-                    user_email=user_email,
-                )
+                log.warning(f"{LogTag.AGENT} User authenticated but not found in database")
                 return None, new_session
 
             # Prepare user info for return

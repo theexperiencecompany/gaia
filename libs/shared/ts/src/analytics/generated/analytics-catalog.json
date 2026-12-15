@@ -1899,10 +1899,6 @@
           "composition_salvaged": {
             "title": "Composition Salvaged",
             "type": "boolean"
-          },
-          "voice_salvaged": {
-            "title": "Voice Salvaged",
-            "type": "boolean"
           }
         },
         "required": [
@@ -1919,8 +1915,7 @@
           "pool_item_count",
           "series_count",
           "source_count",
-          "composition_salvaged",
-          "voice_salvaged"
+          "composition_salvaged"
         ],
         "title": "BriefingSent",
         "type": "object"

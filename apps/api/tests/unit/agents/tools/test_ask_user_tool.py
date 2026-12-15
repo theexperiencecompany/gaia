@@ -13,6 +13,7 @@ import pytest
 from app.agents.tools import ask_user_tool
 from app.agents.tools.ask_user_tool import AskUserArgs, ask_user, asks_user
 from app.constants.waits import WaitCondition, WaiterKind
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.wait_models import WaitDocument
 
@@ -33,7 +34,7 @@ KEPT = WaitDocument(
     user_id=USER,
     condition=WaitCondition.QUESTION_ANSWERED,
     subject_id="todo-chat",
-    subject_name="Which database? (Tasks / Projects)",
+    subject_name="Which database? Tasks or Projects?",
     waiter=WaiterKind.TODO,
     waiter_id="todo-1",
     created_at=datetime(2026, 12, 5, tzinfo=UTC),
@@ -46,8 +47,15 @@ def seams() -> Iterator[SimpleNamespace]:
         patch.object(ask_user_tool, "ask_question", AsyncMock(return_value=KEPT)) as ask,
         patch.object(ask_user_tool, "wait_for_user", AsyncMock()) as wait,
         patch.object(ask_user_tool, "notify_question_pending", AsyncMock()) as notify,
+        patch.object(
+            approval_ledger_repository,
+            "find_waiting_from_run",
+            AsyncMock(return_value=None),
+            # create=True: the regression lane runs this suite against a base without the read.
+            create=True,
+        ) as waiting,
     ):
-        yield SimpleNamespace(ask=ask, wait=wait, notify=notify)
+        yield SimpleNamespace(ask=ask, wait=wait, notify=notify, waiting=waiting)
 
 
 async def _ask(**args: object) -> ToolMessage:
@@ -59,23 +67,63 @@ async def _ask(**args: object) -> ToolMessage:
 
 
 class TestAskUser:
+    @pytest.mark.parametrize("missing", ["conversation_id", "stream_id"])
+    async def test_a_run_it_cannot_place_is_not_looked_up_for_approvals(
+        self, seams: SimpleNamespace, missing: str
+    ) -> None:
+        placed = {**CONFIG["configurable"], missing: None}
+        result = await ask_user.ainvoke(
+            {
+                "type": "tool_call",
+                "name": "ask_user",
+                "id": "call-1",
+                "args": {"question": "Which database?", "about": "Notion"},
+            },
+            config={**CONFIG, "configurable": placed},
+        )
+
+        assert isinstance(result, ToolMessage)
+        seams.waiting.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_a_run_waiting_on_its_own_approval_asks_nothing_more(
+        self, seams: SimpleNamespace
+    ) -> None:
+        """Regression: a WHOOP todo run asked "Please approve the pending…" beside its own approval notice."""
+        seams.waiting.return_value = SimpleNamespace(summary="Connect “WHOOP MCP”")
+
+        asked = await _ask(question="Please approve the pending WHOOP connection", about="WHOOP")
+
+        assert asked.status == "error"
+        assert asked.content == (
+            "The user was already asked to approve Connect “WHOOP MCP”; that ask is this run's "
+            "question. Do not ask about it again: finish, saying the run waits on it."
+        )
+        seams.waiting.assert_awaited_once_with("todo-chat", "stream-1")
+        seams.ask.assert_not_awaited()
+        seams.notify.assert_not_awaited()
+
     async def test_the_question_is_kept_for_the_runs_owner_told_once_and_is_the_result(
         self, seams: SimpleNamespace
     ) -> None:
-        asked = await _ask(question="Which database?", choices=["Tasks", "Projects"])
+        asked = await _ask(
+            question="Which database?", about="Notion", choices=["Tasks", "Projects"]
+        )
 
-        worded = "Which database? (Tasks / Projects)"
+        worded = "Which database? Tasks or Projects?"
         assert (asked.status, asked.content) == ("success", worded)
         run, user, question = seams.ask.await_args.args
         assert isinstance(run, AgentConfigurableView)
         assert (run.active_todo_id, user, question) == ("todo-1", USER, worded)
+        # What it is about and what it offered are kept with it: an answer is checked against them.
+        assert seams.ask.await_args.kwargs == {"about": "Notion", "choices": ["Tasks", "Projects"]}
         seams.notify.assert_awaited_once_with(KEPT, "call-1")
         seams.wait.assert_not_awaited()
 
     async def test_naming_an_integration_waits_on_its_connection_too(
         self, seams: SimpleNamespace
     ) -> None:
-        await _ask(question="Connect Notion?", resume_when_connected="Notion")
+        await _ask(question="Connect Notion?", about="Notion", resume_when_connected="Notion")
 
         run, user, condition, subject, name = seams.wait.await_args.args
         assert run is seams.ask.await_args.args[0]
@@ -89,7 +137,7 @@ class TestAskUser:
     async def test_an_unknown_integration_is_refused_before_anything_is_kept(
         self, seams: SimpleNamespace
     ) -> None:
-        asked = await _ask(question="Connect it?", resume_when_connected="not-a-thing")
+        asked = await _ask(question="Connect it?", about="it", resume_when_connected="not-a-thing")
 
         assert asked.status == "error"
         assert asked.content == (
@@ -104,7 +152,7 @@ class TestAskUser:
     ) -> None:
         seams.ask.return_value = None
 
-        asked = await _ask(question="Which database?")
+        asked = await _ask(question="Which database?", about="Notion")
 
         assert asked.status == "error"
         assert asked.content == (
@@ -117,7 +165,7 @@ class TestAskUser:
     async def test_a_question_with_no_words_is_refused_before_anything_is_kept(
         self, seams: SimpleNamespace, question: str
     ) -> None:
-        asked = await _ask(question=question)
+        asked = await _ask(question=question, about="Notion")
 
         assert (asked.status, asked.content) == (
             "error",
@@ -133,7 +181,7 @@ class TestAskUser:
             patch("app.agents.tools.ask_user_tool.wait_repository.take", AsyncMock()) as withdrawn,
             pytest.raises(RuntimeError, match="notifications down"),
         ):
-            await _ask(question="Which database?")
+            await _ask(question="Which database?", about="Notion")
 
         withdrawn.assert_awaited_once_with(KEPT)
 
@@ -142,10 +190,16 @@ class TestAsksUser:
     def test_a_turn_that_asks_ends_the_run(self) -> None:
         turn = AIMessage(
             content="",
-            tool_calls=[{"name": "ask_user", "args": {"question": "Which one?"}, "id": "a1"}],
+            tool_calls=[
+                {
+                    "name": "ask_user",
+                    "args": {"question": "Which one?", "about": "Notion"},
+                    "id": "a1",
+                }
+            ],
         )
 
-        assert asks_user(turn, {}) == AskUserArgs(question="Which one?")
+        assert asks_user(turn, {}) == AskUserArgs(question="Which one?", about="Notion")
 
     @pytest.mark.parametrize(
         "calls",
@@ -157,3 +211,20 @@ class TestAsksUser:
     )
     def test_a_turn_without_a_valid_ask_goes_on(self, calls: list[dict[str, Any]]) -> None:
         assert asks_user(AIMessage(content="", tool_calls=calls), {}) is None
+
+
+@pytest.mark.parametrize(
+    ("choices", "worded"),
+    [
+        (["Work", "Personal"], "Which calendar? Work or Personal?"),
+        (["Work", "Personal", "Family"], "Which calendar? Work, Personal or Family?"),
+        (["  Work ", "Personal"], "Which calendar? Work or Personal?"),
+        (["Work"], "Which calendar? Work?"),
+        (None, "Which calendar?"),
+    ],
+)
+def test_choices_read_as_part_of_the_question(choices: list[str] | None, worded: str) -> None:
+    assert (
+        AskUserArgs(question="Which calendar?", about="Google Calendar", choices=choices).worded
+        == worded
+    )

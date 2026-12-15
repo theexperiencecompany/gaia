@@ -39,6 +39,7 @@ from app.services.outbound_delivery import OutboundResult
 from app.services.platform_link_code_service import LinkCodeClaim, PlatformLinkCodePayload
 from app.services.platform_link_completion import PostLinkSideEffectError
 from app.utils.errors import AppError
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log, log_context
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -220,7 +221,7 @@ class TestCreateLinkToken:
             {
                 "msg": "platform link token issued",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "user123",
+                "resource": hash_platform_user_id("user123"),
                 "provider": "discord",
             }
         ]
@@ -240,7 +241,7 @@ class TestCreateLinkToken:
             {
                 "msg": "platform link token rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "user123",
+                "resource": hash_platform_user_id("user123"),
                 "provider": "discord",
                 "reason": "platform_header_mismatch",
             }
@@ -263,7 +264,7 @@ class TestCreateLinkToken:
             {
                 "msg": "platform link token rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "user123",
+                "resource": hash_platform_user_id("user123"),
                 "provider": "discord",
                 "reason": "platform_user_id_header_mismatch",
             }
@@ -790,7 +791,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code already redeemed by this account",
                 "actor": LINKED_USER_ID,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
             }
         ]
@@ -822,7 +823,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code already being redeemed by this account",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
             }
         ]
@@ -1082,7 +1083,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform account linked via one-tap code",
                 "actor": LINKED_USER_ID,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
             }
         ]
@@ -1108,7 +1109,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
                 "reason": "unknown_or_expired_code",
             }
@@ -1135,7 +1136,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
                 "reason": "platform_header_mismatch",
             }

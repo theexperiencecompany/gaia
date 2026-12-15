@@ -3184,6 +3184,97 @@ groups:
           severity: warning
           service: api
 
+      # 21. A message GAIA had to write never reached the user. gaia_tell_total{outcome}
+      # counts every message written from facts (services/conversation/tell.py): an
+      # approval, a question or a browser step waiting on the user. failed means the
+      # model could not write it through about four minutes of retries, so nothing was
+      # sent at all: code never words a fallback. One is already a user left waiting.
+      - uid: gaia-tell-failed
+        title: GAIA could not write a message the user is waiting on
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_tell_total{outcome="failed"}[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} messages GAIA had
+            to write were never sent in the last 15 minutes{{ else }}Unable to read
+            the tell count — this rule could not be evaluated, which almost always
+            means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            An approval, a question or a browser step is waiting on a user who was
+            never told: the model that writes the message failed every retry. The
+            "tell: the message could not be written and sent" log line carries the
+            tell id, the user, the conversation and the error. Fix the model or
+            provider failure; the ask itself still waits in its chat in GAIA.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-tell-failed
+        labels:
+          severity: warning
+          service: api
+
+      # 22. A brief GAIA could not write was not sent. gaia_brief_voice_failed_total counts
+      # each brief whose voice failed its fact check on every attempt
+      # (services/briefing/prose.py): code never writes a brief of its own, so that user
+      # got no brief today. One is already a missed brief.
+      - uid: gaia-brief-voice-failed
+        title: A brief was not sent because GAIA could not write it
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_brief_voice_failed_total[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} briefs were not sent in
+            the last 15 minutes because their voice never held to its facts{{ else }}Unable
+            to read the brief voice count — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A user got no brief: every draft the model wrote broke a fact check. The
+            brief run's wide event carries brief_voice.rejections, one line per attempt
+            naming what broke. Fix the prompt, the check or the provider they share.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-voice-failed
+        labels:
+          severity: warning
+          service: api
+
       # The app engine's Postgres pool, statements and errors (apps/api/app/db/metrics.py).
       # Ratio rules need a minimum volume, so a quiet hour's single slow checkout stays quiet.
       - uid: gaia-postgres-pool-wait
@@ -3635,6 +3726,46 @@ groups:
             check the branch's maintenance history (pscale maintenance list) and the PlanetScale
             status page, and look for out-of-memory events if it repeats.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-postgres-restarted
+        labels:
+          severity: warning
+          service: postgres
+
+      # The planetscale scrape's service token expires 2027-12-14 12:09:20 UTC
+      # (PlanetScale caps tokens at one year). Rotating it means updating this epoch.
+      - uid: gaia-planetscale-metrics-token-expiring
+        title: The PlanetScale metrics token expires soon
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: vector((1828786160 - time()) / 86400)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [30] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The PlanetScale metrics token expires in {{ printf "%.0f" $values.B.Value }} days (threshold 30){{ else }}Unable to evaluate the token expiry, which almost always means Prometheus is down.{{ end }}
+          description: >-
+            When the token expires, Prometheus can no longer read PlanetScale's metrics and
+            every gaia-planetscale-* alert goes silent. Create a new token with
+            read_metrics_endpoints, store it as a new gaia_planetscale_metrics_token Swarm
+            secret, redeploy, delete the old token, then update the expiry epoch in this rule.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-metrics-token-expiring
         labels:
           severity: warning
           service: postgres

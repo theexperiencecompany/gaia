@@ -33,7 +33,7 @@ async def list_marketplace_integrations(category: str | None = None) -> Marketpl
 @router.get("/{integration_id}", response_model=IntegrationResponse)
 async def get_marketplace_integration(integration_id: str) -> IntegrationResponse:
     log.set(operation="get_marketplace_integration", integration_id=integration_id)
-    integration = await get_integration_details(integration_id)
+    integration = await get_integration_details(integration_id, public_only=True)
     if not integration:
         raise HTTPException(status_code=404, detail="Integration not found")
     log.set(integration_name=integration.name if hasattr(integration, "name") else None)
