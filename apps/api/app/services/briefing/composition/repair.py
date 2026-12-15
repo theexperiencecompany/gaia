@@ -34,7 +34,7 @@ from app.models.brief_composition_models import (
 from app.models.brief_item_models import GroupState
 from app.services.briefing.candidates.subjects import same_text_key
 from app.services.briefing.composition.checks import block_problems
-from app.services.briefing.composition.spread import owed_for_spread
+from app.services.briefing.composition.coverage import also_note, uncovered
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.slots import SlotValues
 
@@ -137,10 +137,12 @@ def _asks(block: ComposedBlock) -> bool:
     )
 
 
-def _room_for_asks(blocks: list[ComposedBlock], owed: Collection[int]) -> list[ComposedBlock]:
-    """Drop blocks until the page holds MAX_BRIEF_BLOCKS: the last that ask nothing, then the last asks, never one placing an owed item while another can go."""
+def _room_for_asks(
+    blocks: list[ComposedBlock], owed: Collection[int], limit: int = MAX_BRIEF_BLOCKS
+) -> list[ComposedBlock]:
+    """Drop blocks until the page holds limit: the last that ask nothing, then the last asks, never one placing an owed item while another can go."""
     kept = list(blocks)
-    while len(kept) > MAX_BRIEF_BLOCKS:
+    while len(kept) > limit:
         spare = [
             i for i, b in enumerate(kept) if not any(item.id in owed for item in placed_items(b))
         ]
@@ -196,8 +198,8 @@ def _merged_into_earlier(blocks: list[ComposedBlock], group: ComposedItems) -> b
 def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
     """Enforce what code decides alone: known ids and titles once each, one group per heading, producers' sides, one lead, the chart cap.
 
-    A pending approval no brief has shown and every must-show item always have their place, and so does each waiting app's
-    first ask the composer left out: the composer's choice is what else fills the page.
+    A pending approval no brief has shown and every must-show item always have their place: the
+    composer's choice is what else fills the page.
     """
     seen: set[int] = set()
     # Two items the composer titles alike are one subject to the reader, even from two todos.
@@ -227,9 +229,18 @@ def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
                 blocks.append(block)
         else:
             blocks.append(block)
-    owed += [i for i in owed_for_spread(seen, pool) if i not in owed]
     missing = [_placed(i, pool.items[i]) for i in owed if i not in seen]
     return BriefComposition(blocks=_with_owed(blocks, missing, pool) if missing else blocks)
+
+
+def with_coverage(composition: BriefComposition, pool: FactPool) -> BriefComposition:
+    """End the composition with one line naming each group with news it left unsaid, room made for it."""
+    if not uncovered(composition, pool):
+        return composition
+    blocks = _room_for_asks(list(composition.blocks), set(_owed(pool)), MAX_BRIEF_BLOCKS - 1)
+    trimmed = BriefComposition(blocks=blocks)
+    note = also_note(uncovered(trimmed, pool), pool)
+    return trimmed if note is None else BriefComposition(blocks=[*blocks, note])
 
 
 def _as_group(lead: ComposedLead) -> ComposedItems:

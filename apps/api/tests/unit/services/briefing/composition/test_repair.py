@@ -11,7 +11,7 @@ from app.constants.briefing import (
     BriefAction,
     BriefOutcome,
 )
-from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_composition_models import (
     BriefComposition,
     ChartKind,
@@ -52,7 +52,7 @@ _MEETINGS = DataSeries(
     shape=SeriesShape.TIME_SERIES,
     points=[SeriesPoint(x=f"2026-11-{d:02d}", y=d % 3) for d in range(5, 12)],
 )
-NOTE = ComposedNote(kind="note", text="A light day.")
+NOTE = ComposedNote(kind="note", text="A light day.", covers=[])
 #: Two full groups' worth of items: as many as the old ten-item page budget held.
 _FULL = 10
 
@@ -240,7 +240,9 @@ class TestOneHeading:
 
 
 APPROVAL = _candidate(
-    "Connect integration", origin=CandidateOrigin.APPROVAL, action=BriefAction.APPROVE
+    "Connect integration",
+    origin=CandidateOrigin.APPROVAL,
+    action=BriefAction.APPROVE,
 )
 PLACED_APPROVAL = ComposedItems(
     kind="items",
@@ -271,7 +273,7 @@ class TestAnApprovalNoBriefHasShown:
                     external_id="approval:1",
                     first_seen=datetime(2026, 11, 9, tzinfo=UTC),
                     times_shown=1,
-                )
+                ),
             }
         )
 
@@ -473,33 +475,6 @@ def _app_ask(title: str, source: str, app: str) -> BriefCandidate:
     return _candidate(title, origin=CandidateOrigin.APP_SIGNAL, source=source, app=app)
 
 
-class TestEveryAppThatNeedsTheUser:
-    @pytest.mark.regression
-    def test_with_three_apps_waiting_none_is_crowded_out_by_one(self) -> None:
-        """Regression: Linear's 28 rows filled the brief and Slack and Notion said nothing."""
-        linear = [_app_ask(f"Issue {n}", "linear", "Linear") for n in range(1, 6)]
-        pool = _pool(
-            *linear,
-            _app_ask("Prod alert in #ops", "slack", "Slack"),
-            _app_ask("Spec comment", "notion", "Notion"),
-        )
-        only_linear = _of(_group(*(_item(n, title=f"Issue {n}") for n in range(1, 6))))
-
-        placed = [
-            pool.items[i.id].source
-            for b in repaired(only_linear, pool).blocks
-            for i in placed_items(b)
-        ]
-
-        assert {"slack", "notion"} <= set(placed)
-
-    def test_with_two_apps_waiting_the_composer_keeps_its_choice(self) -> None:
-        pool = _pool(_app_ask("Issue 1", "linear", "Linear"), _app_ask("Alert", "slack", "Slack"))
-        composition = _of(_group(_item(1, title="Issue 1")))
-
-        assert repaired(composition, pool) == composition
-
-
 class TestThePoolsOwnBrief:
     @pytest.mark.regression
     def test_every_item_waiting_on_the_user_is_placed_in_groups_of_at_most_five(self) -> None:
@@ -669,14 +644,16 @@ class TestADerivedHeading:
 
 class TestWhatABriefMustShow:
     def test_a_must_show_item_the_composer_left_out_is_placed(self) -> None:
-        pool = _pool(_candidate("Deploy failed", must_show=True), _candidate("Other"))
+        pool = _pool(
+            _candidate("Deploy failed", must_show=MustShowReason.FAILED), _candidate("Other")
+        )
 
         blocks = repaired(BriefComposition(blocks=[]), pool).blocks
 
         assert [i.id for b in blocks for i in placed_items(b)] == [1]
 
     def test_a_must_show_item_titled_like_an_earlier_item_is_still_placed(self) -> None:
-        pool = _pool(_candidate("Deploy"), _candidate("Deploy", must_show=True))
+        pool = _pool(_candidate("Deploy"), _candidate("Deploy", must_show=MustShowReason.FAILED))
         twins = _of(_group(_item(1, title="Deploy"), _item(2, title="Deploy")))
 
         blocks = repaired(twins, pool).blocks
@@ -684,7 +661,9 @@ class TestWhatABriefMustShow:
         assert sorted(i.id for b in blocks for i in placed_items(b)) == [1, 2]
 
     def test_salvage_places_again_a_must_show_item_it_filtered_out(self) -> None:
-        pool = _pool(_candidate("Ask"), _candidate("Deploy failed", must_show=True))
+        pool = _pool(
+            _candidate("Ask"), _candidate("Deploy failed", must_show=MustShowReason.FAILED)
+        )
         blank = ComposedItem(id=2, action=BriefAction.REVIEW, outcome=None, title="", detail=None)
         broken = _of(_group(_item(1), blank))
 
@@ -693,7 +672,7 @@ class TestWhatABriefMustShow:
         assert sorted(i.id for b in blocks for i in placed_items(b)) == [1, 2]
 
     def test_salvage_does_not_place_twice_a_must_show_item_that_survived(self) -> None:
-        pool = _pool(_candidate("Deploy failed", must_show=True))
+        pool = _pool(_candidate("Deploy failed", must_show=MustShowReason.FAILED))
 
         blocks = salvaged(_of(_group(_item(1))), pool, pool_values(pool)).blocks
 
@@ -701,7 +680,7 @@ class TestWhatABriefMustShow:
 
     def test_a_full_page_gives_up_another_ask_before_a_must_show_item(self) -> None:
         asks = [_candidate(f"Ask {n}") for n in range(1, 8)]
-        pool = _pool(*asks, _candidate("Deploy failed", must_show=True))
+        pool = _pool(*asks, _candidate("Deploy failed", must_show=MustShowReason.FAILED))
         full = BriefComposition(
             blocks=[
                 _lead(_item(1)),
@@ -715,7 +694,9 @@ class TestWhatABriefMustShow:
         assert 8 in [i.id for b in blocks for i in placed_items(b)]
 
     def test_a_page_of_nothing_but_must_show_items_drops_the_last_block(self) -> None:
-        pool = _pool(*(_candidate(f"Failed {n}", must_show=True) for n in range(1, 9)))
+        pool = _pool(
+            *(_candidate(f"Failed {n}", must_show=MustShowReason.FAILED) for n in range(1, 9))
+        )
         seven = BriefComposition(
             blocks=[_group(_item(n), heading=f"Heading {n}") for n in range(1, 8)]
         )

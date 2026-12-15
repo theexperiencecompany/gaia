@@ -29,9 +29,10 @@ from app.services.briefing.composition.checks import (
     composition_problems,
     must_show_problems,
 )
+from app.services.briefing.composition.coverage import coverage_problems, uncovered
 from app.services.briefing.composition.headings import heading_problems
 from app.services.briefing.composition.prompt import composition_prompt
-from app.services.briefing.composition.repair import headed, repaired, salvaged
+from app.services.briefing.composition.repair import headed, repaired, salvaged, with_coverage
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.fact_pool.render import pool_block
 from app.services.briefing.kinds import BriefKindSpec
@@ -146,6 +147,7 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
         # Judged on the answer as written: repair places a must-show item itself, but only the composer words it.
         left_out = _must_show_left_out(answer, pool)
         problems = _contract_problems(kept, pool, values, spec.must_place) + left_out
+        problems += coverage_problems(kept, pool)
         if left_out:
             # The retry and the salvage see the answer as written, not with a line code placed for it.
             kept = answer
@@ -165,7 +167,10 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
         composition = last or BriefComposition(blocks=[])
         if left_out := _must_show_left_out(composition, pool):
             log.error("briefing.must_show_left_out", problems=left_out)
-        return done(salvaged(composition, pool, values), salvaged=True)
+        kept = salvaged(composition, pool, values)
+        if unsaid := uncovered(kept, pool):
+            log.warning("briefing.groups_left_out", groups=unsaid)
+        return done(with_coverage(kept, pool), salvaged=True)
 
     return await checked_structured_call(
         user_id,

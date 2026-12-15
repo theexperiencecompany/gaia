@@ -61,6 +61,7 @@ FAILED_NEEDS_RETRY = "a failed item needs the user: give it action retry in a ne
 
 NO_POOL_QUOTE = "{where}: no quote {id} in the pool"
 NO_POOL_GOAL = "{where}: no goal {id} in the pool"
+NO_POOL_GROUP = "{where}: covers names no group in the pool: {ids}"
 
 #: How a placed id is named when a composition places it twice.
 PLACED_ITEM = "item {id}"
@@ -76,12 +77,9 @@ SHARED_HEADING = (
 MUST_SHOW_LEFT_OUT = (
     "items {ids} must show and the brief places none of them; write each in, in your own words"
 )
-APP_LEFT_OUT = (
-    "{app} has items waiting on the user and the brief places none of them; place at least one"
-)
-APP_OVER_SHARE = (
-    "{app} holds {count} of the placed items, more than its share of {share}, while other apps' "
-    "asks go unsaid; place theirs instead of more of {app}'s"
+GROUPS_LEFT_OUT = (
+    "groups {groups} hold news and the brief says nothing of them; place an item of each, or "
+    "write a note that sums it up and names it in covers"
 )
 TOO_MANY_CHARTS = "{count} charts; a brief holds at most {limit}"
 TOO_MANY_LEADS = "{count} leads; a brief has at most one"

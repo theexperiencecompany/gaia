@@ -37,7 +37,7 @@ from app.models.brief_composition_models import (
 from app.models.brief_item_models import GroupState
 from app.models.brief_pool_models import DataSeries, SeriesShape
 from app.services.briefing.candidates.subjects import same_text_key
-from app.services.briefing.composition.spread import spread_problems
+from app.services.briefing.fact_pool.groups import pool_groups
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.slots import SlotError, SlotValues, render_slots, slot_problems
 
@@ -239,7 +239,9 @@ def _own_problems(
     if isinstance(block, ComposedProgress):
         known = block.goal_id in pool.goals_by_id
         return [] if known else [says.NO_POOL_GOAL.format(where=where, id=block.goal_id)]
-    return _text_problems(where, "text", block.text, BRIEF_NOTE_MAX_CHARS, values)
+    unknown = [group for group in block.covers if group not in pool_groups(pool)]
+    named = [says.NO_POOL_GROUP.format(where=where, ids=", ".join(unknown))] if unknown else []
+    return named + _text_problems(where, "text", block.text, BRIEF_NOTE_MAX_CHARS, values)
 
 
 def _block_problems(
@@ -344,6 +346,4 @@ def composition_problems(
     if repeated:
         problems.append(says.PLACED_TWICE.format(ids=", ".join(repeated)))
     problems += _shared_heading_problems(composition)
-    placed = (item.id for block in composition.blocks for item in placed_items(block))
-    problems += spread_problems(placed, pool)
     return problems + _budget_problems(composition) + _slot_problems(composition, values)

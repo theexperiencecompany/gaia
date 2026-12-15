@@ -21,7 +21,6 @@ from tests.briefing_run_world import (
     held,
     idle_day,
     own,
-    own_open,
     quiet_day,
     read_by,
     shown_before,
@@ -40,15 +39,11 @@ from app.constants.briefing import (
     BriefingKind,
     BriefingRunOutcome,
 )
-from app.constants.integrations import ReadReason
 from app.constants.notifications import (
     NotificationKind,
 )
 from app.models.brief_composition_models import BriefComposition
-from app.models.brief_payload_models import (
-    BriefingMood,
-    UnreadSource,
-)
+from app.models.brief_payload_models import BriefingMood
 from app.models.brief_view_models import BriefNoteNotification
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
@@ -97,60 +92,24 @@ class TestAQuietDay:
         assert world.capture.call_args.args[1].form == "quiet_note"
         assert world.bags == bags_before
 
-    async def test_the_note_says_what_the_run_could_not_read_and_what_is_overdue(
-        self, world: World
+    @pytest.mark.parametrize("unread", ["app", "calendar"])
+    async def test_a_day_any_app_went_unread_on_is_never_a_quiet_nothing_new(
+        self, world: World, unread: str
     ) -> None:
+        """Founder rule: "nothing new" only when nothing changed and every app was read; Nov 24 said it with nine unread."""
         quiet_day(world)
-        world.calendar = CalendarGap.UNAVAILABLE
-        world.scouts = [
-            skipped("GitHub", ScoutSkipReason.SIGNED_OUT),
-            skipped("Notion"),
-            read_by("Linear"),
-            read_by("Todoist"),
-            read_by("Slack", ScoutOutcome.BASELINE),
-        ]
-        # Seventy past due, every one already shown as it stands: nothing new to place.
-        overdue = own_open(70, overdue=70)
-        world.todos.add(*overdue)
-        shown_before(world, *(d.id or "" for d in overdue), times=2)
-        unread = [
-            UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
-            UnreadSource(app="Notion", reason=ReadReason.READ_FAILED),
-        ]
-
-        await run_brief(USER, BriefingKind.DAILY)
-
-        payload = world.stored()
-        assert payload.message == expected_note(
-            BriefingKind.DAILY,
-            QuietFacts(calendar=CalendarGap.UNAVAILABLE, overdue=70, unread=unread),
-        )
-        assert payload.sources_unavailable == unread
-        assert (
-            "Not read today: GitHub (signed out); Notion (couldn't read). Reconnect signed-out "
-            "apps in Settings, Integrations."
-        ) in payload.message.splitlines()
-
-    async def test_a_day_most_apps_went_unread_on_is_never_a_quiet_nothing_new(
-        self, world: World
-    ) -> None:
-        """Replay of Nov 24: nine apps went unread and the brief said "Nothing new in what I could read"."""
-        quiet_day(world)
-        world.scouts = [
-            *(skipped(app) for app in ("Airtable", "Asana", "ClickUp", "HubSpot", "Notion")),
-            skipped("Linear", ScoutSkipReason.SIGNED_OUT),
-            read_by("Todoist"),
-            read_by("GitHub", ScoutOutcome.BASELINE),
-        ]
+        world.scouts = [read_by("Todoist"), read_by("GitHub", ScoutOutcome.BASELINE)]
+        if unread == "app":
+            world.scouts.append(skipped("Linear", ScoutSkipReason.SIGNED_OUT))
+        else:
+            world.calendar = CalendarGap.UNAVAILABLE
 
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
         assert payload.form is BriefForm.EDITION
-        assert payload.message.splitlines()[-1] == (
-            "Not read today: Linear (signed out); Airtable, Asana, ClickUp and 2 others "
-            "(couldn't read). Reconnect signed-out apps in Settings, Integrations."
-        )
+        named = "Linear (signed out)" if unread == "app" else "Google Calendar (couldn't read)"
+        assert payload.message.splitlines()[-1].startswith(f"Not read today: {named}")
 
     async def test_an_app_read_again_is_no_longer_named(self, world: World) -> None:
         """The record an earlier brief left says couldn't read; this brief read it, so it is cleared."""
@@ -164,9 +123,10 @@ class TestAQuietDay:
         assert world.today(BriefingKind.WEEKLY) is not None
         assert world.stored().sources_unavailable == []
 
-    async def test_a_quiet_note_accounts_for_the_held_results_it_carries(
+    async def test_a_held_result_is_news_so_the_day_is_no_quiet_nothing_new(
         self, world: World
     ) -> None:
+        """Founder rule: "nothing new" only when nothing changed; a composer that left a digest out once made it quiet."""
         quiet_day(world)
         world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
         world.composer.side_effect = None
@@ -174,7 +134,7 @@ class TestAQuietDay:
 
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
-        assert world.stored().form is BriefForm.QUIET_NOTE
+        assert world.stored().form is BriefForm.EDITION
         assert world.pending.consumed == [["33112ee14ee469c3eb52fe90"]]
 
     @pytest.mark.parametrize(
@@ -381,7 +341,7 @@ class TestAQuietWeek:
     async def test_a_quiet_week_note_goes_on_from_the_last_edition_and_is_counted(
         self, world: World
     ) -> None:
-        world.calendar = CalendarGap.UNAVAILABLE
+        world.calendar = CalendarGap.NOT_CONNECTED
         world.todos.rows.clear()
         # A todo past due is due news, so a quiet week holds only their undated backlog.
         world.todos.add(own("u9", "Sort the garage"))
@@ -396,7 +356,10 @@ class TestAQuietWeek:
         assert payload.message == expected_note(
             BriefingKind.WEEKLY,
             QuietFacts(
-                calendar=CalendarGap.UNAVAILABLE, overdue=0, still_quiet=True, last_edition=edition
+                calendar=CalendarGap.NOT_CONNECTED,
+                overdue=0,
+                still_quiet=True,
+                last_edition=edition,
             ),
         )
         assert (payload.lede, payload.caption, payload.template_family) == ("", "", None)

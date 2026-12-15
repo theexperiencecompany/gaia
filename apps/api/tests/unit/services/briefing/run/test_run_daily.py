@@ -442,6 +442,7 @@ class TestTheEdition:
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
-        assert (payload.template_family, payload.blocks) == ("menu", [])
+        # The work it left unsaid gets the one line code writes; Menu draws that, not the progress.
+        assert (payload.template_family, [b.kind for b in payload.blocks]) == ("menu", ["note"])
         assert [b.kind for b in payload.undrawn] == ["progress"]
         world.post.assert_awaited_once()

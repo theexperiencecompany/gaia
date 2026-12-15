@@ -1,6 +1,6 @@
 """The quiet note: what a brief says instead of an edition when nothing new needs the reader."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 from app.constants.briefing import (
     QUIET_NOTE_CALENDAR_UNREAD,
@@ -9,18 +9,16 @@ from app.constants.briefing import (
     QUIET_NOTE_STILL,
     QUIET_NOTE_STILL_FOR,
     QUIET_NOTE_STILL_SINCE,
-    QUIET_NOTE_UNREAD_HEADLINE,
     QUIET_NOTE_WATCH,
     BriefForm,
     BriefingKind,
 )
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefingModel
-from app.models.brief_payload_models import BriefingMood, BriefingPayload, UnreadSource
+from app.models.brief_payload_models import BriefingMood, BriefingPayload
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, when_sent
 from app.services.briefing.kinds import BriefKindSpec
-from app.services.briefing.unread import unread_line
 
 
 @dataclass(frozen=True)
@@ -33,8 +31,6 @@ class QuietFacts:
 
     calendar: CalendarGap | None
     overdue: int = 0
-    #: The connected apps that went unread, and why: the quiet is only of what was read.
-    unread: list[UnreadSource] = field(default_factory=list)
     still_quiet: bool = False
     last_edition: BriefingModel | None = None
 
@@ -58,7 +54,7 @@ async def continued(
 def _quiet_news(spec: BriefKindSpec, facts: QuietFacts, clock: UserClock) -> str:
     """Say there is nothing new; after a quiet brief, since which brief and how many days ago."""
     if not facts.still_quiet:
-        return QUIET_NOTE_UNREAD_HEADLINE if facts.unread else spec.quiet.nothing_new
+        return spec.quiet.nothing_new
     edition = facts.last_edition
     if edition is None:
         return QUIET_NOTE_STILL
@@ -77,8 +73,6 @@ def quiet_note(clock: UserClock, spec: BriefKindSpec, facts: QuietFacts) -> Brie
         CalendarGap.UNAVAILABLE: QUIET_NOTE_CALENDAR_UNREAD,
     }[facts.calendar]
     lines = [f"{_quiet_news(spec, facts, clock)}{calendar}"]
-    if (unread := unread_line(facts.unread)) is not None:
-        lines.append(unread)
     if facts.overdue:
         lines.append(QUIET_NOTE_OVERDUE.format(count=facts.overdue))
     lines.append(QUIET_NOTE_WATCH)
@@ -86,11 +80,10 @@ def quiet_note(clock: UserClock, spec: BriefKindSpec, facts: QuietFacts) -> Brie
         form=BriefForm.QUIET_NOTE,
         kicker=spec.kicker,
         date=clock.today,
-        headline=QUIET_NOTE_UNREAD_HEADLINE if facts.unread else spec.quiet.headline,
+        headline=spec.quiet.headline,
         lede="",
         caption="",
         mood=BriefingMood.IDLE,
         template_family=None,
         message="\n".join(lines),
-        sources_unavailable=facts.unread,
     )

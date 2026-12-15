@@ -31,9 +31,14 @@ CALENDAR_LISTED_IN = "Calendar {span}: {count} event(s), every one listed below.
 BACKLOG_STATE = "on their list, undated"
 #: How an item an earlier brief already showed, unchanged, is marked: still open, not news.
 REPEAT_MARK = "already shown, still open"
-#: How an item the brief must show is marked, by why.
-MUST_SHOW_FAILED = "must show: failed"
-MUST_SHOW_DUE_TODAY = "must show: due today"
+#: How an item the brief must show is marked, with why.
+MUST_SHOW_MARK = "must show: {reason}"
+#: The pool's groups, one line each: its id, its app, its items and how many of them are news.
+GROUP_LINE = "{group} | {app} | items {ids} | {news} with news"
+#: The line code adds for apps with news the composer never covered.
+ALSO_LINE = "Also: {groups}."
+ALSO_LINE_GROUP = "{app} ({count} new)"
+ALSO_LINE_MORE = " and {count} more apps"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.
@@ -124,7 +129,7 @@ SHOWN_NOT_TOTAL_SERIES = (
     "never the app's whole total"
 )
 #: The pool's parts, and what a part with nothing in it says.
-POOL_PARTS = ("ITEMS", "SERIES", "QUOTES", "GOALS")
+POOL_PARTS = ("ITEMS", "GROUPS", "SERIES", "QUOTES", "GOALS")
 POOL_PART_EMPTY = "(none)"
 RECENT_OPENINGS = (
     "Recent briefs opened on: {openings}. Lead somewhere new unless the same thing still matters "

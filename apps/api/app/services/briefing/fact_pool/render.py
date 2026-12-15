@@ -10,8 +10,10 @@ from app.agents.prompts.brief_fact_prompts import (
     CALENDAR_UNAVAILABLE,
     DONE_BY,
     GOAL_WORK,
+    GROUP_LINE,
     ITEM_STATES_LEGEND,
     LINKABLE,
+    MUST_SHOW_MARK,
     NO_CALENDAR_CONNECTED,
     ON_ONE_SUBJECT,
     OPEN_STATE,
@@ -35,7 +37,7 @@ from app.models.scout_models import SignalImportance
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, due_on
-from app.services.briefing.fact_pool.must_show import must_show_reason
+from app.services.briefing.fact_pool.groups import news_groups, pool_groups
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.formats import dated, day, moment
 from app.services.briefing.scouts.facts import people_note, seen_note
@@ -144,8 +146,8 @@ def item_line(
         parts.append(f"also found by {', '.join(item.also_in)}")
     if (repeat := repeat_note(item, clock)) is not None:
         parts.append(repeat)
-    if item.must_show and voiced is None:
-        parts.append(must_show_reason(item))
+    if item.must_show is not None and voiced is None:
+        parts.append(MUST_SHOW_MARK.format(reason=item.must_show.value))
     if voiced is not None and (art := voiced.artifact) is not None:
         parts += _deliverable(art)
     return " | ".join(parts)
@@ -240,15 +242,31 @@ def goal_line(goal: GoalState) -> str:
     return f"{line} | stuck a week or more: {'; '.join(goal.stalled)}" if goal.stalled else line
 
 
+def group_lines(pool: FactPool) -> list[str]:
+    """Say each group: its id, its app, its items and how many of them are news."""
+    news = news_groups(pool)
+    return [
+        GROUP_LINE.format(
+            group=group,
+            app=pool.items[ids[0]].app,
+            ids=", ".join(map(str, ids)),
+            news=len(news.get(group, [])),
+        )
+        for group, ids in pool_groups(pool).items()
+    ]
+
+
 def pool_block(pool: FactPool) -> str:
     """Lay out every item, series, quote and goal by id; a part with nothing in it says so."""
     clock = pool.context.clock
     today = clock.now_local.date()
     legend = ITEM_STATES_LEGEND.format(done_since=since_note(pool.context.done_since, clock))
-    items, series, quotes, goals = POOL_PARTS
+    items, groups, series, quotes, goals = POOL_PARTS
     parts = [
         f"{items} ({legend})",
         "\n".join(item_line(i, c, clock) for i, c in pool.items.items()) or POOL_PART_EMPTY,
+        groups,
+        "\n".join(group_lines(pool)) or POOL_PART_EMPTY,
         series,
         "\n".join(series_line(s, today) for s in pool.series) or POOL_PART_EMPTY,
         quotes,

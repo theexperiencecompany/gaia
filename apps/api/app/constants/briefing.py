@@ -149,9 +149,6 @@ BRIEF_HEADING_CHECK_TEMPERATURE: Final[float] = 0.0
 # The page budget a composition is held to: what one edition image and a minute's read can carry.
 MAX_BRIEF_BLOCKS: Final[int] = 7
 MAX_ITEMS_PER_BLOCK: Final[int] = 5
-#: Apps waiting on the user from which a brief must place something of each: one app may not crowd
-#: out the rest, and none holds more than its share while another's asks go unsaid.
-BRIEF_SPREAD_MIN_APPS: Final[int] = 3
 #: Rows an edition prints in one group or the calendar; the rest are "+N more in the full brief".
 EDITION_ROWS_SHOWN: Final[int] = 3
 MAX_BRIEF_CHARTS: Final[int] = 2
@@ -245,8 +242,6 @@ QUIET_NOTE_CALENDAR_UNREAD: Final[str] = (
     ". I couldn't read your calendar, so check it before you plan."
 )
 QUIET_NOTE_OVERDUE: Final[str] = "{count} of your own todos are past due."
-#: A quiet brief that could not read every app: its quiet is only of what it read.
-QUIET_NOTE_UNREAD_HEADLINE: Final[str] = "Nothing new in what I could read"
 #: The one line every brief ends with when an app went unread: each app with its plain reason.
 UNREAD_LINE: Final[str] = "Not read today: {apps}."
 UNREAD_LINE_GROUP: Final[str] = "{apps} ({reason})"

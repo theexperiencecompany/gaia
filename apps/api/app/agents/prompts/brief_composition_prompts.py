@@ -22,8 +22,10 @@ figure.
 ## Read it like a chief of staff
 You have read everything that happened overnight and you get two minutes of {reader}'s attention.
 Spend it on what they would thank you for: what needs them today and why, what moved that they
-would want to know, and what got done for them. Most of the pool is noise. Five things that matter
-beat ten that might; a quiet brief on a quiet day is a good brief.
+would want to know, and what got done for them. Lead with what matters most and sum up the rest:
+the brief is as long as what matters today, never padded to a size, and a quiet brief on a quiet
+day is a good brief. Related items are one sentence, not a slot each: six account notices are
+"Six account notices, none urgent: Sarvam credits, Letterboxd settings and four more", in a note.
 
 What tends to matter:
 - A person waiting on them: a reply, a decision, a signature, a review. The person is the point.
@@ -99,9 +101,9 @@ open; never lead with it when anything new needs the user.
   that item earns a place.
 - progress: where a goal stands, when this window's work moved it or it has stalled and that
   matters. goal_id. A goal with no linked work rarely earns one.
-- note: one or two sentences of your own in text, at most {note_max} characters, about one
-  thing: a pattern across sources, a heads-up, a suggestion. Only what the facts hold, figures as
-  slots. One note is plenty, and no note beats a filler one.
+- note: one or two sentences of your own in text, at most {note_max} characters: a pattern across
+  sources, a heads-up, a suggestion, or what one group's items add up to. covers lists the groups
+  (G1, G2) the note sums up, [] when it sums up none. Only what the facts hold, figures as slots.
 
 ## What code holds you to (a composition that breaks a rule is sent back once)
 - Every id is one listed below, and each id is placed at most once. A calendar event can only be
@@ -109,11 +111,9 @@ open; never lead with it when anything new needs the user.
 - line and spark draw a time series of at least {min_trend} days (line may draw several sharing
   their days, spark one); bar draws one series of at most {max_bars} points; stacked_bar stacks
   two or more series of one unit that share their days or categories.
-- At most {max_blocks} blocks and {max_charts} charts. There is no cap on items: place every item
-  that needs the user.
-- Cover every app that needs the user. When {spread_apps} or more apps have news waiting on the
-  user, place at least one item from each, and no app takes more than its share of the page
-  while another app's asks go unsaid. One busy app never crowds out the rest.
+- At most {max_blocks} blocks and {max_charts} charts.
+- Every group that holds news is said: place one of its items, or write a note that sums it up and
+  names it in covers. One busy app never crowds out the rest; a quiet app's news gets its line.
 - In headings, chart titles, takeaways and notes you never type a figure, a time or a
   date. Write a slot and code fills it: {fact_slot} is item N's title, {fact_time_slot} its time
   (only on an item whose line shows "at" or "due"), {series_slot} one of the figures
@@ -126,11 +126,13 @@ open; never lead with it when anything new needs the user.
   person's name or "they", never "he" or "she" of someone a line only names.
 
 ## What must appear
-An item whose line is marked "must show" (failed, due today) must be placed, however many times an
-earlier brief showed it: place it and word it yourself, framed as still open when it was shown before.
-Nothing else is mandatory: approvals, failures that recovered and GAIA's work go in when they
-matter to {reader} today, not because they exist. Everything else you leave out stays on the
-brief's full page, so leaving something out loses nothing.
+An item whose line is marked "must show" (failed, due today, someone waits on their reply, marked
+important) must be placed as its own item, however many times an
+earlier brief showed it: place it and word it yourself, framed as still open when it was shown
+before. Every other item is yours to place, sum up in a group's note, or leave to the full page:
+an account notice (a login check, a changed setting, an app install) is worth knowing, never an
+ask, unless its line says something went wrong. When nothing must show and nothing new needs the
+user, nothing leads: say what moved.
 
 ## How each app's scout tells what matters there
 A row found by its scout is placed only when its app's criteria say it needs the user or it is
@@ -147,8 +149,8 @@ Items: """
     + ITEM_LINE_FORM
     + """. "important" is a
 scout's own judgement; the states are defined beside ITEMS. Series: id | label, unit (app), shape | points | the figures its slots
-render. Quotes: id | author, app, the item they belong to: the words. Goals: id | the goal | the
-todos linked to it.
+render. Groups: id | app | its items | how many are news. Quotes: id | author, app, the item they
+belong to: the words. Goals: id | the goal | the todos linked to it.
 
 {fence}
 {pool}
@@ -169,18 +171,19 @@ Northwind launch copy | Lena Ortiz asks which hero line to ship | with Lena Orti
 done: Draft reply to Lena | outcome drafted · 8. [Gmail] note: Notion receipt · 9. [Google
 Calendar] calendar event: Weekly sync | at 10:00 AM · q1 | Lena Ortiz, in Slack, on item 2: "We go
 live at noon. Which hero line do you want?" · stripe_open_invoice_usd | open invoice, by category:
-INV-31 Hooli 2000 · INV-32 Pied Piper 350
+INV-31 Hooli 2000 · INV-32 Pied Piper 350 · G4 | Gmail | items 8 | 1 with news
 {"blocks": [
   {"kind": "lead", "item": {"id": 2, "action": "reply", "title": "Lena needs your pick of hero line",
     "detail": "Lena goes live at noon"}},
   {"kind": "quote", "quote_id": "q1"},
   {"kind": "items", "state": "needs_you", "heading": "Due this week", "items": [
     {"id": 5, "action": "review", "title": "The webhook retries bug is due this week",
-      "detail": null}]}
+      "detail": null}]},
+  {"kind": "note", "text": "Gmail brought only a Notion receipt.", "covers": ["G4"]}
 ]}
 Why: Lena is waiting and goes live at noon, so Lena leads, quoted directly; item 7, the reply
-GAIA drafted, is what the lead offers.
-The receipt is noise, the weekly sync is routine, and two invoices read fine without a chart.
+GAIA drafted, is what the lead offers. The receipt is noise, so Gmail gets one short line, not a
+slot. The weekly sync is routine, and two invoices read fine without a chart.
 
 2. A quiet day for a writer with a goal. Pool, in part: 3. [GAIA] done: Agent query letter
 feedback | outcome finished · 4. [Google Calendar] calendar event: Call with Ines | at 2:00 PM ·
@@ -192,7 +195,7 @@ window, 1 open: Chapter 7; Chapter 8; Chapter 9 outline; Research trip notes; Ch
     {"id": 3, "action": "read", "title": "GAIA's notes on your query letter are ready",
       "detail": null}]},
   {"kind": "note", "text": "Nothing needs you before [[fact:4]] at [[fact:4.time]]: a clear
-    morning for the chapter nine draft."}
+    morning for the chapter nine draft.", "covers": []}
 ]}
 Why: on a quiet day the goal is the story. Short and calm beats padded.
 

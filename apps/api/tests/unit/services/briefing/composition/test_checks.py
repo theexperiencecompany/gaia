@@ -23,7 +23,7 @@ from app.constants.briefing import (
     BriefAction,
     BriefOutcome,
 )
-from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_composition_models import BriefComposition, ComposedItems
 from app.models.brief_item_models import ItemState
 from app.models.brief_pool_models import (
@@ -191,7 +191,7 @@ class TestAHoldingComposition:
                 _chart("meetings", takeaway="Today holds [[series:meetings.peak]] hours."),
                 _chart("threads_closed", "threads_taken", chart="stacked_bar"),
                 {"kind": "progress", "goal_id": "g1"},
-                {"kind": "note", "text": "A light day after [[fact:13]]."},
+                {"kind": "note", "text": "A light day after [[fact:13]].", "covers": []},
             )
             == []
         )
@@ -346,35 +346,6 @@ class TestThePageBudget:
         charts = [_chart("meetings"), _chart("emails"), _chart("threads_closed")]
 
         assert _problems(*charts) == ["3 charts; a brief holds at most 2"]
-
-
-class TestEveryAppThatNeedsTheUser:
-    _POOL = replace(
-        POOL,
-        items={
-            **{n: _item(f"Issue {n}", source="linear", app="Linear") for n in range(1, 6)},
-            6: _item("Prod alert", source="slack", app="Slack"),
-            7: _item("Spec comment", source="notion", app="Notion"),
-        },
-    )
-
-    @pytest.mark.regression
-    def test_a_brief_that_leaves_out_an_app_waiting_on_the_user_is_sent_back(self) -> None:
-        composition = BriefComposition.model_validate(
-            {"blocks": [_items(1, 2, 3, 4, 5), _items(6, heading="Slack")]}
-        )
-
-        problems = composition_problems(composition, self._POOL, pool_values(self._POOL))
-
-        assert any("Notion" in p for p in problems)
-        assert any("Linear" in p and "share" in p for p in problems)
-
-    def test_a_brief_that_covers_every_app_holds(self) -> None:
-        composition = BriefComposition.model_validate(
-            {"blocks": [_items(1, 2), _items(6, heading="Slack"), _items(7, heading="Notion")]}
-        )
-
-        assert composition_problems(composition, self._POOL, pool_values(self._POOL)) == []
 
 
 class TestAGroupHoldsWhatItsStateSays:
@@ -582,7 +553,7 @@ class TestTheSchemaAProviderHolds:
             ComposedItems.model_validate(
                 {"kind": "items", "state": "done", "heading": "Empty", "items": []}
             )
-        notes = [{"kind": "note", "text": "A note."}] * (MAX_BRIEF_BLOCKS + 1)
+        notes = [{"kind": "note", "text": "A note.", "covers": []}] * (MAX_BRIEF_BLOCKS + 1)
         with pytest.raises(ValidationError):
             BriefComposition.model_validate({"blocks": notes})
 
@@ -605,25 +576,28 @@ class TestNoFreeNumbers:
         note: dict[str, object] = {
             "kind": "note",
             "text": "Clear until [[fact:13]] at [[fact:13.time]].",
+            "covers": [],
         }
 
         assert _problems(note) == []
-        assert _problems({"kind": "note", "text": "Then [[fact:1.time]]."}) == [
+        assert _problems({"kind": "note", "text": "Then [[fact:1.time]].", "covers": []}) == [
             "the block 1 (note) text: [[fact:1.time]]: fact 1 has no time"
         ]
 
     def test_a_figure_no_fact_carries_is_refused_in_a_takeaway_or_a_note(self) -> None:
         assert _problems(_chart("meetings", takeaway="Today holds 7 hours.")) == []
-        assert _problems({"kind": "note", "text": "You closed 41 threads."}) == [
+        assert _problems({"kind": "note", "text": "You closed 41 threads.", "covers": []}) == [
             "the block 1 (note) text types '41', a figure no fact carries; say it in words, "
             "from the facts, or leave it out"
         ]
 
     def test_a_slot_on_a_series_the_pool_does_not_hold_or_a_field_it_lacks_is_refused(self) -> None:
-        assert _problems({"kind": "note", "text": "Up to [[series:ghost.peak]]."}) == [
-            "the block 1 (note) text: [[series:ghost.peak]]: ghost is no series shown today"
-        ]
-        assert _problems({"kind": "note", "text": "Latest [[series:invoices.latest]]."}) == [
+        assert _problems(
+            {"kind": "note", "text": "Up to [[series:ghost.peak]].", "covers": []}
+        ) == ["the block 1 (note) text: [[series:ghost.peak]]: ghost is no series shown today"]
+        assert _problems(
+            {"kind": "note", "text": "Latest [[series:invoices.latest]].", "covers": []}
+        ) == [
             "the block 1 (note) text: [[series:invoices.latest]]: series invoices offers "
             "total, peak, peak_at, low, as [[series:invoices.field]]"
         ]
@@ -659,7 +633,7 @@ class TestTextIsMeasuredAsTheBriefShowsIt:
     def test_a_note_is_measured_filled(self) -> None:
         text, chars = _filled_to(4)
 
-        assert _problems({"kind": "note", "text": text}) == [
+        assert _problems({"kind": "note", "text": text, "covers": []}) == [
             f"block 1 (note): a text of {chars} characters, over {BRIEF_NOTE_MAX_CHARS}"
         ]
 
@@ -677,7 +651,7 @@ class TestTextIsMeasuredAsTheBriefShowsIt:
         ]
 
     def test_a_linked_phrase_is_measured_as_its_phrase(self) -> None:
-        linked = {"kind": "note", "text": "See [the board call](fact:13) soon."}
+        linked = {"kind": "note", "text": "See [the board call](fact:13) soon.", "covers": []}
 
         assert _problems(linked) == []
 
@@ -723,10 +697,10 @@ class TestEveryProblemOfABlockIsReported:
 
     def test_slot_problems_in_blocks_and_in_items_all_come_back_in_order(self) -> None:
         bad = "[[fact:1.time]]"
-        first_note = {"kind": "note", "text": f"One {bad}."}
+        first_note = {"kind": "note", "text": f"One {bad}.", "covers": []}
         item = _placed(1, action="reply", title=bad, detail=bad)
         group = {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [item]}
-        second_note = {"kind": "note", "text": f"Two {bad}."}
+        second_note = {"kind": "note", "text": f"Two {bad}.", "covers": []}
 
         assert _problems(first_note, group, second_note) == [
             "the block 1 (note) text: [[fact:1.time]]: fact 1 has no time",
@@ -754,15 +728,17 @@ class TestMustShow:
             POOL,
             items={
                 **POOL.items,
-                30: _item("Deploy failed", must_show=True),
-                31: _item("Sync failed", must_show=True),
-                32: _item("Sync overdue", must_show=True),
+                30: _item("Deploy failed", must_show=MustShowReason.FAILED),
+                31: _item("Sync failed", must_show=MustShowReason.FAILED),
+                32: _item("Sync overdue", must_show=MustShowReason.FAILED),
             },
         )
 
         assert must_show_problems([1, 31], pool) == [says.MUST_SHOW_LEFT_OUT.format(ids="30, 32")]
 
     def test_a_pool_whose_must_show_items_are_all_placed_has_no_problem(self) -> None:
-        pool = replace(POOL, items={**POOL.items, 30: _item("Deploy failed", must_show=True)})
+        pool = replace(
+            POOL, items={**POOL.items, 30: _item("Deploy failed", must_show=MustShowReason.FAILED)}
+        )
 
         assert must_show_problems([30], pool) == []

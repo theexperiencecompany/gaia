@@ -851,7 +851,6 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_give
     assert gathered.sources_unavailable == [
         UnreadSource(app="Slack", reason=ReadReason.READ_FAILED)
     ]
-    assert gathered.mostly_unread is False
 
 
 async def test_a_sign_in_this_run_found_dead_is_named_before_its_record_says_so(

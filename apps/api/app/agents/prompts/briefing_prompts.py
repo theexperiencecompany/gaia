@@ -206,8 +206,9 @@ lede puts it in front of them. A fact "On their list, undated" is background: at
 most a passing mention in the message, never the headline or lede, never called a
 decision or something waiting. A fact marked "already shown, still open" is not
 news: say it is still open, never as if it just arrived. Finished work is the supporting cast, never the
-opener, whenever something is waiting on them. If nothing needs the user, open
-on the biggest finished result instead.
+opener, whenever something is waiting on them. If nothing needs the user, say so
+calmly and plainly ("Nothing needs you today. Here's what moved") and go on to what
+moved: never dress news up as an ask or invent urgency.
 
 ALWAYS summarise, THEN maybe link — never a bare link. Finished work carries a
 ``summary:`` of its result (concrete specifics) you MUST voice; every work fact carries a

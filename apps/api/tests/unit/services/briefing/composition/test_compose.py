@@ -23,13 +23,14 @@ from app.agents.prompts.brief_composition_prompts import (
 )
 from app.agents.prompts.brief_fact_prompts import UNREADABLE_COMPOSITION
 from app.constants.briefing import BRIEF_COMPOSITION_LABEL, BriefAction, BriefingKind, BriefOutcome
-from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_composition_models import (
     BriefComposition,
     ChartKind,
     ComposedChart,
     ComposedItem,
     ComposedItems,
+    ComposedNote,
     placed_items,
 )
 from app.models.brief_item_models import GroupState, ItemState
@@ -83,6 +84,8 @@ POOL = FactPool(
             state=ItemState.LOOKBACK,
             title="Board deck numbers",
             gaia_acts=True,
+            # Told before, so a composition that leaves GAIA unsaid still covers every group with news.
+            seen_before=True,
         ),
     },
     series=[_MEETINGS],
@@ -222,7 +225,7 @@ class TestOneCall:
             app="GAIA",
             state=ItemState.FAILED,
             title="Nightly sync failed",
-            must_show=True,
+            must_show=MustShowReason.FAILED,
         )
         pool = replace(POOL, items={**POOL.items, 3: failed})
 
@@ -372,7 +375,7 @@ class TestAMustShowItemTheComposerLeftOut:
         app="GAIA",
         state=ItemState.FAILED,
         title="Nightly sync failed",
-        must_show=True,
+        must_show=MustShowReason.FAILED,
     )
     POOL = replace(POOL, items={**POOL.items, 3: FAILED})
     WITH_IT = BriefComposition(
@@ -430,6 +433,86 @@ class TestAMustShowItemTheComposerLeftOut:
         assert model.await_count == 1
 
 
+class TestEveryGroupWithNewsIsSaid:
+    """Dec 9-14: Gmail filled every brief while Linear's news was never said; the share check asked the model and it ignored it."""
+
+    LINEAR = BriefCandidate(
+        origin=CandidateOrigin.APP_SIGNAL,
+        source="linear",
+        app="Linear",
+        state=ItemState.YOU,
+        title="ENG-12 webhook retries moved to review",
+    )
+    POOL = replace(POOL, items={**POOL.items, 3: LINEAR})
+    COVERED = BriefComposition(
+        blocks=[
+            *_GOOD.blocks,
+            ComposedNote(kind="note", text="Linear moved one issue to review.", covers=["G3"]),
+        ]
+    )
+
+    async def test_a_composition_that_leaves_a_group_unsaid_is_sent_back_naming_it(
+        self, model: AsyncMock
+    ) -> None:
+        model.side_effect = [_GOOD, self.COVERED]
+
+        composed = await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 2
+        assert says.GROUPS_LEFT_OUT.format(groups="G3 (Linear)") in _prompt(model, 1)
+        assert (composed.written, composed.salvaged) == (self.COVERED, False)
+
+    async def test_a_group_still_unsaid_after_the_retry_gets_one_line_code_writes(
+        self, model: AsyncMock
+    ) -> None:
+        model.side_effect = [_GOOD, _GOOD]
+
+        async with captured_wide_event() as event:
+            composed = await compose_brief(USER, self.POOL, DAILY)
+
+        last = composed.written.blocks[-1]
+        assert isinstance(last, ComposedNote)
+        assert (last.text, last.covers) == ("Also: Linear (1 new).", ["G3"])
+        assert any(w["msg"] == "briefing.groups_left_out" for w in event["warnings"])
+
+    async def test_placing_one_item_of_a_group_says_the_whole_group(self, model: AsyncMock) -> None:
+        linear = ComposedItem(
+            id=3, action=BriefAction.REVIEW, outcome=None, title="ENG-12 is in review", detail=None
+        )
+        placed = BriefComposition(
+            blocks=[
+                *_GOOD.blocks,
+                ComposedItems(
+                    kind="items", state=GroupState.NEEDS_YOU, heading="Code", items=[linear]
+                ),
+            ]
+        )
+        model.return_value = placed
+
+        composed = await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 1
+        assert composed.written == placed
+
+    async def test_a_note_covering_a_group_the_pool_lacks_is_sent_back(
+        self, model: AsyncMock
+    ) -> None:
+        stray = BriefComposition(
+            blocks=[
+                *_GOOD.blocks,
+                ComposedNote(kind="note", text="Linear moved.", covers=["G3", "G9"]),
+            ]
+        )
+        model.side_effect = [stray, self.COVERED]
+
+        await compose_brief(USER, self.POOL, DAILY)
+
+        problem = says.NO_POOL_GROUP.format(
+            where=says.BLOCK_AT.format(number=3, kind="note"), ids="G9"
+        )
+        assert problem in _prompt(model, 1)
+
+
 class TestRetryThenFailLoud:
     async def test_a_broken_composition_is_asked_again_once_with_its_problem_named(
         self, model: AsyncMock
@@ -484,8 +567,11 @@ class TestRetryThenFailLoud:
             "BriefComposition: reply stopped at the output cap"
         )
 
+        news = POOL.items[2].model_copy(update={"seen_before": False})
         async with captured_wide_event() as event:
-            composed = await compose_brief(USER, POOL, DAILY)
+            composed = await compose_brief(
+                USER, replace(POOL, items={**POOL.items, 2: news}), DAILY
+            )
 
         asks, done = composed.rendered.blocks
         assert isinstance(asks, ComposedItems) and isinstance(done, ComposedItems)
@@ -910,10 +996,13 @@ class TestAWeeklyRecaps:
             "its series, each goal's progress, even a stalled one) instead of nothing"
         ) in _prompt(model, 1)
 
-    async def test_a_daily_may_leave_its_whole_pool_out(self, model: AsyncMock) -> None:
+    async def test_a_daily_with_no_news_may_leave_its_whole_pool_out(
+        self, model: AsyncMock
+    ) -> None:
         model.return_value = BriefComposition(blocks=[])
+        told = {i: c.model_copy(update={"seen_before": True}) for i, c in POOL.items.items()}
 
-        composed = await compose_brief(USER, POOL, DAILY)
+        composed = await compose_brief(USER, replace(POOL, items=told), DAILY)
 
         assert composed.written == BriefComposition(blocks=[])
         model.assert_awaited_once()
