@@ -63,7 +63,7 @@ from app.models.notification.notification_models import (
 from app.models.user_models import UserDocument
 from app.services.briefing import delivery, errors
 from app.services.briefing.kinds import KIND_SPECS
-from app.services.briefing.message import brief_title, chat_text, delivered_message
+from app.services.briefing.message import brief_message, brief_title, chat_text
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.wind_down import ladder_state
 from app.services.outbound_delivery import OutboundResult
@@ -295,7 +295,7 @@ class TestHowARunEnds:
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
-        message = delivered_message(payload)
+        message = brief_message(payload)
         post = world.post.await_args.kwargs
         assert set(post) == {
             "user",
@@ -310,10 +310,11 @@ class TestHowARunEnds:
         )
         assert split_message_bubbles(post["message"].text) == [
             f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
-            f"{message}\n\nFull brief: {BRIEF_LINK}",
+            message,
         ]
+        assert [link.url for link in post["message"].links] == [BRIEF_LINK]
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
-        user_id, briefing_id, text, card = world.brief_message.await_args.args
+        user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
         assert (user_id, briefing_id, text, card.briefing_id) == (USER, BRIEF_ID, message, BRIEF_ID)
         redirect = world.notify.await_args.args[0].content.actions[0].config.redirect
         assert redirect.url == f"/brief/{BRIEF_ID}"
@@ -325,14 +326,14 @@ class TestHowARunEnds:
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
-        message = delivered_message(payload)
+        message = brief_message(payload)
         post = world.post.await_args.kwargs
         assert (post["message"].text, post["message"].image_url, post["message"].origin) == (
-            chat_text(BriefingKind.DAILY, payload, None),
+            chat_text(BriefingKind.DAILY, payload),
             None,
             "daily brief",
         )
-        world.brief_message.assert_awaited_once_with(USER, BRIEF_ID, message, None)
+        world.brief_message.assert_awaited_once_with(USER, BRIEF_ID, message, None, ())
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
 
     async def test_each_delivery_step_is_recorded_once_it_succeeds(self, world: World) -> None:

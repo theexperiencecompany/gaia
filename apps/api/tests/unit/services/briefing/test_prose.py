@@ -69,17 +69,19 @@ class TestReaderBlock:
             ),
         )
 
-        assert reader_block(user).splitlines() == [
-            "You're writing to Ada. The greeting above your text already uses their name, so "
-            "do not use it again.",
+        assert reader_block(user, _CLOCK).splitlines() == [
+            "You're writing to Ada. Greet them by it once, at the start of the message.",
             "Their timezone: Asia/Kolkata.",
+            "Their time now: 8:00 AM.",
             "User Profession: Founder",
         ]
 
     def test_a_reader_without_name_timezone_or_profile_is_told_so(self) -> None:
-        assert reader_block(UserDocument(email="user@example.com", id=_USER_ID)).splitlines() == [
+        reader = reader_block(UserDocument(email="user@example.com", id=_USER_ID), _CLOCK)
+        assert reader.splitlines() == [
             "You don't know their name, so never address them by name.",
             "Their timezone: UTC.",
+            "Their time now: 8:00 AM.",
         ]
 
 

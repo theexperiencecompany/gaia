@@ -58,18 +58,20 @@ from app.models.brief_payload_models import (
 from app.models.briefing_state_models import (
     ShuffleBag,
 )
+from app.models.conversation_log_models import NoticeLink
 from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.models.short_link_models import ShortLinkTargetType
 from app.models.user_models import UserDocument
 from app.services.briefing.calendar_read import CalendarGap
+from app.services.briefing.clock import resolve_clock
 from app.services.briefing.editions import DAILY_FAMILY_WEIGHTS
 from app.services.briefing.editions.artworks import artwork_weights
 from app.services.briefing.editions.stamps import stamp_weights
 from app.services.briefing.message import (
+    brief_message,
     brief_title,
-    delivered_message,
     email_subject,
     notification_body,
 )
@@ -124,8 +126,8 @@ class TestADailyBrief:
         assert [c.channel_type for c in request.channels] == ORCHESTRATED
         assert request.details.kind == NotificationKind.BRIEFING_DAILY
         # GAIA's Briefings-conversation message carries the same folded card the notification does.
-        user_id, briefing_id, text, card = world.brief_message.await_args.args
-        assert (user_id, briefing_id, text) == (USER, BRIEF_ID, delivered_message(payload))
+        user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
+        assert (user_id, briefing_id, text) == (USER, BRIEF_ID, brief_message(payload))
         assert (card.briefing_id, card.kind) == (BRIEF_ID, "daily")
         assert card.needs_you_count == 1
         assert card.edition is not None and card.edition.image_url.startswith(EDITION_URL)
@@ -140,8 +142,10 @@ class TestADailyBrief:
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
         assert split_message_bubbles(post["message"].text) == [
             f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
-            f"{delivered_message(payload)}\n\nFull brief: {BRIEF_LINK}",
+            brief_message(payload),
         ]
+        # The full brief is a button under GAIA's words, never a line of text.
+        assert post["message"].links == (NoticeLink(label="Open briefing", url=BRIEF_LINK),)
         assert world.delivered_to() == [*ORCHESTRATED, NotificationChannel.TELEGRAM]
 
     async def test_a_brief_set_to_chat_only_sends_no_email(self, world: World) -> None:
@@ -186,7 +190,9 @@ class TestADailyBrief:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.stored().recipient_name == "Ada"
-        assert world.voice_prompt.call_args.kwargs["blocks"].reader == reader_block(world.user)
+        assert world.voice_prompt.call_args.kwargs["blocks"].reader == reader_block(
+            world.user, resolve_clock(world.user.timezone)
+        )
 
     async def test_a_user_who_gave_no_name_is_addressed_by_none(self, world: World) -> None:
         """Regression: the brief greeted "Dear Delivered", a name guessed from delivered+dev@resend.dev."""
@@ -378,9 +384,11 @@ class TestTheEdition:
         assert world.stored().new_stamp == NewStamp(
             city="Tokyo", country="Japan", collected=1, total=85
         )
-        line = "New stamp: Tokyo, Japan. 1 of 85 collected. [See your stamps]("
-        assert line in world.post.await_args.kwargs["message"].text
-        assert line in world.notify.await_args.args[0].content.body
+        # The stamp is a button; no code-written line announces it.
+        message = world.post.await_args.kwargs["message"]
+        assert "See your stamps" in [link.label for link in message.links]
+        assert "New stamp" not in message.text
+        assert "New stamp" not in world.notify.await_args.args[0].content.body
         assert world.capture.call_args.args[1].stamp_collected is True
 
     async def test_a_city_already_collected_is_not_announced_again(self, world: World) -> None:
@@ -398,7 +406,9 @@ class TestTheEdition:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert (world.stored().stamp_city, world.stored().new_stamp) == ("tokyo", None)
-        assert "New stamp" not in world.post.await_args.kwargs["message"].text
+        assert "See your stamps" not in [
+            link.label for link in world.post.await_args.kwargs["message"].links
+        ]
 
     async def test_the_next_framed_brief_hangs_the_next_painting_of_the_pass(
         self, world: World

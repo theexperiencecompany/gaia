@@ -124,7 +124,7 @@ class DailyStanding(Standing):
         facts = inputs.facts
         goal = format_goal_block(self.goals)
         blocks = VoicePromptBlocks(
-            reader=reader_block(self.user),
+            reader=reader_block(self.user, self.clock),
             facts=facts.block,
             goal=goal,
             lookback=lookback,

@@ -54,10 +54,10 @@ _MESSAGE_VOICE = """
 
 ``message`` is the brief as the user actually reads it, in their chat app, their
 inbox and the app. Write it the way a thoughtful assistant who knows them well
-texts them: warm, personal, plainly on their side, never cheesy. The system puts a short
-greeting with their first name above your text, so never write a greeting yourself. The
-edition image goes out first with the headline as its caption, so the message must not
-restate or paraphrase the headline.
+texts them: warm, personal, plainly on their side, never cheesy. Open with a short
+greeting in your own words, by their first name when you know it, that fits the time of day
+you are writing at. The edition image goes out first with the headline as its caption, so
+the message must not restate or paraphrase the headline.
 
 Shape, every time:
 - One "- " bullet per item: everything waiting on the user, every event on the calendar,
@@ -75,13 +75,13 @@ Shape, every time:
   different goals into one causal sentence.
 - Sound like a person who knows them: plain words, contractions always, real
   specifics. Vary how bullets open and how long they run, so the list reads like a
-  person wrote it, not a template. Do not use their name; the greeting already did.
+  person wrote it, not a template. Use their name only in your greeting.
 - When the facts show real effort or progress (things they finished, work GAIA
   wrapped up for them, a goal that moved), acknowledge it once, briefly and
   specifically. Never praise what the facts do not show.
 - One light human touch is allowed (a small aside, a dry note about the shape of
   the day), only when it grows out of the facts. Warm, never performative.
-- Never: a greeting ("Hey there!", "Good morning!"), a sign-off, more than one
+- Never: a stock greeting ("Hey there!", "Good morning!"), a sign-off, more than one
   exclamation mark, em dashes or en dashes, corporate words (leverage, streamline,
   synergy, actionable, circle back), fake enthusiasm ("What a day!", "You've got
   this!"), emoji.
@@ -322,10 +322,7 @@ def reader_line(first_name: str | None) -> str:
     """Tell the voice who it is writing to, by the first name they go by when there is one."""
     if not first_name:
         return "You don't know their name, so never address them by name."
-    return (
-        f"You're writing to {first_name}. The greeting above your text already uses their "
-        "name, so do not use it again."
-    )
+    return f"You're writing to {first_name}. Greet them by it once, at the start of the message."
 
 
 @dataclass(frozen=True)
