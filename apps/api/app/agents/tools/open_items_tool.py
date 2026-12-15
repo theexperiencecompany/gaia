@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, ToolException, tool
 from langgraph.prebuilt import InjectedState
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.core.agent_utils import ToolCallView
 from app.agents.llm.multimodal import extract_text_content
@@ -111,7 +112,7 @@ async def answer_open_item(
         anchor=anchor,
         requests=tuple(requests or ()),
         choice=choice,
-        handing_off=_hands_off_beside(messages, tool_call_id),
+        handing_off=_hands_off_beside(messages, tool_call_id, seq),
     )
     answered = await answer_item(
         get_user_id(config),
@@ -145,12 +146,24 @@ def _user_seqs(messages: Sequence[AnyMessage]) -> list[int]:
     ]
 
 
-def _hands_off_beside(messages: Sequence[AnyMessage], tool_call_id: str) -> bool:
-    """Return whether the step making this call also hands work off."""
+class _HandOff(BaseModel):
+    """The part of a call_executor call that says which of the user's messages it handles."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    for_messages: list[int] = Field(default_factory=list)
+
+
+def _hands_off_beside(messages: Sequence[AnyMessage], tool_call_id: str, seq: int) -> bool:
+    """Return whether the step making this call also hands off work for the message at seq."""
     for message in reversed(messages):
         if not isinstance(message, AIMessage):
             continue
         calls = [ToolCallView.model_validate(call) for call in message.tool_calls]
         if any(call.id == tool_call_id for call in calls):
-            return any(call.name == CALL_EXECUTOR_NAME for call in calls)
+            return any(
+                call.name == CALL_EXECUTOR_NAME
+                and seq in _HandOff.model_validate(call.args).for_messages
+                for call in calls
+            )
     return False

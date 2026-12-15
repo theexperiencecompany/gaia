@@ -117,14 +117,8 @@ async def answer_open_item(
     Raises OpenItemRefusedError for an item not open here, an answer of the wrong shape, reasons
     that do not hold, or a yes to a consent, which only the user's own plain yes or the card gives.
     """
-    item = next(
-        (
-            open_item
-            for open_item in await open_items(user_id, conversation_id)
-            if open_item.id == item_id
-        ),
-        None,
-    )
+    waiting = await open_items(user_id, conversation_id)
+    item = next((open_item for open_item in waiting if open_item.id == item_id), None)
     if item is None:
         raise OpenItemRefusedError(f"Nothing with id {item_id!r} is waiting in this chat.")
     if (refused := words_refusal(item, answer.why, said)) is not None:
@@ -132,7 +126,8 @@ async def answer_open_item(
     if not answer.sure:
         # Nothing is answered, so the reason and choice a commit needs are not asked for.
         return Answered(AnswerOutcome.UNSURE, item.summary)
-    if (refused := reason_refusal(item, answer.why, said)) is not None:
+    rivals = [other for other in waiting if other.id != item.id]
+    if (refused := reason_refusal(item, answer.why, said, rivals)) is not None:
         raise OpenItemRefusedError(refused)
     if item.kind is OpenItemKind.QUESTION:
         question = next(

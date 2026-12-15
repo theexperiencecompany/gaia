@@ -24,9 +24,21 @@ def upgrade() -> None:
         sa.Column("choices", postgresql.ARRAY(sa.Text()), server_default="{}", nullable=False),
     )
     op.add_column("approval_ledger", sa.Column("about", sa.Text(), nullable=True))
+    op.create_index(
+        "ix_approval_ledger_conversation_id_proposing_run_id_undecided",
+        "approval_ledger",
+        ["conversation_id", "proposing_run_id"],
+        unique=False,
+        postgresql_where=sa.text("outcome IS NULL"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "ix_approval_ledger_conversation_id_proposing_run_id_undecided",
+        table_name="approval_ledger",
+        postgresql_where=sa.text("outcome IS NULL"),
+    )
     op.drop_column("approval_ledger", "about")
     op.drop_column("waits", "choices")
     op.drop_column("waits", "about")

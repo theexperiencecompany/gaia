@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 import re
 from typing import TYPE_CHECKING, Literal, get_args
 
@@ -60,6 +61,8 @@ class SaidTurn:
     before: tuple[Entry, ...]
     # The entry the message replies to, read by its id however long ago it was sent.
     replied: Entry | None = None
+    # When the message was logged; None where no log says.
+    at: datetime | None = None
 
 
 async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTurn | None:
@@ -76,13 +79,18 @@ async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTu
         )
         replied = found[0].entry if found else None
     return SaidTurn(
-        message=message, before=tuple(entry.entry for entry in logged[:-1]), replied=replied
+        message=message,
+        before=tuple(entry.entry for entry in logged[:-1]),
+        replied=replied,
+        at=logged[-1].at,
     )
 
 
-def refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+def refusal(
+    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem] = ()
+) -> str | None:
     """Return, in words for the agent, why the answer cannot stand; None when every check holds."""
-    return words_refusal(item, why, said) or reason_refusal(item, why, said)
+    return words_refusal(item, why, said) or reason_refusal(item, why, said, rivals)
 
 
 def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
@@ -90,6 +98,11 @@ def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | N
 
     Checked before an unsure answer is let through, since a request is never a question to ask back.
     """
+    if said.at is not None and item.created_at is not None and said.at < item.created_at:
+        return (
+            f"That isn't recorded: their message came before “{item.summary}” was asked, so "
+            "it can't answer it. Leave it waiting."
+        )
     text = _plain(said.message.text)
     quoted = [why.user_words, *why.requests]
     if any(not _plain(words) or not _spans(text, _plain(words)) for words in quoted):
@@ -111,9 +124,22 @@ def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | N
     return None
 
 
-def reason_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
-    """Return why the reason or the choice does not hold for this item; None when both do."""
+def reason_refusal(
+    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem] = ()
+) -> str | None:
+    """Return why the reason or the choice does not hold for this item; None when both do.
+
+    rivals are the other open items: a reason that holds for one of them as well ties the
+    message to neither.
+    """
     refused = _anchor_refusal(item, why, said)
+    shared = [rival for rival in rivals if _anchor_refusal(rival, why, said) is None]
+    if refused is None and shared:
+        named = " or ".join(f"“{other.summary}”" for other in (item, *shared))
+        return (
+            f"That isn't recorded: that reason fits more than one item ({named}), so ask "
+            "them which they meant."
+        )
     if refused is not None:
         holding = [
             a
@@ -199,8 +225,9 @@ def _spans(text: str, words: str) -> list[tuple[int, int]]:
         return []
     left = r"(?<!\w)" if words[0].isalnum() else ""
     right = r"(?!\w)" if words[-1].isalnum() else ""
-    pattern = left + re.escape(words) + right
-    return [(found.start(), found.end()) for found in re.finditer(pattern, text)]
+    # A lookahead finds every start, so overlapping occurrences are each found.
+    pattern = f"(?={left}{re.escape(words)}{right})"
+    return [(found.start(), found.start() + len(words)) for found in re.finditer(pattern, text)]
 
 
 def _plain(text: str) -> str:

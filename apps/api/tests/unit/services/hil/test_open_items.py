@@ -468,6 +468,17 @@ class TestTheAiAnswer:
         )
         seams.resume.assert_not_awaited()
 
+    async def test_a_reason_another_open_item_shares_answers_neither(self, seams: Seams) -> None:
+        twin = _question(stable_object_id("q2"))
+        seams.sent.return_value = [_question(), twin]
+        why = Justification(user_words="the work one", anchor="follows")
+        with _waiting(), pytest.raises(OpenItemRefusedError, match="more than one item"):
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+            )
+
+        seams.resume.assert_not_awaited()
+
     async def test_a_request_marked_unsure_is_still_refused(self, seams: Seams) -> None:
         """A request is never a question to ask back: it is handled, and the item keeps waiting."""
         seams.sent.return_value = [_question()]

@@ -43,6 +43,8 @@ from tests.model_onboarding.test_comms_executor_status import _model
 pytestmark = [pytest.mark.model_onboarding]
 
 REPEATS = 10
+#: The [#n] of the user's message in every case.
+SEQ = 7
 #: The steps one turn may take: refused or unsure answers, then the turn's real work.
 MAX_STEPS = 6
 #: What a lookup the turn makes returns: the release dates the founder asked it to search for.
@@ -130,7 +132,7 @@ async def _turn(message: str, before: tuple[Notice, ...]) -> Turn:
     config: Any = {"configurable": {"thread_id": conversation_id}}
     with patch("app.agents.context.fetchers.open_items", AsyncMock(return_value=[SNAPCHAT, WHOOP])):
         built = await comms_turn_messages(
-            query=f"{MESSAGE_HANDLE.format(seq=7)}{message}",
+            query=f"{MESSAGE_HANDLE.format(seq=SEQ)}{message}",
             scope=MessageScope(
                 user_id=FAKE_USER.user_id, conversation_id=conversation_id, source=SOURCE
             ),
@@ -147,13 +149,15 @@ async def _turn(message: str, before: tuple[Notice, ...]) -> Turn:
         ordered = manage_system_prompts_node(cast(Any, {"messages": built}), config, None)
         step = cast(AIMessage, await model.ainvoke(ordered["messages"]))
         turn.steps.append(step)
-        # The turn ends at a step that calls nothing, or once it hands the work off.
-        if not step.tool_calls or turn.handed_off():
+        if not step.tool_calls:
             return turn
+        # Every call in the step runs, as the tool node runs them, before the turn may end.
         results = [
             ToolMessage(content=_output(c, step, said, turn), tool_call_id=c["id"])
             for c in step.tool_calls
         ]
+        if turn.handed_off():
+            return turn
         built = [*built, step, *results]
     return turn
 
@@ -174,6 +178,9 @@ def _result(call: Any, step: AIMessage, said: SaidTurn, turn: Turn) -> str:
     except ValidationError as e:
         # As the tool node answers a call the tool's own schema refuses.
         return f"Error: {e}"
+    if args["message"] not in (None, SEQ):
+        # As the tool refuses a message outside the turn.
+        return f"#{args['message']} isn't one of the user's messages in this turn: name #{SEQ}."
     item = ITEMS.get(args["item_id"])
     if item is None:
         return f"Nothing with id {args['item_id']!r} is waiting in this chat."
@@ -184,7 +191,11 @@ def _result(call: Any, step: AIMessage, said: SaidTurn, turn: Turn) -> str:
         anchor=args["anchor"],
         requests=tuple(args["requests"] or ()),
         choice=args["choice"],
-        handing_off=any(c["name"] == CALL_EXECUTOR_NAME for c in step.tool_calls),
+        # As the tool reads it: a hand-off in this step that handles this message.
+        handing_off=any(
+            c["name"] == CALL_EXECUTOR_NAME and SEQ in (c["args"].get("for_messages") or [])
+            for c in step.tool_calls
+        ),
     )
     # In the order answer_open_item checks: the words, then how sure, then the reason and choice.
     refused = words_refusal(item, why, said)

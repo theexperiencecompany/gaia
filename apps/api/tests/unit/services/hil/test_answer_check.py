@@ -356,3 +356,76 @@ class TestAReplyToAnOldMessage:
         )
         why = _why("it was me", "reply_to", choice="Yes, it was mine")
         assert refusal(SNAPCHAT, why, said) is None
+
+
+class TestReviewRoundTwo:
+    def test_a_message_sent_before_the_item_was_asked_answers_nothing(self) -> None:
+        """Review on #2278: an older "yes gmail" could approve a Gmail approval asked after it."""
+        said = SaidTurn(
+            message=UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE),
+            before=(),
+            at=datetime(2026, 12, 14, 11, 0, tzinfo=UTC),
+        )
+        assert "before" in str(refusal(SEND, _why("yes gmail", "named"), said))
+
+    def test_a_request_found_twice_overlapping_covers_both_places(self) -> None:
+        """Review on #2278: an overlapping second occurrence of a request was missed."""
+        said = _said("say yes say yes say yes", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert "request" in str(refusal(WHOOP, _why("yes", requests=("say yes say yes",)), said))
+        lead = _said("yes, say yes say yes", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(WHOOP, _why("yes", requests=("say yes say yes",)), lead) is None
+
+    def test_a_reason_two_open_items_share_ties_the_message_to_neither(self) -> None:
+        """Review on #2278: two questions worded alike both matched the notice the user replied after."""
+        twin = OpenItem(
+            id="q-twin",
+            kind=OpenItemKind.QUESTION,
+            owner="todo:t3",
+            summary=WHOOP_QUESTION,
+            created_at=NOW,
+            expires_at=None,
+        )
+        said = _said("yeah reconnect it", *ASKED_SNAPCHAT_THEN_WHOOP)
+        refused = refusal(WHOOP, _why("yeah reconnect it"), said, rivals=(twin,))
+        assert "more than one" in str(refused)
+        assert refusal(WHOOP, _why("yeah reconnect it"), said, rivals=(SNAPCHAT,)) is None
+
+
+class TestRoundTwoWording:
+    def test_an_earlier_message_reads_whole_and_the_same_moment_still_answers(self) -> None:
+        def at(minute: int) -> SaidTurn:
+            return SaidTurn(
+                message=UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE),
+                before=(),
+                at=NOW.replace(minute=minute),
+            )
+
+        assert refusal(SEND, _why("yes gmail", "named"), at(0)) is None
+        late = OpenItem(
+            id="ap1",
+            kind=OpenItemKind.APPROVAL,
+            owner="this chat",
+            summary="Email Bob about Q3",
+            created_at=NOW.replace(minute=1),
+            expires_at=None,
+            about="Gmail",
+        )
+        assert refusal(late, _why("yes gmail", "named"), at(0)) == (
+            "That isn't recorded: their message came before “Email Bob about Q3” was asked, so "
+            "it can't answer it. Leave it waiting."
+        )
+
+    def test_a_shared_reason_reads_whole(self) -> None:
+        twin = OpenItem(
+            id="q-twin",
+            kind=OpenItemKind.QUESTION,
+            owner="todo:t3",
+            summary=WHOOP_QUESTION,
+            created_at=NOW,
+            expires_at=None,
+        )
+        said = _said("yeah reconnect it", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(WHOOP, _why("yeah reconnect it"), said, rivals=(twin, SNAPCHAT)) == (
+            f"That isn't recorded: that reason fits more than one item (“{WHOOP_QUESTION}” or "
+            f"“{WHOOP_QUESTION}”), so ask them which they meant."
+        )
