@@ -13,6 +13,7 @@ from tests.briefing_run_world import (
     EVENT,
     NOW,
     PROGRESS,
+    QUIET_HEADLINE,
     USER,
     World,
     completions,
@@ -126,10 +127,7 @@ class TestAQuietDay:
             QuietFacts(calendar=CalendarGap.UNAVAILABLE, overdue=70, unread=unread),
         )
         assert payload.sources_unavailable == unread
-        assert (
-            "Not read today: GitHub (signed out); Notion (couldn't read). Reconnect signed-out "
-            "apps in Settings, Integrations."
-        ) in payload.message.splitlines()
+        assert payload.headline == QUIET_HEADLINE
 
     async def test_a_day_most_apps_went_unread_on_is_never_a_quiet_nothing_new(
         self, world: World
@@ -147,10 +145,17 @@ class TestAQuietDay:
 
         payload = world.stored()
         assert payload.form is BriefForm.EDITION
-        assert payload.message.splitlines()[-1] == (
-            "Not read today: Linear (signed out); Airtable, Asana, ClickUp and 2 others "
-            "(couldn't read). Reconnect signed-out apps in Settings, Integrations."
-        )
+        # The voice is held to naming every one; no line is written for it in code.
+        assert world.writing is not None
+        assert world.writing.unread == [
+            "Airtable",
+            "Asana",
+            "ClickUp",
+            "HubSpot",
+            "Linear",
+            "Notion",
+        ]
+        assert "Not read today" not in (payload.message or "")
 
     async def test_an_app_read_again_is_no_longer_named(self, world: World) -> None:
         """The record an earlier brief left says couldn't read; this brief read it, so it is cleared."""

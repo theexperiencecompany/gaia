@@ -1,16 +1,8 @@
-"""The apps a brief could not read: which it names, the one line that names them, and when it may stay quiet."""
+"""The apps a brief could not read: which it names, and when it may stay quiet."""
 
-from app.constants.briefing import (
-    UNREAD_LINE,
-    UNREAD_LINE_GROUP,
-    UNREAD_LINE_REASONS,
-    UNREAD_LINE_RECONNECT,
-    UNREAD_LINE_SHOWN,
-)
 from app.constants.integrations import ReadReason
 from app.models.brief_payload_models import UnreadSource
 from app.models.scout_models import ScoutOutcome, ScoutResult, ScoutSkipReason
-from app.services.briefing.formats import listed
 from app.services.integrations.read_status import unread_integrations
 
 
@@ -41,25 +33,7 @@ def mostly_unread(results: list[ScoutResult], unread: list[UnreadSource]) -> boo
     return len(unread) > sum(r.outcome is not ScoutOutcome.SKIPPED for r in results)
 
 
-def unread_line(unread: list[UnreadSource]) -> str | None:
-    """Return the one line naming each unread app with its plain reason; None when every app was read.
-
-    A signed-out app is named once, as signed out, whatever else also missed it.
-    """
-    signed_out = {s.app for s in unread if s.reason is ReadReason.SIGNED_OUT}
-    groups: dict[str, list[str]] = {words: [] for words in UNREAD_LINE_REASONS.values()}
-    for source in unread:
-        if source.app in signed_out and source.reason is not ReadReason.SIGNED_OUT:
-            continue
-        apps = groups[UNREAD_LINE_REASONS[source.reason]]
-        if source.app not in apps:
-            apps.append(source.app)
-    said = [
-        UNREAD_LINE_GROUP.format(apps=listed(apps, UNREAD_LINE_SHOWN), reason=words)
-        for words, apps in groups.items()
-        if apps
-    ]
-    if not said:
-        return None
-    line = UNREAD_LINE.format(apps="; ".join(said))
-    return line + UNREAD_LINE_RECONNECT if signed_out else line
+def unnamed_unread(message: str, unread: list[str]) -> list[str]:
+    """Return each unread app the written brief never names: the voice must name every one."""
+    said = message.casefold()
+    return [app for app in unread if app.casefold() not in said]

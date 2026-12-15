@@ -10,29 +10,32 @@ from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id
 import time_machine
 
-from app.constants.briefing import (
-    DAILY_KICKER,
-    DAILY_QUIET_HEADLINE,
-    WEEKLY_KICKER,
-    WEEKLY_QUIET_HEADLINE,
-    BriefForm,
-    BriefingKind,
-)
+from app.agents.llm.exceptions import MalformedStructuredOutputError
+from app.constants.briefing import DAILY_KICKER, BriefForm, BriefingKind
 from app.constants.integrations import ReadReason
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefingModel
-from app.models.brief_payload_models import BriefingMood, UnreadSource
+from app.models.brief_payload_models import BriefingMood, QuietVoice, UnreadSource
+from app.models.user_models import UserDocument
+from app.services.briefing import checked_call
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, resolve_clock
+from app.services.briefing.errors import BriefingGenerationError
 from app.services.briefing.kinds import KIND_SPECS
-from app.services.briefing.quiet_note import QuietFacts, continued, last_was_quiet, quiet_note
+from app.services.briefing.quiet_note import (
+    QuietFacts,
+    continued,
+    last_was_quiet,
+    quiet_fact_lines,
+    write_quiet_note,
+)
 
 USER_ID = make_user_id()
 # Wednesday 14 Oct, 07:05 in Kolkata.
 _NOW = datetime(2026, 10, 14, 1, 35, tzinfo=UTC)
 _DAILY = KIND_SPECS[BriefingKind.DAILY]
 _WEEKLY = KIND_SPECS[BriefingKind.WEEKLY]
-_WATCH = "I'll flag anything that comes in."
+_USER = UserDocument(id=USER_ID, email="ada@example.com", name="Ada", timezone="Asia/Kolkata")
 
 
 @pytest.fixture
@@ -55,149 +58,144 @@ def _unread(*apps: tuple[str, ReadReason]) -> list[UnreadSource]:
     return [UnreadSource(app=app, reason=reason) for app, reason in apps]
 
 
-class TestTheQuietNote:
-    def test_a_quiet_day_says_nothing_new_and_a_clear_calendar_and_draws_no_edition(
-        self, clock: UserClock
-    ) -> None:
-        """Founder decision: a day with nothing placed and nothing on the calendar sends a plain note."""
-        note = quiet_note(clock, _DAILY, QuietFacts(calendar=None))
+class TestWhatTheQuietNoteIsTold:
+    def test_a_quiet_day_is_told_nothing_new_and_a_clear_calendar(self, clock: UserClock) -> None:
+        assert quiet_fact_lines(_DAILY, QuietFacts(calendar=None), clock) == [
+            "Nothing new needs them today in the apps that were read.",
+            "Their calendar is clear today.",
+        ]
 
-        assert note.message == (
-            f"Nothing new needs you today, and your calendar is clear.\n{_WATCH}"
-        )
-        assert (note.form, note.kicker, note.headline, note.date) == (
-            BriefForm.QUIET_NOTE,
-            DAILY_KICKER,
-            DAILY_QUIET_HEADLINE,
-            date(2026, 10, 14),
-        )
-        assert (note.template_family, note.mood, note.lede, note.caption) == (
-            None,
-            BriefingMood.IDLE,
-            "",
-            "",
-        )
+    def test_a_quiet_week_is_told_of_the_week_ahead(self, clock: UserClock) -> None:
+        lines = quiet_fact_lines(_WEEKLY, QuietFacts(calendar=None), clock)
 
-    def test_a_quiet_week_speaks_of_the_week_and_the_week_ahead(self, clock: UserClock) -> None:
-        note = quiet_note(clock, _WEEKLY, QuietFacts(calendar=None))
-
-        assert note.message == (
-            f"Nothing moved this week, and next week's calendar is clear.\n{_WATCH}"
-        )
-        assert (note.kicker, note.headline) == (WEEKLY_KICKER, WEEKLY_QUIET_HEADLINE)
+        assert lines[-1] == "Their calendar is clear in the week ahead."
 
     @pytest.mark.parametrize(
-        ("calendar", "first_line"),
+        ("calendar", "line"),
         [
+            (CalendarGap.NOT_CONNECTED, "They have no calendar connected."),
             (
                 CalendarGap.UNAVAILABLE,
-                "Nothing new needs you today. I couldn't read your calendar, so check it "
-                "before you plan.",
+                "Their calendar could not be read, so what is on it is unknown: tell them to "
+                "check it.",
             ),
-            (CalendarGap.NOT_CONNECTED, "Nothing new needs you today."),
         ],
-        ids=["unread", "not-connected"],
     )
     def test_a_calendar_that_was_not_read_is_never_called_clear(
-        self, clock: UserClock, calendar: CalendarGap, first_line: str
+        self, clock: UserClock, calendar: CalendarGap, line: str
     ) -> None:
-        note = quiet_note(clock, _DAILY, QuietFacts(calendar=calendar))
+        assert quiet_fact_lines(_DAILY, QuietFacts(calendar=calendar), clock)[1] == line
 
-        assert note.message.splitlines() == [first_line, _WATCH]
-
-    def test_an_unread_app_is_never_said_to_hold_nothing_and_each_is_named_once(
+    def test_each_unread_app_is_one_fact_and_a_dead_sign_in_outranks_a_failed_read(
         self, clock: UserClock
     ) -> None:
-        """Audit: an app that could not be read looked empty, and the note said nothing needs you."""
         unread = _unread(
             ("Notion", ReadReason.READ_FAILED),
-            ("Linear", ReadReason.READ_FAILED),
-            ("Notion", ReadReason.READ_FAILED),
-        )
-
-        note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
-
-        assert note.headline == "Nothing new in what I could read"
-        assert note.message.splitlines() == [
-            "Nothing new in what I could read, and your calendar is clear.",
-            "Not read today: Notion and Linear (couldn't read).",
-            _WATCH,
-        ]
-        assert note.sources_unavailable == unread
-
-    def test_a_signed_out_app_is_named_once_as_signed_out_with_how_to_reconnect(
-        self, clock: UserClock
-    ) -> None:
-        unread = _unread(("GitHub", ReadReason.SIGNED_OUT), ("Notion", ReadReason.READ_FAILED))
-
-        note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
-
-        assert note.message.splitlines()[1:] == [
-            "Not read today: GitHub (signed out); Notion (couldn't read). Reconnect signed-out "
-            "apps in Settings, Integrations.",
-            _WATCH,
-        ]
-
-    def test_past_three_unread_apps_the_rest_are_counted_not_named(self, clock: UserClock) -> None:
-        """Prod 2026-11-24: a note chained 17 app names with "or" in one sentence."""
-        apps = ("YouTube", "PumpGTM", "Context7", "Whoop", "Twitter")
-        unread = _unread(*((app, ReadReason.READ_FAILED) for app in apps))
-
-        note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
-
-        assert note.message.splitlines()[1] == (
-            "Not read today: YouTube, PumpGTM, Context7 and 2 others (couldn't read)."
-        )
-
-    def test_every_signed_out_app_is_asked_to_reconnect_in_one_line(self, clock: UserClock) -> None:
-        unread = _unread(
+            ("GitHub", ReadReason.READ_FAILED),
             ("GitHub", ReadReason.SIGNED_OUT),
-            ("Linear", ReadReason.SIGNED_OUT),
-            ("Granola", ReadReason.SIGNED_OUT),
         )
 
-        note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, unread=unread))
+        lines = quiet_fact_lines(_DAILY, QuietFacts(calendar=None, unread=unread), clock)
 
-        assert note.message.splitlines()[1:] == [
-            "Not read today: GitHub, Linear and Granola (signed out). Reconnect signed-out apps "
-            "in Settings, Integrations.",
-            _WATCH,
+        assert lines[2:] == [
+            "Not read this time: Notion (GAIA could not read it). Nothing is known about what "
+            "it holds.",
+            "Not read this time: GitHub (its sign-in expired; it stays unread until they "
+            "reconnect it in Settings, Integrations). Nothing is known about what it holds.",
         ]
 
-    def test_the_users_overdue_todos_are_counted_before_the_watch_line(
-        self, clock: UserClock
-    ) -> None:
-        """Replay: a user with 70 overdue todos of their own was never told of one."""
-        note = quiet_note(clock, _DAILY, QuietFacts(calendar=None, overdue=70))
+    def test_overdue_todos_are_counted(self, clock: UserClock) -> None:
+        lines = quiet_fact_lines(_DAILY, QuietFacts(calendar=None, overdue=70), clock)
 
-        assert note.message.splitlines()[1:] == ["70 of your own todos are past due.", _WATCH]
+        assert lines[-1] == "70 of their own todos are past due."
 
     @pytest.mark.parametrize(
-        ("edition_day", "first_line"),
+        ("edition_day", "line"),
         [
             (
-                dt.date(2026, 10, 13),
-                "Still nothing new since your brief yesterday, and next week's calendar is clear.",
+                date(2026, 10, 13),
+                "Their last brief of this kind was a quiet note too; the last full brief went "
+                "out yesterday, 1 day(s) ago.",
             ),
-            (
-                dt.date(2026, 10, 5),
-                "Still nothing new: 9 days since your brief on Monday Oct 5, and next week's "
-                "calendar is clear.",
-            ),
-            (None, "Still nothing new, as in your last briefs, and next week's calendar is clear."),
+            (None, "Their last brief was a quiet note too; no full brief has gone out yet."),
         ],
-        ids=["edition-yesterday", "edition-days-ago", "no-edition-ever"],
+        ids=["edition-yesterday", "no-edition-ever"],
     )
-    def test_a_quiet_that_goes_on_says_since_which_brief(
-        self, clock: UserClock, edition_day: dt.date | None, first_line: str
+    def test_a_quiet_that_goes_on_is_told_since_which_brief(
+        self, clock: UserClock, edition_day: dt.date | None, line: str
     ) -> None:
         last = _brief(edition_day, BriefForm.EDITION) if edition_day else None
+        facts = QuietFacts(calendar=None, still_quiet=True, last_edition=last)
 
-        note = quiet_note(
-            clock, _WEEKLY, QuietFacts(calendar=None, still_quiet=True, last_edition=last)
+        assert quiet_fact_lines(_DAILY, facts, clock)[1] == line
+
+
+class TestTheModelWritesTheNote:
+    @staticmethod
+    def _answers(monkeypatch: pytest.MonkeyPatch, *answers: object) -> AsyncMock:
+        asked = AsyncMock(side_effect=list(answers))
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+        return asked
+
+    async def test_the_note_is_the_models_words_and_draws_no_edition(
+        self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._answers(
+            monkeypatch, QuietVoice(headline="A quiet Wednesday", message="Nothing new today.")
         )
 
-        assert note.message.splitlines()[0] == first_line
+        note = await write_quiet_note(_USER, clock, _DAILY, QuietFacts(calendar=None))
+
+        assert (note.form, note.kicker, note.headline, note.message, note.mood) == (
+            BriefForm.QUIET_NOTE,
+            DAILY_KICKER,
+            "A quiet Wednesday",
+            "Nothing new today.",
+            BriefingMood.IDLE,
+        )
+        assert note.template_family is None
+
+    async def test_a_note_that_leaves_an_unread_app_unnamed_is_sent_back(
+        self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Founder's rule: the model names what it could not read; code never adds that line."""
+        asked = self._answers(
+            monkeypatch,
+            QuietVoice(headline="Quiet", message="Nothing new today."),
+            QuietVoice(headline="Quiet", message="Nothing new, but I couldn't read Notion."),
+        )
+        unread = _unread(("Notion", ReadReason.READ_FAILED))
+
+        note = await write_quiet_note(
+            _USER, clock, _DAILY, QuietFacts(calendar=None, unread=unread)
+        )
+
+        assert note.message == "Nothing new, but I couldn't read Notion."
+        assert note.sources_unavailable == unread
+        retry = asked.await_args_list[1].args[1]
+        assert "the message never names Notion" in retry
+
+    async def test_a_note_still_missing_an_app_after_its_retries_is_kept_as_written(
+        self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        last = QuietVoice(headline="Quiet", message="Nothing new today.")
+        self._answers(monkeypatch, last, last)
+        unread = _unread(("Notion", ReadReason.READ_FAILED))
+
+        note = await write_quiet_note(
+            _USER, clock, _DAILY, QuietFacts(calendar=None, unread=unread)
+        )
+
+        assert note.message == "Nothing new today."
+
+    async def test_a_model_that_never_answers_readably_fails_the_run(
+        self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        unreadable = MalformedStructuredOutputError("QuietVoice: no answer")
+        self._answers(monkeypatch, unreadable, unreadable)
+
+        with pytest.raises(BriefingGenerationError):
+            await write_quiet_note(_USER, clock, _DAILY, QuietFacts(calendar=None))
 
 
 class TestHowAQuietGoesOn:
