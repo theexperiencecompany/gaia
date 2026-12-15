@@ -3524,6 +3524,11 @@
             ],
             "title": "Calendar"
           },
+          "conflict": {
+            "default": false,
+            "title": "Conflict",
+            "type": "boolean"
+          },
           "date": {
             "title": "Date",
             "type": "string"
@@ -3565,6 +3570,11 @@
               }
             ],
             "title": "Organizer"
+          },
+          "prep_ready": {
+            "default": false,
+            "title": "Prep Ready",
+            "type": "boolean"
           },
           "response": {
             "$ref": "#/components/schemas/CalendarResponse",
@@ -11603,6 +11613,48 @@
         ],
         "title": "EventsWire",
         "type": "integer"
+      },
+      "ExternalRef": {
+        "description": "The outside object a todo is about; at most one open todo per user holds a given ref.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ExternalRefSource"
+          }
+        },
+        "required": [
+          "source",
+          "id"
+        ],
+        "title": "ExternalRef",
+        "type": "object"
+      },
+      "ExternalRefSource": {
+        "description": "The kind of outside object a todo is about.",
+        "enum": [
+          "gmail_thread",
+          "inbox_desk",
+          "app_learner",
+          "calendar_event",
+          "calendar_proposal"
+        ],
+        "title": "ExternalRefSource",
+        "type": "string"
       },
       "FailureReason": {
         "description": "Why a reply failed; a client words the line it shows under the reply from it.",
@@ -29505,6 +29557,17 @@
             "description": "When this todo becomes irrelevant regardless of completion (LLM-set relevance window)",
             "title": "Expires At"
           },
+          "external_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Read-only; the outside object this todo tracks, when GAIA keeps one open on it"
+          },
           "gaia_retry_count": {
             "default": 0,
             "description": "Number of failed execution attempts (managed by system)",
@@ -29706,7 +29769,8 @@
           "trigger_subscriptions",
           "pending_approval",
           "parent_todo_id",
-          "sub_todo_count"
+          "sub_todo_count",
+          "external_ref"
         ],
         "title": "TodoResponse",
         "type": "object"

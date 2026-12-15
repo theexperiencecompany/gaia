@@ -108,6 +108,8 @@ EVENT_UNTIL = "until {time}"
 EVENT_ON_CALENDAR = "on the {calendar} calendar"
 EVENT_ORGANIZED_BY = "organized by {organizer}"
 EVENT_GUESTS = "{guests} other(s) invited"
+EVENT_PREP_READY = "prep ready"
+EVENT_CONFLICT = "overlaps another event"
 EVENT_ANSWERED: Mapping[CalendarResponse, str] = MappingProxyType(
     {
         CalendarResponse.TENTATIVE: "the user answered tentative",

@@ -5,9 +5,11 @@ from datetime import date, time
 from app.agents.prompts.brief_fact_prompts import (
     ALL_DAY,
     EVENT_ANSWERED,
+    EVENT_CONFLICT,
     EVENT_GUESTS,
     EVENT_ON_CALENDAR,
     EVENT_ORGANIZED_BY,
+    EVENT_PREP_READY,
     EVENT_UNTIL,
 )
 from app.constants.briefing import BriefAction
@@ -29,7 +31,7 @@ def _clock(hhmm: str) -> str:
 
 
 def event_detail(event: BriefingEvent) -> str | None:
-    """Say what an event's line adds to its title and start: its end, where, which calendar, who and the user's answer."""
+    """Say what an event's line adds to its title and start: its end, where, which calendar, who, the user's answer and its state."""
     parts = [
         EVENT_UNTIL.format(time=_clock(event.end)) if event.end else None,
         event.location,
@@ -37,6 +39,8 @@ def event_detail(event: BriefingEvent) -> str | None:
         EVENT_ORGANIZED_BY.format(organizer=event.organizer) if event.organizer else None,
         EVENT_GUESTS.format(guests=event.guests) if event.guests else None,
         EVENT_ANSWERED.get(event.response),
+        EVENT_PREP_READY if event.prep_ready else None,
+        EVENT_CONFLICT if event.conflict else None,
     ]
     return " | ".join(part for part in parts if part) or None
 

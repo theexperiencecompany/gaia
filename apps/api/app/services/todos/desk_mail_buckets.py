@@ -1,18 +1,24 @@
-"""The Inbox desk's own mail fetches, each email carrying its verdict's bucket: what the desk does with it.
+"""The Inbox desk's own mail fetches: each email carries its verdict bucket and deterministic calendar hints.
 
 The bucket decides what a desk run, or the mail subagent it spawns, does with every
 email it fetched. A verdict the gate already asked for on arrival is reused, so JEV is
 asked only about mail it never saw. An email JEV gives no usable bucket for reaches the
 desk unbucketed, and the desk's prompt classifies it alone.
+
+The calendar hints are a separate, deterministic nudge: which calendar-shaped words and
+date forms a quick scan saw in the mail, so the desk's LLM looks at those mails instead of
+skipping a confirmation as automated noise. They never decide anything themselves.
 """
 
 import asyncio
 
+from app.constants.calendar import CalendarHint
 from app.constants.desk_buckets import DeskBucket
 from app.constants.hil import JevFailure
 from app.db.repositories.todos import todo_repository
-from app.models.composio_schemas.gmail import GmailMessageView
+from app.models.composio_schemas.gmail import GmailAttachmentMetadata, GmailMessageView
 from app.models.todo_models import ExternalRefSource
+from app.services.calendar.mail_signals import calendar_hints
 from app.services.hil.jev_client import jev_failure
 from app.services.mail.email_verdict import ThreadFacts, email_verdict
 from app.services.mail.thread_participation import user_wrote_in_thread
@@ -78,4 +84,19 @@ async def desk_bucketed_views(
 
 
 async def _bucketed(user_id: str, view: GmailMessageView) -> GmailMessageView:
-    return view.model_copy(update={"bucket": await _ask_bucket(user_id, view)})
+    return view.model_copy(
+        update={"bucket": await _ask_bucket(user_id, view), "calendar_hint": _calendar_hint(view)}
+    )
+
+
+def _calendar_hint(view: GmailMessageView) -> list[CalendarHint] | None:
+    """Return the deterministic calendar clues in view, or None when it has none."""
+    attachments: list[GmailAttachmentMetadata] = view.attachments
+    attachment_names = [name for a in attachments if (name := a["filename"])]
+    hints = calendar_hints(
+        subject=view.subject,
+        snippet=view.snippet,
+        body=view.body,
+        attachment_names=attachment_names,
+    )
+    return list(hints) or None

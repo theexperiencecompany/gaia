@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal, NotRequired, Self, TypedDict, get_ar
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
+from app.constants.calendar import CalendarHint
 from app.constants.desk_buckets import DeskBucket
 from app.constants.email import (
     DEFAULT_SUMMARY_FIELDS,
@@ -332,6 +333,10 @@ class GmailMessageView(BaseModel):
     headers: list[GmailHeader] = Field(default_factory=list, exclude=True)
     # Set only on an Inbox desk run's own fetch, and kept whatever fields the fetch asked for.
     bucket: DeskBucket | None = Field(default=None, exclude_if=lambda bucket: bucket is None)
+    # Deterministic calendar clues for the desk's LLM; a nudge, kept whatever fields were asked for.
+    calendar_hint: list[CalendarHint] | None = Field(
+        default=None, exclude_if=lambda hint: hint is None
+    )
 
 
 class GmailMessageRef(BaseModel):

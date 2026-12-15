@@ -19,6 +19,8 @@ from app.constants.todos import (
     STANDING_RULES_MAX_CHARS,
 )
 
+BRIEF_LINE_LIMIT = 5
+_BRIEF_SECTIONS = ("Context", "Current State")
 LEGACY_ACTIVITY_SECTIONS = ("Activity Log", "Timeline")
 # Activity entries the old append mode dumped into the canvas: "### 2026-08-20" blocks.
 _DATED_BLOCK_RE = re.compile(r"(?:^|\n)(### \d{4}-\d{2}-\d{2}.*?)(?=\n### |\Z)", re.DOTALL)
@@ -90,6 +92,22 @@ def section_body(text: str | None, heading: str) -> str | None:
         return None
     _, body_start, section_end = span
     return HTML_COMMENT_RE.sub("", text[body_start:section_end]).strip()
+
+
+def brief_lines_from_canvas(canvas: str | None, limit: int = BRIEF_LINE_LIMIT) -> tuple[str, ...]:
+    """Return the prep brief's headline bullets: Context first, Current State as the fallback."""
+    for heading in _BRIEF_SECTIONS:
+        body = section_body(canvas, heading)
+        if not body:
+            continue
+        lines = tuple(
+            line[2:].strip()
+            for line in body.splitlines()
+            if line.startswith("- ") and line[2:].strip()
+        )
+        if lines:
+            return lines[:limit]
+    return ()
 
 
 def with_section_appended(text: str, heading: str, addition: str) -> str:

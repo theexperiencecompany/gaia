@@ -52,10 +52,10 @@ from app.models.trigger_subscription_models import (
 from app.services.analytics_service import capture
 from app.services.calendar.packet import (
     PacketContext,
-    brief_lines_from_canvas,
     classification_from_canvas,
     deliver_calendar_packet,
 )
+from app.services.canvas_markdown import brief_lines_from_canvas
 from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_redirect_action

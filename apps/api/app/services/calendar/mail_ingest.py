@@ -1,43 +1,37 @@
-"""Gmail realtime path into the calendar spine: bookings become events or proposals.
+"""File what the agent read out of a mail onto the calendar: add, propose, change or cancel.
 
-Provider-confirmed own bookings are added (and spawned) without asking when
-the user's policy allows; anything a person sent, and every .ics invite, becomes
-a proposed-event todo the user confirms. Change/cancel mail mutates the event
-its confirmation ref names. The Inbox desk tool calls the same entry point, so
-realtime mail and the daily backstop share one policy owner.
+The agent owns understanding the mail and passes the fields it read; this module owns
+everything deterministic about acting on them: date/time validation and normalization,
+the past/unpaid filter, the user's auto-add policy, dedupe by proposal reference, the
+free-slot check, calendar writes, the per-event todo spawn, and .ics invite parsing.
 """
 
 from base64 import urlsafe_b64decode
-from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ValidationError
 
-from app.constants.desk_buckets import DeskBucket
+from app.constants.calendar import BookingIntent, BookingKind
 from app.constants.todos import WAITING_FOR_APPROVAL_LABEL, TodoCompleter
 from app.db.repositories.calendar import calendar_repository
 from app.db.repositories.todos import todo_repository
 from app.decorators.entitlements import is_paid
 from app.models.calendar_models import (
+    CalendarBookingInput,
     EventCreateRequest,
     EventDeleteRequest,
     EventUpdateRequest,
     GoogleCalendarEventResource,
 )
-from app.models.composio_schemas.gmail import GmailMessagePart, GmailNewMessagePayload
+from app.models.composio_schemas.gmail import GmailMessagePart
 from app.models.integrations.gmail_messages import RelayedGmailMessage
-from app.models.todo_models import ExternalRef, ExternalRefSource
+from app.models.todo_models import ExternalRef, ExternalRefSource, TodoUpdate
 from app.services.analytics_service import capture
-from app.services.calendar.mail_extract import (
-    BookingKind,
-    ExtractedBooking,
-    booking_from_ics,
-    extract_booking,
-    parse_ics,
-)
+from app.services.calendar.ics import parse_ics
 from app.services.calendar.spawn import spawn_event_todo
 from app.services.calendar_service import (
     create_calendar_event,
@@ -48,12 +42,10 @@ from app.services.calendar_service import (
     update_calendar_event,
 )
 from app.services.canvas_markdown import with_section_appended
-from app.services.composio.custom_tools.gmail_constants import GMAIL_API_BASE, GMAIL_SENT_LABEL
+from app.services.composio.custom_tools.gmail_constants import GMAIL_API_BASE
 from app.services.composio.proxy_client import ProxyRequest, proxy_request
-from app.services.mail.email_verdict import email_verdict
 from app.services.todos.errors import ExternalRefTakenError
 from app.services.tracked_todo_service import CANVAS_TEMPLATE, tracked_todo_service
-from app.services.triggers.gmail_signals import gmail_gate_view
 from app.utils.errors import IntegrationNotConnectedError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.attribution import Trigger
@@ -74,6 +66,8 @@ _ORGANIZER_RE = re.compile(r"^- Organizer: (.*)$", re.MULTILINE)
 _REF_RE = re.compile(r"^- Confirmation ref: (.*)$", re.MULTILINE)
 _SOURCE_RE = re.compile(r"^- Source: (.+)$", re.MULTILINE)
 
+_DEFAULT_TIMED_DURATION = timedelta(hours=1)
+
 
 class MailIngestOutcome(StrEnum):
     AUTO_ADDED = "auto_added"
@@ -85,6 +79,16 @@ class MailIngestOutcome(StrEnum):
 
 
 @dataclass(frozen=True)
+class BookingOutcome:
+    """What filing one calendar item did; reason says why it was skipped, when it was."""
+
+    outcome: MailIngestOutcome
+    todo_id: str | None = None
+    event_id: str | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class ProposalConfirmOutcome:
     todo_id: str
     confirmed: bool = False
@@ -93,115 +97,200 @@ class ProposalConfirmOutcome:
 
 
 @dataclass(frozen=True)
-class _MailFacts:
-    user_id: str
-    payload: GmailNewMessagePayload
-    data: Mapping[str, object]
-    at: datetime
-    ics_texts: list[str] | None = None
+class _Times:
+    start: datetime
+    end: datetime
+    all_day: bool
 
 
-async def ingest_booking_mail(
-    user_id: str,
-    data: Mapping[str, object],
-    *,
-    now: datetime | None = None,
-    ics_texts: list[str] | None = None,
-) -> MailIngestOutcome:
-    """Run one incoming mail through extraction and the booking policy. Returns what happened."""
-    at = now or datetime.now(UTC)
+def _parse_when(
+    raw: str | None, *, timezone_name: str | None, field: str
+) -> tuple[datetime | None, bool]:
+    """Parse one ISO datetime (with offset, or a timezone name) or date; return it and whether it was date-only."""
+    if raw is None or not raw.strip():
+        return None, False
+    text = raw.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        try:
+            day = date.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError(f"{field} is not a valid date: {raw!r}") from exc
+        return datetime.combine(day, time.min, tzinfo=UTC), True
     try:
-        payload = GmailNewMessagePayload.model_validate(data)
-    except Exception as exc:
-        log.warning("calendar.mail_invalid_payload", user_id=user_id, error_type=type(exc).__name__)
-        return MailIngestOutcome.SKIPPED
-    if GMAIL_SENT_LABEL in (payload.label_ids or []):
-        return MailIngestOutcome.SKIPPED
-    facts = _MailFacts(user_id=user_id, payload=payload, data=data, at=at, ics_texts=ics_texts)
-    bookings = await _bookings_from_mail(facts)
-    outcome = MailIngestOutcome.SKIPPED
-    seen_refs: set[str] = set()
-    for booking in bookings:
-        ref_key = booking.confirmation_ref or booking.summary
-        if ref_key in seen_refs:
-            continue
-        seen_refs.add(ref_key)
-        result = await _ingest_one(facts, booking)
-        if result is not MailIngestOutcome.SKIPPED:
-            outcome = result
-            break
+        parsed = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(
+            f"{field} must be ISO 8601 (2026-03-02T09:30:00+05:30) or a date (2026-03-02)"
+        ) from exc
+    if parsed.tzinfo is None:
+        if not timezone_name:
+            raise ValueError(
+                f"{field} has no offset: pass an ISO datetime with an offset or a timezone"
+            )
+        try:
+            parsed = parsed.replace(tzinfo=ZoneInfo(timezone_name))
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown timezone: {timezone_name!r}") from exc
+    return parsed, False
+
+
+def _resolve_times(booking: CalendarBookingInput, *, require_start: bool) -> _Times | None:
+    """Return the event's normalized start, end and all-day flag; None when no start was given."""
+    start, start_is_date = _parse_when(booking.start, timezone_name=booking.timezone, field="start")
+    end, end_is_date = _parse_when(booking.end, timezone_name=booking.timezone, field="end")
+    if start is None:
+        if require_start:
+            raise ValueError(
+                "start is required: pass the event's date or datetime as the mail gives it"
+            )
+        return None
+    all_day = booking.all_day or start_is_date or end_is_date
+    if all_day:
+        start = datetime.combine(start.date(), time.min, tzinfo=UTC)
+        end_day = (end or start).date()
+        end = datetime.combine(
+            end_day if end_day > start.date() else start.date() + timedelta(days=1),
+            time.min,
+            tzinfo=UTC,
+        )
+        return _Times(start=start, end=end, all_day=True)
+    end = end or start + _DEFAULT_TIMED_DURATION
+    if end <= start:
+        raise ValueError("end must be after start")
+    return _Times(start=start, end=end, all_day=False)
+
+
+async def file_calendar_booking(
+    user_id: str, booking: CalendarBookingInput, *, now: datetime | None = None
+) -> BookingOutcome:
+    """Apply the calendar policy to one item the agent read: add it, propose it, change it or cancel it."""
+    at = now or datetime.now(UTC)
+    if booking.intent in (BookingIntent.CHANGE, BookingIntent.CANCEL):
+        return await _apply_change_or_cancel(user_id, booking, at)
+    times = _resolve_times(booking, require_start=True)
+    if times is None:
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="no_start")
+    if times.start < at:
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="past")
+    if not await is_paid(user_id):
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="unpaid")
+    prefs = await calendar_repository.get_for_user(user_id)
+    auto_add = prefs.auto_add_provider_bookings if prefs is not None else True
+    provider_confirmed = booking.provider_confirmed and booking.kind is not BookingKind.MEETING
+    if provider_confirmed and auto_add:
+        outcome = await _auto_add(user_id, booking, times)
+    else:
+        outcome = await _propose(user_id, booking, times)
     log.set(
-        mail_ingest={
-            "outcome": outcome.value,
-            "bookings": len(bookings),
-            "kinds": [booking.kind.value for booking in bookings],
+        mail_booking={
+            "outcome": outcome.outcome.value,
+            "kind": booking.kind.value,
+            "reason": outcome.reason,
+            "todo_id": outcome.todo_id,
+            "event_id": outcome.event_id,
         }
     )
     return outcome
 
 
-async def _bookings_from_mail(facts: _MailFacts) -> list[ExtractedBooking]:
-    payload = facts.payload
-    bookings: list[ExtractedBooking] = []
-    if facts.ics_texts is not None or _indicates_ics(payload):
-        bookings.extend(await _bookings_from_ics(facts))
-    mail_booking = extract_booking(
-        sender=payload.sender or "",
-        subject=payload.subject or "",
-        body=payload.message_text or "",
-        now=facts.at,
+async def _auto_add(user_id: str, booking: CalendarBookingInput, times: _Times) -> BookingOutcome:
+    try:
+        created = await create_calendar_event(
+            _create_request(booking, times, attendees=None), user_id
+        )
+    except IntegrationNotConnectedError:
+        log.warning("calendar.mail_no_calendar", user_id=user_id)
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="no_calendar")
+    if created.id is None:
+        raise RuntimeError("calendar create from mail returned no event id")
+    event = await get_calendar_event("primary", created.id, user_id)
+    if event is None:
+        created.calendarId = "primary"
+        event = created
+    spawned = await spawn_event_todo(user_id, event)
+    return BookingOutcome(
+        MailIngestOutcome.AUTO_ADDED,
+        todo_id=spawned.todo_id,
+        event_id=created.id,
+        reason=None if spawned.spawned else spawned.reason.value,
     )
-    if mail_booking is not None:
-        bookings.append(mail_booking)
-    return bookings
 
 
-class _AttachmentMeta(BaseModel):
-    """The two attachment facts the trigger payload may carry; anything else is ignored."""
+async def _propose(
+    user_id: str,
+    booking: CalendarBookingInput,
+    times: _Times,
+) -> BookingOutcome:
+    ref = ExternalRef(
+        source=ExternalRefSource.CALENDAR_PROPOSAL,
+        id=f"{_mail_key(booking)}:{times.start.isoformat()}",
+    )
+    conflict = await _slot_conflict(user_id, times)
+    canvas = with_section_appended(
+        CANVAS_TEMPLATE.format(title=booking.summary),
+        _PROPOSAL_SECTION,
+        _proposal_facts(booking, times, conflict),
+    )
+    try:
+        creation = await tracked_todo_service.create_tracked_todo(
+            user_id,
+            booking.summary,
+            description=f"Proposed calendar event from mail: {booking.summary}",
+            labels=["calendar-event", WAITING_FOR_APPROVAL_LABEL],
+            initial_canvas=canvas,
+            external_ref=ref,
+            schedule=TodoUpdate(due_date=times.start),
+            done_when=(
+                "The proposal is confirmed and the event created",
+                "The proposal is dismissed",
+            ),
+        )
+    except ExternalRefTakenError:
+        return BookingOutcome(MailIngestOutcome.EXISTS, reason="already_proposed")
+    with analytics_context(worker_context(Trigger.INTEGRATION_TRIGGER)):
+        capture(
+            UserId(user_id),
+            CalendarEventProposed(event_kind=booking.kind.value, source=booking.source),
+            dedupe=Dedupe(key=ref.id, occurred_at=times.start),
+        )
+    return BookingOutcome(MailIngestOutcome.PROPOSED, todo_id=creation.todo.id, reason=None)
 
-    model_config = ConfigDict(extra="allow", populate_by_name=True)
 
-    filename: str | None = None
-    mime_type: str | None = Field(default=None, alias="mimeType")
-
-
-def _indicates_ics(payload: GmailNewMessagePayload) -> bool:
-    for item in payload.attachment_list or []:
-        if not isinstance(item, Mapping):
-            continue
-        meta = _AttachmentMeta.model_validate(item)
-        if (meta.filename or "").lower().endswith(".ics"):
-            return True
-        if meta.mime_type == "text/calendar":
-            return True
-    return False
-
-
-async def _bookings_from_ics(facts: _MailFacts) -> list[ExtractedBooking]:
-    if facts.ics_texts is not None:
-        texts = facts.ics_texts
-    else:
-        message_id = facts.payload.id or facts.payload.message_id
-        if not message_id:
-            return []
-        try:
-            texts = await _fetch_ics_texts(facts.user_id, message_id)
-        except Exception as exc:
-            log.error(
-                "calendar.mail_ics_fetch_failed",
-                user_id=facts.user_id,
-                message_id=message_id,
-                error_type=type(exc).__name__,
-                exc_info=True,
-            )
-            return []
-    bookings: list[ExtractedBooking] = []
+async def import_ics_from_mail(
+    user_id: str, message_id: str, *, now: datetime | None = None
+) -> list[BookingOutcome]:
+    """Read a mail's .ics invite attachment and propose each live VEVENT in it."""
+    at = now or datetime.now(UTC)
+    texts = await _fetch_ics_texts(user_id, message_id)
+    outcomes: list[BookingOutcome] = []
     for text in texts:
         for event in parse_ics(text):
-            if event.cancelled:
+            if event.cancelled or event.start is None:
                 continue
-            bookings.append(booking_from_ics(event))
-    return bookings
+            booking = CalendarBookingInput(
+                intent=BookingIntent.CREATE,
+                kind=BookingKind.ICS_EVENT,
+                summary=event.summary,
+                start=event.start.isoformat(),
+                end=event.end.isoformat() if event.end is not None else None,
+                all_day=event.all_day,
+                location=event.location,
+                organizer_email=event.organizer_email,
+                confirmation_ref=event.uid,
+                provider_confirmed=False,
+                thread_id=event.uid,
+                message_id=message_id,
+                source="ics",
+            )
+            times = _resolve_times(booking, require_start=True)
+            if times is None or times.start < at:
+                outcomes.append(BookingOutcome(MailIngestOutcome.SKIPPED, reason="past"))
+                continue
+            if not await is_paid(user_id):
+                outcomes.append(BookingOutcome(MailIngestOutcome.SKIPPED, reason="unpaid"))
+                continue
+            outcomes.append(await _propose(user_id, booking, times))
+    return outcomes
 
 
 async def _fetch_ics_texts(user_id: str, message_id: str) -> list[str]:
@@ -236,120 +325,8 @@ def _collect_ics_parts(part: GmailMessagePart, texts: list[str]) -> None:
         _collect_ics_parts(child, texts)
 
 
-async def _ingest_one(facts: _MailFacts, booking: ExtractedBooking) -> MailIngestOutcome:
-    if booking.kind is BookingKind.BOOKING_CANCELLED:
-        return await _apply_cancel(facts, booking)
-    if booking.kind is BookingKind.BOOKING_CHANGE:
-        return await _apply_change(facts, booking)
-    if booking.start is None or booking.start < facts.at:
-        log.set(mail_ingest={"skipped": "past_or_timeless", "kind": booking.kind.value})
-        return MailIngestOutcome.SKIPPED
-    if not await is_paid(facts.user_id):
-        log.set(mail_ingest={"skipped": "unpaid", "kind": booking.kind.value})
-        return MailIngestOutcome.SKIPPED
-    prefs = await calendar_repository.get_for_user(facts.user_id)
-    auto_add = prefs.auto_add_provider_bookings if prefs is not None else True
-    if booking.provider_confirmed and auto_add:
-        return await _auto_add(facts, booking)
-    return await _propose(facts, booking)
-
-
-async def _auto_add(facts: _MailFacts, booking: ExtractedBooking) -> MailIngestOutcome:
-    request = _create_request(booking, attendees=None)
-    try:
-        created = await create_calendar_event(request, facts.user_id)
-    except IntegrationNotConnectedError:
-        log.warning("calendar.mail_no_calendar", user_id=facts.user_id)
-        return MailIngestOutcome.SKIPPED
-    if created.id is None:
-        raise RuntimeError("calendar create from mail returned no event id")
-    event = await get_calendar_event("primary", created.id, facts.user_id)
-    if event is None:
-        created.calendarId = "primary"
-        event = created
-    outcome = await spawn_event_todo(facts.user_id, event)
-    log.set(
-        mail_ingest={
-            "event_id": created.id,
-            "spawn_reason": outcome.reason.value,
-            "kind": booking.kind.value,
-        }
-    )
-    return MailIngestOutcome.AUTO_ADDED
-
-
-async def _propose(facts: _MailFacts, booking: ExtractedBooking) -> MailIngestOutcome:
-    assert booking.start is not None  # _ingest_one refused timeless bookings
-    needs_verdict = booking.is_person_sent or booking.source == "ics"
-    if needs_verdict and not await _verdict_allows(facts):
-        return MailIngestOutcome.SKIPPED
-    message_key = _message_key(facts.payload)
-    ref = ExternalRef(
-        source=ExternalRefSource.CALENDAR_PROPOSAL,
-        id=f"{message_key}:{booking.start.isoformat()}",
-    )
-    conflict = await _slot_conflict(facts, booking)
-    canvas = with_section_appended(
-        CANVAS_TEMPLATE.format(title=booking.summary),
-        _PROPOSAL_SECTION,
-        _proposal_facts(booking, conflict),
-    )
-    try:
-        await tracked_todo_service.create_tracked_todo(
-            facts.user_id,
-            booking.summary,
-            description=f"Proposed calendar event from mail: {booking.summary}",
-            labels=["calendar-event", WAITING_FOR_APPROVAL_LABEL],
-            initial_canvas=canvas,
-            external_ref=ref,
-            done_when=(
-                "The proposal is confirmed and the event created",
-                "The proposal is dismissed",
-            ),
-        )
-    except ExternalRefTakenError:
-        return MailIngestOutcome.EXISTS
-    with analytics_context(worker_context(Trigger.INTEGRATION_TRIGGER)):
-        capture(
-            UserId(facts.user_id),
-            CalendarEventProposed(event_kind=booking.kind.value, source=booking.source),
-            dedupe=Dedupe(key=ref.id, occurred_at=booking.start),
-        )
-    return MailIngestOutcome.PROPOSED
-
-
-async def _verdict_allows(facts: _MailFacts) -> bool:
-    view = gmail_gate_view(facts.data)
-    email_view: Mapping[str, object] = (
-        view.as_email()
-        if view is not None
-        else {
-            "from": {"address": facts.payload.sender or ""},
-            "subject": facts.payload.subject or "",
-            "snippet": (facts.payload.message_text or "")[:500],
-        }
-    )
-    try:
-        verdict = await email_verdict(
-            facts.user_id,
-            facts.payload.id or facts.payload.message_id,
-            email_view,
-            thread=None,
-        )
-    except Exception as exc:
-        log.warning(
-            "calendar.mail_verdict_failed",
-            user_id=facts.user_id,
-            error_type=type(exc).__name__,
-        )
-        return False
-    return verdict.bucket in (DeskBucket.REPLY, DeskBucket.ACT)
-
-
-async def _slot_conflict(facts: _MailFacts, booking: ExtractedBooking) -> str | None:
-    assert booking.start is not None
-    end = booking.end or booking.start + timedelta(hours=1)
-    prefs = await calendar_repository.get_for_user(facts.user_id)
+async def _slot_conflict(user_id: str, times: _Times) -> str | None:
+    prefs = await calendar_repository.get_for_user(user_id)
     calendars = (
         prefs.selected_calendars if prefs is not None and prefs.selected_calendars else ["primary"]
     )
@@ -357,19 +334,19 @@ async def _slot_conflict(facts: _MailFacts, booking: ExtractedBooking) -> str | 
         try:
             fetched = await fetch_all_calendar_events(
                 calendar_id,
-                facts.user_id,
-                time_min=booking.start.isoformat(),
-                time_max=end.isoformat(),
+                user_id,
+                time_min=times.start.isoformat(),
+                time_max=times.end.isoformat(),
             )
         except Exception as exc:
             log.warning(
                 "calendar.mail_slot_check_failed",
-                user_id=facts.user_id,
+                user_id=user_id,
                 error_type=type(exc).__name__,
             )
             return "slot check failed"
         for other in fetched.items:
-            if _overlaps(other, booking.start, end):
+            if _overlaps(other, times.start, times.end):
                 return other.summary or "another event"
     return None
 
@@ -392,8 +369,16 @@ def _when(raw: str | None) -> datetime | None:
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
+async def _apply_change_or_cancel(
+    user_id: str, booking: CalendarBookingInput, at: datetime
+) -> BookingOutcome:
+    if booking.intent is BookingIntent.CANCEL:
+        return await _apply_cancel(user_id, booking, at)
+    return await _apply_change(user_id, booking, at)
+
+
 async def _find_booked_event(
-    facts: _MailFacts, booking: ExtractedBooking
+    user_id: str, booking: CalendarBookingInput, at: datetime
 ) -> GoogleCalendarEventResource | None:
     ref = booking.confirmation_ref
     if not ref:
@@ -401,12 +386,12 @@ async def _find_booked_event(
     try:
         result = await search_calendar_events_native(
             ref,
-            facts.user_id,
-            time_min=facts.at.isoformat(),
-            time_max=(facts.at + _CHANGE_WINDOW).isoformat(),
+            user_id,
+            time_min=at.isoformat(),
+            time_max=(at + _CHANGE_WINDOW).isoformat(),
         )
     except IntegrationNotConnectedError:
-        log.warning("calendar.mail_no_calendar", user_id=facts.user_id)
+        log.warning("calendar.mail_no_calendar", user_id=user_id)
         return None
     for event in result.matching_events:
         if ref in (event.description or ""):
@@ -414,55 +399,59 @@ async def _find_booked_event(
     return None
 
 
-async def _apply_cancel(facts: _MailFacts, booking: ExtractedBooking) -> MailIngestOutcome:
-    event = await _find_booked_event(facts, booking)
+async def _apply_cancel(
+    user_id: str, booking: CalendarBookingInput, at: datetime
+) -> BookingOutcome:
+    if not booking.confirmation_ref:
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="missing_confirmation_ref")
+    event = await _find_booked_event(user_id, booking, at)
     if event is None or event.id is None:
-        log.set(mail_ingest={"skipped": "cancel_unmatched", "ref": booking.confirmation_ref})
-        return MailIngestOutcome.SKIPPED
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="cancel_unmatched")
     await delete_calendar_event(
         EventDeleteRequest(event_id=event.id, calendar_id=event.calendarId or "primary"),
-        facts.user_id,
+        user_id,
     )
-    return MailIngestOutcome.DELETED
+    return BookingOutcome(MailIngestOutcome.DELETED, event_id=event.id)
 
 
-async def _apply_change(facts: _MailFacts, booking: ExtractedBooking) -> MailIngestOutcome:
-    if booking.start is None:
-        return MailIngestOutcome.SKIPPED
-    event = await _find_booked_event(facts, booking)
+async def _apply_change(
+    user_id: str, booking: CalendarBookingInput, at: datetime
+) -> BookingOutcome:
+    if not booking.confirmation_ref:
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="missing_confirmation_ref")
+    event = await _find_booked_event(user_id, booking, at)
     if event is None or event.id is None:
-        log.set(mail_ingest={"skipped": "change_unmatched", "ref": booking.confirmation_ref})
-        return MailIngestOutcome.SKIPPED
+        return BookingOutcome(MailIngestOutcome.SKIPPED, reason="change_unmatched")
+    times = _resolve_times(booking, require_start=False)
     await update_calendar_event(
         EventUpdateRequest(
             event_id=event.id,
             calendar_id=event.calendarId or "primary",
             summary=booking.summary,
-            start=booking.start.isoformat(),
-            end=(booking.end or booking.start).isoformat(),
-            is_all_day=booking.all_day,
+            start=times.start.isoformat() if times is not None else None,
+            end=times.end.isoformat() if times is not None else None,
+            is_all_day=times.all_day if times is not None else None,
             location=booking.location,
         ),
-        facts.user_id,
+        user_id,
     )
-    return MailIngestOutcome.UPDATED
+    return BookingOutcome(MailIngestOutcome.UPDATED, event_id=event.id)
 
 
 def _create_request(
-    booking: ExtractedBooking, *, attendees: list[str] | None
+    booking: CalendarBookingInput, times: _Times, *, attendees: list[str] | None
 ) -> EventCreateRequest:
-    assert booking.start is not None
-    if booking.all_day:
-        start_text = booking.start.date().isoformat()
-        end_text = (booking.end or booking.start + timedelta(days=1)).date().isoformat()
+    if times.all_day:
+        start_text = times.start.date().isoformat()
+        end_text = times.end.date().isoformat()
     else:
-        start_text = booking.start.isoformat()
-        end_text = (booking.end or booking.start).isoformat()
+        start_text = times.start.isoformat()
+        end_text = times.end.isoformat()
     return EventCreateRequest(
         summary=booking.summary,
         description=_booking_description(booking),
         location=booking.location,
-        is_all_day=booking.all_day,
+        is_all_day=times.all_day,
         start=start_text,
         end=end_text,
         timezone=booking.timezone,
@@ -470,31 +459,30 @@ def _create_request(
     )
 
 
-def _booking_description(booking: ExtractedBooking) -> str:
+def _booking_description(booking: CalendarBookingInput) -> str:
     parts = [f"Added from mail ({booking.source})"]
-    if booking.provider:
-        parts.append(f"provider {booking.provider}")
+    if booking.organizer_email:
+        parts.append(f"from {booking.organizer_email}")
     if booking.confirmation_ref:
         parts.append(f"confirmation {booking.confirmation_ref}")
     return " · ".join(parts)
 
 
-def _message_key(payload: GmailNewMessagePayload) -> str:
-    return payload.thread_id or payload.id or payload.message_id or payload.sender or "mail"
+def _mail_key(booking: CalendarBookingInput) -> str:
+    return booking.thread_id or booking.message_id or booking.confirmation_ref or booking.summary
 
 
 def _one_line(value: str | None) -> str:
     return " ".join((value or "").split())
 
 
-def _proposal_facts(booking: ExtractedBooking, conflict: str | None) -> str:
-    assert booking.start is not None
+def _proposal_facts(booking: CalendarBookingInput, times: _Times, conflict: str | None) -> str:
     lines = [
         f"- Kind: {booking.kind.value}",
         f"- Summary: {_one_line(booking.summary)}",
-        f"- Start: {booking.start.isoformat()}",
-        f"- End: {(booking.end or booking.start).isoformat()}",
-        f"- All day: {'yes' if booking.all_day else 'no'}",
+        f"- Start: {times.start.isoformat()}",
+        f"- End: {times.end.isoformat()}",
+        f"- All day: {'yes' if times.all_day else 'no'}",
         f"- Location: {_one_line(booking.location)}",
         f"- Organizer: {booking.organizer_email or ''}",
         f"- Confirmation ref: {booking.confirmation_ref or ''}",
@@ -512,30 +500,33 @@ def _fact(regex: re.Pattern[str], canvas: str | None) -> str | None:
     return match.group(1).strip() if match else None
 
 
-def _booking_from_canvas(canvas: str | None) -> ExtractedBooking | None:
+def _booking_from_canvas(
+    canvas: str | None,
+) -> tuple[CalendarBookingInput, _Times] | None:
     start_text = _fact(_START_RE, canvas)
     summary = _fact(_SUMMARY_RE, canvas)
     kind_text = _fact(_KIND_RE, canvas)
     if not start_text or not summary or not kind_text:
         return None
     try:
-        kind = BookingKind(kind_text)
-        start = datetime.fromisoformat(start_text)
-    except ValueError:
+        booking = CalendarBookingInput(
+            intent=BookingIntent.CREATE,
+            kind=BookingKind(kind_text),
+            summary=summary,
+            start=start_text,
+            end=_fact(_END_RE, canvas) or None,
+            all_day=(_fact(_ALL_DAY_RE, canvas) or "no").lower() == "yes",
+            location=_fact(_LOCATION_RE, canvas) or None,
+            organizer_email=_fact(_ORGANIZER_RE, canvas) or None,
+            confirmation_ref=_fact(_REF_RE, canvas) or None,
+            source="ics" if _fact(_SOURCE_RE, canvas) == "ics" else "gmail",
+        )
+        times = _resolve_times(booking, require_start=True)
+    except (ValueError, ValidationError):
         return None
-    end_text = _fact(_END_RE, canvas)
-    end = _when(end_text) if end_text else None
-    return ExtractedBooking(
-        kind=kind,
-        summary=summary,
-        start=_when(start.isoformat()),
-        end=end,
-        all_day=(_fact(_ALL_DAY_RE, canvas) or "no").lower() == "yes",
-        location=_fact(_LOCATION_RE, canvas) or None,
-        organizer_email=_fact(_ORGANIZER_RE, canvas) or None,
-        confirmation_ref=_fact(_REF_RE, canvas) or None,
-        source=_fact(_SOURCE_RE, canvas) or "gmail",
-    )
+    if times is None:
+        return None
+    return booking, times
 
 
 async def confirm_proposal(
@@ -551,13 +542,16 @@ async def confirm_proposal(
         return ProposalConfirmOutcome(todo_id=todo_id, reason="not_a_proposal")
     if doc.completed:
         return ProposalConfirmOutcome(todo_id=todo_id, reason="already_completed")
-    booking = _booking_from_canvas(doc.canvas_content)
-    if booking is None or booking.start is None:
+    parsed = _booking_from_canvas(doc.canvas_content)
+    if parsed is None:
         return ProposalConfirmOutcome(todo_id=todo_id, reason="invalid_proposal")
+    booking, times = parsed
     if not await is_paid(user_id):
         return ProposalConfirmOutcome(todo_id=todo_id, reason="unpaid")
     attendees = [booking.organizer_email] if booking.organizer_email else None
-    created = await create_calendar_event(_create_request(booking, attendees=attendees), user_id)
+    created = await create_calendar_event(
+        _create_request(booking, times, attendees=attendees), user_id
+    )
     if created.id is None:
         raise RuntimeError("calendar create from proposal returned no event id")
     event = await get_calendar_event("primary", created.id, user_id)
@@ -575,10 +569,10 @@ async def confirm_proposal(
         capture(
             UserId(user_id),
             CalendarEventConfirmed(event_kind=booking.kind.value, source=booking.source),
-            dedupe=Dedupe(key=ref.id, occurred_at=booking.start),
+            dedupe=Dedupe(key=ref.id, occurred_at=times.start),
         )
     log.set(
-        mail_ingest={
+        mail_booking={
             "proposal_confirmed": todo_id,
             "event_id": created.id,
             "kind": booking.kind.value,

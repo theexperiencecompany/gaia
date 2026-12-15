@@ -21,7 +21,7 @@ from app.models.composio_schemas import GmailEmailSentPayload, GmailNewMessagePa
 from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
 from app.models.webhook_models import ComposioTriggerEventIds
 from app.models.workflow_models import TriggerConfig, Workflow
-from app.services.triggers.base import TriggerEventResult, TriggerHandler
+from app.services.triggers.base import TriggerHandler
 from app.services.triggers.gmail_signals import gmail_message_signals
 from shared.py.wide_events import log
 
@@ -72,38 +72,6 @@ class GmailTriggerHandler(TriggerHandler):
         if _EVENTS[event_type].trigger_name != GMAIL_NEW_MESSAGE_TRIGGER_NAME:
             return {}
         return gmail_message_signals(data)
-
-    async def process_event(
-        self,
-        event_type: str,
-        trigger_id: str | None,
-        user_id: str | None,
-        data: dict[str, object],
-    ) -> TriggerEventResult:
-        """Feed booking mail into the calendar spine, then run the shared fan-out."""
-        if event_type == "GMAIL_NEW_GMAIL_MESSAGE" and user_id:
-            await self._ingest_booking_mail(user_id, data)
-        return await super().process_event(event_type, trigger_id, user_id, data)
-
-    async def _ingest_booking_mail(self, user_id: str, data: dict[str, object]) -> None:
-        """Ingest one new message as a possible booking; failures are logged, never blocking.
-
-        A missed ingest is healed by the Inbox desk backstop and the calendar
-        SCAN, while a raised error here would drop the workflow fan-out.
-        """
-        # Deferred import: the mail-ingest chain re-enters the trigger handlers.
-        from app.services.calendar import mail_ingest  # noqa: PLC0415 -- trigger cycle
-
-        try:
-            outcome = await mail_ingest.ingest_booking_mail(user_id, data)
-            log.set(mail_ingest={"outcome": outcome.value})
-        except Exception as exc:
-            log.error(
-                "calendar.mail_ingest_failed",
-                user_id=user_id,
-                error_type=type(exc).__name__,
-                exc_info=True,
-            )
 
     @property
     def registers_instances(self) -> bool:

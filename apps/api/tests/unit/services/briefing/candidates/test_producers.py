@@ -984,6 +984,34 @@ class TestCalendar:
             f" | 3 other(s) invited | {answer}"
         )
 
+    def test_an_events_line_says_when_its_prep_is_ready_and_when_it_overlaps(self) -> None:
+        event = BriefingEvent(
+            date="2026-11-10",
+            start="11:00",
+            title="Sequoia",
+            prep_ready=True,
+            conflict=True,
+        )
+
+        [found] = calendar_candidates([event], date(2026, 11, 10))
+
+        assert found.detail == "prep ready | overlaps another event"
+
+    def test_a_proposed_calendar_event_waits_as_an_approval(self) -> None:
+        proposal = make_todo(
+            "Flight to SF",
+            GAIA_TRACKED_LABEL,
+            WAITING_FOR_APPROVAL_LABEL,
+            external_ref=ExternalRef(
+                source=ExternalRefSource.CALENDAR_PROPOSAL,
+                id="thr_1:2026-11-12T09:00:00+00:00",
+            ),
+        )
+
+        [found] = waiting_candidates(TrackedWork(blocked=[proposal]))
+
+        assert (found.title, found.action) == ("Flight to SF", BriefAction.APPROVE)
+
 
 def _ledger(approval_id: str, **fields: Any) -> ApprovalLedgerDocument:
     defaults: dict[str, Any] = {

@@ -184,7 +184,7 @@ async def _read(
     span = spec.span.window(clock)
     reads = await read_work(user.id, min(since, window.start))
     work = reads.tracked_work(since)
-    calendar = await read_calendar(user.id, window, span)
+    calendar = await read_calendar(user.id, window, span, reads.open_tracked)
     seen_at = datetime.now(UTC)
     scouts = await scout_signals(user, seen_at)
     gathered = await gather_candidates(

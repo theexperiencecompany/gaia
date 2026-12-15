@@ -250,6 +250,10 @@ class TodoResponse(TodoBase, ResponseModel):
         description="Read-only; the tracked todo this one is a sub-todo of, set by GAIA",
     )
     sub_todo_count: int = Field(default=0, description="Open sub-todos of this tracked todo")
+    external_ref: ExternalRef | None = Field(
+        default=None,
+        description="Read-only; the outside object this todo tracks, when GAIA keeps one open on it",
+    )
 
     @classmethod
     def from_document(

@@ -15,7 +15,6 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.services.analytics_service import capture
-from app.services.canvas_markdown import section_body
 from app.services.notification_service import notification_service
 from app.services.todos.todo_notifications import todo_redirect_action
 from app.utils.timezone import Timezone
@@ -27,8 +26,6 @@ from shared.py.analytics.context import analytics_context, worker_context
 from shared.py.wide_events import log
 
 LeadBucket = Literal["late", "t10", "t24h"]
-BRIEF_LINE_LIMIT = 5
-_BRIEF_SECTIONS = ("Context", "Current State")
 _KIND_RE = re.compile(r"^- Kind: ([^,]+), packet: (\S+),", re.MULTILINE)
 
 
@@ -57,22 +54,6 @@ class PacketContext:
     brief_lines: tuple[str, ...]
     event_kind: str | None = None
     packet_depth: str | None = None
-
-
-def brief_lines_from_canvas(canvas: str | None, limit: int = BRIEF_LINE_LIMIT) -> tuple[str, ...]:
-    """Return the prep brief's headline bullets: Context first, Current State as the fallback."""
-    for heading in _BRIEF_SECTIONS:
-        body = section_body(canvas, heading)
-        if not body:
-            continue
-        lines = tuple(
-            line[2:].strip()
-            for line in body.splitlines()
-            if line.startswith("- ") and line[2:].strip()
-        )
-        if lines:
-            return lines[:limit]
-    return ()
 
 
 async def deliver_calendar_packet(ctx: PacketContext) -> None:

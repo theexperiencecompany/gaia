@@ -27,6 +27,7 @@ from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import current_stream_writer, read_agent_configurable
 from app.models.calendar_models import (
     AddRecurrenceInput,
+    CalendarBookingInput,
     CalendarEventDisplay,
     CalendarListCard,
     CalendarSummary,
@@ -49,7 +50,7 @@ from app.models.calendar_models import (
     GoogleConferenceCreateRequest,
     GoogleConferenceData,
     GoogleConferenceSolutionKey,
-    IngestBookingMailInput,
+    ImportCalendarInviteInput,
     ListCalendarsInput,
     PatchEventInput,
     SingleEventInput,
@@ -65,10 +66,11 @@ from app.templates.docstrings.calendar_tool_docs import (
     CUSTOM_CREATE_EVENT as CUSTOM_CREATE_EVENT_DOC,
     CUSTOM_DELETE_EVENT as CUSTOM_DELETE_EVENT_DOC,
     CUSTOM_FETCH_EVENTS as CUSTOM_FETCH_EVENTS_DOC,
+    CUSTOM_FILE_CALENDAR_BOOKING as CUSTOM_FILE_CALENDAR_BOOKING_DOC,
     CUSTOM_FIND_EVENT as CUSTOM_FIND_EVENT_DOC,
     CUSTOM_GET_DAY_SUMMARY as CUSTOM_GET_DAY_SUMMARY_DOC,
     CUSTOM_GET_EVENT as CUSTOM_GET_EVENT_DOC,
-    CUSTOM_INGEST_BOOKING_MAIL as CUSTOM_INGEST_BOOKING_MAIL_DOC,
+    CUSTOM_IMPORT_ICS_INVITE as CUSTOM_IMPORT_ICS_INVITE_DOC,
     CUSTOM_LIST_CALENDARS as CUSTOM_LIST_CALENDARS_DOC,
     CUSTOM_PATCH_EVENT as CUSTOM_PATCH_EVENT_DOC,
 )
@@ -852,33 +854,52 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         return {"confirmed": True, "event_id": outcome.event_id}
 
     @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
-    @with_doc(CUSTOM_INGEST_BOOKING_MAIL_DOC)
-    def CUSTOM_INGEST_BOOKING_MAIL(
-        request: IngestBookingMailInput,
+    @with_doc(CUSTOM_FILE_CALENDAR_BOOKING_DOC)
+    def CUSTOM_FILE_CALENDAR_BOOKING(
+        request: CalendarBookingInput,
         execute_request: ExecuteRequestFn,
         auth_credentials: dict[str, object],
     ) -> dict[str, object]:
         del execute_request  # unused: framework-mandated custom-tool signature
-        log.set(tool={"integration": "google_calendar", "action": "ingest_booking_mail"})
+        log.set(tool={"integration": "google_calendar", "action": "file_calendar_booking"})
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
-        # Deferred import: the ingest chain re-enters the trigger handlers.
+        # Deferred import: the booking chain re-enters the trigger handlers.
         from app.services.calendar import mail_ingest  # noqa: PLC0415 -- trigger cycle
 
-        outcome = _run_sync(
-            mail_ingest.ingest_booking_mail(
-                user_id,
+        outcome = _run_sync(mail_ingest.file_calendar_booking(user_id, request))
+        return {
+            "outcome": outcome.outcome.value,
+            "todo_id": outcome.todo_id,
+            "event_id": outcome.event_id,
+            "reason": outcome.reason,
+        }
+
+    @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
+    @with_doc(CUSTOM_IMPORT_ICS_INVITE_DOC)
+    def CUSTOM_IMPORT_ICS_INVITE(
+        request: ImportCalendarInviteInput,
+        execute_request: ExecuteRequestFn,
+        auth_credentials: dict[str, object],
+    ) -> dict[str, object]:
+        del execute_request  # unused: framework-mandated custom-tool signature
+        log.set(tool={"integration": "google_calendar", "action": "import_ics_invite"})
+        user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
+
+        # Deferred import: the booking chain re-enters the trigger handlers.
+        from app.services.calendar import mail_ingest  # noqa: PLC0415 -- trigger cycle
+
+        outcomes = _run_sync(mail_ingest.import_ics_from_mail(user_id, request.message_id))
+        return {
+            "outcomes": [
                 {
-                    "sender": request.sender,
-                    "subject": request.subject,
-                    "message_text": request.body,
-                    "thread_id": request.thread_id,
-                    "id": request.message_id,
-                },
-                ics_texts=[request.ics_text] if request.ics_text else None,
-            )
-        )
-        return {"outcome": outcome.value}
+                    "outcome": outcome.outcome.value,
+                    "todo_id": outcome.todo_id,
+                    "reason": outcome.reason,
+                }
+                for outcome in outcomes
+            ]
+        }
 
     return [
         "GOOGLECALENDAR_CUSTOM_CREATE_EVENT",
@@ -891,6 +912,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         "GOOGLECALENDAR_CUSTOM_PATCH_EVENT",
         "GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE",
         "GOOGLECALENDAR_CUSTOM_GATHER_CONTEXT",
-        "GOOGLECALENDAR_CUSTOM_INGEST_BOOKING_MAIL",
+        "GOOGLECALENDAR_CUSTOM_FILE_CALENDAR_BOOKING",
+        "GOOGLECALENDAR_CUSTOM_IMPORT_ICS_INVITE",
         "GOOGLECALENDAR_CUSTOM_CONFIRM_CALENDAR_PROPOSAL",
     ]

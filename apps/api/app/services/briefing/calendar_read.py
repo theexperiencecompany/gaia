@@ -1,5 +1,6 @@
 """The user's calendar, read once per run over every day a brief covers, or why it went unread."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, tzinfo
 from enum import StrEnum
@@ -10,9 +11,12 @@ from app.constants.integrations import GOOGLE_CALENDAR_INTEGRATION_ID
 from app.models.brief_payload_models import EVENT_TIME_FORMAT, BriefingEvent, UnreadSource
 from app.models.calendar_models import GoogleCalendarEventResource
 from app.models.scout_models import ScoutSkipReason
+from app.models.todo_models import ExternalRefSource, TodoDocument
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.clock import DayWindow
+from app.services.calendar.classify import event_span, external_ref_for
 from app.services.calendar_service import get_calendar_events
+from app.services.canvas_markdown import brief_lines_from_canvas
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.utils.errors import IntegrationNotConnectedError
 from shared.py.wide_events import log
@@ -80,26 +84,85 @@ async def fetch_calendar(
     return [event for event in response.events if not event.declined_by_user]
 
 
-async def read_calendar(user_id: str, reach: DayWindow, span: DayWindow) -> CalendarRead:
+async def read_calendar(
+    user_id: str,
+    reach: DayWindow,
+    span: DayWindow,
+    open_todos: Sequence[TodoDocument] = (),
+) -> CalendarRead:
     """Read the calendar once over reach and span together, and take the span's events from it."""
     raw = await fetch_calendar(user_id, min(reach.start, span.start), max(reach.end, span.end))
     if isinstance(raw, CalendarGap):
         return CalendarRead(gap=raw)
-    return CalendarRead(events=events_in(raw, span), raw=raw)
+    return CalendarRead(events=events_in(raw, span, open_todos), raw=raw)
 
 
-def events_in(raw: list[GoogleCalendarEventResource], span: DayWindow) -> list[BriefingEvent]:
-    """Return the events starting on the span's local days, ordered by start (all-day first)."""
+def events_in(
+    raw: list[GoogleCalendarEventResource],
+    span: DayWindow,
+    open_todos: Sequence[TodoDocument] = (),
+) -> list[BriefingEvent]:
+    """Return the events starting on the span's local days, ordered by start (all-day first).
+
+    Each event says what its per-event todo holds (prep_ready) and whether another event
+    overlaps it (conflict), so a brief reports state rather than repeating bare events.
+    """
     days = set(span.dates)
-    events = [
-        e
-        for e in (_to_event(event, span.tz) for event in raw)
-        if e is not None and date.fromisoformat(e.date) in days
-    ]
+    ready_refs = _prep_ready_refs(open_todos)
+    conflicting = _conflicting_ids(raw)
+    events: list[BriefingEvent] = []
+    for event in raw:
+        ref = external_ref_for(event)
+        converted = _to_event(
+            event,
+            span.tz,
+            prep_ready=ref is not None and ref.id in ready_refs,
+            conflict=event.id in conflicting,
+        )
+        if converted is not None and date.fromisoformat(converted.date) in days:
+            events.append(converted)
     return sorted(events, key=lambda e: (e.date, e.start or ""))
 
 
-def _to_event(event: GoogleCalendarEventResource, tz: tzinfo) -> BriefingEvent | None:
+def _prep_ready_refs(open_todos: Sequence[TodoDocument]) -> set[str]:
+    """Return the external ref ids of per-event todos whose prep brief has been written."""
+    ready: set[str] = set()
+    for todo in open_todos:
+        ref = todo.external_ref
+        if ref is None or ref.source is not ExternalRefSource.CALENDAR_EVENT:
+            continue
+        if brief_lines_from_canvas(todo.canvas_content):
+            ready.add(ref.id)
+    return ready
+
+
+def _conflicting_ids(raw: list[GoogleCalendarEventResource]) -> set[str]:
+    """Return the ids of timed events that overlap another live timed event."""
+    spans: list[tuple[str, datetime, datetime]] = []
+    for event in raw:
+        if event.id is None or event.status == "cancelled":
+            continue
+        start, end, all_day = event_span(event)
+        if start is None or end is None or all_day:
+            continue
+        spans.append((event.id, start, end))
+    conflicting: set[str] = set()
+    for index, (left_id, left_start, left_end) in enumerate(spans):
+        for right_id, right_start, right_end in spans[index + 1 :]:
+            if left_id == right_id:
+                continue
+            if left_start < right_end and right_start < left_end:
+                conflicting.update((left_id, right_id))
+    return conflicting
+
+
+def _to_event(
+    event: GoogleCalendarEventResource,
+    tz: tzinfo,
+    *,
+    prep_ready: bool = False,
+    conflict: bool = False,
+) -> BriefingEvent | None:
     start = event.start
     if start is None:
         return None
@@ -125,4 +188,6 @@ def _to_event(event: GoogleCalendarEventResource, tz: tzinfo) -> BriefingEvent |
         response=event.response,
         organizer=event.organizer_name,
         guests=event.guests,
+        prep_ready=prep_ready,
+        conflict=conflict,
     )

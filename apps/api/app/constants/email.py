@@ -27,10 +27,14 @@ MessageFieldLiteral = Literal[
     "attachments",
     "labels",
     "bucket",
+    "calendar_hint",
 ]
 
 # The Inbox desk's verdict on a message its own run fetched; carried whatever fields were asked for.
 DESK_BUCKET_FIELD: MessageFieldLiteral = "bucket"
+
+# Deterministic calendar clues a fetched message carries into the desk; a nudge, never a verdict.
+CALENDAR_HINT_FIELD: MessageFieldLiteral = "calendar_hint"
 
 # Gmail API / Composio / snake_case spellings models send for a projected field (prod: "date"
 # alone was 61 refused GMAIL_FETCH_MESSAGES calls), read as the field they name.

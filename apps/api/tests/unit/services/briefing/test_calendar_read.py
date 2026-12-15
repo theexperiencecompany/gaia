@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from tests.briefing_helpers import user_clock
-from tests.factories import make_user_id
+from tests.factories import make_todo, make_user_id
 from tests.helpers import captured_wide_event, local_timezone
 
 from app.models.brief_payload_models import BriefingEvent
@@ -24,6 +24,7 @@ from app.services import calendar_service
 from app.services.briefing import calendar_read
 from app.services.briefing.calendar_read import CalendarGap, CalendarRead, read_calendar
 from app.services.briefing.work import CompletedWork, count_week
+from app.services.calendar.classify import external_ref_for
 from app.utils.errors import AppError, IntegrationNotConnectedError
 
 USER_ID = make_user_id()
@@ -324,3 +325,82 @@ class TestReadCalendar:
 
         assert count_week(CLOCK, CompletedWork(), unread.events).ahead == []
         assert [s.app for s in unread.unread] == ["Google Calendar"]
+
+
+class TestPerEventState:
+    async def test_an_event_whose_todo_has_a_prep_brief_reads_prep_ready(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        event = GoogleCalendarEventResource.model_validate(
+            {
+                "id": "evt_prep",
+                "summary": "Client call",
+                "start": {"dateTime": "2026-10-14T05:30:00Z"},
+                "end": {"dateTime": "2026-10-14T06:30:00Z"},
+            }
+        )
+        ref = external_ref_for(event)
+        assert ref is not None
+        ready = make_todo(
+            "Client call",
+            external_ref=ref,
+            canvas_content="# Client call\n\n## Context\n- Their stack is Postgres\n",
+        )
+        empty = make_todo("Bare event", external_ref=ref.model_copy(update={"id": "evt_other:x"}))
+        monkeypatch.setattr(
+            calendar_read,
+            "get_connected_integration_ids",
+            AsyncMock(return_value={"googlecalendar"}),
+        )
+        monkeypatch.setattr(
+            calendar_read, "get_calendar_events", AsyncMock(return_value=_response([event]))
+        )
+
+        span = CLOCK.days(CLOCK.today, 1)
+        [converted] = (await read_calendar(USER_ID, span, span, [ready, empty])).events
+
+        assert converted.prep_ready is True
+        assert converted.conflict is False
+
+    async def test_overlapping_timed_events_flag_both_and_back_to_back_does_not(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        raw = [
+            GoogleCalendarEventResource.model_validate(
+                {
+                    "id": "evt_a",
+                    "summary": "A",
+                    "start": {"dateTime": "2026-10-14T04:00:00Z"},
+                    "end": {"dateTime": "2026-10-14T05:00:00Z"},
+                }
+            ),
+            GoogleCalendarEventResource.model_validate(
+                {
+                    "id": "evt_b",
+                    "summary": "B",
+                    "start": {"dateTime": "2026-10-14T04:30:00Z"},
+                    "end": {"dateTime": "2026-10-14T05:30:00Z"},
+                }
+            ),
+            GoogleCalendarEventResource.model_validate(
+                {
+                    "id": "evt_c",
+                    "summary": "C",
+                    "start": {"dateTime": "2026-10-14T05:30:00Z"},
+                    "end": {"dateTime": "2026-10-14T06:00:00Z"},
+                }
+            ),
+        ]
+        monkeypatch.setattr(
+            calendar_read,
+            "get_connected_integration_ids",
+            AsyncMock(return_value={"googlecalendar"}),
+        )
+        monkeypatch.setattr(
+            calendar_read, "get_calendar_events", AsyncMock(return_value=_response(raw))
+        )
+
+        span = CLOCK.days(CLOCK.today, 1)
+        converted = (await read_calendar(USER_ID, span, span)).events
+
+        assert {e.title: e.conflict for e in converted} == {"A": True, "B": True, "C": False}

@@ -133,6 +133,10 @@ class BriefingEvent(BaseModel):
     organizer: str | None = None
     #: How many others are invited.
     guests: int = 0
+    #: Its per-event todo has the prep brief written, so the starting-soon packet can quote it.
+    prep_ready: bool = False
+    #: Another event on the calendar overlaps this one in time.
+    conflict: bool = False
 
 
 class UnreadSource(BaseModel):

@@ -7,11 +7,8 @@ import pytest
 
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.models.notification.details_models import CalendarPacketNotification
-from app.services.calendar.packet import (
-    PacketContext,
-    brief_lines_from_canvas,
-    deliver_calendar_packet,
-)
+from app.services.calendar.packet import PacketContext, deliver_calendar_packet
+from app.services.canvas_markdown import brief_lines_from_canvas
 
 USER_ID = "507f1f77bcf86cd799439011"
 NOW = datetime(2026, 1, 15, 9, 0, tzinfo=UTC)

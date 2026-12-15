@@ -17,6 +17,7 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
+from app.constants.calendar import BookingIntent, BookingKind
 from app.models.document_models import OwnedDocument
 from app.models.wire_models import WireModel
 from app.schemas.common import ResponseModel
@@ -800,17 +801,75 @@ class ConfirmProposalInput(BaseModel):
     todo_id: str = Field(..., description="The proposed-event todo to confirm")
 
 
-class IngestBookingMailInput(BaseModel):
-    """Input for feeding one mail (or its .ics text) into the calendar booking policy."""
+class CalendarBookingInput(BaseModel):
+    """One event, booking, meeting or change the agent read out of a mail.
 
-    sender: str = Field(..., description="The mail's From header, name and address as shown")
-    subject: str = Field(..., description="The mail's subject line")
-    body: str = Field(..., description="The mail's plain-text body")
-    thread_id: str | None = Field(default=None, description="Gmail thread id, when known")
-    message_id: str | None = Field(default=None, description="Gmail message id, when known")
-    ics_text: str | None = Field(
-        default=None, description="Full .ics invite text attached to the mail, when present"
+    The agent owns the reading and passes fields exactly as the mail says them;
+    GAIA validates the dates, dedupes, checks policy and does the calendar work.
+    """
+
+    intent: BookingIntent = Field(
+        default=BookingIntent.CREATE,
+        description=(
+            "create for a new event, booking or meeting the mail puts on the calendar; "
+            "change or cancel for mail that moves, updates or cancels one the user already has"
+        ),
     )
+    kind: BookingKind = Field(
+        default=BookingKind.OTHER,
+        description=(
+            "What it is: flight, hotel, rental_car, train, restaurant, ticket, appointment, "
+            "deadline, meeting, ics_event, or booking for anything else"
+        ),
+    )
+    summary: str = Field(
+        min_length=1, max_length=200, description="Short title for the event, as the mail names it"
+    )
+    start: str | None = Field(
+        default=None,
+        description=(
+            "Start as ISO 8601 with offset (2026-03-02T09:30:00+05:30), or YYYY-MM-DD for an "
+            "all-day event. Required for create and change when the time moved."
+        ),
+    )
+    end: str | None = Field(
+        default=None,
+        description="End in the same form; omit to use one hour (or one day for all-day)",
+    )
+    all_day: bool = Field(default=False, description="True for an all-day event")
+    timezone: str | None = Field(
+        default=None, description="IANA timezone (Asia/Kolkata) when start has no offset"
+    )
+    location: str | None = Field(
+        default=None, description="Where it is or a join link, when the mail says"
+    )
+    organizer_email: str | None = Field(
+        default=None, description="Who sent the invite or booking, when known"
+    )
+    confirmation_ref: str | None = Field(
+        default=None,
+        description="Booking/confirmation reference the mail names; required for change and cancel",
+    )
+    provider_confirmed: bool = Field(
+        default=False,
+        description=(
+            "True only when the provider's own mail confirms the user's own booking; never for "
+            "a person's meeting request or an invite from someone else"
+        ),
+    )
+    thread_id: str | None = Field(
+        default=None, description="The mail's thread id when known, so re-reads of it dedupe"
+    )
+    message_id: str | None = Field(default=None, description="The mail's message id when known")
+    source: Literal["gmail", "ics"] = Field(
+        default="gmail", description="gmail for a mail read by the agent, ics for an invite file"
+    )
+
+
+class ImportCalendarInviteInput(BaseModel):
+    """Input for reading a mail's .ics invite attachment into proposed calendar events."""
+
+    message_id: str = Field(..., description="The Gmail message id whose .ics file to import")
 
 
 class CreateEventInput(BaseModel):

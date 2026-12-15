@@ -13,6 +13,7 @@ import pytest
 import time_machine
 
 from app.config.settings import settings
+from app.constants.calendar import CalendarHint
 from app.constants.desk_buckets import JUDGMENT_QUESTIONS, DeskBucket, Judgment
 from app.constants.trigger_gates import (
     GateOwner,
@@ -476,3 +477,19 @@ async def test_an_automated_security_alert_naming_no_deadline_is_a_briefing_line
     (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, "Radar: suspicious sign-in")])
 
     assert view.bucket is DeskBucket.FYI
+
+
+async def test_a_booking_confirmation_comes_back_with_its_calendar_hint(
+    seams: SimpleNamespace,
+) -> None:
+    seams.jev.mock(return_value=_verdict("fyi"))
+    view = _view(0, "Your flight booking confirmed").model_copy(
+        update={"body": "Confirmation number ZKX4PD. Flight departs 2026-03-02 at 9:30 am."}
+    )
+
+    (tagged,) = await desk_bucketed_views(USER_ID, DESK_ID, [view])
+
+    assert tagged.calendar_hint is not None
+    assert CalendarHint.FLIGHT in tagged.calendar_hint
+    assert CalendarHint.BOOKING in tagged.calendar_hint
+    assert CalendarHint.HAS_DATE in tagged.calendar_hint

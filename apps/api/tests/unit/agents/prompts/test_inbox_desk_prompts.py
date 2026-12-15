@@ -447,8 +447,21 @@ def test_a_proposed_event_is_taken_by_name_not_by_a_bare_yes() -> None:
     assert 'say "add Arjun call" to add it' in today
     assert "reply yes to add" not in today
     step = "\n".join(_step(EVENTS_STEP))
-    assert "GOOGLECALENDAR_CUSTOM_INGEST_BOOKING_MAIL" in step
+    assert "GOOGLECALENDAR_CUSTOM_FILE_CALENDAR_BOOKING" in step
+    assert "GOOGLECALENDAR_CUSTOM_IMPORT_ICS_INVITE" in step
     assert "proposes everything else as a todo the user confirms" in step
+
+
+def test_a_calendar_hint_is_a_nudge_for_the_desk_llm_never_a_verdict() -> None:
+    step = "\n".join(_step(EVENTS_STEP))
+    task = todo_prompts.INBOX_DESK_MAIL_TASK
+
+    assert 'carry a "calendar_hint" list' in step
+    assert "only a nudge to look, never a verdict" in step
+    assert 'may also carry a "calendar_hint"' in task
+    assert "Never skip or count as noise a message carrying a" in task
+    assert "calendar: <thread id> | <create|change|cancel>" in task
+    assert "never guess a date or time" in task
 
 
 @pytest.mark.regression

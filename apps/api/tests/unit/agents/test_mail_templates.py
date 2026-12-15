@@ -22,6 +22,7 @@ from app.agents.templates.mail_templates import (
     project_message_view,
     thread_template,
 )
+from app.constants.calendar import CalendarHint
 from app.constants.desk_buckets import DeskBucket
 from app.constants.email import MessageFieldLiteral
 from app.models import mail_models
@@ -562,7 +563,9 @@ class TestFetchedMessageView:
 
     @pytest.mark.regression
     def test_every_field_a_fetch_accepts_is_one_the_view_carries(self) -> None:
-        bucketed = _fetched_view("raw").model_copy(update={"bucket": DeskBucket.REPLY})
+        bucketed = _fetched_view("raw").model_copy(
+            update={"bucket": DeskBucket.REPLY, "calendar_hint": [CalendarHint.FLIGHT]}
+        )
 
         accepted: tuple[MessageFieldLiteral, ...] = get_args(MessageFieldLiteral)
 
@@ -616,6 +619,18 @@ class TestFetchedMessageView:
         assert project_message_view(bucketed, ["id"]) == {"id": "msg_001", "bucket": "act"}
         assert project_message_view(bucketed, None)["bucket"] == "act"
         assert "bucket" not in project_message_view(_fetched_view("none"), ["id"])
+
+    def test_a_calendar_hint_rides_on_every_projection_and_only_when_set(self) -> None:
+        hinted = _fetched_view("none").model_copy(
+            update={"calendar_hint": [CalendarHint.FLIGHT, CalendarHint.HAS_DATE]}
+        )
+
+        assert project_message_view(hinted, ["id"]) == {
+            "id": "msg_001",
+            "calendar_hint": ["flight", "has_date"],
+        }
+        assert project_message_view(hinted, None)["calendar_hint"] == ["flight", "has_date"]
+        assert "calendar_hint" not in project_message_view(_fetched_view("none"), ["id"])
 
 
 # ---------------------------------------------------------------------------

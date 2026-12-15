@@ -1,31 +1,59 @@
 """Docstrings for calendar-related tools."""
 
-CUSTOM_INGEST_BOOKING_MAIL = """
-CALENDAR: INGEST BOOKING MAIL
+CUSTOM_FILE_CALENDAR_BOOKING = """
+CALENDAR: FILE ONE BOOKING OR MEETING FROM MAIL
 
-Feeds one email (and its .ics invite text, when you have it) into the calendar
-booking policy, the same policy new mail hits in realtime. Provider-confirmed
-bookings become calendar events (subject to the user's policy); mail from a
-person and .ics invites become proposed-event todos the user confirms; booking
-change and cancellation mail updates or removes the event it names.
+Files one calendar item you read out of an email: a provider confirmation, a
+booking, a meeting a person asks for, or a change or cancellation of an event
+the user already has. You read the mail and pass the fields exactly as it says
+them; GAIA checks the dates, runs the user's auto-add policy, proposes what
+needs confirming, checks the slot and does the calendar work.
 
-Use this, not CREATE EVENT, for every confirmation, booking, invite or
-person-sent meeting request you read in mail, including in the Inbox desk sweep.
-Pass the mail exactly as read: sender, subject, plain-text body. Include
-ics_text with the full invite file contents when the mail carries one.
+Use this, not CREATE EVENT, for every mail that puts something on the user's
+calendar. Never invent a date, time, place or reference the mail does not say;
+a mail with no real date or time is not filed.
 
-Args:
-    sender (str): The From header as shown.
-    subject (str): The subject line.
-    body (str): The plain-text body.
-    thread_id (str, optional): Gmail thread id.
-    message_id (str, optional): Gmail message id.
-    ics_text (str, optional): Full .ics contents.
+Fields:
+    intent: create (default) | change | cancel. change and cancel need the
+        confirmation_ref the mail names.
+    kind: flight | hotel | rental_car | train | restaurant | ticket |
+        appointment | deadline | meeting | ics_event | booking.
+    summary: short title for the event, as the mail names it.
+    start: ISO 8601 with offset (2026-03-02T09:30:00+05:30), or YYYY-MM-DD for
+        an all-day event. Recurring daily mail without a specific date is not
+        filed as one event.
+    end: same form; omit to use one hour (one day for an all-day event).
+    all_day: true for an all-day event.
+    timezone: IANA name (Asia/Kolkata) only when start has no offset.
+    location: address or join link when the mail says.
+    organizer_email: who sent the invite or booking, when known.
+    confirmation_ref: the booking/confirmation reference the mail names.
+    provider_confirmed: true only when the provider's own mail confirms the
+        user's OWN booking; false for anything a person sent.
+    thread_id, message_id, source: where you read it.
 
 Returns:
-    {"outcome": "auto_added" | "proposed" | "exists" | "updated" | "deleted" | "skipped"}
-    "skipped" means the mail pinned no future booking; report it as a finding
-    only when the user would care.
+    {"outcome": "auto_added" | "proposed" | "exists" | "updated" | "deleted" | "skipped",
+     "todo_id": "..." | null, "event_id": "..." | null, "reason": "..." | null}
+    auto_added: added to the calendar and its event todo opened.
+    proposed: a proposed-event todo the user confirms; report it as a finding.
+    skipped: not filed; reason says why (past, no_start, cancel_unmatched, ...).
+"""
+
+CUSTOM_IMPORT_ICS_INVITE = """
+CALENDAR: IMPORT AN INVITE FILE FROM MAIL
+
+Reads the .ics invite attachment on one Gmail message and proposes each event in
+it as a proposed-event todo the user confirms. Use this when a mail carries an
+invite file (a message with calendar_hint "invite_file") instead of typing the
+event fields yourself.
+
+Args:
+    message_id (str): The Gmail message id carrying the .ics attachment.
+
+Returns:
+    {"outcomes": [{"outcome": "proposed" | "exists" | "skipped",
+                   "todo_id": "..." | null, "reason": "..." | null}, ...]}
 """
 
 CUSTOM_CONFIRM_CALENDAR_PROPOSAL = """

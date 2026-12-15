@@ -7807,6 +7807,11 @@ export interface components {
         BriefingEvent: {
             /** Calendar */
             calendar?: string | null;
+            /**
+             * Conflict
+             * @default false
+             */
+            conflict?: boolean;
             /** Date */
             date: string;
             /** End */
@@ -7820,6 +7825,11 @@ export interface components {
             location?: string | null;
             /** Organizer */
             organizer?: string | null;
+            /**
+             * Prep Ready
+             * @default false
+             */
+            prep_ready?: boolean;
             /** @default own */
             response?: components["schemas"]["CalendarResponse"];
             /** Start */
@@ -11387,6 +11397,23 @@ export interface components {
             /** Updated timezone offset in (+|-)HH:MM format */
             timezone_offset?: string | null;
         };
+        /**
+         * ExternalRef
+         * @description The outside object a todo is about; at most one open todo per user holds a given ref.
+         */
+        ExternalRef: {
+            /** Account */
+            account?: string | null;
+            /** Id */
+            id: string;
+            source: components["schemas"]["ExternalRefSource"];
+        };
+        /**
+         * ExternalRefSource
+         * @description The kind of outside object a todo is about.
+         * @enum {string}
+         */
+        ExternalRefSource: "gmail_thread" | "inbox_desk" | "app_learner" | "calendar_event" | "calendar_proposal";
         /**
          * FailureReason
          * @description Why a reply failed; a client words the line it shows under the reply from it.
@@ -19681,6 +19708,8 @@ export interface components {
              * @description When this todo becomes irrelevant regardless of completion (LLM-set relevance window)
              */
             expires_at: string | null;
+            /** @description Read-only; the outside object this todo tracks, when GAIA keeps one open on it */
+            external_ref: components["schemas"]["ExternalRef"] | null;
             /**
              * Gaia Retry Count
              * @description Number of failed execution attempts (managed by system)
@@ -22542,6 +22571,8 @@ export type EventDeleteRequest = components['schemas']['EventDeleteRequest'];
 export type EventDeleteResponse = components['schemas']['EventDeleteResponse'];
 export type EventsWire = components['schemas']['EventsWire'];
 export type EventUpdateRequest = components['schemas']['EventUpdateRequest'];
+export type ExternalRef = components['schemas']['ExternalRef'];
+export type ExternalRefSource = components['schemas']['ExternalRefSource'];
 export type FailureReason = components['schemas']['FailureReason'];
 export type FeaturePeriodUsage = components['schemas']['FeaturePeriodUsage'];
 export type FeatureSpec = components['schemas']['FeatureSpec'];
