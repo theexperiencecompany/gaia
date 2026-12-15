@@ -33,7 +33,7 @@ async def tell_user(tell: Tell) -> None:
 
 async def write_and_send(tell: Tell) -> None:
     """Write the message from the facts and send it with its links as buttons; raise when the write fails."""
-    written = await _write(tell)
+    written = await write_tell(tell)
     await notification_service.notify(
         NotificationRequest(
             id=tell.id,
@@ -70,8 +70,8 @@ def report_tell_failed(tell: Tell, cause: BaseException) -> None:
     )
 
 
-async def _write(tell: Tell) -> WrittenTell:
-    """Have the comms voice write the message from the facts."""
+async def write_tell(tell: Tell) -> WrittenTell:
+    """Have the comms voice write the message from the facts, for a caller that delivers it itself."""
     return await ainvoke_structured(
         WrittenTell,
         await _prompt(tell),

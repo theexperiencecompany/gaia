@@ -19,6 +19,7 @@ from app.models.notification.notification_models import (
     NotificationType,
 )
 from app.models.wire_models import WireModel
+from shared.py.analytics.catalog.billing import LimitWindow
 
 
 class TellLink(BaseModel):
@@ -256,6 +257,24 @@ class RunNotDone(WireModel):
     pro_lifts_it: bool = False
 
 
+class BudgetStopped(WireModel):
+    """A reply GAIA stopped partway because a usage limit bound, with what it had so far."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["budget_stopped"] = "budget_stopped"
+    #: Which limit bound: the day's usage, the month's allowance, or one request's size.
+    window: LimitWindow
+    #: When it lifts, as the user reads it; None for one task's size, which nothing resets.
+    resets: str | None = None
+    #: Whether upgrading to Pro would lift it.
+    pro_lifts_it: bool = False
+    #: The reply ended with what it had so far.
+    stopped_partway: Literal[True] = True
+    #: What gets past it: waiting for the reset, or a smaller request (one request's size).
+    gets_past_it: Literal["wait_for_reset", "a_smaller_request"] = "wait_for_reset"
+
+
 TellFact = Annotated[
     ApprovalAsk
     | QuestionAsk
@@ -268,7 +287,8 @@ TellFact = Annotated[
     | WorkflowPaused
     | AllowanceNotice
     | HeldResults
-    | RunNotDone,
+    | RunNotDone
+    | BudgetStopped,
     Field(discriminator="kind"),
 ]
 

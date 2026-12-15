@@ -55,25 +55,6 @@ _PERIOD_TTL_SECONDS = {
     RateLimitPeriod.MONTH: MONTHLY_BUDGET_TTL_SECONDS,
 }
 
-# User-facing stop texts returned as the final assistant message when a run is
-# halted mid-flight. The free variants carry the upgrade CTA; pro budgets are
-# abuse guards, so their copy stays neutral.
-DAILY_BUDGET_STOP_FREE = (
-    "You've reached today's usage limit on the free plan. "
-    "Your limit resets tomorrow, or upgrade to Pro for much higher limits."
-)
-DAILY_BUDGET_STOP_PRO = (
-    "You've reached today's usage limit. It resets tomorrow, "
-    "contact support if you keep hitting this."
-)
-REQUEST_CEILING_STOP_FREE = (
-    "I've hit the usage limit for this request, so I'm stopping here with what "
-    "I have so far. Upgrade to Pro to run larger tasks like full-inbox triage."
-)
-REQUEST_CEILING_STOP_PRO = (
-    "This request hit its safety ceiling, so I'm stopping here with what I "
-    "have so far. Try splitting the task into smaller steps."
-)
 # Injected as a trailing HumanMessage (not returned as a stop text) when spend
 # crosses BUDGET_WRAPUP_REMAINING_FRACTION but before the wall above binds — the
 # run is told to land the plane instead of dying mid-tool-call on the hard stop.
@@ -97,20 +78,6 @@ class BudgetWall(StrEnum):
         """The rate_limit:hit window this wall reports."""
         return _LIMIT_WINDOWS[self]
 
-    def stop_text(self, plan_type: PlanType | None, reset_at: datetime | None) -> str:
-        """Return this wall's user-facing stop text, worded for the plan; the monthly one names its reset day."""
-        if self is BudgetWall.MONTHLY_USAGE:
-            if reset_at is None:
-                raise ValueError("The monthly wall's stop text needs the day it resets.")
-            return monthly_budget_stop_text(reset_at)
-        free_text, paid_text = _STOP_TEXTS[self]
-        return free_text if plan_type == PlanType.FREE else paid_text
-
-
-_STOP_TEXTS: dict[BudgetWall, tuple[str, str]] = {
-    BudgetWall.DAILY_USAGE: (DAILY_BUDGET_STOP_FREE, DAILY_BUDGET_STOP_PRO),
-    BudgetWall.TASK_SIZE: (REQUEST_CEILING_STOP_FREE, REQUEST_CEILING_STOP_PRO),
-}
 
 _LIMIT_WINDOWS: dict[BudgetWall, LimitWindow] = {
     BudgetWall.DAILY_USAGE: "day",
@@ -131,11 +98,6 @@ class BudgetCheck(NamedTuple):
     month_spent_usd: float | None = None
     #: When the bound wall lifts; None while nothing binds and for the task-size ceiling.
     reset_at: datetime | None = None
-
-    @property
-    def stop_reason(self) -> str | None:
-        """The user-facing stop text for the bound wall, worded for the plan."""
-        return self.wall.stop_text(self.plan_type, self.reset_at) if self.wall is not None else None
 
 
 async def monthly_allowance_window(user_id: str) -> tuple[str, datetime]:
