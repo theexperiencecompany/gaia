@@ -243,6 +243,33 @@ class TestAwrapToolCall:
         # by query_json/grep), not the preview or a metadata wrapper
         assert mock_write.await_args.kwargs["content"] == big
 
+    async def test_compaction_keeps_the_tool_messages_artifact(self) -> None:
+        mw = WorkspaceCompactionMiddleware(max_output_chars=1000)
+        big = json.dumps([{"i": i} for i in range(500)])
+        artifact = {"activated_integration": "gmail"}
+        original = ToolMessage(
+            content=big,
+            tool_call_id="call_1",
+            name="search",
+            artifact=artifact,
+        )
+
+        async def handler(  # NOSONAR python:S7503 awaited by awrap_tool_call; must be a coroutine
+            _req,
+        ):
+            return original
+
+        with patch(
+            "app.agents.middleware.compaction.write_session_file",
+            new_callable=AsyncMock,
+            return_value=WROTE,
+        ):
+            result = await mw.awrap_tool_call(_request(), handler)
+
+        assert isinstance(result, Command)
+        compacted = result.update["messages"][0]
+        assert compacted.artifact == artifact
+
     async def test_small_output_passes_through_untouched(self) -> None:
         mw = WorkspaceCompactionMiddleware(max_output_chars=1000)
         original = _tool_msg("small result")

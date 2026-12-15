@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from pydantic import BaseModel
@@ -46,6 +46,8 @@ class WorkRecord(TypedDict):
     call: ToolCall
     #: Its result as the thread held it (a spilled result is its stub and file path).
     result: str
+    #: The tool's structured artifact, when it returned one a repeat can reuse.
+    artifact: NotRequired[object | None]
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,7 @@ class _Work:
 
     call: ToolCall
     result: str
+    artifact: object | None = None
 
 
 def is_successful_work(message: AnyMessage) -> bool:
@@ -68,7 +71,7 @@ def is_successful_work(message: AnyMessage) -> bool:
 def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
     """Return the work calls among messages whose results came back without error, in order."""
     results = {
-        m.tool_call_id: extract_text_content(m.content)
+        m.tool_call_id: (extract_text_content(m.content), m.artifact)
         for m in messages
         if isinstance(m, ToolMessage)
         and is_successful_work(m)
@@ -81,13 +84,16 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
         call: ToolCall
         for call in message.tool_calls:
             if call["id"] is not None and (result := results.get(call["id"])) is not None:
-                work.append(_Work(call, result))
+                work.append(_Work(call, result[0], result[1]))
     return work
 
 
 def _work_done(delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord]) -> list[_Work]:
     """Return every successful work call of the delegation: the folded ones first, then the live ones."""
-    return [*(_Work(r["call"], r["result"]) for r in folded), *_live_work(delegation)]
+    return [
+        *(_Work(r["call"], r["result"], r.get("artifact")) for r in folded),
+        *_live_work(delegation),
+    ]
 
 
 def record_folded_work(
@@ -105,14 +111,18 @@ def record_folded_work(
     return [
         *(r for r in kept if r["request_id"] == request_id),
         *(
-            WorkRecord(
-                request_id=request_id,
-                call=work.call,
-                result=work.result,
-            )
+            _work_record(request_id, work)
             for work in _live_work([m for m in folded if m.id in steps])
         ),
     ]
+
+
+def _work_record(request_id: str | None, work: _Work) -> WorkRecord:
+    """Build the durable record of one folded work call, keeping a reusable artifact."""
+    record: WorkRecord = {"request_id": request_id, "call": work.call, "result": work.result}
+    if work.artifact is not None:
+        record["artifact"] = work.artifact
+    return record
 
 
 def _effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
@@ -317,7 +327,12 @@ def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedRes
         call: ToolCall = work.call
         if _identity(call["name"], call["args"]) == wanted:
             later = frozenset(_effective_call(w.call)[0] for w in done[index + 1 :])
-            return SavedResult(work.result, folded=index < len(folded), later_tools=later)
+            return SavedResult(
+                work.result,
+                folded=index < len(folded),
+                later_tools=later,
+                artifact=work.artifact,
+            )
     return None
 
 

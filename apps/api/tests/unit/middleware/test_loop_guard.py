@@ -28,6 +28,7 @@ from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, 
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
+    LOOP_GUARD_ACTIVATION_REUSED_NOTE,
     LOOP_GUARD_POINTER_KWARG,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_REUSED_NOTE,
@@ -964,19 +965,107 @@ async def test_a_side_effect_past_the_repeat_block_is_still_blocked() -> None:
     assert results[-1].additional_kwargs.get("loop_guard_stopped") is True
 
 
-async def test_a_workspace_read_after_a_fold_runs_again(reads_only: AsyncMock) -> None:
-    """A file the run reads may have changed under it since, so it is never answered stale."""
-    handler = AsyncMock(side_effect=_succeeding("current file", name="read"))
-
-    result = await _wrap(
-        LoopGuardMiddleware(),
-        _read_request(_folded_read_state("read"), name="read"),
-        handler,
+async def test_a_workspace_read_after_a_fold_reuses_the_saved_result_for_an_unchanged_file(
+    tmp_path: Path,
+) -> None:
+    """A fold takes the read out of context, but the file fingerprint still proves it current."""
+    target = tmp_path / "canvas.md"
+    target.write_text("file body")
+    args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
+    mw = LoopGuardMiddleware()
+    live = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(content="", tool_calls=[{"name": "read", "args": args, "id": "c0"}]),
+            ToolMessage(content="file body", tool_call_id="c0", name="read"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("file body", name="read", call_id="again"))
+    request = _request(name="read", args=args, call_id="again", user_id="u1").override(
+        state=live, tool=_tool_named("read")
     )
+    folded = {
+        "messages": [HumanMessage(content="check it", id="request-1")],
+        "work_log": [
+            WorkRecord(
+                request_id="request-1",
+                call={"name": "read", "args": args, "id": "c0", "type": "tool_call"},
+                result="file body",
+            ),
+            # A non-read tool ran after the read; the fingerprint, not the read-only
+            # later-tool check, is what proves this workspace file is still current.
+            WorkRecord(
+                request_id="request-1",
+                call={
+                    "name": "grep",
+                    "args": {"pattern": "x"},
+                    "id": "g0",
+                    "type": "tool_call",
+                },
+                result="matches",
+            ),
+        ],
+    }
+    folded_request = request.override(state=folded)
 
-    handler.assert_awaited_once()
-    assert result.content == "current file"
-    reads_only.assert_not_awaited()
+    with _resolve_patch(target):
+        first = await _wrap(mw, request, handler)
+        second = await _wrap(mw, folded_request, handler)
+
+    assert first.content == "file body"
+    assert second.content == f"file body{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}"
+    assert handler.await_count == 1
+
+
+async def test_a_workspace_read_after_a_fold_runs_again_when_the_file_changed(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "canvas.md"
+    target.write_text("file body")
+    args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
+    mw = LoopGuardMiddleware()
+    live = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(content="", tool_calls=[{"name": "read", "args": args, "id": "c0"}]),
+            ToolMessage(content="file body", tool_call_id="c0", name="read"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("fresh body", name="read", call_id="again"))
+    request = _request(name="read", args=args, call_id="again", user_id="u1").override(
+        state=live, tool=_tool_named("read")
+    )
+    folded = {
+        "messages": [HumanMessage(content="check it", id="request-1")],
+        "work_log": [
+            WorkRecord(
+                request_id="request-1",
+                call={"name": "read", "args": args, "id": "c0", "type": "tool_call"},
+                result="file body",
+            ),
+            # A non-read tool ran after the read; the fingerprint, not the read-only
+            # later-tool check, is what proves this workspace file is still current.
+            WorkRecord(
+                request_id="request-1",
+                call={
+                    "name": "grep",
+                    "args": {"pattern": "x"},
+                    "id": "g0",
+                    "type": "tool_call",
+                },
+                result="matches",
+            ),
+        ],
+    }
+    folded_request = request.override(state=folded)
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        target.write_bytes(b"changed body, longer")
+        second = await _wrap(mw, folded_request, handler)
+
+    assert second.content == "fresh body"
+    assert handler.await_count == 2
 
 
 def _workspace_read_setup(
@@ -1449,6 +1538,42 @@ async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
     assert second.content == LOOP_GUARD_UNCHANGED_NOTE
     assert second.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
     handler.assert_awaited_once()
+
+
+@pytest.mark.regression
+async def test_a_repeated_activation_folded_into_the_work_log_is_not_run_again() -> None:
+    """A fold drops the activation reply from messages; its artifact in the work log still permits reuse."""
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    folded = {
+        "messages": [HumanMessage(content="check it", id="request-1")],
+        "work_log": [
+            WorkRecord(
+                request_id="request-1",
+                call={
+                    "name": "activate_integration",
+                    "args": args,
+                    "id": "a0",
+                    "type": "tool_call",
+                },
+                result="activated",
+                artifact={"activated_integration": "gmail"},
+            )
+        ],
+    }
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=folded, tool=_tool_named("activate_integration")
+    )
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+
+    await _wrap(mw, request, handler)
+    result = await _wrap(mw, request, handler)
+
+    handler.assert_awaited_once()
+    assert result.content == LOOP_GUARD_ACTIVATION_REUSED_NOTE
+    assert result.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
 
 
 @pytest.mark.regression

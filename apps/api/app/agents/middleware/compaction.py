@@ -786,8 +786,11 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
             summary_llm=summary_llm,
         )
         if compacted is not None:
-            # The reply keeps the call's own name (execute), which providers match to the call.
-            message = compacted.model_copy(update={"name": message.name})
+            # The reply keeps the call's own name (execute), which providers match to the call,
+            # and its artifact, which repeat-reuse reads without re-running the tool.
+            message = compacted.model_copy(
+                update={"name": message.name, "artifact": message.artifact}
+            )
 
         # Surface the file-mining tools on any offload marker the message carries.
         bound = self._bind_offload_tools(message, request)

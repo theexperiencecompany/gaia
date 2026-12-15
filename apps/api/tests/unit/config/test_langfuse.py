@@ -59,3 +59,24 @@ def test_a_seeded_callback_pins_the_trace(monkeypatch) -> None:
     langfuse_config.build_langfuse_callback("seed-1")
 
     assert seen["trace_context"] == {"trace_id": Langfuse.create_trace_id(seed="seed-1")}
+
+
+def test_a_seeded_callback_reuses_one_handler_per_trace(monkeypatch) -> None:
+    """Nested graphs inherit the parent callback and pass their own; one shared instance dedupes both."""
+    built: list[dict[str, object] | None] = []
+    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=lambda name: None))
+
+    class _Handler:
+        def __init__(self, trace_context=None) -> None:
+            built.append(trace_context)
+
+    monkeypatch.setattr(langfuse_config, "CallbackHandler", _Handler)
+
+    first = langfuse_config.build_langfuse_callback("shared-seed")
+    second = langfuse_config.build_langfuse_callback("shared-seed")
+    other = langfuse_config.build_langfuse_callback("other-seed")
+
+    assert first is second
+    assert first is not other
+    assert len(built) == 2

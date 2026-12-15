@@ -327,6 +327,25 @@ class TestAFoldKeepsTheWorkItRemoves:
 
         assert [r["call"]["id"] for r in records] == ["c1"]
 
+    def test_a_folded_activation_keeps_its_artifact_for_a_repeated_call(self) -> None:
+        request = HumanMessage(content="triage my inbox", id="request-1")
+        args = {"integration_id": "gmail"}
+        steps = _call("activate_integration", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].artifact = {"activated_integration": "gmail"}
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["artifact"] == {"activated_integration": "gmail"}
+        saved = earlier_result(
+            State(messages=[request], work_log=records), "activate_integration", args
+        )
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.artifact == {"activated_integration": "gmail"}
+
     def test_the_record_keeps_the_whole_result_a_repeated_read_returns(self) -> None:
         request = HumanMessage(content="read it", id="request-1")
         steps = _answered("read", {"path": "x"}, "c1", "a" * 600)
