@@ -15,6 +15,8 @@ _CRLF = b"\r\n"
 _HEAD_END = _CRLF * 2
 _HEAD_LIMIT_BYTES = 256 * 1024
 _HEAD_TIMEOUT_SECONDS = 30.0
+_CONNECT_ATTEMPT_TIMEOUT_SECONDS = 5.0
+_CONNECT_BUDGET_SECONDS = 15.0
 _PIPE_CHUNK_BYTES = 64 * 1024
 _CONNECT = b"CONNECT"
 _HTTP = b"http://"
@@ -23,6 +25,10 @@ _FORBIDDEN = b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"
 _BAD_GATEWAY = b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"
 _TUNNEL_ESTABLISHED = b"HTTP/1.1 200 Connection Established\r\n\r\n"
 _CLOSE = b"Connection: close"
+
+
+def _now() -> float:
+    return asyncio.get_running_loop().time()
 
 
 def _parse_authority(authority: str, default_port: int) -> tuple[str, int] | None:
@@ -191,12 +197,17 @@ class CrawlEgressProxy:
             return
 
         upstream: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None
-        last_exc: OSError | None = None
+        last_exc: Exception | None = None
+        deadline = _now() + _CONNECT_BUDGET_SECONDS
         for address in addresses:
-            try:
-                upstream = await asyncio.open_connection(address, port, limit=_HEAD_LIMIT_BYTES)
+            remaining = deadline - _now()
+            if remaining <= 0:
                 break
-            except OSError as exc:
+            try:
+                async with asyncio.timeout(min(_CONNECT_ATTEMPT_TIMEOUT_SECONDS, remaining)):
+                    upstream = await asyncio.open_connection(address, port, limit=_HEAD_LIMIT_BYTES)
+                break
+            except (OSError, TimeoutError) as exc:
                 last_exc = exc
         if upstream is None:
             log.warning(

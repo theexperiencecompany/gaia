@@ -20,7 +20,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from contextlib import suppress
 from datetime import date as date_type
-import errno
 import hashlib
 import os
 from pathlib import Path
@@ -125,10 +124,6 @@ def _open_subdirs(root_fd: int, names: Sequence[str], *, create: bool) -> int:
                     raise
                 os.mkdir(name, mode=0o755, dir_fd=fd)
                 next_fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=fd)
-            except OSError as exc:
-                if exc.errno in (errno.ELOOP, errno.ENOTDIR):
-                    raise ValueError(f"unsafe memory projection path: {name!r}") from exc
-                raise
             os.close(fd)
             fd = next_fd
         return fd

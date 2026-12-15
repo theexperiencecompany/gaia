@@ -472,3 +472,106 @@ async def test_crawl_egress_proxy_url_shares_one_proxy_and_reopens_after_close(
     finally:
         crawl_proxy._proxies.pop(loop, None)
         crawl_proxy._locks.pop(loop, None)
+
+
+async def test_relay_times_out_a_stalled_address_before_trying_the_next(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[str] = []
+    upstream = _writer()
+
+    async def resolve(_host: str, _port: int) -> list[str]:
+        return ["127.0.0.1", "127.0.0.2"]
+
+    async def stall_then_succeed(address: str, port: int, *, limit: int) -> tuple[Any, Any]:
+        del port, limit
+        opened.append(address)
+        if address == "127.0.0.1":
+            await asyncio.Event().wait()
+        return _reader(), upstream
+
+    monkeypatch.setattr(crawl_proxy, "_CONNECT_ATTEMPT_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(crawl_proxy, "_CONNECT_BUDGET_SECONDS", 1.0)
+    monkeypatch.setattr(crawl_proxy, "resolve_public_addresses", resolve)
+    monkeypatch.setattr("app.utils.crawl_proxy.asyncio.open_connection", stall_then_succeed)
+    proxy = CrawlEgressProxy()
+    client = _writer()
+    await asyncio.wait_for(
+        proxy._relay(
+            _reader(b"CONNECT public.test HTTP/1.1\r\nHost: public.test\r\n\r\n"),
+            client,
+        ),
+        timeout=1.0,
+    )
+    assert opened == ["127.0.0.1", "127.0.0.2"]
+    assert bytes(_fake_writer(client).written) == _TUNNEL_ESTABLISHED
+
+
+async def test_relay_bounds_the_total_connect_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[str] = []
+
+    async def resolve(_host: str, _port: int) -> list[str]:
+        return ["127.0.0.1", "127.0.0.2", "127.0.0.3"]
+
+    async def always_stall(address: str, port: int, *, limit: int) -> tuple[Any, Any]:
+        del port, limit
+        opened.append(address)
+        await asyncio.Event().wait()
+        raise AssertionError("stalled connection unexpectedly finished")
+
+    log = MagicMock()
+    monkeypatch.setattr(crawl_proxy, "_CONNECT_ATTEMPT_TIMEOUT_SECONDS", 1.0)
+    monkeypatch.setattr(crawl_proxy, "_CONNECT_BUDGET_SECONDS", 0.02)
+    monkeypatch.setattr(crawl_proxy, "resolve_public_addresses", resolve)
+    monkeypatch.setattr("app.utils.crawl_proxy.asyncio.open_connection", always_stall)
+    monkeypatch.setattr(crawl_proxy, "log", log)
+    proxy = CrawlEgressProxy()
+    client = _writer()
+    await asyncio.wait_for(
+        proxy._relay(
+            _reader(b"GET http://public.test/ok HTTP/1.1\r\nHost: public.test\r\n\r\n"),
+            client,
+        ),
+        timeout=1.0,
+    )
+    assert opened == ["127.0.0.1"]
+    assert bytes(_fake_writer(client).written) == _BAD_GATEWAY
+    assert log.warning.call_args.kwargs["error_type"] == "TimeoutError"
+
+
+async def test_relay_stops_when_the_connect_budget_is_exactly_exhausted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attempts: list[str] = []
+
+    async def resolve(_host: str, _port: int) -> list[str]:
+        return ["127.0.0.1", "127.0.0.2"]
+
+    async def first_refuses_second_would_succeed(
+        address: str, port: int, *, limit: int
+    ) -> tuple[Any, Any]:
+        del port, limit
+        attempts.append(address)
+        if address == "127.0.0.1":
+            raise ConnectionRefusedError("refused")
+        return _reader(), _writer()
+
+    times = iter([0.0, 0.0, 1.0])
+    monkeypatch.setattr(crawl_proxy, "_now", lambda: next(times))
+    monkeypatch.setattr(crawl_proxy, "_CONNECT_ATTEMPT_TIMEOUT_SECONDS", 1.0)
+    monkeypatch.setattr(crawl_proxy, "_CONNECT_BUDGET_SECONDS", 1.0)
+    monkeypatch.setattr(crawl_proxy, "resolve_public_addresses", resolve)
+    monkeypatch.setattr(
+        "app.utils.crawl_proxy.asyncio.open_connection",
+        first_refuses_second_would_succeed,
+    )
+    proxy = CrawlEgressProxy()
+    client = _writer()
+    await proxy._relay(
+        _reader(b"GET http://public.test/ok HTTP/1.1\r\nHost: public.test\r\n\r\n"),
+        client,
+    )
+    assert attempts == ["127.0.0.1"]
+    assert bytes(_fake_writer(client).written) == _BAD_GATEWAY

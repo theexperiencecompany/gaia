@@ -86,11 +86,12 @@ def test_materialize_memory_does_not_follow_symlinked_directory(tmp_path: Path) 
     (user_root / "memory").mkdir(parents=True)
     (user_root / "memory" / "facts").symlink_to(outside, target_is_directory=True)
 
-    materialize_memory(
-        user_root,
-        [{"id": "evil", "path": "facts/work.md", "content": "secret"}],
-        "# Guide\n",
-    )
+    with pytest.raises(OSError):
+        materialize_memory(
+            user_root,
+            [{"id": "evil", "path": "facts/work.md", "content": "secret"}],
+            "# Guide\n",
+        )
 
     assert not (outside / "work.md").exists()
 
@@ -324,23 +325,38 @@ async def test_materialize_memory_propagates_filesystem_errors_and_retries_uncha
     assert target.read_text(encoding="utf-8") == "new"
 
 
-def test_open_subdirs_reports_a_symlinked_component_as_an_unsafe_path(tmp_path: Path) -> None:
+def test_open_subdirs_refuses_a_symlinked_component_with_an_oserror(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
     (tmp_path / "facts").symlink_to(outside, target_is_directory=True)
     root_fd = os.open(tmp_path, projection._DIRECTORY_FLAGS)
     try:
-        with pytest.raises(ValueError, match="unsafe memory projection path"):
+        with pytest.raises(OSError):
             projection._open_subdirs(root_fd, ["facts"], create=True)
     finally:
         os.close(root_fd)
 
 
-def test_open_subdirs_reports_a_file_component_as_an_unsafe_path(tmp_path: Path) -> None:
+def test_open_subdirs_refuses_a_file_component_with_an_oserror(tmp_path: Path) -> None:
     (tmp_path / "facts").write_text("not a directory", encoding="utf-8")
     root_fd = os.open(tmp_path, projection._DIRECTORY_FLAGS)
     try:
-        with pytest.raises(ValueError, match="unsafe memory projection path"):
+        with pytest.raises(OSError):
             projection._open_subdirs(root_fd, ["facts", "nested"], create=True)
     finally:
         os.close(root_fd)
+
+
+def test_materialize_memory_aborts_when_a_valid_path_is_obstructed(tmp_path: Path) -> None:
+    memory = tmp_path / "memory"
+    memory.mkdir()
+    (memory / "facts").write_text("blocking file", encoding="utf-8")
+
+    with pytest.raises(NotADirectoryError):
+        materialize_memory(
+            tmp_path,
+            [{"id": "fact", "path": "facts/work.md", "content": "new"}],
+            "# Guide\n",
+        )
+
+    assert (memory / "facts").read_text(encoding="utf-8") == "blocking file"
