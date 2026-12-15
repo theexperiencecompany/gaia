@@ -458,10 +458,15 @@ def _compact(value: object) -> str:
 def _planned_group() -> str:
     """Return this shard's group from the plan file detect uploaded, empty when there is none."""
     plan, label = os.environ.get("MUTATION_PLAN"), os.environ.get("SHARD_LABEL")
-    if not plan or not label or not Path(plan).is_file():
+    if not plan or not label:
         return ""
-    groups: dict[str, str] = json.loads(Path(plan).read_text())
-    return groups[label]
+    try:
+        groups: dict[str, str] = json.loads(Path(plan).read_text())
+        return groups[label]
+    except (OSError, ValueError, KeyError) as exc:
+        raise UsageError(
+            f"mutation shard could not read its plan {plan} for {label!r} ({exc!r})"
+        ) from exc
 
 
 def _say(*lines: str) -> None:
@@ -1186,10 +1191,10 @@ def cmd_shard(_args: list[str]) -> int:
     os.chdir(REPO_ROOT)
     try:
         cap = cap_override()
+        raw = os.environ.get("GROUP") or _planned_group()
     except UsageError as exc:
         print(f"::error::{exc}")
         return 2
-    raw = os.environ.get("GROUP") or _planned_group()
     if not raw:
         print("::error::mutation shard started with no GROUP — the plan job did not emit one")
         return 1

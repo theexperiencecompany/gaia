@@ -82,6 +82,8 @@ def build_provider_parent_tool_runtime_config(
             *finish,
             "read",
             "bash",
+            "query_json",
+            "grep",
         ]
     else:
         # Dynamic mode: provider tools are NOT pre-bound (retrieved via
@@ -92,6 +94,8 @@ def build_provider_parent_tool_runtime_config(
             "search_memory",
             "read",
             "bash",
+            "query_json",
+            "grep",
             "execute",
             "get_tool_schema",
             *finish,
@@ -114,6 +118,8 @@ def build_executor_child_tool_runtime_config() -> ToolRuntimeConfig:
         initial_tool_names=[
             "read",
             "bash",
+            "query_json",
+            "grep",
             "execute",
             "get_tool_schema",
             ACTIVATE_INTEGRATION_TOOL_NAME,

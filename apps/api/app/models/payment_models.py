@@ -190,6 +190,11 @@ class UserSubscriptionStatus(ResponseModel):
         description="Whether the user has ever had a subscription, in any status; "
         "separates a lapsed subscriber from one who has never paid",
     )
+    latest_subscription: "SubscriptionDocument | None" = Field(
+        default=None,
+        description="Newest subscription in any status; the recovery surface for "
+        "on_hold/failed users, whose active ``subscription`` stays null",
+    )
 
     has_subscription: bool | None = Field(
         default=None, description="Legacy field - use is_subscribed"
@@ -251,6 +256,7 @@ class SubscriptionDocument(StoredDocument):
 
     dodo_subscription_id: NonBlankStr
     user_id: str
+    customer_id: str | None = None
     product_id: str | None = None
     status: SubscriptionStatus = SubscriptionStatus.PENDING
     quantity: Int32 | None = None
@@ -291,6 +297,7 @@ class SubscriptionUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
     status: SubscriptionStatus | None = None
+    customer_id: str | None = None
     product_id: str | None = None
     quantity: Int32 | None = None
     recurring_pre_tax_amount: Int32 | None = None
@@ -390,6 +397,12 @@ class PaymentHistoryEntry(BaseModel):
     currency: str
     created_at: datetime
     payment_method: str | None = None
+
+
+class CustomerPortalLink(ResponseModel):
+    """A hosted Dodo portal session: invoices, payment method, cancel, reactivation."""
+
+    url: str = Field(..., description="Dodo customer portal URL")
 
 
 class SubscriptionDetails(BaseModel):

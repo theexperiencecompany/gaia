@@ -62,19 +62,21 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
             result[integration.id] = False
             continue
 
-        # If user has this integration in the database, use that status
-        if integration.id in db_status:
-            result[integration.id] = db_status[integration.id]
+        # A stored CONNECTED row is trusted as stored.
+        if db_status.get(integration.id):
+            result[integration.id] = True
             continue
 
-        # Not in the database - check external services (legacy support)
-        if integration.managed_by == MANAGED_BY_MCP:
-            # All MCPs (auth or not) use the user_integrations table as source of truth
-            # If not in db_status, they're not connected
-            result[integration.id] = False
-        elif integration.managed_by == MANAGED_BY_COMPOSIO:
+        # A created/expired (or absent) Composio row is an attempt, not a grant:
+        # ask the provider. This heals a lost OAuth callback on the read path.
+        if integration.managed_by == MANAGED_BY_COMPOSIO:
             composio_providers.append(integration.provider)
             composio_id_to_provider[integration.id] = integration.provider
+            continue
+
+        # MCP and other managed rows: not stored CONNECTED means not connected;
+        # the stale overlay below downgrades the rest.
+        result[integration.id] = False
 
     if composio_providers:
         result.update(

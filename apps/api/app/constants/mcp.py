@@ -77,6 +77,9 @@ MCP_RENAMED_TOOL_NOTE = (
 #: Why an integration reads signed out once its server rejected the grant for good.
 MCP_GRANT_REJECTED_REASON = "The server rejected the saved sign-in; sign in again to reconnect."
 MCP_PRELOAD_ALL_MAX = 10
+# Names listed in the activation reply beyond the bound/preloaded subset, so the
+# agent can call execute/retrieve by exact name without a discovery round-trip.
+ACTIVATION_TOOL_INDEX_MAX = 50
 # resolve_tool_owner connects at most this many of the user's connected MCPs that have
 # no stored tool list (master's disconnect wiped them) when a tool name is unknown.
 MCP_UNLISTED_CONNECT_MAX = 3

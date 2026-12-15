@@ -47,11 +47,10 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
       const state = integrationConnectionState(integration.status);
       const isAvailable =
         integration.source === "custom" || integration.available;
-      // Pending ("added, never authenticated") rows stay out of the wizard —
-      // they resolve through the integrations page's deep-link handling.
+      // Pending ("added, never authenticated") rows stay visible with a Retry
+      // button: an abandoned connect must be finishable from here, not hidden.
       return (
         state !== "connected" &&
-        state !== "pending" &&
         isAvailable &&
         !integration.instanceSetupRequired
       );

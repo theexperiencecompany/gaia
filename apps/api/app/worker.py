@@ -53,6 +53,7 @@ from app.workers.tasks import (
     promote_usage_badges,
     prune_checkpoint_versions,
     prune_inactive_sessions,
+    reconcile_integrations,
     refresh_lab_sandboxes,
     regenerate_workflow_steps,
     run_nurture_sequence_task,
@@ -117,7 +118,9 @@ _reactivate_user = func(
     arq_task(reactivate_user_task), name=REACTIVATE_USER_TASK, max_tries=REACTIVATE_USER_MAX_TRIES
 )
 _process_workflow_generation_task = arq_task(process_workflow_generation_task)
-_execute_workflow_by_id = arq_task(execute_workflow_by_id)
+# max_tries=2: one crash redelivery (admission + batch drain dedupe it);
+# in-body failures never raise, so attempt 2 only follows process loss.
+_execute_workflow_by_id = func(arq_task(execute_workflow_by_id), max_tries=2)
 _regenerate_workflow_steps = arq_task(regenerate_workflow_steps)
 _generate_workflow_steps = arq_task(generate_workflow_steps)
 _process_gmail_emails_to_memory = arq_task(process_gmail_emails_to_memory)
@@ -130,6 +133,7 @@ _process_onboarding_intelligence_task = func(
     keep_result=0,
 )
 _cleanup_stuck_personalization = arq_task(cleanup_stuck_personalization)
+_reconcile_integrations = arq_task(reconcile_integrations)
 _backfill_active_users = arq_task(backfill_active_users)
 _backfill_user_memories = arq_task(backfill_user_memories)
 _sweep_idle_sandboxes = arq_task(sweep_idle_sandboxes)
@@ -239,6 +243,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _process_gmail_emails_to_memory,
     _process_onboarding_intelligence_task,
     _cleanup_stuck_personalization,
+    _reconcile_integrations,
     _sweep_idle_sandboxes,
     _refresh_lab_sandboxes,
     _prune_inactive_sessions,
@@ -308,6 +313,14 @@ WorkerSettings.cron_jobs = [
     cron(
         _cleanup_stuck_personalization,
         minute={0, 30},  # Every 30 minutes
+        second=0,
+    ),
+    # Daily, off the top of the hour: heal lost OAuth callbacks and confirm
+    # everything else against its provider.
+    cron(
+        _reconcile_integrations,
+        hour=4,
+        minute=15,
         second=0,
     ),
     cron(

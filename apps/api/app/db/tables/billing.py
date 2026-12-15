@@ -87,6 +87,8 @@ class SubscriptionRow(Base):
         Text, nullable=False, **external_id(IdIssuer.DODO)
     )
     user_id: Mapped[str] = user_id_column()
+    # The Dodo customer this subscription bills, persisted for portal sessions.
+    customer_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     quantity: Mapped[int | None] = mapped_column(Integer)

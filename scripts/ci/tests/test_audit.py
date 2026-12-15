@@ -911,7 +911,8 @@ def _db_tools(tmp_path: Path, squawk: str) -> subprocess.CompletedProcess[str]:
         env={**os.environ, "RUNNER_TEMP": str(tmp_path), "DB_TOOLS_MISE": str(mise)},
         capture_output=True,
         text=True,
-        timeout=60,
+        # Downloads squawk+tbls: 60s timed out three times on disk-pressured home runners.
+        timeout=300,
         check=False,
     )
 

@@ -36,7 +36,10 @@ def fake_collection(monkeypatch: pytest.MonkeyPatch) -> FakeInstructionsStore:
 
 @pytest.fixture
 def slack_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(svc, "check_user_has_integration", always_connected)
+    monkeypatch.setattr(
+        "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+        always_connected,
+    )
 
 
 @pytest.fixture
@@ -179,7 +182,10 @@ class TestUpdateUserInstructions:
     async def test_an_unconnected_integration_is_refused(
         self, fake_collection: FakeInstructionsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", never_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            never_connected,
+        )
         result = await _save(new_user_id(), "slack", "hi", 0)
         assert result == (
             "Error: 'slack' is not one of this user's connected integrations. "
