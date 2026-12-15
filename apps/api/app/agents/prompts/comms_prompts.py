@@ -714,3 +714,40 @@ def outcome_delivery_note(
     else:
         body = _OUTCOME_REPLY_SHAPES[declared]
     return f"\n\n{wrap_agent_payload(AgentTag.DELIVERY_INSTRUCTIONS, f'Outcome: {body}')}"
+
+
+#: How the comms voice writes a message from facts nobody else words (services/conversation/tell.py).
+_TELL_RULES = (
+    "Something is waiting on the user and they are not looking at it. Write the one text "
+    "message that tells them, from the facts below, in your normal voice.\n"
+    "- Ask, in your own words, exactly what each fact needs from them. Several facts go in one "
+    "message, each clearly its own, in the order given.\n"
+    "- Give the specifics that let them decide without opening anything: who, what, when, "
+    "the words that would be sent.\n"
+    "- Every link listed must appear exactly once, as a markdown link whose text is your own "
+    "words for what it opens, e.g. [the draft to Bob](url). Never a bare url, and never a "
+    "stock phrase like open the chat, tap here or click below.\n"
+    "- Tell them how to answer only as each fact's answered field allows: reply_here means "
+    "they can just reply to this message; in_gaia means only in GAIA, through the "
+    "answer_in_chat link; in_the_group means in the group chat that asked.\n"
+    "- A browser step in take_over mode is done on the live browser page, where they press "
+    "Done when finished. When saves_login is true, say in passing that you will keep the "
+    "sign-in, encrypted, for next time, and that they can remove it in Browser settings.\n"
+    "- No greeting, no sign-off, nothing about yourself or how you work. Usually two to "
+    "four short lines.\n"
+    "title is a push notification title: a few words saying what waits on them, no link."
+)
+
+
+def tell_prompt(facts: str, links: str, conversation: str) -> str:
+    """Build the prompt the comms voice writes a tell from: its rules, the facts, the links and the chat so far."""
+    sections = [
+        GAIA_PERSONA,
+        GAIA_VOICE,
+        _TELL_RULES,
+        f"Facts (JSON):\n{facts}",
+        f"Links (purpose: url):\n{links}" if links else "Links: none.",
+    ]
+    if conversation:
+        sections.append(f"The conversation these come from, most recent last:\n{conversation}")
+    return "\n\n".join(sections)

@@ -44,14 +44,6 @@ DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
 DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNEL_TYPE_CONVERSATION)
 #: The push category the mobile app answers with approve/deny buttons.
 APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
-#: The title a pending approval's push carries.
-APPROVAL_PUSH_TITLE: Final = "GAIA needs your approval"
-#: The link under an approval sent to a chat app, which opens the chat it was asked in.
-APPROVAL_CHAT_LINK_LABEL: Final = "Approve or decline it in GAIA"
-#: The title of a question GAIA's own work asks the user.
-QUESTION_TITLE: Final = "GAIA has a question"
-#: The link under a question sent to a chat app, which opens the chat it was asked in.
-QUESTION_CHAT_LINK_LABEL: Final = "Answer it in GAIA"
 
 # External channel types a notification can be delivered on
 EXTERNAL_NOTIFICATION_CHANNELS = (
@@ -126,6 +118,13 @@ QUIET_HOURS_EXEMPT: frozenset[ProactiveMessageClass] = frozenset(
 # prefix of its per-message job id.
 DEFERRED_CHAT_MESSAGE_TASK = "deliver_deferred_chat_message"
 DEFERRED_CHAT_MESSAGE_JOB_PREFIX = "deferred-chat-message:"
+
+# ARQ task that writes a message from facts and sends it (services/conversation/tell.py), the
+# prefix of its per-tell job id, and its retry budget: 15 s doubling over 5 tries, ~4 minutes.
+TELL_TASK = "tell_user"
+TELL_JOB_PREFIX = "tell:"
+TELL_MAX_TRIES = 5
+TELL_RETRY_DELAY = timedelta(seconds=15)
 
 # In-app route a notification action redirects to. Shared so the memory-backfill
 # and Gmail-personalization notifications can't drift onto different pages.
