@@ -2,13 +2,12 @@
 
 The pool's items group by the app they came from. A group holding news is covered when the
 composition places one of its items or writes a note naming it in covers. The check sends a
-composition back once naming each group it left unsaid; past that, code adds one line that
-names them ("Also: Linear (3 new)").
+composition back naming each group it left unsaid; past the retries the composer gets one more
+rewrite with those groups' facts, and a group still unsaid is logged as an error: code never
+writes the line itself.
 """
 
 from app.agents.prompts import brief_check_prompts as says
-from app.agents.prompts.brief_fact_prompts import ALSO_LINE, ALSO_LINE_GROUP, ALSO_LINE_MORE
-from app.constants.briefing import BRIEF_NOTE_MAX_CHARS
 from app.models.brief_composition_models import (
     BriefComposition,
     ComposedNote,
@@ -16,6 +15,7 @@ from app.models.brief_composition_models import (
 )
 from app.services.briefing.fact_pool.groups import news_groups, pool_groups
 from app.services.briefing.fact_pool.pool import FactPool
+from app.services.briefing.fact_pool.render import item_line
 
 
 def uncovered(composition: BriefComposition, pool: FactPool) -> list[str]:
@@ -43,22 +43,15 @@ def coverage_problems(composition: BriefComposition, pool: FactPool) -> list[str
     return [says.GROUPS_LEFT_OUT.format(groups=_named(missing, pool))]
 
 
-def also_note(groups: list[str], pool: FactPool) -> ComposedNote | None:
-    """Return the line code adds for groups the composer never covered; None when there are none."""
+def unsaid_facts(groups: list[str], pool: FactPool) -> str:
+    """Lay out each unsaid group's news items, line by line, for the composer's last rewrite."""
+    clock = pool.context.clock
     news = news_groups(pool)
-    parts = [
-        ALSO_LINE_GROUP.format(app=_app(news[group], pool), count=len(news[group]))
+    return "\n".join(
+        f"{group} ({_app(news[group], pool)}):\n"
+        + "\n".join(item_line(i, pool.items[i], clock) for i in news[group])
         for group in groups
-    ]
-    if not parts:
-        return None
-    named = len(parts)
-    text = ALSO_LINE.format(groups=", ".join(parts))
-    while len(text) > BRIEF_NOTE_MAX_CHARS and named > 1:
-        named -= 1
-        more = ALSO_LINE_MORE.format(count=len(parts) - named)
-        text = ALSO_LINE.format(groups=", ".join(parts[:named]) + more)
-    return ComposedNote(kind="note", text=text, covers=groups)
+    )
 
 
 def _app(ids: list[int], pool: FactPool) -> str:
