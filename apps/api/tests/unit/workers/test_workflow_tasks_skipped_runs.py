@@ -87,6 +87,7 @@ class _Seams:
             (f"{PAUSE_MODULE}.compute_missing_integrations", self.missing),
             (f"{PAUSE_MODULE}.WorkflowService.deactivate_workflow", AsyncMock()),
             (f"{MODULE}.notification_service.notify", AsyncMock()),
+            (f"{MODULE}.tell_user", AsyncMock()),
             (f"{MODULE}.enforce_cost_budget", self.budget),
             (f"{MODULE}.enforce_tiered_limit", self.quota),
             (f"{MODULE}._record_run_failure", AsyncMock(return_value="failed")),
