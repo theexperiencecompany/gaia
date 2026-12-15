@@ -21,7 +21,14 @@ import time_machine
 from app.agents.llm.client import metered_config
 from app.constants.chat import MAX_MESSAGE_LENGTH
 from app.constants.notifications import NotificationKind
-from app.constants.todos import CANVAS_PROMPT_MAX_CHARS, TodoActivityEvent
+from app.constants.todos import (
+    ACTION_NEEDED_LABEL,
+    CANVAS_PROMPT_MAX_CHARS,
+    NEEDS_REPLY_LABEL,
+    THREAD_EXPIRED_SUMMARY,
+    TodoActivityEvent,
+    TodoCompleter,
+)
 from app.constants.user_activity import ActivityStatus
 from app.models.notification.details_models import DormantTodosNotification, TodoNotification
 from app.models.notification.notification_models import (
@@ -29,7 +36,7 @@ from app.models.notification.notification_models import (
     NotificationType,
     notification_id,
 )
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.user_activity_models import UserActivityRow
 from app.workers.tasks.maintenance_sweep_tasks import (
     DORMANT_DAYS,
@@ -39,6 +46,7 @@ from app.workers.tasks.maintenance_sweep_tasks import (
     STRIKE_TTL_DAYS,
     WAITING_LABEL_MAX_DAYS,
     _classify_tracked_todos,
+    _close_quiet_threads,
     _has_upcoming_schedule,
     _health_check_dormant,
     _health_check_expired,
@@ -849,6 +857,51 @@ class TestMaintenanceSweep:
         find.assert_awaited_once_with(ActivityStatus.DORMANT, among={"user-away", "user-here"})
         assert summary.startswith("archived:1 ")
         assert [c.args[0] for c in mocks["archive"].await_args_list] == ["fcec91509759ad995c2cd14b"]
+
+    async def test_a_mail_thread_quiet_a_week_with_nothing_pending_closes_as_expired(self):
+        """Founder rule (Dec 14): 21 email todos were open, none ever expired; an owed reply never does."""
+        opened = datetime.now(UTC) - timedelta(days=8)
+        thread = {"source": ExternalRefSource.GMAIL_THREAD}
+        quiet = _doc(
+            id="a1a1a1a1a1a1a1a1a1a1a1a1",
+            labels=[ACTION_NEEDED_LABEL],
+            created_at=opened,
+            external_ref=ExternalRef(**thread, id="t-quiet"),
+        )
+        owed = _doc(
+            id="b2b2b2b2b2b2b2b2b2b2b2b2",
+            labels=[NEEDS_REPLY_LABEL],
+            created_at=opened - timedelta(days=30),
+            expires_at=opened,
+            external_ref=ExternalRef(**thread, id="t-owed"),
+        )
+        mailed = _doc(
+            id="c3c3c3c3c3c3c3c3c3c3c3c3",
+            labels=[ACTION_NEEDED_LABEL],
+            created_at=opened,
+            expires_at=datetime.now(UTC) + timedelta(days=2),
+            external_ref=ExternalRef(**thread, id="t-mailed"),
+        )
+        complete = AsyncMock(return_value=True)
+        with (
+            _sweep(list=[quiet, owed, mailed], health="ARCHIVE: done") as (_pool, mocks),
+            patch(f"{MODULE}.tracked_todo_service.complete_tracked_todo", complete),
+        ):
+            await maintenance_sweep_tracked_todos({})
+
+        complete.assert_awaited_once_with(
+            quiet.id, quiet.user_id, summary=THREAD_EXPIRED_SUMMARY, by=TodoCompleter.SYSTEM
+        )
+        # The owed reply is neither closed nor handed to the expired health check.
+        mocks["archive"].assert_not_awaited()
+
+    async def test_a_thread_that_fails_to_close_never_stops_the_next_and_is_not_counted(self):
+        threads = [_doc(id=f"t{n}aaaaaaaaaaaaaaaaaaaaaaa"[:24]) for n in range(3)]
+        complete = AsyncMock(side_effect=[RuntimeError("db hiccup"), True, True])
+        with patch(f"{MODULE}.tracked_todo_service.complete_tracked_todo", complete):
+            closed = await _close_quiet_threads(threads)
+
+        assert (closed, complete.await_count) == (2, 3)
 
     async def test_migration_failure_does_not_abort_the_sweep(self):
         with _sweep(migration=[_doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW)]) as (

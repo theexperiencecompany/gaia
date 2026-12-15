@@ -50,6 +50,7 @@ from app.models.trigger_subscription_models import (
 from app.services.analytics_service import capture
 from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
+from app.services.todos.thread_expiry import push_on_new_mail
 from app.services.todos.todo_notifications import todo_redirect_action
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
@@ -468,6 +469,8 @@ async def _perform_action(
         TodoActivityEvent.TRIGGER_FIRED,
         f"{subscription.trigger_name} matched; action: {subscription.action.value}{note}",
     )
+    # Every fire on a mail-thread todo is an email on its thread, which restarts its quiet week.
+    await push_on_new_mail(todo, datetime.now(UTC))
     try:
         match subscription.action:
             case SubscriptionAction.EXECUTE:

@@ -13,7 +13,12 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from app.agents.llm.client import ainvoke_llm, metered_config, resolve_model
 from app.agents.prompts.todo_prompts import HEALTH_CHECK_VERDICT_ONLY
 from app.constants.notifications import NotificationKind
-from app.constants.todos import BLOCKING_LABELS, TodoActivityEvent
+from app.constants.todos import (
+    BLOCKING_LABELS,
+    THREAD_EXPIRED_SUMMARY,
+    TodoActivityEvent,
+    TodoCompleter,
+)
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
@@ -29,6 +34,7 @@ from app.models.todo_models import TodoDocument, TodoUpdate
 from app.services.canvas_markdown import bounded_canvas
 from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
+from app.services.todos.thread_expiry import has_expired, is_mail_thread
 from app.services.todos.todo_notifications import todo_redirect_action
 from app.services.tracked_todo_service import tracked_todo_service
 from app.utils.redis_utils import RedisPoolManager
@@ -57,7 +63,7 @@ DormantOutcome = Literal["requeued", "needs_attention"]
 
 
 async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
-    """Cron task: scan active tracked todos and apply tiered staleness handling.
+    """Cron task: close quiet mail threads as expired in code, then apply tiered staleness handling.
 
     Tiers:
     - Expired (expires_at <= now): health-check agent archives or notifies.
@@ -77,6 +83,10 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
     away_ids = {user.id for user in away}
     todos = [todo for todo in todos if todo.user_id not in away_ids]
     migrated = await _normalize_all_canvases()
+    quiet_threads = [t for t in todos if is_mail_thread(t) and has_expired(t, now)]
+    threads_expired = await _close_quiet_threads(quiet_threads)
+    closing = {t.id for t in quiet_threads}
+    todos = [t for t in todos if t.id not in closing]
     expired, overdue, dormant = await _classify_tracked_todos(pool, now, todos)
 
     # Track health-check calls per user to cap LLM usage per sweep
@@ -95,6 +105,7 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
         f"digest_items:{len(needs_attention_todos)}"
     )
     log.set(
+        threads_expired=threads_expired,
         skipped_dormant_owners=len(away_ids),
         migrated_canvases=migrated,
         archived=archived,
@@ -112,6 +123,27 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
         digest_items=len(needs_attention_todos),
     )
     return summary
+
+
+async def _close_quiet_threads(threads: list[TodoDocument]) -> int:
+    """Close each mail thread quiet a week with nothing pending as expired by housekeeping; return how many."""
+    closed = 0
+    for todo in threads:
+        try:
+            await tracked_todo_service.complete_tracked_todo(
+                todo.id, todo.user_id, summary=THREAD_EXPIRED_SUMMARY, by=TodoCompleter.SYSTEM
+            )
+        except Exception as exc:
+            # One thread must never abort the sweep for every other user; it is retried next sweep.
+            log.error(
+                "maintenance_sweep.thread_expiry_error",
+                todo_id=todo.id,
+                user_id=todo.user_id,
+                error_type=type(exc).__name__,
+            )
+            continue
+        closed += 1
+    return closed
 
 
 async def _normalize_all_canvases() -> int:
@@ -169,7 +201,7 @@ async def _classify_tracked_todos(
         if await pool.exists(_cooldown_key(todo.id)):
             continue
 
-        if todo.expires_at and todo.expires_at <= now:
+        if has_expired(todo, now) and not is_mail_thread(todo):
             expired.append(todo)
         elif todo.due_date and todo.due_date <= now and not _has_upcoming_schedule(todo, now):
             overdue.append(todo)
