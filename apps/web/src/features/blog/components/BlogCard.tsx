@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { chipVariants } from "@/components/shared/controlVariants";
-import { GrainOverlay } from "@/components/ui/GrainOverlay";
 import type { BlogPostMeta } from "@/lib/blog";
 import { getImageDimensions } from "@/lib/imageDimensions";
 
@@ -45,7 +44,6 @@ export function BlogCard({
               priority={priority}
               className="absolute inset-0 h-full w-full rounded-2xl object-cover"
             />
-            <GrainOverlay className="rounded-2xl" />
             {blog.featured && (
               <Chip
                 variant="soft"

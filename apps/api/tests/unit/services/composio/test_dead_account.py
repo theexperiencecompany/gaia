@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.composio.dead_account import is_dead_account_error
+from app.services.composio.dead_account import is_dead_account_error, is_expired_account_error
 from tests.factories import make_composio_not_found
 
 DEAD_ACCOUNT_BODY = {
@@ -21,6 +21,24 @@ PROXY_DEAD_ACCOUNT_BODY = {
         "status": 404,
     }
 }
+
+
+class TestExpiredAccountClassifier:
+    def test_an_expired_account_message_is_recognized(self) -> None:
+        error = Exception(
+            "Error code: 422 - Connected account is not in an ACTIVE state. "
+            'Current status is "EXPIRED" but ACTIVE state is required.'
+        )
+        assert is_expired_account_error(error) is True
+
+    def test_a_non_expired_inactive_state_is_not_expired(self) -> None:
+        error = Exception(
+            'Connected account is not in an ACTIVE state. Current status is "INITIALIZING".'
+        )
+        assert is_expired_account_error(error) is False
+
+    def test_an_unrelated_error_is_not_expired(self) -> None:
+        assert is_expired_account_error(Exception("connection reset")) is False
 
 
 class TestDeadAccountClassifier:
