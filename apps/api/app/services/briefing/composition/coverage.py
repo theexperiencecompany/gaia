@@ -8,6 +8,7 @@ writes the line itself.
 """
 
 from app.agents.prompts import brief_check_prompts as says
+from app.constants.briefing import GAIA_SOURCE
 from app.models.brief_composition_models import (
     BriefComposition,
     ComposedNote,
@@ -19,7 +20,10 @@ from app.services.briefing.fact_pool.render import item_line
 
 
 def uncovered(composition: BriefComposition, pool: FactPool) -> list[str]:
-    """Return the groups with news the composition neither places an item of nor covers in a note."""
+    """Return the app groups with news the composition neither places an item of nor covers in a note.
+
+    GAIA's own work is no app: its must-show items are owed on their own, the rest is the composer's call.
+    """
     placed = {item.id for block in composition.blocks for item in placed_items(block)}
     covered = {
         group
@@ -31,7 +35,10 @@ def uncovered(composition: BriefComposition, pool: FactPool) -> list[str]:
     return [
         group
         for group, ids in pool_groups(pool).items()
-        if group in news and group not in covered and placed.isdisjoint(ids)
+        if group in news
+        and pool.items[ids[0]].source != GAIA_SOURCE
+        and group not in covered
+        and placed.isdisjoint(ids)
     ]
 
 
