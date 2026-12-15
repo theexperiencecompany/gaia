@@ -63,9 +63,9 @@ describe("bundleAssetUrls", () => {
   it("reads the assets from GAIA_BUNDLE_BASE_URL when it is set", () => {
     expect(
       bundleAssetUrls("v0.7.0", {
-        GAIA_BUNDLE_BASE_URL: "http://192.168.1.5:8790/",
+        GAIA_BUNDLE_BASE_URL: "https://192.168.1.5:8790/",
       }).bundle,
-    ).toBe("http://192.168.1.5:8790/gaia-selfhost-0.7.0.tar.gz");
+    ).toBe("https://192.168.1.5:8790/gaia-selfhost-0.7.0.tar.gz");
   });
 
   it("refuses an image tag that is not a release", () => {
@@ -188,6 +188,21 @@ describe("placeBundle", () => {
     expect(readBundleManifest(install)?.version).toBe("v1.1.0");
     expect(fs.existsSync(staging)).toBe(false);
   });
+
+  it("refuses manifest paths that escape the install root", async () => {
+    const install = path.join(root, "gaia");
+    const staging = path.join(root, "staging-escape");
+    fs.mkdirSync(staging, { recursive: true });
+
+    await expect(
+      placeBundle(
+        { version: "v1.1.0", files: ["../outside"] },
+        staging,
+        install,
+        [],
+      ),
+    ).rejects.toThrow(/Refusing unsafe bundle path/);
+  });
 });
 
 describe("checkoutOwnedFiles", () => {
@@ -259,13 +274,13 @@ describe("releaseSourceNotes", () => {
       releaseSourceNotes(
         {
           GAIA_VERSION: "v0.7.0-beta.3",
-          GAIA_BUNDLE_BASE_URL: "http://host.orb.internal:8790",
+          GAIA_BUNDLE_BASE_URL: "https://host.orb.internal:8790",
         },
         "0.7.0-beta.4",
       ),
     ).toEqual([
       "Installing GAIA v0.7.0-beta.3's images, not v0.7.0-beta.4's (GAIA_VERSION)",
-      "Setup files from http://host.orb.internal:8790 (GAIA_BUNDLE_BASE_URL)",
+      "Setup files from https://host.orb.internal:8790 (GAIA_BUNDLE_BASE_URL)",
     ]);
   });
 });

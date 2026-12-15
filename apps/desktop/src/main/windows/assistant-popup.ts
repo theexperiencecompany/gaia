@@ -18,6 +18,7 @@ import { app, BrowserWindow, screen } from "electron";
 import { IPC } from "../../ipc-channels";
 import { applyLiquidGlass, supportsLiquidGlass } from "./glass";
 import { loadBackgroundRoute } from "./load-url";
+import { installNavigationGuards } from "./navigation-guard";
 
 /** Width of both popup windows, in px. */
 const POPUP_WIDTH = 420;
@@ -199,7 +200,7 @@ function islandOptions(
     roundedCorners: true,
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.js"),
-      sandbox: false,
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -237,6 +238,7 @@ export function createAssistantPopup(): void {
   // No blur-dismiss: the popup stays until Esc, the X button, the
   // shortcut toggle, or a renderer-initiated dismissal.
   for (const win of [composerWindow, feedWindow]) {
+    installNavigationGuards(win);
     pinToAllSpaces(win);
     // Cmd/Ctrl+W (menu "Close Window") targets the focused window — for a
     // popup island that must mean "dismiss", never "destroy": a destroyed

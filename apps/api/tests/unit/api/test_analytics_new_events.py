@@ -742,7 +742,10 @@ class TestMcpConnectionTested:
         return probe_client
 
     def _resolve(self) -> SimpleNamespace:
-        return SimpleNamespace(mcp_config=SimpleNamespace(server_url="https://mcp.example.com"))
+        return SimpleNamespace(
+            source="platform",
+            mcp_config=SimpleNamespace(server_url="https://mcp.example.com"),
+        )
 
     async def test_connected_captures(self, client: AsyncClient) -> None:
         probe_client = self._mocks({"requires_auth": False})

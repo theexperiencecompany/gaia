@@ -50,6 +50,7 @@ from app.services.photon.photon_client import (
 )
 from app.utils.auth_utils import bot_user_cache_key
 from app.utils.errors import AppError, create_error
+from app.utils.log_identifiers import hash_platform_user_id
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
@@ -461,7 +462,7 @@ async def disconnect_platform_account(user_id: str, platform: str) -> Disconnect
     log.audit(
         "platform account unlinked",
         actor=user_id,
-        resource=platform_user_id,
+        resource=hash_platform_user_id(platform_user_id),
         provider=platform,
     )
     capture(UserId(user_id), IntegrationDisconnected(integration_id=platform))

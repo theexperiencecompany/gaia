@@ -47,6 +47,7 @@ FAVICON_CACHE_TTL = SIX_MONTH_TTL
 RUN_STOP_TTL = FIVE_MINUTES_TTL
 STATE_TOKEN_TTL = TEN_MINUTES_TTL
 MOBILE_REDIRECT_TTL = FIVE_MINUTES_TTL
+LOGIN_STATE_TTL = TEN_MINUTES_TTL
 
 # Long TTLs with event-driven invalidation — short TTLs are a symptom of
 # missing invalidation, not a safety net.

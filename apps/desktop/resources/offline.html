@@ -21,7 +21,16 @@
     <button id="retry" type="button">Try again</button>
   </main>
   <script>
-    const target = new URLSearchParams(location.search).get("retry");
+    const rawTarget = new URLSearchParams(location.search).get("retry");
+    let target = null;
+    try {
+      if (rawTarget) {
+        const parsed = new URL(rawTarget);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") target = parsed.href;
+      }
+    } catch {
+      // malformed retry target: stay on the offline page
+    }
     const retry = () => { if (target) location.replace(target); };
     document.getElementById("retry").addEventListener("click", retry);
     window.addEventListener("online", retry);

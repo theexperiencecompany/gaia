@@ -13,6 +13,7 @@ from app.api.v1.endpoints.platform_auth import _SlackAuthedUser, _TokenResponse,
 from app.constants.platform_links import Platform
 from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
 from app.utils.errors import create_error
+from app.utils.log_identifiers import hash_platform_user_id
 
 _MODULE = "app.api.v1.endpoints.platform_auth"
 BASE = "/api/v1/platform-auth"
@@ -498,7 +499,7 @@ class TestLinkPlatformAccount:
         log.audit.assert_called_once_with(
             "platform account linked",
             actor="uid1",
-            resource="DISC1",
+            resource=hash_platform_user_id("DISC1"),
             provider="discord",
             is_new_link=True,
         )
@@ -553,7 +554,7 @@ class TestLinkPlatformAccount:
         log.audit.assert_called_once_with(
             "platform account link failed",
             actor="uid1",
-            resource="DISC1",
+            resource=hash_platform_user_id("DISC1"),
             provider="discord",
             error_type=type(boom).__name__,
         )
