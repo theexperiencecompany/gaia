@@ -28,7 +28,6 @@ from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, 
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
-    LOOP_GUARD_ACTIVATION_REUSED_NOTE,
     LOOP_GUARD_POINTER_KWARG,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_REUSED_NOTE,
@@ -1559,7 +1558,10 @@ async def test_a_repeated_activation_folded_into_the_work_log_is_not_run_again()
     result = await _wrap(mw, request, handler)
 
     handler.assert_awaited_once()
-    assert result.content == LOOP_GUARD_ACTIVATION_REUSED_NOTE
+    assert result.content == (
+        "[Loop guard: this integration is already active in this run and its tools are still "
+        "loaded — use them instead of activating it again.]"
+    )
     assert result.name == "activate_integration"
     assert result.tool_call_id == "again"
     assert result.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True

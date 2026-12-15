@@ -329,7 +329,7 @@ class TestAFoldKeepsTheWorkItRemoves:
 
     def test_a_folded_activation_keeps_its_artifact_for_a_repeated_call(self) -> None:
         request = HumanMessage(content="triage my inbox", id="request-1")
-        args = {"integration_id": "gmail"}
+        args: dict[str, object] = {"integration_id": "gmail"}
         steps = _call("activate_integration", args, "c1")
         for index, message in enumerate(steps):
             message.id = f"step-{index}"
