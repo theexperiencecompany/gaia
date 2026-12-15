@@ -174,5 +174,6 @@ async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() 
     address.assert_awaited_once_with(QUESTION_ID, reply_to=f"telegram:{USER_ID}")
     told = notify.await_args.args[0]
     assert told.facts == (QuestionAsk(question="Which calendar?", answered=AskedWhere.REPLY_HERE),)
-    assert told.links == (CHAT_LINK,)
+    # Answered by a reply right there: no link to carry.
+    assert told.links == ()
     assert [c.channel_type for c in told.channels] == ["push", NotificationChannel.TELEGRAM]

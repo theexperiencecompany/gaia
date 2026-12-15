@@ -5,8 +5,8 @@ it off the events stream and a bot's conversation follower asks about it. The
 phone is woken by a push. An approval asked in GAIA's own work (a todo's or a
 workflow's chat) has no follower, so it also goes to the chat app that work's
 results go to, with a link to that chat. A run's question takes the same path,
-and only from GAIA's own work: in a chat someone follows, the reply that asks it
-is already in front of them. GAIA writes each message from the facts (tell.py);
+answered by a reply there, and only from GAIA's own work: in a chat someone
+follows, the reply that asks it is already in front of them. GAIA writes each message from the facts (tell.py);
 one tell keyed by what waits, so a replayed gate or ask call tells once.
 """
 
@@ -54,7 +54,7 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
 
 
 async def notify_question_pending(asked: WaitDocument, asked_by: str) -> None:
-    """Tell the user's chat app a question GAIA's own work asked, answerable there, or the app, with a link to its chat."""
+    """Tell the user's chat app a question GAIA's own work asked, answerable there, or the app."""
     user_id, conversation_id, question = asked.user_id, asked.subject_id, asked.subject_name
     if not await is_unwatched(user_id, conversation_id):
         return
@@ -73,7 +73,7 @@ async def notify_question_pending(asked: WaitDocument, asked_by: str) -> None:
                     answered=AskedWhere.IN_GAIA if chat is None else AskedWhere.REPLY_HERE,
                 ),
             ),
-            links=_chat_link(conversation_id, chat),
+            # A reply in the chat app answers it, and a push opens the app: no link to carry.
             source=NotificationSourceEnum.AI_AGENT,
             channels=tuple(waiting_channels(chat)),
             details=QuestionNotification(
@@ -84,7 +84,7 @@ async def notify_question_pending(asked: WaitDocument, asked_by: str) -> None:
 
 
 def _chat_link(conversation_id: str, chat: ChatChannel | None) -> tuple[TellLink, ...]:
-    """Link the chat the ask waits in, for a message a chat app shows; a push opens the app itself."""
+    """Link the chat an approval waits in, for a message a chat app shows; a push opens the app itself."""
     if chat is None:
         return ()
     return (

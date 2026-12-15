@@ -478,9 +478,8 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
     for _ in range(2):
         await notify_question_pending(asked, "call-ask-1")
 
-    assert [n["text"] for n in await _notices(pg_engine)] == [
-        f"Written by the model [this]({FILE_LINKS.conversation_page(todo_chat)})"
-    ]
+    # The model's words alone: a reply in that chat answers it, so there is no link.
+    assert [n["text"] for n in await _notices(pg_engine)] == ["Written by the model"]
     assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [
