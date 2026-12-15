@@ -250,7 +250,7 @@ class TestRegisterSubscription:
             TODO_ID,
             USER_ID,
             TodoActivityEvent.WATCH_ADDED,
-            f"watching {ACCOUNT_TRIGGER} (1 condition(s)) to execute",
+            {"trigger": ACCOUNT_TRIGGER, "conditions": 1, "action": "execute"},
         )
 
     async def test_a_thread_can_be_watched_for_the_users_own_reply(self) -> None:
@@ -835,7 +835,7 @@ class TestUnregisterSubscription:
             TODO_ID,
             USER_ID,
             TodoActivityEvent.WATCH_REMOVED,
-            f"stopped watching {INSTANCE_TRIGGER}",
+            {"trigger": INSTANCE_TRIGGER},
         )
 
     async def test_a_watch_the_todo_does_not_hold_is_a_no_op(self, activity: AsyncMock) -> None:
@@ -930,7 +930,7 @@ class TestTeardown:
             TODO_ID,
             USER_ID,
             TodoActivityEvent.WATCH_REMOVED,
-            f"stopped watching {INSTANCE_TRIGGER} (failed)",
+            {"triggers": INSTANCE_TRIGGER, "reason": "failed"},
         )
 
     async def test_every_watched_trigger_is_named_once_in_order(self, activity: AsyncMock) -> None:
@@ -944,9 +944,10 @@ class TestTeardown:
         with _Harness(todo, []):
             await teardown_subscriptions(TODO_ID, USER_ID, reason="completed")
 
-        assert activity.await_args.args[3] == (
-            f"stopped watching {ACCOUNT_TRIGGER}, {INSTANCE_TRIGGER} (completed)"
-        )
+        assert activity.await_args.args[3] == {
+            "triggers": f"{ACCOUNT_TRIGGER},{INSTANCE_TRIGGER}",
+            "reason": "completed",
+        }
 
     async def test_clears_the_subscriptions_from_the_document(self) -> None:
         todo = _todo(trigger_subscriptions=[_subscription()])
@@ -1406,7 +1407,7 @@ class TestResyncSubscriptions:
         with _ResyncHarness(todos, ["ti_new"]):
             await resync_subscriptions_for_trigger_names(USER_ID, {INSTANCE_TRIGGER}, EVERY_ACCOUNT)
 
-        resumed = f"{INSTANCE_TRIGGER} resumed: the account it watches was reconnected"
+        resumed = {"trigger": INSTANCE_TRIGGER, "reason": "account_reconnected"}
         assert [c.args for c in activity.await_args_list] == [
             ("58afedd7697690e5ee20c00c", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),
             ("3dc5a52edb221d081629862d", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),

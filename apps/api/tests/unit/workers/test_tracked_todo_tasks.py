@@ -90,6 +90,7 @@ from app.constants.todos import (
     TODO_SCHEDULE_FIRE_GRACE,
     TRIGGER_TODO_FEATURE_KEY,
     InboxDeskAsk,
+    RunSkipReason,
     TodoActivityEvent,
     TodoWakeKind,
     WaitingOn,
@@ -154,6 +155,7 @@ from app.services import usage_heads_up
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
+from app.services.todo_activity import activity_facts
 from app.services.todos import open_state
 from app.services.todos.open_state import spread_offset
 from app.services.todos.todo_notifications import todo_link
@@ -411,11 +413,11 @@ def _trigger_redis(fake_redis: fakeredis.aioredis.FakeRedis) -> fakeredis.aiored
 
 
 def _recorded(activity: AsyncMock) -> list[tuple[TodoActivityEvent, str]]:
-    """Return (event, detail) of every entry, after checking each landed on d7071d09ca908f903e13d1b4's owner."""
+    """Return (event, facts as written) of every entry, after checking each landed on d7071d09ca908f903e13d1b4's owner."""
     assert {c.args[:2] for c in activity.await_args_list} <= {
         ("d7071d09ca908f903e13d1b4", OWNER_ID)
     }
-    return [(c.args[2], c.args[3]) for c in activity.await_args_list]
+    return [(c.args[2], activity_facts(c.args[3])) for c in activity.await_args_list]
 
 
 def _starting_run(error: Exception | None = None) -> AsyncMock:
@@ -682,7 +684,7 @@ class TestTriggeredExecutionLock:
             OWNER_ID,
             TodoActivityEvent.RUN_SKIPPED,
         )
-        assert "dropped a gmail_new_message event" in detail
+        assert detail == {"reason": RunSkipReason.RUN_IN_PROGRESS, "trigger": "gmail_new_message"}
         log_mock.error.assert_called_once_with(
             "tracked_todo.trigger_event_lost_lock_held",
             todo_id="d7071d09ca908f903e13d1b4",
@@ -1402,7 +1404,9 @@ class TestTriggeredExecutionGating:
         assert self.result == "walled:d7071d09ca908f903e13d1b4"
         assert log.get()["tracked_todo"] == {"walled": "month"}
         via_agent.assert_not_awaited()
-        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        assert (TodoActivityEvent.RUN_SKIPPED, "reason=usage_limit period=month") in _recorded(
+            activity
+        )
 
     async def test_a_triggered_run_takes_the_cost_wall_first(self):
         # A chatty subscription must not be able to spend a user's whole day of
@@ -1432,7 +1436,9 @@ class TestTriggeredExecutionGating:
 
         assert self.result == "walled:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
-        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        assert (TodoActivityEvent.RUN_SKIPPED, "reason=usage_limit period=month") in _recorded(
+            activity
+        )
         ((expected, payload),) = _schedule_writes(self.repo)
         assert expected is not None and abs(expected - repo_doc.scheduled_at) < timedelta(minutes=1)
         reset = datetime(2099, 12, 1, tzinfo=UTC)
@@ -1598,7 +1604,7 @@ class TestARunWaitsForItsAccount:
         assert result == "paused:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
         account.connected.assert_awaited_once_with(OWNER_ID)
-        assert (TodoActivityEvent.RUN_SKIPPED, "skipped: Gmail is not connected") in (
+        assert (TodoActivityEvent.RUN_SKIPPED, "reason=app_not_connected app=gmail") in (
             _recorded(activity)
         )
 
@@ -1714,8 +1720,8 @@ class TestATodoWaitingOnItsQuestion:
         assert payload["scheduled_at"] - anchor == timedelta(days=1)
         assert (
             TodoActivityEvent.RUN_SKIPPED,
-            "not run: waiting on the answer to "
-            "'Share the Hospitality Program Tasks database with GAIA?'",
+            "reason=waiting_on_answer "
+            "subject='Share the Hospitality Program Tasks database with GAIA?'",
         ) in _recorded(activity)
 
     # A cron recurrence counts from now, not from the anchor: the clock is pinned past the anchor.
@@ -1850,7 +1856,7 @@ class TestExecuteTodoWithRetryEarlyExits:
         )
         ((event, detail),) = _recorded(activity)
         assert event is TodoActivityEvent.RUN_SKIPPED
-        assert detail == f"not run: the todo expired at {past.isoformat()}"
+        assert detail == f"reason=expired expires_at={past.isoformat()}"
 
     async def test_expiry_in_the_future_still_executes(self):
         future = datetime.now(UTC) + timedelta(days=1)
@@ -2238,7 +2244,7 @@ class TestExecuteTodoWithRetrySuccess:
 
         next_run = _schedule_writes(repo)[0][1]["scheduled_at"]
         assert _recorded(activity) == [
-            (TodoActivityEvent.SCHEDULED, f"next run {next_run.isoformat()} (daily)")
+            (TodoActivityEvent.SCHEDULED, f"run_at={next_run.isoformat()} recurrence=daily")
         ]
         assert activity.await_args.args[:2] == ("d7071d09ca908f903e13d1b4", OWNER_ID)
 
@@ -2376,7 +2382,7 @@ class TestExecuteTodoWithRetryFailure:
         assert _recorded(activity) == [
             (
                 TodoActivityEvent.RETRY_SCHEDULED,
-                f"attempt 2 of {MAX_RETRY_ATTEMPTS} at {retry_at.isoformat()}",
+                f"attempt=2 of={MAX_RETRY_ATTEMPTS} at={retry_at.isoformat()}",
             )
         ]
 
@@ -2502,8 +2508,7 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
 
         assert _recorded(activity)[0] == (
             TodoActivityEvent.OCCURRENCE_GIVEN_UP,
-            f"gave up after {MAX_RETRY_ATTEMPTS} failed attempts; the next occurrence runs "
-            "as scheduled",
+            f"attempts={MAX_RETRY_ATTEMPTS}",
         )
         (request,) = (c.args[0] for c in seams.notify.await_args_list)
         assert (request.user_id, request.type) == (OWNER_ID, NotificationType.ERROR)
@@ -3342,7 +3347,7 @@ class TestStaleScheduledFire:
         assert _recorded(activity) == [
             (
                 TodoActivityEvent.RUN_SKIPPED,
-                "dropped a leftover fire from an earlier schedule (now scheduled: nothing)",
+                "reason=stale_occurrence",
             )
         ]
 
@@ -3996,7 +4001,9 @@ class TestTriggerEventsCoalesce:
             for event, detail in _recorded(activity)
             if event is TodoActivityEvent.RUN_STARTED
         ]
-        assert started[0].startswith("run on 3 events (gmail_email_sent, gmail_new_message) ")
+        assert started[0].startswith(
+            "woken_by=trigger events=3 triggers=gmail_email_sent,gmail_new_message conversation="
+        )
 
     async def test_a_drain_run_for_a_superseded_window_waits_for_the_open_one(
         self, arq_queue, fake_redis
@@ -4321,8 +4328,10 @@ class TestExecuteOnExecutor:
         return self.run.await_args.args[0]
 
     def _entries(self) -> list[str]:
-        """Each recorded entry as "[event] detail"."""
-        return [f"[{c.args[2].value}] {c.args[3]}" for c in self.timeline.call_args_list]
+        """Each recorded entry as "[event] key=value"."""
+        return [
+            f"[{c.args[2].value}] {activity_facts(c.args[3])}" for c in self.timeline.call_args_list
+        ]
 
     async def _execute(self, doc=None, origin=None, **patches):
         p1, p2, p3 = self._patches(**patches)
@@ -4511,7 +4520,9 @@ class TestExecuteOnExecutor:
 
         assert self._request().todo_run.trigger_type is TriggerType.TODO_TRIGGER
         assert '"thread_id": "t-1"' in self._request().task
-        assert "[run_started] run on gmail_new_message" in self._entries()[0]
+        assert self._entries()[0].startswith(
+            "[run_started] woken_by=trigger events=1 triggers=gmail_new_message conversation="
+        )
 
     async def test_the_start_entry_names_the_runs_conversation(self):
         await self._execute()
@@ -4519,7 +4530,7 @@ class TestExecuteOnExecutor:
         (start,) = self._entries()
         assert (
             start
-            == f"[run_started] scheduled run (conversation {self._request().conversation_id[:8]})"
+            == f"[run_started] woken_by=schedule conversation={self._request().conversation_id}"
         )
         assert {c.args[:2] for c in self.timeline.call_args_list} == {
             ("d7071d09ca908f903e13d1b4", OWNER_ID)
@@ -4596,17 +4607,10 @@ class TestExecuteOnExecutor:
             await self._execute(run=_starting_run(TimeoutError("executor stalled")))
 
         _start, failed = self._entries()
-        assert failed == "[run_failed] scheduled run failed (TimeoutError: executor stalled)"
+        assert failed == "[run_failed] woken_by=schedule error=TimeoutError"
         assert {c.args[:2] for c in self.timeline.call_args_list} == {
             ("d7071d09ca908f903e13d1b4", OWNER_ID)
         }
-
-    async def test_a_long_failure_reason_is_cut_to_160_characters(self):
-        with pytest.raises(RuntimeError):
-            await self._execute(run=_starting_run(RuntimeError("x" * 200)))
-
-        _start, failed = self._entries()
-        assert failed == f"[run_failed] scheduled run failed (RuntimeError: {'x' * 160})"
 
     async def test_a_run_the_user_stopped_is_recorded_as_stopped_not_failed(self):
         stopped = _starting_run(TodoRunCancelledError("the user stopped the run"))
@@ -4614,7 +4618,7 @@ class TestExecuteOnExecutor:
             await self._execute(run=stopped)
 
         _start, outcome = self._entries()
-        assert outcome == "[run_cancelled] scheduled run stopped by the user"
+        assert outcome == "[run_cancelled] woken_by=schedule"
         assert {c.args[:2] for c in self.timeline.call_args_list} == {
             ("d7071d09ca908f903e13d1b4", OWNER_ID)
         }
@@ -4626,7 +4630,7 @@ class TestExecuteOnExecutor:
             await self._execute(run=busy)
 
         (waited,) = self._entries()
-        assert waited == "[run_skipped] scheduled run waits: another run is going in its chat"
+        assert waited == "[run_skipped] reason=chat_busy woken_by=schedule"
         assert {c.args[:2] for c in self.timeline.call_args_list} == {
             ("d7071d09ca908f903e13d1b4", OWNER_ID)
         }
@@ -4700,10 +4704,7 @@ class TestMarkTodoFailed:
             OWNER_ID,
             TodoActivityEvent.MARKED_FAILED,
         )
-        assert detail == (
-            f"stopped after {MAX_RETRY_ATTEMPTS} failed attempts; runs resume once the failed "
-            "label is removed"
-        )
+        assert detail == {"attempts": MAX_RETRY_ATTEMPTS}
 
     async def test_a_notification_failure_never_loses_the_failed_label(self):
         repo = MagicMock()
@@ -4926,7 +4927,9 @@ class _ResumeRun:
     log: MagicMock
 
     def entries(self) -> list[str]:
-        return [f"[{c.args[2].value}] {c.args[3]}" for c in self.timeline.call_args_list]
+        return [
+            f"[{c.args[2].value}] {activity_facts(c.args[3])}" for c in self.timeline.call_args_list
+        ]
 
 
 @contextmanager
@@ -5087,7 +5090,7 @@ class TestResumeTrackedTodo:
             "d7071d09ca908f903e13d1b4",
             "user-7",
             TodoActivityEvent.RUN_SKIPPED,
-            f"skipped: {_MONTHLY_STOP}",
+            {"reason": RunSkipReason.USAGE_LIMIT, "period": "month"},
         )
 
     async def test_it_holds_the_todos_execution_lock_for_the_run(self) -> None:
@@ -5112,7 +5115,7 @@ class TestResumeTrackedTodo:
                 {}, "d7071d09ca908f903e13d1b4", "conv-parked", "ap_1", "Send briefing"
             )
 
-        assert run.entries()[-1] == "[run_failed] approval resume failed (RuntimeError: model down)"
+        assert run.entries()[-1] == "[run_failed] woken_by=approval error=RuntimeError"
         assert run.timeline.call_args_list[-1].args[:2] == ("d7071d09ca908f903e13d1b4", "user-7")
         run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
@@ -5121,20 +5124,9 @@ class TestResumeTrackedTodo:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"), agent=stopped)
 
         assert run.result == "cancelled:d7071d09ca908f903e13d1b4"
-        assert run.entries() == ["[run_cancelled] approval resume stopped by the user"]
+        assert run.entries() == ["[run_cancelled] woken_by=approval"]
         assert run.timeline.call_args_list[-1].args[:2] == ("d7071d09ca908f903e13d1b4", "user-7")
         run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
-
-    async def test_a_long_resume_failure_is_cut_to_160_characters(self) -> None:
-        run = self._build(agent=AsyncMock(side_effect=RuntimeError("y" * 200)))
-        with self._patched(run), pytest.raises(RuntimeError):
-            await resume_tracked_todo(
-                {}, "d7071d09ca908f903e13d1b4", "conv-parked", "ap_1", "Send briefing"
-            )
-
-        assert run.entries()[-1] == (
-            f"[run_failed] approval resume failed (RuntimeError: {'y' * 160})"
-        )
 
     @pytest.mark.parametrize(
         ("doc", "result"),
@@ -5227,9 +5219,7 @@ class TestResumeTrackedTodo:
 
         assert run.result == "resume_dropped:d7071d09ca908f903e13d1b4 (lock held)"
         # The grant entry promised the run would continue, so the todo says it did not.
-        assert run.entries() == [
-            "[run_skipped] ap_1: the run was not continued after the approval (lock held)"
-        ]
+        assert run.entries() == ["[run_skipped] reason=resume_dropped approval=ap_1"]
         run.enqueue.assert_not_awaited()
         run.log.warning.assert_called_once_with(
             "tracked_todo.resume_dropped", todo_id="d7071d09ca908f903e13d1b4", reason="lock held"
@@ -5271,9 +5261,7 @@ class TestResumeTrackedTodo:
         run = await self._resume(_ResumeJob("conv-x", "r", exhausted), agent=busy)
 
         assert run.result == "resume_dropped:d7071d09ca908f903e13d1b4 (executor busy)"
-        assert run.entries() == [
-            "[run_skipped] ap_1: the run was not continued after the approval (executor busy)"
-        ]
+        assert run.entries() == ["[run_skipped] reason=resume_dropped approval=ap_1"]
         run.enqueue.assert_not_awaited()
         run.log.warning.assert_called_once_with(
             "tracked_todo.resume_dropped",
@@ -5362,7 +5350,7 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
             "d7071d09ca908f903e13d1b4",
             OWNER_ID,
             TodoActivityEvent.RUN_SKIPPED,
-            "paused: runs need an active subscription, and resume when it starts",
+            {"reason": RunSkipReason.SUBSCRIPTION_LAPSED},
         )
 
     async def test_a_lapsed_one_time_run_keeps_its_time_for_the_resume(
@@ -5499,7 +5487,7 @@ class TestADormantOwnersTodoPausesUntilTheyReturn:
             "d7071d09ca908f903e13d1b4",
             OWNER_ID,
             TodoActivityEvent.RUN_SKIPPED,
-            "paused: you have been away a while; runs resume when you are back",
+            {"reason": RunSkipReason.USER_DORMANT},
         )
 
     async def test_a_dormant_owners_trigger_events_are_held_for_the_return(

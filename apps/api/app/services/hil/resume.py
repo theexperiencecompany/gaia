@@ -49,12 +49,12 @@ async def record_owner_deny(row: ApprovalLedgerDocument, feedback: str | None) -
     """Leave a denial trace where a background owner looks. Never raises."""
     if row.owner_run_type != "todo" or not row.owner_id:
         return
-    what = f" ({feedback!r})" if feedback else ""
     await record_todo_activity(
         row.owner_id,
         row.user_id,
         TodoActivityEvent.APPROVAL_DENIED,
-        f"{row.approval_id}{what}: skipped {row.summary}",
+        {"approval": row.approval_id, "action": row.summary}
+        | ({"feedback": feedback} if feedback else {}),
     )
 
 
@@ -69,7 +69,7 @@ async def _resume_todo(row: ApprovalLedgerDocument) -> None:
         row.owner_id,
         row.user_id,
         TodoActivityEvent.APPROVAL_GRANTED,
-        f"{row.approval_id}: {row.summary}; continuing the run in its own thread",
+        {"approval": row.approval_id, "action": row.summary},
     )
     pool = await RedisPoolManager.get_pool()
     await enqueue_worker_job(

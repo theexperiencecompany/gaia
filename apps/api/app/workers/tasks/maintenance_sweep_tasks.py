@@ -384,7 +384,7 @@ async def _health_check_expired(todo: TodoDocument, pool: ArqRedis) -> ExpiredOu
         TodoAttention(todo=title, state=TodoState.EXPIRED, finding=finding or None),
     )
     await record_todo_activity(
-        todo_id, user_id, TodoActivityEvent.MAINTENANCE, "told the user this todo expired"
+        todo_id, user_id, TodoActivityEvent.MAINTENANCE, {"told": TodoState.EXPIRED}
     )
     log.info("maintenance_sweep.expired_notified", todo_id=todo_id)
     return "notified"
@@ -433,7 +433,7 @@ async def _health_check_dormant(todo: TodoDocument, pool: ArqRedis) -> DormantOu
             todo_id,
             user_id,
             TodoActivityEvent.MAINTENANCE,
-            f"re-queued after {idle_days} idle days to: {action}",
+            {"requeued_after_idle_days": idle_days, "action": action},
         )
         # Re-queued for execution, not notified: a short cooldown avoids
         # re-processing before the scheduled run; no escalation strike consumed.
@@ -479,7 +479,7 @@ async def _notify_overdue(todo: TodoDocument, pool: ArqRedis) -> bool:
         todo_id,
         user_id,
         TodoActivityEvent.MAINTENANCE,
-        f"told the user it is {days_overdue} day(s) overdue with nothing scheduled",
+        {"told": TodoState.OVERDUE, "days_overdue": days_overdue},
     )
 
     log.info(

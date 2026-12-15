@@ -5226,7 +5226,7 @@ export interface paths {
         };
         /**
          * Get Todo Canvas
-         * @description Return a tracked todo's notes: canvas.md and activity.md.
+         * @description Return a tracked todo's notes: canvas.md, and activity.md as its entries.
          */
         get: operations["todos_get_todo_canvas"];
         put?: never;
@@ -19318,6 +19318,27 @@ export interface components {
         /** @description A card shown below the thread; a grouped tool's card holds every call's data. */
         TimelineToolCard: components["schemas"]["ArtifactDataGroupCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataGroupCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestGroupCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataGroupCard"] | components["schemas"]["EmailFetchDataGroupCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataGroupCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsGroupCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataGroupCard"] | components["schemas"]["RateLimitDataGroupCard"] | components["schemas"]["IntegrationConnectionRequiredGroupCard"] | components["schemas"]["IntegrationListDataGroupCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredGroupCard"] | components["schemas"]["RedditDataGroupCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
         /**
+         * TodoActivityEntry
+         * @description One line of a tracked todo's activity.md: an event code recorded, or text GAIA wrote.
+         */
+        TodoActivityEntry: {
+            /** At */
+            at?: string | null;
+            event?: components["schemas"]["TodoActivityEvent"] | null;
+            /** Facts */
+            facts?: {
+                [key: string]: string;
+            };
+            /** Text */
+            text?: string | null;
+        };
+        /**
+         * TodoActivityEvent
+         * @description A lifecycle event code records in a tracked todo's activity.md, as "[event] key=value".
+         * @enum {string}
+         */
+        TodoActivityEvent: "created" | "scheduled" | "schedule_cleared" | "recurrence_changed" | "delivery_changed" | "expiry_changed" | "due_date_changed" | "watch_added" | "watch_removed" | "watch_paused" | "watch_resumed" | "trigger_fired" | "trigger_action_failed" | "sub_todo_completed" | "run_started" | "run_finished" | "run_failed" | "run_skipped" | "run_cancelled" | "retry_scheduled" | "marked_failed" | "occurrence_given_up" | "approval_granted" | "approval_denied" | "maintenance" | "waiting_changed" | "open_state_repaired" | "sandbox_event" | "completed" | "reopened";
+        /**
          * TodoBucket
          * @description One bucket of the summary: its count over every todo, and a capped preview.
          */
@@ -19331,11 +19352,11 @@ export interface components {
         };
         /**
          * TodoCanvasResponse
-         * @description A tracked todo's notes: canvas.md and activity.md. Empty strings when unset.
+         * @description A tracked todo's notes: canvas.md, and activity.md as its entries.
          */
         TodoCanvasResponse: {
             /** Activity */
-            activity: string;
+            activity: components["schemas"]["TodoActivityEntry"][];
             /** Content */
             content: string;
         };
@@ -23030,6 +23051,8 @@ export type TimelineDelta = components['schemas']['TimelineDelta'];
 export type TimelineStep = components['schemas']['TimelineStep'];
 export type TimelineStepKind = components['schemas']['TimelineStepKind'];
 export type TimelineToolCard = components['schemas']['TimelineToolCard'];
+export type TodoActivityEntry = components['schemas']['TodoActivityEntry'];
+export type TodoActivityEvent = components['schemas']['TodoActivityEvent'];
 export type TodoBucket = components['schemas']['TodoBucket'];
 export type TodoCanvasResponse = components['schemas']['TodoCanvasResponse'];
 export type TodoCardAction = components['schemas']['TodoCardAction'];

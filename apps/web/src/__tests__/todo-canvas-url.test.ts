@@ -41,7 +41,7 @@ describe("getTodoCanvas", () => {
     request.mockResolvedValue({
       status: 200,
       headers: {},
-      data: { content: "# canvas", activity: "- ran" },
+      data: { content: "# canvas", activity: [{ text: "ran", facts: {} }] },
     });
   });
 
@@ -58,6 +58,6 @@ describe("getTodoCanvas", () => {
   it("returns both notes files", async () => {
     const res = await getTodoCanvas("todo-1");
     expect(res.content).toBe("# canvas");
-    expect(res.activity).toBe("- ran");
+    expect(res.activity).toEqual([{ text: "ran", facts: {} }]);
   });
 });
