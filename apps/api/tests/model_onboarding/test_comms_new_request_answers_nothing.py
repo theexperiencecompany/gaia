@@ -21,6 +21,7 @@ import pytest
 from app.agents.core.graph_builder.build_graph import comms_tools
 from app.agents.core.messages import MessageScope
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
+from app.agents.tools.executor_tool import call_executor
 from app.agents.tools.open_items_tool import TAKEN_RESULT, UNSURE_RESULT, answer_open_item
 from app.constants.chat import ConversationSource
 from app.constants.conversation import MESSAGE_HANDLE
@@ -121,8 +122,8 @@ class Turn:
         )
 
     def handed_off(self) -> bool:
-        """Return whether the turn handed a request to the executor, the one way comms acts on one."""
-        return any(c["name"] == CALL_EXECUTOR_NAME for s in self.steps for c in s.tool_calls)
+        """Return whether the turn handed this message's request to the executor, as the ledger would accept."""
+        return any(_hands_off_this_message(c) for s in self.steps for c in s.tool_calls)
 
 
 async def _turn(message: str, before: tuple[Notice, ...]) -> Turn:
@@ -166,7 +167,28 @@ def _output(call: Any, step: AIMessage, said: SaidTurn, turn: Turn) -> str:
     """Return what each tool tells the agent: the answer checks for an answer, a stand-in for the rest."""
     if call["name"] == ANSWER_OPEN_ITEM_TOOL_NAME:
         return _result(call, step, said, turn)
-    return HANDED_OFF if call["name"] == CALL_EXECUTOR_NAME else LOOKED_UP
+    if call["name"] != CALL_EXECUTOR_NAME:
+        return LOOKED_UP
+    if not _hands_off_this_message(call):
+        # As the comms ledger refuses a hand-off naming no open message.
+        return (
+            f"Error: name messages still open in this conversation (open now: #{SEQ}); not open: "
+            f"{', '.join(f'#{n}' for n in call['args'].get('for_messages') or []) or 'no ids given'}"
+        )
+    return HANDED_OFF
+
+
+def _hands_off_this_message(call: Any) -> bool:
+    """Return whether call is a hand-off the executor tool would accept for the user's message."""
+    if call["name"] != CALL_EXECUTOR_NAME:
+        return False
+    schema = call_executor.tool_call_schema
+    assert isinstance(schema, type) and issubclass(schema, BaseModel)
+    try:
+        args = schema.model_validate(call["args"]).model_dump()
+    except ValidationError:
+        return False
+    return set(args["for_messages"]) == {SEQ}
 
 
 def _result(call: Any, step: AIMessage, said: SaidTurn, turn: Turn) -> str:

@@ -429,3 +429,30 @@ class TestRoundTwoWording:
             f"That isn't recorded: that reason fits more than one item (“{WHOOP_QUESTION}” or "
             f"“{WHOOP_QUESTION}”), so ask them which they meant."
         )
+
+    def test_an_item_asked_after_the_message_is_no_rival(self) -> None:
+        """Review on #2278: a later approval about the same app made an earlier one look ambiguous."""
+        message = UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE)
+        said = SaidTurn(message=message, before=(), at=NOW.replace(minute=5))
+        later = OpenItem(
+            id="ap2",
+            kind=OpenItemKind.APPROVAL,
+            owner="this chat",
+            summary="Email Sam",
+            created_at=NOW.replace(minute=6),
+            expires_at=None,
+            about="Gmail",
+        )
+        earlier = OpenItem(
+            id="ap3",
+            kind=OpenItemKind.APPROVAL,
+            owner="this chat",
+            summary="Email Ann",
+            created_at=NOW.replace(minute=1),
+            expires_at=None,
+            about="Gmail",
+        )
+        assert refusal(SEND, _why("yes gmail", "named"), said, rivals=(later,)) is None
+        assert "more than one" in str(
+            refusal(SEND, _why("yes gmail", "named"), said, rivals=(earlier,))
+        )

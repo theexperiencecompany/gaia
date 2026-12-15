@@ -98,7 +98,7 @@ def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | N
 
     Checked before an unsure answer is let through, since a request is never a question to ask back.
     """
-    if said.at is not None and item.created_at is not None and said.at < item.created_at:
+    if _asked_after(item, said):
         return (
             f"That isn't recorded: their message came before “{item.summary}” was asked, so "
             "it can't answer it. Leave it waiting."
@@ -133,7 +133,12 @@ def reason_refusal(
     message to neither.
     """
     refused = _anchor_refusal(item, why, said)
-    shared = [rival for rival in rivals if _anchor_refusal(rival, why, said) is None]
+    # An item asked after the message could not have been meant by it.
+    shared = [
+        rival
+        for rival in rivals
+        if not _asked_after(rival, said) and _anchor_refusal(rival, why, said) is None
+    ]
     if refused is None and shared:
         named = " or ".join(f"“{other.summary}”" for other in (item, *shared))
         return (
@@ -154,6 +159,11 @@ def reason_refusal(
         )
         return refused + hint
     return _choice_refusal(item, why.choice)
+
+
+def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
+    """Return whether the item was asked after the message was sent."""
+    return said.at is not None and item.created_at is not None and said.at < item.created_at
 
 
 def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
