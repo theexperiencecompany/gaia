@@ -1451,6 +1451,54 @@ async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
     handler.assert_awaited_once()
 
 
+@pytest.mark.regression
+async def test_activation_reuse_follows_a_pointer_to_the_loaded_reply_on_a_third_call() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state: dict[str, Any] = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(
+                content="activated",
+                tool_call_id="a0",
+                name="activate_integration",
+                artifact={"activated_integration": "gmail"},
+            ),
+        ]
+    }
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        return ToolMessage(
+            content="activated again",
+            tool_call_id="c1",
+            name="activate_integration",
+            artifact={"activated_integration": "gmail"},
+        )
+
+    handler_mock = AsyncMock(side_effect=handler)
+    result = None
+    for call_id in ("c1", "c2", "c3"):
+        state["messages"].append(
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": call_id}],
+            )
+        )
+        request = _request(name="activate_integration", args=args, call_id=call_id).override(
+            state=state, tool=_tool_named("activate_integration")
+        )
+        result = await _wrap(mw, request, handler_mock)
+        state["messages"].append(result)
+
+    assert result is not None
+    assert result.content == LOOP_GUARD_UNCHANGED_NOTE
+    assert handler_mock.await_count == 1
+
+
 async def test_a_repeated_activation_connect_prompt_is_not_reused() -> None:
     """An unconnected activation has no ActivationRecord, so a retry must reload after the user connects."""
     mw = LoopGuardMiddleware()

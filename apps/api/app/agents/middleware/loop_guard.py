@@ -344,6 +344,9 @@ class LoopGuardMiddleware(AgentMiddleware):
             )
             if result is None or result.status == "error":
                 return None
+            # A pointer stub carries no artifact; follow provenance to the loaded reply.
+            if result.additional_kwargs.get(LOOP_GUARD_POINTER_KWARG) is True:
+                continue
             later = frozenset(
                 _effective_call(c)[0]
                 for m in messages[index + 1 :]  # pragma: no mutate
