@@ -39,6 +39,7 @@ from app.services.integrations.integration_accounts import at_account_limit, get
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
     ResolvedIntegration,
+    can_user_access_integration,
 )
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
@@ -51,7 +52,11 @@ from app.services.integrations_fs import schedule_user_integrations_sync
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
 from app.services.mcp.mcp_token_store import MCPTokenStore
-from app.services.oauth.oauth_state_service import attach_connected_account, create_oauth_state
+from app.services.oauth.oauth_state_service import (
+    attach_connected_account,
+    create_oauth_state,
+    is_safe_redirect_path,
+)
 from app.utils.url_safety import CredentialsNeedHttpsError, assert_may_carry_credentials
 from shared.py.wide_events import log
 
@@ -474,6 +479,15 @@ async def initiate_integration_connection(
     A raised failure is logged with the provider's text and answered with connect_failure_copy.
     """
     integration_id = resolved.integration_id
+    if not await can_user_access_integration(resolved, user_id):
+        return ConnectIntegrationResponse(
+            status="error",
+            integration_id=integration_id,
+            name=resolved.name,
+            error=f"Integration {integration_id} is not accessible",
+        )
+    if not is_safe_redirect_path(redirect_path):
+        redirect_path = "/integrations"
 
     def _error(message: str) -> ConnectIntegrationResponse:
         return ConnectIntegrationResponse(

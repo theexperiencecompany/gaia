@@ -1,10 +1,10 @@
 import asyncio
 from collections import defaultdict, deque
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 import contextlib
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
@@ -22,11 +22,33 @@ from app.constants.search import (
 from app.utils.background_tasks import spawn_background_task
 from app.utils.concurrency import loop_bound_semaphore
 from app.utils.crawl_obscura import crawl_obscura
+from app.utils.crawl_proxy import crawl_egress_proxy_url
+from app.utils.url_safety import assert_public_http_url, assert_safe_url_shape
 from shared.py.wide_events import log
 
 # Tags that are almost never primary content; dropped before markdown conversion.
 _EXCLUDED_TAGS = ["nav", "header", "footer", "aside", "form", "script", "style", "noscript"]
 _BM25_THRESHOLD = 1.0
+
+
+class _PlaywrightRouteRequest(Protocol):
+    url: str
+
+
+class _PlaywrightRoute(Protocol):
+    request: _PlaywrightRouteRequest
+
+    async def abort(self, error_code: str) -> None: ...
+
+    async def continue_(self) -> None: ...
+
+
+class _PlaywrightPage(Protocol):
+    _gaia_ssrf_route_installed: bool
+
+    async def route(
+        self, url: str, handler: Callable[[_PlaywrightRoute], Awaitable[None]]
+    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -90,7 +112,7 @@ def _is_obscura() -> bool:
     return settings.BROWSER_ENGINE is BrowserEngine.OBSCURA
 
 
-def _browser_config(cdp_url: str | None) -> BrowserConfig:
+def _browser_config(cdp_url: str | None, *, proxy_url: str | None = None) -> BrowserConfig:
     """Return the crawl4ai browser config: over CDP to the crawl Obscura at cdp_url, else a dedicated Chromium.
 
     cdp_cleanup_on_close=False so a crawler's teardown never closes the shared
@@ -103,6 +125,14 @@ def _browser_config(cdp_url: str | None) -> BrowserConfig:
             headless=True,
             verbose=False,
             cdp_cleanup_on_close=False,
+        )
+    if proxy_url is not None:
+        return BrowserConfig(
+            headless=True,
+            browser_mode="dedicated",
+            verbose=False,
+            proxy_config=proxy_url,
+            extra_args=["--proxy-bypass-list=<-loopback>"],
         )
     return BrowserConfig(headless=True, browser_mode="dedicated", verbose=False)
 
@@ -143,7 +173,25 @@ async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncIterator[As
     async with contextlib.AsyncExitStack() as engine_hold:
         # The crawl Obscura is held for the crawler's life, so it is never replaced under it.
         cdp_url = await engine_hold.enter_async_context(crawl_obscura()) if _is_obscura() else None
-        crawler = AsyncWebCrawler(config=_browser_config(cdp_url))
+        proxy_url = await crawl_egress_proxy_url()
+        crawler = AsyncWebCrawler(config=_browser_config(cdp_url, proxy_url=proxy_url))
+
+        async def _ssrf_route(page: _PlaywrightPage, **_: object) -> None:
+            if getattr(page, "_gaia_ssrf_route_installed", False):
+                return
+            page._gaia_ssrf_route_installed = True
+
+            async def _handle(route: _PlaywrightRoute) -> None:
+                try:
+                    await assert_public_http_url(route.request.url)
+                except ValueError:
+                    await route.abort("blockedbyclient")
+                    return
+                await route.continue_()
+
+            await page.route("**/*", _handle)
+
+        crawler.crawler_strategy.set_hook("on_page_context_created", _ssrf_route)
         try:
             await crawler.start()
         except BaseException:
@@ -233,12 +281,26 @@ def _match_result_to_request_index(
     return None
 
 
+def _result_is_public(result: object) -> bool:
+    """Return True when every URL the crawl reports (requested or redirected) is public."""
+    for attr in ("url", "redirected_url"):
+        value = getattr(result, attr, None)
+        if isinstance(value, str) and value:
+            try:
+                assert_safe_url_shape(value)
+            except ValueError:
+                return False
+    return True
+
+
 def _extract_content_or_error(
     *,
     result: object,
     context_name: str,
     max_content_chars: int | None,
 ) -> tuple[str | None, str | None]:
+    if not _result_is_public(result):
+        return None, f"{context_name} refused a redirected non-public URL"
     markdown = getattr(result, "markdown", None)
     # With a markdown_generator configured, ``result.markdown`` is a
     # MarkdownGenerationResult (not a str): prefer the pruned ``fit_markdown``,
@@ -494,12 +556,27 @@ async def batch_fetch_with_crawl4ai(
 
     context_name = params.context_name
     run_config = _build_run_config(params)
+    safe_urls: list[str] = []
+    errors: dict[str, str] = {}
+    for url in urls:
+        try:
+            assert_safe_url_shape(url)
+        except ValueError as e:
+            errors[url] = f"{context_name} refused non-public URL: {e}"
+            continue
+        safe_urls.append(url)
+    if not safe_urls:
+        return {}, errors
+    urls = safe_urls
 
     # Obscura can't serve crawl4ai's arun_many (concurrent pages in one shared
     # context break per-page evaluation) but drives concurrent contexts cleanly.
     # Verified: arun_many fails 3/4 URLs on Obscura, per-URL crawlers succeed 4/4.
     if _is_obscura():
-        return await _batch_fetch_per_url(urls, run_config=run_config, params=params)
+        contents, fetch_errors = await _batch_fetch_per_url(
+            urls, run_config=run_config, params=params
+        )
+        return contents, {**errors, **fetch_errors}
 
     try:
         async with (
@@ -516,7 +593,8 @@ async def batch_fetch_with_crawl4ai(
             context_name=context_name,
             total_timeout_seconds=params.total_timeout_seconds,
         )
-        return await _recover_with_single_url_crawls(urls, params)
+        contents, recovery_errors = await _recover_with_single_url_crawls(urls, params)
+        return contents, {**errors, **recovery_errors}
     except asyncio.CancelledError:
         raise
     except Exception as e:
@@ -524,6 +602,7 @@ async def batch_fetch_with_crawl4ai(
         log.warning(
             f"{LogTag.TOOL} batch error", context_name=context_name, error_type=type(e).__name__
         )
-        return {}, dict.fromkeys(urls, error)
+        return {}, {**errors, **dict.fromkeys(urls, error)}
 
-    return _assemble_batch_results(urls, results, params=params)
+    contents, fetch_errors = _assemble_batch_results(urls, results, params=params)
+    return contents, {**errors, **fetch_errors}

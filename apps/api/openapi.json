@@ -31831,6 +31831,7 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 50,
             "title": "Urls",
             "type": "array"
           }
@@ -48556,6 +48557,22 @@
                 }
               ],
               "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
             }
           }
         ],

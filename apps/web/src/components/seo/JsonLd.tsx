@@ -23,7 +23,12 @@ function toJsonData(value: unknown, ancestors: Set<object>): unknown {
 }
 
 function serializeSchema(schema: WithContext<Thing>): string {
-  return JSON.stringify(toJsonData(schema, new Set()));
+  return JSON.stringify(toJsonData(schema, new Set()))
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 }
 
 /**

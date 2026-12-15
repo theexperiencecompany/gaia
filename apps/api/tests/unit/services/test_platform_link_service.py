@@ -32,6 +32,7 @@ from app.services.platform_link_service import (
     start_platform_connect,
 )
 from app.utils.errors import AppError, create_error
+from app.utils.log_identifiers import hash_platform_user_id
 from app.workers.queue import TRACE_ID_KWARG
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
 from shared.py.ids import new_object_id
@@ -1150,7 +1151,7 @@ class TestDisconnectPlatformAccount:
         mock_log.audit.assert_called_once_with(
             "platform account unlinked",
             actor=sample_user_id,
-            resource="DISC999",
+            resource=hash_platform_user_id("DISC999"),
             provider="discord",
         )
         # The agent tool reaches this from an ARQ executor run with no request
