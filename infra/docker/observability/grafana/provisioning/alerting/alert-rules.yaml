@@ -3639,6 +3639,46 @@ groups:
           severity: warning
           service: postgres
 
+      # The planetscale scrape's service token expires 2027-12-14 12:09:20 UTC
+      # (PlanetScale caps tokens at one year). Rotating it means updating this epoch.
+      - uid: gaia-planetscale-metrics-token-expiring
+        title: The PlanetScale metrics token expires soon
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: vector((1828786160 - time()) / 86400)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [30] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The PlanetScale metrics token expires in {{ printf "%.0f" $values.B.Value }} days (threshold 30){{ else }}Unable to evaluate the token expiry, which almost always means Prometheus is down.{{ end }}
+          description: >-
+            When the token expires, Prometheus can no longer read PlanetScale's metrics and
+            every gaia-planetscale-* alert goes silent. Create a new token with
+            read_metrics_endpoints, store it as a new gaia_planetscale_metrics_token Swarm
+            secret, redeploy, delete the old token, then update the expiry epoch in this rule.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-metrics-token-expiring
+        labels:
+          severity: warning
+          service: postgres
+
   # Log rules read Loki, not Prometheus, so pint and promtool cannot test them:
   # tools/alert-rules/extract_promql.py validates their shape and names them as
   # log rules, and the LogQL is verified against Loki when the rule is written.
