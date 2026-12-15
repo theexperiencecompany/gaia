@@ -36,7 +36,7 @@ class NotificationChannel(StrEnum):
 # not NotificationChannel members (that enum is what preferences and the tool expose).
 #: Expo push to the user's registered phones.
 CHANNEL_TYPE_PUSH: Final = "push"
-#: A Notice in the conversation the fact belongs to.
+#: Stored on deliveries recorded before the conversation channel was retired; nothing sends on it now.
 CHANNEL_TYPE_CONVERSATION: Final = "conversation"
 #: A channel a notification's delivery is recorded under: a user-facing channel or an internal route.
 DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
@@ -85,10 +85,6 @@ DEFAULT_CHAT_CHANNEL_PRIORITY: tuple[str, ...] = (
     NotificationChannel.SLACK,
     NotificationChannel.DISCORD,
 )
-
-# How long a message the user sent on a platform keeps it "the one they're on":
-# inside this window a proactive message follows them there instead of the order above.
-PRESENCE_ACTIVE_WINDOW_SECONDS = 3 * 60 * 60
 
 # How long the per-surface "last wrote here" stamps are kept, so the agent can
 # still say "last seen on WhatsApp 6 days ago". The window above decides delivery.
