@@ -49,6 +49,7 @@ APPROVAL = GatedApproval(
         action="Send an email",
         headline="Email bob@x.com",
         details=[ApprovalDetail(label="Message", value="“The deck”", expandable=True)],
+        changes=[ApprovalDetail(label="To", value="bob@x.com")],
     ),
     integration_name="Gmail",
 )
@@ -66,6 +67,7 @@ def _tell(channels: list[ChannelConfig], links: tuple[TellLink, ...]) -> Tell:
             ApprovalAsk(
                 action="Email bob@x.com",
                 details=(ApprovalDetail(label="Message", value="“The deck”", expandable=True),),
+                changes=(ApprovalDetail(label="To", value="bob@x.com"),),
                 integration="Gmail",
                 answered=AskedWhere.IN_GAIA,
             ),
@@ -173,3 +175,4 @@ async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() 
     told = notify.await_args.args[0]
     assert told.facts == (QuestionAsk(question="Which calendar?", answered=AskedWhere.REPLY_HERE),)
     assert told.links == (CHAT_LINK,)
+    assert [c.channel_type for c in told.channels] == ["push", NotificationChannel.TELEGRAM]

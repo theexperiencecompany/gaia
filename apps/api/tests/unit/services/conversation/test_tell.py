@@ -1,17 +1,21 @@
 """What GAIA tells a user on its own reaches them only as the model wrote it, or not at all."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from arq import Retry
 from prometheus_client import REGISTRY
 import pytest
 
+from app.agents.llm.client import metered_config
 from app.constants.chat import ConversationSource
+from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
 from app.constants.notifications import (
     TELL_MAX_TRIES,
     TELL_RETRY_DELAY,
+    TELL_TASK,
     NotificationChannel,
     NotificationKind,
+    ProactiveMessageClass,
 )
 from app.models.conversation_log_models import UserMessage
 from app.models.hil_models import ApprovalDetail
@@ -25,6 +29,7 @@ from app.models.tell_models import (
     ApprovalAsk,
     AskedWhere,
     LinkPurpose,
+    QuestionAsk,
     Tell,
     TellLink,
     WrittenTell,
@@ -39,19 +44,23 @@ pytestmark = pytest.mark.unit
 
 USER_ID = stable_object_id("tell-user")
 CHAT_URL = "https://heygaia.test/c/todo-chat"
+LIVE_URL = "https://heygaia.test/live/s1"
+APPROVAL = ApprovalAsk(
+    action="Email bob@x.com about “Q3”",
+    details=(ApprovalDetail(label="Message", value="“Numbers attached”"),),
+    integration="Gmail",
+    answered=AskedWhere.IN_GAIA,
+)
+QUESTION = QuestionAsk(question="Which calendar?", answered=AskedWhere.REPLY_HERE)
 TELL = Tell(
     id="tell-1",
     user_id=USER_ID,
     conversation_id="todo-chat",
-    facts=(
-        ApprovalAsk(
-            action="Email bob@x.com about “Q3”",
-            details=(ApprovalDetail(label="Message", value="“Numbers attached”"),),
-            integration="Gmail",
-            answered=AskedWhere.IN_GAIA,
-        ),
+    facts=(APPROVAL, QUESTION),
+    links=(
+        TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=CHAT_URL),
+        TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=LIVE_URL),
     ),
-    links=(TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=CHAT_URL),),
     source=NotificationSourceEnum.APPROVAL,
     channels=(
         ChannelConfig(channel_type="push"),
@@ -60,10 +69,14 @@ TELL = Tell(
     details=ApprovalNotification(
         kind=NotificationKind.APPROVAL, conversation_id="todo-chat", approval_id="ap-1"
     ),
+    message_class=ProactiveMessageClass.EXPIRING,
 )
 WRITTEN = WrittenTell(
     title="Email to Bob waiting",
-    message=f"Ready to send Bob the Q3 numbers. Okay to go? [Have a look first]({CHAT_URL})",
+    message=(
+        f"Ready to send Bob the Q3 numbers. Okay to go? [Have a look first]({CHAT_URL}). "
+        f"Also, which calendar? [The browser is here]({LIVE_URL})"
+    ),
 )
 
 
@@ -87,13 +100,13 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
     sent: list[NotificationRequest],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    await conversation_runtime.log.append(
-        "todo-chat",
-        USER_ID,
-        UserMessage(
-            id="m1", text="chase Bob for the Q3 numbers", surface=ConversationSource.TELEGRAM
-        ),
-    )
+    # A full window of turns: the oldest one in it still reaches the writer.
+    for n in range(1, RECENT_TURNS_LOOKBACK_SEQS + 1):
+        await conversation_runtime.log.append(
+            "todo-chat",
+            USER_ID,
+            UserMessage(id=f"m{n}", text=f"turn {n}", surface=ConversationSource.TELEGRAM),
+        )
     writer = AsyncMock(return_value=WRITTEN)
     monkeypatch.setattr(tell, "ainvoke_structured", writer)
 
@@ -105,16 +118,21 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
         WRITTEN.title,
         WRITTEN.message,
     )
-    assert (request.id, request.channels, request.details) == (
+    assert (request.id, request.channels, request.details, request.message_class) == (
         TELL.id,
         list(TELL.channels),
         TELL.details,
+        ProactiveMessageClass.EXPIRING,
     )
-    # The writer got the facts, the link and the chat they come from; never a template to fill.
-    prompt = writer.await_args.args[1]
-    assert "Email bob@x.com about “Q3”" in prompt
-    assert CHAT_URL in prompt
-    assert "chase Bob for the Q3 numbers" in prompt
+    # The comms voice writes it, metered to the user; never a template to fill.
+    schema, prompt = writer.await_args.args
+    assert schema is WrittenTell
+    assert writer.await_args.kwargs == {"label": TELL_TASK, "config": metered_config(USER_ID)}
+    # One fact, one link and one turn per line, the whole window from its oldest turn to the newest.
+    assert f"{APPROVAL.model_dump_json()}\n{QUESTION.model_dump_json()}" in prompt
+    assert f"answer_in_chat: {CHAT_URL}\nlive_browser: {LIVE_URL}" in prompt
+    assert "user: turn 1\nuser: turn 2" in prompt
+    assert prompt.endswith(f"user: turn {RECENT_TURNS_LOOKBACK_SEQS}")
 
 
 async def test_a_message_that_drops_a_link_is_written_again_never_sent(
@@ -122,8 +140,11 @@ async def test_a_message_that_drops_a_link_is_written_again_never_sent(
     sent: list[NotificationRequest],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    dropped = WrittenTell(title="Email to Bob", message="Okay to send Bob the Q3 numbers?")
+    dropped = WrittenTell(title="Email to Bob", message=f"Okay? [Have a look]({CHAT_URL})")
     monkeypatch.setattr(tell, "ainvoke_structured", AsyncMock(return_value=dropped))
+
+    with pytest.raises(tell.LinkLeftOutError, match="live_browser"):
+        await tell.write_and_send(TELL)
 
     with pytest.raises(Retry):
         await tell_user_job({"job_try": 1}, TELL)
@@ -139,6 +160,8 @@ async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted
         tell, "ainvoke_structured", AsyncMock(side_effect=TimeoutError("provider down"))
     )
     failed_before = _failed_tells()
+    logged = MagicMock()
+    monkeypatch.setattr(tell, "log", logged)
 
     defers = []
     for job_try in range(1, TELL_MAX_TRIES):
@@ -156,3 +179,4 @@ async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted
     assert outcome.startswith("failed:tell-1")
     assert sent == []
     assert _failed_tells() == failed_before + 1
+    assert logged.error.call_args.kwargs["error_type"] == "TimeoutError"
