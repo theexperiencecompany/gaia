@@ -102,7 +102,7 @@ async def test_the_built_executor_graph_answers_a_turn() -> None:
                     "I am the executor",
                     {
                         "name": ASK_USER_TOOL_NAME,
-                        "args": {"question": _CAPABILITIES},
+                        "args": {"question": _CAPABILITIES, "about": "what I can do"},
                         "id": "ask-1",
                     },
                 ]

@@ -161,6 +161,7 @@ class TestAnswerOpenItem:
             "anchor",
             "sure",
             "requests",
+            "message",
             "choice",
             "decision",
             "change",
@@ -218,3 +219,40 @@ class TestWhatTheToolReads:
     async def test_no_user_message_reads_whole(self) -> None:
         reply = await _call(_args(messages=[AIMessage(content="hi")]))
         assert reply == "There's no message from the user in this turn to read an answer from."
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("said")
+class TestTheMessageItAnswers:
+    """Review on #2278: with two messages batched in one turn, the newest one was always read."""
+
+    def _two_messages(self) -> list[AnyMessage]:
+        return [
+            HumanMessage(content="[#7] yeah reconnect it", additional_kwargs={LOG_SEQ: 7}),
+            HumanMessage(content="[#8] add Dune to my calendar", additional_kwargs={LOG_SEQ: 8}),
+            AIMessage(
+                content="", tool_calls=[{"name": "answer_open_item", "args": {}, "id": "tc_answer"}]
+            ),
+        ]
+
+    async def test_the_named_message_is_the_one_read(self, said: AsyncMock) -> None:
+        taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
+        with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)):
+            await _call(_args(message=7, messages=self._two_messages()))
+
+        said.assert_awaited_once_with("conv-1", USER, 7)
+
+    async def test_with_no_message_named_the_newest_is_read(self, said: AsyncMock) -> None:
+        taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
+        with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)):
+            await _call(_args(messages=self._two_messages()))
+
+        said.assert_awaited_once_with("conv-1", USER, 8)
+
+    async def test_a_message_not_in_this_turn_is_refused(self, said: AsyncMock) -> None:
+        with patch(f"{MODULE}.answer_item", AsyncMock()) as answer:
+            reply = await _call(_args(message=3, messages=self._two_messages()))
+
+        answer.assert_not_awaited()
+        said.assert_not_awaited()
+        assert reply == "#3 isn't one of the user's messages in this turn: name #7 or #8."
