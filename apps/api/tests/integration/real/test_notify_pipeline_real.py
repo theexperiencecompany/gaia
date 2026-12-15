@@ -57,6 +57,7 @@ from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.hil import notify
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
+from app.services.integrations import integration_expiry
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
@@ -370,6 +371,7 @@ def told_now(monkeypatch: pytest.MonkeyPatch) -> None:
             await tell.write_and_send(told)
 
     monkeypatch.setattr(notify, "tell_user", tell_now)
+    monkeypatch.setattr(integration_expiry, "tell_user", tell_now)
 
 
 async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
@@ -529,6 +531,7 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     assert await _notifications(str(LINKED_OID)) == []
 
 
+@pytest.mark.usefixtures("told_now")
 async def test_an_integration_expiry_raises_one_notification(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:

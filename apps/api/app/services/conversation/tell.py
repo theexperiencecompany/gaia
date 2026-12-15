@@ -10,7 +10,7 @@ message is ever worded by code.
 
 from app.agents.llm.client import ainvoke_structured, metered_config
 from app.agents.prompts.comms_prompts import tell_prompt
-from app.constants.notifications import LINK_BUTTON_LABELS, TELL_JOB_PREFIX, TELL_TASK
+from app.constants.notifications import TELL_JOB_PREFIX, TELL_TASK
 from app.models.message_models import MessageDict
 from app.models.notification.notification_models import NotificationContent, NotificationRequest
 from app.models.tell_models import Tell, WrittenTell
@@ -85,7 +85,7 @@ async def _prompt(tell: Tell) -> str:
     turns = await _recent_turns(tell.conversation_id, tell.user_id) if tell.conversation_id else []
     return tell_prompt(
         facts="\n".join(fact.model_dump_json() for fact in tell.facts),
-        buttons=[LINK_BUTTON_LABELS[link.purpose] for link in tell.links],
+        buttons=[link_button(link).label for link in tell.links],
         conversation="\n".join(f"{turn['role']}: {turn['content']}" for turn in turns),
     )
 

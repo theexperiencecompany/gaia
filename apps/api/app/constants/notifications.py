@@ -141,6 +141,8 @@ class LinkPurpose(StrEnum):
     #: The user's workflows, or one workflow run.
     OPEN_WORKFLOWS = "open_workflows"
     OPEN_RUN = "open_run"
+    #: Sign back in to, or connect, one integration; its label names the integration.
+    RECONNECT = "reconnect"
 
 
 #: The label of each link's button: a control's name, never part of the message.
@@ -153,6 +155,7 @@ LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.OPEN_HOLO_CARD: "See your holo card",
     LinkPurpose.OPEN_WORKFLOWS: "View workflows",
     LinkPurpose.OPEN_RUN: "Open this run",
+    LinkPurpose.RECONNECT: "Reconnect {name}",
 }
 
 TELL_JOB_PREFIX = "tell:"

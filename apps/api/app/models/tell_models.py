@@ -29,6 +29,8 @@ class TellLink(BaseModel):
     purpose: LinkPurpose
     #: An app path (/c/...) or an absolute URL.
     url: str
+    #: What the button's label names, for a purpose whose label names something (Reconnect Gmail).
+    name: str | None = None
 
 
 class AskedWhere(StrEnum):
@@ -139,6 +141,59 @@ class WorkflowsSetUp(WireModel):
     workflows: tuple[str, ...]
 
 
+class ExpiryCause(StrEnum):
+    """Why a connected account stopped working, when the integration said."""
+
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+
+
+class AccountSignedOut(WireModel):
+    """A connected account GAIA can no longer use until the user signs back in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["account_signed_out"] = "account_signed_out"
+    integration: str
+    #: The account's name when the user has several of this integration.
+    account: str | None = None
+    cause: ExpiryCause | None = None
+    #: The workflows paused until they reconnect.
+    paused_workflows: tuple[str, ...] = ()
+
+
+class WorkflowPaused(WireModel):
+    """A workflow paused because apps it needs are not connected; it resumes once they are."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["workflow_paused"] = "workflow_paused"
+    workflow: str
+    missing_apps: tuple[str, ...]
+
+
+class AllowanceState(StrEnum):
+    """Where the user stands against this month's usage allowance."""
+
+    #: Most of it is used.
+    NEARLY_USED = "nearly_used"
+    #: It is used up, so tracked todos wait for the reset.
+    TODOS_PAUSED = "todos_paused"
+
+
+class AllowanceNotice(WireModel):
+    """The user's monthly usage allowance is nearly or fully used."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["allowance"] = "allowance"
+    state: AllowanceState
+    #: When it resets, as the user reads a date.
+    resets_on: str
+    #: What pauses when it runs out.
+    pauses: tuple[str, ...] = ("chat", "workflows", "tracked todos")
+
+
 TellFact = Annotated[
     ApprovalAsk
     | QuestionAsk
@@ -146,7 +201,10 @@ TellFact = Annotated[
     | TodoAttention
     | WatchFired
     | MemoriesAdded
-    | WorkflowsSetUp,
+    | WorkflowsSetUp
+    | AccountSignedOut
+    | WorkflowPaused
+    | AllowanceNotice,
     Field(discriminator="kind"),
 ]
 

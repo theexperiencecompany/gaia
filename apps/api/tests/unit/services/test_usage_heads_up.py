@@ -1,7 +1,7 @@
 """Usage-allowance notices: the monthly heads-up and the tracked-todos-paused notice.
 
 Redis is real (fakeredis), so the SET NX gate and its TTL are what production
-would store. The notification write is the boundary that is stubbed.
+would store. The tell GAIA writes from is the boundary that is stubbed.
 """
 
 from collections.abc import AsyncIterator, Iterator
@@ -16,12 +16,9 @@ from app.constants.cache import COST_BUDGET_NEAR_NOTIFIED_KEY
 from app.constants.llm import MONTHLY_BUDGET_TTL_SECONDS
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.models.notification.notification_models import (
-    NotificationRequest,
-    NotificationSourceEnum,
-)
+from app.models.notification.notification_models import NotificationSourceEnum
+from app.models.tell_models import AllowanceNotice, AllowanceState, Tell
 from app.services import usage_heads_up
-from app.services.notification_service import notification_service
 from app.services.usage_heads_up import notify_monthly_heads_up_once, notify_tracked_todos_paused
 from app.utils.timezone import Timezone
 
@@ -41,10 +38,10 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
 
 @pytest.fixture
 def created() -> Iterator[AsyncMock]:
-    """Stub the notification write and answer the allowance window for known users only."""
+    """Stub the tell and answer the allowance window for known users only."""
     notify = AsyncMock()
     with (
-        patch.object(notification_service, "notify", notify),
+        patch.object(usage_heads_up, "tell_user", notify),
         patch.object(
             usage_heads_up,
             "monthly_allowance_window",
@@ -76,10 +73,9 @@ class TestMonthlyHeadsUp:
         )
         assert request.user_id == USER
         assert request.source == NotificationSourceEnum.USAGE_LIMIT
-        assert request.content.title == "Most of this month's usage allowance is used"
-        assert request.content.body == (
-            "When it runs out, chat, workflows and tracked todos pause "
-            "until February 15, when it resets."
+        # Facts for GAIA to word: what pauses and when it comes back.
+        assert request.facts == (
+            AllowanceNotice(state=AllowanceState.NEARLY_USED, resets_on="February 15"),
         )
 
     async def test_the_gate_is_this_users_month_and_expires_with_it(
@@ -121,9 +117,9 @@ class TestTrackedTodosPaused:
     # Midnight on December 3 in Melbourne, still December 2 in UTC.
     RESET = datetime(2099, 12, 2, 13, 0, tzinfo=UTC)
 
-    async def _sent(self, user_id: str, reset_at: datetime) -> NotificationRequest:
+    async def _sent(self, user_id: str, reset_at: datetime) -> Tell:
         notify = AsyncMock()
-        with patch.object(notification_service, "notify", notify):
+        with patch.object(usage_heads_up, "tell_user", notify):
             await notify_tracked_todos_paused(user_id, reset_at, self.MELBOURNE)
         return notify.await_args.args[0]
 
@@ -132,9 +128,12 @@ class TestTrackedTodosPaused:
 
         assert request.user_id == USER
         assert request.source == NotificationSourceEnum.USAGE_LIMIT
-        assert request.content.title == "Your tracked todos are paused"
-        assert request.content.body == (
-            "Your tracked todos are paused until December 3, when your allowance resets."
+        assert request.facts == (
+            AllowanceNotice(
+                state=AllowanceState.TODOS_PAUSED,
+                resets_on="December 3",
+                pauses=("tracked todos",),
+            ),
         )
 
     async def test_one_id_per_user_and_reset_so_a_repeat_sends_nothing(self) -> None:

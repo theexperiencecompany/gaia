@@ -12533,8 +12533,6 @@ export interface components {
             integration_id: string;
             /** Integration Name */
             integration_name: string;
-            /** Message */
-            message: string;
             reconnect_account: components["schemas"]["ReconnectAccount"] | null;
         };
         /**

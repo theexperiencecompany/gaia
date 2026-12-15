@@ -86,14 +86,15 @@ describe("integration_connection_required card", () => {
       connect_url_valid_minutes: null,
     });
     expect(card.actions).toEqual([]);
-    expect(renderCardText(card)).toContain(connectFixture.message);
+    // The chat reply says why: the card carries no sentence of its own.
+    expect(card.blocks).toEqual([]);
   });
 });
 
 describe("rate_limit_data card", () => {
   const rateLimit = getFixture("rate_limit_data")?.data as RateLimitData;
 
-  it("names the feature and links the upgrade when one applies", () => {
+  it("links the upgrade when one applies and writes no sentence of its own", () => {
     const card = postedCard({
       tool_name: "rate_limit_data",
       data: {
@@ -103,9 +104,7 @@ describe("rate_limit_data card", () => {
         upgrade_url: "https://heygaia.io/checkout/x",
       },
     });
-    expect(renderCardText(card)).toContain(
-      "You've reached your Deep Research limit.",
-    );
+    expect(card.blocks).toEqual([]);
     expect(card.actions).toEqual([
       {
         kind: "link",

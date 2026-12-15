@@ -258,14 +258,12 @@ describe("a usage limit the run hit", () => {
       }),
     ]);
 
-    expect(calls.filter((call) => call.op === "notice")).toEqual([
-      {
-        op: "notice",
-        bubbles: [
-          `⏳ You've used today's budget. <${PRICING_LINK}|Upgrade to Pro> for higher limits.`,
-        ],
-      },
-    ]);
+    // The limit card: the server's message and the upgrade link, never a sentence the bot wrote.
+    const [notice, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(notice).toContain("You've used today's budget.");
+    expect(notice).toContain(PRICING_LINK);
+    expect(notice).not.toContain("for higher limits");
   });
 
   it("tells a limit a piece of work hit once, without an upgrade link on Pro", async () => {
@@ -286,9 +284,10 @@ describe("a usage limit the run hit", () => {
       updateFrame(limited),
     ]);
 
-    expect(calls.filter((call) => call.op === "notice")).toEqual([
-      { op: "notice", bubbles: ["⏳ You've used today's budget."] },
-    ]);
+    const [notice, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(notice).toContain("You've used today's budget.");
+    expect(notice).not.toContain(PRICING_LINK);
   });
 });
 
@@ -562,8 +561,8 @@ describe("history the follow started after", () => {
         data: { feature: "web_search", current_plan: "pro" },
       },
     };
-    const LIMIT_LINE =
-      "⏳ You've reached your web search limit. Please try again later.";
+    // A limit with no message from the server is its card's title alone, no code-written sentence.
+    const LIMIT_LINE = "*Limit reached*";
     const work = (
       status: "done" | "running",
       cards: (ReturnType<typeof step> | typeof limit)[],
