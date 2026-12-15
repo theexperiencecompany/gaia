@@ -587,18 +587,14 @@ class MCPClient:
         )
         return raw_tools
 
-    async def _naming(self, leaving: str | None = None) -> ToolNaming:
+    async def _naming(self) -> ToolNaming:
         """Name the user's MCP tools now: stored lists for every connected server, overlaid by each warm one's live list.
 
         The warm tools are read after the last await, so the names and the tools they name are one
-        snapshot; leaving is being disconnected, and its stored record can still read connected.
+        snapshot.
         """
         reserved = await reserved_tool_names()
-        records = [
-            record
-            for record in await connected_tool_records(self.user_id)
-            if record.integration_id != leaving
-        ]
+        records = await connected_tool_records(self.user_id)
         resolved = await asyncio.gather(
             *(IntegrationResolver.resolve(record.integration_id) for record in records)
         )
@@ -612,9 +608,7 @@ class MCPClient:
                     server_names=[tool.name for tool in record.tools],
                 )
         warm = {
-            integration_id: list(tools)
-            for integration_id, tools in self._tools.items()
-            if tools and integration_id != leaving
+            integration_id: list(tools) for integration_id, tools in self._tools.items() if tools
         }
         server_tools |= {iid: live_server_tool_names(tools) for iid, tools in warm.items()}
         return ToolNaming(warm=warm, names=gaia_names_by_integration(server_tools, reserved))
