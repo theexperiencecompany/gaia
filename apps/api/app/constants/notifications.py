@@ -143,6 +143,8 @@ class LinkPurpose(StrEnum):
     OPEN_RUN = "open_run"
     #: Sign back in to, or connect, one integration; its label names the integration.
     RECONNECT = "reconnect"
+    #: The plans page, to move to Pro.
+    UPGRADE = "upgrade"
 
 
 #: The label of each link's button: a control's name, never part of the message.
@@ -156,6 +158,7 @@ LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.OPEN_WORKFLOWS: "View workflows",
     LinkPurpose.OPEN_RUN: "Open this run",
     LinkPurpose.RECONNECT: "Reconnect {name}",
+    LinkPurpose.UPGRADE: "Upgrade to Pro",
 }
 
 TELL_JOB_PREFIX = "tell:"
@@ -167,6 +170,8 @@ TELL_RETRY_DELAY = timedelta(seconds=15)
 MEMORY_SETTINGS_URL = "/settings/memory"
 #: The user's workflows page.
 WORKFLOWS_PATH = "/workflows"
+#: The subscription section of settings, where a free user upgrades.
+SUBSCRIPTION_SETTINGS_PATH = "/settings?section=subscription"
 
 # A photo caption's limit on Telegram and WhatsApp; post_to_platform_chat carries
 # the rest of a longer caption as follow-up text.

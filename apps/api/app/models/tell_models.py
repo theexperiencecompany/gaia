@@ -204,6 +204,58 @@ class HeldResults(WireModel):
     results: tuple[str, ...]
 
 
+class RunSubject(StrEnum):
+    """What did not run: one of the user's workflows or one of their tracked todos."""
+
+    WORKFLOW = "workflow"
+    TRACKED_TODO = "tracked_todo"
+
+
+class RunBlock(StrEnum):
+    """Why a run did not happen."""
+
+    #: It ran and failed every attempt it had.
+    FAILED = "failed"
+    #: Today's AI usage is used up.
+    OUT_OF_DAILY_USAGE = "out_of_daily_usage"
+    #: This month's AI usage allowance is used up.
+    OUT_OF_MONTHLY_ALLOWANCE = "out_of_monthly_allowance"
+    #: Today's workflow runs are used up.
+    OUT_OF_RUNS_TODAY = "out_of_runs_today"
+    #: The user's plan does not include automated runs.
+    NOT_ON_PLAN = "not_on_plan"
+
+
+class RunAfter(StrEnum):
+    """What happens to the run next."""
+
+    #: It runs again at its next scheduled time.
+    NEXT_OCCURRENCE = "next_occurrence"
+    #: It runs again once the limit resets.
+    AFTER_RESET = "after_reset"
+    #: It stays stopped until the user looks at it.
+    STOPPED = "stopped"
+
+
+class RunNotDone(WireModel):
+    """A workflow or tracked todo run that did not happen, and what happens next."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["run_not_done"] = "run_not_done"
+    subject: RunSubject
+    title: str
+    block: RunBlock
+    #: What happens to it next, when that is worth saying.
+    after: RunAfter | None = None
+    #: How many attempts it had, for a run that failed.
+    attempts: int | None = None
+    #: When the limit resets, as the user reads it.
+    resets: str | None = None
+    #: Whether upgrading to Pro would lift the limit.
+    pro_lifts_it: bool = False
+
+
 TellFact = Annotated[
     ApprovalAsk
     | QuestionAsk
@@ -215,7 +267,8 @@ TellFact = Annotated[
     | AccountSignedOut
     | WorkflowPaused
     | AllowanceNotice
-    | HeldResults,
+    | HeldResults
+    | RunNotDone,
     Field(discriminator="kind"),
 ]
 

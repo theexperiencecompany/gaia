@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import NamedTuple
 from uuid import uuid4
 
@@ -42,7 +43,11 @@ from app.constants.cache import (
     WORKFLOW_FIRE_ADMISSION_TTL,
 )
 from app.constants.log_tags import LogTag
-from app.constants.notifications import LinkPurpose, NotificationKind
+from app.constants.notifications import (
+    SUBSCRIPTION_SETTINGS_PATH,
+    LinkPurpose,
+    NotificationKind,
+)
 from app.constants.user_activity import ActivityStatus
 from app.constants.waits import WAIT_MET_CONTEXT_KEY, WaiterKind
 from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
@@ -68,22 +73,23 @@ from app.models.notification.details_models import (
     WorkflowPausedNotification,
 )
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
 from app.models.payment_models import PlanType
 from app.models.playbook_models import PlaybookDocument, PlaybookRunOutcome, PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
-from app.models.tell_models import Tell, TellLink, WorkflowPaused
+from app.models.tell_models import (
+    RunAfter,
+    RunBlock,
+    RunNotDone,
+    RunSubject,
+    Tell,
+    TellLink,
+    WorkflowPaused,
+)
 from app.models.trigger_gate_models import QuietHoursBypass, QuietHoursHold, QuietHoursStamp
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_execution_models import (
@@ -121,7 +127,6 @@ from app.services.cost_budget import format_reset_date
 from app.services.links.placeholders import resolve_link_placeholders
 from app.services.links.service import attach_link
 from app.services.links.urls import build_url
-from app.services.notification_service import notification_service
 from app.services.question_service import open_question_of, take_question_of
 from app.services.quiet_hours import message_class
 from app.services.scheduler_metrics import (
@@ -242,7 +247,6 @@ class _RateLimitDetail(BaseModel):
 
     reset_time: str = ""
     current_plan: str | None = None
-    plan_required: str | None = None
 
 
 async def process_workflow_generation_task(
@@ -486,87 +490,44 @@ def _log_schedule_drift(
         )
 
 
-async def _quota_exhausted_body(workflow: Workflow, reset_time_str: str) -> str:
-    """Quota-exhausted copy, naming the reset time in the user's timezone when it can be rendered."""
-    body = f"'{workflow.title}' couldn't run. You've used all your workflow executions for today."
-    try:
-        reset_dt = datetime.fromisoformat(reset_time_str)
-        if reset_dt.tzinfo is None:
-            reset_dt = reset_dt.replace(tzinfo=UTC)
-        try:
-            reset_user = await get_user_by_id(workflow.user_id)
-            reset_tz = reset_user.timezone if reset_user else None
-        except Exception:
-            reset_tz = None
-        formatted_reset = format_local_time(reset_dt, reset_tz, fmt="%b %d at %I:%M %p %Z")
-        return f"{body} Resets {formatted_reset}."
-    except Exception:
-        return body
+async def _local_reset(workflow: Workflow, reset_time: str) -> str:
+    """Say when the run quota resets, in the user's own timezone."""
+    reset = datetime.fromisoformat(reset_time)
+    user = await get_user_by_id(workflow.user_id)
+    return format_local_time(
+        reset if reset.tzinfo else reset.replace(tzinfo=UTC),
+        user.timezone if user else None,
+        fmt="%b %d at %I:%M %p %Z",
+    )
 
 
-async def _rate_limit_failure_content(
-    error: Exception, workflow: Workflow
-) -> tuple[str, NotificationAction | None]:
-    """Failure copy plus the upgrade CTA for a budget-, quota-, or plan-blocked run."""
+async def _blocked_run(error: Exception, workflow: Workflow) -> RunNotDone:
+    """Return what kept a budget-, quota- or plan-blocked workflow from running, as facts."""
     # HTTPException.detail is typed str | None upstream, but RateLimitExceededException
     # always assigns a dict at runtime — read it via getattr, not the inherited annotation.
     raw_detail = getattr(error, "detail", None)
     detail = _RateLimitDetail.model_validate(raw_detail if isinstance(raw_detail, dict) else {})
-    reset_time_str = detail.reset_time
-    # A user already on the top tier has nothing to upgrade to — drop the
-    # pitch and the upgrade action for them.
-    is_pro = detail.current_plan == PlanType.PRO.value
-    # Only two tiers exist, so the upgrade target is always Pro even when
-    # plan_required is absent (a count wall on a feature free can still use).
-    upgrade_plan = (detail.plan_required or PlanType.PRO.value).capitalize()
-
-    if isinstance(error, CostBudgetExceededException):
-        # Budget (cost) wall, not the execution-count quota — different cause,
-        # different copy. Runs resume after the window resets; the caller's
-        # re-arm keeps the cron.
-        if error.period is RateLimitPeriod.MONTH and error.reset_time is not None:
-            body = (
-                f"'{workflow.title}' couldn't run. You've used this month's AI usage "
-                f"allowance. It will run again after it resets on "
-                f"{format_reset_date(error.reset_time)}."
-            )
-        else:
-            body = (
-                f"'{workflow.title}' couldn't run. You're out of "
-                f"AI usage for today. It will run again after your usage resets."
-            )
-        if not is_pro:
-            body += f" Upgrade to {upgrade_plan} for much higher limits."
-    elif reset_time_str:
-        body = await _quota_exhausted_body(workflow, reset_time_str)
-        if not is_pro:
-            body += f" Upgrade to {upgrade_plan} for higher daily limits."
-    else:
-        # Plan-gated — feature isn't available on their plan at all. Only a
-        # free user can reach here (Pro has access).
-        body = (
-            f"'{workflow.title}' couldn't run. "
-            f"Automated workflow execution is not available on your current plan. "
-            f"Upgrade to {upgrade_plan} to unlock this feature."
-        )
-
-    upgrade_action = (
-        None
-        if is_pro
-        else NotificationAction(
-            type=ActionType.REDIRECT,
-            label=f"Upgrade to {upgrade_plan}",
-            style=ActionStyle.PRIMARY,
-            config=ActionConfig(
-                redirect=RedirectConfig(
-                    url="/settings?section=subscription",
-                    open_in_new_tab=False,
-                    close_notification=True,
-                )
-            ),
-        )
+    blocked = partial(
+        RunNotDone,
+        subject=RunSubject.WORKFLOW,
+        title=workflow.title,
+        pro_lifts_it=detail.current_plan != PlanType.PRO.value,
     )
-    return body, upgrade_action
+    if isinstance(error, CostBudgetExceededException):
+        if error.period is RateLimitPeriod.MONTH and error.reset_time is not None:
+            return blocked(
+                block=RunBlock.OUT_OF_MONTHLY_ALLOWANCE,
+                after=RunAfter.AFTER_RESET,
+                resets=format_reset_date(error.reset_time),
+            )
+        return blocked(block=RunBlock.OUT_OF_DAILY_USAGE, after=RunAfter.AFTER_RESET)
+    if detail.reset_time:
+        return blocked(
+            block=RunBlock.OUT_OF_RUNS_TODAY,
+            after=RunAfter.AFTER_RESET,
+            resets=await _local_reset(workflow, detail.reset_time),
+        )
+    return blocked(block=RunBlock.NOT_ON_PLAN)
 
 
 async def _limit_notice_already_sent(workflow: Workflow) -> bool:
@@ -638,32 +599,33 @@ async def _notify_workflow_failed(
     if isinstance(error, RateLimitExceededException) and await _limit_notice_already_sent(workflow):
         return
     try:
-        if isinstance(error, RateLimitExceededException):
-            body, upgrade_action = await _rate_limit_failure_content(error, workflow)
-        else:
-            body = f"Your workflow '{workflow.title}' encountered an error and could not complete."
-            upgrade_action = None
-
-        # A budget skip is a pause, not a failure — the run resumes after the
-        # daily reset, and the title must not read like something broke.
-        title = (
-            f"Workflow Paused: {workflow.title}"
-            if isinstance(error, CostBudgetExceededException)
-            else f"Workflow Failed: {workflow.title}"
+        fact = (
+            await _blocked_run(error, workflow)
+            if isinstance(error, RateLimitExceededException)
+            else RunNotDone(
+                subject=RunSubject.WORKFLOW,
+                title=workflow.title,
+                block=RunBlock.FAILED,
+            )
         )
-
         # A fire that failed before its execution record existed: one notice a day.
         occurrence = execution_id or datetime.now(UTC).date().isoformat()
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(workflow.user_id, "workflow_failed", workflow.id, occurrence),
                 user_id=workflow.user_id,
+                facts=(fact,),
+                links=(
+                    (TellLink(purpose=LinkPurpose.UPGRADE, url=SUBSCRIPTION_SETTINGS_PATH),)
+                    if fact.pro_lifts_it
+                    else ()
+                ),
                 source=NotificationSourceEnum.WORKFLOW_FAILED,
-                type=NotificationType.ERROR,
-                content=NotificationContent(
-                    title=title,
-                    body=body,
-                    actions=[upgrade_action] if upgrade_action else None,
+                # A budget skip is a pause, not a failure: the run resumes after the reset.
+                type=(
+                    NotificationType.WARNING
+                    if isinstance(error, CostBudgetExceededException)
+                    else NotificationType.ERROR
                 ),
                 details=WorkflowFailedNotification(
                     kind=NotificationKind.WORKFLOW_FAILED,

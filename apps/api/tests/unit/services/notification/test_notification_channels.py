@@ -120,12 +120,13 @@ class TestChannelAdapterBaseHelpers:
 
 @pytest.mark.asyncio
 class TestExternalPlatformTransform:
-    async def test_standard_message_parts(self) -> None:
+    async def test_a_chat_reads_the_body_never_the_title_above_it(self) -> None:
+        """A chat once read a bold code-built title above the message it repeated."""
         request = _make_request(title="My Title", body="My body")
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**My Title**\nMy body"
+        assert content.text == "My body"
         assert content.origin == notice_origin(request)
         assert content.message_class is request.message_class
 
@@ -142,7 +143,7 @@ class TestExternalPlatformTransform:
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**Task**\ndetails"
+        assert content.text == "details"
         assert content.links == (
             NoticeLink(label="View Task", url="https://app.example.com/todos/1"),
         )
@@ -161,7 +162,7 @@ class TestExternalPlatformTransform:
             content = await DiscordChannelAdapter().transform(request)
         assert content == ExternalPayload(
             notification_id="notif-1",
-            text="**Task**\ndetails",
+            text="details",
             origin=notice_origin(request),
             message_class=ProactiveMessageClass.ROUTINE,
             links=(
@@ -194,7 +195,7 @@ class TestExternalPlatformTransform:
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**Workflow Done**\nCompleted in 30s"
+        assert content.text == "Completed in 30s"
 
 
 LINKED_USER = UserDocument(
@@ -374,14 +375,6 @@ class TestExternalAdapterIdentity:
 class TestExternalTransformBrutalEdges:
     """Pins the exact CommonMark output: no stray whitespace, no platform-specific markdown leaking through."""
 
-    async def test_title_only_has_no_trailing_newline(self) -> None:
-        # A reminder with a title and empty body must not emit a dangling "\n".
-        request = _make_request(title="Reminder", body="")
-        with patch("app.services.notification.channels.external.settings") as s:
-            s.FRONTEND_URL = "https://app.example.com"
-            content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**Reminder**"
-
     async def test_actions_only_leave_no_text(self) -> None:
         action = _make_redirect_action(label="Open", url="/x")
         request = _make_request(title="", body="", actions=[action])
@@ -403,12 +396,12 @@ class TestExternalTransformBrutalEdges:
     async def test_transform_emits_commonmark_for_every_platform(self, adapter_cls) -> None:
         # The refactor's core promise: Python emits platform-AGNOSTIC CommonMark.
         # If convert_to_whatsapp_markdown (etc.) is re-added here, WhatsApp's
-        # title becomes *Reminder* — this catches that regression on all five.
-        request = _make_request(title="Reminder", body="Take a break")
+        # bold becomes *Take* — this catches that regression on all five.
+        request = _make_request(title="Reminder", body="**Take** a break")
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await adapter_cls().transform(request)
-        assert content.text == "**Reminder**\nTake a break"
+        assert content.text == "**Take** a break"
 
     async def test_redirect_action_with_no_url_is_skipped_not_crashed(self) -> None:
         # A REDIRECT action whose config.redirect is None must be skipped, not
@@ -423,7 +416,7 @@ class TestExternalTransformBrutalEdges:
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**T**\nB"
+        assert content.text == "B"
 
 
 _CONVERSATION = "app.services.notification.channels.conversation"
