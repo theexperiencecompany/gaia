@@ -344,6 +344,5 @@ class TestAQuietWeek:
                 series_count=0,
                 source_count=0,
                 composition_salvaged=False,
-                voice_salvaged=False,
             ),
         )

@@ -193,12 +193,9 @@ FREQUENCY_CLAIMS: Final[tuple[str, ...]] = (
     "as always",
     "once again",
 )
-# Voice attempts per brief: one mend of the last brief when its slots fail the facts (the
-# mend shows it what it wrote), then code voices it plainly from its facts (briefing.checked_call).
-MAX_VOICE_ATTEMPTS: Final[int] = 2
-#: The plain voice a brief gets when the model's never holds to its facts.
-PLAIN_BRIEF_HEADLINE: Final[str] = "Your brief"
-PLAIN_BRIEF_EMPTY: Final[str] = "Here is your brief."
+# Voice attempts per brief, each mend shown what it wrote and what broke the facts; past the
+# last the brief is not sent and the team is alerted (briefing.checked_call).
+MAX_VOICE_ATTEMPTS: Final[int] = 3
 
 # The user's own todos due today or overdue the daily brief weighs as candidates.
 DUE_TODO_CANDIDATES_LIMIT: Final[int] = 20

@@ -27,6 +27,15 @@ BRIEF_RUN_TOTAL = register_once(
 )
 
 
+BRIEF_VOICE_FAILED_TOTAL = register_once(
+    "gaia_brief_voice_failed_total",
+    lambda: Counter(
+        name="gaia_brief_voice_failed_total",
+        documentation="Briefs not sent because the voice failed its check on every attempt",
+    ),
+)
+
+
 async def counted_run(kind: BriefingKind, run: Awaitable[BriefingRunOutcome]) -> BriefingRunOutcome:
     """Await one briefing run, counting how it ended and recording it on the wide event."""
     try:
@@ -38,6 +47,11 @@ async def counted_run(kind: BriefingKind, run: Awaitable[BriefingRunOutcome]) ->
     BRIEF_RUN_TOTAL.labels(kind, outcome.value).inc()
     log.set_ns("briefing", outcome=outcome.value)
     return outcome
+
+
+def count_voice_failed() -> None:
+    """Count a brief whose voice never passed its check, so the team is alerted."""
+    BRIEF_VOICE_FAILED_TOTAL.inc()
 
 
 def create_brief_run_series() -> None:

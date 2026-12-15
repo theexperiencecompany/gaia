@@ -20,6 +20,7 @@ from tests.briefing_run_world import (
     RENDERED,
     TZ,
     USER,
+    VOICE,
     World,
     delivered,
     dormant,
@@ -309,7 +310,7 @@ class TestHowARunEnds:
             ProactiveMessageClass.ROUTINE,
         )
         assert split_message_bubbles(post["message"].text) == [
-            f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
+            f"{brief_title(BriefingKind.DAILY, payload)}\n{VOICE['headline']}",
             message,
         ]
         assert [link.url for link in post["message"].links] == [BRIEF_LINK]
