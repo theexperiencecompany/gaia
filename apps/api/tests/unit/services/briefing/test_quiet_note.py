@@ -8,16 +8,20 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id
+from tests.helpers import captured_wide_event
 import time_machine
 
+from app.agents.llm.client import metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
+from app.agents.prompts.brief_quiet_prompts import build_quiet_note_prompt
+from app.agents.prompts.briefing_prompts import voice_correction_note
 from app.constants.briefing import DAILY_KICKER, BriefForm, BriefingKind
 from app.constants.integrations import ReadReason
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood, QuietVoice, UnreadSource
 from app.models.user_models import UserDocument
-from app.services.briefing import checked_call
+from app.services.briefing import checked_call, quiet_note
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, resolve_clock
 from app.services.briefing.errors import BriefingGenerationError
@@ -104,6 +108,18 @@ class TestWhatTheQuietNoteIsTold:
             "reconnect it in Settings, Integrations). Nothing is known about what it holds.",
         ]
 
+    def test_a_dead_sign_in_read_first_is_never_replaced_by_a_later_failed_read(
+        self, clock: UserClock
+    ) -> None:
+        unread = _unread(("GitHub", ReadReason.SIGNED_OUT), ("GitHub", ReadReason.READ_FAILED))
+
+        lines = quiet_fact_lines(_DAILY, QuietFacts(calendar=None, unread=unread), clock)
+
+        assert lines[2:] == [
+            "Not read this time: GitHub (its sign-in expired; it stays unread until they "
+            "reconnect it in Settings, Integrations). Nothing is known about what it holds."
+        ]
+
     def test_overdue_todos_are_counted(self, clock: UserClock) -> None:
         lines = quiet_fact_lines(_DAILY, QuietFacts(calendar=None, overdue=70), clock)
 
@@ -140,11 +156,28 @@ class TestTheModelWritesTheNote:
     async def test_the_note_is_the_models_words_and_draws_no_edition(
         self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        self._answers(
+        asked = self._answers(
             monkeypatch, QuietVoice(headline="A quiet Wednesday", message="Nothing new today.")
         )
+        monkeypatch.setattr(quiet_note, "untrusted_fence", lambda: "<<FENCE>>")
 
-        note = await write_quiet_note(_USER, clock, _DAILY, QuietFacts(calendar=None))
+        async with captured_wide_event() as event:
+            note = await write_quiet_note(_USER, clock, _DAILY, QuietFacts(calendar=None))
+
+        [call] = asked.await_args_list
+        assert call.args == (
+            QuietVoice,
+            build_quiet_note_prompt(
+                first_name="Ada",
+                facts=quiet_fact_lines(_DAILY, QuietFacts(calendar=None), clock),
+                fence="<<FENCE>>",
+            ),
+        )
+        assert (call.kwargs["label"], call.kwargs["config"]) == (
+            "brief_quiet_note",
+            metered_config(USER_ID),
+        )
+        assert event["brief_quiet_note"]["attempts"] == 1
 
         assert (note.form, note.kicker, note.headline, note.message, note.mood) == (
             BriefForm.QUIET_NOTE,
@@ -173,7 +206,9 @@ class TestTheModelWritesTheNote:
         assert note.message == "Nothing new, but I couldn't read Notion."
         assert note.sources_unavailable == unread
         retry = asked.await_args_list[1].args[1]
-        assert "the message never names Notion" in retry
+        problem = "the message never names Notion, which was not read; say so in your own words"
+        silent = QuietVoice(headline="Quiet", message="Nothing new today.")
+        assert retry.endswith(voice_correction_note([problem], silent.model_dump_json()))
 
     async def test_a_note_still_missing_an_app_after_its_retries_is_kept_as_written(
         self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
@@ -194,7 +229,7 @@ class TestTheModelWritesTheNote:
         unreadable = MalformedStructuredOutputError("QuietVoice: no answer")
         self._answers(monkeypatch, unreadable, unreadable)
 
-        with pytest.raises(BriefingGenerationError):
+        with pytest.raises(BriefingGenerationError, match="^the quiet note's model never returned"):
             await write_quiet_note(_USER, clock, _DAILY, QuietFacts(calendar=None))
 
 

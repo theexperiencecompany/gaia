@@ -114,8 +114,7 @@ def _each_app(unread: list[UnreadSource]) -> list[UnreadSource]:
     """Return each unread app once, by its first reason; a sign-in that died outranks any other."""
     by_app: dict[str, UnreadSource] = {}
     for source in unread:
-        held = by_app.get(source.app)
-        if held is None or source.reason is ReadReason.SIGNED_OUT:
+        if source.app not in by_app or source.reason is ReadReason.SIGNED_OUT:
             by_app[source.app] = source
     return list(by_app.values())
 
