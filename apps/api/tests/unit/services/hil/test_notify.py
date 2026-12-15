@@ -75,10 +75,8 @@ def _user_whose_chat_app_is_telegram(
 
     async def resolve_proactive_target(user_id: str) -> ProactiveTarget:
         if user_id == USER_ID:
-            return ChatChannel(
-                source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
-            )
-        return InApp(reason="no_chat_app")
+            return ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
+        return InApp()
 
     with (
         patch(f"{UNWATCHED}.conversation_repository.get_source", new=get_source),
