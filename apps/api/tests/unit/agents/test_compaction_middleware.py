@@ -243,6 +243,7 @@ class TestAwrapToolCall:
         # by query_json/grep), not the preview or a metadata wrapper
         assert mock_write.await_args.kwargs["content"] == big
 
+    @pytest.mark.regression
     async def test_compaction_keeps_the_tool_messages_artifact(self) -> None:
         mw = WorkspaceCompactionMiddleware(max_output_chars=1000)
         big = json.dumps([{"i": i} for i in range(500)])

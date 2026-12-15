@@ -965,7 +965,7 @@ async def test_a_side_effect_past_the_repeat_block_is_still_blocked() -> None:
 
 
 def _folded_workspace_read_setup(
-    tmp_path: Path, *, fresh: str = "file body"
+    tmp_path: Path, *, fresh: str = "file body", has_media: bool = False
 ) -> tuple[LoopGuardMiddleware, ToolCallRequest, ToolCallRequest, AsyncMock, Path]:
     target = tmp_path / "canvas.md"
     target.write_text("file body")
@@ -978,14 +978,17 @@ def _folded_workspace_read_setup(
             ToolMessage(content="file body", tool_call_id="c0", name="read"),
         ]
     }
+    read_record: WorkRecord = {
+        "request_id": "request-1",
+        "call": {"name": "read", "args": args, "id": "c0", "type": "tool_call"},
+        "result": "file body",
+    }
+    if has_media:
+        read_record["has_media"] = True
     folded = {
         "messages": [HumanMessage(content="check it", id="request-1")],
         "work_log": [
-            WorkRecord(
-                request_id="request-1",
-                call={"name": "read", "args": args, "id": "c0", "type": "tool_call"},
-                result="file body",
-            ),
+            read_record,
             # A non-read tool ran after the read; the fingerprint, not the read-only
             # later-tool check, is what proves this workspace file is still current.
             WorkRecord(
@@ -1002,6 +1005,7 @@ def _folded_workspace_read_setup(
     return mw, request, request.override(state=folded), handler, target
 
 
+@pytest.mark.regression
 async def test_a_workspace_read_after_a_fold_reuses_the_saved_result_for_an_unchanged_file(
     tmp_path: Path,
 ) -> None:
@@ -1019,6 +1023,44 @@ async def test_a_workspace_read_after_a_fold_reuses_the_saved_result_for_an_unch
     assert second.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
     assert LOOP_GUARD_POINTER_KWARG not in second.additional_kwargs
     assert handler.await_count == 1
+
+
+async def test_a_folded_media_read_runs_again_instead_of_replaying_only_its_header(
+    tmp_path: Path,
+) -> None:
+    mw, request, folded_request, handler, target = _folded_workspace_read_setup(
+        tmp_path, fresh="image again", has_media=True
+    )
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, folded_request, handler)
+
+    assert second.content == "image again"
+    assert handler.await_count == 2
+
+
+@pytest.mark.regression
+async def test_a_write_during_a_read_makes_the_next_repeat_run_again(tmp_path: Path) -> None:
+    mw, request, handler, target = _workspace_read_setup(tmp_path, [])
+    calls = 0
+
+    async def write_during_first_read(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            target.write_text("changed during read")
+            return ToolMessage(content="file body", tool_call_id="again", name="read")
+        return ToolMessage(content="changed body", tool_call_id="again", name="read")
+
+    handler.side_effect = write_during_first_read
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == "changed body"
+    assert handler.await_count == 2
 
 
 async def test_a_workspace_read_after_a_fold_runs_again_when_the_file_changed(

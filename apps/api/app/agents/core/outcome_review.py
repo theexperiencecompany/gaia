@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from app.agents.core.delegation_window import current_delegation, running_turn_start
 from app.agents.core.run_progress import call_key
-from app.agents.llm.multimodal import extract_text_content
+from app.agents.llm.multimodal import extract_text_content, has_media_blocks
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
 from app.agents.tools.todo_tools import Todo, open_todos
 from app.constants.agents import (
@@ -48,6 +48,8 @@ class WorkRecord(TypedDict):
     result: str
     #: The tool's structured artifact, when it returned one a repeat can reuse.
     artifact: NotRequired[object | None]
+    #: Whether the original result carried inline media a text-only replay cannot restore.
+    has_media: NotRequired[bool]
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ class _Work:
     call: ToolCall
     result: str
     artifact: object | None = None
+    has_media: bool = False
 
 
 def is_successful_work(message: AnyMessage) -> bool:
@@ -71,7 +74,7 @@ def is_successful_work(message: AnyMessage) -> bool:
 def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
     """Return the work calls among messages whose results came back without error, in order."""
     results = {
-        m.tool_call_id: (extract_text_content(m.content), m.artifact)
+        m.tool_call_id: (extract_text_content(m.content), m.artifact, has_media_blocks(m.content))
         for m in messages
         if isinstance(m, ToolMessage)
         and is_successful_work(m)
@@ -84,14 +87,17 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
         call: ToolCall
         for call in message.tool_calls:
             if call["id"] is not None and (result := results.get(call["id"])) is not None:
-                work.append(_Work(call, result[0], result[1]))
+                work.append(_Work(call, result[0], result[1], result[2]))
     return work
 
 
 def _work_done(delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord]) -> list[_Work]:
     """Return every successful work call of the delegation: the folded ones first, then the live ones."""
     return [
-        *(_Work(r["call"], r["result"], r.get("artifact")) for r in folded),
+        *(
+            _Work(r["call"], r["result"], r.get("artifact"), r.get("has_media", False))
+            for r in folded
+        ),
         *_live_work(delegation),
     ]
 
@@ -122,6 +128,8 @@ def _work_record(request_id: str | None, work: _Work) -> WorkRecord:
     record: WorkRecord = {"request_id": request_id, "call": work.call, "result": work.result}
     if work.artifact is not None:
         record["artifact"] = work.artifact
+    if work.has_media:
+        record["has_media"] = True
     return record
 
 
@@ -310,6 +318,7 @@ class SavedResult(NamedTuple):
     folded: bool
     later_tools: frozenset[str]
     artifact: object | None = None
+    has_media: bool = False
 
 
 def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedResult | None:
@@ -332,6 +341,7 @@ def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedRes
                 folded=index < len(folded),
                 later_tools=later,
                 artifact=work.artifact,
+                has_media=work.has_media,
             )
     return None
 

@@ -4,6 +4,7 @@ import os
 from types import SimpleNamespace
 
 from langfuse import Langfuse
+import pytest
 
 from app.config import langfuse as langfuse_config
 from app.config.langfuse import (
@@ -61,6 +62,7 @@ def test_a_seeded_callback_pins_the_trace(monkeypatch) -> None:
     assert seen["trace_context"] == {"trace_id": Langfuse.create_trace_id(seed="seed-1")}
 
 
+@pytest.mark.regression
 def test_a_seeded_callback_reuses_one_handler_per_trace(monkeypatch) -> None:
     """Nested graphs inherit the parent callback and pass their own; one shared instance dedupes both."""
     built: list[dict[str, object] | None] = []

@@ -211,6 +211,11 @@ class LoopGuardMiddleware(AgentMiddleware):
                 },
             )
 
+        fingerprint_before = (
+            await self._read_fingerprint(configurable, cast(_ReadArgs, call.args))
+            if tool_name == "read"
+            else None
+        )
         result = await handler(request)
         # Only failures feed the loop counters; a success breaks the consecutive
         # streak (clears last_failure_key) so an alternating fail/succeed pattern
@@ -223,11 +228,8 @@ class LoopGuardMiddleware(AgentMiddleware):
             if isinstance(message, ToolMessage):
                 self._note_result(counters, tool_name, message, first_call=repeat == 1)
                 if tool_name == "read":
-                    fingerprint = await self._read_fingerprint(
-                        configurable, cast(_ReadArgs, call.args)
-                    )
-                    if fingerprint is not None:
-                        counters.read_fingerprints[args_key] = fingerprint
+                    if fingerprint_before is not None:
+                        counters.read_fingerprints[args_key] = fingerprint_before
             # A successful call that repeats identical arguments is still a loop —
             # warn in-band so the model reuses the earlier result instead of
             # re-issuing the same handoff/search.
@@ -439,7 +441,7 @@ class LoopGuardMiddleware(AgentMiddleware):
             return await self._reused_retrieval(request, configurable, repeat, call, raw)
         if raw.name == "activate_integration":
             return await self._reused_activation(request, repeat, raw)
-        if saved is None:
+        if saved is None or (saved.folded and saved.has_media):
             return None
         if raw.name == "read":
             return await self._reused_workspace_read(

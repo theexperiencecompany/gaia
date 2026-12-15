@@ -327,6 +327,7 @@ class TestAFoldKeepsTheWorkItRemoves:
 
         assert [r["call"]["id"] for r in records] == ["c1"]
 
+    @pytest.mark.regression
     def test_a_folded_activation_keeps_its_artifact_for_a_repeated_call(self) -> None:
         request = HumanMessage(content="triage my inbox", id="request-1")
         args: dict[str, object] = {"integration_id": "gmail"}
@@ -345,6 +346,27 @@ class TestAFoldKeepsTheWorkItRemoves:
         assert saved is not None
         assert saved.folded is True
         assert saved.artifact == {"activated_integration": "gmail"}
+
+    @pytest.mark.regression
+    def test_a_folded_media_read_records_that_it_cannot_be_replayed_as_text(self) -> None:
+        request = HumanMessage(content="read screenshot", id="request-1")
+        args: dict[str, object] = {"path": "/workspace/x/shot.png"}
+        steps = _call("read", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].content = [
+            {"type": "text", "text": "Image file /workspace/x/shot.png, shown below."},
+            {"type": "image", "base64": "AAAA", "mime_type": "image/png"},
+        ]
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["has_media"] is True
+        saved = earlier_result(State(messages=[request], work_log=records), "read", args)
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.has_media is True
 
     def test_the_record_keeps_the_whole_result_a_repeated_read_returns(self) -> None:
         request = HumanMessage(content="read it", id="request-1")
