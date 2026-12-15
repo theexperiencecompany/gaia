@@ -147,12 +147,12 @@ def get_study_workflows() -> list[dict[str, Any]]:
         },
         {
             "title": "Exam Revision Pack",
-            "description": "A few weeks before each exam, get a condensed revision guide from your notes.",
+            "description": "A few weeks before each exam, get a condensed revision guide built from your study material.",
             "icon": "GraduationScrollIcon",
             "icon_color": "#e175d9",
             "prompt": (
                 "Every Sunday at 10am, check for exams in the next three weeks. "
-                "For each one, gather my notes on the subject and build a "
+                "For each one, gather what I have on the subject and build a "
                 "revision pack: condensed summaries, key formulas or dates, "
                 "and practice questions."
             ),
@@ -165,9 +165,9 @@ def get_study_workflows() -> list[dict[str, Any]]:
             "steps": [
                 create_step(
                     1,
-                    "Gather notes on the subject",
+                    "Gather your study material",
                     "notion",
-                    "Collect notes and documents related to the exam subject.",
+                    "Collect documents and pages related to the exam subject.",
                 ),
                 create_step(
                     2,

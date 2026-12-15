@@ -127,13 +127,18 @@ export async function waitForStyledContent(browser: Browser): Promise<void> {
     .poll(() => browser.evaluate(() => document.readyState))
     .toBe("complete");
   // `complete` can precede a lazy chunk or a late stylesheet; wait for the
-  // resource count to stay quiet through one poll interval.
+  // site's own resource count to stay quiet through one poll interval. Another
+  // origin's requests (favicons, analytics) never settle in CI and hold no build CSS.
   let last = -1;
   await expect
     .poll(
       async () => {
         const count = await browser.evaluate(
-          () => performance.getEntriesByType("resource").length,
+          () =>
+            performance
+              .getEntriesByType("resource")
+              .filter((entry) => new URL(entry.name).origin === location.origin)
+              .length,
         );
         const settled = count === last;
         last = count;
