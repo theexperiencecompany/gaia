@@ -123,7 +123,7 @@ export default function MarkdownWrapper({ content }: { content: string }) {
                 height={height}
                 alt={alt ?? ""}
                 title={title}
-                className="mx-auto my-8 h-[500px] w-[500px] cursor-pointer rounded-xl object-contain transition hover:opacity-80"
+                className="mx-auto my-8 h-auto w-full cursor-pointer rounded-xl transition hover:opacity-80"
                 src={imageSrc}
                 onClick={() => openDialog(imageSrc)}
               />
