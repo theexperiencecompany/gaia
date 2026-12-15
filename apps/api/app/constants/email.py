@@ -41,10 +41,13 @@ MESSAGE_FIELD_SYNONYMS: dict[str, MessageFieldLiteral] = {
     "message_id": "id",
     "messageId": "id",
     "draft_id": "id",
+    "draftId": "id",
+    "messageTimestamp": "time",
     "thread_id": "threadId",
     "labelIds": "labels",
     "label_ids": "labels",
     "hasAttachment": "attachments",
+    "attachmentList": "attachments",
     "is_unread": "isRead",
     "from_name": "from",
 }

@@ -23,7 +23,7 @@ import composio_client
 
 from app.constants.log_tags import LogTag
 from app.services.composio.account_scope import scoped_connected_account_id
-from app.services.composio.dead_account import is_dead_account_error
+from app.services.composio.dead_account import is_dead_account_error, is_expired_account_error
 from app.services.integrations.integration_accounts import toolkit_not_connected
 from app.utils.errors import AppError
 from shared.py.wide_events import log
@@ -173,6 +173,13 @@ def _proxy_call(request: ProxyRequest) -> ProxyResponse:
             meta={"cause": str(e)},
         ) from e
     except Exception as e:
+        if is_expired_account_error(e):
+            raise toolkit_not_connected(
+                request.toolkit,
+                "The connected account expired and needs reconnecting",
+                grant_died=True,
+                meta={"cause": str(e)},
+            ) from e
         raise _proxy_failure(request, e) from e
 
     status = int(response.status)

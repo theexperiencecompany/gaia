@@ -299,6 +299,7 @@ class SavedResult(NamedTuple):
     result: str
     folded: bool
     later_tools: frozenset[str]
+    artifact: object | None = None
 
 
 def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedResult | None:
