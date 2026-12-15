@@ -250,7 +250,7 @@ class TestAwrapToolCall:
         original = ToolMessage(
             content=big,
             tool_call_id="call_1",
-            name="search",
+            name="execute",
             artifact=artifact,
         )
 
@@ -268,6 +268,7 @@ class TestAwrapToolCall:
 
         assert isinstance(result, Command)
         compacted = result.update["messages"][0]
+        assert compacted.name == "execute"
         assert compacted.artifact == artifact
 
     async def test_small_output_passes_through_untouched(self) -> None:
