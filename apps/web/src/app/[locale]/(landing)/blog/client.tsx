@@ -7,7 +7,6 @@ import type { Article, BreadcrumbList, WithContext } from "schema-dts";
 
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
-import { GrainOverlay } from "@/components/ui/GrainOverlay";
 import { BlogCard } from "@/features/blog/components/BlogCard";
 import BlogMetadata from "@/features/blog/components/BlogMetadata";
 import MarkdownWrapper from "@/features/blog/components/MarkdownWrapper";
@@ -75,7 +74,6 @@ export default function BlogPostClient({
                 sizes={BLOG_HERO_IMAGE_SIZES}
                 className="w-full rounded-2xl bg-zinc-900 object-cover"
               />
-              <GrainOverlay className="rounded-2xl" />
             </div>
           )}
 

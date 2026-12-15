@@ -129,7 +129,7 @@ def mock_deps() -> Iterator[SimpleNamespace]:
         patch(f"{_MOD}.get_user_integrations", new_callable=AsyncMock) as m_user,
         patch(f"{_MOD}.get_tool_categories", new_callable=AsyncMock) as m_categories,
         patch(f"{_MOD}.IntegrationResolver.resolve", new_callable=AsyncMock) as m_resolve,
-        patch(f"{_MOD}.check_user_has_integration", new_callable=AsyncMock) as m_has,
+        patch(f"{_MOD}.can_user_access_integration", new_callable=AsyncMock) as m_has,
         patch(f"{_MOD}.get_integration_tool_list", new_callable=AsyncMock) as m_tools,
     ):
         m_config.return_value = IntegrationsConfigResponse(integrations=[_config_item()])
@@ -649,44 +649,53 @@ class TestGetIntegrationTools:
         assert [t.name for t in response.tools] == ["a", "b"]
 
     async def test_public_custom_integration_readable(self, mock_deps: SimpleNamespace) -> None:
-        mock_deps.resolve.return_value = SimpleNamespace(
+        resolved = SimpleNamespace(
             source="custom", custom_doc={"is_public": True, "created_by": "other"}
         )
-
-        await get_integration_tools("custom-tool", USER_ID)
-
-        assert mock_deps.tools.await_args.args[0] == "custom-tool"
-        mock_deps.has.assert_not_awaited()
-
-    async def test_own_custom_integration_readable(self, mock_deps: SimpleNamespace) -> None:
-        mock_deps.resolve.return_value = SimpleNamespace(
-            source="custom", custom_doc={"is_public": False, "created_by": USER_ID}
-        )
-
-        await get_integration_tools("custom-tool", USER_ID)
-
-        mock_deps.has.assert_not_awaited()
-
-    async def test_private_custom_in_workspace_readable(self, mock_deps: SimpleNamespace) -> None:
-        mock_deps.resolve.return_value = SimpleNamespace(
-            source="custom", custom_doc={"is_public": False, "created_by": "other"}
-        )
+        mock_deps.resolve.return_value = resolved
         mock_deps.has.return_value = True
 
         await get_integration_tools("custom-tool", USER_ID)
 
-        mock_deps.has.assert_awaited_once_with(USER_ID, "custom-tool")
+        assert mock_deps.tools.await_args.args[0] == "custom-tool"
+        mock_deps.has.assert_awaited_once_with(resolved, USER_ID)
 
-    async def test_private_custom_forbidden(self, mock_deps: SimpleNamespace) -> None:
-        mock_deps.resolve.return_value = SimpleNamespace(
+    async def test_own_custom_integration_readable(self, mock_deps: SimpleNamespace) -> None:
+        resolved = SimpleNamespace(
+            source="custom", custom_doc={"is_public": False, "created_by": USER_ID}
+        )
+        mock_deps.resolve.return_value = resolved
+        mock_deps.has.return_value = True
+
+        await get_integration_tools("custom-tool", USER_ID)
+
+        mock_deps.has.assert_awaited_once_with(resolved, USER_ID)
+
+    async def test_private_custom_in_workspace_readable(self, mock_deps: SimpleNamespace) -> None:
+        resolved = SimpleNamespace(
             source="custom", custom_doc={"is_public": False, "created_by": "other"}
         )
+        mock_deps.resolve.return_value = resolved
+        mock_deps.has.return_value = True
+
+        await get_integration_tools("custom-tool", USER_ID)
+
+        mock_deps.has.assert_awaited_once_with(resolved, USER_ID)
+
+    async def test_private_custom_forbidden(self, mock_deps: SimpleNamespace) -> None:
+        resolved = SimpleNamespace(
+            source="custom", custom_doc={"is_public": False, "created_by": "other"}
+        )
+        mock_deps.resolve.return_value = resolved
         mock_deps.has.return_value = False
 
         with pytest.raises(AppError) as exc_info:
             await get_integration_tools("custom-tool", USER_ID)
 
         assert exc_info.value.status_code == 403
+        assert exc_info.value.message == "Integration not accessible"
+        assert exc_info.value.why == "This integration is private and not in your workspace"
+        mock_deps.has.assert_awaited_once_with(resolved, USER_ID)
         mock_deps.tools.assert_not_awaited()
 
     async def test_unresolved_returns_empty_response(self, mock_deps: SimpleNamespace) -> None:

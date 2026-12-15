@@ -788,6 +788,8 @@ async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowRe
         # creator_info is excluded from serialization, so the view is the plain workflow plus `creator`.
         view = as_read_view(workflow)
         view.creator = creator
+        # Never expose private custom integration ids on a public view.
+        view.integration_ids = []
 
         log.set(
             public_workflow={

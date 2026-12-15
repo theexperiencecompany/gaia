@@ -13,6 +13,7 @@ from app.constants.integrations import ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_UNLISTED_CONNECT_MAX
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
+from app.services.mcp.tool_naming import stamp_tool_metadata
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
@@ -205,9 +206,15 @@ class TestToolsSetupAfterOauth:
         self, tools_setup: list[ToolsSetup]
     ) -> None:
         client = MCPClient(USER_ID)
-        client._tools[INTEGRATION_ID] = [_tool("search")]
+        warm = _tool("search")
+        stamp_tool_metadata([warm], INTEGRATION_ID, SERVER_URL, "Acme")
+        client._tools[INTEGRATION_ID] = [warm]
 
-        with patch(f"{_MODULE}._spawn_background", _closing_spawn(None, [])):
+        with (
+            patch(f"{_MODULE}._spawn_background", _closing_spawn(None, [])),
+            patch(f"{_MODULE}.reserved_tool_names", AsyncMock(return_value=set())),
+            patch(f"{_MODULE}.connected_tool_records", AsyncMock(return_value=[])),
+        ):
             await client.connect_after_oauth(INTEGRATION_ID)
 
         assert tools_setup == [ToolsSetup.RUNNING, ToolsSetup.READY]

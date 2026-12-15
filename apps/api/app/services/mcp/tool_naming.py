@@ -74,21 +74,35 @@ def live_server_tool_names(tools: list[BaseTool]) -> ServerToolNames:
     )
 
 
-def apply_gaia_names(tools: list[BaseTool], names: dict[str, str]) -> dict[str, str]:
-    """Rename tools from their server identity per names; return server name -> new name for the prefixed ones."""
-    renamed: dict[str, str] = {}
+def named_copies(tools: list[BaseTool], names: dict[str, str]) -> list[BaseTool]:
+    """Return a copy of each tool under its GAIA name; the tools themselves keep the server's names.
+
+    A prefixed copy's description says which name the server knows the tool by.
+    """
+    copies: list[BaseTool] = []
     for tool in tools:
         server_name, server_description = server_identity(tool)
-        tool.name = names[server_name]
-        if tool.name == server_name:
-            tool.description = server_description
-            continue
-        tool.description = (
-            MCP_RENAMED_TOOL_NOTE.format(original=server_name, renamed=tool.name)
+        named = tool.model_copy()
+        named.name = names[server_name]
+        named.description = (
+            server_description
+            if named.name == server_name
+            else MCP_RENAMED_TOOL_NOTE.format(original=server_name, renamed=named.name)
             + server_description
         )
-        renamed[server_name] = tool.name
-    return renamed
+        copies.append(named)
+    return copies
+
+
+class ToolNaming(NamedTuple):
+    """The user's warm MCP tools, by integration, and the GAIA names computed from that same snapshot."""
+
+    warm: dict[str, list[BaseTool]]
+    names: dict[str, dict[str, str]]
+
+    def owner_of(self, tool_name: str) -> str | None:
+        """Return the integration a GAIA tool name belongs to, warm or not; None when none."""
+        return next((iid for iid, own in self.names.items() if tool_name in own.values()), None)
 
 
 def gaia_names_by_integration(
@@ -132,16 +146,7 @@ def shared_index_tools(
     tools: list[BaseTool], server: ServerToolNames, reserved: set[str]
 ) -> list[BaseTool]:
     """Return the tools as the catalog sees them, named per index_tool_names."""
-    index_names = index_tool_names(server, reserved)
-    index_tools: list[BaseTool] = []
-    for tool in tools:
-        if tool.name == index_names[server_identity(tool)[0]]:
-            index_tools.append(tool)
-            continue
-        index_tool = tool.model_copy()
-        apply_gaia_names([index_tool], index_names)
-        index_tools.append(index_tool)
-    return index_tools
+    return named_copies(tools, index_tool_names(server, reserved))
 
 
 def stamp_tool_metadata(

@@ -1205,9 +1205,12 @@ class TestGetPublicWorkflow:
     async def test_get_public_workflow_by_id_returns_200(self, client: AsyncClient):
         # slug present → ensure_public_workflow_slug short-circuits (no repo write).
         row = PublicWorkflowRow(
-            **_make_workflow(
-                title="Public Workflow", is_public=True, slug="public-workflow"
-            ).model_dump(),
+            **{
+                **_make_workflow(
+                    title="Public Workflow", is_public=True, slug="public-workflow"
+                ).model_dump(),
+                "integration_ids": ["private-custom-id"],
+            },
             creator_info=WorkflowCreatorInfo(name="Test User"),
         )
         with (
@@ -1234,6 +1237,7 @@ class TestGetPublicWorkflow:
         data = response.json()["workflow"]
         assert data["id"] == "wf_abc123"
         assert data["creator"]["name"] == "Test User"
+        assert data["integration_ids"] == []
         # the join scaffolding must not leak into the response
         assert "creator_info" not in data
 

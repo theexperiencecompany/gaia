@@ -51,7 +51,7 @@ async def get_user_integration_capabilities(user_id: str) -> UserIntegrationCapa
 
     for integration_id in connected_ids:
         try:
-            integration = await get_integration_details(integration_id)
+            integration = await get_integration_details(integration_id, user_id=user_id)
         except ValidationError as e:
             # Optional enrichment: one unreadable document (a retired integration's
             # tools-only stub) must not cost the rest. A DB outage still propagates.

@@ -9,6 +9,7 @@ import asyncio
 from collections.abc import AsyncIterable, AsyncIterator
 import json
 from typing import Annotated, Protocol
+from urllib.parse import quote
 from uuid import uuid4
 
 import aiohttp
@@ -156,9 +157,10 @@ class VoiceConversation:
             # A session started outside a conversation opens a new one; the client mints its id.
             await self.set_conversation_id(str(uuid4()))
         conversation_id = self._conversation()
+        encoded_id = quote(conversation_id, safe="")
         try:
             accepted = await self._post(
-                f"/api/v1/conversations/{conversation_id}/messages",
+                f"/api/v1/conversations/{encoded_id}/messages",
                 {"message_id": uuid4().hex, "text": text, "voice": True},
             )
         except MaintenanceError:
@@ -349,7 +351,7 @@ class VoiceConversation:
                 )
             )
             await self._post(
-                f"/api/v1/conversations/{conversation_id}/barge-in",
+                f"/api/v1/conversations/{quote(conversation_id, safe='')}/barge-in",
                 {"reply_id": reply_id, "heard_through": heard_through},
             )
 
@@ -357,7 +359,7 @@ class VoiceConversation:
         """Open the events stream on wire 2: what is new or changed since log head after, the whole screen at 0."""
         params = {"wire": EVENTS_WIRE} | ({"after": after} if after else {})
         async with self._session().get(
-            f"{self.base_url}/api/v1/conversations/{conversation_id}/events",
+            f"{self.base_url}/api/v1/conversations/{quote(conversation_id, safe='')}/events",
             params=params,
             headers=self._headers(),
             timeout=aiohttp.ClientTimeout(total=None, sock_read=None),
