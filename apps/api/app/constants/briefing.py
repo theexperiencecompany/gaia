@@ -11,6 +11,8 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
 
+from app.constants.integrations import ReadReason
+
 # Hard ceiling on a brief's voice call, daily or weekly; expiry raises so a stalled
 # run fails loud and retries at its next run instead of hanging the worker slot.
 BRIEF_VOICE_TIMEOUT_SECONDS: Final[int] = 420
@@ -245,16 +247,19 @@ QUIET_NOTE_CALENDAR_UNREAD: Final[str] = (
 QUIET_NOTE_OVERDUE: Final[str] = "{count} of your own todos are past due."
 #: A quiet brief that could not read every app: its quiet is only of what it read.
 QUIET_NOTE_UNREAD_HEADLINE: Final[str] = "Nothing new in what I could read"
-QUIET_NOTE_UNREAD: Final[str] = "I couldn't read {apps} this time, so I can't say what they hold."
-# The unread apps a quiet note names before it counts the rest: a line, never a roll call.
-QUIET_NOTE_UNREAD_SHOWN: Final[int] = 3
-QUIET_NOTE_SIGNED_OUT: Final[str] = (
-    "Your {apps} sign-in expired: reconnect it in Settings, Integrations and I'll read it again."
-)
-QUIET_NOTE_SIGNED_OUT_MANY: Final[str] = (
-    "Your {apps} sign-ins expired: reconnect them in Settings, Integrations and I'll read them "
-    "again."
-)
+#: The one line every brief ends with when an app went unread: each app with its plain reason.
+UNREAD_LINE: Final[str] = "Not read today: {apps}."
+UNREAD_LINE_GROUP: Final[str] = "{apps} ({reason})"
+UNREAD_LINE_RECONNECT: Final[str] = " Reconnect signed-out apps in Settings, Integrations."
+#: The apps of one reason the line names before it counts the rest: a line, never a roll call.
+UNREAD_LINE_SHOWN: Final[int] = 3
+#: Each reason as the line says it, in the order the line says them.
+UNREAD_LINE_REASONS: Final[dict[ReadReason, str]] = {
+    ReadReason.SIGNED_OUT: "signed out",
+    ReadReason.CONNECT_FAILED: "couldn't read",
+    ReadReason.READ_FAILED: "couldn't read",
+    ReadReason.NO_READ_TOOLS: "nothing GAIA can read",
+}
 QUIET_NOTE_WATCH: Final[str] = "I'll flag anything that comes in."
 
 

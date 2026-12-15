@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.models.oauth_models import IntegrationContent, IntegrationOrigin, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
@@ -158,6 +158,8 @@ class MyIntegrationItem(CamelModel):
     status: MyIntegrationStatus
     # When the upstream grant died, so the UI can say how long it has been broken.
     expired_at: datetime | None = None
+    # When the stored status was last confirmed against the provider.
+    last_verified_at: datetime | None = None
     requires_auth: bool = False
     auth_type: Literal["none", "oauth", "bearer"] | None = None
     is_featured: bool = False
@@ -171,6 +173,8 @@ class MyIntegrationItem(CamelModel):
     tool_count: int = 0
     # Where the post-connect tool discovery stands; the UI waits only while it is running.
     tools_setup: ToolsSetup | None = None
+    # Why GAIA could not read it the last time it tried; None while it reads.
+    read_issue: ReadIssue | None = None
     # Custom-integration fields (None/0 for platform entries).
     is_public: bool | None = None
     created_by: str | None = None

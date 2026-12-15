@@ -18,7 +18,9 @@ from sqlalchemy import (
     func,
     insert,
     literal_column,
+    or_,
     select,
+    tuple_,
     update as sql_update,
 )
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert as pg_insert
@@ -26,7 +28,7 @@ from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
 from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
@@ -86,11 +88,20 @@ def _status_write(status: IntegrationStatus, expired_reason: str | None) -> dict
 def _status_stamps(
     status: IntegrationStatus, expired_reason: str | None, now: datetime
 ) -> dict[str, object]:
-    """Return the stamps a status move writes: connecting clears the expiry, expiring records it."""
+    """Return the stamps a status move writes: connecting clears the expiry, expiring records it.
+
+    CONNECTED/EXPIRED are provider-observed states, so they also stamp
+    last_verified_at; CREATED is an attempt and stamps nothing.
+    """
     if status == IntegrationStatus.CONNECTED:
-        return {"connected_at": now, "expired_at": None, "expired_reason": None}
+        return {
+            "connected_at": now,
+            "expired_at": None,
+            "expired_reason": None,
+            "last_verified_at": now,
+        }
     if status == IntegrationStatus.EXPIRED:
-        return {"expired_at": now, "expired_reason": expired_reason}
+        return {"expired_at": now, "expired_reason": expired_reason, "last_verified_at": now}
     return {}
 
 
@@ -373,11 +384,80 @@ class UserIntegrationsRepository(
         previous = await self.lock_record(user_id, integration_id)
         reconnected = previous is not None and previous.connected_at is not None
         if previous is not None and previous.status == IntegrationStatus.CONNECTED:
+            # A re-auth replaced the credential: stamp the verification time
+            # so a concurrent verifier holding the pre-callback snapshot loses
+            # its conditional write instead of expiring the restored credential.
+            await self._set(
+                {"last_verified_at": datetime.now(UTC)}, *_record_of(user_id, integration_id)
+            )
             return ConnectTransition(newly_connected=False, reconnected=reconnected)
         await self._upsert(
             user_id, integration_id, _status_write(IntegrationStatus.CONNECTED, None)
         )
         return ConnectTransition(newly_connected=True, reconnected=reconnected)
+
+    @unit_of_work
+    async def record_verification(
+        self,
+        user_id: str,
+        integration_id: str,
+        *,
+        status: IntegrationStatus,
+        expired_reason: str | None = None,
+        expected_status: IntegrationStatus | None = None,
+        expected_last_verified_at: datetime | None = None,
+    ) -> bool:
+        """Write the provider-confirmed status and its verification time.
+
+        Transition stamps move only on a real transition; conditional writes
+        land only while status and last_verified_at are still as observed.
+        """
+        now = datetime.now(UTC)
+        transition = expected_status is None or expected_status != status
+        values: dict[str, object] = {"status": status, "last_verified_at": now}
+        if transition:
+            values.update(_status_stamps(status, expired_reason, now))
+        if expected_status is None:
+            await self._upsert(user_id, integration_id, values)
+            return True
+        stored = await self._set(
+            values,
+            *_record_of(user_id, integration_id),
+            UserIntegrationRow.status == expected_status,
+            UserIntegrationRow.last_verified_at == expected_last_verified_at,
+        )
+        return stored is not None
+
+    async def list_unverified(
+        self,
+        *,
+        before: datetime,
+        limit: int,
+        exclude: Sequence[tuple[str, str]] = (),
+    ) -> list[UserIntegrationDocument]:
+        """Rows never verified or verified before the given horizon, oldest first.
+
+        Bounded sweep set for the daily reconciler; the last_verified_at
+        index serves the sort, never-verified rows first. exclude carries
+        (user_id, integration_id) pairs already attempted this sweep.
+        """
+        conditions: list[ColumnElement[bool]] = [
+            or_(
+                UserIntegrationRow.last_verified_at.is_(None),
+                UserIntegrationRow.last_verified_at < before,
+            )
+        ]
+        if exclude:
+            conditions.append(
+                ~tuple_(UserIntegrationRow.user_id, UserIntegrationRow.integration_id).in_(exclude)
+            )
+        statement = (
+            select(*self._document_columns())
+            .where(*conditions)
+            .order_by(UserIntegrationRow.last_verified_at.asc().nulls_first())
+            .limit(limit)
+        )
+        return [self._to_model(row) for row in await self._rows(statement)]
 
     async def set_tools_setup(
         self,
@@ -391,6 +471,42 @@ class UserIntegrationsRepository(
         guard = () if only_from is None else (UserIntegrationRow.tools_setup == only_from,)
         stored = await self._set(
             {"tools_setup": state}, *_record_of(user_id, integration_id), *guard
+        )
+        return stored is not None
+
+    async def set_read_issue(
+        self,
+        user_id: str,
+        integration_id: str,
+        issue: ReadIssue | None,
+        *,
+        only_from: ReadIssue | None = None,
+    ) -> bool:
+        """Record why reading failed, None once it reads; False when the record held it already.
+
+        With only_from, the issue changes only out of that one.
+        """
+        current = UserIntegrationRow.read_issue
+        guard = current.is_distinct_from(issue) if only_from is None else current == only_from
+        # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+        stamp = None if issue is None else datetime.now(UTC)
+        # pragma: no mutate end
+        stored = await self._set(
+            {"read_issue": issue, "read_issue_at": stamp},
+            *_record_of(user_id, integration_id),
+            guard,
+        )
+        return stored is not None
+
+    async def mark_first_read(self, user_id: str, integration_id: str) -> bool:
+        """Stamp the first time GAIA read the integration; True only for the read that stamped it."""
+        # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+        now = datetime.now(UTC)
+        # pragma: no mutate end
+        stored = await self._set(
+            {"first_read_at": now},
+            *_record_of(user_id, integration_id),
+            UserIntegrationRow.first_read_at.is_(None),
         )
         return stored is not None
 

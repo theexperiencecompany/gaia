@@ -13,6 +13,7 @@ from tests.helpers import captured_wide_event
 
 from app.constants import briefing as briefing_constants
 from app.constants.briefing import BRIEF_POOL_PER_SOURCE, BriefAction, BriefItemSource
+from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.reminders import reminder_repository
@@ -43,6 +44,7 @@ from app.models.scout_models import (
     SignalMemoryDocument,
 )
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
+from app.services.briefing import unread
 from app.services.briefing.candidates import pool as candidates_pool
 from app.services.briefing.candidates.memory import sighting
 from app.services.briefing.candidates.pool import (
@@ -55,6 +57,7 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import stands_part
 from app.services.briefing.scouts.service import ScoutSignals
 from app.services.briefing.work import TrackedWork
+from app.services.integrations.read_status import UnreadIntegration
 from app.services.todos.inbox_desk import INBOX_DESK_REF
 
 USER_ID = make_user_id()
@@ -89,6 +92,7 @@ def quiet_stores(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         candidates_pool, "get_connected_integration_ids", AsyncMock(return_value=[])
     )
+    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=[]))
 
 
 def _thread_todo(thread_id: str, title: str) -> TodoDocument:
@@ -809,7 +813,10 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
     desk.assert_awaited_once_with(USER_ID, INBOX_DESK_REF)
 
 
-async def test_an_app_the_brief_could_not_read_is_named_with_why() -> None:
+async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_gives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The record is the one owner: a scout's own skip reason never reaches the brief."""
     scouts = ScoutSignals(
         results=[
             ScoutResult(integration_id="gmail", app="Gmail", outcome=ScoutOutcome.REPLAYED),
@@ -817,15 +824,64 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why() -> None:
                 integration_id="slack",
                 app="Slack",
                 outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.BUDGET,
+                skip_reason=ScoutSkipReason.OUT_OF_TIME,
+            ),
+            ScoutResult(
+                integration_id="posthog",
+                app="PostHog",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.NO_READ_ONLY_TOOLS,
             ),
         ],
         remembered=[],
         criteria={},
     )
+    records = [
+        UnreadIntegration("posthog", "PostHog", ReadReason.NO_READ_TOOLS),
+        UnreadIntegration("slack", "Slack", ReadReason.READ_FAILED),
+        # Unread, but no scout of this brief covers it: the free plan's, a dormant user's.
+        UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT),
+    ]
+    owner = AsyncMock(return_value=records)
+    monkeypatch.setattr(unread, "unread_integrations", owner)
+
+    gathered = await _gathered(TrackedWork(), scouts)
+    owner.assert_awaited_once_with(USER_ID)
+
+    assert gathered.sources_unavailable == [
+        UnreadSource(app="Slack", reason=ReadReason.READ_FAILED)
+    ]
+    assert gathered.mostly_unread is False
+
+
+async def test_a_sign_in_this_run_found_dead_is_named_before_its_record_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review: a scope step-up raises signed out without expiring the record; the app vanished."""
+    scouts = ScoutSignals(
+        results=[
+            ScoutResult(
+                integration_id="linear",
+                app="Linear",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+            ),
+            ScoutResult(
+                integration_id="todoist",
+                app="Todoist",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+            ),
+        ],
+        remembered=[],
+        criteria={},
+    )
+    records = [UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT)]
+    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
 
     gathered = await _gathered(TrackedWork(), scouts)
 
     assert gathered.sources_unavailable == [
-        UnreadSource(app="Slack", reason=ScoutSkipReason.BUDGET)
+        UnreadSource(app="Todoist", reason=ReadReason.SIGNED_OUT),
+        UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT),
     ]

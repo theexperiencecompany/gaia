@@ -22,5 +22,11 @@ export function settingsRedirects() {
       destination: `/settings/${DEFAULT_SETTINGS_SECTION}`,
       permanent: false,
     },
+    {
+      // "Billing" is the word users and support use for the subscription page.
+      source: "/settings/billing",
+      destination: "/settings/subscription",
+      permanent: false,
+    },
   ];
 }

@@ -42,7 +42,7 @@ import time_machine
 
 from app.config.settings import settings
 from app.constants.device_bridge import DEVICE_TRANSPORT
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import (
     MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS,
@@ -53,6 +53,7 @@ from app.constants.mcp import (
     MCP_RENAMED_TOOL_NOTE,
     MCP_UNLISTED_CONNECT_MAX,
 )
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.devices import Device
@@ -242,7 +243,7 @@ def _mock_tool(name: str = "test_tool", description: str = "A test tool") -> Mag
 
 @pytest.fixture(autouse=True)
 def _no_persisted_mcp_state() -> Iterator[MagicMock]:
-    """Keep connect/disconnect hermetic: no other connected MCPs in Postgres, background post-connect not run."""
+    """Keep connect/disconnect hermetic: no other connected MCPs in Postgres, no read status written, background post-connect not run."""
 
     def _drop(operation: str, coro: Any, **context: Any) -> MagicMock:
         coro.close()
@@ -254,6 +255,7 @@ def _no_persisted_mcp_state() -> Iterator[MagicMock]:
             new=AsyncMock(return_value=[]),
         ),
         patch("app.services.mcp.mcp_client.spawn_logged_task", side_effect=_drop) as spawn,
+        patch("app.services.mcp.mcp_client.record_read", new=AsyncMock()),
     ):
         yield spawn
 
@@ -5235,6 +5237,7 @@ class TestRecordConnectionExact:
                 "app.services.mcp.mcp_client.update_user_integration_status",
                 new_callable=AsyncMock,
             ) as mock_status,
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock),
             patch("app.services.mcp.mcp_client.log") as mock_log,
         ):
             await client._record_connection(_make_mcp_config(), INTEGRATION_ID)
@@ -5246,7 +5249,26 @@ class TestRecordConnectionExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_unauthenticated", "update_status_connected"]
+        assert ok_labels == [
+            "store_unauthenticated",
+            "update_status_connected",
+            "clear_connect_failed",
+        ]
+
+    async def test_a_connect_that_succeeds_clears_only_an_earlier_failed_connect(self):
+        client = MCPClient(user_id=USER_ID)
+        with (
+            patch(
+                "app.services.mcp.mcp_client.update_user_integration_status",
+                new_callable=AsyncMock,
+            ),
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock) as recorded,
+        ):
+            await client._record_connection(_make_mcp_config(requires_auth=True), INTEGRATION_ID)
+
+        recorded.assert_awaited_once_with(
+            USER_ID, INTEGRATION_ID, None, only_from=ReadIssue.CONNECT_FAILED
+        )
 
     async def test_failing_write_logs_warning_with_its_label_only(self):
         client = MCPClient(user_id=USER_ID)
@@ -5257,6 +5279,7 @@ class TestRecordConnectionExact:
                 new_callable=AsyncMock,
                 side_effect=Exception("status write failed"),
             ),
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock),
             patch("app.services.mcp.mcp_client.log") as mock_log,
         ):
             await client._record_connection(_make_mcp_config(requires_auth=True), INTEGRATION_ID)
@@ -5534,12 +5557,49 @@ class TestHandleConnectFailureExact:
             error_type="RuntimeError",
         )
         mock_log.warning.assert_called_once_with(
-            f"{LogTag.MCP} Transient connection failure — keeping "
-            f"connected status so next attempt retries with current tokens",
+            f"{LogTag.MCP} Connect failed with the sign-in intact — keeping its status, "
+            "recording it as unreadable",
             integration_id=INTEGRATION_ID,
             error="connection reset by peer",
             error_type="RuntimeError",
         )
+
+    async def test_a_failed_connect_that_is_no_sign_in_problem_records_the_app_unreadable(self):
+        """Seen live: connecting Manicule raised KeyError, logged as transient, and nothing recorded it."""
+        client = MCPClient(user_id=USER_ID)
+        client._reset_to_disconnected = AsyncMock()
+        with (
+            patch("app.services.mcp.mcp_client.record_read", new_callable=AsyncMock) as recorded,
+            patch("app.services.mcp.mcp_client.log"),
+        ):
+            await client._handle_connect_failure(
+                KeyError("shopping_search"), INTEGRATION_ID, _make_mcp_config()
+            )
+
+        recorded.assert_awaited_once_with(USER_ID, INTEGRATION_ID, ReadIssue.CONNECT_FAILED)
+
+    async def test_a_failed_status_write_never_hides_the_connects_own_failure(self):
+        """Review: a repository error replaced the connect error its callers handle."""
+        client = MCPClient(user_id=USER_ID)
+        client._reset_to_disconnected = AsyncMock()
+        connect_failure = KeyError("shopping_search")
+        with (
+            patch(
+                "app.services.mcp.mcp_client.record_read",
+                new_callable=AsyncMock,
+                side_effect=RepositoryError("database is down"),
+            ),
+            patch("app.services.mcp.mcp_client.log"),
+            pytest.raises(KeyError) as raised,
+        ):
+            await client._handle_connect_failure(
+                connect_failure, INTEGRATION_ID, _make_mcp_config()
+            )
+
+        assert raised.value is connect_failure
+        assert raised.value.__notes__ == [
+            "recording the failed connect also failed: database is down"
+        ]
 
     async def test_terminal_auth_failure_expires_the_sign_in_and_says_so(self):
         """A dead credential reaches every caller as a sign-in error, so the brief says reconnect."""
@@ -6173,6 +6233,91 @@ class TestCrossMcpToolNameCollisions:
             mock_resolver.resolve = AsyncMock(
                 side_effect=lambda iid: resolved if iid == "posthog" else context7
             )
+            await client._do_connect("posthog")
+
+        assert tool.name == "posthog_search"
+
+    async def test_a_server_that_warms_while_names_are_read_is_named_from_its_live_tools(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Seen live: two scouts connected Firecrawl and Manicule at once and one crashed with KeyError."""
+        tool = _mock_tool("search")
+        client = MCPClient(user_id=USER_ID)
+        _serve(monkeypatch, client, [tool])
+        resolved = _resolved_named("PostHog")
+        # Context7's stored list predates the tool its server added since.
+        stored = MagicMock(integration_id="context7", tools=[MagicMock()])
+        stored.tools[0].name = "search"
+        context7 = MagicMock(mcp_config=_make_mcp_config())
+        context7.name = "Context7"
+        added = _stamped_tool("docs_query", "Docs.", "Context7", "context7")
+
+        async def records_while_context7_warms(user_id: str) -> list[MagicMock]:
+            client._tools["context7"] = [added]
+            return [stored]
+
+        with (
+            patch(
+                "app.services.mcp.mcp_client.connected_tool_records",
+                new=AsyncMock(side_effect=records_while_context7_warms),
+            ),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+        ):
+            mock_resolver.resolve = AsyncMock(
+                side_effect=lambda iid: resolved if iid == "posthog" else context7
+            )
+            await client._do_connect("posthog")
+
+        assert (tool.name, added.name) == ("search", "docs_query")
+
+    async def test_a_warm_server_is_named_from_memory_without_resolving_its_stored_list(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        client = MCPClient(user_id=USER_ID)
+        client._tools["context7"] = [_stamped_tool("search", "Docs.", "Context7", "context7")]
+        _serve(monkeypatch, client, [_mock_tool("events")])
+        stored = MagicMock(integration_id="context7", tools=[MagicMock()])
+        stored.tools[0].name = "search"
+
+        with (
+            patch(
+                "app.services.mcp.mcp_client.connected_tool_records",
+                new=AsyncMock(return_value=[stored]),
+            ),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=_resolved_named("PostHog"))
+            await client._do_connect("posthog")
+
+        assert [c.args for c in mock_resolver.resolve.await_args_list] == [("posthog",)]
+
+    async def test_a_warm_server_evicted_while_names_are_read_still_names_its_tools(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: an eviction during the stored-list lookup lost the evicted server's names."""
+        tool = _mock_tool("search")
+        client = MCPClient(user_id=USER_ID)
+        client._tools["context7"] = [_stamped_tool("search", "Docs.", "Context7", "context7")]
+        _serve(monkeypatch, client, [tool])
+        stored = MagicMock(integration_id="linear", tools=[MagicMock()])
+        stored.tools[0].name = "issues"
+        posthog = _resolved_named("PostHog")
+
+        async def resolve_while_context7_is_evicted(iid: str) -> MagicMock:
+            if iid == "posthog":
+                return posthog
+            # Linear's stored list is being resolved: context7's session drops meanwhile.
+            client._tools.pop("context7", None)
+            return MagicMock(mcp_config=None)
+
+        with (
+            patch(
+                "app.services.mcp.mcp_client.connected_tool_records",
+                new=AsyncMock(return_value=[stored]),
+            ),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+        ):
+            mock_resolver.resolve = AsyncMock(side_effect=resolve_while_context7_is_evicted)
             await client._do_connect("posthog")
 
         assert tool.name == "posthog_search"

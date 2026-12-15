@@ -302,6 +302,8 @@ class ScoutOutcome(StrEnum):
     #: Took a recipe another user's learn made, with no model call; replayed as its baseline.
     ADOPTED = "adopted"
     NOTHING_TO_WATCH = "nothing_to_watch"
+    #: Read by its baseline call: no recipe yet, or the recipe could not read it this time.
+    BASELINE = "baseline"
     SKIPPED = "skipped"
 
 
@@ -314,6 +316,8 @@ class ScoutSkipReason(StrEnum):
     LEARN_DEFERRED = "learn_deferred"
     #: Learning failed recently; the scout waits out its backoff before learning again.
     BACKOFF = "backoff"
+    #: This brief's learn raised; it backs off like a learn that froze nothing.
+    LEARN_FAILED = "learn_failed"
     #: The app did not answer the frozen calls; the scout keeps them for the next brief.
     SOURCE_FAILED = "source_failed"
     #: No tool of the integration is classified read-only, so a scout may call none.
@@ -341,9 +345,13 @@ class ScoutResult(BaseModel):
     #: A frozen scout's criteria, which the brief's selection judge reads its replayed rows by.
     criteria: ScoutCriteria | None = None
     skip_reason: ScoutSkipReason | None = None
+    #: Why the recipe did not read the app on a BASELINE turn, which its baseline call read instead.
+    missed: ScoutSkipReason | None = None
     error: str | None = None
     #: Whether the integration has tools that change things, so GAIA can act in it, not only read.
     can_write: bool = False
+    #: The first time GAIA ever read the app: everything it found is backlog, never news.
+    first_read: bool = False
 
 
 class SignalMemoryDocument(UserScopedDocument):

@@ -26,6 +26,7 @@ class SectionScope:
     request_query: str | None = None
     user_id: str | None = None
     subagent_id: str | None = None
+    skill_integration_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,8 @@ class SectionContext:
     #: recall queries it first and falls back to query only on no confident match.
     request_query: str | None = None
     subagent_id: str | None = None
+    #: Integrations a spawn plausibly touches; the skills section appends their indexes.
+    skill_integration_ids: tuple[str, ...] = ()
     vfs_session_id: str | None = None
     active_todo_id: str | None = None
     execution_mode: ExecutionMode = "interactive"
@@ -92,6 +95,7 @@ class SectionContext:
             query=scope.query,
             request_query=scope.request_query,
             subagent_id=scope.subagent_id,
+            skill_integration_ids=scope.skill_integration_ids,
             vfs_session_id=configurable.get("vfs_session_id"),
             active_todo_id=configurable.get("active_todo_id"),
             execution_mode="background" if mode == "background" else "interactive",

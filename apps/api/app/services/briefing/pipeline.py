@@ -164,12 +164,14 @@ async def _run_today(
     stood_run = Run(user, state, clock, spec, stood, reads)
     pool = await _pool(stood_run)
     run = replace(stood_run, standing=await stood.climbed(reads.gathered, pool))
-    if run.standing.quiet_before_composing(pool):
+    # A day it could not read most of its apps is no quiet day: it goes out as an edition.
+    may_be_quiet = not reads.gathered.mostly_unread
+    if may_be_quiet and run.standing.quiet_before_composing(pool):
         return await _quiet(run, pool)
     composed = await compose_brief(user_id, pool, spec)
     laid = lay_out(composed.rendered, pool)
     log_composition(pool, laid)
-    if run.standing.quiet_after_composing(laid, reads.calendar):
+    if may_be_quiet and run.standing.quiet_after_composing(laid, reads.calendar):
         return await _quiet(run, pool)
     await _publish_edition(run, pool, laid, composed)
     return BriefingRunOutcome.SENT

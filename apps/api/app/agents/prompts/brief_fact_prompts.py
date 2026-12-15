@@ -133,11 +133,12 @@ RECENT_OPENINGS = (
 
 UNREAD_NOTE = (
     "Not read this time: {apps}. Nothing is known about what they hold today: never say "
-    "they hold nothing, or that nothing there needs the user."
+    "they hold nothing, or that nothing there needs the user. The brief ends with its own line "
+    "naming them, so never name them yourself."
 )
 SIGNED_OUT_NOTE = (
     " Signed out: {apps}. Their sign-in expired, so they stay unread until the user reconnects "
-    "them in Settings, Integrations: say so in one short line."
+    "them in Settings, Integrations."
 )
 
 #: Said after a day or week whose facts hold no item.

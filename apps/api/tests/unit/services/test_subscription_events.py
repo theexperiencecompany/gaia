@@ -79,6 +79,7 @@ def _row(**overrides: Any) -> SubscriptionDocument:
         "id": "64b64b64b64b64b64b64b64b",
         "dodo_subscription_id": SUBSCRIPTION_DATA_PAYLOAD["subscription_id"],
         "user_id": FAKE_USER_ID,
+        "customer_id": SUBSCRIPTION_DATA_PAYLOAD["customer"]["customer_id"],
         "product_id": SUBSCRIPTION_DATA_PAYLOAD["product_id"],
         "status": "active",
         "quantity": 1,
@@ -256,6 +257,7 @@ class TestScheduledCancelNeverDowngradesEarly:
             patch.object(service, "get_user_subscription_status", new_callable=AsyncMock),
         ):
             service_repo.get_active_for_user = AsyncMock(return_value=row)
+            service_repo.get_latest_for_user = AsyncMock(return_value=row)
             await service.cancel_subscription(FAKE_USER_ID)
 
         written = _written_fields(mock_webhook_subscription_repository)
@@ -305,6 +307,7 @@ class TestActivationCreatesTheRow:
         created = mock_webhook_subscription_repository.create.await_args.args[0]
         assert created.dodo_subscription_id == "sub_xyz789"
         assert created.user_id == FAKE_USER_ID
+        assert created.customer_id == "cust_001"
         assert created.product_id == "prod_abc123"
         assert created.status == "active"
         assert created.quantity == 1
@@ -747,6 +750,7 @@ class TestDesiredState:
             desired = DESIRED_STATE[kind](_sub_data()).model_dump(exclude_unset=True)
             assert desired == {
                 "status": "active",
+                "customer_id": "cust_001",
                 "next_billing_date": datetime(2025, 2, 1, tzinfo=UTC),
                 "previous_billing_date": datetime(2025, 1, 1, tzinfo=UTC),
             }
@@ -757,6 +761,7 @@ class TestDesiredState:
         )
         assert desired.model_dump(exclude_unset=True) == {
             "cancel_at_next_billing_date": True,
+            "customer_id": "cust_001",
             "cancelled_at": datetime(2025, 1, 15, tzinfo=UTC),
             "next_billing_date": datetime(2025, 2, 1, tzinfo=UTC),
         }
@@ -767,6 +772,7 @@ class TestDesiredState:
         )
         assert desired.model_dump(exclude_unset=True) == {
             "cancel_at_next_billing_date": False,
+            "customer_id": "cust_001",
             "status": "cancelled",
         }
 
@@ -779,7 +785,10 @@ class TestDesiredState:
         ],
     )
     def test_a_lapse_is_exactly_its_status(self, kind: SubscriptionEventKind, status: str) -> None:
-        assert DESIRED_STATE[kind](_sub_data()).model_dump(exclude_unset=True) == {"status": status}
+        assert DESIRED_STATE[kind](_sub_data()).model_dump(exclude_unset=True) == {
+            "status": status,
+            "customer_id": "cust_001",
+        }
 
     def test_a_plan_change_is_the_product_quantity_and_price(self) -> None:
         desired = DESIRED_STATE[SubscriptionEventKind.PLAN_CHANGED](
@@ -787,6 +796,7 @@ class TestDesiredState:
         )
         assert desired.model_dump(exclude_unset=True) == {
             "product_id": "prod_new",
+            "customer_id": "cust_001",
             "quantity": 3,
             "recurring_pre_tax_amount": 4500,
         }

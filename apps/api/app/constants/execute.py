@@ -112,3 +112,11 @@ EFFECT_CLAIM_KEY_PREFIX = "execute:effect:"
 EFFECT_CLAIM_TTL_SECONDS = 2 * 86_400
 # Results past this are not kept; a replay is told the call ran instead.
 EFFECT_RESULT_MAX_CHARS = 200_000
+
+# Logical document creates (effect_claims.py): keyed per (user, workflow,
+# tool, title, content digest); re-fires answer with the existing document.
+# A week covers the daily re-pick window for the same email.
+DOC_CREATE_CLAIM_KEY_PREFIX = "execute:doc-create:"
+DOC_CREATE_CLAIM_TTL_SECONDS = 7 * 86_400
+# The Google Docs creates the guard covers.
+DOC_CREATE_TOOLS = frozenset({"GOOGLEDOCS_CREATE_DOCUMENT", "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"})

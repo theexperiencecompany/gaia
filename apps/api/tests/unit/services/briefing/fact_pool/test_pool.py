@@ -20,6 +20,7 @@ from app.constants.briefing import (
     BriefOutcome,
 )
 from app.constants.desk_buckets import DeskBucket
+from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
 from app.db.repositories.email_verdicts import email_verdict_repository
 from app.db.repositories.todos import todo_repository
@@ -39,7 +40,6 @@ from app.models.brief_pool_models import (
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.scout_models import (
     PeopleRole,
-    ScoutSkipReason,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
@@ -393,9 +393,9 @@ class TestTheContextBlock:
         unread = replace(
             CONTEXT,
             unread=[
-                UnreadSource(app="Slack", reason=ScoutSkipReason.FAILED),
-                UnreadSource(app="Notion", reason=ScoutSkipReason.BUDGET),
-                UnreadSource(app="Slack", reason=ScoutSkipReason.SOURCE_FAILED),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="Notion", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
             ],
         )
 
@@ -403,25 +403,27 @@ class TestTheContextBlock:
             "Wed Nov 11, 2026, Asia/Kolkata.",
             "Calendar today: 2 event(s), every one listed below.",
             "Not read this time: Slack, Notion. Nothing is known about what they hold today:"
-            " never say they hold nothing, or that nothing there needs the user.",
+            " never say they hold nothing, or that nothing there needs the user. The brief ends"
+            " with its own line naming them, so never name them yourself.",
         ]
 
     def test_an_app_whose_sign_in_died_is_named_for_a_reconnect(self) -> None:
         unread = replace(
             CONTEXT,
             unread=[
-                UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-                UnreadSource(app="Slack", reason=ScoutSkipReason.FAILED),
-                UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-                UnreadSource(app="Linear", reason=ScoutSkipReason.SIGNED_OUT),
+                UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+                UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT),
             ],
         )
 
         assert context_block(unread).splitlines()[2] == (
             "Not read this time: GitHub, Slack, Linear. Nothing is known about what they hold"
-            " today: never say they hold nothing, or that nothing there needs the user. Signed"
+            " today: never say they hold nothing, or that nothing there needs the user. The"
+            " brief ends with its own line naming them, so never name them yourself. Signed"
             " out: GitHub, Linear. Their sign-in expired, so they stay unread until the user"
-            " reconnects them in Settings, Integrations: say so in one short line."
+            " reconnects them in Settings, Integrations."
         )
 
 
