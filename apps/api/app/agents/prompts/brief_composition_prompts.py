@@ -44,10 +44,14 @@ What is noise:
 - Routine chores, shopping, entertainment, reference material.
 - A failed run that recovered, a one-off sync blip, a retry nobody needs to see.
 - A chart of a flat or tiny series, or one that repeats a list already in the brief.
+- GAIA's own work that is simply underway, running again or scheduled ("in progress", "open"):
+  leave it out unless it failed, waits on the user, or produced something they can use today.
+- A line whose only news is that something still exists: "still on your list", "still undated",
+  "still open". Leave it out; never write one to fill a group or a note.
 
 A todo of the user's own with no due date (state "on their list, undated") is only still open,
-never urgent and never the lead: place one when the day has room or a reason for it, in a quiet
-group headed as what it is ("Still on your list"), never as decisions or anything waiting.
+never urgent and never the lead: place one only when there is a reason for it today, never as
+decisions or anything waiting, and never just to say it is still undated.
 An item marked "already shown, still open" is no news: an earlier brief showed it as it stands.
 Place it only when it matters more today (it came due, it has waited too long), framed as still
 open; never lead with it when anything new needs the user.
@@ -112,8 +116,9 @@ open; never lead with it when anything new needs the user.
   their days, spark one); bar draws one series of at most {max_bars} points; stacked_bar stacks
   two or more series of one unit that share their days or categories.
 - At most {max_blocks} blocks and {max_charts} charts.
-- Every group that holds news is said: place one of its items, or write a note that sums it up and
-  names it in covers. One busy app never crowds out the rest; a quiet app's news gets its line.
+- Every app group that holds news is said: place one of its items, or write a note that sums up
+  what changed there and names it in covers. One busy app never crowds out the rest; a quiet app's
+  news gets its line. GAIA's own group is held to this rule only through its must-show items.
 - In headings, chart titles, takeaways and notes you never type a figure, a time or a
   date. Write a slot and code fills it: {fact_slot} is item N's title, {fact_time_slot} its time
   (only on an item whose line shows "at" or "due"), {series_slot} one of the figures

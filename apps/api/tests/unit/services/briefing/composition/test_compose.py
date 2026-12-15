@@ -529,6 +529,22 @@ class TestEveryGroupWithNewsIsSaid:
         assert model.await_count == 1
         assert composed.written == placed
 
+    async def test_gaias_own_running_work_is_not_owed_a_mention(self, model: AsyncMock) -> None:
+        """Side by side (Dec 15): coverage forced "X is underway" lines for GAIA's own work."""
+        running = BriefCandidate(
+            origin=CandidateOrigin.TRACKED,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.GAIA,
+            title="Sunday video loop",
+        )
+        pool = replace(POOL, items={**POOL.items, 2: running})
+        model.return_value = _GOOD
+
+        await compose_brief(USER, pool, DAILY)
+
+        assert model.await_count == 1
+
     async def test_a_note_covering_a_group_the_pool_lacks_is_sent_back(
         self, model: AsyncMock
     ) -> None:
