@@ -10,7 +10,6 @@ from typing import NamedTuple
 from app.config.oauth_config import canonical_integration_id
 from app.constants.integrations import IntegrationStatus, ReadIssue, ReadReason
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.unit_of_work import unit_of_work
 from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations.user_integration_status import announce_integration_changed
 from app.services.integrations.user_integrations import (
@@ -52,21 +51,9 @@ async def record_read(
         await _changed(user_id, integration_id)
 
 
-async def record_read_ok(user_id: str, integration_id: str) -> bool:
-    """Record that GAIA read the integration; True when it was its first read ever."""
-    cleared, first = await _clear_and_stamp(user_id, integration_id)
-    if cleared:
-        log.info("integrations.read_issue_changed", integration_id=integration_id, read_issue=None)
-        await _changed(user_id, integration_id)
-    return first
-
-
-@unit_of_work
-async def _clear_and_stamp(user_id: str, integration_id: str) -> tuple[bool, bool]:
-    """Clear the read issue and stamp the first read together; say whether each changed."""
-    cleared = await user_integration_repository.set_read_issue(user_id, integration_id, None)
-    first = await user_integration_repository.mark_first_read(user_id, integration_id)
-    return cleared, first
+async def record_first_read(user_id: str, integration_id: str) -> bool:
+    """Stamp GAIA's first read of the integration; True when this read is it."""
+    return await user_integration_repository.mark_first_read(user_id, integration_id)
 
 
 async def _changed(user_id: str, integration_id: str) -> None:

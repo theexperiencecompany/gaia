@@ -160,6 +160,27 @@ class TestReadingTheAnswer:
 
         assert source is not None and source.items_path == "notifications"
 
+    def test_lists_are_ranked_by_the_items_that_read_not_by_their_rows(self) -> None:
+        """Review: a list with one readable row and two bare ones outranked two readable issues."""
+        answer = {
+            "metadata": [{"id": "m1", "title": "meta"}, {"value": 1}, {"value": 2}],
+            "issues": [{"id": "i1", "title": "one"}, {"id": "i2", "title": "two"}],
+        }
+
+        source = baseline_source(answer, "issues")
+
+        assert source is not None and source.items_path == "issues"
+
+    def test_an_item_with_an_id_but_no_title_is_not_counted_as_readable(self) -> None:
+        answer = {
+            "people": [{"id": "1", "title": "a"}, {"id": "2"}, {"id": "3"}],
+            "issues": [{"id": "i1", "title": "one"}, {"id": "i2", "title": "two"}],
+        }
+
+        source = baseline_source(answer, "issues")
+
+        assert source is not None and source.items_path == "issues"
+
     def test_of_two_lists_as_long_the_first_is_read(self) -> None:
         answer = {"open": [{"id": "1", "title": "a"}], "closed": [{"id": "2", "title": "b"}]}
 

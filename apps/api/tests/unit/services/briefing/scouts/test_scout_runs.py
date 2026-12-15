@@ -230,9 +230,8 @@ class Scouts:
     #: The apps GAIA has read before, by the stamp on their records.
     read_before: set[str] = field(default_factory=set)
 
-    async def record_read_ok(self, user_id: str, integration_id: str) -> bool:
+    async def record_first_read(self, user_id: str, integration_id: str) -> bool:
         assert user_id == USER_ID
-        self.read_issues[integration_id] = None
         first = integration_id not in self.read_before
         self.read_before.add(integration_id)
         return first
@@ -330,7 +329,7 @@ def scouts(
     monkeypatch.setattr(service, "is_paid", paid)
     monkeypatch.setattr(baseline, "replay_scout_calls", s.baseline)
     monkeypatch.setattr(service, "record_read", s.record_read)
-    monkeypatch.setattr(service, "record_read_ok", s.record_read_ok)
+    monkeypatch.setattr(service, "record_first_read", s.record_first_read)
     with time_machine.travel(_NOW, tick=False):
         yield s
 
@@ -681,20 +680,45 @@ class TestTypedSkips:
 
         assert scouts.read_issues == {"linear": None}
 
-    async def test_only_the_apps_first_read_ever_is_marked_first(self, scouts: Scouts) -> None:
-        scouts.keep(_scout(LINEAR))
+    async def test_a_read_at_connect_leaves_the_backlog_to_the_first_brief(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: a connect-time read stamped the first read, so the first brief called the backlog news."""
+        scouts.learn.side_effect = TimeoutError()
+        await service.learn_connected_integration(USER, "linear")
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
 
-        [first] = await service.run_scouts(USER)
-        [again] = await service.run_scouts(USER)
+        signals = await service.scout_signals(USER, _NOW)
 
-        assert (first.first_read, again.first_read) == (True, False)
+        assert [r.baseline for r in signals.remembered] == [True]
 
-    async def test_a_failed_read_is_never_the_apps_first_read(self, scouts: Scouts) -> None:
+    async def test_only_the_apps_first_baseline_read_ever_is_its_backlog(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scouts.stored["linear"] = _failed(1, _NOW + timedelta(days=1))
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+
+        first = await service.scout_signals(USER, _NOW)
+        again = await service.scout_signals(USER, _NOW)
+
+        assert [r.baseline for r in first.remembered] == [True]
+        assert [r.baseline for r in again.remembered] == [False]
+        assert scouts.read_before == {"linear"}
+
+    async def test_a_failed_read_never_stamps_a_first_read(self, scouts: Scouts) -> None:
         scouts.read_only = {}
 
-        [result] = await service.run_scouts(USER)
+        await service.scout_signals(USER, _NOW)
 
-        assert (result.first_read, scouts.read_before) == (False, set())
+        assert scouts.read_before == set()
 
     async def test_a_learn_that_froze_nothing_and_found_nothing_reads_by_the_baseline_call(
         self, scouts: Scouts
@@ -1241,7 +1265,6 @@ class TestSharedRecipes:
             app="Linear",
             outcome=ScoutOutcome.NOTHING_TO_WATCH,
             can_write=True,
-            first_read=True,
         )
         scouts.learn.assert_not_awaited()
         scouts.watch.assert_not_awaited()
@@ -1336,31 +1359,6 @@ class TestSharedRecipes:
         signals = await service.scout_signals(USER, _NOW)
 
         assert [r.baseline for r in signals.remembered] == [True]
-
-    @pytest.mark.parametrize("first", [True, False], ids=["first-read", "read-before"])
-    async def test_a_baseline_read_is_backlog_only_on_the_apps_first_read_ever(
-        self, monkeypatch: pytest.MonkeyPatch, first: bool
-    ) -> None:
-        """Review: yesterday's rows gone and today's all new must still be news, not a first read."""
-        results = [
-            ScoutResult(
-                integration_id="linear",
-                app="Linear",
-                outcome=ScoutOutcome.BASELINE,
-                signals=[_signal(LINEAR, "ENG-9")],
-                first_read=first,
-            )
-        ]
-        monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
-        monkeypatch.setattr(
-            service,
-            "remember",
-            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
-        )
-
-        signals = await service.scout_signals(USER, _NOW)
-
-        assert [r.baseline for r in signals.remembered] == [first]
 
 
 class TestWhatEachScoutIsHanded:

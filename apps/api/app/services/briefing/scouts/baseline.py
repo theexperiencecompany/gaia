@@ -86,8 +86,18 @@ def _source_at(path: str, items: list[object], kind: str) -> SignalSource | None
     )
 
 
+def _readable(items: list[object], fields: SignalFields) -> int:
+    """Count the items that hold their id and title as text: the rows a source would read."""
+    return sum(
+        isinstance(item, Mapping)
+        and _is_text(item.get(fields.external_id))
+        and _is_text(item.get(fields.title))
+        for item in items
+    )
+
+
 def _readable_lists(value: object, kind: str, path: str = "") -> list[tuple[int, SignalSource]]:
-    """Return every list of objects in value whose items read as signals, with its length.
+    """Return every list of objects in value whose items read as signals, with how many read.
 
     A key holding a dot is passed over: the items path reads dots as nesting.
     """
@@ -95,7 +105,7 @@ def _readable_lists(value: object, kind: str, path: str = "") -> list[tuple[int,
     if isinstance(value, list) and value and all(isinstance(item, Mapping) for item in value):
         source = _source_at(path, value, kind)
         if source is not None:
-            found.append((len(value), source))
+            found.append((_readable(value, source.fields), source))
     if isinstance(value, Mapping):
         for key, child in value.items():
             if isinstance(key, str) and "." not in key:

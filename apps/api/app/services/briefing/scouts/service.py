@@ -19,6 +19,7 @@ from app.constants.scouts import (
 )
 from app.constants.user_activity import ActivityStatus
 from app.db.redis import AsyncRedisCommands
+from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
 from app.models.scout_models import (
     RefreshedScouts,
@@ -34,7 +35,7 @@ from app.services.briefing.scouts.metrics import record_scout_turn
 from app.services.briefing.scouts.redis_client import scouts_redis
 from app.services.briefing.scouts.tools import ScoutIntegration, scout_integrations
 from app.services.briefing.scouts.turn import run_scout, scout_turn
-from app.services.integrations.read_status import record_read, record_read_ok
+from app.services.integrations.read_status import record_first_read, record_read
 from app.services.user_activity.status import activity_status_of
 from shared.py.wide_events import log
 
@@ -46,7 +47,7 @@ _NOT_A_READ = frozenset({ScoutSkipReason.SIGNED_OUT, ScoutSkipReason.UNKNOWN_INT
 
 
 async def _recorded(user_id: str, result: ScoutResult) -> ScoutResult:
-    """Record on the integration whether this brief read it, and why not; mark the app's first read."""
+    """Record on the integration whether this brief read it, and why not."""
     if result.skip_reason in _NOT_A_READ:
         return result
     if result.outcome is ScoutOutcome.SKIPPED:
@@ -57,8 +58,8 @@ async def _recorded(user_id: str, result: ScoutResult) -> ScoutResult:
         )
         await record_read(user_id, result.integration_id, issue)
         return result
-    first = await record_read_ok(user_id, result.integration_id)
-    return result.model_copy(update={"first_read": first})
+    await record_read(user_id, result.integration_id, None)
+    return result
 
 
 async def _scouts_skipped(user_id: str) -> ScoutSkipReason | None:
@@ -99,10 +100,25 @@ async def run_scouts(user: UserDocument) -> list[ScoutResult]:
     return results
 
 
-def _first_read(result: ScoutResult) -> bool:
-    """Whether the turn read the app's backlog: a learn or adoption, or a baseline call reading it for the first time ever."""
-    baseline_first = result.outcome is ScoutOutcome.BASELINE and result.first_read
-    return result.outcome in _FIRST_READS or baseline_first
+@unit_of_work
+async def _remembered(
+    user_id: str, results: list[ScoutResult], seen: datetime
+) -> list[RememberedSignal]:
+    """Remember every signal and stamp each app's first read together; a first read's rows are its backlog.
+
+    Stamped here, where the rows are remembered, so a read at connect time never uses it up.
+    """
+    remembered = await remember(user_id, [s for r in results for s in r.signals], seen)
+    first_reads = {r.integration_id for r in results if r.outcome in _FIRST_READS}
+    for result in results:
+        if result.outcome is ScoutOutcome.BASELINE and await record_first_read(
+            user_id, result.integration_id
+        ):
+            first_reads.add(result.integration_id)
+    return [
+        r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
+        for r in remembered
+    ]
 
 
 @dataclass(frozen=True)
@@ -147,13 +163,7 @@ async def scout_signals(user: UserDocument, now: datetime) -> ScoutSignals:
     refreshed = RefreshedScouts.model_validate_json(kept) if kept is not None else None
     results = refreshed.results if refreshed is not None else await run_scouts(user)
     seen = refreshed.fetched_at if refreshed is not None else now
-    remembered = await remember(user.id, [s for r in results for s in r.signals], seen)
-    # A first read of an app finds its whole backlog: remembered as seen, never news.
-    first_reads = {r.integration_id for r in results if _first_read(r)}
-    remembered = [
-        r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
-        for r in remembered
-    ]
+    remembered = await _remembered(user.id, results, seen)
     criteria = {r.app: r.criteria.line() for r in results if r.criteria is not None}
     return ScoutSignals(remembered=remembered, criteria=criteria, results=results)
 
