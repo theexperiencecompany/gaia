@@ -53,9 +53,7 @@ def _asked(approval_id: str) -> ApprovalRequested:
         id=f"approval:{approval_id}",
         task_id="t1",
         approval_id=approval_id,
-        description=ApprovalDescription(
-            action="Act", headline="Act", question="Can I?", confirm="do it", details=[]
-        ),
+        description=ApprovalDescription(action="Act", headline="Act", details=[]),
     )
 
 

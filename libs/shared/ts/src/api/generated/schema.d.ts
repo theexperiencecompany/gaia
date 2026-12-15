@@ -6635,23 +6635,17 @@ export interface components {
         };
         /**
          * ApprovalDescription
-         * @description A gated call in plain words, rendered the same by web cards and bot prompts.
+         * @description A gated call in plain words, rendered the same by web and bot cards.
          */
         ApprovalDescription: {
             /** Action */
             action: string;
-            /** Change Note */
-            change_note?: string | null;
             /** Changes */
             changes?: components["schemas"]["ApprovalDetail"][];
-            /** Confirm */
-            confirm: string;
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
             /** Headline */
             headline: string;
-            /** Question */
-            question?: string | null;
         };
         /**
          * ApprovalDetail
@@ -8215,8 +8209,6 @@ export interface components {
          */
         BrowserHandoffSnapshot: {
             category: components["schemas"]["SensitiveCategory"];
-            /** Chat Ask */
-            chat_ask?: string[];
             /** Handoff Id */
             handoff_id: string;
             /**
@@ -8229,11 +8221,6 @@ export interface components {
              * @default null
              */
             live_view_url?: string | null;
-            /**
-             * Login Note
-             * @default null
-             */
-            login_note?: string | null;
             mode: components["schemas"]["HandoffMode"];
             /** Reason */
             reason: string;

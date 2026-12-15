@@ -164,8 +164,6 @@ class TestWhyThisItem:
             description=ApprovalDescription(
                 action="Send an email",
                 headline="Email Bob",
-                question="Can I email Bob?",
-                confirm="send it",
                 details=[],
             ),
         )

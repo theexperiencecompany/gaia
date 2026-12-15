@@ -6,9 +6,10 @@ user as long as an ask may (store.py). Their Done on the card settles it here,
 a reply in chat when the run it starts reaches the browser (live.py); either
 way a normal executor run carries on on the same browser (live.settle_handoff).
 A Stop on the card is a Stop of the conversation, which releases it. A sign-in
-the user finishes is saved for that site as the handoff settles. A background
-run's chat has no follower, so its ask is also sent to the user; every chat app's card
-carries the ask its bot shows (handoff_notify.py).
+the user finishes is saved for that site as the handoff settles. On a chat app,
+GAIA writes the ask to the user from the card's facts (handoff_notify.py): in the
+DM it was asked in, or, for a background run's chat that no bot follows, the chat
+app its results go to.
 """
 
 from __future__ import annotations
@@ -17,27 +18,24 @@ import uuid
 
 from app.config.settings import settings
 from app.constants.browser import (
-    BROWSER_LOGIN_SAVED_NOTE,
     HANDOFF_ASKED,
     HandoffKind,
     HandoffMode,
     HandoffStatus,
     SensitiveCategory,
 )
+from app.constants.notifications import NotificationChannel
 from app.models.chat_models import SourceCategory
+from app.models.notification.notification_models import ChannelConfig
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser.cards import show_handoff
-from app.services.browser.handoff_notify import (
-    AskedIn,
-    chat_ask_bubbles,
-    notify_handoff_pending,
-)
+from app.services.browser.handoff_notify import AskedIn, tell_handoff_pending
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.live_view import create_live_view_link
 from app.services.browser.store import PendingHandoff, UserStep
 from app.services.conversation.bot_followers import followed_session
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.delivery.unwatched import unwatched_chat
+from app.services.delivery.unwatched import unwatched_chat, waiting_channels
 
 _CATEGORY: dict[HandoffKind, SensitiveCategory] = {
     HandoffKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
@@ -74,7 +72,6 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         session_id=session_id,
         status=HandoffStatus.PENDING,
         saves_login=saves_login,
-        login_note=BROWSER_LOGIN_SAVED_NOTE if saves_login else None,
         live_view_url=(
             await create_live_view_link(session_id, owner.user_id, handoff_id)
             # Only the web chat has the live view on its card: a chat app's user takes over through a link.
@@ -82,14 +79,22 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
             else None
         ),
     )
-    if asked_in is not None:
-        asked = chat_ask_bubbles(card, owner.conversation_id, asked_in)
-        card = card.model_copy(update={"chat_ask": asked})
     await show_handoff(browser, card)
-    if reach is not None:
+    if asked_in is not None:
         # After the card: the card is the hand-off of record, the chat app only a copy of it.
-        await notify_handoff_pending(owner.user_id, card, reach)
+        await tell_handoff_pending(
+            owner.user_id, owner.conversation_id, card, asked_in, _ask_channels(owner, reach)
+        )
     return HANDOFF_ASKED
+
+
+def _ask_channels(owner: BrowserOwner, reach: ChatChannel | None) -> tuple[ChannelConfig, ...]:
+    """Return where the ask goes: a background run's to its phone and chat app, a followed chat's to that chat app."""
+    if reach is not None:
+        return tuple(waiting_channels(reach))
+    if owner.source is None:
+        raise ValueError("a chat app's ask needs the chat app it was asked on")
+    return (ChannelConfig(channel_type=NotificationChannel(owner.source.value)),)
 
 
 async def _asked_in(owner: BrowserOwner, reach: ChatChannel | None) -> AskedIn | None:

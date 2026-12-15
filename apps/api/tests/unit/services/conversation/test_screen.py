@@ -725,7 +725,6 @@ def test_an_approval_card_carries_the_calls_plain_description_for_every_surface(
     described = ApprovalDescription(
         action="Pay an invoice",
         headline="Pay invoice INV-7 to Acme",
-        confirm="pay it",
         details=[
             ApprovalDetail(label="Amount", value="$120"),
             ApprovalDetail(label="Payee", value="Acme"),
