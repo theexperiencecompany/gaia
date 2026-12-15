@@ -855,5 +855,6 @@ async def test_the_channels_that_failed_are_remembered_for_the_batch_for_a_limit
         await deliver_ask_batch(CTX, USER)
 
     key = f"{ASK_BATCH_STATE_KEY_PREFIX}failed:batch-1"
-    assert await fake_redis.smembers(key) == {"telegram"}
+    remembered = set(await fake_redis.execute_command("SMEMBERS", key))
+    assert remembered == {"telegram"}
     assert 0 < await fake_redis.ttl(key) <= ASK_BATCH_STATE_TTL_SECONDS
