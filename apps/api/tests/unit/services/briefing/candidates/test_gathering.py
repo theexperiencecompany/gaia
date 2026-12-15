@@ -552,6 +552,7 @@ class TestNothingIsDroppedByCount:
         async with captured_wide_event() as event:
             gathered = await _gathered_signals(*linear, *slack)
 
+        assert list(gathered.pool) == list(range(1, 32))
         assert len(_titles(gathered, "linear")) == 28
         assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
         assert "pool_capped" not in event.get("briefing", {})

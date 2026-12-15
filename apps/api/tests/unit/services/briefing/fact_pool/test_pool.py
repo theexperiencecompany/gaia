@@ -50,6 +50,7 @@ from app.models.todo_models import ExternalRefSource
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import DayWindow
+from app.services.briefing.fact_pool import render
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext, PoolReads, build_fact_pool
 from app.services.briefing.fact_pool.render import (
     Voiced,
@@ -877,6 +878,64 @@ class TestAnEmptyPool:
             "G1 | Gmail | items 1, 3 | 1 with news",
             "G2 | Linear | items 2, 5 | 1 with news",
         ]
+        assert "GROUPS\n" + "\n".join(group_lines(pool)) + "\nSERIES" in pool_block(pool)
+
+    def test_an_event_or_must_show_item_is_listed_and_the_items_after_it_still_are(self) -> None:
+        def item(n: int, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n}",
+                }
+                | fields
+            )
+
+        items = {
+            1: item(1, origin="event", source="googlecalendar", app="Google Calendar"),
+            2: item(2, must_show=MustShowReason.REAL_PROBLEM),
+            3: item(3),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        assert item_lines(pool) == [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
+
+    @pytest.mark.parametrize("over", [0, 1], ids=["fits-exactly", "one-char-over"])
+    def test_a_line_that_fits_its_groups_share_exactly_is_listed_whole_and_one_over_is_not(
+        self, monkeypatch: pytest.MonkeyPatch, over: int
+    ) -> None:
+        def row(n: int) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n}",
+                }
+            )
+
+        items = {n: row(n) for n in range(1, 4)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        whole = [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
+        short = [f"{n}. [Linear] ENG-{n}" for n in (1, 2, 3)]
+        monkeypatch.setattr(render, "BRIEF_GROUP_LINES_CHARS", len(whole[0]) + len(whole[1]) - over)
+        monkeypatch.setattr(
+            render, "BRIEF_GROUP_TITLES_CHARS", len(short[2]) + (len(short[1]) - 1) * over
+        )
+
+        lines = item_lines(pool)
+
+        if over:
+            assert lines == [
+                whole[0],
+                short[1],
+                "and 1 more items of G1, not listed: sum them up in the group's note",
+            ]
+        else:
+            assert lines == [whole[0], whole[1], short[2]]
 
     def test_a_flooded_group_is_listed_in_a_bounded_share_and_its_must_show_items_whole(
         self,

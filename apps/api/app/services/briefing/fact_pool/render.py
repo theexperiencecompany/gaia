@@ -261,8 +261,11 @@ def item_lines(pool: FactPool) -> list[str]:
     for item_id, item in pool.items.items():
         line = item_line(item_id, item, clock)
         group = group_of.get(item_id)
-        if group is None or item.must_show or whole[group] + len(line) <= BRIEF_GROUP_LINES_CHARS:
-            whole[group or ""] += len(line)
+        if group is None or item.must_show:
+            lines.append(line)
+            continue
+        if whole[group] + len(line) <= BRIEF_GROUP_LINES_CHARS:
+            whole[group] += len(line)
             lines.append(line)
             continue
         short = TITLE_ONLY_LINE.format(id=item_id, app=item.app, title=item.title)
