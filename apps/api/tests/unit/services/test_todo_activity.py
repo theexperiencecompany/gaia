@@ -42,6 +42,14 @@ class TestActivityLine:
         [entry] = activity_entries(line)
         assert entry.facts == {"summary": "Sent the deck's v2"}
 
+    def test_a_fact_whose_value_holds_an_equals_sign_reads_back_whole(self) -> None:
+        line = activity_line(TodoActivityEvent.MAINTENANCE, {"action": "set a=1 b=2"}, at=AT)
+
+        [entry] = activity_entries(line)
+        assert entry.facts == {"action": "set a=1 b=2"}
+        [bare] = activity_entries(activity_line(TodoActivityEvent.MAINTENANCE, {"q": "x=1"}, at=AT))
+        assert bare.facts == {"q": "x=1"}
+
     def test_an_entry_with_no_facts_has_no_trailing_space(self) -> None:
         assert activity_line(TodoActivityEvent.CREATED, at=AT).endswith("[created]")
 

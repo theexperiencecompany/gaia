@@ -827,16 +827,20 @@ class TestUnregisterSubscription:
             ),
         ):
             removed = await unregister_subscription(TODO_ID, USER_ID, gone.id)
+            await unregister_subscription(TODO_ID, USER_ID, gone.id, reason="expired")
 
         assert removed == gone
-        remove.assert_awaited_once_with(TODO_ID, user_id=USER_ID, subscription_ids=[gone.id])
-        unregister.assert_awaited_once_with(USER_ID, INSTANCE_TRIGGER, ["ti_1"], todo_id=TODO_ID)
-        activity.assert_awaited_once_with(
-            TODO_ID,
-            USER_ID,
-            TodoActivityEvent.WATCH_REMOVED,
-            {"trigger": INSTANCE_TRIGGER},
-        )
+        remove.assert_awaited_with(TODO_ID, user_id=USER_ID, subscription_ids=[gone.id])
+        unregister.assert_awaited_with(USER_ID, INSTANCE_TRIGGER, ["ti_1"], todo_id=TODO_ID)
+        assert [c.args for c in activity.await_args_list] == [
+            (TODO_ID, USER_ID, TodoActivityEvent.WATCH_REMOVED, {"trigger": INSTANCE_TRIGGER}),
+            (
+                TODO_ID,
+                USER_ID,
+                TodoActivityEvent.WATCH_REMOVED,
+                {"trigger": INSTANCE_TRIGGER, "reason": "expired"},
+            ),
+        ]
 
     async def test_a_watch_the_todo_does_not_hold_is_a_no_op(self, activity: AsyncMock) -> None:
         unregister = AsyncMock(return_value=True)
@@ -1199,7 +1203,9 @@ class TestOneAccountsWatches:
                 "app.services.triggers.subscription_service.todo_repository.pause_trigger_subscriptions",
                 pause,
             ),
-            patch("app.services.triggers.subscription_service.record_todo_activity", AsyncMock()),
+            patch(
+                "app.services.triggers.subscription_service.record_todo_activity", AsyncMock()
+            ) as activity,
         ):
             paused = await pause_subscriptions_for_trigger_names(
                 USER_ID,
@@ -1210,6 +1216,12 @@ class TestOneAccountsWatches:
         assert paused == 1
         pause.assert_awaited_once_with(
             "58afedd7697690e5ee20c00c", user_id=USER_ID, subscription_ids={"s-work"}
+        )
+        activity.assert_awaited_once_with(
+            "58afedd7697690e5ee20c00c",
+            USER_ID,
+            TodoActivityEvent.WATCH_PAUSED,
+            {"trigger": INSTANCE_TRIGGER, "reason": "account_disconnected"},
         )
 
     async def test_an_account_removed_for_good_ends_its_watches_on_active_and_paused_todos(

@@ -3351,13 +3351,19 @@ class TestStaleScheduledFire:
             )
         ]
 
-    async def test_a_fire_whose_schedule_moved_later_does_not_run(self):
+    async def test_a_fire_whose_schedule_moved_later_does_not_run(self, activity):
         later = datetime.now(UTC) + TODO_SCHEDULE_FIRE_GRACE + timedelta(hours=1)
 
         result, run, _repo = await self._fire(_doc(scheduled_at=later))
 
         assert result == "stale_occurrence:d7071d09ca908f903e13d1b4"
         run.assert_not_awaited()
+        assert _recorded(activity) == [
+            (
+                TodoActivityEvent.RUN_SKIPPED,
+                f"reason=stale_occurrence scheduled_at={later.isoformat()}",
+            )
+        ]
 
     async def test_a_fire_at_its_scheduled_time_runs(self):
         result, run, _repo = await self._fire(_doc(scheduled_at=datetime.now(UTC)))
