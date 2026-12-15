@@ -141,11 +141,8 @@ describe("approval_request card", () => {
       integration_name: "Gmail",
       description: {
         headline: "Send the deck to Vee",
-        question: "Send this email?",
-        confirm: "Send email",
         details: [],
         changes: [],
-        change_note: null,
       },
       args_preview: {},
       status,
@@ -160,49 +157,12 @@ describe("approval_request card", () => {
     },
   });
 
-  it("asks a waiting approval with a reply hint and its question", () => {
+  it("shows a waiting approval as its headline with a reply hint", () => {
     const text = renderCardText(postedCard(approval("waiting")));
     expect(text).toContain("**Send the deck to Vee**");
-    expect(text).toContain("Send this email?");
     expect(text).toContain(
       "Reply **yes** to approve, **no** to decline, or tell me what to change.",
     );
-  });
-
-  it("names a re-ask's change once, in the question that leads with it", () => {
-    const text = renderCardText(
-      postedCard(
-        approval("waiting", {
-          description: {
-            headline: "Send the deck to Vee",
-            question: "Updated subject to Deck v2 — still OK to send it?",
-            confirm: "Send email",
-            details: [],
-            changes: [],
-            change_note: "Updated subject to Deck v2",
-          },
-        }),
-      ),
-    );
-    expect(text.split("Updated subject to Deck v2")).toHaveLength(2);
-  });
-
-  it("keeps the change note when there is no question to carry it", () => {
-    const text = renderCardText(
-      postedCard(
-        approval("waiting", {
-          description: {
-            headline: "Send the deck to Vee",
-            question: null,
-            confirm: "Send email",
-            details: [],
-            changes: [],
-            change_note: "Updated subject to Deck v2",
-          },
-        }),
-      ),
-    );
-    expect(text).toContain("Updated subject to Deck v2");
   });
 
   it("shows how long ago the approval was asked", () => {

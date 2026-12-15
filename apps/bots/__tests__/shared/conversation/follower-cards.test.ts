@@ -2,7 +2,7 @@
  * ConversationFollower card delivery:
  * - timeline.cards on ReplyItem, NoticeItem, and settled WorkItem (plus held_cards deduplication)
  * - prepareCard enrichment for integration_connection_required, email_compose_data, approval_request
- * - interactive approval cards via surface.sendCard vs text fallback via formatApprovalPrompt
+ * - interactive approval cards via surface.sendCard vs the card's own text without it
  * - the web search card and the Gmail thread card are not delivered on any bot platform (web only)
  */
 import { getFixture } from "@gaia/shared";
@@ -27,6 +27,7 @@ import {
   EDITING,
   feed,
   NON_EDITING,
+  noticed,
   recorder,
   SLACK,
   sent,
@@ -250,7 +251,7 @@ describe("ConversationFollower card delivery", () => {
     ]);
   });
 
-  it("uses text formatApprovalPrompt on platforms without sendCard", async () => {
+  it("sends the approval card's own text on platforms without sendCard", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -268,8 +269,9 @@ describe("ConversationFollower card delivery", () => {
       ),
     ]);
 
-    expect(sent(calls)).toHaveLength(1);
-    expect(sent(calls)[0]?.text).toContain("Send email to Vee");
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain("Send email to Vee");
   });
 
   it("keeps reply instructions on native approval cards even when prepareCard fails", async () => {

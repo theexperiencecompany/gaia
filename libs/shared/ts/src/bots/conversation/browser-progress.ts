@@ -87,7 +87,7 @@ export class BrowserProgress {
         await this.step(card);
         return;
       case "handoff":
-        await this.handoff(card);
+        this.handoff(card);
         return;
       case "result":
         if (card.replay_url)
@@ -126,12 +126,10 @@ export class BrowserProgress {
     }
   }
 
-  private async handoff(handoff: BrowserHandoffSnapshot): Promise<void> {
-    // Only the ask needs a message: its resolution is acknowledged in the chat itself.
+  private handoff(handoff: BrowserHandoffSnapshot): void {
+    // GAIA writes the ask to the user's chat app itself (browser/handoff_notify.py).
     if (handoff.status !== "pending") return;
     // The user may change the page in the live view: the next step is shown whatever it looks like.
     this.lastFrame = null;
-    // The API writes the ask for the chat it is shown in (browser/handoff_notify.py).
-    if (handoff.chat_ask?.length) await this.notify(handoff.chat_ask);
   }
 }
