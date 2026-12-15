@@ -118,11 +118,18 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
         WRITTEN.title,
         WRITTEN.message,
     )
-    assert (request.id, request.channels, request.details, request.message_class) == (
+    assert (
+        request.id,
+        request.channels,
+        request.details,
+        request.message_class,
+        request.conversation_id,
+    ) == (
         TELL.id,
         list(TELL.channels),
         TELL.details,
         ProactiveMessageClass.EXPIRING,
+        "todo-chat",
     )
     # The comms voice writes it, metered to the user; never a template to fill.
     schema, prompt = writer.await_args.args

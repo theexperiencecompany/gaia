@@ -44,7 +44,7 @@ from app.models.onboarding_models import (
 )
 from app.models.tell_models import MemoriesAdded, TellLink
 from app.models.user_models import UserDocument
-from app.services.delivery.chat_channel import ChatChannel
+from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.onboarding import intelligence_service
 from app.services.onboarding.intelligence_service import (
     InboxScanContext,
@@ -573,6 +573,15 @@ class TestProcessOnboardingIntelligenceCreatesNothingToCleanUp:
 CARD_URL = "https://app.example.test/profile/6d894aa3ee802549d7f340e7"
 
 
+async def _telegram_for_user(user_id: str) -> ProactiveTarget:
+    """Only USER reaches Telegram, so the announcement must look up its own user."""
+    if user_id != USER:
+        return InApp(reason="no_chat_app")
+    return ChatChannel(
+        source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
+    )
+
+
 @pytest.fixture
 def announce_stack() -> Any:
     frontend = MagicMock()
@@ -581,14 +590,7 @@ def announce_stack() -> Any:
         patch(f"{MODULE}.settings", frontend),
         patch(f"{MODULE}.tell_user", AsyncMock()) as told,
         patch(f"{MODULE}.seed_holo_card_conversation", AsyncMock(return_value="conv-1")) as seed,
-        patch(
-            f"{MODULE}.resolve_proactive_target",
-            AsyncMock(
-                return_value=ChatChannel(
-                    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
-                )
-            ),
-        ),
+        patch(f"{MODULE}.resolve_proactive_target", _telegram_for_user),
     ):
         yield told, seed
 

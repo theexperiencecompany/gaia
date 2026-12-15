@@ -508,6 +508,7 @@ class TestNotifyOverdue:
         assert request.facts == (
             TodoAttention(todo="Pay the invoice", state=TodoState.OVERDUE, days=2),
         )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         add_labels.assert_awaited_once_with(
             "d7071d09ca908f903e13d1b4", user_id="user-1", labels=["needs-follow-up"]
         )
