@@ -945,3 +945,14 @@ class TestAQuestionIsToldToTheUserOnce:
                     source=source,
                     wait=wait,
                 )
+
+    async def test_releasing_a_batch_leaves_the_asks_it_already_told_as_told(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        [asked] = await repo.claim_announcements(USER, "batch-1")
+        await repo.mark_announced([asked.id], "batch-1")
+
+        await repo.release_announcements(USER, "batch-1")
+
+        assert await _sql(pg_engine, "SELECT announcement FROM waits") == [("sent",)]

@@ -16,6 +16,8 @@ from app.constants.chat import ConversationSource
 from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_RETRY_DELAY,
+    ASK_BATCH_STATE_KEY_PREFIX,
+    ASK_BATCH_STATE_TTL_SECONDS,
     ProactiveMessageClass,
 )
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
@@ -80,6 +82,7 @@ class World:
     announced: list[str] = field(default_factory=list)
     finished_handoffs: set[str] = field(default_factory=set)
     released: list[str] = field(default_factory=list)
+    batch_id: str = "batch-1"
     open_waits: list[WaitDocument] = field(default_factory=list)
     marks_cleared: int = 0
     expired: set[str] = field(default_factory=lambda: {"posthog", "notion"})
@@ -93,7 +96,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
     state = World()
 
     async def claim_announcements(user_id: str, batch_id: str) -> list[WaitDocument]:
-        assert user_id == USER
+        assert (user_id, batch_id) == (USER, state.batch_id)
         taken = [
             ask
             for ask in state.asks
@@ -103,10 +106,11 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         return taken
 
     async def mark_announced(wait_ids: list[str], batch_id: str) -> None:
+        assert batch_id == state.batch_id
         state.announced.extend(wait_ids)
 
     async def release_announcements(user_id: str, batch_id: str) -> None:
-        assert user_id == USER
+        assert (user_id, batch_id) == (USER, state.batch_id)
         state.released.extend(state.claimed)
         state.claimed.clear()
 
@@ -509,6 +513,7 @@ async def test_an_ask_queued_while_the_batch_sends_is_left_for_the_next_batch(
     assert len(await arq_queue.queued_jobs()) == 2
 
     world.notify.side_effect = None
+    world.batch_id = "batch-2"
     await deliver_ask_batch({"job_id": "batch-2"}, USER)
     assert "Question 2?" in world.notify.await_args.args[0].message
     assert world.announced == [wid(1), wid(2)]
@@ -792,3 +797,63 @@ async def test_a_connection_wait_nobody_queued_does_not_count_as_a_sign_in_alrea
     await deliver_ask_batch(CTX, USER)
 
     assert _sent(world) == "One thing needs you:\n\nQuestion 1?"
+
+
+async def test_a_job_acts_under_its_own_id_for_the_claim_the_record_and_the_release(
+    world: World,
+) -> None:
+    """The fake refuses any batch id but the job's, so a call made under another id fails the batch."""
+    world.batch_id = "job-77"
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch({"job_id": "job-77"}, USER)
+    assert world.announced == [wid(1)]
+
+    world.batch_id = "job-78"
+    world.asks = [_ask(2)]
+    world.delivery = {"todo-2": WorkflowDelivery.NOW}
+    world.notify.side_effect = RuntimeError("down")
+    with pytest.raises(RuntimeError):
+        await deliver_ask_batch({"job_id": "job-78", "job_try": ASK_BATCH_MAX_TRIES}, USER)
+    assert world.released == [wid(2)]
+
+
+async def test_a_held_ask_is_released_by_the_kind_of_run_that_asked(world: World) -> None:
+    world.asks = [_ask(1, waiter=WaiterKind.WORKFLOW)]
+    world.delivery = {"todo-1": WorkflowDelivery.BRIEF}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert world.hold.await_args.args[1].asked_by is WaiterKind.WORKFLOW
+
+
+async def test_a_sent_message_is_remembered_for_the_batch_for_a_limited_time(
+    world: World, fake_redis: FakeRedis
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch(CTX, USER)
+
+    key = f"{ASK_BATCH_STATE_KEY_PREFIX}sent:batch-1"
+    assert await fake_redis.get(key) == "1"
+    assert 0 < await fake_redis.ttl(key) <= ASK_BATCH_STATE_TTL_SECONDS
+
+
+async def test_the_channels_that_failed_are_remembered_for_the_batch_for_a_limited_time(
+    world: World, fake_redis: FakeRedis
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    failed = SimpleNamespace(
+        channel_type="telegram", status=NotificationStatus.FAILED, skipped=False
+    )
+    world.notify.return_value = SimpleNamespace(record=SimpleNamespace(channels=[failed]))
+
+    with pytest.raises(Retry):
+        await deliver_ask_batch(CTX, USER)
+
+    key = f"{ASK_BATCH_STATE_KEY_PREFIX}failed:batch-1"
+    assert await fake_redis.smembers(key) == {"telegram"}
+    assert 0 < await fake_redis.ttl(key) <= ASK_BATCH_STATE_TTL_SECONDS
