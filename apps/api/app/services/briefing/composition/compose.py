@@ -5,10 +5,13 @@ is sent back once with every problem named; past the last attempt code salvages 
 of it (the checked-call policy, briefing.checked_call).
 """
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
-from app.agents.prompts.brief_composition_prompts import COMPOSITION_RETRY_NOTE
+from app.agents.prompts.brief_composition_prompts import (
+    COMPOSITION_RETRY_NOTE,
+    COVERAGE_REWRITE_NOTE,
+)
 from app.agents.prompts.brief_fact_prompts import (
     EMPTY_DIGEST,
     NO_WHOLE_COMPOSITION,
@@ -29,10 +32,14 @@ from app.services.briefing.composition.checks import (
     composition_problems,
     must_show_problems,
 )
-from app.services.briefing.composition.coverage import coverage_problems, uncovered
+from app.services.briefing.composition.coverage import (
+    coverage_problems,
+    uncovered,
+    unsaid_facts,
+)
 from app.services.briefing.composition.headings import heading_problems
 from app.services.briefing.composition.prompt import composition_prompt
-from app.services.briefing.composition.repair import headed, repaired, salvaged, with_coverage
+from app.services.briefing.composition.repair import headed, repaired, salvaged
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.fact_pool.render import pool_block
 from app.services.briefing.kinds import BriefKindSpec
@@ -167,21 +174,33 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
         composition = last or BriefComposition(blocks=[])
         if left_out := _must_show_left_out(composition, pool):
             log.error("briefing.must_show_left_out", problems=left_out)
-        kept = salvaged(composition, pool, values)
-        if unsaid := uncovered(kept, pool):
-            log.warning("briefing.groups_left_out", groups=unsaid)
-        return done(with_coverage(kept, pool), salvaged=True)
+        return done(salvaged(composition, pool, values), salvaged=True)
 
-    return await checked_structured_call(
-        user_id,
-        composition_prompt(pool, spec.frame, pool_block(pool)),
-        CheckedCall(
+    def call(
+        attempts: int, fallback: Callable[[BriefComposition | None], Composed]
+    ) -> CheckedCall[BriefComposition, Composed]:
+        return CheckedCall(
             name="composition",
             schema=BriefComposition,
             label=BRIEF_COMPOSITION_LABEL,
-            attempts=MAX_COMPOSITION_ATTEMPTS,
+            attempts=attempts,
             check=held,
             unreadable=_unreadable_note,
-            salvage=salvage,
-        ),
+            salvage=fallback,
+        )
+
+    prompt = composition_prompt(pool, spec.frame, pool_block(pool))
+    composed = await checked_structured_call(
+        user_id, prompt, call(MAX_COMPOSITION_ATTEMPTS, salvage)
     )
+    if not (unsaid := uncovered(composed.written, pool)):
+        return composed
+    rewrite = COVERAGE_REWRITE_NOTE.format(
+        facts=unsaid_facts(unsaid, pool), last=composed.written.model_dump_json()
+    )
+    final = await checked_structured_call(
+        user_id, f"{prompt}\n\n{rewrite}", call(1, lambda _last: composed)
+    )
+    if still := uncovered(final.written, pool):
+        log.error("briefing.groups_left_out", groups=still)
+    return final

@@ -39,10 +39,6 @@ GROUP_LINE = "{group} | {app} | items {ids} | {news} with news"
 TITLE_ONLY_LINE = "{id}. [{app}] {title}"
 #: The items past even their group's share for titles: counted, for the group's note to sum up.
 UNLISTED_LINE = "and {count} more items of {group}, not listed: sum them up in the group's note"
-#: The line code adds for apps with news the composer never covered.
-ALSO_LINE = "Also: {groups}."
-ALSO_LINE_GROUP = "{app} ({count} new)"
-ALSO_LINE_MORE = " and {count} more apps"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.

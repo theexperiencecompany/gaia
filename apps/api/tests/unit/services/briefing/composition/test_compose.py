@@ -40,6 +40,7 @@ from app.services.briefing.composition import compose, headings as heading_check
 from app.services.briefing.composition.compose import compose_brief, pool_values
 from app.services.briefing.composition.headings import HeadingVerdict, HeadingVerdicts
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
+from app.services.briefing.fact_pool.render import item_line
 from app.services.briefing.kinds import KIND_SPECS
 from app.utils.errors import AppError
 
@@ -462,18 +463,52 @@ class TestEveryGroupWithNewsIsSaid:
         assert says.GROUPS_LEFT_OUT.format(groups="G3 (Linear)") in _prompt(model, 1)
         assert (composed.written, composed.salvaged) == (self.COVERED, False)
 
-    async def test_a_group_still_unsaid_after_the_retry_gets_one_line_code_writes(
+    async def test_a_group_still_unsaid_after_the_retry_gets_one_more_rewrite_with_its_facts(
         self, model: AsyncMock
     ) -> None:
-        model.side_effect = [_GOOD, _GOOD]
+        """Founder rule: the brief says only what the model wrote; a missing app goes back as facts."""
+        model.side_effect = [_GOOD, _GOOD, self.COVERED]
+
+        composed = await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 3
+        rewrite = _prompt(model, 2)
+        line = item_line(3, self.LINEAR, _CONTEXT.clock)
+        assert f"G3 (Linear):\n{line}\nRewrite the whole composition" in rewrite
+        assert rewrite.endswith(_GOOD.model_dump_json())
+        assert model.await_args.kwargs["config"] == {"configurable": {"user_id": USER}}
+        assert composed.written == self.COVERED
+
+    async def test_each_unsaid_group_goes_back_with_every_news_item_on_its_own_line(
+        self, model: AsyncMock
+    ) -> None:
+        due = datetime(2026, 11, 12, 9, tzinfo=UTC)
+        second = self.LINEAR.model_copy(update={"title": "ENG-13 closed", "due_at": due})
+        docs = self.LINEAR.model_copy(update={"source": "googledocs", "app": "Docs"})
+        pool = replace(self.POOL, items={**self.POOL.items, 4: second, 5: docs})
+        model.side_effect = [_GOOD, _GOOD, _GOOD]
+
+        await compose_brief(USER, pool, DAILY)
+
+        clock = _CONTEXT.clock
+        lines = [item_line(i, pool.items[i], clock) for i in (3, 4, 5)]
+        expected = f"G3 (Linear):\n{lines[0]}\n{lines[1]}\nG4 (Docs):\n{lines[2]}\n"
+        assert expected in _prompt(model, 2)
+        assert "due " in lines[1]
+        assert says.GROUPS_LEFT_OUT.format(groups="G3 (Linear), G4 (Docs)") in _prompt(model, 1)
+
+    async def test_a_group_unsaid_after_the_rewrite_fails_loud_and_code_writes_nothing(
+        self, model: AsyncMock
+    ) -> None:
+        model.side_effect = [_GOOD, _GOOD, _GOOD]
 
         async with captured_wide_event() as event:
             composed = await compose_brief(USER, self.POOL, DAILY)
 
-        last = composed.written.blocks[-1]
-        assert isinstance(last, ComposedNote)
-        assert (last.text, last.covers) == ("Also: Linear (1 new).", ["G3"])
-        assert any(w["msg"] == "briefing.groups_left_out" for w in event["warnings"])
+        assert model.await_count == 3
+        assert not any(isinstance(b, ComposedNote) for b in composed.written.blocks)
+        [error] = [e for e in event["errors"] if e["msg"] == "briefing.groups_left_out"]
+        assert error["groups"] == ["G3"]
 
     async def test_placing_one_item_of_a_group_says_the_whole_group(self, model: AsyncMock) -> None:
         linear = ComposedItem(
