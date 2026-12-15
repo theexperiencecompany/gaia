@@ -149,7 +149,9 @@ Items: """
     + ITEM_LINE_FORM
     + """. "important" is a
 scout's own judgement; the states are defined beside ITEMS. Series: id | label, unit (app), shape | points | the figures its slots
-render. Groups: id | app | its items | how many are news. Quotes: id | author, app, the item they
+render. Groups: id | app | its items | how many are news, and of those how many arrived or moved
+since the last brief: say what changed since the last brief and how fresh it is, never only that
+something exists. Quotes: id | author, app, the item they
 belong to: the words. Goals: id | the goal | the todos linked to it.
 
 {fence}
@@ -171,7 +173,7 @@ Northwind launch copy | Lena Ortiz asks which hero line to ship | with Lena Orti
 done: Draft reply to Lena | outcome drafted · 8. [Gmail] note: Notion receipt · 9. [Google
 Calendar] calendar event: Weekly sync | at 10:00 AM · q1 | Lena Ortiz, in Slack, on item 2: "We go
 live at noon. Which hero line do you want?" · stripe_open_invoice_usd | open invoice, by category:
-INV-31 Hooli 2000 · INV-32 Pied Piper 350 · G4 | Gmail | items 8 | 1 with news
+INV-31 Hooli 2000 · INV-32 Pied Piper 350 · G4 | Gmail | items 8 | 1 with news: 1 new since the last brief, 0 moved
 {"blocks": [
   {"kind": "lead", "item": {"id": 2, "action": "reply", "title": "Lena needs your pick of hero line",
     "detail": "Lena goes live at noon"}},

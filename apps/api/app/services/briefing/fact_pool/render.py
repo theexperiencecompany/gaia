@@ -10,9 +10,11 @@ from app.agents.prompts.brief_fact_prompts import (
     CALENDAR_UNAVAILABLE,
     DONE_BY,
     GOAL_WORK,
+    GROUP_CHANGES,
     GROUP_LINE,
     ITEM_STATES_LEGEND,
     LINKABLE,
+    MOVED_SINCE,
     MUST_SHOW_MARK,
     NO_CALENDAR_CONNECTED,
     ON_ONE_SUBJECT,
@@ -146,6 +148,8 @@ def item_line(
         parts.append(f"also found by {', '.join(item.also_in)}")
     if (repeat := repeat_note(item, clock)) is not None:
         parts.append(repeat)
+    if (moved := moved_note(item)) is not None:
+        parts.append(moved)
     if item.must_show is not None and voiced is None:
         parts.append(MUST_SHOW_MARK.format(reason=item.must_show.value))
     if voiced is not None and (art := voiced.artifact) is not None:
@@ -243,17 +247,27 @@ def goal_line(goal: GoalState) -> str:
 
 
 def group_lines(pool: FactPool) -> list[str]:
-    """Say each group: its id, its app, its items and how many of them are news."""
+    """Say each group: its id, its app, its items, how many are news, and of those how many arrived or moved."""
     news = news_groups(pool)
-    return [
-        GROUP_LINE.format(
-            group=group,
-            app=pool.items[ids[0]].app,
-            ids=", ".join(map(str, ids)),
-            news=len(news.get(group, [])),
+    lines: list[str] = []
+    for group, ids in pool_groups(pool).items():
+        fresh = news.get(group, [])
+        line = GROUP_LINE.format(
+            group=group, app=pool.items[ids[0]].app, ids=", ".join(map(str, ids)), news=len(fresh)
         )
-        for group, ids in pool_groups(pool).items()
-    ]
+        moved = sum(pool.items[i].moved for i in fresh)
+        lines.append(
+            line + GROUP_CHANGES.format(new=len(fresh) - moved, moved=moved) if fresh else line
+        )
+    return lines
+
+
+def moved_note(item: BriefCandidate) -> str | None:
+    """Say where an item of GAIA's own stood at the last brief when it moved since; a scout row says it in its detail."""
+    memory = item.memory
+    if item.signal is not None or not item.moved or memory is None or memory.last_state is None:
+        return None
+    return MOVED_SINCE.format(was=ItemState(memory.last_state).label.lower())
 
 
 def pool_block(pool: FactPool) -> str:
