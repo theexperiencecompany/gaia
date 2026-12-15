@@ -93,6 +93,7 @@ from app.workers.tasks.workflow_tasks import (
     FireWait,
     _blocked_run,
     _notify_run_finished,
+    _notify_workflow_failed,
     continue_workflow_fire,
     execute_workflow_as_chat,
     execute_workflow_by_id,
@@ -1583,31 +1584,6 @@ class TestExecuteWorkflowByIdNotifications:
         [fact] = told.call_args[0][0].facts
         assert (fact.block, fact.pro_lifts_it) == (RunBlock.NOT_ON_PLAN, True)
 
-    async def test_rate_limit_with_invalid_reset_time_format_sends_nothing(self, ctx):
-        """An unparseable reset_time sends no notice: code never fills in a sentence of its own."""
-        workflow = _make_workflow()
-        # Create a RateLimitExceededException and manually set an invalid reset_time
-        error = RateLimitExceededException(
-            feature="trigger_workflow_executions",
-            plan_required="pro",
-        )
-        # Manually inject an invalid reset_time string into the detail dict
-        error.detail["reset_time"] = "not-a-valid-date"
-
-        p_sched, p_chat, p_create, p_complete = self._make_error_patches(workflow, error)
-
-        with (
-            p_sched,
-            p_chat,
-            p_create,
-            p_complete,
-            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock) as told,
-        ):
-            result = await execute_workflow_by_id(ctx, workflow.id)
-
-        assert f"Workflow {workflow.id} skipped: " in result
-        told.assert_not_awaited()
-
     async def test_generic_error_sends_plain_failure_notification(self, ctx):
         """Non-rate-limit errors produce a plain failure notification."""
         workflow = _make_workflow()
@@ -2670,14 +2646,37 @@ class TestABlockedRunsFacts:
         )
         user = MagicMock(timezone="Asia/Kolkata")
 
-        with patch(f"{MODULE}.get_user_by_id", AsyncMock(return_value=user)):
+        with patch(f"{MODULE}.get_user_by_id", AsyncMock(return_value=user)) as looked_up:
             blocked = await _blocked_run(error, _make_workflow())
 
+        looked_up.assert_awaited_once_with(_make_workflow().user_id)
         assert (blocked.block, blocked.resets, blocked.pro_lifts_it) == (
             RunBlock.OUT_OF_RUNS_TODAY,
             "Nov 05 at 12:00 AM IST",
             True,
         )
+
+    @pytest.mark.parametrize(
+        ("error", "kind"),
+        [
+            (
+                CostBudgetExceededException(feature="workflow_executions", current_plan="pro"),
+                NotificationType.WARNING,
+            ),
+            (RuntimeError("boom"), NotificationType.ERROR),
+        ],
+        ids=["a-budget-pause-warns", "a-failure-is-an-error"],
+    )
+    async def test_a_budget_pause_is_a_warning_and_a_failure_an_error(
+        self, error: Exception, kind: NotificationType
+    ) -> None:
+        with (
+            patch(f"{MODULE}.workflow_repository.claim_limit_notice", AsyncMock(return_value=True)),
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as told,
+        ):
+            await _notify_workflow_failed(error, _make_workflow(), "exec_1")
+
+        assert told.await_args.args[0].type is kind
 
     async def test_a_feature_off_the_plan_is_not_on_plan(self) -> None:
         error = RateLimitExceededException(feature="workflow_executions", current_plan="free")

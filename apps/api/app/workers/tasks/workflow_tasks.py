@@ -241,11 +241,10 @@ class _FireStamp(BaseModel):
 
 
 class _RateLimitDetail(BaseModel):
-    """The keys the failure copy reads off a ``RateLimitExceededException.detail``."""
+    """The plan a blocked run's facts read off a RateLimitExceededException.detail."""
 
     model_config = ConfigDict(extra="ignore")
 
-    reset_time: str = ""
     current_plan: str | None = None
 
 
@@ -490,18 +489,13 @@ def _log_schedule_drift(
         )
 
 
-async def _local_reset(workflow: Workflow, reset_time: str) -> str:
+async def _local_reset(workflow: Workflow, reset: datetime) -> str:
     """Say when the run quota resets, in the user's own timezone."""
-    reset = datetime.fromisoformat(reset_time)
     user = await get_user_by_id(workflow.user_id)
-    return format_local_time(
-        reset if reset.tzinfo else reset.replace(tzinfo=UTC),
-        user.timezone if user else None,
-        fmt="%b %d at %I:%M %p %Z",
-    )
+    return format_local_time(reset, user.timezone if user else None, fmt="%b %d at %I:%M %p %Z")
 
 
-async def _blocked_run(error: Exception, workflow: Workflow) -> RunNotDone:
+async def _blocked_run(error: RateLimitExceededException, workflow: Workflow) -> RunNotDone:
     """Return what kept a budget-, quota- or plan-blocked workflow from running, as facts."""
     # HTTPException.detail is typed str | None upstream, but RateLimitExceededException
     # always assigns a dict at runtime — read it via getattr, not the inherited annotation.
@@ -521,11 +515,11 @@ async def _blocked_run(error: Exception, workflow: Workflow) -> RunNotDone:
                 resets=format_reset_date(error.reset_time),
             )
         return blocked(block=RunBlock.OUT_OF_DAILY_USAGE, after=RunAfter.AFTER_RESET)
-    if detail.reset_time:
+    if error.reset_time is not None:
         return blocked(
             block=RunBlock.OUT_OF_RUNS_TODAY,
             after=RunAfter.AFTER_RESET,
-            resets=await _local_reset(workflow, detail.reset_time),
+            resets=await _local_reset(workflow, error.reset_time),
         )
     return blocked(block=RunBlock.NOT_ON_PLAN)
 
