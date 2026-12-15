@@ -14,7 +14,7 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import LinkPurpose, ProactiveMessageClass
 from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
@@ -22,7 +22,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.models.bot_models import BotSessionDocument
 from app.models.conversation_log_models import WorkOutcome
 from app.models.notification.notification_models import notification_id
-from app.models.tell_models import AskedWhere, BrowserAsk, LinkPurpose, Tell, TellLink
+from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser import handoff, handoff_notify, live
 from app.services.browser.exceptions import BrowserWaitsOnUser

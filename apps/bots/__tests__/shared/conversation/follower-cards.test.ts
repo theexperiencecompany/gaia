@@ -410,4 +410,51 @@ describe("ConversationFollower card delivery", () => {
     expect(sent(calls).map((s) => s.text)).toEqual(["Here is the update."]);
     expect(calls.filter((c) => c.op === "notice")).toEqual([]);
   });
+
+  describe("a notice's links", () => {
+    const LINK = { label: "Open in GAIA", url: "https://gaia.test/c/todo-1" };
+    const asking = {
+      ...noticeItem("n1", 2, "Can I email Bob the Q3 numbers?"),
+      links: [LINK],
+    };
+
+    it("ride as a button on its text where the platform has buttons, never in the text", async () => {
+      const { surface: base, calls } = recorder();
+      const cards: Card[] = [];
+      const follower = new ConversationFollower(
+        startAfter(0),
+        EDITING,
+        withCardSurface(base, cards),
+        "c1",
+      );
+      await feed(follower, [screenFrame([]), insertFrame(asking)]);
+
+      expect(cards).toEqual([
+        {
+          blocks: [
+            { kind: "text", markdown: "Can I email Bob the Q3 numbers?" },
+          ],
+          actions: [{ kind: "link", ...LINK }],
+        },
+      ]);
+      expect(calls.filter((c) => c.op === "notice")).toEqual([]);
+    });
+
+    it("follow the text as the bare URL where the platform has no buttons", async () => {
+      const { surface, calls } = recorder();
+      const follower = new ConversationFollower(
+        startAfter(0),
+        NON_EDITING,
+        surface,
+        "c1",
+      );
+      await feed(follower, [screenFrame([]), insertFrame(asking)]);
+
+      const [text, ...rest] = noticed(calls);
+      expect(rest).toEqual([]);
+      expect(text).toContain("Can I email Bob the Q3 numbers?");
+      expect(text).toContain(LINK.url);
+      expect(text).not.toContain(LINK.label);
+    });
+  });
 });

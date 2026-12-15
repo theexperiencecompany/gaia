@@ -12,24 +12,16 @@ from uuid import NAMESPACE_URL, uuid5
 import time_machine
 
 from app.constants.chat import ConversationSource
-from app.constants.notifications import NotificationChannel, NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationChannel, NotificationKind
 from app.constants.waits import WaitCondition, WaiterKind
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import ChannelConfig, NotificationSourceEnum
-from app.models.tell_models import (
-    ApprovalAsk,
-    AskedWhere,
-    LinkPurpose,
-    QuestionAsk,
-    Tell,
-    TellLink,
-)
+from app.models.tell_models import ApprovalAsk, AskedWhere, QuestionAsk, Tell, TellLink
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
-from app.utils.artifact_utils import FILE_LINKS
 from tests.factories import stable_object_id
 
 from .conftest import CONVERSATION_ID, USER_ID
@@ -53,9 +45,7 @@ APPROVAL = GatedApproval(
     ),
     integration_name="Gmail",
 )
-CHAT_LINK = TellLink(
-    purpose=LinkPurpose.ANSWER_IN_CHAT, url=FILE_LINKS.conversation_page(CONVERSATION_ID)
-)
+CHAT_LINK = TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=f"/c/{CONVERSATION_ID}")
 
 
 def _tell(channels: list[ChannelConfig], links: tuple[TellLink, ...]) -> Tell:

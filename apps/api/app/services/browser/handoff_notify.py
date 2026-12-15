@@ -10,16 +10,16 @@ on the live page or in the run's chat in GAIA.
 from enum import StrEnum
 
 from app.constants.browser import HandoffMode
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.chat import CONVERSATION_PATH
+from app.constants.notifications import LinkPurpose, ProactiveMessageClass
 from app.models.notification.notification_models import (
     ChannelConfig,
     NotificationSourceEnum,
     notification_id,
 )
-from app.models.tell_models import AskedWhere, BrowserAsk, LinkPurpose, Tell, TellLink
+from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.conversation.tell import tell_user
-from app.utils.artifact_utils import FILE_LINKS
 
 
 class AskedIn(StrEnum):
@@ -75,6 +75,6 @@ def _links(
     if handoff.live_view_url is not None:
         return (TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=handoff.live_view_url),)
     if asked_in is AskedIn.UNWATCHED and handoff.mode is HandoffMode.REPLY:
-        page = FILE_LINKS.conversation_page(conversation_id)
+        page = CONVERSATION_PATH.format(conversation_id=conversation_id)
         return (TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=page),)
     return ()

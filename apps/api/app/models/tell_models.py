@@ -10,28 +10,20 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.browser import HandoffMode
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import LinkPurpose, ProactiveMessageClass
 from app.models.hil_models import ApprovalDetail
 from app.models.notification.details_models import NotificationDetails
 from app.models.notification.notification_models import ChannelConfig, NotificationSourceEnum
 from app.models.wire_models import WireModel
 
 
-class LinkPurpose(StrEnum):
-    """What a link opens, so the writer can put it on the right words."""
-
-    #: The chat in GAIA the ask waits in, where it is answered.
-    ANSWER_IN_CHAT = "answer_in_chat"
-    #: The live browser the user takes a step in.
-    LIVE_BROWSER = "live_browser"
-
-
 class TellLink(BaseModel):
-    """A link the message must carry, as a link on the writer's own words."""
+    """A link the delivery layer attaches under the message as a button; the writer never sees it."""
 
     model_config = ConfigDict(frozen=True)
 
     purpose: LinkPurpose
+    #: An app path (/c/...) or an absolute URL.
     url: str
 
 
@@ -40,7 +32,7 @@ class AskedWhere(StrEnum):
 
     #: A reply in the chat app the message arrives in answers it.
     REPLY_HERE = "reply_here"
-    #: Only GAIA's chat (the ANSWER_IN_CHAT link) answers it.
+    #: Only GAIA's chat (the ANSWER_IN_CHAT button) answers it.
     IN_GAIA = "in_gaia"
     #: A group chat asked: the user answers in that group.
     IN_THE_GROUP = "in_the_group"

@@ -724,30 +724,28 @@ _TELL_RULES = (
     "message, each clearly its own, in the order given.\n"
     "- Give the specifics that let them decide without opening anything: who, what, when, "
     "the words that would be sent.\n"
-    "- Each link listed is how they act on it, so every one must appear exactly once, as a "
-    "markdown link whose text is your own words for what it opens, e.g. [the draft to "
-    "Bob](url). Never a bare url, and never a stock phrase like open the chat, tap here or "
-    "click below.\n"
-    "- Tell them how to answer only as each fact's answered field allows: reply_here means "
-    "they can just reply to this message; in_gaia means only in GAIA, through the "
-    "answer_in_chat link; in_the_group means in the group chat that asked.\n"
-    "- A browser step in take_over mode is done on the live browser page, where they press "
-    "Done when finished. When saves_login is true, say in passing that you will keep the "
-    "sign-in, encrypted, for next time, and that they can remove it in Browser settings.\n"
-    "- No greeting, no sign-off, nothing about yourself or how you work. Usually two to "
-    "four short lines.\n"
-    "title is a push notification title: a few words saying what waits on them, no link."
+    "- Never write a link or a URL, and never point at the buttons: any button listed is "
+    "attached under your message on its own.\n"
+    "- Never explain how to answer, where to tap or that they can reply: they know. The one "
+    "exception is a fact whose answered field is in_the_group: say it is answered in the "
+    "group chat that asked.\n"
+    "- A browser step in take_over mode is done on the live browser page. When saves_login "
+    "is true, say in passing that you will keep the sign-in, encrypted, for next time, and "
+    "that they can remove it in Browser settings.\n"
+    "- No greeting, no sign-off, nothing about yourself or how you work. Usually one to "
+    "three short lines.\n"
+    "title is a push notification title: a few words saying what waits on them."
 )
 
 
-def tell_prompt(facts: str, links: str, conversation: str) -> str:
-    """Build the prompt the comms voice writes a tell from: its rules, the facts, the links and the chat so far."""
+def tell_prompt(facts: str, buttons: Sequence[str], conversation: str) -> str:
+    """Build the prompt the comms voice writes a tell from: its rules, the facts, its buttons and the chat so far."""
     sections = [
         GAIA_PERSONA,
         GAIA_VOICE,
         _TELL_RULES,
         f"Facts (JSON):\n{facts}",
-        f"Links (purpose: url):\n{links}" if links else "Links: none.",
+        f"Buttons under your message: {', '.join(buttons)}." if buttons else "No buttons.",
     ]
     if conversation:
         sections.append(f"The conversation these come from, most recent last:\n{conversation}")

@@ -201,6 +201,15 @@ class TodoWoke(_Entry):
     run: TodoRun
 
 
+class NoticeLink(BaseModel):
+    """A link a notice carries as a button: a chat app's inline button, or the bare URL where it has none."""
+
+    model_config = WIRE_CONFIG
+
+    label: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+
+
 class Notice(_Entry):
     """Text delivered to the user outside a step, with the cards of the work it reports."""
 
@@ -211,6 +220,8 @@ class Notice(_Entry):
     follow_up_actions: tuple[str, ...] = ()
     # A hosted image a chat platform shows as a photo, captioned with the first bubble.
     image_url: str | None = None
+    # Shown as buttons under the text, never written into it.
+    links: tuple[NoticeLink, ...] = ()
 
 
 class WorkStarted(_Entry):

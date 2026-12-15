@@ -13,6 +13,7 @@ from app.constants.notifications import (
     TELL_MAX_TRIES,
     TELL_RETRY_DELAY,
     TELL_TASK,
+    LinkPurpose,
     NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
@@ -21,6 +22,7 @@ from app.models.conversation_log_models import UserMessage
 from app.models.hil_models import ApprovalDetail
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
+    ActionStyle,
     ChannelConfig,
     NotificationRequest,
     NotificationSourceEnum,
@@ -28,7 +30,6 @@ from app.models.notification.notification_models import (
 from app.models.tell_models import (
     ApprovalAsk,
     AskedWhere,
-    LinkPurpose,
     QuestionAsk,
     Tell,
     TellLink,
@@ -43,7 +44,7 @@ from tests.unit.services.conversation.runtime_doubles import Runtime
 pytestmark = pytest.mark.unit
 
 USER_ID = stable_object_id("tell-user")
-CHAT_URL = "https://heygaia.test/c/todo-chat"
+CHAT_URL = "/c/todo-chat"
 LIVE_URL = "https://heygaia.test/live/s1"
 APPROVAL = ApprovalAsk(
     action="Email bob@x.com about “Q3”",
@@ -73,10 +74,7 @@ TELL = Tell(
 )
 WRITTEN = WrittenTell(
     title="Email to Bob waiting",
-    message=(
-        f"Ready to send Bob the Q3 numbers. Okay to go? [Have a look first]({CHAT_URL}). "
-        f"Also, which calendar? [The browser is here]({LIVE_URL})"
-    ),
+    message="Ready to send Bob the Q3 numbers. Okay to go? Also, which calendar?",
 )
 
 
@@ -128,27 +126,27 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
     schema, prompt = writer.await_args.args
     assert schema is WrittenTell
     assert writer.await_args.kwargs == {"label": TELL_TASK, "config": metered_config(USER_ID)}
-    # One fact, one link and one turn per line, the whole window from its oldest turn to the newest.
+    # One fact and one turn per line, the whole window from its oldest turn to the newest.
     assert f"{APPROVAL.model_dump_json()}\n{QUESTION.model_dump_json()}" in prompt
-    assert f"answer_in_chat: {CHAT_URL}\nlive_browser: {LIVE_URL}" in prompt
+    # The links ride as buttons the delivery layer attaches; the writer only hears they exist.
+    assert CHAT_URL not in prompt
+    assert LIVE_URL not in prompt
+    assert "Buttons under your message: Open in GAIA, Open the browser." in prompt
+    assert [
+        (
+            action.label,
+            action.style,
+            action.config.redirect.url,
+            action.config.redirect.open_in_new_tab,
+        )
+        for action in request.content.actions or []
+        if action.config.redirect
+    ] == [
+        ("Open in GAIA", ActionStyle.PRIMARY, CHAT_URL, False),
+        ("Open the browser", ActionStyle.PRIMARY, LIVE_URL, True),
+    ]
     assert "user: turn 1\nuser: turn 2" in prompt
     assert prompt.endswith(f"user: turn {RECENT_TURNS_LOOKBACK_SEQS}")
-
-
-async def test_a_message_that_drops_a_link_is_written_again_never_sent(
-    conversation_runtime: Runtime,
-    sent: list[NotificationRequest],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    dropped = WrittenTell(title="Email to Bob", message=f"Okay? [Have a look]({CHAT_URL})")
-    monkeypatch.setattr(tell, "ainvoke_structured", AsyncMock(return_value=dropped))
-
-    with pytest.raises(tell.LinkLeftOutError, match="live_browser"):
-        await tell.write_and_send(TELL)
-
-    with pytest.raises(Retry):
-        await tell_user_job({"job_try": 1}, TELL)
-    assert sent == []
 
 
 async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted(

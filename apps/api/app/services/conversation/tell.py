@@ -1,16 +1,31 @@
 """The one way GAIA tells a user something on its own: code hands over facts, the comms voice writes it.
 
 tell_user queues the write; the job writes the message from the facts and the
-conversation they come from, then sends it through the one notify pipeline. A write
-that fails is retried with backoff for a few minutes. If it never succeeds the user
-gets nothing and the team is alerted: no message is ever worded by code.
+conversation they come from, then sends it through the one notify pipeline. The
+writer never sees a URL: each link rides on the notification as a button, which every
+surface attaches to the message. A write that fails is retried with backoff for a few
+minutes. If it never succeeds the user gets nothing and the team is alerted: no
+message is ever worded by code.
 """
 
 from app.agents.llm.client import ainvoke_structured, metered_config
 from app.agents.prompts.comms_prompts import tell_prompt
-from app.constants.notifications import TELL_JOB_PREFIX, TELL_TASK
-from app.models.notification.notification_models import NotificationContent, NotificationRequest
-from app.models.tell_models import Tell, WrittenTell
+from app.constants.notifications import (
+    LINK_BUTTON_LABELS,
+    TELL_JOB_PREFIX,
+    TELL_TASK,
+    LinkPurpose,
+)
+from app.models.notification.notification_models import (
+    ActionConfig,
+    ActionStyle,
+    ActionType,
+    NotificationAction,
+    NotificationContent,
+    NotificationRequest,
+    RedirectConfig,
+)
+from app.models.tell_models import Tell, TellLink, WrittenTell
 from app.services.conversation.metrics import TellOutcome, count_tell
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.turns_before import turns_before
@@ -18,10 +33,6 @@ from app.services.notification_service import notification_service
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log
-
-
-class LinkLeftOutError(ValueError):
-    """The written message left out a link the facts carry, so it cannot go."""
 
 
 async def tell_user(tell: Tell) -> None:
@@ -32,7 +43,7 @@ async def tell_user(tell: Tell) -> None:
 
 
 async def write_and_send(tell: Tell) -> None:
-    """Write the message from the facts and send it; raise when the write fails."""
+    """Write the message from the facts and send it with its links as buttons; raise when the write fails."""
     written = await _write(tell)
     await notification_service.notify(
         NotificationRequest(
@@ -40,7 +51,11 @@ async def write_and_send(tell: Tell) -> None:
             user_id=tell.user_id,
             source=tell.source,
             channels=list(tell.channels),
-            content=NotificationContent(title=written.title, body=written.message),
+            content=NotificationContent(
+                title=written.title,
+                body=written.message,
+                actions=[_button(link) for link in tell.links] or None,
+            ),
             details=tell.details,
             message=written.message,
             message_class=tell.message_class,
@@ -63,27 +78,37 @@ def report_tell_failed(tell: Tell, cause: BaseException) -> None:
     )
 
 
+def _button(link: TellLink) -> NotificationAction:
+    """Attach a link as a button under the message; the live browser opens outside the app."""
+    return NotificationAction(
+        type=ActionType.REDIRECT,
+        label=LINK_BUTTON_LABELS[link.purpose],
+        style=ActionStyle.PRIMARY,
+        config=ActionConfig(
+            redirect=RedirectConfig(
+                url=link.url, open_in_new_tab=link.purpose is LinkPurpose.LIVE_BROWSER
+            )
+        ),
+    )
+
+
 async def _write(tell: Tell) -> WrittenTell:
-    """Have the comms voice write the message; every link must be in it."""
-    written = await ainvoke_structured(
+    """Have the comms voice write the message from the facts."""
+    return await ainvoke_structured(
         WrittenTell,
         await _prompt(tell),
         label=TELL_TASK,
         config=metered_config(tell.user_id),
     )
-    missing = [link.purpose.value for link in tell.links if link.url not in written.message]
-    if missing:
-        raise LinkLeftOutError(f"the written message left out the links for {missing}")
-    return written
 
 
 async def _prompt(tell: Tell) -> str:
-    """Render the facts, the links and the chat they come from for the writer."""
+    """Render the facts, the buttons under the message and the chat they come from for the writer."""
     log_port = runtime_ports().log
     state = await log_port.state(tell.conversation_id, tell.user_id)
     turns = await turns_before(log_port, tell.conversation_id, tell.user_id, state.head + 1)
     return tell_prompt(
         facts="\n".join(fact.model_dump_json() for fact in tell.facts),
-        links="\n".join(f"{link.purpose.value}: {link.url}" for link in tell.links),
+        buttons=[LINK_BUTTON_LABELS[link.purpose] for link in tell.links],
         conversation="\n".join(f"{turn['role']}: {turn['content']}" for turn in turns),
     )

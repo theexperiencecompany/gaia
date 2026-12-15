@@ -10,17 +10,17 @@ follows, the reply that asks it is already in front of them. GAIA writes each me
 one tell keyed by what waits, so a replayed gate or ask call tells once.
 """
 
-from app.constants.notifications import NotificationKind
+from app.constants.chat import CONVERSATION_PATH
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.db.repositories.waits import wait_repository
 from app.models.notification.details_models import ApprovalNotification, QuestionNotification
 from app.models.notification.notification_models import NotificationSourceEnum, notification_id
-from app.models.tell_models import ApprovalAsk, AskedWhere, LinkPurpose, QuestionAsk, Tell, TellLink
+from app.models.tell_models import ApprovalAsk, AskedWhere, QuestionAsk, Tell, TellLink
 from app.models.wait_models import WaitDocument
 from app.services.conversation.tell import tell_user
 from app.services.delivery.chat_channel import ChatChannel, bot_chat_address
 from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
 from app.services.hil.utils import GatedApproval
-from app.utils.artifact_utils import FILE_LINKS
 
 
 async def notify_approval_pending(approval: GatedApproval) -> None:
@@ -90,6 +90,6 @@ def _chat_link(conversation_id: str, chat: ChatChannel | None) -> tuple[TellLink
     return (
         TellLink(
             purpose=LinkPurpose.ANSWER_IN_CHAT,
-            url=FILE_LINKS.conversation_page(conversation_id),
+            url=CONVERSATION_PATH.format(conversation_id=conversation_id),
         ),
     )

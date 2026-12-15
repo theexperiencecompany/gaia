@@ -398,6 +398,7 @@ def _item(
                 timeline=tool_timeline(notice.tool_data),
                 follow_up_actions=notice.follow_up_actions,
                 image_url=notice.image_url,
+                links=notice.links,
             )
         case WorkflowFired() as fired:
             return WorkflowFiredItem(id=fired.id, seq=seq, at=at, workflow=fired.run.workflow)

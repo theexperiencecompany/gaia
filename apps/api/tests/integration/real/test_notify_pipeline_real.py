@@ -107,6 +107,7 @@ class _StoredNotice(TypedDict):
     conversation_id: str
     seq: int
     text: str
+    links: list[dict[str, str]]
 
 
 @pytest.fixture
@@ -201,13 +202,16 @@ async def _notices(engine: AsyncEngine) -> list[_StoredNotice]:
     async with engine.connect() as connection:
         found = await connection.execute(
             text(
-                "SELECT conversation_id, seq, text FROM conversation_entries"
+                "SELECT conversation_id, seq, text,"
+                " coalesce(body -> 'links', '[]'::jsonb) AS links FROM conversation_entries"
                 " WHERE kind = 'notice' AND user_id = ANY(:users) ORDER BY at, seq"
             ),
             {"users": [str(LINKED_OID), str(UNLINKED_OID)]},
         )
         return [
-            _StoredNotice(conversation_id=row.conversation_id, seq=row.seq, text=row.text)
+            _StoredNotice(
+                conversation_id=row.conversation_id, seq=row.seq, text=row.text, links=row.links
+            )
             for row in found
         ]
 
@@ -354,12 +358,7 @@ async def _telegram_chat_its_bot_follows(conversation_id: str) -> None:
     )
 
 
-def _written(told: Tell) -> WrittenTell:
-    """Return the model's message for a tell: its own words, every link it was given on them."""
-    links = " ".join(f"[this]({link.url})" for link in told.links)
-    return WrittenTell(
-        title="Written by the model", message=f"Written by the model {links}".strip()
-    )
+WRITTEN = WrittenTell(title="Written by the model", message="Written by the model")
 
 
 @pytest.fixture
@@ -367,7 +366,7 @@ def told_now(monkeypatch: pytest.MonkeyPatch) -> None:
     """Run each tell's job inline, the model scripted at its boundary, so the real pipeline delivers it."""
 
     async def tell_now(told: Tell) -> None:
-        with patch.object(tell, "ainvoke_structured", AsyncMock(return_value=_written(told))):
+        with patch.object(tell, "ainvoke_structured", AsyncMock(return_value=WRITTEN)):
             await tell.write_and_send(told)
 
     monkeypatch.setattr(notify, "tell_user", tell_now)
@@ -436,9 +435,12 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
     for _ in range(2):
         await notify_approval_pending(approval)
 
-    # The chat app gets the model's message and nothing code worded.
-    assert [n["text"] for n in await _notices(pg_engine)] == [
-        f"Written by the model [this]({FILE_LINKS.conversation_page(todo_chat)})"
+    # The chat app gets the model's message and nothing code worded; the link rides as a button.
+    assert [(n["text"], n["links"]) for n in await _notices(pg_engine)] == [
+        (
+            "Written by the model",
+            [{"label": "Open in GAIA", "url": FILE_LINKS.conversation_page(todo_chat)}],
+        )
     ] * bot_messages
     assert [w["destination_id"] for w in delivered.bot_messages] == [
         TELEGRAM_USER_ID
