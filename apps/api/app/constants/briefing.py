@@ -60,12 +60,12 @@ BRIEFING_EXPIRY_PAGE: Final[int] = 200
 PENDING_BRIEF_ITEM_RETENTION_SECONDS: Final[int] = 30 * 24 * 60 * 60
 
 
-#: The most candidates GAIA's own work puts in a brief's pool, so the composition prompt stays
-#: bounded; a weekly recap counts every todo it finished.
-BRIEF_POOL_PER_SOURCE: Final[int] = 40
-#: The most candidates one connected app puts in a brief's pool: a handful, so one busy app's
-#: backlog never crowds every other app out of the brief (Linear once brought 28 rows, Docs 40).
-BRIEF_POOL_PER_APP: Final[int] = 8
+#: The prompt's share for one group's items: whole lines while the first lasts, then titles
+#: while the second does; the rest are counted. No item is dropped for a number, only listed shorter.
+BRIEF_GROUP_LINES_CHARS: Final[int] = 4000
+BRIEF_GROUP_TITLES_CHARS: Final[int] = 2000
+#: How long an app row the brief has not shown stays news, counted from when its app last touched it.
+APP_ROW_NEWS_DAYS: Final[int] = 7
 #: Past its first day overdue, a daily brief shows an overdue item at most once in this many days.
 OVERDUE_RESHOW_DAYS: Final[int] = 3
 

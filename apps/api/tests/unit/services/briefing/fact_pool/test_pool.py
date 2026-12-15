@@ -15,6 +15,8 @@ from tests.factories import make_todo, make_user_id
 
 from app.agents.prompts.brief_fact_prompts import CALENDAR_UNAVAILABLE, NO_CALENDAR_CONNECTED
 from app.constants.briefing import (
+    BRIEF_GROUP_LINES_CHARS,
+    BRIEF_GROUP_TITLES_CHARS,
     BRIEFING_RHYTHM_WORKFLOW_KEYS,
     BriefAction,
     BriefOutcome,
@@ -55,6 +57,7 @@ from app.services.briefing.fact_pool.render import (
     goal_line,
     group_lines,
     item_line,
+    item_lines,
     pool_block,
     series_line,
 )
@@ -874,6 +877,40 @@ class TestAnEmptyPool:
             "G1 | Gmail | items 1, 3 | 1 with news",
             "G2 | Linear | items 2, 5 | 1 with news",
         ]
+
+    def test_a_flooded_group_is_listed_in_a_bounded_share_and_its_must_show_items_whole(
+        self,
+    ) -> None:
+        """No count cap: 500 rows of one app reach the composer within its share, none dropped."""
+
+        def row(n: int, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n} retries",
+                    "detail": "x" * 150,
+                }
+                | fields
+            )
+
+        items = {n: row(n) for n in range(1, 501)}
+        items[500] = row(500, must_show=MustShowReason.REAL_PROBLEM)
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        lines = item_lines(pool)
+
+        whole = [line for line in lines if "x" * 150 in line]
+        titles = [line for line in lines if line.endswith(" retries")]
+        assert sum(map(len, lines)) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 1000
+        assert whole[-1].startswith("500. [Linear]")
+        assert titles[0] == f"{len(whole)}. [Linear] ENG-{len(whole)} retries"
+        unlisted = 499 - (len(whole) - 1) - len(titles)
+        assert lines[-1] == (
+            f"and {unlisted} more items of G1, not listed: sum them up in the group's note"
+        )
 
     def test_each_part_with_nothing_in_it_says_none(self) -> None:
         pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})

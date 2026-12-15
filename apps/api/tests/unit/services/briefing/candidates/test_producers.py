@@ -74,7 +74,6 @@ from app.services.todos.inbox_desk import INBOX_DESK_REF
 USER_ID = make_user_id()
 NOW = datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
 #: When the last stored brief ran, before which every passed-over row was first read.
-SINCE = NOW - timedelta(hours=20)
 CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW)
 DESK_ID = "dd9b8562f3ff0dd3eec8147c"
 
@@ -621,7 +620,7 @@ class TestAppSignals:
         )
 
         [found] = app_signal_candidates(
-            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK, SINCE
+            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK
         )
 
         assert (found.app, found.source, found.importance) == (
@@ -658,9 +657,7 @@ class TestAppSignals:
             last_state="Todo",
         )
 
-        [found] = app_signal_candidates(
-            [RememberedSignal(signal=signal, memory=memory)], CLOCK, SINCE
-        )
+        [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK)
 
         assert (found.moved, found.is_repeat) == (False, True)
 
@@ -671,7 +668,7 @@ def test_a_row_from_an_apps_first_read_is_never_news() -> None:
         integration_id="slack", app="Slack", external_id="C1-9", kind="alert", title="prod stuck"
     )
 
-    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK, SINCE)
+    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK)
 
     assert found.is_news is False
     assert "already open when GAIA first read Slack" in found.detail
@@ -690,73 +687,67 @@ def _slack(external_id: str, *, created: datetime, thread: str | None = "C-ops")
 
 
 @pytest.mark.regression
-def test_a_row_seen_before_the_last_brief_and_untouched_since_is_not_news() -> None:
-    signal = _slack("p1", created=SINCE - timedelta(hours=30)).model_copy(
-        update={"due_at": NOW + timedelta(days=1)}
-    )
-    memory = SignalMemoryDocument(
-        user_id=USER_ID,
-        integration_id="slack",
-        external_id="p1",
-        first_seen=SINCE - timedelta(hours=1),
-    )
-
-    [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK, SINCE)
-
-    assert found.is_news is False
-
-
-@pytest.mark.regression
 def test_only_the_newest_row_of_a_thread_is_offered() -> None:
     older = _slack("p1", created=NOW - timedelta(hours=5))
     newer = _slack("p2", created=NOW - timedelta(hours=1))
     elsewhere = _slack("p3", created=NOW - timedelta(hours=9), thread="C-dev")
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK, SINCE
+        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p2", "p3"]
 
 
-def _first_seen_at(
-    first_seen: datetime, *, updated: datetime | None = None, moved: bool = False
+def _touched_at(
+    updated: datetime | None, *, first_seen: datetime | None = None, moved: bool = False
 ) -> RememberedSignal:
-    """Return a dated Slack row the memory first saw at first_seen, so it is never passed over."""
-    signal = _slack("p1", created=SINCE - timedelta(hours=30), thread=None).model_copy(
-        update={"due_at": NOW + timedelta(days=1), "updated_at": updated}
+    """Return an undated Slack row its app last touched at updated, GAIA first read at first_seen."""
+    signal = _slack("p1", created=NOW - timedelta(days=30), thread=None).model_copy(
+        update={"updated_at": updated}
     )
-    memory = SignalMemoryDocument(
-        user_id=USER_ID, integration_id="slack", external_id="p1", first_seen=first_seen
+    memory = (
+        SignalMemoryDocument(
+            user_id=USER_ID, integration_id="slack", external_id="p1", first_seen=first_seen
+        )
+        if first_seen is not None
+        else None
     )
     return RememberedSignal(signal=signal, memory=memory, previous_state="Open" if moved else None)
 
 
 @pytest.mark.parametrize(
-    ("row", "seen_before"),
+    ("row", "news"),
     [
-        (_first_seen_at(SINCE - timedelta(hours=1)), True),
-        (_first_seen_at(SINCE - timedelta(hours=1), updated=SINCE), True),
-        (_first_seen_at(SINCE - timedelta(hours=1), updated=SINCE + timedelta(minutes=1)), False),
-        (_first_seen_at(SINCE - timedelta(hours=1), moved=True), False),
-        (_first_seen_at(SINCE), False),
-        (_first_seen_at(SINCE + timedelta(hours=1)), False),
+        (_touched_at(NOW - timedelta(days=6, hours=23)), True),
+        (_touched_at(NOW - timedelta(days=7)), False),
+        (_touched_at(NOW - timedelta(days=40), moved=True), True),
+        (_touched_at(NOW - timedelta(days=2), first_seen=NOW - timedelta(days=2)), True),
     ],
-    ids=[
-        "read_before",
-        "edited_at_the_brief",
-        "edited_after",
-        "moved",
-        "read_at_the_brief",
-        "read_after",
-    ],
+    ids=["touched_inside_the_week", "touched_a_week_ago", "moved", "read_before_unshown"],
 )
-def test_a_row_is_seen_before_only_when_read_before_the_last_brief_and_untouched_since(
-    row: RememberedSignal, seen_before: bool
+def test_an_unshown_row_stays_news_for_a_week_from_when_its_app_last_touched_it(
+    row: RememberedSignal, news: bool
 ) -> None:
-    [found] = app_signal_candidates([row], CLOCK, SINCE)
+    """Founder rule (Dec 14): unseen news lasts 7 days; the one-chance filter hid 26 Linear rows."""
+    [found] = app_signal_candidates([row], CLOCK)
 
-    assert (found.seen_before, found.is_news) == (seen_before, not seen_before)
+    assert found.is_news is news
+
+
+def test_a_row_its_app_gives_no_date_is_news_for_a_week_from_its_first_read() -> None:
+    undated = _slack("p1", created=NOW, thread=None).model_copy(update={"created_at": None})
+
+    def seen(days: int) -> RememberedSignal:
+        memory = SignalMemoryDocument(
+            user_id=USER_ID,
+            integration_id="slack",
+            external_id="p1",
+            first_seen=NOW - timedelta(days=days),
+        )
+        return RememberedSignal(signal=undated, memory=memory)
+
+    assert [app_signal_candidates([seen(d)], CLOCK)[0].is_news for d in (6, 7)] == [True, False]
 
 
 def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() -> None:
@@ -765,7 +756,7 @@ def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() 
     newer = _slack("p2", created=NOW - timedelta(hours=1))
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK, SINCE
+        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p0", "p2"]
@@ -775,7 +766,7 @@ def test_of_two_rows_of_a_thread_touched_at_one_moment_the_first_read_stays() ->
     at = NOW - timedelta(hours=1)
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK, SINCE
+        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK
     )
 
     assert [c.signal.external_id for c in found if c.signal is not None] == ["p1"]
@@ -814,74 +805,28 @@ def _seen_unshown(external_id: str, state: str | None = None) -> SignalMemoryDoc
 
 
 @pytest.mark.regression
-def test_a_row_an_earlier_brief_passed_over_unchanged_is_not_offered_again() -> None:
-    """Regression: the same 40 untouched Google Docs filled every brief from Nov 25 on."""
+def test_an_unshown_row_left_out_yesterday_is_offered_again_until_it_goes_stale() -> None:
+    """Regression (Dec 14): a row weighed and left out once was never offered again; 40 untouched Docs stay out."""
     found = app_signal_candidates(
         [
-            _docs_row("first-sighting", seen=None),
-            _docs_row("passed-over", seen=_seen_unshown("passed-over")),
+            _docs_row("first-sighting", seen=None, updated_at=NOW - timedelta(hours=3)),
             _docs_row(
-                "edited-since",
-                seen=_seen_unshown("edited-since"),
-                updated_at=NOW - timedelta(hours=3),
-            ),
-            _docs_row(
-                "edited-as-last-seen",
-                seen=_seen_unshown("edited-as-last-seen"),
-                updated_at=NOW - timedelta(days=1),
-            ),
-            _docs_row(
-                "edited-before",
-                seen=_seen_unshown("edited-before"),
+                "passed-over",
+                seen=_seen_unshown("passed-over"),
                 updated_at=NOW - timedelta(days=3),
             ),
-            _docs_row("dated", seen=_seen_unshown("dated"), due_at=NOW + timedelta(days=1)),
+            _docs_row(
+                "untouched", seen=_seen_unshown("untouched"), updated_at=NOW - timedelta(days=90)
+            ),
         ],
         CLOCK,
-        SINCE,
     )
 
-    assert sorted(c.ref.external_id for c in found if c.ref is not None) == [
-        "dated",
-        "edited-since",
-        "first-sighting",
-    ]
-
-
-def test_a_passed_over_row_whose_state_moved_is_offered_again() -> None:
-    row = _docs_row("moved", seen=_seen_unshown("moved", state="draft"), state="shared")
-    moved = RememberedSignal(signal=row.signal, memory=row.memory, previous_state="draft")
-
-    [found] = app_signal_candidates([moved], CLOCK, SINCE)
-
-    assert found.moved
-
-
-@pytest.mark.regression
-def test_a_row_whose_unknown_state_became_known_is_offered_again() -> None:
-    row = _docs_row("now-shared", seen=_seen_unshown("now-shared", state=None), state="shared")
-
-    assert len(app_signal_candidates([row], CLOCK, SINCE)) == 1
-
-
-@pytest.mark.regression
-@pytest.mark.parametrize("after", [timedelta(0), timedelta(hours=1)], ids=["as-it-ran", "after"])
-def test_a_row_first_read_by_a_brief_that_never_went_out_is_offered_again(after: timedelta) -> None:
-    """Regression: a failed composition had recorded the sighting, so the row was never shown."""
-    memory = _seen_unshown("after-the-last-brief").model_copy(
-        update={"first_seen": SINCE + after, "last_seen": SINCE + after}
-    )
-
-    assert (
-        len(app_signal_candidates([_docs_row("after-the-last-brief", seen=memory)], CLOCK, SINCE))
-        == 1
-    )
-
-
-def test_before_any_brief_no_row_counts_as_passed_over() -> None:
-    row = _docs_row("seen-by-a-failed-run", seen=_seen_unshown("seen-by-a-failed-run"))
-
-    assert len(app_signal_candidates([row], CLOCK, None)) == 1
+    assert {c.ref.external_id: c.is_news for c in found if c.ref is not None} == {
+        "first-sighting": True,
+        "passed-over": True,
+        "untouched": False,
+    }
 
 
 def test_app_signals_lead_with_the_scouts_urgent_then_the_recently_moved() -> None:
@@ -914,7 +859,6 @@ def test_app_signals_lead_with_the_scouts_urgent_then_the_recently_moved() -> No
             github("overdue", datetime(2026, 3, 1, tzinfo=UTC), SignalImportance.HIGH),
         ],
         CLOCK,
-        SINCE,
     )
 
     assert [c.ref.external_id for c in found if c.ref is not None] == [
