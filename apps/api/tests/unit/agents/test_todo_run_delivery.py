@@ -114,7 +114,7 @@ def _seams(
     sent_on: object = None,
     daily_brief: SimpleNamespace | None = None,
 ) -> Iterator[_Seams]:
-    target = MagicMock(return_value=InApp(reason="no_chat_app"))
+    target = MagicMock(return_value=InApp())
     notify = AsyncMock(side_effect=lambda request: _notified(request, sent_on, target()))
     seams = _Seams(
         todo=todo,
@@ -292,7 +292,7 @@ class TestResultsThatReachNobody:
             seams.in_app.side_effect = None
             seams.in_app.return_value = Notified(
                 record=MagicMock(status=NotificationStatus.FAILED, channels=[]),
-                target=InApp(reason="no_chat_app"),
+                target=InApp(),
             )
             await deliver(seams, SCHEDULED, "report")
 
@@ -499,9 +499,7 @@ class TestTheEventSaysWhereTheResultWasRouted:
     """Routing is measurable: the event names the destination kind and the rule that chose it."""
 
     async def test_a_result_sent_where_the_user_is_active_names_that_chat_app(self) -> None:
-        active = ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
-        )
+        active = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
         with _seams(todo=_todo(), sent_on=ConversationSource.TELEGRAM) as seams:
             seams.target.return_value = active
             await deliver(seams, SCHEDULED, "report")
@@ -515,13 +513,13 @@ class TestTheEventSaysWhereTheResultWasRouted:
                 recurring=False,
                 platform="telegram",
                 destination="chat_app",
-                destination_basis="recent_activity",
+                destination_basis="priority",
             ),
         )
 
     async def test_a_result_kept_in_the_app_for_an_active_user_says_so(self) -> None:
         with _seams(todo=_todo()) as seams:
-            seams.target.return_value = InApp(reason="active_in_app")
+            seams.target.return_value = InApp()
             await deliver(seams, SCHEDULED, "report")
 
         seams.capture.assert_called_once_with(
@@ -532,7 +530,7 @@ class TestTheEventSaysWhereTheResultWasRouted:
                 trigger_type=TriggerType.SCHEDULED_TODO.value,
                 recurring=False,
                 destination="in_app",
-                destination_basis="active_in_app",
+                destination_basis="no_chat_app",
             ),
         )
 

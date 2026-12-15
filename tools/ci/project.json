@@ -589,7 +589,7 @@
     "regression-proof": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane lint-python/regression-proof \"$(bash scripts/ci/changes.sh base-rev)\""
+        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane lint-python/regression-proof \"$(bash scripts/ci/changes.sh base-rev --change)\""
       },
       "cache": false,
       "inputs": [

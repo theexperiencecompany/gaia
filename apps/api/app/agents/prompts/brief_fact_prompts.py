@@ -31,6 +31,9 @@ CALENDAR_LISTED_IN = "Calendar {span}: {count} event(s), every one listed below.
 BACKLOG_STATE = "on their list, undated"
 #: How an item an earlier brief already showed, unchanged, is marked: still open, not news.
 REPEAT_MARK = "already shown, still open"
+#: How an item the brief must show is marked, by why.
+MUST_SHOW_FAILED = "must show: failed"
+MUST_SHOW_DUE_TODAY = "must show: due today"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.

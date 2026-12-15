@@ -1311,11 +1311,11 @@ class TestSharedRecipes:
         assert set(scouts.recipes) == {_recipe_id("linear", "fp-1", None)}
         assert scouts.stored["linear"] == _learned(LINEAR, owner=None)
 
-    async def test_an_adopted_recipe_is_relearned_only_once_enough_of_its_users_fail_it(
+    async def test_a_shared_recipe_that_fails_one_adopter_relearns_for_that_adopter_alone(
         self, scouts: Scouts
     ) -> None:
-        recipe = _shared_recipe(LINEAR)
-        scouts.recipes[recipe.id or ""] = recipe
+        shared = _shared_recipe(LINEAR)
+        scouts.recipes[shared.id or ""] = shared
         scouts.stored["linear"] = _learned(LINEAR, owner=None)
         for n in range(2):
             other = f"other-{n}"
@@ -1323,20 +1323,85 @@ class TestSharedRecipes:
                 update={"user_id": other, "integration_id": other}
             )
         scouts.watch.side_effect = PlaceholderError(message="title is a dict")
-
-        [first] = await service.run_scouts(USER)
-        scouts.recipes[recipe.id or ""] = scouts.recipes[recipe.id or ""].model_copy(
-            update={"failed_user_ids": {USER_ID, "other-0", "other-1"}}
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, spend: Learned(
+            signals=[_signal(integration, "learned-1")],
+            recipe=_recipe(integration, owner=None),
         )
-        [second] = await service.run_scouts(USER)
 
-        assert (first.outcome, first.missed, first.error) == (
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, _ids(result)) == (ScoutOutcome.LEARNED, ["learned-1"])
+        assert scouts.recipes[shared.id or ""] == shared.model_copy(
+            update={"failed_user_ids": {USER_ID}}
+        )
+        assert scouts.stored["linear"] == _learned(LINEAR, owner=USER_ID)
+        assert scouts.recipes[_recipe_id("linear", "fp-1", USER_ID)].user_id == USER_ID
+
+    async def test_a_shared_recipe_failing_an_adopter_whose_private_relearn_fails_is_still_read(
+        self, scouts: Scouts
+    ) -> None:
+        """Both rules: #2268's private relearn is tried at once, and the app is read this brief anyway."""
+        shared = _shared_recipe(LINEAR)
+        scouts.recipes[shared.id or ""] = shared
+        scouts.stored["linear"] = _learned(LINEAR, owner=None)
+        scouts.watch.side_effect = PlaceholderError(message="title is a dict")
+        scouts.learn.side_effect = TimeoutError()
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, result.missed, _ids(result)) == (
             ScoutOutcome.BASELINE,
-            ScoutSkipReason.SOURCE_FAILED,
-            "title is a dict",
+            ScoutSkipReason.LEARN_FAILED,
+            ["base-1"],
         )
-        assert second.outcome is ScoutOutcome.LEARNED
-        assert scouts.learn.await_count == 1
+        scouts.learn.assert_awaited_once()
+        assert scouts.recipes[shared.id or ""] == shared.model_copy(
+            update={"failed_user_ids": {USER_ID}}
+        )
+        stored = scouts.stored["linear"]
+        assert (stored.failed_learns, stored.next_learn_at) == (1, _NOW + SCOUT_RELEARN_BACKOFF[0])
+
+    async def test_an_app_failing_a_shared_recipe_for_briefs_relearns_for_that_adopter_alone(
+        self, scouts: Scouts
+    ) -> None:
+        shared = _shared_recipe(LINEAR)
+        scouts.recipes[shared.id or ""] = shared
+        scouts.stored["linear"] = _learned(LINEAR, owner=None).model_copy(
+            update={"failed_replays": SCOUT_REPLAY_FAILURES_BEFORE_RELEARN - 1}
+        )
+        scouts.stored["other"] = _learned(LINEAR, owner=None).model_copy(
+            update={"user_id": "other", "integration_id": "other"}
+        )
+        scouts.watch.side_effect = _RATE_LIMITED
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, spend: Learned(
+            signals=[_signal(integration, "learned-1")],
+            recipe=_recipe(integration, owner=None),
+        )
+
+        [result] = await service.run_scouts(USER)
+
+        assert result.outcome is ScoutOutcome.LEARNED
+        assert scouts.stored["linear"] == _learned(LINEAR, owner=USER_ID)
+
+    async def test_a_shared_recipe_is_replaced_once_enough_of_its_users_fail_it(
+        self, scouts: Scouts
+    ) -> None:
+        shared = _shared_recipe(LINEAR).model_copy(
+            update={"failed_user_ids": {"other-0", "other-1"}}
+        )
+        scouts.recipes[shared.id or ""] = shared
+        scouts.stored["linear"] = _learned(LINEAR, owner=None)
+        scouts.watch.side_effect = PlaceholderError(message="title is a dict")
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, spend: Learned(
+            signals=[_signal(integration, "learned-1")],
+            recipe=_recipe(integration, owner=None),
+        )
+
+        [result] = await service.run_scouts(USER)
+
+        assert result.outcome is ScoutOutcome.LEARNED
+        assert scouts.stored["linear"] == _learned(LINEAR, owner=None)
+        assert set(scouts.recipes) == {shared.id}
 
     async def test_an_adopted_apps_first_rows_are_its_baseline(
         self, monkeypatch: pytest.MonkeyPatch

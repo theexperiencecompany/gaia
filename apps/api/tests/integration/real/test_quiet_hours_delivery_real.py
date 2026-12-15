@@ -39,7 +39,7 @@ OWNER = UserDocument(
     quiet_hours=QuietHours(enabled=True, start_hour=22, end_hour=8),
 )
 NOTICE_ID = "notice-digest-1"
-CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7", basis="priority")
+CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7")
 
 
 def _registered(name: str) -> Function:
