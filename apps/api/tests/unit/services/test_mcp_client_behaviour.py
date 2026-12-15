@@ -64,6 +64,9 @@ class TestDoConnect:
             patch.object(client, "_convert_tools_safe", AsyncMock(return_value=[ui_tool])),
             patch(f"{_MODULE}.reserved_tool_names", AsyncMock(return_value=set())),
             patch(f"{_MODULE}.connected_tool_records", AsyncMock(return_value=[])),
+            patch(
+                f"{_MODULE}.user_integration_repository.list_for_user", AsyncMock(return_value=[])
+            ),
             patch(f"{_MODULE}.wrap_tools_with_null_filter", side_effect=lambda tools, **_: tools),
             patch(f"{_MODULE}.update_user_integration_status", AsyncMock()),
             patch(f"{_MODULE}.spawn_logged_task", side_effect=_close_task),
@@ -214,6 +217,9 @@ class TestToolsSetupAfterOauth:
             patch(f"{_MODULE}._spawn_background", _closing_spawn(None, [])),
             patch(f"{_MODULE}.reserved_tool_names", AsyncMock(return_value=set())),
             patch(f"{_MODULE}.connected_tool_records", AsyncMock(return_value=[])),
+            patch(
+                f"{_MODULE}.user_integration_repository.list_for_user", AsyncMock(return_value=[])
+            ),
         ):
             await client.connect_after_oauth(INTEGRATION_ID)
 

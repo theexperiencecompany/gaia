@@ -254,6 +254,10 @@ def _no_persisted_mcp_state() -> Iterator[MagicMock]:
             "app.services.mcp.mcp_client.connected_tool_records",
             new=AsyncMock(return_value=[]),
         ),
+        patch(
+            "app.services.mcp.mcp_client.user_integration_repository.list_for_user",
+            new=AsyncMock(return_value=[]),
+        ),
         patch("app.services.mcp.mcp_client.spawn_logged_task", side_effect=_drop) as spawn,
         patch("app.services.mcp.mcp_client.record_read", new=AsyncMock()),
     ):
@@ -6213,6 +6217,42 @@ class TestCrossMcpToolNameCollisions:
         assert [t.name for t in handed_out] == ["search"]
         assert [t.name for t in await client.get_tools("context7")] == ["context7_search"]
 
+    async def test_stored_lists_are_read_once_while_the_connected_set_holds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measured: reading the stored lists cost ~40 ms a lookup for 10 servers, on every tool call."""
+        client = MCPClient(user_id=USER_ID)
+        client._tools["context7"] = [_stamped_tool("search", "Docs.", "Context7", "context7")]
+        connected = [MagicMock(integration_id="context7", status=IntegrationStatus.CONNECTED)]
+        listed = AsyncMock(return_value=connected)
+        monkeypatch.setattr(user_integration_repository, "list_for_user", listed)
+        with patch(
+            "app.services.mcp.mcp_client.connected_tool_records", new=AsyncMock(return_value=[])
+        ) as stored:
+            await client.get_tools("context7")
+            await client.get_tools("context7")
+            assert stored.await_count == 1
+
+            connected.append(
+                MagicMock(integration_id="posthog", status=IntegrationStatus.CONNECTED)
+            )
+            await client.get_tools("context7")
+            assert stored.await_count == 2
+        listed.assert_awaited_with(USER_ID)
+
+    async def test_a_connect_in_this_process_reads_the_stored_lists_again(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        client = MCPClient(user_id=USER_ID)
+        _serve(monkeypatch, client, [_mock_tool("search")])
+        with patch(
+            "app.services.mcp.mcp_client.connected_tool_records", new=AsyncMock(return_value=[])
+        ) as stored:
+            await client.get_tools("context7")
+            await self._connect(client, "context7", _resolved_named("Context7"))
+
+        assert stored.await_count == 2
+
     @pytest.mark.parametrize("order", [["posthog", "context7"], ["context7", "posthog"]])
     async def test_a_shared_name_is_prefixed_on_both_servers_whichever_connects_first(
         self, monkeypatch: pytest.MonkeyPatch, order: list[str]
@@ -6349,6 +6389,18 @@ class TestADeletedOrRemotelyDisconnectedIntegration:
 
 @pytest.mark.usefixtures("core_tool_registry")
 class TestResolveToolOwner:
+    async def test_a_warm_owner_is_found_without_connecting_anything(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        client = MCPClient(user_id=USER_ID)
+        client._tools[INTEGRATION_ID] = [_stamped_tool("search")]
+        monkeypatch.setattr(client, "is_connected_db", AsyncMock(return_value=True))
+        connect_unlisted = AsyncMock()
+        monkeypatch.setattr(client, "_connect_unlisted", connect_unlisted)
+
+        assert await client.resolve_tool_owner("search") == INTEGRATION_ID
+        connect_unlisted.assert_not_awaited()
+
     async def test_a_warm_owner_disconnected_on_another_replica_owns_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
