@@ -38,6 +38,7 @@ from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
     CODING_TOOL_NAMES,
+    LOOP_GUARD_ACTIVATION_REUSED_NOTE,
     LOOP_GUARD_MAX_TRACKED_RUNS,
     LOOP_GUARD_POINTER_KWARG,
     LOOP_GUARD_PROGRESS_KWARG,
@@ -210,6 +211,11 @@ class LoopGuardMiddleware(AgentMiddleware):
                 },
             )
 
+        fingerprint_before = (
+            await self._read_fingerprint(configurable, cast(_ReadArgs, call.args))
+            if tool_name == "read"
+            else None
+        )
         result = await handler(request)
         # Only failures feed the loop counters; a success breaks the consecutive
         # streak (clears last_failure_key) so an alternating fail/succeed pattern
@@ -222,11 +228,8 @@ class LoopGuardMiddleware(AgentMiddleware):
             if isinstance(message, ToolMessage):
                 self._note_result(counters, tool_name, message, first_call=repeat == 1)
                 if tool_name == "read":
-                    fingerprint = await self._read_fingerprint(
-                        configurable, cast(_ReadArgs, call.args)
-                    )
-                    if fingerprint is not None:
-                        counters.read_fingerprints[args_key] = fingerprint
+                    if fingerprint_before is not None:
+                        counters.read_fingerprints[args_key] = fingerprint_before
             # A successful call that repeats identical arguments is still a loop —
             # warn in-band so the model reuses the earlier result instead of
             # re-issuing the same handoff/search.
@@ -294,7 +297,7 @@ class LoopGuardMiddleware(AgentMiddleware):
         # tool ran since (which can change what the activation reply says).
         if repeat < LOOP_GUARD_REUSE_REPEAT:
             return None
-        saved = self._earlier_live_result(cast(State, request.state or {}), raw)
+        saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
         if saved is None or saved.later_tools & _ACTIVATION_INVALIDATING_TOOLS:
             return None
         # Only a reply that loaded the integration (carries an ActivationRecord) is
@@ -306,6 +309,16 @@ class LoopGuardMiddleware(AgentMiddleware):
             return None
         log.info(f"{LogTag.AGENT} Loop guard answered a repeated activation with a stub")
         log.set_ns("loop_guard", reused_reads=1)
+        if saved.folded:
+            return ToolMessage(
+                content=LOOP_GUARD_ACTIVATION_REUSED_NOTE,
+                tool_call_id=raw.id,
+                name=raw.name,
+                additional_kwargs={
+                    LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value,
+                    LOOP_GUARD_POINTER_KWARG: True,
+                },
+            )
         return self._pointer_stub(raw)
 
     @staticmethod
@@ -381,11 +394,11 @@ class LoopGuardMiddleware(AgentMiddleware):
     ) -> ToolMessage | None:
         raw = raw_tool_call(request)
         saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
-        if saved is None or saved.folded:  # pragma: no mutate
+        if saved is None:
             return None
-        # Workspace reads are never answered from a saved result (files
-        # change under the run). A repeat with no intervening write still
-        # gets a pointer stub: the earlier result above is current.
+        # Workspace reads are never answered from a saved result (files change
+        # under the run). A repeat with no intervening write is answered from the
+        # saved result, or a pointer stub when that result is still above.
         if repeat < LOOP_GUARD_REUSE_REPEAT or (saved.later_tools & _WORKSPACE_WRITE_TOOLS):
             return None
         # Parent tool history cannot see a spawned child's writes to the shared
@@ -399,6 +412,13 @@ class LoopGuardMiddleware(AgentMiddleware):
             return None
         log.info(f"{LogTag.AGENT} Loop guard answered an unchanged read with a stub")
         log.set_ns("loop_guard", reused_reads=1)
+        if saved.folded:
+            return ToolMessage(
+                content=f"{saved.result}{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}",
+                tool_call_id=raw.id,
+                name=raw.name,
+                additional_kwargs={LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value},
+            )
         return self._pointer_stub(raw)
 
     async def _reused_read(
@@ -421,9 +441,9 @@ class LoopGuardMiddleware(AgentMiddleware):
             return await self._reused_retrieval(request, configurable, repeat, call, raw)
         if raw.name == "activate_integration":
             return await self._reused_activation(request, repeat, raw)
-        if saved is None:
+        if saved is None or (saved.folded and saved.has_media):
             return None
-        if not saved.folded and raw.name == "read":
+        if raw.name == "read":
             return await self._reused_workspace_read(
                 request, configurable, repeat, counters, args_key
             )
@@ -454,7 +474,12 @@ class LoopGuardMiddleware(AgentMiddleware):
         if not isinstance(path, str) or not user_id:
             return None
         try:
-            _abs, rel = canonical_rel(path, session_id=configurable.get("vfs_session_id"))
+            session_id = (
+                configurable.get("vfs_session_id")
+                or configurable.get("conversation_id")
+                or configurable.get("thread_id")
+            )
+            _abs, rel = canonical_rel(path, session_id=session_id)
             target = await resolve_user_file(user_id, rel)
             stat = await asyncio.to_thread(target.stat)
         except Exception as exc:

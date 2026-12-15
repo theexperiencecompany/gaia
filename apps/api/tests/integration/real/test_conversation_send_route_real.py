@@ -35,23 +35,19 @@ from app.models.conversation_log_models import (
 )
 from app.models.conversation_send_models import ActiveBotConversation
 from app.models.files_models import FileDocument
-from app.models.notification.notification_models import NotificationStatus
 from app.models.user_models import AuthenticatedUser
 from app.schemas.outbound import OutboundMessageEnvelope
 from app.services.bot_service import BotService
 from app.services.conversation.bot_followers import list_active_bot_conversations
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.event_stream import RedisStreamFrames
+from app.services.conversation.log import accept
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports, runtime_ports
 from app.services.conversation.send import submit_bot_message
 from app.services.conversation_service import delete_conversation
 from app.services.files.sandbox import UploadMirror
-from app.services.notification.channels.conversation import (
-    ConversationChannelAdapter,
-    ConversationPayload,
-)
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.conversation_wire import ConversationUpdatedFrame, ReplyOutcome
@@ -290,9 +286,8 @@ async def test_a_retried_notice_in_a_bot_chat_is_logged_once_and_wakes_its_bot_o
     )
     install_runtime_ports(replace(runtime_ports(), frames=BotWakingFrames(RedisStreamFrames())))
     publisher = AsyncMock()
-    payload = ConversationPayload(
-        conversation_id=bot_chat,
-        notification_id=f"n-{uuid4().hex[:8]}",
+    reminder_notice = Notice(
+        id=f"notice:n-{uuid4().hex[:8]}",
         text="Your reminder: call the bank",
         origin="reminder",
     )
@@ -301,8 +296,7 @@ async def test_a_retried_notice_in_a_bot_chat_is_logged_once_and_wakes_its_bot_o
         AsyncMock(return_value=publisher),
     ):
         for _ in range(2):  # the ARQ job retried after the Notice was already logged
-            status = await ConversationChannelAdapter().deliver(payload, user.user_id)
-            assert status.status == NotificationStatus.DELIVERED
+            await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
 
     notices = [
         (logged.seq, logged.entry)
@@ -337,9 +331,8 @@ async def test_a_bot_restarted_mid_delivery_resumes_from_its_delivered_cursor_an
     )
     install_runtime_ports(replace(runtime_ports(), frames=BotWakingFrames(RedisStreamFrames())))
     publisher = AsyncMock()
-    payload = ConversationPayload(
-        conversation_id=bot_chat,
-        notification_id=f"n-{uuid4().hex[:8]}",
+    reminder_notice = Notice(
+        id=f"notice:n-{uuid4().hex[:8]}",
         text="Your reminder: call the bank",
         origin="reminder",
     )
@@ -347,7 +340,7 @@ async def test_a_bot_restarted_mid_delivery_resumes_from_its_delivered_cursor_an
         "app.services.outbound_delivery.get_rabbitmq_publisher",
         AsyncMock(return_value=publisher),
     ):
-        await ConversationChannelAdapter().deliver(payload, user.user_id)
+        await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
 
     async def following() -> list[ActiveBotConversation]:
         active = await list_active_bot_conversations("telegram")
@@ -402,16 +395,15 @@ async def test_a_bot_message_follows_from_what_its_session_still_owes(sends: Sen
 
     # A reminder lands while the bot is down and its wake is lost; then the user writes.
     install_runtime_ports(replace(runtime_ports(), frames=BotWakingFrames(RedisStreamFrames())))
-    payload = ConversationPayload(
-        conversation_id=bot_chat,
-        notification_id=f"n-{uuid4().hex[:8]}",
+    reminder_notice = Notice(
+        id=f"notice:n-{uuid4().hex[:8]}",
         text="Your reminder: call the bank",
         origin="reminder",
     )
     with patch(
         "app.services.outbound_delivery.get_rabbitmq_publisher", AsyncMock(return_value=AsyncMock())
     ):
-        await ConversationChannelAdapter().deliver(payload, user.user_id)
+        await accept(runtime_ports(), bot_chat, user.user_id, reminder_notice)
     [notice] = [
         logged
         for logged in await runtime_ports().log.read_after(bot_chat, user.user_id, 0)

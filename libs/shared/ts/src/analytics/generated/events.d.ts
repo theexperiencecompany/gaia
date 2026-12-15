@@ -1116,7 +1116,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "outcome": "sent" | "folded_into_reply";
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
   };
   "notification:bulk_action": {
     "actor": "user" | "staff" | "agent";
@@ -1301,7 +1301,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "reminder_id": string;
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
   };
   "reminder:created": {
     "actor": "user" | "staff" | "agent";
@@ -1678,7 +1678,7 @@ export interface EventProperties {
     "recurring": boolean;
     "platform"?: string;
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
   };
   "todos:subscription_failed": {
     "actor": "user" | "staff" | "agent";
@@ -1917,7 +1917,7 @@ export interface EventProperties {
     "workflow_id"?: string;
     "outcome": "delivered" | "undelivered" | "lookup_failed";
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
     "platform"?: string;
   };
   "workflow:steps_regenerated": {
