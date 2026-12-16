@@ -27,6 +27,7 @@ from app.constants.notifications import (
 )
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.waits import wait_repository
@@ -81,6 +82,8 @@ class _Ask:
     link: TellLink | None
     waits: tuple[WaitDocument, ...]
     handoff_ids: tuple[str, ...]
+    #: The chat the ask comes from, whose recent turns the writer reads; None when its run has none.
+    conversation_id: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,20 +115,47 @@ def _question_ask(wait: WaitDocument, *, chat_replies: bool) -> _Ask:
         question=wait.subject_name,
         answered=AskedWhere.REPLY_HERE if chat_replies else AskedWhere.IN_GAIA,
     )
-    return _Ask(fact, None, (wait,), ())
+    return _Ask(fact, None, (wait,), (), wait.subject_id)
 
 
 def _handoff_ask(
     handoff_id: str, handoff: PendingHandoffAsk, question: WaitDocument | None
 ) -> _Ask:
-    return _Ask(handoff.ask, handoff.link, (question,) if question else (), (handoff_id,))
+    return _Ask(
+        handoff.ask,
+        handoff.link,
+        (question,) if question else (),
+        (handoff_id,),
+        handoff.conversation_id,
+    )
 
 
-def _sign_in_ask(waits: list[WaitDocument]) -> _Ask:
+async def _chat_of_waiter(wait: WaitDocument) -> str | None:
+    """Return the chat the waiting run executes in; None when it has not made one."""
+    match wait.waiter:
+        case WaiterKind.TODO:
+            return await conversation_repository.find_todo_conversation_id(
+                wait.user_id, wait.waiter_id
+            )
+        case WaiterKind.WORKFLOW:
+            return await conversation_repository.find_workflow_conversation_id(
+                wait.user_id, wait.waiter_id
+            )
+        case WaiterKind.CHAT:
+            return wait.waiter_id
+
+
+async def _sign_in_ask(waits: list[WaitDocument]) -> _Ask:
     """One ask for an integration however many runs hit it signed out."""
     first = waits[0]
     link = TellLink(purpose=LinkPurpose.SIGN_IN, url=integration_connect_path(first.subject_id))
-    return _Ask(SignInAsk(integration=first.subject_name), link, tuple(waits), ())
+    return _Ask(
+        SignInAsk(integration=first.subject_name),
+        link,
+        tuple(waits),
+        (),
+        await _chat_of_waiter(first),
+    )
 
 
 async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
@@ -199,9 +229,9 @@ def _tell(user_id: str, batch_id: str, plan: _Plan) -> Tell:
 def _conversation_of(asks: list[_Ask]) -> str:
     """Return the conversation the writer reads for context: the first ask that came from one."""
     for ask in asks:
-        if ask.waits:
-            return ask.waits[0].subject_id
-    raise LookupError("an ask batch with no wait to name its conversation")
+        if ask.conversation_id is not None:
+            return ask.conversation_id
+    raise LookupError("an ask batch whose asks name no conversation")
 
 
 async def _plan(user_id: str, taken: list[WaitDocument]) -> _Plan:
@@ -334,4 +364,4 @@ async def _sign_in_asks(
     covered = {
         (wait.waiter, wait.waiter_id) for wait in integration_waits if wait.subject_id in signed_out
     }
-    return [_sign_in_ask(waits) for key, waits in fresh.items() if key in signed_out], covered
+    return [await _sign_in_ask(waits) for key, waits in fresh.items() if key in signed_out], covered

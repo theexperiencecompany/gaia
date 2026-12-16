@@ -163,6 +163,10 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
             title=f"Workflow {workflow_id}", delivery=state.delivery[workflow_id]
         )
 
+    async def todo_chat(user_id: str, owner_id: str) -> str:
+        assert user_id == USER
+        return f"run-chat-of-{owner_id}"
+
     async def handoffs(user_id: str) -> dict[str, PendingHandoffAsk]:
         assert user_id == USER
         return dict(state.handoffs)
@@ -186,6 +190,8 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         patch(f"{MODULE}.clear_ask_batch_mark", new=clear_mark),
         patch(f"{MODULE}.wait_repository.address", new=state.address),
         patch(f"{MODULE}.todo_repository.get", new=get_todo),
+        patch(f"{MODULE}.conversation_repository.find_todo_conversation_id", new=todo_chat),
+        patch(f"{MODULE}.conversation_repository.find_workflow_conversation_id", new=todo_chat),
         patch(f"{MODULE}.workflow_repository.get_for_user", new=get_workflow),
         patch(f"{MODULE}.pending_handoff_asks", new=handoffs),
         patch(f"{MODULE}.clear_handoff_asks", new=clear_handoffs),
@@ -617,3 +623,75 @@ async def test_every_brief_ask_is_held_and_counted(world: World) -> None:
     result = await deliver_ask_batch(CTX, USER)
 
     assert result == f"ask batch {USER}: told 0, held 2"
+
+
+async def test_a_batch_of_only_a_sign_in_names_the_chat_of_the_run_that_waits(
+    world: World,
+) -> None:
+    world.asks = [_signed_out(1)]
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _tell(world).conversation_id == "run-chat-of-todo-1"
+
+
+async def test_a_batch_of_only_a_browser_step_names_the_chat_it_was_asked_in(
+    world: World,
+) -> None:
+    world.handoffs = {"h1": _step("Solve it", "chat-9")}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _tell(world).conversation_id == "chat-9"
+
+
+async def test_a_workflows_sign_in_names_the_workflows_chat(world: World) -> None:
+    world.asks = [_signed_out(1).model_copy(update={"waiter": WaiterKind.WORKFLOW})]
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _tell(world).conversation_id == "run-chat-of-todo-1"
+
+
+async def test_a_question_folded_into_its_browser_step_is_still_addressed_to_the_chat(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {"h1": _step("Sign in", "chat-1")}
+
+    await deliver_ask_batch(CTX, USER)
+
+    world.address.assert_awaited_once_with(wid(1), reply_to=f"telegram:{USER}")
+
+
+async def test_a_browser_step_with_no_question_is_cleared_once_it_is_told(world: World) -> None:
+    world.handoffs = {"h1": _step("Solve it", "chat-9")}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert world.handoffs == {}
+
+
+async def test_a_chat_waiters_sign_in_names_its_own_chat(world: World) -> None:
+    world.asks = [
+        _signed_out(1).model_copy(update={"waiter": WaiterKind.CHAT, "waiter_id": "chat-7"})
+    ]
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _tell(world).conversation_id == "chat-7"
+
+
+async def test_asks_that_name_no_chat_are_refused_rather_than_told_without_context(
+    world: World,
+) -> None:
+    world.asks = [_signed_out(1)]
+    with patch(
+        f"{MODULE}.conversation_repository.find_todo_conversation_id", AsyncMock(return_value=None)
+    ):
+        with pytest.raises(Retry) as retried:
+            await deliver_ask_batch(CTX, USER)
+
+    assert str(retried.value.__cause__) == "an ask batch whose asks name no conversation"
+    world.told.assert_not_awaited()

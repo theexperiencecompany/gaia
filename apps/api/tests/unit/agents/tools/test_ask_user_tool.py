@@ -125,6 +125,8 @@ class TestAskUser:
     ) -> None:
         await _ask(question="Connect Notion?", about="Notion", resume_when_connected="Notion")
 
+        # The wait it keeps for the connection is queued with the question for the ask batch.
+        seams.notify.assert_awaited_once_with(KEPT, seams.wait.return_value)
         run, user, condition, subject, name = seams.wait.await_args.args
         assert run is seams.ask.await_args.args[0]
         assert (user, condition, subject, name) == (
