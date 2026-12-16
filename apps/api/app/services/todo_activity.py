@@ -25,7 +25,7 @@ from shared.py.wide_events import log
 #: twice is the same entry twice, whoever wrote it.
 TIMESTAMPED_ENTRY = re.compile(r"^- \d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 #: One code-written entry: its time, its event and its facts.
-_CODE_ENTRY = re.compile(r"^- (?P<at>\S+) \[(?P<event>[a-z_]+)\] ?(?P<facts>.*)$")
+_CODE_ENTRY = re.compile(r"^- (\S+) \[([a-z_]+)\] ?(.*)$")
 
 #: What an entry records: each fact by its name.
 ActivityFacts = Mapping[str, str | int]
@@ -56,14 +56,15 @@ def activity_entries(activity: str | None) -> list[TodoActivityEntry]:
 
 def _entry(line: str) -> TodoActivityEntry:
     match = _CODE_ENTRY.match(line)
-    if match is None or match["event"] not in TodoActivityEvent:
+    stamp, name, detail = match.groups() if match else ("", "", "")
+    if name not in TodoActivityEvent:
         return TodoActivityEntry(text=line.removeprefix("- "))
-    at = datetime.fromisoformat(match["at"])
-    event = TodoActivityEvent(match["event"])
-    words = shlex.split(match["facts"])
+    at = datetime.fromisoformat(stamp)
+    event = TodoActivityEvent(name)
+    words = shlex.split(detail)
     if not all("=" in word for word in words):
         # An entry written before entries were facts: its detail stays as it was written.
-        return TodoActivityEntry(at=at, event=event, text=match["facts"])
+        return TodoActivityEntry(at=at, event=event, text=detail)
     return TodoActivityEntry(at=at, event=event, facts=dict(w.split("=", 1) for w in words))
 
 
