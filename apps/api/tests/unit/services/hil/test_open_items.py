@@ -17,15 +17,20 @@ from app.constants.hil import (
     CONSENT_REPLY_WINDOW,
     GRANT_STANDING_PERMISSION_TOOL,
     HIL_APPROVAL_TIMEOUT_SECONDS,
+    ApprovalDecision,
 )
 from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
-from app.models.hil_models import ApprovalLedgerDocument
+from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, UserMessage
+from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
 from app.services.conversation.ports import PlainReplyAnswer
+from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import LedgerDecision
 from app.services.hil.open_items import (
+    Answered,
+    AnswerOutcome,
     ItemAnswer,
     OpenItemKind,
     answer_open_item,
@@ -41,6 +46,39 @@ QUESTIONS = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
 CHAT = "tg-conv"
 Q1 = stable_object_id("q1")
+
+
+def _asked(approval_id: str) -> ApprovalRequested:
+    return ApprovalRequested(
+        id=f"approval:{approval_id}",
+        task_id="t1",
+        approval_id=approval_id,
+        description=ApprovalDescription(
+            action="Act", headline="Act", question="Can I?", confirm="do it", details=[]
+        ),
+    )
+
+
+def _said(text: str, *before: Entry) -> SaidTurn:
+    """Return the user's message read for an answer, after what GAIA sent before it."""
+    message = UserMessage(id="m9", text=text, surface=ConversationSource.TELEGRAM)
+    return SaidTurn(message=message, before=before)
+
+
+def _answer(
+    words: str,
+    decision: ApprovalDecision | None = None,
+    change: str | None = None,
+    *,
+    sure: bool = True,
+) -> ItemAnswer:
+    """Answer the item GAIA sent last, in words the user wrote."""
+    return ItemAnswer(
+        why=Justification(user_words=words, anchor="follows"),
+        sure=sure,
+        decision=decision,
+        change=change,
+    )
 
 
 def _row(
@@ -327,7 +365,9 @@ class TestASeparateTurnConsent:
 
     async def test_the_ai_may_decline_it_but_never_approve_it(self, seams: Seams) -> None:
         with _waiting(self._consent()), pytest.raises(OpenItemRefusedError) as refused:
-            await answer_open_item(USER, CHAT, "ap9", ItemAnswer(decision="approve"))
+            await answer_open_item(
+                USER, CHAT, "ap9", _answer("yes", "approve"), _said("yes", _asked("ap9"))
+            )
         seams.decide.assert_not_awaited()
         assert str(refused.value) == (
             "This one changes what GAIA may do without asking, so only the user's own plain yes "
@@ -335,7 +375,10 @@ class TestASeparateTurnConsent:
         )
 
         with _waiting(self._consent()):
-            assert await answer_open_item(USER, CHAT, "ap9", ItemAnswer(decision="deny"))
+            answered = await answer_open_item(
+                USER, CHAT, "ap9", _answer("no", "deny"), _said("no", _asked("ap9"))
+            )
+            assert answered.outcome is AnswerOutcome.TAKEN
         seams.decide.assert_awaited_once_with(
             "ap9", user_id=USER, kind="deny", feedback=None, via="chat"
         )
@@ -346,8 +389,16 @@ class TestTheAiAnswer:
         self, seams: Seams
     ) -> None:
         with _waiting(_row("ap1"), _row("ap2", "Create a todo")):
-            await answer_open_item(USER, CHAT, "ap1", ItemAnswer("approve", change="cc finance"))
-            await answer_open_item(USER, CHAT, "ap2", ItemAnswer("deny"))
+            await answer_open_item(
+                USER,
+                CHAT,
+                "ap1",
+                _answer("yes but cc finance", "approve", "cc finance"),
+                _said("yes but cc finance", _asked("ap1")),
+            )
+            await answer_open_item(
+                USER, CHAT, "ap2", _answer("no", "deny"), _said("no", _asked("ap2"))
+            )
 
         assert [call.args[0] for call in seams.decide.await_args_list] == ["ap1", "ap2"]
         assert [call.kwargs["feedback"] for call in seams.decide.await_args_list] == [
@@ -359,18 +410,121 @@ class TestTheAiAnswer:
         question = _question()
         seams.sent.return_value = [question]
         with _waiting():
-            assert await answer_open_item(USER, CHAT, Q1, ItemAnswer(answer="the work one"))
+            answered = await answer_open_item(
+                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+            )
 
+        assert answered.outcome is AnswerOutcome.TAKEN
+        assert answered.summary == "Which calendar?"
         seams.resume.assert_awaited_once_with(question, "the work one", "reply")
+
+    async def test_a_question_that_offered_choices_resumes_with_the_one_picked(
+        self, seams: Seams
+    ) -> None:
+        question = _question().model_copy(update={"choices": ["Work", "Personal"]})
+        seams.sent.return_value = [question]
+        why = Justification(user_words="the work one", anchor="follows", choice="Work")
+        with _waiting():
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+            )
+
+        seams.resume.assert_awaited_once_with(question, "Work", "reply")
+
+    async def test_reasons_that_do_not_hold_answer_nothing(self, seams: Seams) -> None:
+        seams.sent.return_value = [_question()]
+        with _waiting(), pytest.raises(OpenItemRefusedError, match="didn't write"):
+            await answer_open_item(
+                USER, CHAT, Q1, _answer("No answer provided"), _said("add Dune 3", _notice())
+            )
+
+        seams.resume.assert_not_awaited()
+
+    async def test_not_sure_asks_even_when_the_reasons_would_not_hold(self, seams: Seams) -> None:
+        """Review on #2278: an honest "unsure" with a word that offered no choice was refused instead of asked."""
+        question = _question().model_copy(update={"choices": ["Work", "Personal"]})
+        seams.sent.return_value = [question]
+        why = Justification(user_words="maybe", anchor="named")
+        with _waiting():
+            answered = await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=False), _said("maybe", _notice())
+            )
+
+        assert answered == Answered(AnswerOutcome.UNSURE, "Which calendar?")
+        seams.resume.assert_not_awaited()
+
+    async def test_a_reason_that_does_not_hold_comes_back_as_its_check_worded_it(
+        self, seams: Seams
+    ) -> None:
+        seams.sent.return_value = [_question()]
+        why = Justification(user_words="the work one", anchor="reply_to")
+        said = _said("the work one", _notice())
+        with _waiting(), pytest.raises(OpenItemRefusedError) as refused:
+            await answer_open_item(USER, CHAT, Q1, ItemAnswer(why=why, sure=True), said)
+
+        assert str(refused.value) == (
+            "That isn't recorded: their message isn't a reply to “Which calendar?”. Here follows "
+            "holds: call answer_open_item again with anchor='follows' if their words answer it."
+        )
+        seams.resume.assert_not_awaited()
+
+    async def test_a_reason_another_open_item_shares_answers_neither(self, seams: Seams) -> None:
+        twin = _question(stable_object_id("q2"))
+        seams.sent.return_value = [_question(), twin]
+        why = Justification(user_words="the work one", anchor="follows")
+        with _waiting(), pytest.raises(OpenItemRefusedError, match="more than one item"):
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+            )
+
+        seams.resume.assert_not_awaited()
+
+    async def test_a_request_marked_unsure_is_still_refused(self, seams: Seams) -> None:
+        """A request is never a question to ask back: it is handled, and the item keeps waiting."""
+        seams.sent.return_value = [_question()]
+        why = Justification(user_words="add dune", anchor="follows", requests=("add dune",))
+        with _waiting(), pytest.raises(OpenItemRefusedError, match="request you're acting on"):
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=False), _said("add dune", _notice())
+            )
+
+    async def test_a_question_with_no_choices_resumes_with_the_users_words(
+        self, seams: Seams
+    ) -> None:
+        """Review on #2278: an unchecked choice replaced the quoted words on a question that offered none."""
+        seams.sent.return_value = [_question()]
+        why = Justification(user_words="the work one", anchor="follows", choice="personal")
+        with _waiting():
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+            )
+
+        assert seams.resume.await_args.args[1:] == ("the work one", "reply")
+
+    async def test_not_sure_answers_nothing_and_says_which_item(self, seams: Seams) -> None:
+        seams.sent.return_value = [_question()]
+        with _waiting():
+            answered = await answer_open_item(
+                USER,
+                CHAT,
+                Q1,
+                _answer("the work one", sure=False),
+                _said("the work one", _notice()),
+            )
+
+        assert (answered.outcome, answered.summary) == (AnswerOutcome.UNSURE, "Which calendar?")
+        seams.resume.assert_not_awaited()
 
     async def test_a_question_answered_elsewhere_meanwhile_reports_nothing_changed(
         self, seams: Seams
     ) -> None:
         seams.sent.side_effect = [[_question()], []]
+        answered_item = "Which calendar?"
         with _waiting():
-            assert (
-                await answer_open_item(USER, CHAT, Q1, ItemAnswer(answer="the work one")) is False
+            answered = await answer_open_item(
+                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
             )
+            assert answered == Answered(AnswerOutcome.ALREADY, answered_item)
 
         seams.resume.assert_not_awaited()
 
@@ -379,38 +533,42 @@ class TestTheAiAnswer:
         seams.decide.return_value = LedgerDecision(
             committed=False, approval_id="ap1", outcome=None, action=None
         )
+        answered_item = "Email bob@x.com about Q3"
         with _waiting(_row("ap1")):
-            assert await answer_open_item(USER, CHAT, "ap1", ItemAnswer("approve")) is False
+            answered = await answer_open_item(
+                USER, CHAT, "ap1", _answer("yes", "approve"), _said("yes", _asked("ap1"))
+            )
+            assert answered == Answered(AnswerOutcome.ALREADY, answered_item)
 
     @pytest.mark.parametrize(
         ("item_id", "answer", "refusal"),
         [
             (
                 "ap-elsewhere",
-                ItemAnswer("approve"),
+                _answer("yes", "approve"),
                 "Nothing with id 'ap-elsewhere' is waiting in this chat.",
             ),
             (
                 "ap1",
-                ItemAnswer(answer="sure"),
+                _answer("yes"),
                 "An approval is answered with a decision: approve or deny.",
             ),
-            (
-                Q1,
-                ItemAnswer("approve"),
-                "A question is answered with the user's words, in answer.",
-            ),
         ],
-        ids=["not-open-here", "approval-without-decision", "question-without-words"],
+        ids=["not-open-here", "approval-without-decision"],
     )
     async def test_an_answer_the_item_cannot_take_is_refused_for_the_ai_to_fix(
         self, seams: Seams, item_id: str, answer: ItemAnswer, refusal: str
     ) -> None:
         seams.sent.return_value = [_question()]
         with _waiting(_row("ap1")), pytest.raises(OpenItemRefusedError) as refused:
-            await answer_open_item(USER, CHAT, item_id, answer)
+            await answer_open_item(USER, CHAT, item_id, answer, _said("yes", _asked("ap1")))
 
         assert str(refused.value) == refusal
 
         seams.decide.assert_not_awaited()
         seams.resume.assert_not_awaited()
+
+
+def _notice() -> Notice:
+    """Return the question as it reached the chat: the last thing GAIA sent."""
+    return Notice(id="n1", text="Which calendar?", origin="question")

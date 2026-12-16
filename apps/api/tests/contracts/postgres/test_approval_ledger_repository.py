@@ -123,6 +123,36 @@ async def _approved(conversation_id: str, user_id: str, fingerprint: str = "fp")
     return approval_id
 
 
+class TestWaitingFromRun:
+    async def test_a_runs_undecided_approval_is_found_and_no_other(
+        self, conversation_id: str, user_id: str, make_conversation: MakeConversation
+    ) -> None:
+        mine = await ledger.register(
+            _proposal(conversation_id, user_id).model_copy(
+                update={"proposing_run_id": "run-1", "about": "WHOOP"}
+            ),
+            new_approval_id(),
+        )
+        await ledger.register(
+            _proposal(conversation_id, user_id, "fp-2").model_copy(
+                update={"proposing_run_id": "run-2"}
+            ),
+            new_approval_id(),
+        )
+        elsewhere = await make_conversation()
+        await ledger.register(
+            _proposal(elsewhere, user_id).model_copy(update={"proposing_run_id": "run-1"}),
+            new_approval_id(),
+        )
+
+        found = await ledger.find_waiting_from_run(conversation_id, "run-1")
+        assert found is not None
+        assert (found.approval_id, found.about) == (mine, "WHOOP")
+
+        assert await ledger.settle(mine, ApprovalOutcome.APPROVED)
+        assert await ledger.find_waiting_from_run(conversation_id, "run-1") is None
+
+
 class TestRegister:
     async def test_a_new_call_is_stored_pending_with_its_whole_envelope(
         self, conversation_id: str, user_id: str

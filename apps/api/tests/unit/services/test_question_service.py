@@ -69,7 +69,9 @@ class TestAsking:
             patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=kept)) as keep,
             patch(f"{MODULE}.capture") as capture,
         ):
-            asked = await ask_question(TODO_RUN, USER, "Which database?")
+            asked = await ask_question(
+                TODO_RUN, USER, "Which database?", about="Notion", choices=["Tasks", "Projects"]
+            )
 
         assert asked is kept
         keep.assert_awaited_once_with(
@@ -80,14 +82,19 @@ class TestAsking:
                 waiter=WaiterKind.TODO,
                 waiter_id="todo-1",
             ),
-            WaitUpdate(subject_name="Which database?", stream_id="stream-1"),
+            WaitUpdate(
+                subject_name="Which database?",
+                stream_id="stream-1",
+                about="Notion",
+                choices=["Tasks", "Projects"],
+            ),
         )
         capture.assert_called_once_with(UserId(USER), QuestionAsked(waiter="todo"))
 
     async def test_a_run_speaking_for_nobody_cannot_ask(self) -> None:
         nobody = AgentConfigurableView(conversation_id="bg-conv", execution_mode="background")
         with patch(f"{MODULE}.wait_repository.keep", AsyncMock()) as keep:
-            assert await ask_question(nobody, USER, "Which database?") is None
+            assert await ask_question(nobody, USER, "Which database?", about="Notion") is None
 
         keep.assert_not_awaited()
 

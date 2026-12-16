@@ -27,6 +27,12 @@ from app.models.wait_models import WaitDocument
 from app.services import question_service
 from app.services.conversation.ports import PlainReplyAnswer
 from app.services.delivery.chat_channel import bot_chat_address
+from app.services.hil.answer_check import (
+    Justification,
+    SaidTurn,
+    reason_refusal,
+    words_refusal,
+)
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.pending import PendingApproval, pending_approvals
@@ -55,18 +61,43 @@ class OpenItem:
     number: int | None = None
     # A separate-turn consent: only the user's own plain reply, or the card, approves it.
     consent: bool = False
+    # The name it is about, as the user would say it ("WHOOP"): a reply naming it answers it.
+    about: str | None = None
+    # The answers a question offered; an answer must be one of them.
+    choices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class ItemAnswer:
-    """An answer to one open item: a decision for an approval, or words for a question.
+    """The chat agent's answer to one open item, with the reasons code checks before it stands.
 
-    change is only what the user asked to be different, with a yes or instead of it with a no.
+    decision is an approval's; change is only what the user asked to be different. A question's
+    answer is the user's own words, or the choice they made when it offered some. Not sure: nothing
+    is answered, and the agent asks the user which they meant.
     """
 
+    why: Justification
+    sure: bool
     decision: ApprovalDecision | None = None
     change: str | None = None
-    answer: str | None = None
+
+
+class AnswerOutcome(StrEnum):
+    """What became of an answer the checks let stand."""
+
+    TAKEN = "taken"
+    # A decision or answer came first; nothing changed.
+    ALREADY = "already"
+    # The agent was not sure the message meant this item: nothing was answered.
+    UNSURE = "unsure"
+
+
+@dataclass(frozen=True)
+class Answered:
+    """An answer's outcome and the item it was for, as the user saw it."""
+
+    outcome: AnswerOutcome
+    summary: str
 
 
 async def open_items(user_id: str, conversation_id: str) -> list[OpenItem]:
@@ -79,26 +110,26 @@ async def open_items(user_id: str, conversation_id: str) -> list[OpenItem]:
 
 
 async def answer_open_item(
-    user_id: str, conversation_id: str, item_id: str, answer: ItemAnswer
-) -> bool:
-    """Answer one item open here through its kind's resolver; False when a decision or answer came first.
+    user_id: str, conversation_id: str, item_id: str, answer: ItemAnswer, said: SaidTurn
+) -> Answered:
+    """Answer one item open here through its kind's resolver, once its reasons hold against said.
 
-    Raises OpenItemRefusedError for an item not open here, an answer of the wrong shape, or a
-    yes to a consent, which only the user's own plain reply or the card may give.
+    Raises OpenItemRefusedError for an item not open here, an answer of the wrong shape, reasons
+    that do not hold, or a yes to a consent, which only the user's own plain yes or the card gives.
     """
-    item = next(
-        (
-            open_item
-            for open_item in await open_items(user_id, conversation_id)
-            if open_item.id == item_id
-        ),
-        None,
-    )
+    waiting = await open_items(user_id, conversation_id)
+    item = next((open_item for open_item in waiting if open_item.id == item_id), None)
     if item is None:
         raise OpenItemRefusedError(f"Nothing with id {item_id!r} is waiting in this chat.")
+    if (refused := words_refusal(item, answer.why, said)) is not None:
+        raise OpenItemRefusedError(refused)
+    if not answer.sure:
+        # Nothing is answered, so the reason and choice a commit needs are not asked for.
+        return Answered(AnswerOutcome.UNSURE, item.summary)
+    rivals = [other for other in waiting if other.id != item.id]
+    if (refused := reason_refusal(item, answer.why, said, rivals)) is not None:
+        raise OpenItemRefusedError(refused)
     if item.kind is OpenItemKind.QUESTION:
-        if not answer.answer:
-            raise OpenItemRefusedError("A question is answered with the user's words, in answer.")
         question = next(
             (
                 sent
@@ -109,8 +140,11 @@ async def answer_open_item(
         )
         if question is None:
             # Answered elsewhere since the list was read: nothing is left to resume.
-            return False
-        return await question_service.resume_with_answer(question, answer.answer, "reply")
+            return Answered(AnswerOutcome.ALREADY, item.summary)
+        # Only a question that offered choices takes one, and only once the check matched it to them.
+        words = answer.why.choice if item.choices and answer.why.choice else answer.why.user_words
+        resumed = await question_service.resume_with_answer(question, words, "reply")
+        return Answered(AnswerOutcome.TAKEN if resumed else AnswerOutcome.ALREADY, item.summary)
     if answer.decision is None:
         raise OpenItemRefusedError("An approval is answered with a decision: approve or deny.")
     if item.consent and answer.decision == "approve":
@@ -121,7 +155,9 @@ async def answer_open_item(
     decided = await decide_ledger(
         item.id, user_id=user_id, kind=answer.decision, feedback=answer.change, via="chat"
     )
-    return decided.committed
+    return Answered(
+        AnswerOutcome.TAKEN if decided.committed else AnswerOutcome.ALREADY, item.summary
+    )
 
 
 async def answer_plain_reply(
@@ -202,6 +238,7 @@ def _approval_item(pending: PendingApproval) -> OpenItem:
         ),
         number=pending.number,
         consent=row.tool_name in SEPARATE_TURN_CONSENT_TOOLS,
+        about=row.about,
     )
 
 
@@ -213,6 +250,8 @@ def _question_item(question: WaitDocument) -> OpenItem:
         summary=question.subject_name,
         created_at=question.created_at,
         expires_at=question.created_at + QUESTION_TTL,
+        about=question.about,
+        choices=tuple(question.choices),
     )
 
 

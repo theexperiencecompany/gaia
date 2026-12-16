@@ -234,9 +234,11 @@ from app.services.conversation.work_log import (
 from app.services.conversation_stop_service import press_stop
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import jev_client, ledger_decide
+from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.gate import GateContext, read_gate_context
 from app.services.hil.jev_client import decisions_url
 from app.services.hil.open_items import (
+    AnswerOutcome,
     ItemAnswer,
     answer_open_item,
     answer_plain_reply,
@@ -4052,9 +4054,23 @@ async def test_approval_numbers_stay_put_when_one_of_them_is_decided(rig_for: Ri
     second = await _ask_again_in_t1(rig, "bread")
 
     with patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn):
-        assert await answer_open_item(
-            rig.user_id, rig.conversation_id, first, ItemAnswer(decision="approve")
+        asked = await conversation_log_repository.read_log(
+            rig.conversation_id, user_id=rig.user_id, ids=[f"approval:{first}"]
         )
+        assert asked
+        said = SaidTurn(
+            message=UserMessage(id="m-yes", text="yes 1", surface=ConversationSource.TELEGRAM),
+            before=(asked[0].entry,),
+        )
+        why = Justification(user_words="yes", anchor="follows")
+        answered = await answer_open_item(
+            rig.user_id,
+            rig.conversation_id,
+            first,
+            ItemAnswer(why=why, sure=True, decision="approve"),
+            said,
+        )
+        assert answered.outcome is AnswerOutcome.TAKEN
         await rig.settle()
 
     still_open = await open_items(rig.user_id, rig.conversation_id)
