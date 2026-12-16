@@ -47,6 +47,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
 )
 from app.constants.desk_buckets import DeskBucket
+from app.constants.integrations import ReadReason
 from app.constants.notifications import (
     NotificationKind,
 )
@@ -58,9 +59,6 @@ from app.models.brief_payload_models import (
 from app.models.brief_slot_models import CountName
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.email_verdict_models import EmailVerdictDocument
-from app.models.scout_models import (
-    ScoutSkipReason,
-)
 from app.models.short_link_models import ShortLinkTargetType
 from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.clock import resolve_clock
@@ -278,7 +276,7 @@ class TestAWeeklyDigest:
             weekly_reply(
                 message="[The deck](fact:<fact of Investor deck>) is done. "
                 "[[fact:<fact of Investor deck>]] shipped, "
-                "[Priya](fact:<fact of Fix the login redirect>) waits."
+                "[Priya](fact:<fact of Fix the login redirect>) waits. I couldn't read Notion."
             )
         ]
 
@@ -312,7 +310,7 @@ class TestAWeeklyDigest:
         )
         payload = world.stored()
         assert [(u.app, u.reason) for u in payload.sources_unavailable] == [
-            ("Notion", ScoutSkipReason.FAILED)
+            ("Notion", ReadReason.READ_FAILED)
         ]
         assert payload.week is not None and payload.week.ahead == [FRIDAY_PITCH]
         assert world.capture.call_args.args[1].signal_count == 1

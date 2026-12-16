@@ -38,6 +38,7 @@ from app.agents.core.background.todo_run import TodoRunFailedError
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.comms import STAY_SILENT_TOOL_NAME
+from app.constants.notifications import TELL_TASK
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     TodoActivityEvent,
@@ -77,6 +78,7 @@ from app.services.conversation_service import (
     create_conversation_service,
     get_or_create_todo_conversation,
 )
+from app.services.todo_activity import activity_facts
 from app.services.tracked_todo_service import TrackedTodoService
 from app.utils.occurrence import occurrence_stamp
 from app.utils.timezone import Timezone
@@ -263,8 +265,9 @@ class TestARunLandsInTheTodosOwnChat:
         assert NARRATED in str(note)
         todo = await todo_repository.get_by_id(todo_id)
         assert todo is not None and todo.activity_content is not None
-        assert f"(conversation {conversation_id[:8]})" in todo.activity_content
-        assert "result sent as an in-app notification" in todo.activity_content
+        assert f"conversation={conversation_id}" in todo.activity_content
+        assert "outcome=delivered summary=" in todo.activity_content
+        assert "platform=" not in todo.activity_content
 
     async def test_every_run_reuses_the_chat_on_a_fresh_execution_thread(
         self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
@@ -525,7 +528,9 @@ class TestAThreadTodoThatResolvesItself:
         assert closed is not None and closed.completed
         assert closed.trigger_subscriptions == []
         assert closed.activity_content is not None
-        assert "stopped watching gmail_new_message (completed)" in closed.activity_content
+        assert (
+            f"[{TodoActivityEvent.WATCH_REMOVED.value}] triggers=gmail_new_message reason=completed"
+        ) in closed.activity_content
         # Comms decided under the watcher's rule, which lets it keep quiet.
         delivery = " ".join(str(m.content) for m in stack.comms_model.chat_messages_log[-1])
         assert "Nobody asked for it just now" in delivery
@@ -809,7 +814,7 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         assert f"[{TodoActivityEvent.RUN_FAILED.value}]" not in activity
         # The parked run and its resume are one run, finished once, with what the resume drew.
         assert activity.count(f"[{TodoActivityEvent.RUN_FINISHED.value}]") == 1
-        assert f"(summary={DRAWN!r})" in activity
+        assert activity_facts({"summary": DRAWN}) in activity
 
     async def test_denying_reports_the_skip_in_the_chat_and_resumes_nothing(
         self,
@@ -836,7 +841,8 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         assert decided.json()["outcome"] == "denied"
         ledger = await approval_ledger_repository.get_by_approval_id(row.approval_id)
         assert ledger is not None and (ledger.outcome, ledger.action) == ("denied", None)
-        assert await worker_pool.queued_jobs() == []
+        # Nothing resumes: the only job left is the tell that announced the approval when it was asked.
+        assert [job.function for job in await worker_pool.queued_jobs()] == [TELL_TASK]
         # The run the verdict started told the chat what was skipped.
         shown = await _shown(pg_engine, todo_id)
         parked, verdict = _reports(shown)
@@ -844,8 +850,10 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         assert verdict.split(NEW_MESSAGE_BREAKER)[0] == SKIPPED
         assert [reply.text for reply in _write_ups(shown)] == [NARRATED] * 2
         assert (
-            f"[{TodoActivityEvent.APPROVAL_DENIED.value}] {row.approval_id} ('not this week'): "
-            f"skipped {row.summary}"
+            f"[{TodoActivityEvent.APPROVAL_DENIED.value}] "
+            + activity_facts(
+                {"approval": row.approval_id, "action": row.summary, "feedback": "not this week"}
+            )
         ) in await _activity(todo_id)
 
 
@@ -932,9 +940,7 @@ class TestStoppingARunFromItsChat:
         assert stopped.status_code == 200, stopped.text
         assert result == f"cancelled:{todo_id}"
         activity = await _activity(todo_id)
-        assert f"[{TodoActivityEvent.RUN_CANCELLED.value}] scheduled run stopped by the user" in (
-            activity
-        )
+        assert f"[{TodoActivityEvent.RUN_CANCELLED.value}] woken_by=schedule" in activity
         assert f"[{TodoActivityEvent.RUN_FINISHED.value}]" not in activity
         assert f"[{TodoActivityEvent.RETRY_SCHEDULED.value}]" not in activity
         # Nothing reached the user: they stopped it.
@@ -1032,7 +1038,7 @@ class TestTheChatFollowsItsTodo:
 
         assert _reports(await _shown(pg_engine, todo_id)) == [REPORT]
         assert await notification_repository.count_for_user(owner.user_id) == 0
-        assert "kept quiet: the write-up found it not worth a message" in await _activity(todo_id)
+        assert "outcome=silenced" in await _activity(todo_id)
 
 
 class TestNoChatOutlivesItsTodo:
