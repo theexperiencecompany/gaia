@@ -26,7 +26,7 @@ from app.models.conversation_log_models import Entry, Notice, Reply, UserMessage
 from app.models.conversation_models import StoredConversation
 from app.models.notification.details_models import MemoryReadyNotification
 from app.models.notification.notification_models import notification_id
-from app.models.tell_models import MemoriesAdded, TellLink
+from app.models.tell_models import MemoriesAdded, MemorySource, TellLink
 from app.models.user_models import UserDocument
 from app.workers.tasks.memory_backfill_tasks import (
     _conversation_date,
@@ -351,7 +351,7 @@ class TestNotifyMemoryReady:
         assert tell.id == notification_id(USER_ID, "memory_ready", USER_ID)
         assert tell.user_id == USER_ID
         assert tell.details == MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)
-        assert tell.facts == (MemoriesAdded(learned_from="their past conversations with GAIA"),)
+        assert tell.facts == (MemoriesAdded(learned_from=MemorySource.PAST_CONVERSATIONS),)
         assert tell.links == (TellLink(purpose=LinkPurpose.OPEN_MEMORIES, url="/settings/memory"),)
 
     async def test_a_failed_notification_is_warned_not_raised(self) -> None:

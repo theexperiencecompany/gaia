@@ -118,14 +118,20 @@ class WatchFired(WireModel):
     event: str
 
 
+class MemorySource(StrEnum):
+    """Where a batch of memories was read from."""
+
+    INBOX = "inbox"
+    PAST_CONVERSATIONS = "past_conversations"
+
+
 class MemoriesAdded(WireModel):
     """GAIA saved a batch of memories about the user."""
 
     model_config = ConfigDict(frozen=True)
 
     kind: Literal["memories_added"] = "memories_added"
-    #: Where they came from, e.g. "your past conversations", "your inbox".
-    learned_from: str
+    learned_from: MemorySource
     #: The user's holo card was built from the same reading.
     holo_card_ready: bool = False
 

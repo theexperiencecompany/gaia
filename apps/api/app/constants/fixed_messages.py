@@ -11,6 +11,9 @@ from typing import Final
 TODO_OVERDUE: Final = "Your “{todo}” todo is {days} overdue and has nothing scheduled."
 TODO_EXPIRED: Final = "Your “{todo}” todo has passed its end date and has nothing left scheduled."
 TODO_DORMANT: Final = "Your “{todo}” todo hasn't moved in {days}. Still want it?"
+TODOS_DORMANT_INTRO: Final = "A few of your todos haven't moved in a while:"
+TODOS_DORMANT_ITEM: Final = "- “{todo}”, untouched for {days}"
+TODOS_DORMANT_OUTRO: Final = "Still want them?"
 TODO_HEADER: Final = "A todo needs a look"
 
 # GAIA saved memories about the user.
@@ -19,6 +22,8 @@ MEMORIES_AND_HOLO_CARD: Final = (
     "I picked up a few new things about you from {source}, and your holo card is ready."
 )
 MEMORIES_HEADER: Final = "New memories"
+MEMORIES_FROM_INBOX: Final = "your inbox"
+MEMORIES_FROM_PAST_CHATS: Final = "our past chats"
 
 # A workflow paused because an app it needs isn't connected.
 WORKFLOW_PAUSED_FOR_APPS: Final = (

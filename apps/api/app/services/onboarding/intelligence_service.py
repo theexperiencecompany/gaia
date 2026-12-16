@@ -51,7 +51,7 @@ from app.models.onboarding_models import (
     TriageEmailSummary,
     WritingStyleProfile,
 )
-from app.models.tell_models import MemoriesAdded, Tell, TellLink
+from app.models.tell_models import MemoriesAdded, MemorySource, Tell, TellLink
 from app.models.user_models import OnboardingSubdocument, PersonalizationBundle, UserDocument
 from app.services.composio.composio_service import get_composio_service
 from app.services.conversation.tell_queue import tell_user
@@ -517,7 +517,7 @@ async def _announce_personalization(user_id: str, *, card_ready: bool) -> None:
             Tell(
                 id=notification_id(user_id, "personalization_ready", user_id),
                 user_id=user_id,
-                facts=(MemoriesAdded(learned_from="their inbox", holo_card_ready=card_ready),),
+                facts=(MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=card_ready),),
                 links=tuple(links),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
                 type=NotificationType.SUCCESS,

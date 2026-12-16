@@ -5,6 +5,7 @@ fact varies with its content and GAIA's writer words it (tell_writer).
 """
 
 from collections.abc import Sequence
+from functools import singledispatch
 
 from app.constants import fixed_messages as text
 from app.models.tell_models import (
@@ -13,6 +14,7 @@ from app.models.tell_models import (
     AllowanceState,
     ExpiryCause,
     MemoriesAdded,
+    MemorySource,
     RunAfter,
     RunBlock,
     RunNotDone,
@@ -22,10 +24,6 @@ from app.models.tell_models import (
     TodoState,
     WorkflowPaused,
     WrittenTell,
-)
-
-FixedFact = (
-    TodoAttention | MemoriesAdded | WorkflowPaused | AccountSignedOut | AllowanceNotice | RunNotDone
 )
 
 
@@ -54,11 +52,16 @@ def _todo(fact: TodoAttention) -> WrittenTell:
     return WrittenTell(title=text.TODO_HEADER, message=message)
 
 
+_MEMORY_SOURCES = {
+    MemorySource.INBOX: text.MEMORIES_FROM_INBOX,
+    MemorySource.PAST_CONVERSATIONS: text.MEMORIES_FROM_PAST_CHATS,
+}
+
+
 def _memories(fact: MemoriesAdded) -> WrittenTell:
     template = text.MEMORIES_AND_HOLO_CARD if fact.holo_card_ready else text.MEMORIES_ADDED
-    return WrittenTell(
-        title=text.MEMORIES_HEADER, message=template.format(source=fact.learned_from)
-    )
+    source = _MEMORY_SOURCES[fact.learned_from]
+    return WrittenTell(title=text.MEMORIES_HEADER, message=template.format(source=source))
 
 
 def _workflow_paused(fact: WorkflowPaused) -> WrittenTell:
@@ -122,23 +125,27 @@ def _run(fact: RunNotDone) -> WrittenTell:
     return WrittenTell(title=text.RUN_HEADER.format(title=fact.title), message=message)
 
 
+def _dormant_list(todos: Sequence[TodoAttention]) -> WrittenTell:
+    """Several todos gone quiet, as one list rather than one nudge each."""
+    items = [text.TODOS_DORMANT_ITEM.format(todo=t.todo, days=_days(t.days)) for t in todos]
+    message = "\n".join([text.TODOS_DORMANT_INTRO, *items, text.TODOS_DORMANT_OUTRO])
+    return WrittenTell(title=text.TODO_HEADER, message=message)
+
+
+@singledispatch
+def _fixed(fact: object) -> WrittenTell | None:
+    """Return None for a fact whose content varies: it has no fixed message, GAIA's writer words it."""
+    del fact
+    return None
+
+
+for _render in (_todo, _memories, _workflow_paused, _account, _allowance, _run):
+    _fixed.register(_render)
+
+
 def fixed_message(facts: Sequence[TellFact]) -> WrittenTell | None:
-    """Return the fixed message for a lone fixed fact; None when the facts vary and GAIA writes them."""
-    if len(facts) != 1:
-        return None
-    [fact] = facts
-    match fact:
-        case TodoAttention():
-            return _todo(fact)
-        case MemoriesAdded():
-            return _memories(fact)
-        case WorkflowPaused():
-            return _workflow_paused(fact)
-        case AccountSignedOut():
-            return _account(fact)
-        case AllowanceNotice():
-            return _allowance(fact)
-        case RunNotDone():
-            return _run(fact)
-        case _:
-            return None
+    """Return the fixed message for a fixed event's facts; None when they vary and GAIA writes them."""
+    dormant = [f for f in facts if isinstance(f, TodoAttention) and f.state is TodoState.DORMANT]
+    if len(facts) > 1 and len(dormant) == len(facts):
+        return _dormant_list(dormant)
+    return _fixed(facts[0]) if len(facts) == 1 else None

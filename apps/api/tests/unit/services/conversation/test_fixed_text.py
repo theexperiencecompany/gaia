@@ -11,6 +11,7 @@ from app.models.tell_models import (
     ExpiryCause,
     HeldResults,
     MemoriesAdded,
+    MemorySource,
     RunAfter,
     RunBlock,
     RunNotDone,
@@ -55,14 +56,19 @@ pytestmark = pytest.mark.unit
             "Your “Learn Spanish” todo hasn't moved in 40 days. Still want it?",
         ),
         (
-            MemoriesAdded(learned_from="your inbox"),
+            MemoriesAdded(learned_from=MemorySource.INBOX),
             "New memories",
             "I picked up a few new things about you from your inbox.",
         ),
         (
-            MemoriesAdded(learned_from="your inbox", holo_card_ready=True),
+            MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=True),
             "New memories",
             "I picked up a few new things about you from your inbox, and your holo card is ready.",
+        ),
+        (
+            MemoriesAdded(learned_from=MemorySource.PAST_CONVERSATIONS),
+            "New memories",
+            "I picked up a few new things about you from our past chats.",
         ),
         (
             WorkflowPaused(workflow="Morning digest", missing_apps=("Gmail",)),
@@ -191,11 +197,26 @@ def test_a_fixed_event_reads_like_a_text(fact: TellFact, title: str, message: st
         (HeldResults(results=("Acme: a new lead",)),),
         (ApprovalAsk(action="Send the invoice", answered=AskedWhere.REPLY_HERE),),
         (
-            MemoriesAdded(learned_from="your inbox"),
-            MemoriesAdded(learned_from="your calendar"),
+            MemoriesAdded(learned_from=MemorySource.INBOX),
+            MemoriesAdded(learned_from=MemorySource.PAST_CONVERSATIONS),
         ),
     ],
     ids=["varies", "an-ask", "several-facts"],
 )
 def test_content_that_varies_is_left_to_gaias_writer(facts: tuple[TellFact, ...]) -> None:
     assert fixed_message(facts) is None
+
+
+def test_several_quiet_todos_read_as_one_list() -> None:
+    assert fixed_message(
+        (
+            TodoAttention(todo="Learn Spanish", state=TodoState.DORMANT, days=40),
+            TodoAttention(todo="Fix the bike", state=TodoState.DORMANT, days=1),
+        )
+    ) == WrittenTell(
+        title="A todo needs a look",
+        message="A few of your todos haven't moved in a while:\n"
+        "- “Learn Spanish”, untouched for 40 days\n"
+        "- “Fix the bike”, untouched for a day\n"
+        "Still want them?",
+    )

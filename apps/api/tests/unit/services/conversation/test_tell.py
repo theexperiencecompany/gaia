@@ -39,6 +39,7 @@ from app.models.tell_models import (
     AskedWhere,
     HeldResults,
     MemoriesAdded,
+    MemorySource,
     QuestionAsk,
     Tell,
     TellLink,
@@ -328,7 +329,7 @@ async def test_a_fixed_event_sends_its_fixed_text_and_never_calls_the_model(
         Tell(
             id="tell-3",
             user_id=USER_ID,
-            facts=(MemoriesAdded(learned_from="your inbox"),),
+            facts=(MemoriesAdded(learned_from=MemorySource.INBOX),),
             source=NotificationSourceEnum.BACKGROUND_JOB,
         )
     )

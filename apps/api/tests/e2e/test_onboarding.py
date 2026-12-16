@@ -50,7 +50,7 @@ from app.models.onboarding_models import (
     WritingStyleExampleBlocks,
     WritingStyleOutput,
 )
-from app.models.tell_models import MemoriesAdded, Tell
+from app.models.tell_models import MemoriesAdded, MemorySource, Tell
 from app.models.user_models import (
     OnboardingPhase,
     PersonalizationBundle,
@@ -720,7 +720,7 @@ class TestConnectingGmailEarnsThePersonalization:
     ):
         """Code once seeded a conversation holding a sentence of its own with the card's link."""
         [tell] = externals.tells
-        assert tell.facts == (MemoriesAdded(learned_from="their inbox", holo_card_ready=True),)
+        assert tell.facts == (MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=True),)
         assert [(link.purpose, link.url) for link in tell.links] == [
             (LinkPurpose.OPEN_MEMORIES, MEMORY_SETTINGS_URL),
             (LinkPurpose.OPEN_HOLO_CARD, holo_card_url(USER_ID)),

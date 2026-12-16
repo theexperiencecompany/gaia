@@ -35,7 +35,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     notification_id,
 )
-from app.models.tell_models import MemoriesAdded, Tell, TellLink
+from app.models.tell_models import MemoriesAdded, MemorySource, Tell, TellLink
 from app.services.conversation.tell_queue import tell_user
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import as_utc
@@ -163,7 +163,7 @@ async def _notify_memory_ready(user_id: str) -> None:
             Tell(
                 id=notification_id(user_id, "memory_ready", user_id),
                 user_id=user_id,
-                facts=(MemoriesAdded(learned_from="their past conversations with GAIA"),),
+                facts=(MemoriesAdded(learned_from=MemorySource.PAST_CONVERSATIONS),),
                 links=(TellLink(purpose=LinkPurpose.OPEN_MEMORIES, url=MEMORY_SETTINGS_URL),),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
                 priority=2,

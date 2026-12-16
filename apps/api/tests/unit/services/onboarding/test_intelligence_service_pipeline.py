@@ -39,7 +39,7 @@ from app.models.onboarding_models import (
     WritingStyleExampleBlocks,
     WritingStyleProfile,
 )
-from app.models.tell_models import MemoriesAdded, TellLink
+from app.models.tell_models import MemoriesAdded, MemorySource, TellLink
 from app.models.user_models import UserDocument
 from app.services.onboarding import intelligence_service
 from app.services.onboarding.intelligence_service import (
@@ -595,7 +595,7 @@ class TestAnnouncePersonalization:
         told.assert_awaited_once()
         tell = told.await_args.args[0]
         assert (tell.user_id, tell.source) == (USER, NotificationSourceEnum.BACKGROUND_JOB)
-        assert tell.facts == (MemoriesAdded(learned_from="their inbox", holo_card_ready=True),)
+        assert tell.facts == (MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=True),)
         # The memories and the card are buttons under GAIA's words, never in them.
         assert tell.links == (MEMORIES, CARD)
 
@@ -607,7 +607,9 @@ class TestAnnouncePersonalization:
 
         tell = told.await_args.args[0]
         assert tell.links == (MEMORIES,)
-        assert tell.facts == (MemoriesAdded(learned_from="their inbox", holo_card_ready=False),)
+        assert tell.facts == (
+            MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=False),
+        )
         # Routed like every proactive message: to the user's first chat, else the app.
         assert (tell.conversation_id, tell.channels) == (None, ())
 
