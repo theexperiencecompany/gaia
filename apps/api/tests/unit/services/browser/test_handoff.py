@@ -38,9 +38,7 @@ from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
-_WHATSAPP = ChatChannel(
-    source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
-)
+_WHATSAPP = ChatChannel(source=ConversationSource.WHATSAPP, platform_user_id="918884557494")
 
 
 class _Shown:

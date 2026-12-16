@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 import re
 from typing import TYPE_CHECKING, Literal, get_args
 
@@ -32,6 +33,11 @@ Anchor = Literal["follows", "named", "reply_to"]
 _ANCHORS: tuple[Anchor, ...] = get_args(Anchor)
 #: How far back the log is read for what GAIA last sent before the message.
 _LOOKBACK = 40
+#: The end of a refusal when no reason ties the message to the item.
+_NOTHING_TIES = (
+    "Nothing ties their message to this item, so leave it waiting: handle what the message "
+    "asks for, and ask which item they meant only if it asks for nothing."
+)
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'"})
 
 
@@ -53,6 +59,10 @@ class SaidTurn:
 
     message: UserMessage
     before: tuple[Entry, ...]
+    # The entry the message replies to, read by its id however long ago it was sent.
+    replied: Entry | None = None
+    # When the message was logged; None where no log says.
+    at: datetime | None = None
 
 
 async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTurn | None:
@@ -62,14 +72,40 @@ async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTu
     )
     if not logged or not isinstance(message := logged[-1].entry, UserMessage):
         return None
-    return SaidTurn(message=message, before=tuple(entry.entry for entry in logged[:-1]))
+    replied = None
+    if message.reply_to is not None:
+        found = await conversation_log_repository.read_log(
+            conversation_id, user_id=user_id, ids=[message.reply_to]
+        )
+        replied = found[0].entry if found else None
+    return SaidTurn(
+        message=message,
+        before=tuple(entry.entry for entry in logged[:-1]),
+        replied=replied,
+        at=logged[-1].at,
+    )
 
 
-def refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+def refusal(
+    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem] = ()
+) -> str | None:
     """Return, in words for the agent, why the answer cannot stand; None when every check holds."""
+    return words_refusal(item, why, said) or reason_refusal(item, why, said, rivals)
+
+
+def words_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+    """Return why the quoted words cannot be an answer at all: not the user's, or a request's; None when they can.
+
+    Checked before an unsure answer is let through, since a request is never a question to ask back.
+    """
+    if _asked_after(item, said):
+        return (
+            f"That isn't recorded: their message came before “{item.summary}” was asked, so "
+            "it can't answer it. Leave it waiting."
+        )
     text = _plain(said.message.text)
     quoted = [why.user_words, *why.requests]
-    if any(not _plain(words) or _plain(words) not in text for words in quoted):
+    if any(not _plain(words) or not _spans(text, _plain(words)) for words in quoted):
         return (
             "That isn't recorded: the quote has to be words the user actually wrote in this "
             "message, and they didn't write that. Leave the item waiting."
@@ -85,7 +121,30 @@ def refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
             f"don't answer “{item.summary}”. Quote only the part that answers it, without the "
             "request's words, or leave it waiting."
         )
+    return None
+
+
+def reason_refusal(
+    item: OpenItem, why: Justification, said: SaidTurn, rivals: Sequence[OpenItem] = ()
+) -> str | None:
+    """Return why the reason or the choice does not hold for this item; None when both do.
+
+    rivals are the other open items: a reason that holds for one of them as well ties the
+    message to neither.
+    """
     refused = _anchor_refusal(item, why, said)
+    # An item asked after the message could not have been meant by it.
+    shared = [
+        rival
+        for rival in rivals
+        if not _asked_after(rival, said) and _anchor_refusal(rival, why, said) is None
+    ]
+    if refused is None and shared:
+        named = " or ".join(f"“{other.summary}”" for other in (item, *shared))
+        return (
+            f"That isn't recorded: that reason fits more than one item ({named}), so ask "
+            "them which they meant."
+        )
     if refused is not None:
         holding = [
             a
@@ -96,16 +155,21 @@ def refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
             f" Here {' or '.join(holding)} holds: call answer_open_item again with "
             f"anchor={holding[0]!r} if their words answer it."
             if holding
-            else " No reason holds here, so ask them."
+            else f" {_NOTHING_TIES}"
         )
         return refused + hint
     return _choice_refusal(item, why.choice)
 
 
+def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
+    """Return whether the item was asked after the message was sent."""
+    return said.at is not None and item.created_at is not None and said.at < item.created_at
+
+
 def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
     match why.anchor:
         case "named":
-            if item.about and _plain(item.about) in _plain(why.user_words):
+            if item.about and _spans(_plain(why.user_words), _plain(item.about)):
                 return None
             return (
                 f"That isn't recorded: the quote doesn't name what “{item.summary}” is about"
@@ -119,10 +183,7 @@ def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str |
                 "their message."
             )
         case "reply_to":
-            replied = next(
-                (entry for entry in said.before if entry.id == said.message.reply_to), None
-            )
-            if said.message.reply_to is not None and _is_items(item, replied):
+            if said.replied is not None and _is_items(item, said.replied):
                 return None
             return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
 
@@ -169,7 +230,14 @@ def _free_of_requests(text: str, words: str, requests: list[str]) -> bool:
 
 
 def _spans(text: str, words: str) -> list[tuple[int, int]]:
-    return [(found.start(), found.end()) for found in re.finditer(re.escape(words), text)]
+    """Return where words stand in text as whole words: an edge that is a letter or digit may not touch another."""
+    if not words:
+        return []
+    left = r"(?<!\w)" if words[0].isalnum() else ""
+    right = r"(?!\w)" if words[-1].isalnum() else ""
+    # A lookahead finds every start, so overlapping occurrences are each found.
+    pattern = f"(?={left}{re.escape(words)}{right})"
+    return [(found.start(), found.start() + len(words)) for found in re.finditer(pattern, text)]
 
 
 def _plain(text: str) -> str:

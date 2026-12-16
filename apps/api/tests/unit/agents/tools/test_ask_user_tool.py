@@ -161,6 +161,24 @@ class TestAskUser:
         )
         seams.notify.assert_not_awaited()
 
+    @pytest.mark.parametrize("choices", [["   "], ["Work", ""]])
+    async def test_a_blank_choice_is_refused_before_anything_is_kept(
+        self, seams: SimpleNamespace, choices: list[str]
+    ) -> None:
+        """Review on #2278: a blank choice was kept, and then no answer could match it."""
+        asked = await _ask(question="Which calendar?", about="Google Calendar", choices=choices)
+
+        assert (asked.status, asked.content) == (
+            "error",
+            "Each choice needs words; leave out the blank one.",
+        )
+        seams.ask.assert_not_awaited()
+
+    async def test_choices_are_kept_as_shown(self, seams: SimpleNamespace) -> None:
+        await _ask(question="Which calendar?", about="Google Calendar", choices=[" Work ", "Home"])
+
+        assert seams.ask.await_args.kwargs["choices"] == ["Work", "Home"]
+
     @pytest.mark.parametrize("question", ["", "   \n "])
     async def test_a_question_with_no_words_is_refused_before_anything_is_kept(
         self, seams: SimpleNamespace, question: str

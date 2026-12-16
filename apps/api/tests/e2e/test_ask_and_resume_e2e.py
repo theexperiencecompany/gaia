@@ -81,7 +81,7 @@ SYNCED = "Synced 14 tasks from Hospitality Program Tasks."
 ASKED_ALOUD = "Can you share the Hospitality Program Tasks database with me, or name the right one?"
 OTHER_QUESTION = "Which calendar should the standups go on, work or personal?"
 QUESTION_REPLY = "app.services.hil.question_reply"
-TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1", "priority")
+TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1")
 PASSED_ON = "Passed that on."
 
 

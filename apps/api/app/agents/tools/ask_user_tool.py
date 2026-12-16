@@ -31,14 +31,16 @@ class AskUserArgs(BaseModel):
 
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     about: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    choices: list[str] | None = None
+    choices: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]] | None = (
+        None
+    )
 
     @property
     def worded(self) -> str:
         """The question as the user reads it, its choices after it as one: "Work, Personal or Family?"."""
         if not self.choices:
             return self.question
-        *rest, last = [choice.strip() for choice in self.choices]
+        *rest, last = self.choices
         offered = f"{', '.join(rest)} or {last}" if rest else last
         return f"{self.question} {offered}?"
 
@@ -74,6 +76,8 @@ async def ask_user(
         "connecting it continues the run with no message needed.",
     ] = None,
 ) -> str:
+    if choices is not None and not all(choice.strip() for choice in choices):
+        raise ToolException("Each choice needs words; leave out the blank one.")
     try:
         args = AskUserArgs(question=question, about=about, choices=choices)
     except ValidationError as e:

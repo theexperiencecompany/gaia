@@ -16,7 +16,6 @@ MESSAGE = DeferredChatMessage(
     user_id="c6c289e49e9c05b214586038",
     source=ConversationSource.TELEGRAM,
     platform_user_id="tg-7",
-    basis="priority",
     message=ProactiveMessage(
         notice_id="notice:n-1",
         text="Invoice overdue.",
@@ -50,7 +49,7 @@ class TestDeliverDeferredChatMessage:
         assert kwargs["user"].email == "u@gaia.local"
         assert kwargs["user"].auth_provider is None
         assert kwargs["channel"] == ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="tg-7", basis="priority"
+            source=ConversationSource.TELEGRAM, platform_user_id="tg-7"
         )
         assert kwargs["message"] == MESSAGE.message
         assert event["platform"] == "telegram"

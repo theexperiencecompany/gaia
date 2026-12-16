@@ -343,6 +343,13 @@ class ApprovalLedgerRow(Base):
             postgresql_where=APPROVAL_LIVE,
         ),
         Index("ix_approval_ledger_conversation_id_outcome", "conversation_id", "outcome"),
+        # find_waiting_from_run: a run's approvals still waiting on the user.
+        Index(
+            "ix_approval_ledger_conversation_id_proposing_run_id_undecided",
+            "conversation_id",
+            "proposing_run_id",
+            postgresql_where=sql_text("outcome IS NULL"),
+        ),
         Index(
             "ix_approval_ledger_owner_run_type_owner_id_created_at",
             "owner_run_type",
@@ -367,6 +374,6 @@ class ApprovalLedgerRow(Base):
             "ix_approval_ledger_pending_tool_name_created_at",
             "tool_name",
             "created_at",
-            postgresql_where=column("outcome").is_(None),
+            postgresql_where=sql_text("outcome IS NULL"),
         ),
     )

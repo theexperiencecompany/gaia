@@ -16,6 +16,9 @@ class TellOutcome(StrEnum):
     """How one tell ended."""
 
     SENT = "sent"
+    #: Written and waiting for the user's quiet hours to end before a chat gets it.
+    HELD = "held"
+    #: Not written, or written and refused by every channel it was routed to.
     FAILED = "failed"
 
 

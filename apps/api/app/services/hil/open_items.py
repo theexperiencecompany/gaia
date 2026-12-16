@@ -31,7 +31,12 @@ from app.models.wait_models import WaitDocument
 from app.services import question_service
 from app.services.conversation.ports import PlainReplyAnswer
 from app.services.delivery.chat_channel import bot_chat_address
-from app.services.hil.answer_check import Justification, SaidTurn, refusal
+from app.services.hil.answer_check import (
+    Justification,
+    SaidTurn,
+    reason_refusal,
+    words_refusal,
+)
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.pending import pending_approvals
@@ -122,20 +127,18 @@ async def answer_open_item(
     Raises OpenItemRefusedError for an item not open here, an answer of the wrong shape, reasons
     that do not hold, or a yes to a consent, which only the user's own plain yes or the card gives.
     """
-    item = next(
-        (
-            open_item
-            for open_item in await open_items(user_id, conversation_id)
-            if open_item.id == item_id
-        ),
-        None,
-    )
+    waiting = await open_items(user_id, conversation_id)
+    item = next((open_item for open_item in waiting if open_item.id == item_id), None)
     if item is None:
         raise OpenItemRefusedError(f"Nothing with id {item_id!r} is waiting in this chat.")
-    if (refused := refusal(item, answer.why, said)) is not None:
+    if (refused := words_refusal(item, answer.why, said)) is not None:
         raise OpenItemRefusedError(refused)
     if not answer.sure:
+        # Nothing is answered, so the reason and choice a commit needs are not asked for.
         return Answered(AnswerOutcome.UNSURE, item.summary)
+    rivals = [other for other in waiting if other.id != item.id]
+    if (refused := reason_refusal(item, answer.why, said, rivals)) is not None:
+        raise OpenItemRefusedError(refused)
     if item.kind is OpenItemKind.QUESTION:
         question = next(
             (
@@ -148,7 +151,8 @@ async def answer_open_item(
         if question is None:
             # Answered elsewhere since the list was read: nothing is left to resume.
             return Answered(AnswerOutcome.ALREADY, item.summary)
-        words = answer.why.choice or answer.why.user_words
+        # Only a question that offered choices takes one, and only once the check matched it to them.
+        words = answer.why.choice if item.choices and answer.why.choice else answer.why.user_words
         resumed = await question_service.resume_with_answer(question, words, "reply")
         return Answered(AnswerOutcome.TAKEN if resumed else AnswerOutcome.ALREADY, item.summary)
     if answer.decision is None:
