@@ -323,6 +323,16 @@ def composed(
     return answer
 
 
+def iter_answers(*answers: Callable[..., BriefComposition]) -> Callable[..., BriefComposition]:
+    """Answer the composer's calls in turn, the last answer again once they run out."""
+    left = list(answers)
+
+    def answer(*args: Any, **kwargs: Any) -> BriefComposition:
+        return (left.pop(0) if len(left) > 1 else left[0])(*args, **kwargs)
+
+    return answer
+
+
 def with_block(
     composer: Callable[..., BriefComposition], block: dict[str, object]
 ) -> Callable[..., BriefComposition]:
@@ -355,15 +365,6 @@ def _every_heading_fits(
             for n in range(1, MAX_BRIEF_BLOCKS + 1)
         ]
     )
-
-
-def salvaged(event: dict[str, Any], call_name: str) -> list[dict[str, Any]]:
-    """Return the run's salvages of one checked call: voice or composition."""
-    return [
-        e
-        for e in event.get("warnings", [])
-        if e["msg"] == "briefing.checked_call_salvaged" and e["call"] == call_name
-    ]
 
 
 # ---- What the stores hold -----------------------------------------------------------------

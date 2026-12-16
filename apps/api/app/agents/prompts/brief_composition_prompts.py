@@ -132,7 +132,7 @@ open; never lead with it when anything new needs the user.
 
 ## What must appear
 An item whose line is marked "must show" (failed, due today, someone waits on their reply, marked
-important) must be placed as its own item, however many times an
+important, an approval no brief has shown) must be placed as its own item, however many times an
 earlier brief showed it: place it and word it yourself, framed as still open when it was shown
 before. Every other item is yours to place, sum up in a group's note, or leave to the full page:
 an account notice (a login check, a changed setting, an app install) is worth knowing, never an

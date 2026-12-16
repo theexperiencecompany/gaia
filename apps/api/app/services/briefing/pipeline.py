@@ -371,6 +371,5 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
                 if (seen := sighting(c)) is not None
             ],
             settlement=standing.settlement(),
-            composition_salvaged=composed.salvaged,
         ),
     )

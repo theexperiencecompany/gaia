@@ -231,7 +231,7 @@ class TestAWeeklyDigest:
         self, world: World
     ) -> None:
         finished = [
-            tracked(f"g{n}", f"Research {n}", updated_at=NOW - timedelta(days=1)) for n in range(6)
+            tracked(f"g{n}", f"Research {n}", updated_at=NOW - timedelta(days=1)) for n in range(5)
         ]
         world.todos.rows.clear()
         world.todos.add(*completions(finished))
@@ -254,7 +254,7 @@ class TestAWeeklyDigest:
 
         assert world.fact_sources is not None and world.fact_sources.recap is not None
         assert [s.id for s in world.fact_sources.recap.series] == ["gaia_finished"]
-        assert world.stored().lede == "I finished 6 tasks."
+        assert world.stored().lede == "I finished 5 tasks."
 
     async def test_every_read_is_this_users_over_the_week_and_the_week_ahead(
         self, world: World

@@ -2,10 +2,9 @@
 
 The one policy for every checked call a brief makes (its composition and its voice): an answer
 that is unreadable or fails its check goes back to the model with every problem named, up to
-the call's attempts. When the last answer still fails, a call with a salvage builds its result
-in code from what holds (the composition: which items go where, never words the user reads),
-and its rate is briefing:sent's composition_salvaged. A call without one (the voice) raises
-CheckedCallExhausted: the brief is not sent, and its caller counts it for the alert.
+the call's attempts. When the last answer still fails, a call without a salvage (the composition
+and the voice) raises CheckedCallExhausted and is counted on gaia_brief_unwritten_total: the brief
+is not sent and the team is alerted. A salvage only ever keeps an answer the model already wrote.
 """
 
 from collections.abc import Awaitable, Callable

@@ -518,7 +518,6 @@ export interface EventProperties {
     "pool_item_count": number;
     "series_count": number;
     "source_count": number;
-    "composition_salvaged": boolean;
   };
   "browser:handoff_resolved": {
     "actor": "user" | "staff" | "agent";
