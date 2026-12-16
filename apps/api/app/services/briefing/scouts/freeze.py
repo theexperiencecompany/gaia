@@ -52,6 +52,46 @@ def learn_calls(messages: Sequence[BaseMessage]) -> list[LearnCall]:
     return calls
 
 
+def recorded_steps(
+    steps: Sequence[ToolStep | ForEachStep], calls: Sequence[LearnCall]
+) -> list[ToolStep | ForEachStep]:
+    """Return the steps, each naming an operation no call ran replaced by the recorded call that ran it.
+
+    A wrapper server (PostHog's exec-read) runs every operation through one tool, and a report may
+    name the operation instead of that tool. The call it means is the last whose args carry the
+    operation's name and every key and value the step gives; it freezes exactly as recorded.
+    """
+    ran = {call.tool_name for call in calls}
+    return [
+        step if step.tool in ran or not isinstance(step, ToolStep) else _wrapper_step(step, calls)
+        for step in steps
+    ]
+
+
+def _wrapper_step(step: ToolStep, calls: Sequence[LearnCall]) -> ToolStep:
+    """Return the recorded call that ran the step's operation, as a step; the step itself when none did."""
+    needles = [step.tool, *_arg_needles(step.args)]
+    carrying = [
+        call for call in calls if all(needle in json.dumps(call.args) for needle in needles)
+    ]
+    if not carrying:
+        return step
+    return ToolStep(id=step.id, tool=carrying[-1].tool_name, args=dict(carrying[-1].args))
+
+
+def _arg_needles(args: Mapping[str, Any]) -> list[str]:
+    """Return each arg's name and scalar value as it reads inside JSON text.
+
+    A nested value is matched by its name alone: a wrapper re-renders it in its own spacing.
+    """
+    scalars = [
+        value if isinstance(value, str) else json.dumps(value)
+        for value in args.values()
+        if not isinstance(value, Mapping | list)
+    ]
+    return [*args, *scalars]
+
+
 def freeze_sources(
     steps: Sequence[ToolStep | ForEachStep], calls: Sequence[LearnCall]
 ) -> list[RecordedResult] | str:

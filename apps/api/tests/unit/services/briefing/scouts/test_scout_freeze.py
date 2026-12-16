@@ -7,7 +7,12 @@ from langchain_core.messages import AIMessage, ToolMessage
 import pytest
 
 from app.models.playbook_models import ToolStep
-from app.services.briefing.scouts.freeze import LearnCall, freeze_sources, learn_calls
+from app.services.briefing.scouts.freeze import (
+    LearnCall,
+    freeze_sources,
+    learn_calls,
+    recorded_steps,
+)
 from app.services.workflow.playbook.parser import RecordedResult
 
 
@@ -57,6 +62,61 @@ class TestLearnCalls:
             _call("first", "ok", a=1),
             _call("second", []),
         ]
+
+
+class TestRecordedSteps:
+    def test_a_step_naming_the_operation_a_wrapper_ran_freezes_the_wrapper_call(self) -> None:
+        """Regression: PostHog's learn named inbox-source-configs-list, the call was exec-read."""
+        wrapped = _call(
+            "exec-read",
+            {"results": []},
+            command='call inbox-source-configs-list {"limit": 50}',
+        )
+
+        steps = recorded_steps([_step("inbox-source-configs-list", limit=50)], [wrapped])
+
+        assert steps == [ToolStep(id="s", tool="exec-read", args=dict(wrapped.args))]
+        assert freeze_sources(steps, [wrapped]) == [
+            RecordedResult(args=dict(wrapped.args), result={"results": []})
+        ]
+
+    def test_a_step_whose_tool_ran_is_kept_as_written(self) -> None:
+        step = _step(q="$today")
+        calls = [_call(q="2026-12-16"), _call("exec-read", command="call list q $today")]
+
+        assert recorded_steps([step], calls) == [step]
+
+    def test_a_named_operation_with_values_no_call_carried_stays_unmatched(self) -> None:
+        wrapped = _call("exec-read", command='call insights-list {"limit": 10}')
+
+        steps = recorded_steps([_step("insights-list", limit=50)], [wrapped])
+
+        assert steps == [_step("insights-list", limit=50)]
+
+    def test_a_non_text_value_is_matched_as_it_reads_in_json(self) -> None:
+        wrapped = _call("exec-read", command='call flags-list {"active": true}')
+
+        [step] = recorded_steps([_step("flags-list", active=True)], [wrapped])
+
+        assert step.tool == "exec-read"
+
+    def test_a_nested_value_is_matched_by_its_name_whatever_its_spacing(self) -> None:
+        wrapped = _call("exec-read", command='call query-run {"query":{"kind":"TrendsQuery"}}')
+
+        [step] = recorded_steps([_step("query-run", query={"kind": "TrendsQuery"})], [wrapped])
+
+        assert step.tool == "exec-read"
+
+    def test_of_several_wrapper_calls_the_last_carrying_the_operation_wins(self) -> None:
+        calls = [
+            _call("exec-read", command="info insights-list"),
+            _call("exec-read", command="call insights-list {}"),
+            _call("exec-read", command="call dashboards-list {}"),
+        ]
+
+        [step] = recorded_steps([_step("insights-list")], calls)
+
+        assert step.args == {"command": "call insights-list {}"}
 
 
 class TestFreezeSources:

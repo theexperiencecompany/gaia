@@ -454,6 +454,21 @@ class TestLearnFreezeReplay:
             ("ENG-13", []),
         ]
 
+    async def test_a_step_naming_what_a_call_carried_freezes_as_the_recorded_call(
+        self,
+    ) -> None:
+        # The step names "me", which only the list_issues call's args carry: a wrapper's shape.
+        app = _App([_ISSUE])
+        steps = [{"id": "assigned", "tool": "me", "args": {}}]
+        with _seams(app, _report(steps=steps)):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        assert learned.recipe.watch.playbook.steps == [
+            ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"})
+        ]
+
     async def test_a_quiet_day_still_freezes_the_watch(self) -> None:
         app = _App([])
         with _seams(app, _report(signals=[])):
