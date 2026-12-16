@@ -20,11 +20,12 @@ from scripts.evals.core.live_chat import (
     TurnOptions,
     TurnReader,
     called_tools,
+    open_conversation,
     send_turn,
 )
 
 from app.constants.chat import ConversationSource
-from app.models.chat_models import ReactionBy
+from app.models.chat_models import ConversationModel, ReactionBy
 from app.models.conversation_frame_models import RetractFrame, StateFrame
 from app.models.conversation_log_models import (
     ApprovalRequested,
@@ -421,3 +422,18 @@ def scripted_api(frames: list[ScreenStreamFrame]) -> httpx.AsyncClient:
         return httpx.Response(200, content=_sse(frames))
 
     return httpx.AsyncClient(transport=httpx.MockTransport(handle))
+
+
+async def test_a_conversation_the_harness_opens_is_one_the_api_accepts() -> None:
+    """Regression: #2232 made source required, and every live-chat eval 422'd on its first call."""
+    sent: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await open_conversation(client, "http://api", "eval chat")
+
+    [body] = sent
+    assert ConversationModel.model_validate(body).source is ConversationSource.WEB
