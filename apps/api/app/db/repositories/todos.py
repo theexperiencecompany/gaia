@@ -692,17 +692,19 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             limit=limit,
         )
 
-    async def list_tracked_for_legacy_migration(
-        self, *, limit: int, after_id: str | None = None
+    async def page_tracked_changed_since(
+        self, since: datetime, *, limit: int, after_id: str | None = None
     ) -> list[TodoDocument]:
-        """All tracked todos — active or completed — in id order.
-
-        The legacy canvas to activity migration scan: completed todos can also carry legacy
-        sections, and migration is idempotent, so the sweep pages this with the last id as cursor.
-        """
+        """Tracked todos, active or completed, written at or after since, in id order."""
         after = () if after_id is None else (Todo.id > after_id,)
         # pragma: no mutate start — ascending is any direction but -1
-        return await self._find(labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit)
+        return await self._find(
+            labelled(GAIA_TRACKED_LABEL),
+            Todo.updated_at >= since,
+            *after,
+            sort=[("id", 1)],
+            limit=limit,
+        )
         # pragma: no mutate end
 
     async def page_lacking_vectors(

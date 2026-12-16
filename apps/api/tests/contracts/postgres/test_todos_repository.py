@@ -138,6 +138,7 @@ async def _insert_rows(engine: AsyncEngine, statement: str, rows: list[dict[str,
 
 
 _MODEL = "test-model"
+_LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 async def _insert_vector(
@@ -2795,7 +2796,7 @@ class TestTrackedShortIdFinder:
 
 
 class TestLegacyMigrationScan:
-    """list_tracked_for_legacy_migration pages every todo in _id order, so the sweep can't skip records."""
+    """page_tracked_changed_since pages every written todo in _id order, so the sweep can't skip records."""
 
     @pytest.mark.regression
     async def test_pages_active_and_completed_in_id_order(self, repo, make_doc):
@@ -2807,11 +2808,21 @@ class TestLegacyMigrationScan:
 
         tracked = sorted([first.id, last.id])
 
-        page_one = await repo.list_tracked_for_legacy_migration(limit=2)
+        page_one = await repo.page_tracked_changed_since(_LONG_AGO, limit=2)
         assert [t.id for t in page_one] == tracked
-        page_two = await repo.list_tracked_for_legacy_migration(limit=2, after_id=tracked[0])
+        page_two = await repo.page_tracked_changed_since(_LONG_AGO, limit=2, after_id=tracked[0])
         assert [t.id for t in page_two] == tracked[1:]
-        assert await repo.list_tracked_for_legacy_migration(limit=2, after_id=tracked[-1]) == []
+        assert await repo.page_tracked_changed_since(_LONG_AGO, limit=2, after_id=tracked[-1]) == []
+
+    async def test_a_todo_written_before_since_is_left_out(self, repo, make_doc, pg_engine):
+        recent = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        old = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        since = datetime.now(UTC) - timedelta(hours=6)
+        await _set_columns(pg_engine, old.id, updated_at=since - timedelta(seconds=1))
+
+        page = await repo.page_tracked_changed_since(since, limit=10)
+
+        assert [t.id for t in page] == [recent.id]
 
 
 class TestLinkWorkflow:
@@ -3487,9 +3498,9 @@ class TestSweepsAndGuards:
         )
         await repo.create(make_doc(user_id=USER_U1))
 
-        assert _ids(await repo.list_tracked_for_legacy_migration(limit=2)) == made[:2]
+        assert _ids(await repo.page_tracked_changed_since(_LONG_AGO, limit=2)) == made[:2]
         assert (
-            _ids(await repo.list_tracked_for_legacy_migration(limit=2, after_id=made[0]))
+            _ids(await repo.page_tracked_changed_since(_LONG_AGO, limit=2, after_id=made[0]))
             == made[1:]
         )
 
