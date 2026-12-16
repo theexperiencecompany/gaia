@@ -39,12 +39,12 @@ from app.constants.waits import (
     WaitCondition,
     WaiterKind,
 )
-from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
+from app.models.tell_models import AskedWhere, QuestionAsk, Tell
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
@@ -55,6 +55,7 @@ from app.services.delivery.unwatched import waiting_channels
 from app.services.wait_service import report_wait_met
 from app.utils.occurrence import occurrence_stamp
 from app.utils.timezone import Timezone
+from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.tracked_todo_tasks import _execute_on_executor, execute_tracked_todo
 from app.workers.tasks.wait_tasks import resume_waiter
 from tests.e2e._harness.background import drain_background_runs
@@ -120,8 +121,19 @@ def _told_in_telegram() -> Iterator[None]:
     with (
         patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=TELEGRAM_CHAT)),
         patch("app.services.hil.notify.waiting_channels", lambda _chat: waiting_channels(None)),
+        patch(
+            "app.workers.tasks.ask_batch_tasks.resolve_proactive_target",
+            AsyncMock(return_value=TELEGRAM_CHAT),
+        ),
     ):
         yield
+
+
+async def _tell_the_asks(owner: AuthenticatedUser) -> list[Tell]:
+    """Run the user's ask batch, as the job the questions queued does; return what it handed to be written."""
+    with patch("app.workers.tasks.ask_batch_tasks.tell_user", AsyncMock()) as told:
+        await deliver_ask_batch({"job_id": f"batch-{uuid4().hex[:8]}"}, owner.user_id)
+    return [call.args[0] for call in told.await_args_list]
 
 
 async def _reply_in_telegram(owner: AuthenticatedUser, text: str) -> str:
@@ -210,6 +222,7 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
         async with open_stack(executor=[_ask(), *executor_run(SYNCED)], comms=comms) as stack:
             with _paid():
                 first = await execute_tracked_todo({}, todo_id, scheduled_for=occurrence_stamp(due))
+            told = await _tell_the_asks(owner)
             conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             asked = await _finished_work(conversation_id, owner.user_id)
             questions = await _questions(owner.user_id)
@@ -244,9 +257,9 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
             todo_id,
             conversation_id,
         )
-        # The question reached the user once, on the approvals' path (in the app here).
-        (note,) = await notification_repository.list_for_user(owner.user_id)
-        assert QUESTION in str(note)
+        # The question is queued for the user's ask batch, which tells it once.
+        (batch,) = told
+        assert batch.facts == (QuestionAsk(question=QUESTION, answered=AskedWhere.IN_GAIA),)
         assert held == f"asking:{todo_id}"
         assert model_calls_while_held == model_calls_when_asked
 
@@ -331,6 +344,7 @@ class TestAReplyInTheChatAppContinuesTheRun:
         ) as stack:
             with _paid(), _told_in_telegram():
                 await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
+                await _tell_the_asks(owner)
             conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             threads_when_asked = await stack.threads_of(conversation_id)
             (question,) = await _questions(owner.user_id)
@@ -374,6 +388,7 @@ class TestAReplyInTheChatAppContinuesTheRun:
                     doc = await todo_repository.get_by_id(todo_id)
                     assert doc is not None
                     await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
+                await _tell_the_asks(owner)
             asked = {q.waiter_id: q.id for q in await _questions(owner.user_id)}
             _aim_answer(stack, 2, asked[second_id])
 

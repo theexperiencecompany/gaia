@@ -476,7 +476,7 @@ class TestAuthorizationURLGeneration:
 class TestTokenExchange:
     """Test handle_oauth_callback: code-for-token exchange with PKCE."""
 
-    async def test_successful_token_exchange_stores_tokens(self):
+    async def test_successful_token_exchange_stores_tokens(self, fake_redis):
         """Backgrounds the MCP connect to keep the OAuth redirect under ~1.5s; returns without awaiting it."""
         client = MCPClient(user_id="test-user")
         client.token_store = _make_token_store()
