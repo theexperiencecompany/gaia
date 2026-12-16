@@ -268,6 +268,25 @@ class TestApplyWorkflowEdit:
             "delivery_channel": NotificationChannel.TELEGRAM,
         }
 
+    async def test_an_edit_naming_no_chat_app_keeps_the_workflows_channel(self) -> None:
+        workflow = _workflow(
+            TriggerConfig(type=TriggerType.MANUAL), delivery_channel=NotificationChannel.TELEGRAM
+        )
+        draft = _draft(trigger_type="manual", title="Evening digest")
+
+        with patch(f"{SERVICE}.update_workflow", new_callable=AsyncMock) as mock_update:
+            mock_update.return_value = workflow
+            await apply_workflow_edit(
+                draft=draft,
+                workflow=workflow,
+                user_id=USER_ID,
+                writer=MagicMock(),
+                run=AgentConfigurableView(),
+            )
+
+        _, request, _ = mock_update.await_args.args
+        assert request.model_dump(exclude_unset=True) == {"title": "Evening digest"}
+
     async def test_a_prompt_edit_regenerates_as_the_editing_user(self) -> None:
         """A dropped user_id would regenerate steps as nobody and fail auth checks."""
         current = TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 9 * * *")
