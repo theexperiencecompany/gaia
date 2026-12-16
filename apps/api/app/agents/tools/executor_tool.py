@@ -33,7 +33,7 @@ from app.agents.core.background.session import (
     mark_executor_spawned,
 )
 from app.agents.core.background.work_cancel import cancel_named_work
-from app.agents.core.comms_ledger import Closing, close, named
+from app.agents.core.comms_ledger import Closing, answered_questions, close, named
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
 from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.agents import TimeHorizon
@@ -44,14 +44,15 @@ from app.db.redis import redis_cache
 from app.models.agent_config import StepTurnRef, get_user_id
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.ownership_models import ExecutorIntent
+from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_gaia_stop,
     record_work_started,
 )
-from app.services.hil.question_reply import confirms_irreversible, question_answered_in_chat
-from app.services.question_service import close_question
+from app.services.hil.question_reply import confirms_irreversible
+from app.services.question_service import close_question, questions_asked_in
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
 from app.utils.background_tasks import spawn_background_task
@@ -158,6 +159,9 @@ async def call_executor(
 
     The executor runs in the background and posts its result to the
     conversation as a new bot message when it completes.
+
+    When the user's message answers a question listed under WAITING ON THE USER, call
+    answer_open_item for it first; this call then carries the answer to the work that asked.
     """
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
@@ -204,10 +208,10 @@ async def call_executor(
         else ""
     )
 
-    # The user's own message answers the question the conversation's work waits on only when it
-    # really answers it; any other message is a new request and the question stays open.
+    # Only a question answer_open_item recorded this turn is answered; any other message is a new
+    # request and the question stays open.
     said = base_configurable.get("user_request") or ""
-    question = await question_answered_in_chat(user_id, conversation_id, said) if said else None
+    question = await answered_question_in(config, user_id, conversation_id)
     # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
     confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
     composed_task = compose_executor_brief(
@@ -246,6 +250,17 @@ async def call_executor(
         if question is not None:
             await close_question(question, "reply")
     return dispatched
+
+
+async def answered_question_in(
+    config: RunnableConfig, user_id: str, conversation_id: str
+) -> WaitDocument | None:
+    """Return the newest open question in the chat that answer_open_item recorded an answer to this turn."""
+    answered = answered_questions(config)
+    if not answered:
+        return None
+    asked = await questions_asked_in(user_id, conversation_id)
+    return next((question for question in reversed(asked) if question.id in answered), None)
 
 
 # Naming a message that is not open (NotOpenError) is the model's to correct: a result, not a raise.

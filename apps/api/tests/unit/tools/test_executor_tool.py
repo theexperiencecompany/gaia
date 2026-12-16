@@ -27,7 +27,15 @@ from app.agents.core.background.run_stop import request_stop, stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.session import get_session, teardown_session
 from app.agents.core.background.work_cancel import cancel_named_work
-from app.agents.core.comms_ledger import Closing, Closure, close_ledger, drain, open_ledger
+from app.agents.core.comms_ledger import (
+    Closing,
+    Closure,
+    answered_questions,
+    close_ledger,
+    drain,
+    open_ledger,
+    vouch_answer,
+)
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
 from app.agents.tools import executor_tool
 from app.agents.tools.executor_tool import (
@@ -300,20 +308,22 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
     """Stand in for the waits store: each conversation's open question, taken once."""
     questions: dict[str, WaitDocument] = {}
 
-    async def question_answered_in_chat(
-        user_id: str, conversation_id: str, message: str
-    ) -> WaitDocument | None:
-        # Only the conversation's own user can answer its question, and only with a message.
+    async def questions_asked_in(user_id: str, conversation_id: str) -> list[WaitDocument]:
         asked = questions.get(conversation_id)
-        if asked is None or asked.user_id != user_id or not message:
-            return None
-        return asked
+        return [] if asked is None or asked.user_id != user_id else [asked]
 
     async def close_question(question: WaitDocument, via: str) -> bool:
         assert via == "reply"
         return questions.pop(question.subject_id, None) is not None
 
-    monkeypatch.setattr(executor_tool, "question_answered_in_chat", question_answered_in_chat)
+    monkeypatch.setattr(executor_tool, "questions_asked_in", questions_asked_in)
+    monkeypatch.setattr(
+        executor_tool,
+        "answered_questions",
+        lambda config: frozenset(asked.id for asked in questions.values())
+        if config is not None
+        else frozenset(),
+    )
     monkeypatch.setattr(executor_tool, "close_question", close_question)
     return questions
 
@@ -500,15 +510,18 @@ class TestIrreversibleApprovalNeedsAnAsk:
 
         assert CONVERSATION_ID in open_questions
 
-    async def test_a_dispatch_with_no_user_message_answers_nothing(
+    async def test_a_dispatch_with_no_recorded_answer_answers_nothing(
         self,
         fake_redis: AsyncRedisCommands,
         spawned_runs: list[dict[str, Any]],
         open_questions: dict[str, WaitDocument],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        """A new request beside an open question never answers it (#2278)."""
         open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+        monkeypatch.setattr(executor_tool, "answered_questions", lambda _config: frozenset())
 
-        brief = await self._dispatched_brief(spawned_runs, said="")
+        brief = await self._dispatched_brief(spawned_runs, said="what is the weather?")
 
         assert "This answers your question" not in brief
         assert CONVERSATION_ID in open_questions
@@ -557,6 +570,51 @@ class TestIrreversibleApprovalNeedsAnAsk:
         assert 'This answers your question "Delete all 3 todos?"' in brief
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in brief
         assert IRREVERSIBLE_APPROVED_BRIEF not in brief
+
+
+class TestTheQuestionAnAnswerWasRecordedFor:
+    OLDER, NEWER = "a" * 24, "b" * 24
+
+    @pytest.fixture
+    def asked(self, monkeypatch: pytest.MonkeyPatch) -> list[WaitDocument]:
+        questions = [
+            _question("Older?").model_copy(update={"id": self.OLDER}),
+            _question("Newer?").model_copy(update={"id": self.NEWER}),
+        ]
+        monkeypatch.setattr(executor_tool, "questions_asked_in", AsyncMock(return_value=questions))
+        monkeypatch.setattr(executor_tool, "answered_questions", answered_questions)
+        return questions
+
+    async def test_it_is_the_newest_open_question_the_agent_recorded_an_answer_to(
+        self, asked: list[WaitDocument]
+    ) -> None:
+        open_ledger("answered-run", {1: "m1"})
+        config: RunnableConfig = {"configurable": {"comms_run": "answered-run"}}
+        try:
+            vouch_answer(config, self.OLDER)
+            vouch_answer(config, self.NEWER)
+            found = await executor_tool.answered_question_in(config, "user-1", CONVERSATION_ID)
+        finally:
+            close_ledger("answered-run")
+
+        assert found == asked[1]
+
+    async def test_a_question_nobody_recorded_an_answer_to_is_not_answered(
+        self, asked: list[WaitDocument]
+    ) -> None:
+        open_ledger("answered-run", {1: "m1"})
+        config: RunnableConfig = {"configurable": {"comms_run": "answered-run"}}
+        try:
+            vouch_answer(config, "c" * 24)
+            found = await executor_tool.answered_question_in(config, "user-1", CONVERSATION_ID)
+            none_recorded = await executor_tool.answered_question_in(
+                {"configurable": {}}, "user-1", CONVERSATION_ID
+            )
+        finally:
+            close_ledger("answered-run")
+
+        assert found is None
+        assert none_recorded is None
 
 
 class TestCallExecutorDispatch:

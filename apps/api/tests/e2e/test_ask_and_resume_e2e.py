@@ -31,7 +31,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
-from app.constants.hil import HIL_JEV_ANSWER_QUESTION_KEY
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import (
@@ -44,7 +43,6 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
-from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
@@ -79,7 +77,6 @@ ANSWER = "Shared it. It is the one called Hospitality Program Tasks."
 SYNCED = "Synced 14 tasks from Hospitality Program Tasks."
 ASKED_ALOUD = "Can you share the Hospitality Program Tasks database with me, or name the right one?"
 OTHER_QUESTION = "Which calendar should the standups go on, work or personal?"
-QUESTION_REPLY = "app.services.hil.question_reply"
 TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1")
 PASSED_ON = "Passed that on."
 
@@ -102,16 +99,6 @@ def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
 
 def _ask(question: str = QUESTION, **args: Any) -> Any:
     return call("ask_user", {"question": question, "about": "Notion", **args}, call_id="tc_ask")
-
-
-@contextmanager
-def _answers_read_as_answers() -> Iterator[None]:
-    """Script the reply classifier's one call: the reply answers the question."""
-    body = JevDecisionsResponse(
-        answers={HIL_JEV_ANSWER_QUESTION_KEY: JevNoulAnswer(type="noul", noul=0.95)}
-    )
-    with patch(f"{QUESTION_REPLY}.post_decisions", AsyncMock(return_value=body)):
-        yield
 
 
 @contextmanager
@@ -201,9 +188,8 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
         todo_id = await _new_due_tracked_todo(owner, due)
         comms = [
             ASKED_ALOUD,
-            # The reply is #6: the run's wake, work, finish, write-up and its settle come first.
-            call("call_executor", {"task": ANSWER, "for_messages": [6]}, call_id="tc_exec"),
-            "On it.",
+            _answer_item(ANSWER),
+            PASSED_ON,
             NARRATED,
         ]
 
@@ -225,8 +211,16 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
                 )
             model_calls_while_held = len(stack.executor_model.chat_messages_log)
 
-            with _answers_read_as_answers():
-                await _follow_up(conversation_id, owner, ANSWER)
+            _aim_answer(stack, 1, questions[0].id)
+            await _follow_up(conversation_id, owner, ANSWER)
+            (wake,) = [
+                job
+                for job in await _jobs(worker_pool, "execute_tracked_todo")
+                if len(job) > 1
+                and getattr(job[1], "trigger_name", None) == QUESTION_ANSWERED_TRIGGER
+            ]
+            with _paid():
+                await execute_tracked_todo({}, *wake)
             await drain_background_runs()
             threads_after = await stack.threads_of(conversation_id)
 
@@ -245,8 +239,8 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
             conversation_id,
         )
         # The question reached the user once, on the approvals' path (in the app here).
-        (note,) = await notification_repository.list_for_user(owner.user_id)
-        assert QUESTION in str(note)
+        notes = await notification_repository.list_for_user(owner.user_id)
+        assert sum(QUESTION in str(note) for note in notes) == 1
         assert held == f"asking:{todo_id}"
         assert model_calls_while_held == model_calls_when_asked
 

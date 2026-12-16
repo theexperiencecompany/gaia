@@ -1,10 +1,11 @@
 """What GAIA waits on from the user in one conversation, and the one way to answer each item.
 
 Approvals are the ones the conversation's log has waiting (pending.py); a drafted workflow
-is an approval of the create_drafted_workflow call. Questions are the ones GAIA's background
-work sent to this bot chat (notify.py addresses them); a question asked in a chat is in that
-chat's own thread and answered there (question_reply.py). Every answer goes through the
-resolver its kind already has: decide_ledger for approvals, resume_with_answer for questions.
+is an approval of the create_drafted_workflow call. Questions are the ones asked in this
+conversation (ask_user) and the ones GAIA's background work sent to this bot chat (notify.py
+addresses them). Every answer goes through the resolver its kind already has: decide_ledger
+for approvals, resume_with_answer for questions; a question the chat's own work asked is
+carried on by the next call_executor, which closes it.
 """
 
 import asyncio
@@ -20,7 +21,7 @@ from app.constants.hil import (
     SEPARATE_TURN_CONSENT_TOOLS,
     ApprovalDecision,
 )
-from app.constants.waits import QUESTION_TTL
+from app.constants.waits import QUESTION_TTL, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.db.repositories.conversations import conversation_repository
 from app.models.wait_models import WaitDocument
@@ -86,6 +87,8 @@ class AnswerOutcome(StrEnum):
     """What became of an answer the checks let stand."""
 
     TAKEN = "taken"
+    # Taken, and the chat's own work that asked is carried on by the agent's call_executor.
+    TAKEN_FOR_CHAT = "taken_for_chat"
     # A decision or answer came first; nothing changed.
     ALREADY = "already"
     # The agent was not sure the message meant this item: nothing was answered.
@@ -104,7 +107,7 @@ async def open_items(user_id: str, conversation_id: str) -> list[OpenItem]:
     """Return what waits on the user in this conversation: approvals in the log's order, then questions, oldest first."""
     approvals, questions = await asyncio.gather(
         pending_approvals(conversation_id, user_id),
-        _questions_sent_here(user_id, conversation_id),
+        _open_questions(user_id, conversation_id),
     )
     return [*map(_approval_item, approvals), *map(_question_item, questions)]
 
@@ -133,7 +136,7 @@ async def answer_open_item(
         question = next(
             (
                 sent
-                for sent in await _questions_sent_here(user_id, conversation_id)
+                for sent in await _open_questions(user_id, conversation_id)
                 if sent.id == item_id
             ),
             None,
@@ -141,6 +144,8 @@ async def answer_open_item(
         if question is None:
             # Answered elsewhere since the list was read: nothing is left to resume.
             return Answered(AnswerOutcome.ALREADY, item.summary)
+        if question.waiter is WaiterKind.CHAT:
+            return Answered(AnswerOutcome.TAKEN_FOR_CHAT, item.summary)
         # Only a question that offered choices takes one, and only once the check matched it to them.
         words = answer.why.choice if item.choices and answer.why.choice else answer.why.user_words
         resumed = await question_service.resume_with_answer(question, words, "reply")
@@ -255,9 +260,14 @@ def _question_item(question: WaitDocument) -> OpenItem:
     )
 
 
-async def _questions_sent_here(user_id: str, conversation_id: str) -> list[WaitDocument]:
-    """Return the open questions sent to this conversation's bot chat; none for any other conversation."""
+async def _open_questions(user_id: str, conversation_id: str) -> list[WaitDocument]:
+    """Return the open questions asked in this conversation, and those sent to its bot chat, oldest first."""
+    asked_here = await question_service.questions_asked_in(user_id, conversation_id)
     source = await conversation_repository.get_source(conversation_id, user_id=user_id)
-    if source not in BOT_CONVERSATION_SOURCES:
-        return []
-    return await question_service.questions_sent_to(user_id, bot_chat_address(source, user_id))
+    sent_here = (
+        await question_service.questions_sent_to(user_id, bot_chat_address(source, user_id))
+        if source in BOT_CONVERSATION_SOURCES
+        else []
+    )
+    by_id = {question.id: question for question in [*asked_here, *sent_here]}
+    return sorted(by_id.values(), key=lambda question: question.created_at)

@@ -117,6 +117,7 @@ class Seams:
     decide: AsyncMock
     resume: AsyncMock
     sent: AsyncMock
+    asked: AsyncMock
 
 
 @pytest.fixture
@@ -125,10 +126,11 @@ def seams() -> Iterator[Seams]:
     with (
         patch(f"{MODULE}.conversation_repository.get_source", _telegram_chat),
         patch(f"{QUESTIONS}.questions_sent_to", AsyncMock(return_value=[])) as sent,
+        patch(f"{QUESTIONS}.questions_asked_in", AsyncMock(return_value=[])) as asked,
         patch(f"{MODULE}.decide_ledger", AsyncMock(side_effect=_committed)) as decide,
         patch(f"{QUESTIONS}.resume_with_answer", AsyncMock(return_value=True)) as resume,
     ):
-        yield Seams(decide=decide, resume=resume, sent=sent)
+        yield Seams(decide=decide, resume=resume, sent=sent, asked=asked)
 
 
 async def _committed(approval_id: str, **_: object) -> LedgerDecision:
@@ -417,6 +419,33 @@ class TestTheAiAnswer:
         assert answered.outcome is AnswerOutcome.TAKEN
         assert answered.summary == "Which calendar?"
         seams.resume.assert_awaited_once_with(question, "the work one", "reply")
+
+    async def test_a_question_the_chats_own_work_asked_is_listed_once_and_left_for_its_dispatch(
+        self, seams: Seams
+    ) -> None:
+        asked = _question().model_copy(
+            update={
+                "waiter": WaiterKind.CHAT,
+                "waiter_id": CHAT,
+                "subject_id": CHAT,
+                "reply_to": "",
+            }
+        )
+        seams.asked.return_value = [asked]
+        seams.sent.return_value = [asked]
+        with _waiting():
+            listed = await open_items(USER, CHAT)
+            answered = await answer_open_item(
+                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+            )
+
+        assert [item.id for item in listed] == [Q1]
+        assert (answered.outcome, answered.summary) == (
+            AnswerOutcome.TAKEN_FOR_CHAT,
+            "Which calendar?",
+        )
+        seams.resume.assert_not_awaited()
+        seams.asked.assert_awaited_with(USER, CHAT)
 
     async def test_a_question_that_offered_choices_resumes_with_the_one_picked(
         self, seams: Seams

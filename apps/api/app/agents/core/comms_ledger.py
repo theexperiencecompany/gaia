@@ -52,6 +52,8 @@ class _Ledger:
     closed: list[Closure] = field(default_factory=list)
     # Paths the model attached to its reply since the step last settled one.
     attached: list[str] = field(default_factory=list)
+    # Ids of the questions the user answered this attempt, to be carried on by call_executor.
+    answered_questions: set[str] = field(default_factory=set)
 
 
 # In-process like the attempt feed: the attempt and its graph run share one event loop.
@@ -135,6 +137,20 @@ def close(
     ledger.open.difference_update(named)
     ledger.closed.append(Closure(how=how, seqs=named))
     return ids
+
+
+def vouch_answer(config: RunnableConfig, question_id: str) -> None:
+    """Record that the user's message answers the chat's open question, so call_executor carries it on."""
+    ledger = _run_ledger(config)
+    if ledger is None:
+        raise NotOpenError("this run was given no message, so there is no answer to carry on")
+    ledger.answered_questions.add(question_id)
+
+
+def answered_questions(config: RunnableConfig) -> frozenset[str]:
+    """Return the ids of the questions this attempt recorded an answer to; none for a run the runner did not start."""
+    ledger = _run_ledger(config)
+    return frozenset() if ledger is None else frozenset(ledger.answered_questions)
 
 
 def attach_files(config: RunnableConfig, paths: Sequence[str]) -> None:
