@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+from typing import TypedDict
 
 from app.services.storage._vfs_common import (
     GUIDE_FILENAME,
@@ -72,14 +73,23 @@ class GaiaTaskMeta(TodoProjectionMeta):
     expires_at: datetime | None
 
 
-class GaiaTaskProjection(VfsProjection):
-    """In-memory shape passed from the Postgres glue to the materializer."""
+class GaiaTaskBodies(TypedDict):
+    """A gaia-task's note files: read from Postgres only when its folder is stale."""
 
     canvas: str
     activity: str
     observations: str
     log: str
+
+
+class GaiaTaskProjection(VfsProjection):
+    """In-memory shape passed from the Postgres glue to the materializer.
+
+    bodies is None until a stale folder needs them.
+    """
+
     meta: GaiaTaskMeta
+    bodies: GaiaTaskBodies | None
 
 
 # ====================================================================
@@ -88,9 +98,20 @@ class GaiaTaskProjection(VfsProjection):
 
 
 def per_doc_signature(doc: GaiaTaskProjection) -> str:
-    """sha256 of canvas + activity + observations + log + meta: gates per-folder rewrite."""
-    bodies = (doc["canvas"], doc["activity"], doc["observations"], doc["log"])
-    return hash_body_with_meta(*bodies, meta=doc["meta"])
+    """sha256 of meta, whose updated_at moves on every write: gates per-folder rewrite unread."""
+    return hash_body_with_meta(meta=doc["meta"])
+
+
+def stale_task_ids(user_root: Path, docs: list[GaiaTaskProjection]) -> list[str]:
+    """Return the ids whose folder is missing or written from another version: those needing bodies."""
+    tasks_root = user_root / GAIA_TASKS_DIRNAME
+    per_doc_dir = gaia_tasks_per_doc_dir(user_root)
+    return [
+        doc["id"]
+        for doc in docs
+        if read_marker(per_doc_marker_path(per_doc_dir, doc["id"])) != per_doc_signature(doc)
+        or not (tasks_root / _folder_name(doc)).is_dir()
+    ]
 
 
 # ====================================================================
@@ -221,12 +242,17 @@ def _write_changed_docs(
         if read_marker(marker_path) == sig and folder.is_dir():
             continue
 
+        bodies = doc["bodies"]
+        if bodies is None:
+            raise ValueError(
+                f"gaia-task {doc['id']} is stale on disk but its bodies were not loaded"
+            )
         folder.mkdir(parents=True, exist_ok=True)
         folder.chmod(RW_DIR_MODE)
-        write_readonly_body(folder / CANVAS_FILENAME, doc["canvas"])
-        write_readonly_body(folder / ACTIVITY_FILENAME, doc["activity"])
-        write_readonly_body(folder / OBSERVATIONS_FILENAME, doc["observations"])
-        write_readonly_body(folder / LOG_FILENAME, doc["log"])
+        write_readonly_body(folder / CANVAS_FILENAME, bodies["canvas"])
+        write_readonly_body(folder / ACTIVITY_FILENAME, bodies["activity"])
+        write_readonly_body(folder / OBSERVATIONS_FILENAME, bodies["observations"])
+        write_readonly_body(folder / LOG_FILENAME, bodies["log"])
         write_readonly_body(folder / META_FILENAME, meta_body(doc["meta"]))
         folder.chmod(READONLY_DIR_MODE)
         write_marker(marker_path, sig)
@@ -248,11 +274,13 @@ __all__ = [
     "GAIA_TASKS_DIRNAME",
     "GAIA_TASKS_MARKER",
     "GAIA_TASKS_PER_DOC_MARKER_DIR",
+    "GaiaTaskBodies",
     "GaiaTaskProjection",
     "cleanup_legacy_todos_dir",
     "gaia_tasks_marker_path",
     "materialize_gaia_tasks",
     "per_doc_signature",
     "read_gaia_tasks_marker",
+    "stale_task_ids",
     "write_gaia_tasks_marker",
 ]

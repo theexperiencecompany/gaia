@@ -1095,6 +1095,40 @@ class TestTodosRepository:
 
         assert ([t.id for t in page], [t.id for t in rest]) == ([first.id], [second.id])
 
+    async def test_tracked_heads_carry_the_index_fields_without_the_bodies(self, repo, make_doc):
+        tracked = await repo.create(
+            make_doc(user_id=USER_U1, title="t", labels=[GAIA_TRACKED_LABEL], canvas_content="c")
+        )
+        await repo.create(make_doc(user_id=USER_U1, title="plain"))
+        await repo.create(make_doc(user_id=USER_U2, title="x", labels=[GAIA_TRACKED_LABEL]))
+
+        (head,) = await repo.list_tracked_heads_since(USER_U1, completed_since=_LONG_AGO)
+
+        assert (head.id, head.title, head.labels, head.references) == (
+            tracked.id,
+            "t",
+            [GAIA_TRACKED_LABEL],
+            [],
+        )
+        assert "canvas_content" not in head.model_dump()
+
+    async def test_a_heads_updated_at_moves_on_every_write_even_a_repair(self, repo, make_doc):
+        todo = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        (first,) = await repo.list_tracked_heads_since(USER_U1, completed_since=_LONG_AGO)
+
+        repaired = await repo.replace_note_fields(
+            todo.id,
+            USER_U1,
+            update=TodoUpdate(canvas_content="repaired"),
+            expected_updated_at=todo.updated_at,
+            touch=False,
+        )
+        (second,) = await repo.list_tracked_heads_since(USER_U1, completed_since=_LONG_AGO)
+
+        assert repaired is not None
+        assert second.updated_at is not None and first.updated_at is not None
+        assert second.updated_at > first.updated_at
+
     async def test_find_active_watches_by_instance_spans_users(self, repo, make_doc):
         shared = _subscription(
             trigger_name="slack_new_message",

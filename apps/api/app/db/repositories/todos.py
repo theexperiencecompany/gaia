@@ -92,6 +92,7 @@ from app.models.todo_models import (
     TodoSearchParams,
     TodoStats,
     TodoUpdate,
+    TrackedTodoHead,
 )
 from app.models.trigger_gate_models import GateSkipRecord, TriggerGate
 from app.models.trigger_subscription_models import (
@@ -105,6 +106,7 @@ _SUBTASKS = "subtasks"
 _REFERENCES = "references"
 _WATCHES = "trigger_subscriptions"
 _TODO_ID = "todo_id"
+_HEAD_COLUMNS = tuple(name for name in TrackedTodoHead.model_fields if name != _REFERENCES)
 _WATCH_OBJECT = child_object(Watch, tuple(TriggerSubscription.model_fields)).label("watch")
 _EXTERNAL_REF = "external_ref"
 _INBOX_DESK = "inbox_desk"
@@ -594,6 +596,25 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             labelled(GAIA_TRACKED_LABEL),
             open_or_completed_since(completed_since),
         )
+
+    async def list_tracked_heads_since(
+        self, user_id: str, *, completed_since: datetime
+    ) -> list[TrackedTodoHead]:
+        """Tracked todos open or completed since completed_since, without their note bodies."""
+        rows = await self._rows(
+            select(
+                *(self._column(name) for name in _HEAD_COLUMNS),
+                referenced_ids(_REFERENCES),
+            ).where(
+                Todo.user_id == user_id,
+                labelled(GAIA_TRACKED_LABEL),
+                open_or_completed_since(completed_since),
+            )
+        )
+        return [
+            TrackedTodoHead.model_validate({**row, _REFERENCES: row[_REFERENCES] or []})
+            for row in rows
+        ]
 
     async def list_active_user_todos_since(
         self, user_id: str, *, completed_since: datetime

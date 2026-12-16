@@ -21,11 +21,10 @@ from app.services.canvas_markdown import (
     standing_rules_changed,
     with_missing_sections,
 )
-from app.services.gaia_tasks_fs import fetch_active_projections, project_gaia_task
+from app.services.gaia_tasks_fs import fetch_active_projections, gaia_task_meta
 from app.services.storage._vfs_common import INDEX_FILENAME, meta_body
 from app.services.storage.gaia_tasks_vfs import (
     GAIA_TASKS_DIRNAME,
-    GaiaTaskProjection,
     render_index,
 )
 from app.services.todo_activity import TIMESTAMPED_ENTRY
@@ -146,8 +145,7 @@ async def read_file(ref: GaiaTaskPath, user_id: str) -> str:
         case GaiaTaskFile.LOG:
             return doc.log_content or ""
         case GaiaTaskFile.META:
-            projection: GaiaTaskProjection = project_gaia_task(doc)
-            return meta_body(projection["meta"])
+            return meta_body(gaia_task_meta(doc))
 
 
 @dataclass(frozen=True)
