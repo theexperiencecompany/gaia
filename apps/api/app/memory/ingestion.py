@@ -577,7 +577,7 @@ async def _build_single_fact(
             content=content,
             kind=MemoryKind.FACT,
             shelf_life=MemoryShelfLife.DURABLE,
-            category_path=category_path,
+            category_path=_clamp_category_path(category_path),
             importance=DEFAULT_MEMORY_IMPORTANCE,
         )
 
@@ -884,7 +884,14 @@ def _clamp_category_path(path: str | None) -> str:
     """Normalize an LLM-chosen folder path to the maximum tree depth."""
     if not path:
         return _FALLBACK_CATEGORY_PATH
-    segments = [stripped for segment in path.split("/") if (stripped := segment.strip())]
+    segments = [
+        stripped
+        for segment in path.split("/")
+        if (stripped := segment.strip())
+        and stripped not in {".", ".."}
+        and "\\" not in stripped
+        and "\x00" not in stripped
+    ]
     return "/".join(segments[:CATEGORY_PATH_MAX_DEPTH]) or _FALLBACK_CATEGORY_PATH
 
 

@@ -14,11 +14,6 @@ class GroupState(StrEnum):
     DONE = "done"
     IN_PROGRESS = "in_progress"
 
-    @property
-    def fallback_heading(self) -> str:
-        """Return the heading a group takes when the model's is untrue of its items."""
-        return _FALLBACK_HEADINGS[self]
-
 
 class ItemState(StrEnum):
     """How an item stands: a GAIA action, a user ask, a look-back, work that failed, a plain note.
@@ -53,13 +48,6 @@ class ItemState(StrEnum):
         return _UNSAID_OUTCOMES[self]
 
 
-_FALLBACK_HEADINGS: Mapping[GroupState, str] = MappingProxyType(
-    {
-        GroupState.NEEDS_YOU: "Needs you",
-        GroupState.DONE: "Done",
-        GroupState.IN_PROGRESS: "Still in progress",
-    }
-)
 _LABELS: Mapping[ItemState, str] = MappingProxyType(
     {
         ItemState.YOU: "Waiting on you",

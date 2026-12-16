@@ -150,6 +150,10 @@ def is_safe_redirect_path(path: str) -> bool:
     if not path.startswith("/"):
         return False
 
+    # Control characters can be normalized away by browsers into protocol-relative URLs.
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path):
+        return False
+
     # Reject backslashes — some browsers normalize `\` to `/`,
     # making `/\evil.com` behave like a protocol-relative URL.
     if "\\" in path:

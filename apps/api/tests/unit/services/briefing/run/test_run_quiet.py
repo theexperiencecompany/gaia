@@ -20,6 +20,7 @@ from tests.briefing_run_world import (
     expected_note,
     held,
     idle_day,
+    iter_answers,
     own,
     quiet_day,
     read_by,
@@ -51,8 +52,9 @@ from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.services.briefing.calendar_read import CalendarGap
+from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.goals import StatedGoal
-from app.services.briefing.message import chat_text, delivered_message
+from app.services.briefing.message import brief_message, chat_text
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.quiet_note import QuietFacts
 from app.services.briefing.wind_down import ladder_state
@@ -83,11 +85,11 @@ class TestAQuietDay:
         assert [c.channel_type for c in request.channels] == ["inapp", "email"]
         posted = world.post.await_args.kwargs
         assert (posted["message"].text, posted["message"].image_url) == (
-            chat_text(BriefingKind.DAILY, payload, None),
+            chat_text(BriefingKind.DAILY, payload),
             None,
         )
         world.brief_message.assert_awaited_once_with(
-            USER, BRIEF_ID, delivered_message(payload), None
+            USER, BRIEF_ID, brief_message(payload), None, ()
         )
         assert world.capture.call_args.args[1].form == "quiet_note"
         assert world.bags == bags_before
@@ -117,6 +119,7 @@ class TestAQuietDay:
         world.scouts = [skipped("Notion")]
         await run_brief(USER, BriefingKind.DAILY)
         world.scouts = [read_by("Notion", ScoutOutcome.BASELINE)]
+        world.replies = [weekly_reply()]
 
         await run_brief(USER, BriefingKind.WEEKLY)
 
@@ -155,14 +158,15 @@ class TestAQuietDay:
 
         assert world.stored().form is form
 
-    async def test_a_failure_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+    async def test_a_failure_an_earlier_brief_showed_goes_back_until_the_composer_places_it(
         self, world: World
     ) -> None:
         """Replay of Dec 8: briefs said "Nothing new" while a failure still needed the founder."""
         quiet_day(world)
         world.track(TrackedWork(failed=[tracked("f1", "Vercel build failures")]))
         shown_before(world, "f1", times=2)
-        world.composer.side_effect = composed({})
+        left_out, placed = composed({}), composed({"To retry": ["Vercel build failures"]})
+        world.composer.side_effect = iter_answers(left_out, placed)
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -170,21 +174,21 @@ class TestAQuietDay:
         assert payload.form is BriefForm.EDITION
         assert [i.text for s in payload.sections for i in s.items] == ["Vercel build failures"]
 
-    async def test_a_deadline_today_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+    async def test_a_deadline_today_the_composer_never_places_sends_no_brief(
         self, world: World
     ) -> None:
+        """Founder rule (Dec 16): code once placed it in a brief of its own; now nothing goes out."""
         quiet_day(world)
         world.todos.add(own("d1", "File the quarterly return", due_date=NOW))
         shown_before(world, "d1", times=2)
         world.composer.side_effect = composed({})
 
-        await run_brief(USER, BriefingKind.DAILY)
+        with pytest.raises(CheckedCallExhausted):
+            await run_brief(USER, BriefingKind.DAILY)
 
-        payload = world.stored()
-        assert payload.form is BriefForm.EDITION
-        assert [i.text for s in payload.sections for i in s.items] == ["File the quarterly return"]
+        world.nothing_sent()
 
-    async def test_an_approval_no_brief_has_shown_is_placed_however_the_composer_leaves_it(
+    async def test_an_approval_no_brief_has_shown_must_be_placed_by_the_composer(
         self, world: World
     ) -> None:
         """Replay of Dhruv's Nov 9: "Nothing new needs you today" while an unseen approval waited."""
@@ -201,16 +205,19 @@ class TestAQuietDay:
                 summary="Send the invoice to Acme",
             )
         ]
-        world.composer.side_effect = composed({"Still waiting": ["Approve the Acme MSA"]})
+        world.composer.side_effect = iter_answers(
+            composed({"Still waiting": ["Approve the Acme MSA"]}),
+            composed({"To approve": ["Send the invoice to Acme"]}),
+        )
 
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
         assert payload.form is BriefForm.EDITION
-        assert [(i.text, i.action) for s in payload.sections for i in s.items][-1] == (
-            "Send the invoice to Acme",
-            BriefAction.APPROVE,
-        )
+        assert world.composer.await_count == 2
+        assert [(i.text, i.action) for s in payload.sections for i in s.items] == [
+            ("Send the invoice to Acme", BriefAction.APPROVE)
+        ]
 
     async def test_a_day_of_repeats_whose_chart_shows_what_moved_is_an_edition(
         self, world: World
@@ -381,7 +388,5 @@ class TestAQuietWeek:
                 pool_item_count=1,
                 series_count=0,
                 source_count=0,
-                composition_salvaged=False,
-                voice_salvaged=False,
             ),
         )

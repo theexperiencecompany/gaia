@@ -77,10 +77,6 @@ SHARED_HEADING = (
 MUST_SHOW_LEFT_OUT = (
     "items {ids} must show and the brief places none of them; write each in, in your own words"
 )
-GROUPS_LEFT_OUT = (
-    "groups {groups} hold news and the brief says nothing of them; place an item of each, or "
-    "write a note that sums it up and names it in covers"
-)
 TOO_MANY_CHARTS = "{count} charts; a brief holds at most {limit}"
 TOO_MANY_LEADS = "{count} leads; a brief has at most one"
 

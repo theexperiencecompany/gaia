@@ -392,7 +392,7 @@ class TestAuthenticateWorkosSession:
         assert user_info is None
         assert new_session is None
         mock_log.warning.assert_called_once()
-        assert mock_log.warning.call_args.kwargs["user_email"] == "unknown@example.com"
+        assert "user_email" not in mock_log.warning.call_args.kwargs
 
     async def test_user_not_found_after_refresh(self) -> None:
         """When user refreshes but is not in the database, return ({}, new_session)."""
@@ -660,7 +660,7 @@ class TestAuthenticateWorkosSession:
     # -- Verify logging calls ----------------------------------------------
 
     async def test_log_set_called_with_auth_context(self) -> None:
-        """Verify log.set is called with auth_provider and user_email."""
+        """Verify log.set records the auth provider without logging the user's email."""
         workos_user = _make_workos_user(email="logged@example.com")
         auth_response = _make_auth_response(authenticated=True, user=workos_user)
         session = _make_session(auth_response)
@@ -672,9 +672,7 @@ class TestAuthenticateWorkosSession:
 
             await authenticate_workos_session(session_token="tok", workos_client=client)
 
-        mock_log.set.assert_called_once_with(
-            auth_provider="workos", user_email="logged@example.com"
-        )
+        mock_log.set.assert_called_once_with(auth_provider="workos")
 
     async def test_refresh_failure_logs_warning_with_reason(self) -> None:
         """When refresh fails, log.warning includes the reason."""

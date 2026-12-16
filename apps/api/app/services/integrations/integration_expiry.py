@@ -21,22 +21,17 @@ from typing import Literal
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel, NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationChannel, NotificationKind
 from app.models.integration_models import IntegrationAccount
 from app.models.notification.details_models import IntegrationExpiredNotification
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
     ChannelConfig,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
+from app.models.tell_models import AccountSignedOut, ExpiryCause, Tell, TellLink
+from app.services.conversation.tell import tell_user
 from app.services.integrations.integration_accounts import (
     get_account_record,
     primary_account,
@@ -44,7 +39,6 @@ from app.services.integrations.integration_accounts import (
 )
 from app.services.integrations.user_integration_status import announce_integration_changed
 from app.services.integrations_fs import schedule_user_integrations_sync
-from app.services.notification_service import notification_service
 from app.utils.integration_links import integration_connect_path
 from shared.py.wide_events import log
 
@@ -143,42 +137,25 @@ async def expire_account(
 # Composio types `status_reason` as a bare `Optional[str]` (SDK's webhook
 # payload and REST response); `refresh_token_revoked` is the only value
 # observed, so this matches known tokens rather than a guessed enum.
-_EXPIRY_CAUSE_BY_TOKEN: tuple[tuple[str, str], ...] = (
-    ("revoked", "Your {integration} account revoked GAIA's access."),
-    ("expired", "The sign-in for your {integration} account expired."),
+_EXPIRY_CAUSE_BY_TOKEN: tuple[tuple[str, ExpiryCause], ...] = (
+    ("revoked", ExpiryCause.REVOKED),
+    ("expired", ExpiryCause.EXPIRED),
 )
 
 
-def _expiry_cause(integration_name: str, reason: str | None) -> str | None:
-    """Human copy for why the connection died, or None when the reason is unrecognised.
+def _expiry_cause(reason: str | None) -> ExpiryCause | None:
+    """Read why the connection died, or None when the reason is unrecognised.
 
     Only a single machine token is ever interpreted: the tool-execution path passes
     a raw Composio error sentence as the reason, and developer text must never reach
-    user-facing copy.
+    what GAIA tells the user.
     """
     if not reason:
         return None
     token = reason.strip().lower()
     if len(token.split()) != 1:
         return None
-    for marker, template in _EXPIRY_CAUSE_BY_TOKEN:
-        if marker in token:
-            return template.format(integration=integration_name)
-    return None
-
-
-def _expiry_body(integration_name: str, paused_workflows: Sequence[str], reason: str | None) -> str:
-    """Say what actually stopped working \u2014 and why, when the reason is one we recognise."""
-    lead = _expiry_cause(integration_name, reason) or (
-        f"GAIA lost access to your {integration_name} account and can no longer use it."
-    )
-    if not paused_workflows:
-        return f"{lead} Reconnect to pick up where you left off."
-    if len(paused_workflows) == 1:
-        return (
-            f"{lead} Your \u201c{paused_workflows[0]}\u201d workflow is paused until you reconnect."
-        )
-    return f"{lead} {len(paused_workflows)} workflows are paused until you reconnect."
+    return next((cause for marker, cause in _EXPIRY_CAUSE_BY_TOKEN if marker in token), None)
 
 
 async def announce_account_expiry(
@@ -193,37 +170,29 @@ async def announce_account_expiry(
     integration_name = integration.name if integration else integration_id
     await announce_integration_changed(user_id, integration_id)
 
-    named = (
-        f"{integration_name} ({expired.account.display_name})"
-        if expired.account_count > 1
-        else integration_name
-    )
-    await notification_service.notify(
-        NotificationRequest(
+    await tell_user(
+        Tell(
             # One per account lost: reconnecting gives the account a new id, so a later loss is new.
             id=notification_id(user_id, "integration_expired", integration_id, expired.account.id),
             user_id=user_id,
+            facts=(
+                AccountSignedOut(
+                    integration=integration_name,
+                    account=expired.account.display_name if expired.account_count > 1 else None,
+                    cause=_expiry_cause(reason),
+                    paused_workflows=tuple(paused_workflows),
+                ),
+            ),
+            links=(
+                TellLink(
+                    purpose=LinkPurpose.RECONNECT,
+                    url=integration_connect_path(integration_id, expired.account.id),
+                    name=integration_name,
+                ),
+            ),
             source=NotificationSourceEnum.INTEGRATION_EXPIRED,
             type=NotificationType.WARNING,
-            channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)],
-            content=NotificationContent(
-                title=f"{named} disconnected",
-                body=_expiry_body(named, paused_workflows, reason),
-                actions=[
-                    NotificationAction(
-                        type=ActionType.REDIRECT,
-                        label="Reconnect",
-                        style=ActionStyle.PRIMARY,
-                        config=ActionConfig(
-                            redirect=RedirectConfig(
-                                url=integration_connect_path(integration_id, expired.account.id),
-                                open_in_new_tab=False,
-                                close_notification=True,
-                            )
-                        ),
-                    )
-                ],
-            ),
+            channels=(ChannelConfig(channel_type=NotificationChannel.INAPP),),
             details=IntegrationExpiredNotification(
                 kind=NotificationKind.INTEGRATION_EXPIRED,
                 integration_id=integration_id,

@@ -1,11 +1,11 @@
 """Compose a brief over its fact pool in one structured call, held to the pool.
 
 A composition that breaks its contract, or heads a group with words untrue of its items,
-is sent back once with every problem named; past the last attempt code salvages what holds
-of it (the checked-call policy, briefing.checked_call).
+is sent back with every problem named; past the last attempt the brief is not sent and the team
+is alerted (briefing.checked_call). An app group it leaves unsaid goes back once more as facts.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.agents.prompts.brief_composition_prompts import (
@@ -33,13 +33,12 @@ from app.services.briefing.composition.checks import (
     must_show_problems,
 )
 from app.services.briefing.composition.coverage import (
-    coverage_problems,
     uncovered,
     unsaid_facts,
 )
 from app.services.briefing.composition.headings import heading_problems
 from app.services.briefing.composition.prompt import composition_prompt
-from app.services.briefing.composition.repair import headed, repaired, salvaged
+from app.services.briefing.composition.repair import repaired
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.fact_pool.render import pool_block
 from app.services.briefing.kinds import BriefKindSpec
@@ -59,8 +58,6 @@ class Composed:
     written: BriefComposition
     rendered: BriefComposition
     values: SlotValues
-    #: Code built it from what held, because the model's last answer failed its check.
-    salvaged: bool
 
 
 def pool_values(pool: FactPool) -> SlotValues:
@@ -124,11 +121,6 @@ def _must_show_left_out(composition: BriefComposition, pool: FactPool) -> list[s
     )
 
 
-def _groups(composition: BriefComposition) -> list[int]:
-    """Return the block number, from 1, of every group in the composition."""
-    return [n for n, b in enumerate(composition.blocks, start=1) if isinstance(b, ComposedItems)]
-
-
 def _unreadable_note(problems: list[str], _reply: str) -> str:
     return COMPOSITION_RETRY_NOTE.format(
         problems=UNREADABLE_COMPOSITION.format(problems="; ".join(problems)),
@@ -141,43 +133,28 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
     values = pool_values(pool)
     if not pool.composable:
         empty = BriefComposition(blocks=[])
-        return Composed(written=empty, rendered=empty, values=values, salvaged=False)
+        return Composed(written=empty, rendered=empty, values=values)
 
-    def done(answer: BriefComposition, *, salvaged: bool) -> Composed:
-        return Composed(
-            written=answer, rendered=rendered(answer, values), values=values, salvaged=salvaged
-        )
+    def done(answer: BriefComposition) -> Composed:
+        return Composed(written=answer, rendered=rendered(answer, values), values=values)
 
     async def held(answer: BriefComposition) -> Composed | Rejected[BriefComposition]:
-        """Check the contract, then every heading; what a salvage keeps shows only headings that passed."""
+        """Check the contract, the must-show items, then every heading; any break goes back named."""
         kept = repaired(answer, pool)
-        # Judged on the answer as written: repair places a must-show item itself, but only the composer words it.
-        left_out = _must_show_left_out(answer, pool)
-        problems = _contract_problems(kept, pool, values, spec.must_place) + left_out
-        problems += coverage_problems(kept, pool)
-        if left_out:
-            # The retry and the salvage see the answer as written, not with a line code placed for it.
-            kept = answer
-        # A contract break leaves every heading unjudged, so each gives way to its derived one.
-        misfits: Collection[int] = _groups(kept)
+        problems = _contract_problems(kept, pool, values, spec.must_place)
+        problems += _must_show_left_out(kept, pool)
         if not problems:
             untrue = await heading_problems(user_id, rendered(kept, values), pool)
             if not untrue:
-                return done(kept, salvaged=False)
-            problems, misfits = list(untrue.values()), untrue.keys()
+                return done(kept)
+            problems = list(untrue.values())
         note = COMPOSITION_RETRY_NOTE.format(
             problems="; ".join(problems), last=kept.model_dump_json()
         )
-        return Rejected(problems, note, headed(kept, pool, misfits))
-
-    def salvage(last: BriefComposition | None) -> Composed:
-        composition = last or BriefComposition(blocks=[])
-        if left_out := _must_show_left_out(composition, pool):
-            log.error("briefing.must_show_left_out", problems=left_out)
-        return done(salvaged(composition, pool, values), salvaged=True)
+        return Rejected(problems, note)
 
     def call(
-        attempts: int, fallback: Callable[[BriefComposition | None], Composed]
+        attempts: int, keep: Callable[[BriefComposition | None], Composed] | None
     ) -> CheckedCall[BriefComposition, Composed]:
         return CheckedCall(
             name="composition",
@@ -186,18 +163,20 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
             attempts=attempts,
             check=held,
             unreadable=_unreadable_note,
-            salvage=fallback,
+            salvage=keep,
         )
 
     prompt = composition_prompt(pool, spec.frame, pool_block(pool))
-    composed = await checked_structured_call(
-        user_id, prompt, call(MAX_COMPOSITION_ATTEMPTS, salvage)
-    )
-    if not (unsaid := uncovered(composed.written, pool)):
+    # Past its attempts the brief is not sent: code never builds a composition of its own.
+    composed = await checked_structured_call(user_id, prompt, call(MAX_COMPOSITION_ATTEMPTS, None))
+    unsaid = uncovered(composed.written, pool)
+    if not unsaid:
         return composed
+    log.warning("briefing.groups_unsaid", groups=unsaid)
     rewrite = COVERAGE_REWRITE_NOTE.format(
         facts=unsaid_facts(unsaid, pool), last=composed.written.model_dump_json()
     )
+    # A rewrite that breaks its check keeps the composition the model already wrote and held.
     final = await checked_structured_call(
         user_id, f"{prompt}\n\n{rewrite}", call(1, lambda _last: composed)
     )

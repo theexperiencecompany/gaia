@@ -19,6 +19,15 @@ from shared.py.wide_events import log
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _stub_egress_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _none() -> None:
+        return None
+
+    monkeypatch.setattr(crawl_obscura, "crawl_egress_proxy_url", _none)
+    monkeypatch.setattr(crawl4ai_utils, "crawl_egress_proxy_url", _none)
+
+
 class _Proc:
     def __init__(self, pid: int) -> None:
         self.pid = pid
@@ -30,10 +39,12 @@ class _Engines:
 
     def __init__(self) -> None:
         self.launched: list[LaunchedEngine] = []
+        self.proxies: list[str | None] = []
         self.stopped: list[int] = []
         self.rss: dict[int, float] = {}
 
     async def launch(self, *, egress_proxy: str | None) -> LaunchedEngine:
+        self.proxies.append(egress_proxy)
         port = 9000 + len(self.launched)
         engine = LaunchedEngine(proc=cast(Any, _Proc(port)), port=port, ws_url=f"ws://{port}")
         self.launched.append(engine)
@@ -61,6 +72,18 @@ async def test_crawls_share_one_engine_by_its_http_endpoint(engines: _Engines) -
 
     assert len(engines.launched) == 1
     assert engines.stopped == []
+
+
+async def test_engine_launches_with_the_configured_egress_proxy(
+    engines: _Engines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy = AsyncMock(return_value="http://127.0.0.1:8888")
+    monkeypatch.setattr(crawl_obscura, "crawl_egress_proxy_url", proxy)
+
+    async with crawl_obscura.crawl_obscura():
+        pass
+
+    assert engines.proxies == ["http://127.0.0.1:8888"]
 
 
 async def test_an_engine_that_died_is_replaced_for_the_next_crawl(engines: _Engines) -> None:

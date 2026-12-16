@@ -331,6 +331,16 @@ class TestClampCategoryPath:
     def test_segment_whitespace_is_trimmed(self) -> None:
         assert ingestion._clamp_category_path(" work / gaia ") == "work/gaia"
 
+    def test_traversal_segments_are_dropped(self) -> None:
+        assert ingestion._clamp_category_path("../../foo") == "foo"
+        assert ingestion._clamp_category_path("a/./b/../c") == "a/b/c"
+
+    @pytest.mark.regression
+    def test_backslash_and_nul_segments_are_dropped(self) -> None:
+        assert ingestion._clamp_category_path("a\\b") == "general"
+        assert ingestion._clamp_category_path("a\x00b") == "general"
+        assert ingestion._clamp_category_path("ok/bad\\seg/good") == "ok/good"
+
 
 class TestFormatFolderTree:
     def test_renders_one_line_per_folder_with_counts(self) -> None:

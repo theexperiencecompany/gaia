@@ -43,11 +43,8 @@ function pendingApprovalCard(): Card {
       integration_name: "Gmail",
       description: {
         headline: "Send the deck to Vee",
-        question: null,
-        confirm: "Send email",
         details: [],
         changes: [],
-        change_note: null,
       },
       args_preview: {},
       status: "waiting",

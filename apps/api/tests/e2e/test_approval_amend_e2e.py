@@ -37,10 +37,13 @@ ADDED = f"Added {CHANGED}."
 WHICH = "Which one should I add?"
 
 
-async def _send(client: AsyncClient, conversation_id: str, text: str) -> None:
+async def _send(
+    client: AsyncClient, conversation_id: str, text: str, reply_to: str | None = None
+) -> None:
+    """Send text in the chat; reply_to is the entry it replies to, as the app's reply sends it."""
     sent = await client.post(
         f"/api/v1/conversations/{conversation_id}/messages",
-        json={"message_id": str(uuid4()), "text": text},
+        json={"message_id": str(uuid4()), "text": text, "reply_to": reply_to},
     )
     assert sent.status_code == 202, sent.text
     await drain_background_runs()
@@ -105,7 +108,14 @@ class TestAYesWithAChangeToATodoApproval:
             "On it.",
             call(
                 "answer_open_item",
-                {"item_id": "", "decision": "approve", "change": f"call it {CHANGED}"},
+                {
+                    "item_id": "",
+                    "user_words": f"yes but call it {CHANGED}",
+                    "anchor": "reply_to",
+                    "sure": "yes",
+                    "decision": "approve",
+                    "change": f"call it {CHANGED}",
+                },
                 call_id="tc_answer",
             ),
             "Renaming it.",
@@ -117,7 +127,8 @@ class TestAYesWithAChangeToATodoApproval:
             await _send(client, conversation_id, f"add {PLAIN} to my todos")
             (first,) = await _requested(owner, conversation_id)
             _aim(stack, first.approval_id)
-            await _send(client, conversation_id, f"yes but call it {CHANGED}")
+            # The user replies to the approval card itself.
+            await _send(client, conversation_id, f"yes but call it {CHANGED}", reply_to=first.id)
             (_, second) = await _requested(owner, conversation_id)
             # Once the change is handled, only its redo waits on the user.
             waiting = [item.id for item in await open_items(owner.user_id, conversation_id)]

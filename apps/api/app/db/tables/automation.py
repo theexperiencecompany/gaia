@@ -419,6 +419,10 @@ class WaitRow(Base):
     stream_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     #: The bot chat a question was sent to, where a reply answers it.
     reply_to: Mapped[str | None] = mapped_column(Text)
+    #: The name a question is about, as the user would say it; naming it answers it.
+    about: Mapped[str | None] = mapped_column(Text)
+    #: The answers a question offered; an answer must be one of them.
+    choices: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     claimed_by: Mapped[str | None] = mapped_column(Text)
     claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()

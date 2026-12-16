@@ -21,7 +21,10 @@ from app.models.mcp_config import McpProbeResult
 from app.models.user_models import AuthenticatedUser
 from app.schemas.mcp import MCPConnectionTestResponse
 from app.services.analytics_service import capture
-from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    can_user_access_integration,
+)
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
@@ -37,11 +40,14 @@ from app.services.mcp.oauth_callback import (
     resolve_provider_error,
     sanitized_error_code,
 )
+from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import McpConnectionTested
 from shared.py.wide_events import McpContext, log
 
 router = APIRouter()
+
+_INTEGRATIONS_PATH = "/integrations"
 
 
 @router.post("/test/{integration_id}", response_model_exclude_none=True)
@@ -69,6 +75,8 @@ async def test_mcp_connection(
     # Get server URL using IntegrationResolver
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
+        raise HTTPException(status_code=404, detail="Integration not found")
+    if not await can_user_access_integration(resolved, str(user_id)):
         raise HTTPException(status_code=404, detail="Integration not found")
 
     server_url = resolved.mcp_config.server_url
@@ -130,7 +138,7 @@ async def test_mcp_connection(
             client.token_store,
             integration_id=integration_id,
             redirect_uri=get_mcp_oauth_redirect_uri(),
-            redirect_path="/integrations",
+            redirect_path=_INTEGRATIONS_PATH,
         )
         log.set(outcome="requires_oauth")
         capture(UserId(user_id), McpConnectionTested(status="requires_oauth"))
@@ -189,7 +197,9 @@ async def mcp_oauth_callback(
         )
     state_token = parts[0]
     integration_id = parts[1]
-    redirect_path = parts[2] if len(parts) > 2 else "/integrations"
+    redirect_path = parts[2] if len(parts) > 2 else _INTEGRATIONS_PATH
+    if not is_safe_redirect_path(redirect_path):
+        redirect_path = _INTEGRATIONS_PATH
     log.set(mcp=McpContext(operation="connect", server_id=integration_id))
 
     callback = _McpCallback(

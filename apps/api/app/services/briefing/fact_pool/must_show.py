@@ -16,7 +16,7 @@ def must_show_reason(candidate: BriefCandidate, clock: UserClock) -> MustShowRea
     """Return why the brief must show it, or None.
 
     A failure, and a todo waiting on the reader that falls due today, show however often they
-    were shown. A reply owed on a mail thread and an important scout row show while they are news.
+    were shown. A reply owed on a mail thread, an important scout row and an approval show while they are news.
     """
     if candidate.state is ItemState.FAILED:
         return MustShowReason.FAILED
@@ -30,6 +30,8 @@ def must_show_reason(candidate: BriefCandidate, clock: UserClock) -> MustShowRea
         return MustShowReason.DUE_TODAY
     if not candidate.is_news:
         return None
+    if candidate.origin is CandidateOrigin.APPROVAL:
+        return MustShowReason.APPROVAL
     if candidate.origin is CandidateOrigin.APP_SIGNAL and (
         candidate.importance is SignalImportance.HIGH
     ):
