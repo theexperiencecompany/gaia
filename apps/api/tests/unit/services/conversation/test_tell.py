@@ -10,9 +10,11 @@ from app.agents.llm.client import metered_config
 from app.constants.chat import ConversationSource
 from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
 from app.constants.notifications import (
+    CHANNEL_TYPE_PUSH,
     TELL_MAX_TRIES,
     TELL_RETRY_DELAY,
     TELL_TASK,
+    DeliveryChannelType,
     LinkPurpose,
     NotificationChannel,
     NotificationKind,
@@ -24,8 +26,11 @@ from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
     ActionStyle,
     ChannelConfig,
+    ChannelDeliveryStatus,
+    NotificationRecord,
     NotificationRequest,
     NotificationSourceEnum,
+    NotificationStatus,
 )
 from app.models.tell_models import (
     ApprovalAsk,
@@ -37,6 +42,7 @@ from app.models.tell_models import (
 )
 from app.services.conversation import metrics, tell
 from app.services.conversation.metrics import TellOutcome, create_tell_series
+from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.workers.tasks.tell_tasks import tell_user_job
 from tests.factories import stable_object_id
@@ -79,15 +85,89 @@ WRITTEN = WrittenTell(
 )
 
 
+#: The channels TELL names, in order.
+ROUTED: tuple[DeliveryChannelType, ...] = (CHANNEL_TYPE_PUSH, NotificationChannel.TELEGRAM)
+
+
+def _notified(request: NotificationRequest, *statuses: NotificationStatus) -> Notified:
+    """Return what notify answers: one status per channel the request was routed to."""
+    return Notified(
+        record=NotificationRecord(
+            id=request.id,
+            user_id=request.user_id,
+            created_at=request.created_at,
+            channels=[
+                ChannelDeliveryStatus(channel_type=channel, status=status)
+                for channel, status in zip(ROUTED, statuses, strict=False)
+            ],
+            original_request=request,
+        ),
+        target=None,
+    )
+
+
+#: What delivery did with each sent tell in a test; a test that cares replaces it.
+DELIVERED = (NotificationStatus.DELIVERED,)
+
+
 @pytest.fixture
-def sent(monkeypatch: pytest.MonkeyPatch) -> list[NotificationRequest]:
+def delivery() -> list[tuple[NotificationStatus, ...]]:
+    return [DELIVERED]
+
+
+@pytest.fixture
+def sent(
+    monkeypatch: pytest.MonkeyPatch, delivery: list[tuple[NotificationStatus, ...]]
+) -> list[NotificationRequest]:
     delivered: list[NotificationRequest] = []
 
-    async def notify(request: NotificationRequest) -> None:
+    async def notify(request: NotificationRequest) -> Notified:
         delivered.append(request)
+        return _notified(request, *delivery[0])
 
     monkeypatch.setattr(notification_service, "notify", notify)
     return delivered
+
+
+def _tells(outcome: TellOutcome) -> float:
+    return REGISTRY.get_sample_value("gaia_tell_total", {"outcome": outcome.value}) or 0.0
+
+
+@pytest.mark.parametrize(
+    ("statuses", "counted"),
+    [
+        ((NotificationStatus.FAILED, NotificationStatus.DELIVERED), TellOutcome.SENT),
+        ((NotificationStatus.FAILED, NotificationStatus.PENDING), TellOutcome.HELD),
+        ((NotificationStatus.FAILED, NotificationStatus.FAILED), TellOutcome.FAILED),
+    ],
+    ids=["one-channel-reached-them", "held-for-quiet-hours", "refused-everywhere"],
+)
+async def test_a_tell_is_counted_by_what_delivery_did_not_by_the_call_returning(
+    conversation_runtime: Runtime,
+    sent: list[NotificationRequest],
+    delivery: list[tuple[NotificationStatus, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+    statuses: tuple[NotificationStatus, ...],
+    counted: TellOutcome,
+) -> None:
+    """A Telegram post that failed once counted as sent, so no alert fired for a tell nobody got."""
+    delivery[0] = statuses
+    monkeypatch.setattr(tell, "ainvoke_structured", AsyncMock(return_value=WRITTEN))
+    logged = MagicMock()
+    monkeypatch.setattr(tell, "log", logged)
+    before = {outcome: _tells(outcome) for outcome in TellOutcome}
+
+    await tell.write_and_send(TELL)
+
+    assert {outcome: _tells(outcome) - before[outcome] for outcome in TellOutcome} == {
+        outcome: float(outcome is counted) for outcome in TellOutcome
+    }
+    if counted is TellOutcome.FAILED:
+        [failed] = logged.error.call_args_list
+        assert (failed.kwargs["error_type"], failed.kwargs["error"]) == (
+            "TellNotDelivered",
+            "push, telegram",
+        )
 
 
 def _failed_tells() -> float:

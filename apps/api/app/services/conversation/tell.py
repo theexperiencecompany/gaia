@@ -24,6 +24,7 @@ from app.models.notification.notification_models import (
     NotificationAction,
     NotificationContent,
     NotificationRequest,
+    NotificationStatus,
     RedirectConfig,
 )
 from app.models.tell_models import Tell, TellLink, WrittenTell
@@ -43,10 +44,17 @@ async def tell_user(tell: Tell) -> None:
     )
 
 
+class TellNotDelivered(Exception):
+    """Every channel a written tell was routed to refused it."""
+
+
 async def write_and_send(tell: Tell) -> None:
-    """Write the message from the facts and send it with its links as buttons; raise when the write fails."""
+    """Write the message from the facts and send it with its links as buttons; raise when the write fails.
+
+    Counted by what delivery did: reached the user, held for quiet hours, or refused everywhere.
+    """
     written = await _write(tell)
-    await notification_service.notify(
+    notified = await notification_service.notify(
         NotificationRequest(
             id=tell.id,
             user_id=tell.user_id,
@@ -62,7 +70,14 @@ async def write_and_send(tell: Tell) -> None:
             message_class=tell.message_class,
         )
     )
-    count_tell(TellOutcome.SENT)
+    channels = notified.record.channels
+    if any(channel.reached_user for channel in channels):
+        count_tell(TellOutcome.SENT)
+    elif any(channel.status is NotificationStatus.PENDING for channel in channels):
+        count_tell(TellOutcome.HELD)
+    else:
+        # A retry cannot help: each channel already claimed this notification id.
+        report_tell_failed(tell, TellNotDelivered(", ".join(c.channel_type for c in channels)))
 
 
 def report_tell_failed(tell: Tell, cause: BaseException) -> None:
