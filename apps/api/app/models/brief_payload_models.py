@@ -10,8 +10,6 @@ from typing import Annotated, Self
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from app.constants.briefing import (
-    BRIEF_ITEM_DETAIL_MAX_CHARS,
-    BRIEF_ITEM_TITLE_MAX_CHARS,
     HUE_MAX,
     MAX_BRIEF_CAPTION_CHARS,
     MAX_BRIEF_HEADLINE_CHARS,
@@ -61,10 +59,10 @@ class BriefingItem(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     #: The item's title: one short line that reads on its own.
-    text: str = Field(min_length=1, max_length=BRIEF_ITEM_TITLE_MAX_CHARS)
+    text: str = Field(min_length=1)
     action: BriefAction | None = None
     outcome: BriefOutcome | None = None
-    detail: str | None = Field(default=None, min_length=1, max_length=BRIEF_ITEM_DETAIL_MAX_CHARS)
+    detail: str | None = Field(default=None, min_length=1)
     todo_id: str | None = None
     kind: ItemState = ItemState.NOTE
     # heygaia.link to the item's artifact (canvas), a capability anyone holding it opens. The

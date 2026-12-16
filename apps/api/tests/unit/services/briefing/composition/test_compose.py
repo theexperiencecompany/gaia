@@ -25,6 +25,9 @@ from app.agents.prompts.brief_composition_prompts import (
 from app.agents.prompts.brief_fact_prompts import UNREADABLE_COMPOSITION
 from app.constants.briefing import (
     BRIEF_COMPOSITION_LABEL,
+    BRIEF_HEADING_MAX_CHARS,
+    BRIEF_ITEM_DETAIL_MAX_CHARS,
+    BRIEF_ITEM_TITLE_MAX_CHARS,
     MAX_COMPOSITION_ATTEMPTS,
     BriefAction,
     BriefingKind,
@@ -46,6 +49,7 @@ from app.services.briefing.composition.compose import compose_brief, pool_values
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.fact_pool.render import item_line
 from app.services.briefing.kinds import KIND_SPECS
+from app.services.briefing.sections import lay_out
 
 USER = make_user_id()
 DAILY = KIND_SPECS[BriefingKind.DAILY]
@@ -185,6 +189,36 @@ def headings(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 
 def _prompt(model: AsyncMock, call: int = 0) -> str:
     return model.await_args_list[call].args[1]
+
+
+class TestALongLineNeverCostsTheBrief:
+    """Regression (Dec 16): two 54-character titles failed the composition twice, so no brief went out."""
+
+    async def test_a_title_heading_and_detail_past_their_guidance_still_make_the_brief(
+        self, model: AsyncMock
+    ) -> None:
+        title = "Series A term sheet from Maya Chen needs your sign-off"
+        detail = (
+            "Maya needs your sign-off before the partners meet on Monday morning in the city office"
+        )
+        heading = "Replies and sign-offs waiting on you this morning"
+        long = _items_block(_item(1, title=title, detail=detail))
+        model.return_value = long.model_copy(
+            update={"blocks": [long.blocks[0].model_copy(update={"heading": heading})]}
+        )
+
+        composed = await compose_brief(USER, POOL, DAILY)
+        [section] = lay_out(composed.rendered, POOL).chosen.sections
+
+        assert model.await_count == 1
+        assert len(title) > BRIEF_ITEM_TITLE_MAX_CHARS
+        assert len(detail) > BRIEF_ITEM_DETAIL_MAX_CHARS
+        assert len(heading) > BRIEF_HEADING_MAX_CHARS
+        assert (section.title, section.items[0].text, section.items[0].detail) == (
+            heading,
+            title,
+            detail,
+        )
 
 
 class TestOneCall:
@@ -889,7 +923,7 @@ class TestTheCallItself:
 
 class TestWhatARejectionSays:
     async def test_every_problem_is_named_in_the_retry_and_logged(self, model: AsyncMock) -> None:
-        broken = _items_block(_item(1, detail="x" * 200))
+        broken = _items_block(_item(1, title=" "))
         stray = broken.blocks[0].model_copy(update={"heading": "9 replies waiting"})
         model.side_effect = [broken.model_copy(update={"blocks": [stray]}), _GOOD]
 
@@ -897,7 +931,7 @@ class TestWhatARejectionSays:
             await compose_brief(USER, POOL, DAILY)
 
         problems = [
-            "block 1 (items), item 1: a detail over 80 characters",
+            "block 1 (items), item 1: no title",
             _STRAY_PROBLEM,
         ]
         assert event["warnings"] == [

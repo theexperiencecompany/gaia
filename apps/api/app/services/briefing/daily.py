@@ -161,7 +161,6 @@ class DailyStanding(Standing):
                     facts.values, quoted=facts.values.quoted | figures_in([lookback, goal])
                 ),
                 lead=None if quiet_lead else facts.lead,
-                recent=inputs.recent,
                 grounds=f"{facts.block}\n{inputs.signals}",
                 unread=facts.unread,
             ),

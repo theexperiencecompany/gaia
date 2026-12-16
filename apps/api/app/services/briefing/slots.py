@@ -292,8 +292,9 @@ def _typed_figures(text: str, values: SlotValues) -> list[str]:
 
 
 def _held(word: str, held: set[str]) -> bool:
-    """Say whether a typed word is held figures: as it stands, plural ("1:1s"), or hyphened ("300-user")."""
-    if word in held or word.removesuffix("s") in held:
+    """Say whether a typed word is held figures: as it stands, plural ("1:1s"), possessive ("Mem0's") or hyphened ("300-user")."""
+    stem = word.removesuffix("'s").removesuffix("\u2019s")
+    if stem in held or word.removesuffix("s") in held:
         return True
     parts = word.split("-")
     figures = [part for part in parts if any(ch.isdigit() for ch in part)]

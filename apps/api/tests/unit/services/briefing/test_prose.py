@@ -31,7 +31,7 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.composition.compose import pool_values
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.facts import TODAY, Facts, FactSources, build_facts
-from app.services.briefing.formats import opening_line
+from app.services.briefing.formats import first_point, opening_line
 from app.services.briefing.prose import Writing, reader_block, written_brief
 from app.services.briefing.sections import Chosen
 from app.services.briefing.slots import BriefFact, SlotValues, render_slots
@@ -168,7 +168,10 @@ def test_recent_lines_lists_every_line_each_recent_brief_printed_newest_first() 
             user_id=_USER_ID,
             date=date(2026, 11, 8),
             payload=make_briefing_payload(
-                headline="H2", lede="L2", caption="C2", message="Open two.\nMore."
+                headline="H2",
+                lede="L2",
+                caption="C2",
+                message="Good morning, Aryan.\n\n- Open two.\n- More.",
             ),
         ),
         BriefingModel(
@@ -184,7 +187,7 @@ def test_recent_lines_lists_every_line_each_recent_brief_printed_newest_first() 
 
 
 class TestAVoiceThatRepeatsOrOverclaims:
-    """A line a recent brief printed, or a claim of how often something happens, is sent back."""
+    """A claim of how often something happens is sent back; a line a recent brief printed is not."""
 
     @staticmethod
     def _asked(monkeypatch: pytest.MonkeyPatch, *voices: BriefVoice) -> AsyncMock:
@@ -192,33 +195,19 @@ class TestAVoiceThatRepeatsOrOverclaims:
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
         return asked
 
-    async def test_a_headline_or_opening_a_recent_brief_printed_is_sent_back(
+    async def test_a_greeting_or_headline_a_recent_brief_printed_still_makes_the_brief(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        stale = _voice(
+        """Regression (Dec 16): every day opens "Good morning, Aryan.", so a repeat check failed it."""
+        again = _voice(
             headline="An open day, with room to reset",
-            message="[Reply to Dan](fact:1) before lunch.\n\nThen nothing.",
+            message="Good morning, Aryan.\n\n- [Reply to Dan](fact:1) before lunch.",
         )
-        asked = self._asked(monkeypatch, stale, _voice())
-        recent = RecentLines(
-            headlines=["An open day with room to reset."],
-            openings=["Reply to Dan before lunch."],
-        )
+        asked = self._asked(monkeypatch, again)
+        voice = (await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))).written
 
-        voice = (
-            await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, recent=recent))
-        ).written
-
-        problems = [
-            "the headline repeats a recent brief's line ('An open day, with room to reset'); "
-            "write today's in fresh words",
-            "the message's opening repeats a recent brief's line ('Reply to Dan before lunch.'); "
-            "write today's in fresh words",
-        ]
-        assert asked.await_args_list[1].args[1] == (
-            f"PROMPT\n\n{voice_correction_note(problems, stale.model_dump_json(indent=2))}"
-        )
-        assert voice == _voice()
+        assert asked.await_count == 1
+        assert voice == again
 
     async def test_a_frequency_no_fact_states_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
@@ -345,6 +334,21 @@ class TestAVoiceThatSaysATitleTwice:
 )
 def test_a_messages_opening_is_its_first_non_blank_line(message: str, opening: str) -> None:
     assert opening_line(message) == opening
+
+
+@pytest.mark.parametrize(
+    ("message", "point"),
+    [
+        ("Good morning, Aryan.\n\n- Priya replied.\n- More.", "Priya replied."),
+        ("Morning.\n  • Rent is due.", "Rent is due."),
+        ("Good morning, Aryan.\nA quiet day.", "Good morning, Aryan."),
+    ],
+    ids=["dash", "dot", "no-bullet"],
+)
+def test_a_messages_first_point_is_its_first_bullet_past_the_greeting(
+    message: str, point: str
+) -> None:
+    assert first_point(message) == point
 
 
 def _pitch_research_facts() -> Facts:
@@ -482,23 +486,6 @@ class TestTheBriefsWideEvent:
 
         assert event["brief_voice"]["rejections"] == [
             "mood: Field required; message: Field required"
-        ]
-
-    async def test_a_draft_broken_two_ways_is_on_the_event_as_both(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        stale = _voice(headline="An open day", message="[Reply to Dan](fact:1) before lunch.")
-        asked = AsyncMock(side_effect=[stale, _voice()])
-        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
-        recent = RecentLines(headlines=["An open day"], openings=["Reply to Dan before lunch."])
-
-        async with captured_wide_event() as event:
-            await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, recent=recent))
-
-        assert event["brief_voice"]["rejections"] == [
-            "the headline repeats a recent brief's line ('An open day'); write today's in fresh "
-            "words; the message's opening repeats a recent brief's line "
-            "('Reply to Dan before lunch.'); write today's in fresh words"
         ]
 
 

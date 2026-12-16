@@ -11,10 +11,8 @@ BLOCK_FIELD = "{where} {name}"
 ITEM_FIELD = "{where} item {id} {name}"
 
 NO_TEXT = "{where}: no {name}"
-TEXT_TOO_LONG = "{where}: a {name} of {length} characters, over {limit}"
 
 NO_POOL_ITEM = "{at}: no item {id} in the pool"
-DETAIL_TOO_LONG = "{at}: a detail over {limit} characters"
 ACTION_OR_OUTCOME = (
     "{at}: give exactly one of action (it needs the user) or outcome (it got somewhere)"
 )

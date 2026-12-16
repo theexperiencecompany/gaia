@@ -211,6 +211,13 @@ class TestProblems:
         assert slot_problems("message", "Three 1:1s, then a demo.", values) == []
         assert slot_problems("message", "Two 2:1s.", values) != []
 
+    def test_a_title_figure_said_as_a_possessive_is_the_same_figure(self) -> None:
+        """Replay (Dec 16): "Mem0's" was refused as a figure, sending the Dec 13 and 14 voices back."""
+        values = SlotValues(facts={1: BriefFact(title="Mem0 security notice")}, counts={})
+
+        assert slot_problems("message", "Mem0's notice, and Mem0’s keys.", values) == []
+        assert slot_problems("message", "Mem1's notice.", values) != []
+
     def test_a_typed_web_address_is_named(self) -> None:
         problems = slot_problems("message", "open https://linear.app/acme now", _VALUES)
 

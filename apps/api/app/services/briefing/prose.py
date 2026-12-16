@@ -35,7 +35,7 @@ from app.services.briefing.checked_call import (
 from app.services.briefing.claims import claim_problems
 from app.services.briefing.clock import UserClock
 from app.services.briefing.facts import Facts
-from app.services.briefing.formats import opening_line
+from app.services.briefing.formats import first_point
 from app.services.briefing.slots import (
     SlotValues,
     referenced_facts,
@@ -90,8 +90,6 @@ class Writing:
     #: The lead's fact, which the message refers to by a slot; None without a lead, or for a
     #: winback or wind-down note.
     lead: int | None
-    #: What recent briefs printed; a line of it said again is sent back.
-    recent: RecentLines = field(default_factory=RecentLines)
     #: The facts the voice was shown; a claim of how often something happens must be among them.
     grounds: str = ""
     #: The apps the brief could not read: an answer that leaves one unnamed is sent back.
@@ -114,7 +112,6 @@ def _draft(voice: BriefVoice, values: SlotValues) -> BriefVoice:
 
 
 _FREQUENCY_RE = re.compile(rf"\b({'|'.join(FREQUENCY_CLAIMS)})\b", re.IGNORECASE)
-_NOT_A_WORD_RE = re.compile(r"[^\w\s]")
 
 
 def recent_lines(briefs: list[BriefingModel]) -> RecentLines:
@@ -124,13 +121,8 @@ def recent_lines(briefs: list[BriefingModel]) -> RecentLines:
         headlines=[p.headline for p in payloads if p.headline],
         ledes=[p.lede for p in payloads if p.lede],
         captions=[p.caption for p in payloads if p.caption],
-        openings=[opening_line(p.message) for p in payloads if p.message],
+        openings=[first_point(p.message) for p in payloads if p.message],
     )
-
-
-def _plain(line: str) -> tuple[str, ...]:
-    """Return a line as its words alone, so punctuation and case never hide a repeat."""
-    return tuple(_NOT_A_WORD_RE.sub(" ", line).casefold().split())
 
 
 def _printed_lines(draft: BriefVoice) -> dict[str, str]:
@@ -138,17 +130,8 @@ def _printed_lines(draft: BriefVoice) -> dict[str, str]:
         "headline": draft.headline,
         "lede": draft.lede,
         "caption": draft.caption,
-        "message's opening": opening_line(draft.message),
+        "message's first point": first_point(draft.message),
     }
-
-
-def _repeat_problems(draft: BriefVoice, recent: RecentLines) -> list[str]:
-    said = {_plain(line) for line in recent.every()}
-    return [
-        f"the {name} repeats a recent brief's line ({line!r}); write today's in fresh words"
-        for name, line in _printed_lines(draft).items()
-        if _plain(line) in said
-    ]
 
 
 def _unfounded_frequencies(line: str, grounds: str) -> list[str]:
@@ -202,7 +185,7 @@ def _held_to_facts(voice: BriefVoice, writing: Writing) -> BriefVoice | list[str
         draft = _draft(voice, writing.values)
     except ValidationError as exc:
         return _length_problems(exc)
-    said = _repeat_problems(draft, writing.recent) + [
+    said = [
         problem
         for name, line in _printed_lines(draft).items()
         for problem in _frequency_problems(name, line, writing.grounds)

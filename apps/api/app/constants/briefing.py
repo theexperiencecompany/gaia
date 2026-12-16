@@ -167,6 +167,8 @@ MAX_BRIEF_LEDE_CHARS: Final[int] = 247
 MAX_BRIEF_CAPTION_CHARS: Final[int] = 148
 # The message is a text, not a wall: about 20 short lines on the busiest day.
 MAX_BRIEF_MESSAGE_CHARS: Final[int] = 2700
+#: The marks a brief message may start a bullet with.
+MESSAGE_BULLETS: Final[frozenset[str]] = frozenset({"-", "•", "*"})
 # How many recent briefs' opening lines the model sees, so today's opens differently.
 RECENT_BRIEFS_RECALLED: Final[int] = 5
 #: Words that say how often something happens; the voice may use one only where a fact does.
