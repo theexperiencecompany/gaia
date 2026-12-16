@@ -634,6 +634,7 @@ class TestEveryProblemOfABlockIsReported:
         chart = {**_chart("meetings"), "title": " ", "takeaway": ""}
 
         assert _problems(chart) == ["block 1 (chart): no title", "block 1 (chart): no takeaway"]
+        assert _problems({"kind": "note", "text": " ", "covers": []}) == ["block 1 (note): no text"]
 
     def test_a_chart_with_a_blank_title_still_names_the_series_it_cannot_draw(self) -> None:
         chart = {**_chart("short"), "title": ""}

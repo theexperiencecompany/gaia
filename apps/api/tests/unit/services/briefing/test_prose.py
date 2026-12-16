@@ -212,7 +212,11 @@ class TestAVoiceThatRepeatsOrOverclaims:
     async def test_a_frequency_no_fact_states_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        rare = _voice(caption="A rare blank square on the calendar.", lede="Clear, as usual.")
+        rare = _voice(
+            caption="A rare blank square on the calendar.",
+            lede="Clear, as usual.",
+            message="Good morning, Aryan.\n- [Reply to Dan](fact:1), as usual.",
+        )
         asked = self._asked(monkeypatch, rare, _voice())
 
         await written_brief(
@@ -226,6 +230,8 @@ class TestAVoiceThatRepeatsOrOverclaims:
             "say only what today's facts show",
             "the caption says how often something happens ('rare') and no fact says so; "
             "say only what today's facts show",
+            "the message's first point says how often something happens ('usual') and no fact "
+            "says so; say only what today's facts show",
         ]
         assert asked.await_args_list[1].args[1] == (
             f"PROMPT\n\n{voice_correction_note(problems, rare.model_dump_json(indent=2))}"
@@ -341,9 +347,10 @@ def test_a_messages_opening_is_its_first_non_blank_line(message: str, opening: s
     [
         ("Good morning, Aryan.\n\n- Priya replied.\n- More.", "Priya replied."),
         ("Morning.\n  • Rent is due.", "Rent is due."),
+        ("Morning.\n•Rent is due.", "Rent is due."),
         ("Good morning, Aryan.\nA quiet day.", "Good morning, Aryan."),
     ],
-    ids=["dash", "dot", "no-bullet"],
+    ids=["dash", "dot", "dot-unspaced", "no-bullet"],
 )
 def test_a_messages_first_point_is_its_first_bullet_past_the_greeting(
     message: str, point: str
