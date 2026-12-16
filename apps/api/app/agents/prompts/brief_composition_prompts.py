@@ -66,7 +66,9 @@ open; never lead with it when anything new needs the user.
 - GAIA's own results: one line per workflow, with the counts its facts give ("Investor sourcing:
   six new prospects, no duplicates"), never one slot per run.
 - The fold: one last note that sums up what came in and needs nothing ("Also in, nothing to do:
-  two sign-ins from your own laptop and a receipt"), naming the groups it covers.
+  two sign-ins from your own laptop and a receipt"), naming the groups it covers. Money owed or
+  lost (a failed or declined payment, an overdue invoice, a charge they did not expect) is never
+  in the fold, and neither is a security problem: each is said on its own.
 - Explain, never echo: an item's title is its source's terse label. Write what happened,
   whether it still matters and what, if anything, to do, from its line's facts (a mail item's
   line carries its email's gist after its title). Never claim what no line says, such as that
@@ -158,8 +160,11 @@ user, nothing leads: say what moved.
 ## Who {reader} is
 What GAIA's memory knows of them: where they live and work, what they use. Judge each item
 against it: a routine sign-in to a service they use, from their own city or a device that is
-theirs, is noise for the fold; a sign-in somewhere unexpected, a blocked attempt or one they
-would not recognise stays, and says why.
+theirs, is noise for the fold. "Unrecognized" or "unusual" in a sign-in email is the service's
+word, not proof it was not them: unless memory shows they could not have been there, say what the
+service saw and let them judge ("Photon saw a new sign-in from Ahmedabad; if that was you,
+nothing to do"), as worth knowing, never as needs you. A blocked attempt, a password or email
+changed, or a sign-in memory rules out stays in needs you, and says why.
 {fence}
 {profile}
 {fence}
