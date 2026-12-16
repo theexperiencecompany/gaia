@@ -45,13 +45,15 @@ from app.constants.llm import (
     LLMProviderName,
 )
 from app.constants.log_tags import LogTag
+from app.constants.notifications import LinkPurpose
 from app.db.repositories.llm_calls import llm_calls_repository
+from app.models.notification.notification_models import notification_id
 from app.models.payment_models import PlanType
+from app.models.tell_models import BudgetStopped, TellLink, WrittenTell
 from app.services import cost_budget, llm_metering
+from app.services.conversation import tell as tell_module
 from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
-    DAILY_BUDGET_STOP_FREE,
-    REQUEST_CEILING_STOP_PRO,
     BudgetCheck,
     is_budget_wrapup_threshold,
 )
@@ -734,6 +736,18 @@ def _stop_reply(text: str) -> AIMessage:
     return AIMessage(content=text, response_metadata={STOP_ANSWER_METADATA_KEY: True})
 
 
+#: What GAIA wrote for a stop in these tests; the real writer is a model call.
+WRITTEN_STOP = "I hit today's limit partway through, so this is what I have."
+
+
+@pytest.fixture(autouse=True)
+def stop_writer() -> Iterator[AsyncMock]:
+    """Stand in for the model that writes a stop's message, recording the facts it was given."""
+    writer = AsyncMock(return_value=WrittenTell(title="Limit reached", message=WRITTEN_STOP))
+    with patch.object(accounting, "write_tell", writer):
+        yield writer
+
+
 def _model_request(messages: list[Any] | None = None) -> ModelRequest:
     return ModelRequest(model=cast(Any, None), messages=messages or [HumanMessage(content="hi")])
 
@@ -820,7 +834,7 @@ async def test_hard_wall_stop_short_circuits_and_skips_the_wrapup_notice() -> No
         response = await mw.awrap_model_call(_model_request(), handler)
 
     handler.assert_not_called()
-    assert response.result == [_stop_reply(DAILY_BUDGET_STOP_FREE)]
+    assert response.result == [_stop_reply(WRITTEN_STOP)]
     assert not any(w.get("msg") == "budget_wrapup_notice" for w in log.get().get("warnings", []))
 
 
@@ -1073,7 +1087,7 @@ async def test_the_budget_stop_streams_a_rate_limit_card_a_free_user_can_act_on(
         "plan_required": "pro",
         "reset_time": reset_at.isoformat(),
         "current_plan": "free",
-        "message": DAILY_BUDGET_STOP_FREE,
+        "message": WRITTEN_STOP,
     }
 
 
@@ -1089,7 +1103,7 @@ async def test_a_task_size_stop_card_names_the_task_size_wall_with_no_reset() ->
         "plan_required": None,
         "reset_time": None,
         "current_plan": "pro",
-        "message": REQUEST_CEILING_STOP_PRO,
+        "message": WRITTEN_STOP,
     }
 
 
@@ -1105,7 +1119,7 @@ async def test_a_monthly_stop_card_names_the_monthly_wall_and_the_day_it_resets(
         "plan_required": None,
         "reset_time": reset_at.isoformat(),
         "current_plan": "pro",
-        "message": cost_budget.monthly_budget_stop_text(reset_at),
+        "message": WRITTEN_STOP,
     }
 
 
@@ -1135,7 +1149,74 @@ async def test_a_missing_stream_writer_never_breaks_the_stop() -> None:
     ):
         response = await mw.awrap_model_call(_model_request(), AsyncMock())
 
-    assert response.result == [_stop_reply(DAILY_BUDGET_STOP_FREE)]
+    assert response.result == [_stop_reply(WRITTEN_STOP)]
+
+
+@pytest.mark.parametrize(
+    ("check", "fact", "links"),
+    [
+        (
+            BudgetCheck(
+                cost_budget.BudgetWall.DAILY_USAGE,
+                999.0,
+                PlanType.FREE,
+                reset_at=datetime(2030, 1, 2, tzinfo=UTC),
+            ),
+            BudgetStopped(window="day", resets="January 2", pro_lifts_it=True),
+            (TellLink(purpose=LinkPurpose.UPGRADE, url="/settings?section=subscription"),),
+        ),
+        (
+            BudgetCheck(cost_budget.BudgetWall.TASK_SIZE, 0.01, PlanType.PRO),
+            BudgetStopped(window="request", gets_past_it="a_smaller_request"),
+            (),
+        ),
+    ],
+    ids=["free-daily", "pro-task-size"],
+)
+async def test_gaia_writes_the_stop_from_its_facts_never_a_code_sentence(
+    stop_writer: AsyncMock, check: BudgetCheck, fact: BudgetStopped, links: tuple[TellLink, ...]
+) -> None:
+    """Code once wrote "You've reached today's usage limit on the free plan..." as the reply."""
+    await _run_stopped_call(check)
+
+    [tell] = [call.args[0] for call in stop_writer.await_args_list]
+    assert (tell.user_id, tell.conversation_id) == (USER_ID, "conv-1")
+    assert tell.id == notification_id(USER_ID, "budget_stop", check.wall.value, "conv-1")
+    assert (tell.facts, tell.links) == ((fact,), links)
+
+
+async def test_a_stop_gaia_could_not_write_ends_on_the_card_alone_and_alerts(
+    stop_writer: AsyncMock,
+) -> None:
+    down = RuntimeError("model down")
+    stop_writer.side_effect = down
+    failed = REGISTRY.get_sample_value("gaia_tell_total", {"outcome": "failed"}) or 0.0
+    mw = LLMAccountingMiddleware(agent_name="a")
+    frames: list[Any] = []
+    check = BudgetCheck(cost_budget.BudgetWall.DAILY_USAGE, 999.0, PlanType.FREE)
+    with (
+        patch.object(accounting, "current_run_config", lambda: CONFIG),
+        patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=check)),
+        patch.object(accounting, "current_stream_writer", lambda: frames.append),
+        patch.object(
+            accounting, "report_tell_failed", wraps=tell_module.report_tell_failed
+        ) as reported,
+    ):
+        response = await mw.awrap_model_call(_model_request(), AsyncMock())
+
+    reported.assert_called_once_with(stop_writer.await_args.args[0], down)
+    assert response.result == [_stop_reply("")]
+    assert frames[0]["tool_data"]["data"]["message"] is None
+    assert REGISTRY.get_sample_value("gaia_tell_total", {"outcome": "failed"}) == failed + 1
+
+
+async def test_a_stop_with_no_user_is_not_written() -> None:
+    assert (
+        await accounting._stop_answer(
+            None, cost_budget.BudgetWall.DAILY_USAGE, BudgetCheck(None, 0.0, PlanType.FREE), None
+        )
+        is None
+    )
 
 
 def test_a_plan_with_no_configured_budget_never_reaches_the_wrapup_threshold() -> None:

@@ -44,7 +44,7 @@ async def write_and_send(tell: Tell) -> None:
 
     Counted by what delivery did: reached the user, held for quiet hours, or refused everywhere.
     """
-    written = await _write(tell)
+    written = await write_tell(tell)
     notified = await notification_service.notify(
         NotificationRequest(
             id=tell.id,
@@ -88,8 +88,8 @@ def report_tell_failed(tell: Tell, cause: BaseException) -> None:
     )
 
 
-async def _write(tell: Tell) -> WrittenTell:
-    """Have the comms voice write the message from the facts."""
+async def write_tell(tell: Tell) -> WrittenTell:
+    """Have the comms voice write the message from the facts, for a caller that delivers it itself."""
     return await ainvoke_structured(
         WrittenTell,
         await _prompt(tell),

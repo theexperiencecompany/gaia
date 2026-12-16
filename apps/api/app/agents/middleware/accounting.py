@@ -42,6 +42,7 @@ from app.constants.llm import (
     UNKNOWN_MODEL_NAME,
 )
 from app.constants.log_tags import LogTag
+from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH, LinkPurpose
 from app.decorators.rate_limiting import build_rate_limit_card
 from app.models.agent_models import (
     AgentConfigurable,
@@ -49,12 +50,16 @@ from app.models.agent_models import (
     current_run_config,
     current_stream_writer,
 )
+from app.models.notification.notification_models import NotificationSourceEnum, notification_id
 from app.models.payment_models import PlanType
 from app.models.rate_limit_card_models import RateLimitCardData
+from app.models.tell_models import BudgetStopped, Tell, TellLink
+from app.services.conversation.tell import report_tell_failed, write_tell
 from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
     BudgetCheck,
     BudgetWall,
+    format_reset_date,
     get_budget_stop_reason,
     is_budget_wrapup_threshold,
     is_monthly_heads_up_due,
@@ -193,7 +198,11 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         return value
 
     def _emit_budget_stop_card(
-        self, wall: BudgetWall, stop_reason: str, plan_type: PlanType, reset_at: datetime | None
+        self,
+        wall: BudgetWall,
+        stop_reason: str | None,
+        plan_type: PlanType,
+        reset_at: datetime | None,
     ) -> None:
         """Stream a rate_limit_data frame naming the wall that bound, so every surface tells the real cause."""
         # The task-size ceiling is per run: nothing resets, the next request starts fresh.
@@ -312,7 +321,9 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
         wall = check.wall
         if wall is not None:
-            stop_reason = wall.stop_text(check.plan_type, check.reset_at)
+            stop_reason = await _stop_answer(
+                str(user_id) if user_id else None, wall, check, configurable.get("thread_id")
+            )
             log.warning(
                 "budget_stop",
                 event_name="budget_stop",
@@ -338,7 +349,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             return ModelResponse(
                 result=[
                     AIMessage(
-                        content=stop_reason,
+                        content=stop_reason or "",
                         response_metadata={STOP_ANSWER_METADATA_KEY: True},
                     )
                 ]
@@ -553,4 +564,40 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 recursion_limit=self.recursion_limit,
                 hwm_cap=hwm_cap,
             )
+        return None
+
+
+async def _stop_answer(
+    user_id: str | None, wall: BudgetWall, check: BudgetCheck, conversation_id: str | None
+) -> str | None:
+    """Have GAIA write why the reply stopped, from the facts; None, and the team alerted, when it cannot."""
+    if user_id is None:
+        return None
+    pro_lifts_it = check.plan_type == PlanType.FREE
+    tell = Tell(
+        id=notification_id(user_id, "budget_stop", wall.value, str(conversation_id)),
+        user_id=user_id,
+        conversation_id=conversation_id,
+        facts=(
+            BudgetStopped(
+                window=wall.limit_window,
+                resets=format_reset_date(check.reset_at) if check.reset_at else None,
+                pro_lifts_it=pro_lifts_it,
+                gets_past_it=(
+                    "a_smaller_request" if wall is BudgetWall.TASK_SIZE else "wait_for_reset"
+                ),
+            ),
+        ),
+        links=(
+            (TellLink(purpose=LinkPurpose.UPGRADE, url=SUBSCRIPTION_SETTINGS_PATH),)
+            if pro_lifts_it
+            else ()
+        ),
+        source=NotificationSourceEnum.AI_AGENT,
+    )
+    try:
+        return (await write_tell(tell)).message
+    except Exception as cause:
+        # The reply ends on the limit card alone; the failure is counted and alerted.
+        report_tell_failed(tell, cause)
         return None
