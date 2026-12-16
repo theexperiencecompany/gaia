@@ -18,6 +18,7 @@ from pydantic_core import ErrorDetails
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.services.briefing.errors import BriefingGenerationError
+from app.services.briefing.metrics import count_unwritten
 from shared.py.wide_events import log
 
 S = TypeVar("S", bound=BaseModel)
@@ -120,6 +121,7 @@ async def checked_structured_call(user_id: str, prompt: str, call: CheckedCall[S
         note, kept = checked.note, checked.kept
     if call.salvage is None:
         log.set_ns(f"brief_{call.name}", attempts=call.attempts, rejections=rejections)
+        count_unwritten(call.name)
         raise CheckedCallExhausted(
             f"the brief's {call.name} failed its check {call.attempts} times"
         )

@@ -117,6 +117,7 @@ class TestAQuietDay:
         world.scouts = [skipped("Notion")]
         await run_brief(USER, BriefingKind.DAILY)
         world.scouts = [read_by("Notion", ScoutOutcome.BASELINE)]
+        world.replies = [weekly_reply()]
 
         await run_brief(USER, BriefingKind.WEEKLY)
 
