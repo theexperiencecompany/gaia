@@ -57,6 +57,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
+    TodoWatch,
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
@@ -1041,18 +1042,17 @@ class TestTodosRepository:
 
         assert await repo.distinct_users_with_active_subscription(soon) == [USER_U1]
 
-    async def test_find_active_by_composio_trigger_spans_users(self, repo, make_doc):
+    async def test_find_active_watches_by_instance_spans_users(self, repo, make_doc):
         shared = _subscription(
             trigger_name="slack_new_message",
             resolution=SubscriptionResolution.TRIGGER_ID,
             composio_trigger_ids=["ti_shared"],
         )
-        await repo.create(make_doc(user_id=USER_U1, title="a", trigger_subscriptions=[shared]))
-        await repo.create(make_doc(user_id=USER_U2, title="b", trigger_subscriptions=[shared]))
+        a = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[shared]))
+        b = await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[shared]))
         await repo.create(
             make_doc(
                 user_id=USER_U3,
-                title="other",
                 trigger_subscriptions=[
                     _subscription(
                         trigger_name="slack_new_message",
@@ -1063,11 +1063,30 @@ class TestTodosRepository:
             )
         )
 
-        found = await repo.find_active_by_composio_trigger("ti_shared")
+        found = await repo.find_active_watches(
+            "slack_new_message", user_id=None, composio_trigger_id="ti_shared"
+        )
 
-        assert sorted(t.title for t in found) == ["a", "b"]
+        assert {(w.todo_id, w.subscription.id) for w in found} == {
+            (a.id, shared.id),
+            (b.id, shared.id),
+        }
 
-    async def test_find_active_by_composio_trigger_skips_completed_and_paused(self, repo, make_doc):
+    async def test_find_active_watches_by_user_is_user_and_trigger_scoped(self, repo, make_doc):
+        gmail, calendar = (
+            _subscription(),
+            _subscription(trigger_name="calendar_event_starting_soon"),
+        )
+        mine = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[gmail, calendar]))
+        await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[_subscription()]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U1, composio_trigger_id=None
+        )
+
+        assert found == [TodoWatch(mine.id, gmail)]
+
+    async def test_find_active_watches_skips_completed_and_paused(self, repo, make_doc):
         live = _subscription(
             resolution=SubscriptionResolution.TRIGGER_ID, composio_trigger_ids=["ti_1"]
         )
@@ -1076,15 +1095,49 @@ class TestTodosRepository:
             composio_trigger_ids=["ti_1"],
             status=TriggerSubscriptionStatus.PAUSED,
         )
-        await repo.create(make_doc(user_id=USER_U, title="live", trigger_subscriptions=[live]))
-        await repo.create(
-            make_doc(user_id=USER_U, title="done", trigger_subscriptions=[live], completed=True)
+        kept = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[live]))
+        await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[live], completed=True))
+        await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[paused]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U, composio_trigger_id="ti_1"
         )
-        await repo.create(make_doc(user_id=USER_U, title="paused", trigger_subscriptions=[paused]))
 
-        found = await repo.find_active_by_composio_trigger("ti_1")
+        assert found == [TodoWatch(kept.id, live)]
 
-        assert [t.title for t in found] == ["live"]
+    async def test_a_watch_found_by_user_and_instance_is_returned_once(self, repo, make_doc):
+        both = _subscription(
+            resolution=SubscriptionResolution.TRIGGER_ID, composio_trigger_ids=["ti_1"]
+        )
+        todo = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[both]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U, composio_trigger_id="ti_1"
+        )
+
+        assert found == [TodoWatch(todo.id, both)]
+
+    async def test_a_watch_carries_its_gate_with_the_skips_put_back(self, repo, make_doc):
+        todo = await repo.create(
+            make_doc(user_id=USER_U, trigger_subscriptions=[_subscription(gate=_DESK_GATE)])
+        )
+
+        (found,) = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U, composio_trigger_id=None
+        )
+
+        assert [found.subscription] == todo.trigger_subscriptions
+
+    async def test_find_open_by_ids_spans_users_and_skips_completed(self, repo, make_doc):
+        a = await repo.create(make_doc(user_id=USER_U1))
+        b = await repo.create(make_doc(user_id=USER_U2))
+        done = await repo.create(make_doc(user_id=USER_U1, completed=True))
+        await repo.create(make_doc(user_id=USER_U1))
+
+        found = await repo.find_open_by_ids([a.id, b.id, done.id])
+
+        assert sorted(t.id for t in found) == sorted([a.id, b.id])
+        assert await repo.find_open_by_ids([]) == []
 
     async def test_a_todo_watching_its_sandbox_run_is_stored_and_found_by_that_trigger(
         self, repo, make_doc
@@ -1145,8 +1198,10 @@ class TestTodosRepository:
 
         await repo.add_trigger_subscription(doc.id, user_id=USER_U, subscription=subscription)
 
-        found = await repo.find_active_by_composio_trigger("ti_upd")
-        assert [t.id for t in found] == [doc.id]
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=None, composio_trigger_id="ti_upd"
+        )
+        assert [w.todo_id for w in found] == [doc.id]
 
     async def test_a_gate_is_set_on_the_one_run_watch_it_names(self, repo, make_doc, pg_engine):
         desk_mail, other = (

@@ -88,16 +88,29 @@ async def dispatch_to_subscribed_todos(
     user_id: str | None,
     payload: dict[str, object],
 ) -> int:
-    """Run every matching subscription's action, as integration-triggered work. Returns how many fired."""
-    todos = await _resolve_subscribers(trigger_name, trigger_id, user_id)
-    if not todos:
+    """Run every matching subscription's action, as integration-triggered work. Returns how many fired.
+
+    Watches are matched before any todo is read, since nearly every event matches none.
+    """
+    watches = await todo_repository.find_active_watches(
+        trigger_name, user_id=user_id, composio_trigger_id=trigger_id
+    )
+    matched = list(
+        dict.fromkeys(
+            watch.todo_id
+            for watch in watches
+            if _event_matches(watch.subscription, trigger_name, trigger_id, payload)
+        )
+    )
+    log.set_ns("trigger", todo_watches=len(watches), todos_matched=len(matched))
+    if not matched:
         return 0
 
     fired = 0
-    for todo in todos:
+    for todo in await todo_repository.find_open_by_ids(matched):
         fired += await dispatch_to_todo(todo, trigger_name, trigger_id, payload)
 
-    log.set_ns("trigger", todo_subscribers=len(todos), todo_actions_fired=fired)
+    log.set_ns("trigger", todo_actions_fired=fired)
     return fired
 
 
@@ -127,27 +140,6 @@ async def dispatch_to_todo(
                     exc_info=True,
                 )
     return fired
-
-
-async def _resolve_subscribers(
-    trigger_name: str, trigger_id: str | None, user_id: str | None
-) -> list[TodoDocument]:
-    """Both lookup strategies, deduped — a todo can match either way."""
-    by_id = await todo_repository.find_active_by_composio_trigger(trigger_id) if trigger_id else []
-    by_account = (
-        await todo_repository.find_active_by_user_and_trigger(user_id, trigger_name)
-        if user_id
-        else []
-    )
-
-    seen: set[str] = set()
-    resolved: list[TodoDocument] = []
-    for todo in [*by_id, *by_account]:
-        if todo.id is None or todo.id in seen:
-            continue
-        seen.add(todo.id)
-        resolved.append(todo)
-    return resolved
 
 
 def _tracked_threads(todo: TodoDocument, subscription: TriggerSubscription) -> frozenset[str]:

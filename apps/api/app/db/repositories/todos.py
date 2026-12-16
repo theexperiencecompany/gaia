@@ -53,6 +53,7 @@ from app.db.repositories.todo_sql import (
     Todo,
     Watch,
     about,
+    child_object,
     children_json,
     count_where,
     counts_by,
@@ -92,6 +93,7 @@ from app.models.todo_models import (
 from app.models.trigger_gate_models import GateSkipRecord, TriggerGate
 from app.models.trigger_subscription_models import (
     SubscriptionAction,
+    TodoWatch,
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
@@ -99,6 +101,8 @@ from app.models.trigger_subscription_models import (
 _SUBTASKS = "subtasks"
 _REFERENCES = "references"
 _WATCHES = "trigger_subscriptions"
+_TODO_ID = "todo_id"
+_WATCH_OBJECT = child_object(Watch, tuple(TriggerSubscription.model_fields)).label("watch")
 _EXTERNAL_REF = "external_ref"
 _INBOX_DESK = "inbox_desk"
 _TOTAL = "total"
@@ -698,15 +702,44 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         return await self._find(labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit)
         # pragma: no mutate end
 
-    async def find_active_by_composio_trigger(self, composio_trigger_id: str) -> list[TodoDocument]:
-        """Every user's incomplete todos actively subscribed to composio_trigger_id (per-resource dispatch)."""
-        return await self._find(
-            Todo.completed.is_(False),
-            watching(
-                Watch.composio_trigger_ids.contains([composio_trigger_id]),
-                Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
-            ),
-        )
+    async def find_active_watches(
+        self, trigger_name: str, *, user_id: str | None, composio_trigger_id: str | None
+    ) -> list[TodoWatch]:
+        """Every active trigger_name watch on an incomplete todo, read without the todos.
+
+        Found by the user's account (Gmail registers no Composio instance) and by the Composio
+        instance on the event, which spans users; a watch found both ways is returned once.
+        """
+        owners: list[ColumnElement[bool]] = []
+        if user_id is not None:
+            owners.append(Todo.user_id == user_id)
+        if composio_trigger_id is not None:
+            owners.append(Watch.composio_trigger_ids.contains([composio_trigger_id]))
+        watches: dict[tuple[str, str], TodoWatch] = {}
+        for owner in owners:
+            rows = await self._rows(
+                select(Watch.todo_id.label(_TODO_ID), _WATCH_OBJECT)
+                .join(Todo, Todo.id == Watch.todo_id)
+                .where(
+                    owner,
+                    Watch.trigger_name == trigger_name,
+                    Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
+                    Todo.completed.is_(False),
+                )
+            )
+            for row in rows:
+                watch = TodoWatch(
+                    str(row[_TODO_ID]),
+                    TriggerSubscription.model_validate(row[_WATCH_OBJECT.name]),
+                )
+                watches[watch.todo_id, watch.subscription.id] = watch
+        return list(watches.values())
+
+    async def find_open_by_ids(self, todo_ids: list[str]) -> list[TodoDocument]:
+        """Return the incomplete todos among todo_ids, of any user (order not preserved)."""
+        if not todo_ids:
+            return []
+        return await self._find(Todo.id.in_(todo_ids), Todo.completed.is_(False))
 
     async def find_active_by_user_and_trigger(
         self, user_id: str, trigger_name: str
