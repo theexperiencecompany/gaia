@@ -27,6 +27,7 @@ from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Entry, Notice
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import Alongside, Appended
+from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation_service import SystemChat, log_in_system_conversation
 from app.workers.tasks import workflow_tasks
 
@@ -136,9 +137,10 @@ async def test_admitting_a_workflow_fire_opens_no_conversation(
             ),
             {"u": USER},
         )
-    workflow = await workflow_repository.get("wf_meeting", user_id=USER)
+    workflow = await workflow_repository.get_for_user("wf_meeting", USER)
     assert workflow is not None
     admission_key = MagicMock(set=AsyncMock(return_value=True))
+    install_runtime_ports(Runtime().ports)
 
     with patch.object(workflow_tasks, "redis_cache", MagicMock(client=admission_key)):
         admission = await workflow_tasks._admit_fire_to_conversation(workflow, workflow.id)
