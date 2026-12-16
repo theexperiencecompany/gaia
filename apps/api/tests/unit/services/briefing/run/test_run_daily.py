@@ -91,7 +91,7 @@ class TestADailyBrief:
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
         payload = world.stored()
-        assert payload.headline == "Your morning, sorted"
+        assert payload.headline == VOICE["headline"]
         assert (payload.template_family, payload.stamp_city, payload.artwork_id) == (
             "memo",
             None,
@@ -141,7 +141,7 @@ class TestADailyBrief:
         assert post["channel"] == CHAT
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
         assert split_message_bubbles(post["message"].text) == [
-            f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
+            f"{brief_title(BriefingKind.DAILY, payload)}\n{VOICE['headline']}",
             brief_message(payload),
         ]
         # The full brief is a button under GAIA's words, never a line of text.
@@ -269,7 +269,7 @@ class TestADailyBrief:
             DATE,
             "7:05 AM",
         )
-        assert (payload.hue, payload.mood, payload.caption) == (79, "packed", "Onward.")
+        assert (payload.hue, payload.mood, payload.caption) == (79, "packed", VOICE["caption"])
         assert [(s.value, s.label) for s in payload.stats] == [
             ("1", "done since last brief"),
             ("1", "waiting on you"),

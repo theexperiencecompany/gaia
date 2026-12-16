@@ -3231,6 +3231,51 @@ groups:
           severity: warning
           service: api
 
+      # 22. A brief GAIA could not write was not sent. gaia_brief_unwritten_total{call}
+      # counts each brief whose composition or voice failed its check on every attempt
+      # (services/briefing/checked_call.py): code never writes a brief of its own, so that
+      # user got no brief today. One is already a missed brief.
+      - uid: gaia-brief-voice-failed
+        title: A brief was not sent because GAIA could not write it
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_brief_unwritten_total[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} briefs were not sent in
+            the last 15 minutes because a model call never held to its check{{ else }}Unable
+            to read the unwritten-brief count — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A user got no brief: every answer the model gave for one of the brief's calls
+            (composition or voice) broke its check. The brief run's wide event carries
+            brief_composition.rejections or brief_voice.rejections, one line per attempt
+            naming what broke. Fix the prompt, the check or the provider they share.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-voice-failed
+        labels:
+          severity: warning
+          service: api
+
       # The app engine's Postgres pool, statements and errors (apps/api/app/db/metrics.py).
       # Ratio rules need a minimum volume, so a quiet hour's single slow checkout stays quiet.
       - uid: gaia-postgres-pool-wait

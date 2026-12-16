@@ -34,7 +34,6 @@ from app.constants.briefing import (
     GAIA_APP_NAME,
     MAX_BRIEF_BLOCKS,
     MAX_ITEMS_PER_BLOCK,
-    PLAIN_BRIEF_HEADLINE,
     WINBACK_THRESHOLD,
     BriefAction,
     BriefForm,
@@ -190,10 +189,11 @@ EVERY_FACT = "<every fact>"
 #: In a scripted voice field, the id of the fact whose title holds TITLE.
 _FACT_OF = re.compile(r"<fact of ([^>]+)>")
 
+#: Lines of its own, never the factory brief's: a stored recent brief would make them repeats.
 VOICE: dict[str, str] = {
-    "headline": "Your morning, sorted",
-    "lede": "Everything else is moving.",
-    "caption": "Onward.",
+    "headline": "Today, in order",
+    "lede": "The rest is moving along.",
+    "caption": "On it.",
     "mood": "packed",
     "message": EVERY_FACT,
 }
@@ -741,13 +741,6 @@ class World:
         assert brief is not None and brief.delivery is not None
         assert brief.delivery.completed_at is not None
         return brief.delivered_channels
-
-    def sent_plainly(self) -> BriefingPayload:
-        """Assert the brief still went out, voiced plainly from its facts: never nothing."""
-        payload = self.stored()
-        assert payload.headline == PLAIN_BRIEF_HEADLINE
-        self.notify.assert_awaited()
-        return payload
 
     def nothing_sent(self) -> None:
         assert self.today() is None, "a brief was stored today"
