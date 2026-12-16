@@ -463,6 +463,24 @@ class TestLearnFreezeReplay:
         assert learned.recipe is not None
         assert learned.recipe.watch is not None
 
+    async def test_a_source_for_a_list_empty_at_learn_is_left_out_and_the_rest_freezes(
+        self,
+    ) -> None:
+        """Regression: Manicule's learn failed whole on one null-path source for an empty list."""
+        unmapped = {
+            "step_id": "assigned",
+            "kind": "audit",
+            "items_path": "audits",
+            "fields": {**_FIELDS, "external_id": None, "title": None},
+        }
+        app = _App([_ISSUE])
+        with _seams(app, _report(sources=[_SOURCE, unmapped])):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        assert learned.recipe.watch.sources == [SignalSource.model_validate(_SOURCE)]
+
     @time_machine.travel(datetime(2026, 10, 22, 1, 35, tzinfo=UTC), tick=False)
     async def test_the_agent_is_told_the_date_where_the_user_is_not_in_utc(self) -> None:
         app = _App([_ISSUE])

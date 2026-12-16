@@ -12,6 +12,7 @@ Two guards live here, both of which failed in review:
 
 import base64
 import io
+import json
 from typing import Any
 
 from mcp.types import (
@@ -26,8 +27,10 @@ from PIL import Image
 from pydantic import AnyUrl
 
 from app.agents.llm.multimodal import MessageContent
+from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.mcp import EMPTY_TOOL_RESULT, MCP_UNSUPPORTED_CONTENT_NOTICE
 from app.constants.media import MAX_MEDIA_BLOCKS_PER_TOOL_RESULT
+from app.models.workflow_execution_models import parse_result
 from app.services.conversation.graph_payloads import _json_safe_tool_result
 from app.services.mcp.langchain_adapter import _tool_result_to_content
 
@@ -133,6 +136,35 @@ class TestToolResultToContent:
         assert isinstance(out, str)
         assert "still useful" in out
         assert "could not be read" in out
+
+
+class TestStructuredResult:
+    async def test_a_structured_result_reads_as_its_document_with_prose_kept_as_a_note(
+        self,
+    ) -> None:
+        """Regression: Manicule's results read as text, so no scout of it could freeze."""
+        structured = {"orgId": "org_1", "audits": [{"id": "a1", "title": "Docs audit"}]}
+        result = CallToolResult(
+            content=[
+                _text(json.dumps({"orgId": "org_1", "audits": [{"id": "a1"}]})),
+                _text(json.dumps({"conversation_id": "c1"})),
+                _text('Input adjusted: orgId (unset) -> "org_1".'),
+            ],
+            structuredContent=structured,
+        )
+
+        out = await _tool_result_to_content(result)
+
+        assert isinstance(out, str)
+        assert parse_result(out) == structured
+        assert out.endswith(
+            f'{TOOL_RESULT_NOTE_SEPARATOR}Input adjusted: orgId (unset) -> "org_1".'
+        )
+
+    async def test_a_result_with_no_structured_content_reads_as_its_text(self) -> None:
+        out = await _tool_result_to_content(_result(_text("Found 1 domain:"), _text("Name: x")))
+
+        assert out == "Found 1 domain:\nName: x"
 
 
 class TestJsonSafeToolResult:

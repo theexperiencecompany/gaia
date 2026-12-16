@@ -213,8 +213,25 @@ class ScoutCriteria(BaseModel):
         )
 
 
+def _mapped_sources(value: object) -> object:
+    """Drop the reported sources that name no id or title path: a list empty at learn shows no item."""
+    if not isinstance(value, list):
+        return value
+    return [
+        source
+        for source in value
+        if not isinstance(source, dict)
+        or not isinstance(source.get("fields"), dict)
+        or (source["fields"].get("external_id") and source["fields"].get("title"))
+    ]
+
+
 class ScoutReport(BaseModel):
-    """The learn run's final answer: what it watches, how to repeat it, what it found today."""
+    """The learn run's final answer: what it watches, how to repeat it, what it found today.
+
+    A step whose list was empty at learn has no item to map, so the source the learner
+    reports for it, with null paths, is left out; the step still freezes and replays.
+    """
 
     watching: str = Field(description="One line: what in this app can need the user")
     criteria: ScoutCriteria | None = Field(
@@ -223,7 +240,9 @@ class ScoutReport(BaseModel):
     )
     nothing_to_watch: bool = False
     steps: list[ScoutStep] = Field(default_factory=list)
-    sources: list[SignalSource] = Field(default_factory=list)
+    sources: Annotated[list[SignalSource], BeforeValidator(_mapped_sources)] = Field(
+        default_factory=list
+    )
     signals: list[LearnedSignal] = Field(default_factory=list)
 
 
