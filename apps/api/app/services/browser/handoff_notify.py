@@ -3,8 +3,8 @@
 GAIA writes the ask from its facts (conversation/tell.py) for every chat app. Where it is
 answered depends on the chat: a DM's reply reaches the run, a group's ask goes to the
 requester's DM and sends them back to the group, and a todo's or a workflow's run has no
-follower, so its ask goes where its approvals go (delivery/unwatched.py) and is answered
-on the live page or in the run's chat in GAIA.
+follower, so its ask is queued for the user's ask batch (hil/notify.py), which tells it with
+the run's other asks, answered on the live page or in the run's chat in GAIA.
 """
 
 from enum import StrEnum
@@ -20,6 +20,7 @@ from app.models.notification.notification_models import (
 from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.conversation.tell import tell_user
+from app.services.hil.notify import PendingHandoffAsk, queue_handoff_ask
 
 
 class AskedIn(StrEnum):
@@ -46,21 +47,33 @@ async def tell_handoff_pending(
     asked_in: AskedIn,
     channels: tuple[ChannelConfig, ...],
 ) -> None:
-    """Tell the user about the pending step at once, quiet hours or not: it lapses unanswered."""
+    """Tell the user about the pending step at once, quiet hours or not: it lapses unanswered.
+
+    A background run's step is queued for the ask batch instead, which tells it with the run's other asks.
+    """
+    ask = BrowserAsk(
+        step=handoff.reason,
+        mode=handoff.mode,
+        saves_login=handoff.saves_login,
+        answered=_ANSWERED[asked_in],
+    )
+    links = _links(handoff, conversation_id, asked_in)
+    if asked_in is AskedIn.UNWATCHED:
+        await queue_handoff_ask(
+            user_id,
+            handoff.handoff_id,
+            PendingHandoffAsk(
+                conversation_id=conversation_id, ask=ask, link=links[0] if links else None
+            ),
+        )
+        return
     await tell_user(
         Tell(
             id=notification_id(user_id, "browser_handoff", handoff.handoff_id),
             user_id=user_id,
             conversation_id=conversation_id,
-            facts=(
-                BrowserAsk(
-                    step=handoff.reason,
-                    mode=handoff.mode,
-                    saves_login=handoff.saves_login,
-                    answered=_ANSWERED[asked_in],
-                ),
-            ),
-            links=_links(handoff, conversation_id, asked_in),
+            facts=(ask,),
+            links=links,
             source=NotificationSourceEnum.BACKGROUND_JOB,
             channels=channels,
             message_class=ProactiveMessageClass.EXPIRING,

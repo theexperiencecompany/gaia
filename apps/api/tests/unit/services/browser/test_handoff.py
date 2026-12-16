@@ -1,6 +1,7 @@
 from dataclasses import replace
 from unittest.mock import AsyncMock
 
+from arq.connections import ArqRedis
 import fakeredis.aioredis
 import pytest
 
@@ -14,14 +15,13 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
-from app.constants.notifications import LinkPurpose, ProactiveMessageClass
+from app.constants.notifications import LinkPurpose
 from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.bot_models import BotSessionDocument
 from app.models.conversation_log_models import WorkOutcome
-from app.models.notification.notification_models import notification_id
 from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser import handoff, handoff_notify, live
@@ -32,6 +32,7 @@ from app.services.browser.registry import get_handoff_entry
 from app.services.browser.store import load_record, save_record
 from app.services.delivery import unwatched
 from app.services.delivery.chat_channel import ChatChannel
+from app.services.hil.notify import pending_handoff_asks
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
@@ -64,6 +65,7 @@ def shown(
     monkeypatch: pytest.MonkeyPatch,
     fake_redis: fakeredis.aioredis.FakeRedis,
     leases: FakeHostClient,
+    arq_queue: ArqRedis,
 ) -> _Shown:
     leases.url = "https://accounts.test/login"
     fake = _Shown(leases)
@@ -252,21 +254,17 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
 
     [card] = shown.cards
     assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
-    [told] = shown.told
-    assert told.id == notification_id(_USER, "browser_handoff", card.handoff_id)
-    assert [c.channel_type for c in told.channels] == ["push", "whatsapp"]
-    # Facts and the live link, never words: GAIA writes the ask.
-    assert told.facts == (
-        BrowserAsk(
-            step="Solve the CAPTCHA",
-            mode=HandoffMode.TAKE_OVER,
-            saves_login=False,
-            answered=AskedWhere.IN_GAIA,
-        ),
+    # Not told at once: a background run's step is queued for the user's ask batch, with its link.
+    assert shown.told == []
+    queued = (await pending_handoff_asks(_USER))[card.handoff_id]
+    assert queued.conversation_id == "c1"
+    assert queued.ask == BrowserAsk(
+        step="Solve the CAPTCHA",
+        mode=HandoffMode.TAKE_OVER,
+        saves_login=False,
+        answered=AskedWhere.IN_GAIA,
     )
-    assert told.links == (TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url),)
-    # Held past quiet hours it would lapse unanswered: it is delivered now.
-    assert told.message_class is ProactiveMessageClass.EXPIRING
+    assert queued.link == TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url)
 
 
 async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
@@ -282,10 +280,11 @@ async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
 
     [card] = shown.cards
     assert card.live_view_url is None
-    [told] = shown.told
-    [link] = told.links
-    assert link.purpose is LinkPurpose.ANSWER_IN_CHAT
-    assert link.url.endswith("/c/c1")
+    assert shown.told == []
+    queued = (await pending_handoff_asks(_USER))[card.handoff_id]
+    assert queued.link is not None
+    assert queued.link.purpose is LinkPurpose.ANSWER_IN_CHAT
+    assert queued.link.url.endswith("/c/c1")
 
 
 def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
@@ -430,10 +429,9 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
     browser = await _browser(ConversationSource.TELEGRAM)
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
 
-    [told] = shown.told
-    assert [c.channel_type for c in told.channels] == ["push", "whatsapp"]
-    [link] = told.links
-    assert link.url.endswith("/c/c1")
+    assert shown.told == []
+    [queued] = (await pending_handoff_asks(_USER)).values()
+    assert queued.link is not None and queued.link.url.endswith("/c/c1")
     looked_up.assert_awaited_with("c1")
 
 

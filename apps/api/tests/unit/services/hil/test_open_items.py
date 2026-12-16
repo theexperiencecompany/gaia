@@ -115,6 +115,7 @@ class Seams:
     decide: AsyncMock
     resume: AsyncMock
     sent: AsyncMock
+    addressed: AsyncMock
 
 
 @pytest.fixture
@@ -123,10 +124,13 @@ def seams() -> Iterator[Seams]:
     with (
         patch(f"{MODULE}.conversation_repository.get_source", _telegram_chat),
         patch(f"{QUESTIONS}.questions_sent_to", AsyncMock(return_value=[])) as sent,
+        patch(
+            f"{MODULE}.approval_ledger_repository.list_addressed", AsyncMock(return_value=[])
+        ) as addressed,
         patch(f"{MODULE}.decide_ledger", AsyncMock(side_effect=_committed)) as decide,
         patch(f"{QUESTIONS}.resume_with_answer", AsyncMock(return_value=True)) as resume,
     ):
-        yield Seams(decide=decide, resume=resume, sent=sent)
+        yield Seams(decide=decide, resume=resume, sent=sent, addressed=addressed)
 
 
 async def _committed(approval_id: str, **_: object) -> LedgerDecision:
@@ -137,11 +141,35 @@ async def _telegram_chat(conversation_id: str, *, user_id: str) -> ConversationS
     return ConversationSource.TELEGRAM if (conversation_id, user_id) == (CHAT, USER) else None
 
 
-def _waiting(*rows: ApprovalLedgerDocument) -> AbstractContextManager[AsyncMock]:
+TODO_CHAT = "todo-chat"
+
+
+def _background_row(approval_id: str) -> ApprovalLedgerDocument:
+    """Return an approval GAIA's own work asked in its todo's chat and sent to this bot chat."""
+    return _row(approval_id).model_copy(
+        update={
+            "conversation_id": TODO_CHAT,
+            "owner_run_type": "todo",
+            "owner_id": "todo-1",
+            "reply_to": f"telegram:{USER}",
+        }
+    )
+
+
+def _waiting(
+    *rows: ApprovalLedgerDocument, in_todo_chat: tuple[ApprovalLedgerDocument, ...] = ()
+) -> AbstractContextManager[AsyncMock]:
     numbered = [PendingApproval(number=n, row=row) for n, row in enumerate(rows, start=1)]
+    asked_elsewhere: dict[str, list[PendingApproval]] = {}
+    for row in in_todo_chat:
+        asked_elsewhere.setdefault(row.conversation_id, []).append(
+            PendingApproval(number=1, row=row)
+        )
 
     async def pending(conversation_id: str, user_id: str) -> list[PendingApproval]:
-        return numbered if (conversation_id, user_id) == (CHAT, USER) else []
+        if user_id != USER:
+            return []
+        return {CHAT: numbered, **asked_elsewhere}.get(conversation_id, [])
 
     return patch(f"{MODULE}.pending_approvals", AsyncMock(side_effect=pending))
 
@@ -190,6 +218,61 @@ class TestTheList:
         assert items[3].created_at == question_asked
         assert items[3].expires_at == question_asked + QUESTION_TTL
 
+    async def test_an_approval_background_work_sent_here_is_listed_without_a_number(
+        self, seams: Seams
+    ) -> None:
+        """The bot chat answers it: its message carries no link, so a reply here must be able to decide it."""
+        sent = _background_row("ap9")
+        seams.addressed.return_value = [sent]
+        with _waiting(_row("ap1"), in_todo_chat=(sent,)):
+            items = await open_items(USER, CHAT)
+
+        assert [(item.id, item.kind, item.number, item.owner) for item in items] == [
+            ("ap1", OpenItemKind.APPROVAL, 1, "this chat"),
+            ("ap9", OpenItemKind.APPROVAL, None, "todo:todo-1"),
+        ]
+        seams.addressed.assert_awaited_once_with(USER, f"telegram:{USER}")
+
+    async def test_approvals_sent_here_from_different_chats_are_listed_oldest_first(
+        self, seams: Seams
+    ) -> None:
+        newer = _background_row("ap8").model_copy(
+            update={"conversation_id": "a-chat", "created_at": datetime.now(UTC)}
+        )
+        older = _background_row("ap9").model_copy(
+            update={
+                "conversation_id": "z-chat",
+                "created_at": datetime.now(UTC) - timedelta(hours=1),
+            }
+        )
+        seams.addressed.return_value = [newer, older]
+        with _waiting(in_todo_chat=(newer, older)):
+            items = await open_items(USER, CHAT)
+
+        assert [item.id for item in items] == ["ap9", "ap8"]
+
+    async def test_an_approval_sent_here_that_no_longer_waits_is_not_listed(
+        self, seams: Seams
+    ) -> None:
+        seams.addressed.return_value = [_background_row("ap9")]
+        with _waiting(_row("ap1")):
+            items = await open_items(USER, CHAT)
+
+        assert [item.id for item in items] == ["ap1"]
+
+    async def test_a_plain_yes_in_the_bot_chat_approves_the_background_approval_sent_there(
+        self, seams: Seams
+    ) -> None:
+        sent = _background_row("ap9")
+        seams.addressed.return_value = [sent]
+        with _waiting(in_todo_chat=(sent,)):
+            answered = await answer_plain_reply(CHAT, USER, "yes")
+
+        assert answered == PlainReplyAnswer(turn_fact=None)
+        seams.decide.assert_awaited_once()
+        assert seams.decide.await_args.args == ("ap9",)
+        assert seams.decide.await_args.kwargs["kind"] == "approve"
+
     async def test_a_web_chat_lists_no_question_sent_elsewhere(self, seams: Seams) -> None:
         with (
             _waiting(_row("ap1")),
@@ -205,6 +288,17 @@ class TestTheList:
 
 
 class TestAPlainReply:
+    async def test_a_number_is_left_to_the_ai_while_a_batched_question_is_open(
+        self, seams: Seams
+    ) -> None:
+        """A batched message numbers its questions too: "1 yes" may answer question 1, not approval 1."""
+        seams.sent.return_value = [_question()]
+        with _waiting(_row("ap1")):
+            answered = await answer_plain_reply(CHAT, USER, "1 yes")
+
+        assert answered is None
+        seams.decide.assert_not_awaited()
+
     async def test_a_plain_yes_decides_the_one_approval_and_runs_no_turn(
         self, seams: Seams
     ) -> None:

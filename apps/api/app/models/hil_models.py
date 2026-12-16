@@ -198,6 +198,8 @@ class ApprovalLedgerDocument(Document, ApprovalProposal):
     # When the action started executing. The lazy reconciler treats an action still
     # executing past the cutoff as crashed (unknown) — never blind-retried.
     executing_started_at: datetime | None = None
+    #: The bot chat a background work's approval was sent to, where a reply decides it.
+    reply_to: str | None = None
 
     @property
     def standing(self) -> str:

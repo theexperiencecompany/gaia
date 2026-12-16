@@ -9,7 +9,7 @@ from typing import Annotated
 
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, ToolException, tool
+from langchain_core.tools import ToolException, tool
 from pydantic import BaseModel, StringConstraints, ValidationError
 
 from app.agents.core.agent_utils import ToolCallView
@@ -65,7 +65,6 @@ async def ask_user(
         "'the dentist booking'. A reply naming it answers this question.",
     ],
     config: RunnableConfig,
-    tool_call_id: Annotated[str, InjectedToolCallId],
     choices: Annotated[
         list[str] | None, "The options to pick from, when the answer is one of a few."
     ] = None,
@@ -100,7 +99,7 @@ async def ask_user(
             )
 
     @unit_of_work
-    async def ask() -> WaitDocument:
+    async def ask() -> tuple[WaitDocument, WaitDocument | None]:
         asked = await ask_question(
             run, user_id, args.worded, about=args.about, choices=args.choices or ()
         )
@@ -109,15 +108,16 @@ async def ask_user(
                 "This run has nobody to ask. Finish with finish_task and say in the result what "
                 "is missing."
             )
+        connection = None
         if integration is not None:
-            await wait_for_user(
+            connection = await wait_for_user(
                 run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
             )
-        return asked
+        return asked, connection
 
-    asked = await ask()
+    asked, connection = await ask()
     try:
-        await notify_question_pending(asked, tool_call_id)
+        await notify_question_pending(asked, connection)
     except Exception:
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
         await wait_repository.take(asked)

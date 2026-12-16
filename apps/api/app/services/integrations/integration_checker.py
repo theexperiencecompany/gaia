@@ -39,6 +39,7 @@ from app.models.integration_card_models import (
 from app.models.integration_models import IntegrationAccount
 from app.models.tool_card_registry import tool_card
 from app.services.connect_link_service import build_connect_link_url
+from app.services.hil.notify import queue_for_ask_batch
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
@@ -312,9 +313,12 @@ async def request_integration_connection(
     # endpoints), so there is no stream for a card to travel on. A run shows
     # one card per integration however many calls hit the gap.
     if source_category is not None and first_ask:
-        await wait_for_user(
+        waited = await wait_for_user(
             run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration_id, integration_name
         )
+        # Nobody watches a background run's card: its sign-in goes to the user with the other asks.
+        if waited is not None and run is not None and run.execution_mode == "background":
+            await queue_for_ask_batch(waited)
         card = IntegrationConnectionData(
             integration_id=integration_id,
             integration_name=integration_name,

@@ -208,6 +208,32 @@ class TestConnectAskIsRemembered:
             "Gmail",
         )
 
+    @pytest.mark.parametrize(("mode", "queued"), [("background", True), (None, False)])
+    async def test_only_a_background_runs_sign_in_goes_to_the_users_ask_batch(
+        self, mode: str | None, queued: bool
+    ) -> None:
+        kept = MagicMock(name="kept_wait")
+        with (
+            _graph_run("bg" if mode else "ui", execution_mode=mode, run_ids=CHAT_RUN),
+            patch(
+                "app.services.integrations.integration_checker.block_integration",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "app.services.integrations.integration_checker.wait_for_user",
+                AsyncMock(return_value=kept),
+            ),
+            patch(
+                "app.services.integrations.integration_checker.queue_for_ask_batch", AsyncMock()
+            ) as queue,
+        ):
+            await request_integration_connection("gmail", "Gmail", _USER)
+
+        if queued:
+            queue.assert_awaited_once_with(kept)
+        else:
+            queue.assert_not_awaited()
+
     async def test_no_card_outside_a_run_means_no_chat_to_resume(self) -> None:
         with (
             _graph_run(None),

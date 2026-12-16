@@ -63,6 +63,8 @@ from app.services.question_service import questions_sent_to
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
 from app.tasks.reminder_tasks import _deliver_reminder
 from app.utils.artifact_utils import FILE_LINKS
+from app.workers.tasks import ask_batch_tasks
+from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from tests.helpers import delete_bot_sessions, quiet_hours_excluding_now
@@ -370,6 +372,7 @@ def told_now(monkeypatch: pytest.MonkeyPatch) -> None:
             await tell.write_and_send(told)
 
     monkeypatch.setattr(notify, "tell_user", tell_now)
+    monkeypatch.setattr(ask_batch_tasks, "tell_user", tell_now)
 
 
 async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
@@ -423,7 +426,7 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 @pytest.mark.usefixtures("told_now")
-async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_a_link_to_it(
+async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_no_link(
     pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
     """Regression for bug 30: no bot follows a todo's own chat, so its approvals never reached Telegram."""
@@ -435,12 +438,9 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
     for _ in range(2):
         await notify_approval_pending(approval)
 
-    # The chat app gets the model's message and nothing code worded; the link rides as a button.
+    # The chat app gets the model's message alone: a reply there decides it, so no button.
     assert [(n["text"], n["links"]) for n in await _notices(pg_engine)] == [
-        (
-            "Written by the model",
-            [{"label": "Open in GAIA", "url": FILE_LINKS.conversation_page(todo_chat)}],
-        )
+        ("Written by the model", [])
     ] * bot_messages
     assert [w["destination_id"] for w in delivered.bot_messages] == [
         TELEGRAM_USER_ID
@@ -476,9 +476,11 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
     todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), todo.id or "", "Sync Notion")
     asked = await _asked(LINKED_OID, todo_chat, todo.id or "")
 
-    # A run resumed after a crash replays the same ask call.
+    # A run resumed after a crash replays the same ask call; the user's asks go out as one batch.
     for _ in range(2):
-        await notify_question_pending(asked, "call-ask-1")
+        await notify_question_pending(asked)
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
 
     # The model's words alone: a reply in that chat answers it, so there is no link.
     assert [n["text"] for n in await _notices(pg_engine)] == ["Written by the model"]
@@ -502,7 +504,8 @@ async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app(
     )
     asked = await _asked(UNLINKED_OID, todo_chat, todo.id or "")
 
-    await notify_question_pending(asked, "call-ask-1")
+    await notify_question_pending(asked)
+    await deliver_ask_batch({"job_id": "test-batch"}, str(UNLINKED_OID))
 
     assert delivered.bot_messages == []
     (open_question,) = await wait_repository.find_open(
@@ -522,7 +525,8 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     todo = await todo_repository.create(TodoDocument(user_id=str(LINKED_OID), title="Sync Notion"))
     await _telegram_chat_its_bot_follows("conv-9")
 
-    await notify_question_pending(await _asked(LINKED_OID, "conv-9", todo.id or ""), "call-ask-1")
+    await notify_question_pending(await _asked(LINKED_OID, "conv-9", todo.id or ""))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
 
     assert delivered.bot_messages == []
     assert delivered.pushes == []

@@ -7,14 +7,22 @@ drops it once the longest of those has passed. A resume job holds its wait throu
 claimed_by / claimed_at lease until it settles it.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement, and_, delete, func, or_, update as sql_update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
-from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, WaiterKind
+from app.constants.waits import (
+    ASK_CLAIM_LEASE,
+    RESUME_WAITER_LEASE,
+    WAIT_TTL,
+    AskAnnouncement,
+    WaitCondition,
+    WaiterKind,
+)
 from app.db.repositories.postgres_base import (
     ASCENDING,
     DESCENDING,
@@ -59,6 +67,16 @@ class _ReplyTo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reply_to: str
+
+
+class _Announcement(BaseModel):
+    """Where an ask stands in reaching the user."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    announcement: AskAnnouncement
+    announcement_claimed_by: str | None = None
+    announcement_claimed_at: datetime | None = None
 
 
 class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
@@ -157,6 +175,84 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
     async def address(self, wait_id: str, *, reply_to: str) -> None:
         """Record the bot chat a question was sent to, where a reply answers it."""
         await self._update_one(_ReplyTo(reply_to=reply_to), self._identity_is(wait_id))
+
+    async def queue_announcement(self, wait: WaitDocument) -> bool:
+        """Queue a question to be told to the user; False when a batch holds it or told it already.
+
+        A question still queued stays so and reads True: its batch job may be the one that was lost.
+        """
+        queued = await self._update_one(
+            _Announcement(announcement=AskAnnouncement.PENDING),
+            self._identity_is(wait.id),
+            WaitRow.user_id == wait.user_id,
+            or_(
+                WaitRow.announcement.is_(None),
+                WaitRow.announcement == AskAnnouncement.PENDING.value,
+            ),
+        )
+        return queued is not None
+
+    async def claim_announcements(self, user_id: str, batch_id: str) -> list[WaitDocument]:
+        """Take every live ask queued for the user, oldest first, for the batch to tell.
+
+        One statement: the rows it locks are skipped by a concurrent batch, so none is taken
+        twice. A claim past ASK_CLAIM_LEASE is up for taking again, so a batch that died
+        holding asks loses none, and the same job rerun by ARQ takes back what it held.
+        """
+        now = datetime.now(UTC)
+        takeable = (
+            select(WaitRow.id)
+            .where(
+                WaitRow.user_id == user_id,
+                _live_by_condition(),
+                or_(
+                    WaitRow.announcement == AskAnnouncement.PENDING.value,
+                    and_(
+                        WaitRow.announcement == AskAnnouncement.CLAIMED.value,
+                        or_(
+                            WaitRow.announcement_claimed_by == batch_id,
+                            WaitRow.announcement_claimed_at < now - ASK_CLAIM_LEASE,
+                        ),
+                    ),
+                ),
+            )
+            .with_for_update(skip_locked=True)
+        )
+        claimed = await self._all(
+            sql_update(WaitRow)
+            .where(WaitRow.id.in_(takeable.scalar_subquery()))
+            .values(
+                announcement=AskAnnouncement.CLAIMED.value,
+                announcement_claimed_by=batch_id,
+                announcement_claimed_at=now,
+            )
+            .returning(*self._document_columns())
+        )
+        return sorted(claimed, key=lambda wait: wait.created_at)
+
+    async def mark_announced(self, wait_ids: Sequence[str], batch_id: str) -> None:
+        """Record that the user was told these asks, or that the brief carries them; only the batch that holds them says so."""
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(WaitRow.id.in_(wait_ids), WaitRow.announcement_claimed_by == batch_id)
+            .values(announcement=AskAnnouncement.SENT.value)
+        )
+
+    async def release_announcements(self, user_id: str, batch_id: str) -> None:
+        """Queue the asks a batch holds again after it failed to tell the user."""
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(
+                WaitRow.user_id == user_id,
+                WaitRow.announcement == AskAnnouncement.CLAIMED.value,
+                WaitRow.announcement_claimed_by == batch_id,
+            )
+            .values(
+                announcement=AskAnnouncement.PENDING.value,
+                announcement_claimed_by=None,
+                announcement_claimed_at=None,
+            )
+        )
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:
         """Lease the live wait to the job; None when another job holds it or it expired.

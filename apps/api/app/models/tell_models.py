@@ -79,7 +79,19 @@ class BrowserAsk(WireModel):
     answered: AskedWhere
 
 
-TellFact = Annotated[ApprovalAsk | QuestionAsk | BrowserAsk, Field(discriminator="kind")]
+class SignInAsk(WireModel):
+    """An integration that signed out, so the work that needs it cannot go on until the user signs in again."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["sign_in"] = "sign_in"
+    #: The integration's name as the user knows it ("PostHog").
+    integration: str
+
+
+TellFact = Annotated[
+    ApprovalAsk | QuestionAsk | BrowserAsk | SignInAsk, Field(discriminator="kind")
+]
 
 
 class Tell(BaseModel):

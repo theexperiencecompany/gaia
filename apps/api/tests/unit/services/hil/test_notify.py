@@ -9,18 +9,39 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import NAMESPACE_URL, uuid5
 
+from arq.connections import ArqRedis
+from fakeredis.aioredis import FakeRedis
+import pytest
 import time_machine
 
+from app.constants.browser import HandoffMode
 from app.constants.chat import ConversationSource
-from app.constants.notifications import LinkPurpose, NotificationChannel, NotificationKind
+from app.constants.notifications import (
+    ASK_BATCH_SCHEDULED_KEY_PREFIX,
+    ASK_BATCH_SCHEDULED_MARGIN,
+    ASK_BATCH_TASK,
+    ASK_BATCH_WINDOW,
+    ASK_HANDOFFS_KEY_PREFIX,
+    ASK_HANDOFFS_TTL_SECONDS,
+    NotificationChannel,
+    NotificationKind,
+)
 from app.constants.waits import WaitCondition, WaiterKind
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import ChannelConfig, NotificationSourceEnum
-from app.models.tell_models import ApprovalAsk, AskedWhere, QuestionAsk, Tell, TellLink
+from app.models.tell_models import ApprovalAsk, AskedWhere, BrowserAsk, Tell
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
-from app.services.hil.notify import notify_approval_pending, notify_question_pending
+from app.services.hil.notify import (
+    PendingHandoffAsk,
+    clear_handoff_asks,
+    notify_approval_pending,
+    notify_question_pending,
+    pending_handoff_asks,
+    queue_handoff_ask,
+    schedule_ask_batch,
+)
 from app.services.hil.utils import GatedApproval, GatedCall
 from tests.factories import stable_object_id
 
@@ -45,10 +66,9 @@ APPROVAL = GatedApproval(
     ),
     integration_name="Gmail",
 )
-CHAT_LINK = TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=f"/c/{CONVERSATION_ID}")
 
 
-def _tell(channels: list[ChannelConfig], links: tuple[TellLink, ...]) -> Tell:
+def _tell(channels: list[ChannelConfig], answered: AskedWhere) -> Tell:
     return Tell(
         id=str(uuid5(NAMESPACE_URL, f"gaia-notification:{USER_ID}:approval:ap_1:")),
         user_id=USER_ID,
@@ -59,10 +79,9 @@ def _tell(channels: list[ChannelConfig], links: tuple[TellLink, ...]) -> Tell:
                 details=(ApprovalDetail(label="Message", value="“The deck”", expandable=True),),
                 changes=(ApprovalDetail(label="To", value="bob@x.com"),),
                 integration="Gmail",
-                answered=AskedWhere.IN_GAIA,
+                answered=answered,
             ),
         ),
-        links=links,
         source=NotificationSourceEnum.APPROVAL,
         channels=tuple(channels),
         details=ApprovalNotification(
@@ -95,57 +114,50 @@ def _user_whose_chat_app_is_telegram(
             new=AsyncMock(return_value=MagicMock() if followed else None),
         ),
         patch(f"{MODULE}.tell_user", new=AsyncMock()) as tell,
+        patch(f"{MODULE}.approval_ledger_repository.address", new=AsyncMock()) as address,
     ):
+        tell.address = address
         yield tell
 
 
 @time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
 async def test_an_approval_in_a_bot_followed_chat_is_only_pushed() -> None:
-    with _user_whose_chat_app_is_telegram(ConversationSource.TELEGRAM) as notify:
+    with _user_whose_chat_app_is_telegram(ConversationSource.TELEGRAM) as tell:
         await notify_approval_pending(APPROVAL)
 
-    notify.assert_awaited_once_with(_tell([ChannelConfig(channel_type="push")], ()))
+    tell.assert_awaited_once_with(_tell([ChannelConfig(channel_type="push")], AskedWhere.IN_GAIA))
+    # The bot already renders it in the chat it follows: nothing is addressed elsewhere.
+    tell.address.assert_not_awaited()
 
 
 @time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
-async def test_an_approval_in_a_bot_chat_no_session_follows_also_goes_to_the_users_chat_app() -> (
-    None
-):
-    """After /new, a merged DM or an unlink, nothing renders the old chat: only the push reached the user."""
-    with _user_whose_chat_app_is_telegram(ConversationSource.TELEGRAM, followed=False) as notify:
+@pytest.mark.parametrize(
+    ("source", "followed"),
+    [(ConversationSource.TELEGRAM, False), (ConversationSource.BACKGROUND, True)],
+    ids=["chat-no-session-follows", "background-work"],
+)
+async def test_an_approval_nobody_follows_goes_to_the_chat_app_as_a_reply_with_no_link(
+    source: ConversationSource, followed: bool
+) -> None:
+    """A reply in that chat decides it, so the message carries no link to the conversation."""
+    with _user_whose_chat_app_is_telegram(source, followed=followed) as tell:
         await notify_approval_pending(APPROVAL)
 
-    notify.assert_awaited_once_with(
+    tell.assert_awaited_once_with(
         _tell(
             [
                 ChannelConfig(channel_type="push"),
                 ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
             ],
-            (CHAT_LINK,),
+            AskedWhere.REPLY_HERE,
         )
     )
+    assert tell.await_args.args[0].links == ()
+    tell.address.assert_awaited_once_with("ap_1", f"telegram:{USER_ID}")
 
 
-@time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
-async def test_an_approval_in_background_work_also_goes_to_the_users_chat_app() -> None:
-    with _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND) as notify:
-        await notify_approval_pending(APPROVAL)
-
-    notify.assert_awaited_once_with(
-        _tell(
-            [
-                ChannelConfig(channel_type="push"),
-                ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
-            ],
-            (CHAT_LINK,),
-        )
-    )
-
-
-@time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
-async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() -> None:
-    """No number and no reply grammar: a reply in that chat is read as its open item."""
-    asked = WaitDocument(
+def _asked() -> WaitDocument:
+    return WaitDocument(
         id=QUESTION_ID,
         user_id=USER_ID,
         condition=WaitCondition.QUESTION_ANSWERED,
@@ -155,15 +167,121 @@ async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() 
         waiter_id="todo-1",
         created_at=datetime(2026, 11, 14, 11, 0, tzinfo=UTC),
     )
-    with (
-        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND) as notify,
-        patch(f"{MODULE}.wait_repository.address", new=AsyncMock()) as address,
-    ):
-        await notify_question_pending(asked, "todo-1")
 
-    address.assert_awaited_once_with(QUESTION_ID, reply_to=f"telegram:{USER_ID}")
-    told = notify.await_args.args[0]
-    assert told.facts == (QuestionAsk(question="Which calendar?", answered=AskedWhere.REPLY_HERE),)
-    # Answered by a reply right there: no link to carry.
-    assert told.links == ()
-    assert [c.channel_type for c in told.channels] == ["push", NotificationChannel.TELEGRAM]
+
+async def test_a_question_from_background_work_is_queued_not_told(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND) as tell,
+        patch(
+            f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=True)
+        ) as queue,
+    ):
+        await notify_question_pending(_asked())
+
+    queue.assert_awaited_once_with(_asked())
+    tell.assert_not_awaited()
+    [job] = await arq_queue.queued_jobs()
+    assert (job.function, job.args) == (ASK_BATCH_TASK, (USER_ID,))
+    # One job per user, run once the window has passed, and marked as waiting until it starts.
+    assert job.score - int(job.enqueue_time.timestamp() * 1000) == int(
+        ASK_BATCH_WINDOW.total_seconds() * 1000
+    )
+    mark = f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{USER_ID}"
+    assert await fake_redis.get(mark) == "1"
+    assert await fake_redis.ttl(mark) == int(
+        (ASK_BATCH_WINDOW + ASK_BATCH_SCHEDULED_MARGIN).total_seconds()
+    )
+
+
+async def test_five_questions_inside_one_window_are_one_queued_job(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND),
+        patch(f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=True)),
+    ):
+        for _ in range(5):
+            await notify_question_pending(_asked())
+
+    assert len(await arq_queue.queued_jobs()) == 1
+
+
+async def test_a_question_already_told_is_not_queued_again(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND),
+        patch(f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=False)),
+    ):
+        await notify_question_pending(_asked())
+
+    assert await arq_queue.queued_jobs() == []
+
+
+async def test_a_question_in_a_chat_its_bot_follows_is_not_queued(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.TELEGRAM) as tell,
+        patch(
+            f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=True)
+        ) as queue,
+    ):
+        await notify_question_pending(_asked())
+
+    queue.assert_not_awaited()
+    tell.assert_not_awaited()
+    assert await arq_queue.queued_jobs() == []
+
+
+async def test_a_connection_the_question_waits_on_is_queued_with_it(arq_queue: ArqRedis) -> None:
+    connection = _asked().model_copy(
+        update={
+            "id": stable_object_id("connection"),
+            "condition": WaitCondition.INTEGRATION_CONNECTED,
+            "subject_id": "notion",
+        }
+    )
+    queue = AsyncMock(return_value=True)
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND),
+        patch(f"{MODULE}.wait_repository.queue_announcement", new=queue),
+    ):
+        await notify_question_pending(_asked(), connection)
+
+    assert [call.args[0].id for call in queue.await_args_list] == [QUESTION_ID, connection.id]
+
+
+async def test_a_browser_ask_is_kept_for_the_batch_until_it_is_told(
+    fake_redis: FakeRedis, arq_queue: ArqRedis
+) -> None:
+    ask = PendingHandoffAsk(
+        conversation_id="c1",
+        ask=BrowserAsk(step="Sign in", mode=HandoffMode.TAKE_OVER, answered=AskedWhere.IN_GAIA),
+    )
+
+    await queue_handoff_ask(USER_ID, "h1", ask)
+    await queue_handoff_ask(USER_ID, "h1", ask)
+
+    assert await pending_handoff_asks(USER_ID) == {"h1": ask}
+    assert await pending_handoff_asks("someone-else") == {}
+    assert await fake_redis.ttl(f"{ASK_HANDOFFS_KEY_PREFIX}{USER_ID}") == ASK_HANDOFFS_TTL_SECONDS
+    [job] = await arq_queue.queued_jobs()
+    assert job.args == (USER_ID,)
+
+    await clear_handoff_asks(USER_ID, ["h1"])
+    assert await pending_handoff_asks(USER_ID) == {}
+
+
+async def test_a_job_that_cannot_be_queued_leaves_no_mark_that_would_silence_the_user(
+    fake_redis: FakeRedis, arq_queue: ArqRedis
+) -> None:
+    with (
+        patch(f"{MODULE}.enqueue_worker_job", new=AsyncMock(side_effect=ConnectionError("down"))),
+        pytest.raises(ConnectionError),
+    ):
+        await schedule_ask_batch(USER_ID)
+
+    assert await fake_redis.exists(f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{USER_ID}") == 0
