@@ -14497,6 +14497,7 @@ export interface components {
             origin?: "code" | "instance" | "user";
             /** Publishedat */
             publishedAt?: string | null;
+            readIssue?: components["schemas"]["ReadIssue"] | null;
             /**
              * Requiresauth
              * @default false
@@ -16762,6 +16763,18 @@ export interface components {
             status: "ready" | "not_ready";
         };
         /**
+         * ReadIssue
+         * @description Why GAIA could not read a signed-in integration the last time it tried; stored on its record.
+         * @enum {string}
+         */
+        ReadIssue: "connect_failed" | "read_failed" | "no_read_tools";
+        /**
+         * ReadReason
+         * @description Why GAIA cannot read an integration now: a dead sign-in, or the record's read issue.
+         * @enum {string}
+         */
+        ReadReason: "signed_out" | "connect_failed" | "read_failed" | "no_read_tools";
+        /**
          * RecentlyCompletedBucket
          * @description The todos completed today; the summary card never offers to expand it.
          */
@@ -17546,12 +17559,6 @@ export interface components {
          * @enum {string}
          */
         ScheduleRejection: "wrong_field_count" | "unparseable" | "too_frequent" | "never_fires";
-        /**
-         * ScoutSkipReason
-         * @description Why a scout contributed nothing to this brief.
-         * @enum {string}
-         */
-        ScoutSkipReason: "failed" | "budget" | "learn_deferred" | "backoff" | "source_failed" | "no_read_only_tools" | "unknown_integration" | "signed_out" | "out_of_time" | "free_plan" | "dormant";
         /**
          * ScreenFrame
          * @description The screen a connection opens on: its newest page, or only what is new or changed since the client's after.
@@ -20661,7 +20668,7 @@ export interface components {
         UnreadSource: {
             /** App */
             app: string;
-            reason: components["schemas"]["ScoutSkipReason"];
+            reason: components["schemas"]["ReadReason"];
         };
         /**
          * UpdateCustomIntegrationRequest
@@ -22877,6 +22884,8 @@ export type RateLimitDataGroupCard = components['schemas']['RateLimitDataGroupCa
 export type Reaction = components['schemas']['Reaction'];
 export type ReactionBy = components['schemas']['ReactionBy'];
 export type ReadinessResponse = components['schemas']['ReadinessResponse'];
+export type ReadIssue = components['schemas']['ReadIssue'];
+export type ReadReason = components['schemas']['ReadReason'];
 export type RecentlyCompletedBucket = components['schemas']['RecentlyCompletedBucket'];
 export type ReconnectAccount = components['schemas']['ReconnectAccount'];
 export type RecordTarget = components['schemas']['RecordTarget'];
@@ -22929,7 +22938,6 @@ export type SaveSocialProfilesResponse = components['schemas']['SaveSocialProfil
 export type SaveWritingStyleResponse = components['schemas']['SaveWritingStyleResponse'];
 export type ScheduledTaskStatus = components['schemas']['ScheduledTaskStatus'];
 export type ScheduleRejection = components['schemas']['ScheduleRejection'];
-export type ScoutSkipReason = components['schemas']['ScoutSkipReason'];
 export type ScreenFrame = components['schemas']['ScreenFrame'];
 export type ScreenInsertFrame = components['schemas']['ScreenInsertFrame'];
 export type ScreenPatchFrame = components['schemas']['ScreenPatchFrame'];
