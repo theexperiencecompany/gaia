@@ -47,7 +47,8 @@ What is noise:
 - GAIA's own work that is simply underway, running again or scheduled ("in progress", "open"):
   leave it out unless it failed, waits on the user, or produced something they can use today.
 - A line whose only news is that something still exists: "still on your list", "still undated",
-  "still open". Leave it out; never write one to fill a group or a note.
+  "still open". Leave it out; never write one to fill a group or a note. An item that arrived
+  since the last brief ("first seen today", "new") is news even without a date: say that it is new.
 
 A todo of the user's own with no due date (state "on their list, undated") is only still open,
 never urgent and never the lead: place one only when there is a reason for it today, never as
