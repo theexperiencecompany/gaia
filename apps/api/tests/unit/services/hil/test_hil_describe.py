@@ -53,18 +53,14 @@ def quoted(text: str) -> str:
 
 
 def every_word(described: ApprovalDescription) -> str:
-    lines = [described.headline, described.question or ""]
-    return " ".join([*lines, *(f"{d.label} {d.value}" for d in described.details)])
+    return " ".join([described.headline, *(f"{d.label} {d.value}" for d in described.details)])
 
 
 class TestEmail:
-    def test_a_send_asks_one_sentence_naming_the_recipients_and_subject(self) -> None:
+    def test_a_send_reads_as_one_line_naming_the_recipients_and_subject(self) -> None:
         described = describe("GMAIL_SEND_EMAIL", EMAIL_ARGS, "Gmail")
 
         assert described.headline == f"Email bob@x.com, jane@y.com about {quoted('Q3 numbers')}"
-        assert (
-            described.question == f"OK to email bob@x.com, jane@y.com about {quoted('Q3 numbers')}?"
-        )
 
     def test_only_the_body_is_a_detail_and_it_sits_behind_the_toggle(self) -> None:
         assert describe("GMAIL_SEND_EMAIL", EMAIL_ARGS, "Gmail").details == [
@@ -113,17 +109,11 @@ class TestEmail:
     def test_a_part_whose_slot_is_empty_is_left_out(self) -> None:
         assert headline_of("GMAIL_REPLY_TO_THREAD", {"body": "ok"}) == "Reply"
 
-    def test_the_closing_verb_names_the_action(self) -> None:
-        assert describe("GMAIL_SEND_EMAIL", EMAIL_ARGS, "Gmail").confirm == "send it"
-
 
 class TestTodo:
-    def test_the_founders_todo_reads_as_a_question_for_tomorrow(self) -> None:
+    def test_the_founders_todo_reads_as_due_tomorrow(self) -> None:
         described = describe("create_todo", TODO_BEFORE, "todos")
 
-        assert described.question == (
-            f"Want me to add {quoted('run5 change-test')} to your todos for tomorrow?"
-        )
         assert described.headline == f"Add {quoted('run5 change-test')} to your todos for tomorrow"
         assert described.details == []
 
@@ -150,8 +140,8 @@ class TestCalendar:
             "events": [{"summary": "Standup", "start_datetime": "2026-11-20T15:00:00"}]
         }
 
-        assert describe("GOOGLECALENDAR_CUSTOM_CREATE_EVENT", args, "Google Calendar").question == (
-            f"Want me to add {quoted('Standup')} to your calendar for Fri 3 pm?"
+        assert describe("GOOGLECALENDAR_CUSTOM_CREATE_EVENT", args, "Google Calendar").headline == (
+            f"Add {quoted('Standup')} to your calendar for Fri 3 pm"
         )
 
     def test_a_delete_shows_no_calendar_id(self) -> None:
@@ -159,7 +149,7 @@ class TestCalendar:
             "GOOGLECALENDAR_DELETE_EVENT", {"event_id": "abc", "calendar_id": "primary"}
         )
 
-        assert described.question == "OK to delete an event from your calendar?"
+        assert described.headline == "Delete an event from your calendar"
         assert described.details == []
 
 
@@ -169,7 +159,7 @@ class TestFallback:
             "LINEAR_CREATE_LINEAR_ISSUE", {"title": "Fix login", "priority": 2}, "Linear"
         )
 
-        assert described.question == f"OK to create linear issue {quoted('Fix login')} in Linear?"
+        assert described.headline == f"Create linear issue {quoted('Fix login')} in Linear"
         assert described.details == [ApprovalDetail(label="Priority", value="2")]
 
     def test_ids_timezones_and_false_flags_are_never_shown(self) -> None:
@@ -219,10 +209,7 @@ class TestFallback:
     def test_a_named_account_is_named_in_the_sentence(self) -> None:
         described = describe("GMAIL_DELETE_LABEL", {}, "Gmail", "work@acme.com")
 
-        assert described.question == "OK to delete label in Gmail as work@acme.com?"
-
-    def test_the_fallback_confirm_verb_is_generic(self) -> None:
-        assert describe("GMAIL_DELETE_LABEL", {}, "Gmail").confirm == "go ahead"
+        assert described.headline == "Delete label in Gmail as work@acme.com"
 
 
 class TestWhen:
@@ -264,44 +251,39 @@ class TestWhen:
 
 
 class TestAmendedCall:
-    """Run 4 bug 20: the re-ask after "yes but make it high priority" must lead with the change."""
+    """Run 4 bug 20: the re-ask after "yes but make it high priority" must carry the change."""
 
-    def test_the_re_ask_leads_with_the_change(self) -> None:
+    def test_the_re_ask_carries_the_change(self) -> None:
         described = describe("create_todo", TODO_AFTER, "todos", amended=TODO_BEFORE)
 
         assert described.changes == [ApprovalDetail(label="Priority", value="high")]
-        assert described.change_note == "Updated priority to high"
-        assert described.question == "Updated priority to high — still OK to add it?"
 
     def test_a_moved_date_is_named_in_words(self) -> None:
         moved = {**TODO_BEFORE, "due_date": "2026-11-20T00:00:00+05:30"}
 
         described = describe("create_todo", moved, "todos", amended=TODO_BEFORE)
 
-        assert described.change_note == "Updated due date to Fri"
+        assert described.changes == [ApprovalDetail(label="Due date", value="Fri")]
 
     def test_a_first_ask_names_no_change(self) -> None:
         described = describe("create_todo", TODO_AFTER, "todos")
 
         assert described.changes == []
-        assert described.change_note is None
 
-    def test_a_re_ask_that_changed_nothing_asks_the_plain_question(self) -> None:
+    def test_a_re_ask_that_changed_nothing_carries_no_change(self) -> None:
         described = describe("create_todo", TODO_BEFORE, "todos", amended=TODO_BEFORE)
 
-        assert described.change_note is None
-        assert described.question is not None
-        assert described.question.startswith("Want me to add")
+        assert described.changes == []
 
 
 class TestCuratedPhrases:
-    def test_adding_an_mcp_server_names_the_server_in_the_question(self) -> None:
+    def test_adding_an_mcp_server_names_the_server(self) -> None:
         described = describe(
             "connect_integration",
             {"integration_ids": ["Manufact"], "server_url": "https://mcp.manufact.com"},
         )
 
-        assert described.question == f"OK to connect {quoted('Manufact')}?"
+        assert described.headline == f"Connect {quoted('Manufact')}"
         assert [(d.label, d.value) for d in described.details] == [
             ("Server URL", "https://mcp.manufact.com")
         ]
@@ -310,7 +292,7 @@ class TestCuratedPhrases:
     def test_a_slack_message_shows_its_text_from_either_field(self, key: str) -> None:
         described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", key: "ship it"})
 
-        assert described.question == "OK to send a Slack message?"
+        assert described.headline == "Send a Slack message"
         assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
 
     def test_a_slack_message_built_from_blocks_shows_their_text(self) -> None:
@@ -336,18 +318,18 @@ class TestBrowserSubmit:
             },
         )
 
-        assert "Submit application" in (described.question or "")
-        assert "jobs.acme.test" in (described.question or "")
+        assert "Submit application" in described.headline
+        assert "jobs.acme.test" in described.headline
         assert "city guessed as Pune" in every_word(described)
 
 
-def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
+def test_a_standing_permission_names_what_stops_being_asked() -> None:
     asked = describe(
         "grant_standing_permission",
         {"grant": "stop asking about drafts", "integration": "gmail", "scope": "app"},
     )
 
-    assert asked.question == "OK to stop asking before gmail?"
+    assert asked.headline == "Stop asking before gmail"
 
 
 _DRAFTED_ARGS: Final[dict[str, object]] = {
@@ -359,10 +341,10 @@ _DRAFTED_ARGS: Final[dict[str, object]] = {
 
 
 class TestDraftedWorkflow:
-    def test_the_question_names_the_workflow_it_creates(self) -> None:
+    def test_the_headline_names_the_workflow_it_creates(self) -> None:
         described = describe("create_drafted_workflow", _DRAFTED_ARGS)
 
-        assert described.question == f"Want me to create the workflow {quoted('Morning digest')}?"
+        assert described.headline == f"Create the workflow {quoted('Morning digest')}"
 
     def test_its_trigger_is_read_from_inside_the_trigger_config(self) -> None:
         details = describe("create_drafted_workflow", _DRAFTED_ARGS).details

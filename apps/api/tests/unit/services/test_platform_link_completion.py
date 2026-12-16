@@ -17,6 +17,7 @@ from app.services.platform_link_completion import (
 )
 from app.services.platform_link_service import AccountHasDifferentPlatformError
 from app.utils.errors import AppError
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 
@@ -213,7 +214,7 @@ class TestLinkConflicts:
         mock_log.audit.assert_called_once_with(
             "platform account link rejected",
             actor=USER_ID,
-            resource="wa-2",
+            resource=hash_platform_user_id("wa-2"),
             provider="whatsapp",
             error_type="AccountHasDifferentPlatformError",
             error="Your account already has a different whatsapp account linked",

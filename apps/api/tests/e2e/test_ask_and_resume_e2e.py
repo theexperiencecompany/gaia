@@ -28,9 +28,11 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
 from app.constants.hil import HIL_JEV_ANSWER_QUESTION_KEY
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import (
     QUESTION_ANSWERED_TRIGGER,
@@ -46,6 +48,7 @@ from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
+from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.delivery.unwatched import waiting_channels
@@ -77,12 +80,17 @@ SYNCED = "Synced 14 tasks from Hospitality Program Tasks."
 ASKED_ALOUD = "Can you share the Hospitality Program Tasks database with me, or name the right one?"
 OTHER_QUESTION = "Which calendar should the standups go on, work or personal?"
 QUESTION_REPLY = "app.services.hil.question_reply"
+TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1", "priority")
 PASSED_ON = "Passed that on."
 
 
 def _answer_item(text: str) -> ToolCall:
     """Script the chat agent's answer to an open item; its item_id is filled once the question exists."""
-    return call("answer_open_item", {"item_id": "", "answer": text}, call_id="tc_answer")
+    return call(
+        "answer_open_item",
+        {"item_id": "", "user_words": text, "anchor": "follows", "sure": "yes"},
+        call_id="tc_answer",
+    )
 
 
 def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
@@ -93,7 +101,7 @@ def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
 
 
 def _ask(question: str = QUESTION, **args: Any) -> Any:
-    return call("ask_user", {"question": question, **args}, call_id="tc_ask")
+    return call("ask_user", {"question": question, "about": "Notion", **args}, call_id="tc_ask")
 
 
 @contextmanager
@@ -109,17 +117,37 @@ def _answers_read_as_answers() -> Iterator[None]:
 @contextmanager
 def _told_in_telegram() -> Iterator[None]:
     """Make Telegram the user's chat app, so a question is sent there and a reply there answers it."""
-    chat = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1", "priority")
     with (
-        patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=chat)),
+        patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=TELEGRAM_CHAT)),
         patch("app.services.hil.notify.waiting_channels", lambda _chat: waiting_channels(None)),
     ):
         yield
 
 
 async def _reply_in_telegram(owner: AuthenticatedUser, text: str) -> str:
-    """One message the user sends in their Telegram chat with GAIA; return that chat's id."""
-    conversation_id = f"tg-{uuid4()}"
+    """Deliver the open questions to the user's Telegram DM, then send text there; return the DM's id.
+
+    Each question is posted by post_to_platform_chat, the call the Telegram notification channel
+    makes, so the DM's log holds it as the user saw it; only the notification routing is skipped.
+    """
+    for question in await _questions(owner.user_id):
+        await post_to_platform_chat(
+            user=owner,
+            channel=TELEGRAM_CHAT,
+            message=ProactiveMessage(
+                notice_id=f"notice:{question.id}",
+                text=question.subject_name,
+                origin="question",
+                message_class=ProactiveMessageClass.USER_TRIGGERED,
+            ),
+        )
+    conversation_id = await BotService.get_or_create_session(
+        platform=TELEGRAM_CHAT.source.value,
+        platform_user_id=TELEGRAM_CHAT.platform_user_id,
+        channel_id=None,
+        user=owner,
+        is_dm=True,
+    )
     body = SendMessageRequest(message_id=str(uuid4()), text=text)
     await submit_message(conversation_id, owner, body, ConversationSource.TELEGRAM)
     await drain_background_runs()

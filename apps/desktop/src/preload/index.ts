@@ -6,14 +6,12 @@
  * `contextBridge` so the web app can communicate with the main
  * process without direct access to Node.js or Electron internals.
  *
- * Exposed globals:
- * - `window.electron` — low-level Electron helpers from `@electron-toolkit`
- * - `window.api`      — GAIA-specific IPC methods (see {@link api})
+ * Exposed global:
+ * - `window.api` — GAIA-specific IPC methods (see {@link api})
  *
  * @module preload
  */
 
-import { electronAPI } from "@electron-toolkit/preload";
 import type {
   AddOptions,
   BridgeInvokeResult,
@@ -335,6 +333,6 @@ const api = {
   },
 };
 
-// Every window runs with contextIsolation, so the bridge is the only handoff.
-contextBridge.exposeInMainWorld("electron", electronAPI);
+// Every window runs with contextIsolation, so the narrow API is the only handoff.
+// Never expose raw ipcRenderer or process.env: either is arbitrary main-process reach.
 contextBridge.exposeInMainWorld("api", api);

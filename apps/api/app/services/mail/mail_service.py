@@ -187,7 +187,7 @@ async def send_email(
             tool_name=tool_name,
             is_reply=is_reply,
             thread_id=thread_id,
-            to=to,
+            has_recipients=bool(to),
         )
 
         # ``attachment`` is Gmail's native param; the agent schema modifier swaps it

@@ -213,6 +213,16 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         )
         return await self._one(statement)
 
+    async def find_waiting_from_run(
+        self, conversation_id: str, run_id: str
+    ) -> ApprovalLedgerDocument | None:
+        """Return an approval the run proposed that still waits on the user, or None."""
+        return await self._find_one(
+            ApprovalLedgerRow.conversation_id == conversation_id,
+            ApprovalLedgerRow.proposing_run_id == run_id,
+            ApprovalLedgerRow.outcome.is_(None),
+        )
+
     async def list_pending_for_user(self, user_id: str) -> list[ApprovalLedgerDocument]:
         """Every approval still waiting on the user's decision, oldest first."""
         return await self._find(

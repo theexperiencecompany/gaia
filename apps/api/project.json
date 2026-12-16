@@ -107,7 +107,7 @@
       "executor": "nx:run-commands",
       "dependsOn": [{ "projects": ["artifact-validate"], "target": "build" }, "migrate"],
       "options": {
-        "command": "bash ../../scripts/dev/require-worktree-env.sh && uv run --group backend uvicorn app.main:app --host 0.0.0.0 --port ${API_PORT:-8000} --reload --reload-dir app --log-level info --no-access-log",
+        "command": "bash ../../scripts/dev/require-worktree-env.sh && uv run --group backend uvicorn app.main:app --host ${API_BIND_HOST:-127.0.0.1} --port ${API_PORT:-8000} --reload --reload-dir app --log-level info --no-access-log",
         "cwd": "{projectRoot}"
       }
     },

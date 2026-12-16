@@ -44,6 +44,8 @@ class MustShowReason(StrEnum):
     PERSON_WAITING = "someone waits on their reply"
     #: A row its app's scout marked important: something is wrong or urgent there.
     REAL_PROBLEM = "marked important"
+    #: A pending approval no brief has shown.
+    APPROVAL = "an approval no brief has shown"
 
 
 class HeldResult(BaseModel):

@@ -14,7 +14,11 @@ from app.models.integration_models import (
     StoredIntegrationTool,
 )
 from app.models.oauth_models import OAuthIntegration
-from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    can_user_access_integration,
+    is_integration_public,
+)
 from app.services.mcp.mcp_tools_service import get_all_mcp_tools, get_integration_tools
 from shared.py.wide_events import log
 
@@ -115,14 +119,22 @@ def assemble_integration_response(
     return response
 
 
-async def get_integration_details(integration_id: str) -> IntegrationResponse | None:
-    """Get single integration details by ID."""
+async def get_integration_details(
+    integration_id: str,
+    *,
+    user_id: str | None = None,
+    public_only: bool = False,
+) -> IntegrationResponse | None:
+    """Get single integration details by ID, respecting visibility when a caller is given."""
     log.set(integration={"provider": integration_id, "action": "get_integration_details"})
-    stored_tools = await get_integration_tools(integration_id)
-
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved:
         return None
+    if public_only and not is_integration_public(resolved):
+        return None
+    if user_id is not None and not await can_user_access_integration(resolved, user_id):
+        return None
+    stored_tools = await get_integration_tools(integration_id)
 
     # Creator lives only on custom integration docs; platform entries have none.
     # Equivalent under mutation: only truthiness is read, so "" behaves as None.

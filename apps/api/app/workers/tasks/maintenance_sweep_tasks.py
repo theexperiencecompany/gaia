@@ -24,18 +24,17 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.models.notification.details_models import DormantTodosNotification, TodoNotification
 from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
 )
+from app.models.tell_models import Tell, TodoAttention, TodoState
 from app.models.todo_models import TodoDocument, TodoUpdate
 from app.services.canvas_markdown import bounded_canvas
-from app.services.notification_service import notification_service
+from app.services.conversation.tell import tell_user
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.thread_expiry import has_expired, is_mail_thread
-from app.services.todos.todo_notifications import todo_redirect_action
+from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import tracked_todo_service
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.wide_events import log
@@ -410,13 +409,11 @@ async def _health_check_expired(todo: TodoDocument, pool: ArqRedis) -> ExpiredOu
         log.info("maintenance_sweep.expired_muted", todo_id=todo_id)
         return "muted"
 
-    message = response[len("NOTIFY:") :].strip() if response.startswith("NOTIFY:") else response
-    await _send_individual_notification(
-        user_id=user_id,
-        title=f"Expired: {title}",
-        body=message or f"Your tracked todo '{title}' has expired and may need attention.",
-        todo_id=todo_id,
-        notification_type=NotificationType.WARNING,
+    finding = response[len("NOTIFY:") :].strip() if response.startswith("NOTIFY:") else response
+    await _tell_about_todo(
+        user_id,
+        todo_id,
+        TodoAttention(todo=title, state=TodoState.EXPIRED, finding=finding or None),
     )
     await record_todo_activity(
         todo_id, user_id, TodoActivityEvent.MAINTENANCE, "told the user this todo expired"
@@ -504,12 +501,8 @@ async def _notify_overdue(todo: TodoDocument, pool: ArqRedis) -> bool:
 
     days_overdue = (now - due_date).days if due_date else 0
 
-    await _send_individual_notification(
-        user_id=user_id,
-        title=f"Overdue: {title}",
-        body=f"'{title}' was due {days_overdue} day{'s' if days_overdue != 1 else ''} ago and has no scheduled follow-up.",
-        todo_id=todo_id,
-        notification_type=NotificationType.WARNING,
+    await _tell_about_todo(
+        user_id, todo_id, TodoAttention(todo=title, state=TodoState.OVERDUE, days=days_overdue)
     )
 
     # Add needs-follow-up label
@@ -549,47 +542,32 @@ async def _send_dormant_digest(todos: list[TodoDocument]) -> None:
 async def _send_user_dormant_digest(
     user_id: str, user_todos: list[TodoDocument], now: datetime
 ) -> None:
-    """Send one dormant-todo digest notification to a single user."""
-    lines: list[str] = []
-    for todo in user_todos:
-        idle_days = (now - todo.activity_at).days if todo.activity_at else DORMANT_DAYS
-        lines.append(f"- {todo.title} (idle {idle_days}d)")
-
-    count = len(user_todos)
-    body = "\n".join(lines)
-    # Deep-link the single todo; land on the list when the digest bundles several.
-    action = todo_redirect_action(
-        "View todo" if count == 1 else "Review todos",
-        user_todos[0].id if count == 1 else None,
+    """Tell one user, in one message, about every dormant todo that needs their look."""
+    facts = tuple(
+        TodoAttention(
+            todo=todo.title,
+            state=TodoState.DORMANT,
+            days=(now - todo.activity_at).days if todo.activity_at else DORMANT_DAYS,
+        )
+        for todo in user_todos
     )
-
+    count = len(user_todos)
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(user_id, "dormant_digest", "", now.date().isoformat()),
                 user_id=user_id,
+                facts=facts,
+                # Deep-link the single todo; land on the list when the message is about several.
+                links=(todo_link(user_todos[0].id if count == 1 else None),),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
-                type=NotificationType.INFO,
                 priority=2,
-                content=NotificationContent(
-                    title=(
-                        f"{count} dormant todo needs attention"
-                        if count == 1
-                        else f"{count} dormant todos need attention"
-                    ),
-                    body=body,
-                    actions=[action],
-                ),
                 details=DormantTodosNotification(
                     kind=NotificationKind.DORMANT_TODOS, todo_count=count
                 ),
             )
         )
-        log.info(
-            "maintenance_sweep.dormant_digest_sent",
-            user_id=user_id,
-            todo_count=count,
-        )
+        log.info("maintenance_sweep.dormant_digest_sent", user_id=user_id, todo_count=count)
     except Exception as exc:
         log.warning(
             "maintenance_sweep.dormant_digest_failed",
@@ -635,28 +613,19 @@ async def _health_check_verdict(user_id: str, prompt: str) -> str:
     return cast(BaseMessage, response).text.strip()
 
 
-async def _send_individual_notification(
-    user_id: str,
-    title: str,
-    body: str,
-    todo_id: str,
-    notification_type: NotificationType,
-) -> None:
-    """Send a single notification for a specific todo across the user's enabled channels."""
+async def _tell_about_todo(user_id: str, todo_id: str, fact: TodoAttention) -> None:
+    """Tell the user about one todo that needs their look, in GAIA's words, with its page as the button."""
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(
                     user_id, "todo_health", todo_id, datetime.now(UTC).date().isoformat()
                 ),
                 user_id=user_id,
+                facts=(fact,),
+                links=(todo_link(todo_id),),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
-                type=notification_type,
-                content=NotificationContent(
-                    title=title,
-                    body=body,
-                    actions=[todo_redirect_action("View todo", todo_id)],
-                ),
+                type=NotificationType.WARNING,
                 details=TodoNotification(kind=NotificationKind.TODO, todo_id=todo_id),
             )
         )

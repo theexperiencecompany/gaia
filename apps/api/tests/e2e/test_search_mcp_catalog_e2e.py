@@ -174,7 +174,10 @@ def _mcp_client(probe: dict, connect: object = None):
 
 
 def _resolved():
-    return SimpleNamespace(mcp_config=SimpleNamespace(server_url="https://mcp.example.com"))
+    return SimpleNamespace(
+        source="platform",
+        mcp_config=SimpleNamespace(server_url="https://mcp.example.com"),
+    )
 
 
 class TestMcpConnectionMatrix:

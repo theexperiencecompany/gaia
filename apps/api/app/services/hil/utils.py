@@ -29,6 +29,7 @@ from app.constants.hil import (
     HIL_JUDGE_NONCE_BYTES,
 )
 from app.models.agent_models import AgentConfigurable, runtime_configurable
+from app.models.hil_models import ApprovalDescription
 from app.utils.general_utils import clip_text
 
 
@@ -55,8 +56,8 @@ class GatedApproval:
     conversation_id: str
     tool_call: GatedCall
     summary: str
-    #: What a single-action prompt asks, the sentence a chat app shows the user.
-    question: str
+    #: The call in plain words, the facts GAIA writes the ask from.
+    description: ApprovalDescription
     integration_name: str | None
 
 

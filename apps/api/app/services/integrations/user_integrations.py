@@ -266,7 +266,7 @@ async def add_user_integration(
 ) -> UserIntegration:
     """Add an integration to user's workspace."""
     log.set(integration={"provider": integration_id, "action": "add_user_integration"})
-    integration = await get_integration_details(integration_id)
+    integration = await get_integration_details(integration_id, user_id=user_id)
     if not integration:
         raise ValueError(f"Integration '{integration_id}' not found")
 

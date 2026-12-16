@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 
+from prometheus_client import REGISTRY
 from pydantic import ValidationError
 import pytest
 from tests.briefing_helpers import user_clock
@@ -22,27 +23,29 @@ from app.agents.prompts.brief_composition_prompts import (
     WEEKLY_FRAME,
 )
 from app.agents.prompts.brief_fact_prompts import UNREADABLE_COMPOSITION
-from app.constants.briefing import BRIEF_COMPOSITION_LABEL, BriefAction, BriefingKind, BriefOutcome
+from app.constants.briefing import (
+    BRIEF_COMPOSITION_LABEL,
+    MAX_COMPOSITION_ATTEMPTS,
+    BriefAction,
+    BriefingKind,
+)
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_composition_models import (
     BriefComposition,
-    ChartKind,
     ComposedChart,
     ComposedItem,
     ComposedItems,
     ComposedNote,
-    placed_items,
 )
 from app.models.brief_item_models import GroupState, ItemState
 from app.models.brief_pool_models import DataSeries, GoalState, SeriesPoint, SeriesShape
 from app.services.briefing import checked_call
-from app.services.briefing.composition import compose, headings as heading_check
+from app.services.briefing.checked_call import CheckedCallExhausted
+from app.services.briefing.composition import compose
 from app.services.briefing.composition.compose import compose_brief, pool_values
-from app.services.briefing.composition.headings import HeadingVerdict, HeadingVerdicts
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.fact_pool.render import item_line
 from app.services.briefing.kinds import KIND_SPECS
-from app.utils.errors import AppError
 
 USER = make_user_id()
 DAILY = KIND_SPECS[BriefingKind.DAILY]
@@ -190,7 +193,7 @@ class TestOneCall:
     ) -> None:
         composed = await compose_brief(USER, POOL, DAILY)
 
-        assert (composed.written, composed.salvaged) == (_GOOD, False)
+        assert composed.written == _GOOD
         chart = composed.rendered.blocks[1]
         assert isinstance(chart, ComposedChart)
         assert chart.takeaway == "Wednesday holds 7 hours."
@@ -230,7 +233,9 @@ class TestOneCall:
         )
         pool = replace(POOL, items={**POOL.items, 3: failed})
 
-        await compose_brief(USER, pool, DAILY)
+        # The composer leaves it out every time: what it was shown is the point here.
+        with pytest.raises(CheckedCallExhausted):
+            await compose_brief(USER, pool, DAILY)
 
         prompt = _prompt(model)
         assert "3. [GAIA] failed: Nightly sync failed" in prompt
@@ -271,7 +276,7 @@ class TestOneCall:
 
         composed = await compose_brief(USER, only_event, DAILY)
 
-        assert (composed.rendered.blocks, composed.salvaged) == ([], False)
+        assert composed.rendered.blocks == []
         model.assert_not_awaited()
 
 
@@ -408,21 +413,17 @@ class TestAMustShowItemTheComposerLeftOut:
 
         assert model.await_count == 2
         assert says.MUST_SHOW_LEFT_OUT.format(ids="3") in _prompt(model, 1)
-        assert (composed.written, composed.salvaged) == (self.WITH_IT, False)
+        assert composed.written == self.WITH_IT
 
-    async def test_one_it_still_leaves_out_fails_loud_and_code_places_it(
+    async def test_one_it_still_leaves_out_sends_no_brief_rather_than_one_code_placed(
         self, model: AsyncMock
     ) -> None:
         model.side_effect = [_GOOD, _GOOD]
 
-        async with captured_wide_event() as event:
-            composed = await compose_brief(USER, self.POOL, DAILY)
+        with pytest.raises(CheckedCallExhausted):
+            await compose_brief(USER, self.POOL, DAILY)
 
         assert model.await_count == 2
-        assert composed.salvaged
-        placed = [i.id for b in composed.written.blocks for i in placed_items(b)]
-        assert 3 in placed
-        assert any(w["msg"] == "briefing.must_show_left_out" for w in event["errors"])
 
     async def test_a_composer_that_places_it_the_first_time_is_not_asked_again(
         self, model: AsyncMock
@@ -452,27 +453,16 @@ class TestEveryGroupWithNewsIsSaid:
         ]
     )
 
-    async def test_a_composition_that_leaves_a_group_unsaid_is_sent_back_naming_it(
+    async def test_a_composition_that_leaves_a_group_unsaid_is_rewritten_with_its_facts(
         self, model: AsyncMock
     ) -> None:
+        """Founder rule: the brief says only what the model wrote; a missing app goes back as facts."""
         model.side_effect = [_GOOD, self.COVERED]
 
         composed = await compose_brief(USER, self.POOL, DAILY)
 
         assert model.await_count == 2
-        assert says.GROUPS_LEFT_OUT.format(groups="G3 (Linear)") in _prompt(model, 1)
-        assert (composed.written, composed.salvaged) == (self.COVERED, False)
-
-    async def test_a_group_still_unsaid_after_the_retry_gets_one_more_rewrite_with_its_facts(
-        self, model: AsyncMock
-    ) -> None:
-        """Founder rule: the brief says only what the model wrote; a missing app goes back as facts."""
-        model.side_effect = [_GOOD, _GOOD, self.COVERED]
-
-        composed = await compose_brief(USER, self.POOL, DAILY)
-
-        assert model.await_count == 3
-        rewrite = _prompt(model, 2)
+        rewrite = _prompt(model, 1)
         line = item_line(3, self.LINEAR, _CONTEXT.clock)
         assert f"G3 (Linear):\n{line}\nRewrite the whole composition" in rewrite
         assert rewrite.endswith(_GOOD.model_dump_json())
@@ -486,29 +476,39 @@ class TestEveryGroupWithNewsIsSaid:
         second = self.LINEAR.model_copy(update={"title": "ENG-13 closed", "due_at": due})
         docs = self.LINEAR.model_copy(update={"source": "googledocs", "app": "Docs"})
         pool = replace(self.POOL, items={**self.POOL.items, 4: second, 5: docs})
-        model.side_effect = [_GOOD, _GOOD, _GOOD]
+        model.side_effect = [_GOOD, _GOOD]
 
         await compose_brief(USER, pool, DAILY)
 
         clock = _CONTEXT.clock
         lines = [item_line(i, pool.items[i], clock) for i in (3, 4, 5)]
         expected = f"G3 (Linear):\n{lines[0]}\n{lines[1]}\nG4 (Docs):\n{lines[2]}\n"
-        assert expected in _prompt(model, 2)
+        assert expected in _prompt(model, 1)
         assert "due " in lines[1]
-        assert says.GROUPS_LEFT_OUT.format(groups="G3 (Linear), G4 (Docs)") in _prompt(model, 1)
 
     async def test_a_group_unsaid_after_the_rewrite_fails_loud_and_code_writes_nothing(
         self, model: AsyncMock
     ) -> None:
-        model.side_effect = [_GOOD, _GOOD, _GOOD]
+        model.side_effect = [_GOOD, _GOOD]
 
         async with captured_wide_event() as event:
             composed = await compose_brief(USER, self.POOL, DAILY)
 
-        assert model.await_count == 3
+        assert model.await_count == 2
         assert not any(isinstance(b, ComposedNote) for b in composed.written.blocks)
         [error] = [e for e in event["errors"] if e["msg"] == "briefing.groups_left_out"]
         assert error["groups"] == ["G3"]
+
+    async def test_a_rewrite_that_breaks_its_check_keeps_the_held_composition_after_one_try(
+        self, model: AsyncMock
+    ) -> None:
+        unreadable = MalformedStructuredOutputError("BriefComposition: reply stopped at the cap")
+        model.side_effect = [_GOOD, unreadable, self.COVERED]
+
+        composed = await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 2
+        assert composed.written == _GOOD
 
     async def test_placing_one_item_of_a_group_says_the_whole_group(self, model: AsyncMock) -> None:
         linear = ComposedItem(
@@ -611,136 +611,39 @@ class TestRetryThenFailLoud:
         )
         assert unreadable in _prompt(model, 1)
 
-    async def test_no_composition_twice_builds_the_brief_from_the_pool(
-        self, model: AsyncMock
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            MalformedStructuredOutputError("BriefComposition: reply stopped at the output cap"),
+            _STRAY_FIGURE,
+        ],
+        ids=["no-composition", "broken"],
+    )
+    async def test_past_the_last_attempt_no_brief_is_built_by_code_and_it_is_counted(
+        self, model: AsyncMock, answer: object
     ) -> None:
-        model.side_effect = MalformedStructuredOutputError(
-            "BriefComposition: reply stopped at the output cap"
-        )
+        """Founder rule (Dec 16): code once built the brief from the pool; now nothing is sent and the team is alerted."""
+        model.side_effect = answer if isinstance(answer, Exception) else None
+        model.return_value = answer
+        before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
 
-        news = POOL.items[2].model_copy(update={"seen_before": False})
-        async with captured_wide_event() as event:
-            composed = await compose_brief(
-                USER, replace(POOL, items={**POOL.items, 2: news}), DAILY
-            )
+        with pytest.raises(CheckedCallExhausted, match="composition failed its check 2 times"):
+            await compose_brief(USER, POOL, DAILY)
 
-        asks, done = composed.rendered.blocks
-        assert isinstance(asks, ComposedItems) and isinstance(done, ComposedItems)
-        assert (asks.heading, [(i.id, i.action) for i in asks.items]) == (
-            "To review",
-            [(1, BriefAction.REVIEW)],
-        )
-        assert (done.heading, [(i.id, i.outcome) for i in done.items]) == (
-            "Done",
-            [(2, BriefOutcome.FINISHED)],
-        )
-        assert model.await_count == 2
-        assert "errors" not in event
-        [salvaged] = [e for e in event["warnings"] if e["msg"] == "briefing.checked_call_salvaged"]
-        assert (salvaged["msg"], salvaged["call"]) == (
-            "briefing.checked_call_salvaged",
-            "composition",
-        )
-        assert "reply stopped at the output cap" in salvaged["problems"]
+        assert model.await_count == MAX_COMPOSITION_ATTEMPTS
+        after = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
+        assert after == (before or 0.0) + 1
 
-    async def test_broken_twice_keeps_what_holds_under_a_heading_code_derives(
-        self, model: AsyncMock
-    ) -> None:
-        model.return_value = _STRAY_FIGURE
-
-        composed = await compose_brief(USER, POOL, DAILY)
-
-        (group,) = composed.rendered.blocks
-        assert isinstance(group, ComposedItems)
-        assert (group.heading, [i.title for i in group.items]) == (
-            "Replies to send",
-            ["Series A term sheet"],
-        )
-        assert model.await_count == 2
-        assert composed.salvaged
-
-    async def test_a_salvaged_brief_heads_each_group_by_its_items_without_asking_a_model(
+    async def test_a_heading_still_untrue_after_the_retry_sends_no_brief(
         self, model: AsyncMock, headings: AsyncMock
     ) -> None:
-        group = _items_block(_item(1, title="[[fact:1]]")).blocks[0]
-        stray_chart = ComposedChart(
-            kind="chart",
-            chart=ChartKind.LINE,
-            series_ids=["no_such_series"],
-            title="Meeting hours",
-            takeaway="A busy week.",
-        )
-        model.return_value = BriefComposition(blocks=[group, stray_chart])
-
-        composed = await compose_brief(USER, POOL, DAILY)
-
-        shown = _items_block(_item(1, title="Re: Series A term sheet"))
-        assert composed.rendered == BriefComposition(
-            blocks=[shown.blocks[0].model_copy(update={"heading": "Replies to send"})]
-        )
-        headings.assert_not_awaited()
-
-    async def test_a_heading_check_that_fails_cannot_fail_the_salvage(
-        self, model: AsyncMock, headings: AsyncMock
-    ) -> None:
-        """Regression: a salvage that re-ran the heading check failed when it left a group unjudged."""
-        model.return_value = _STRAY_FIGURE
-        headings.side_effect = AppError(message="unjudged", why="no verdict", fix="retry")
-
-        composed = await compose_brief(USER, POOL, DAILY)
-
-        (group,) = composed.rendered.blocks
-        assert isinstance(group, ComposedItems) and group.heading == "Replies to send"
-
-    async def test_a_heading_still_untrue_after_the_retry_gives_way_to_its_items_act(
-        self, model: AsyncMock, headings: AsyncMock
-    ) -> None:
-        """Dhruv's Nov 15: a misfit heading twice failed the brief."""
         model.return_value = _GROUPED
         headings.return_value = {1: 'block 1 heading "Landed overnight" is not true of item 1'}
 
-        composed = await compose_brief(USER, POOL, DAILY)
+        with pytest.raises(CheckedCallExhausted):
+            await compose_brief(USER, POOL, DAILY)
 
-        (group,) = composed.rendered.blocks
-        assert isinstance(group, ComposedItems)
-        assert group.heading == "Replies to send"
-
-
-class TestASalvageKeepsTheHeadingsThatPassed:
-    async def test_only_the_misfit_heading_gives_way_and_to_one_true_of_its_items(
-        self, model: AsyncMock, headings: AsyncMock
-    ) -> None:
-        """Founder's Nov 22: one misfit heading twice turned every group's heading to "Needs you"."""
-        model.return_value = _TERM_SHEET_AND_DECK
-        headings.return_value = {2: 'block 2 heading "Still running" is not true of item 2'}
-
-        composed = await compose_brief(USER, POOL, DAILY)
-
-        assert [b.heading for b in composed.rendered.blocks if isinstance(b, ComposedItems)] == [
-            "Maya's term sheet",
-            "Done",
-        ]
-        assert headings.await_count == 2
-
-    async def test_a_heading_the_check_never_judged_is_the_only_one_that_gives_way(
-        self, model: AsyncMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Founder's Nov 22: the check left one verdict out, and the run sent no brief at all."""
-        monkeypatch.setattr(compose, "heading_problems", heading_check.heading_problems)
-        judge = AsyncMock(
-            return_value=HeadingVerdicts(
-                verdicts=[HeadingVerdict(block=1, why="a reply", misfits=[], fits=True)]
-            )
-        )
-        monkeypatch.setattr(heading_check, "ainvoke_structured", judge)
-        model.return_value = _TERM_SHEET_AND_DECK
-
-        composed = await compose_brief(USER, POOL, DAILY)
-
-        assert [b.heading for b in composed.rendered.blocks if isinstance(b, ComposedItems)] == [
-            "Maya's term sheet",
-            "Done",
-        ]
+        assert 'heading "Landed overnight" is not true of item 1' in _prompt(model, 1)
 
 
 def _items_block(*items: dict[str, object]) -> BriefComposition:

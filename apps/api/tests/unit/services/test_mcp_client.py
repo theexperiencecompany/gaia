@@ -7799,3 +7799,39 @@ async def test_a_tool_owner_lookup_without_an_mcp_client_logs_the_tool_and_finds
         tool_name="posthog_search",
         error_type="ConnectionError",
     )
+
+
+class TestBuildOauthAuthUrlRedirectSafety:
+    async def test_an_unsafe_redirect_path_falls_back_to_integrations(self) -> None:
+        client = MCPClient(user_id=USER_ID)
+        resolved = MagicMock()
+        resolved.mcp_config = _make_mcp_config(
+            requires_auth=True, client_id="my_client", oauth_scopes=["read"]
+        )
+        oauth_config = _make_oauth_discovery()
+        with (
+            patch("app.services.mcp.mcp_oauth.IntegrationResolver") as mock_resolver,
+            patch(
+                "app.services.mcp.mcp_oauth.discover_oauth_config",
+                new_callable=AsyncMock,
+                return_value=oauth_config,
+            ),
+            patch("app.services.mcp.mcp_oauth.validate_pkce_support"),
+            patch(
+                "app.services.mcp.mcp_oauth.PKCEParameters.generate",
+                return_value=MagicMock(code_verifier="v", code_challenge="c"),
+            ),
+            patch.object(
+                client.token_store, "create_oauth_state", AsyncMock(return_value="state_abc")
+            ),
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=resolved)
+            url = await build_oauth_auth_url(
+                client.token_store,
+                INTEGRATION_ID,
+                "https://myapp.com/callback",
+                redirect_path="https://evil.example",
+            )
+        assert parse_qs(urlparse(url).query)["state"] == [
+            f"state_abc:{INTEGRATION_ID}:/integrations"
+        ]

@@ -48,7 +48,7 @@ def test_a_failure_and_a_deadline_today_are_marked_and_the_rest_are_not() -> Non
     }
 
 
-def test_a_reply_owed_and_an_important_row_show_while_they_are_news() -> None:
+def test_a_reply_owed_an_important_row_and_an_approval_show_while_they_are_news() -> None:
     owed = {"origin": CandidateOrigin.TRACKED, "source": "gmail", "action": BriefAction.REPLY}
     items = {
         1: _candidate(ItemState.YOU, **owed),
@@ -66,5 +66,6 @@ def test_a_reply_owed_and_an_important_row_show_while_they_are_news() -> None:
 
     assert {i: c.must_show for i, c in marked.items() if c.must_show} == {
         1: MustShowReason.PERSON_WAITING,
+        4: MustShowReason.APPROVAL,
         5: MustShowReason.REAL_PROBLEM,
     }

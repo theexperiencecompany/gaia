@@ -109,7 +109,7 @@ class TestGetMarketplaceIntegration:
             resp = await client.get(f"{BASE}/i1")
 
         assert resp.status_code == 200
-        mock_details.assert_awaited_once_with("i1")
+        mock_details.assert_awaited_once_with("i1", public_only=True)
         body = resp.json()
         assert body["integrationId"] == "i1"
         assert body["name"] == "My Tool"
