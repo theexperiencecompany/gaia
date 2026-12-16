@@ -20,6 +20,7 @@ from app.constants.analytics import (
 from app.constants.briefing import (
     BRIEF_COMPOSITION_LABEL,
     BRIEF_HEADING_CHECK_LABEL,
+    BRIEF_QUIET_NOTE_LABEL,
     BRIEF_VOICE_LABEL,
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
@@ -112,7 +113,13 @@ class AIFeature(StrEnum):
     TODO_MAINTENANCE = "todo_maintenance", ("todo_health_check",)
     BRIEFING = (
         "briefing",
-        (BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_AGENT_NAME),
+        (
+            BRIEF_COMPOSITION_LABEL,
+            BRIEF_HEADING_CHECK_LABEL,
+            BRIEF_QUIET_NOTE_LABEL,
+            BRIEF_VOICE_LABEL,
+            SCOUT_AGENT_NAME,
+        ),
     )
     MODERATION = "moderation", ("profanity",)
     BROWSER = "browser", (BROWSER_PAGE_CHECK_LABEL,)

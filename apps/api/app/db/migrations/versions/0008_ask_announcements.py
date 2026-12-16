@@ -5,8 +5,8 @@ batch under a lease, or told). A held ask in the brief names its wait and goes w
 the user answers. A background work's approval records the bot chat it was sent to,
 so a reply there decides it.
 
-Revision ID: 0007_ask_announcements
-Revises: 0006_open_item_anchors
+Revision ID: 0008_ask_announcements
+Revises: 0007_open_item_anchors
 Create Date: 2026-12-14
 """
 
@@ -15,8 +15,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0007_ask_announcements"
-down_revision: str | Sequence[str] | None = "0006_open_item_anchors"
+revision: str = "0008_ask_announcements"
+down_revision: str | Sequence[str] | None = "0007_open_item_anchors"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

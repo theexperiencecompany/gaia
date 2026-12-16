@@ -2302,7 +2302,9 @@ async def test_a_todo_wake_gets_one_write_up_in_its_chat_and_that_write_up_is_wh
         == "Acme accepted the quote and asked for the invoice"
     )
     assert delivery.finished.await_args.args[2] == "run_acme"
-    assert "result sent on telegram" in delivery.finished.await_args.args[3]
+    assert {"outcome=delivered", "platform=telegram"} <= set(
+        delivery.finished.await_args.args[3].split()
+    )
     # The todo's chat is reached from the todo: its write-up leaves no unread dot.
     assert await _unread(rig) is False
 
@@ -2429,7 +2431,7 @@ async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sen
     ]
     assert [(r.text, r.tool_data) for r in await rig.of(Reply)] == [("", ())]
     delivery.sent.assert_not_awaited()
-    assert "the run found nothing for the user" in delivery.finished.await_args.args[3]
+    assert delivery.finished.await_args.args[3].startswith("outcome=nothing_to_report ")
 
 
 @pytest.mark.service
