@@ -12,6 +12,7 @@ re-derive it without persisting anything.
 
 import os
 import threading
+from weakref import WeakValueDictionary
 
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
@@ -36,6 +37,11 @@ LANGFUSE_FLUSH_AT = 32
 # Langfuse 4.6.1 discards the flush_at argument when LANGFUSE_FLUSH_AT is unset
 # and falls back to 512 spans, so the variable is the only knob that works.
 LANGFUSE_FLUSH_AT_ENV = "LANGFUSE_FLUSH_AT"
+
+# One handler per trace, alive while any run config still references it. LangGraph
+# merges callbacks inherited from the parent run with the child config's own list,
+# so distinct handlers on the same trace each emit a full duplicate span tree.
+_SEEDED_HANDLERS: WeakValueDictionary[str, CallbackHandler] = WeakValueDictionary()
 
 # The lazy-provider key this module registers; the key is part of the contract.
 LANGFUSE_PROVIDER_NAME = "langfuse"
@@ -143,10 +149,9 @@ def _log_reachability(client: Langfuse) -> None:
 def build_langfuse_callback(trace_seed: str | None = None) -> CallbackHandler | None:
     """LangChain callback bound to the global client, or None if disabled.
 
-    A seed pins every span of the run tree to one trace: the seeded trace
-    context is the only mechanism langfuse 4.6.1 honors (the langfuse_trace_id
-    metadata key is ignored), so segments, continuations, and children of one
-    user turn land in a single trace.
+    A seed pins the run tree to one trace and shares one handler across nested
+    graphs (LangGraph merges inherited callbacks with child config callbacks, so
+    duplicate handlers would record every span twice).
     """
     if not _langfuse_configured():
         return None
@@ -155,9 +160,12 @@ def build_langfuse_callback(trace_seed: str | None = None) -> CallbackHandler | 
     # (timeout, batch size) never applies.
     providers.get(LANGFUSE_PROVIDER_NAME)
     if trace_seed:
-        return CallbackHandler(
-            trace_context={"trace_id": Langfuse.create_trace_id(seed=trace_seed)}
-        )
+        trace_id = Langfuse.create_trace_id(seed=trace_seed)
+        handler = _SEEDED_HANDLERS.get(trace_id)
+        if handler is None:
+            handler = CallbackHandler(trace_context={"trace_id": trace_id})
+            _SEEDED_HANDLERS[trace_id] = handler
+        return handler
     return CallbackHandler()
 
 

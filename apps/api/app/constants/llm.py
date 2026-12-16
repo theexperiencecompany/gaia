@@ -643,6 +643,10 @@ LOOP_GUARD_UNCHANGED_NOTE = (
     "[Loop guard: this exact call already ran earlier in this run and nothing has "
     "written to it since; its result is above — work from that instead of fetching it again.]"
 )
+LOOP_GUARD_ACTIVATION_REUSED_NOTE = (
+    "[Loop guard: this integration is already active in this run and its tools are still "
+    "loaded — use them instead of activating it again.]"
+)
 # A segment whose last turns form one short cycle (period up to MAX_PERIOD turns, seen
 # REPEATS times running) is stuck: A,B,A,B,A,B, or a refused finish tried three times.
 LOOP_GUARD_CYCLE_MAX_PERIOD = 3

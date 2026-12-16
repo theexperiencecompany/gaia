@@ -16,6 +16,7 @@ import pytest
 
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.server_routing import _find_integration_id_by_server_url
+from app.services.mcp.tool_naming import stamp_tool_metadata
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -140,13 +141,12 @@ class TestMCPConnectionFlow:
     async def test_cached_tools_returned_on_second_connect(self):
         client = _build_client_with_no_auth("user-cache-hit")
         pre_seeded = [_make_fake_tool("cached_tool")]
+        stamp_tool_metadata(pre_seeded, "my-integration", "https://test-server", "Test")
         client._tools["my-integration"] = pre_seeded
 
-        # No patches needed – the cached path must not reach any I/O
         result = await client.connect("my-integration")
 
-        assert result is pre_seeded, "Should return the exact same list object"
-        assert len(result) == 1
+        assert [t.name for t in result] == ["cached_tool"]
 
     # ------------------------------------------------------------------
     # 1b. A revoked integration must not keep working off the warm session
@@ -217,10 +217,11 @@ class TestMCPConnectionFlow:
         """Control: a still-connected integration keeps its warm-path return."""
         client = _build_client_with_no_auth("user-still-live")
         warm = [_make_fake_tool("live_tool")]
+        stamp_tool_metadata(warm, "live", "https://test-server", "Test")
         client._tools["live"] = warm
         client.is_connected_db = AsyncMock(return_value=True)
 
-        assert await client.ensure_connected("live") is warm
+        assert [t.name for t in await client.ensure_connected("live")] == ["live_tool"]
 
     # ------------------------------------------------------------------
     # 2. _tools dict is populated after a fresh connect
@@ -238,10 +239,10 @@ class TestMCPConnectionFlow:
         assert "test-integration" in client._tools, (
             "_tools must contain the integration after connect()"
         )
-        assert client._tools["test-integration"] is tools, (
-            "_tools[key] must be the same list returned to the caller"
+        held = client._tools["test-integration"]
+        assert [t.name for t in held] == [t.name for t in tools] == ["tool_a", "tool_b"], (
+            "the caller gets the held tools under their names"
         )
-        assert len(client._tools["test-integration"]) == 2
 
     # ------------------------------------------------------------------
     # 3. _clients dict is populated (client tracking)
@@ -685,7 +686,7 @@ class TestMCPConnectionFlow:
 
             tools = await client.connect("auth-integration")
 
-        assert tools == adapter_tools, (
+        assert [t.name for t in tools] == [t.name for t in adapter_tools], (
             "After a 401 + successful refresh, connect() must return the tools "
             f"from the retry. Got: {tools!r}"
         )
