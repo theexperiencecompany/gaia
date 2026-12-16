@@ -1112,6 +1112,28 @@ class TestTodosRepository:
         )
         assert "canvas_content" not in head.model_dump()
 
+    async def test_tracked_heads_keep_open_and_recently_completed_todos_only(self, repo, make_doc):
+        since = datetime.now(UTC) - timedelta(days=30)
+        tracked = [GAIA_TRACKED_LABEL]
+        open_todo = await repo.create(make_doc(user_id=USER_U1, labels=tracked))
+        recent = await repo.create(
+            make_doc(
+                user_id=USER_U1, labels=tracked, completed=True, completed_at=datetime.now(UTC)
+            )
+        )
+        await repo.create(
+            make_doc(
+                user_id=USER_U1,
+                labels=tracked,
+                completed=True,
+                completed_at=since - timedelta(days=1),
+            )
+        )
+
+        heads = await repo.list_tracked_heads_since(USER_U1, completed_since=since)
+
+        assert sorted(h.id for h in heads) == sorted([open_todo.id, recent.id])
+
     async def test_a_heads_updated_at_moves_on_every_write_even_a_repair(self, repo, make_doc):
         todo = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
         (first,) = await repo.list_tracked_heads_since(USER_U1, completed_since=_LONG_AGO)
