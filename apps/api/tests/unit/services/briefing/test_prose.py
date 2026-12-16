@@ -128,19 +128,18 @@ class TestAVoiceThatBreaksItsFacts:
         assert asked.await_args_list[1].args[1] == (
             f"PROMPT\n\n{voice_correction_note([problem], silent.model_dump_json(indent=2))}"
         )
-        assert (voiced.written, voiced.salvaged) == (named, False)
+        assert voiced.written == named
 
-    async def test_a_message_still_missing_an_unread_app_is_kept_without_a_line_added(
+    async def test_a_message_still_missing_an_unread_app_is_not_sent_and_no_line_is_added(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         silent = _voice()
         monkeypatch.setattr(checked_call, "ainvoke_structured", AsyncMock(return_value=silent))
 
-        voiced = await written_brief(
-            _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
-        )
-
-        assert (voiced.draft.message, voiced.salvaged) == ("Reply to Dan first.", True)
+        with pytest.raises(CheckedCallExhausted):
+            await written_brief(
+                _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+            )
 
     async def test_a_message_claiming_a_state_its_fact_does_not_hold_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
