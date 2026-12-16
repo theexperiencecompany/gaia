@@ -141,7 +141,7 @@ export function RecapSlideshow({
               aria-label={`Go to step ${s.index}`}
               className={`shrink-0 overflow-hidden rounded-lg transition ${
                 i === safeIdx
-                  ? "opacity-100 ring-2 ring-primary"
+                  ? "opacity-100 ring-2 ring-accent"
                   : "opacity-60 ring-1 ring-white/10 hover:opacity-100 hover:ring-white/25"
               }`}
             >
