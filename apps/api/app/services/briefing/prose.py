@@ -102,7 +102,7 @@ _VOICE_CALL = "voice"
 
 
 def _draft(voice: BriefVoice, values: SlotValues) -> BriefVoice:
-    """Fill the voice's slots, each link as its phrase; raises ValidationError past a field's limit."""
+    """Fill the voice's slots, each link as its phrase; raises ValidationError past the message's limit."""
     return BriefVoice.model_validate(
         {
             "mood": voice.mood,
@@ -212,7 +212,7 @@ async def written_brief(user_id: str, prompt: str, writing: Writing) -> Voiced:
     """Voice the brief and hold it to its facts; return what the model wrote and its rendered draft.
 
     An unreadable reply, a bad slot, a missing lead, an unread app left unnamed or an overlong
-    field is sent back to the model with the problems named; past the last attempt the run fails
+    message is sent back to the model with the problems named; past the last attempt the run fails
     and nothing is sent.
     """
 

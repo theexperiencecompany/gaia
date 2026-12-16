@@ -14,7 +14,13 @@ from tests.helpers import captured_wide_event
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.agents.prompts.briefing_prompts import RecentLines, voice_correction_note
 from app.config.settings import settings
-from app.constants.briefing import MAX_BRIEF_HEADLINE_CHARS, MAX_VOICE_ATTEMPTS, BriefOutcome
+from app.constants.briefing import (
+    MAX_BRIEF_CAPTION_CHARS,
+    MAX_BRIEF_HEADLINE_CHARS,
+    MAX_BRIEF_LEDE_CHARS,
+    MAX_VOICE_ATTEMPTS,
+    BriefOutcome,
+)
 from app.constants.todos import GAIA_TRACKED_LABEL, WaitingOn
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_item_models import ItemState
@@ -496,29 +502,28 @@ class TestTheBriefsWideEvent:
         ]
 
 
-class TestAVoiceTooLongOnceFilled:
-    async def test_a_headline_past_its_limit_once_its_slots_fill_is_sent_back_naming_the_limit(
+class TestALongVoiceLineNeverCostsTheBrief:
+    async def test_a_headline_lede_and_caption_past_their_guidance_once_filled_make_the_brief(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Regression (Dec 16): a headline past 52 characters failed the voice; the edition fits it."""
         values = SlotValues(
             facts={1: BriefFact(title="Sign " + "the long agreement " * 6)}, counts={}
         )
-        asked = AsyncMock(
-            side_effect=[
-                _voice(headline="Today: [[fact:1]]", message="[It](fact:1) first."),
-                _voice(headline="One long signing today", message="[It](fact:1) first."),
-            ]
+        long = _voice(
+            headline="Today: [[fact:1]]",
+            lede="l" * (MAX_BRIEF_LEDE_CHARS + 1),
+            caption="c" * (MAX_BRIEF_CAPTION_CHARS + 1),
+            message="[It](fact:1) first.",
         )
+        asked = AsyncMock(side_effect=[long])
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
 
         draft = (await written_brief(_USER_ID, "PROMPT", Writing(values=values, lead=1))).draft
 
-        retry = asked.await_args_list[1].args[1]
-        assert (
-            "the headline once its slots are filled: String should have at most "
-            f"{MAX_BRIEF_HEADLINE_CHARS} characters"
-        ) in retry
-        assert draft.headline == "One long signing today"
+        assert asked.await_count == 1
+        assert len(draft.headline) > MAX_BRIEF_HEADLINE_CHARS
+        assert draft.headline == f"Today: {values.facts[1].title}"
 
 
 class TestTheLinksAMessageMakes:

@@ -11,9 +11,6 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_valida
 
 from app.constants.briefing import (
     HUE_MAX,
-    MAX_BRIEF_CAPTION_CHARS,
-    MAX_BRIEF_HEADLINE_CHARS,
-    MAX_BRIEF_LEDE_CHARS,
     MAX_BRIEF_MESSAGE_CHARS,
     BriefAction,
     BriefForm,
@@ -187,9 +184,10 @@ class NewStamp(BaseModel):
 class BriefVoice(BaseModel):
     """The prose a brief's model writes over code-built facts, as written or as rendered."""
 
-    headline: str = Field(max_length=MAX_BRIEF_HEADLINE_CHARS)
-    lede: str = Field(max_length=MAX_BRIEF_LEDE_CHARS)
-    caption: str = Field(max_length=MAX_BRIEF_CAPTION_CHARS)
+    # Lengths are the prompt's guidance; the edition sets a long headline smaller to fit.
+    headline: str
+    lede: str
+    caption: str
     mood: BriefingMood
     message: str = Field(min_length=1, max_length=MAX_BRIEF_MESSAGE_CHARS)
 
@@ -200,7 +198,7 @@ class QuietVoice(BaseModel):
     # Whitespace is stripped first, so a blank note fails its length check and is asked again.
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    headline: str = Field(min_length=1, max_length=MAX_BRIEF_HEADLINE_CHARS)
+    headline: str = Field(min_length=1)
     message: str = Field(min_length=1, max_length=MAX_BRIEF_MESSAGE_CHARS)
 
 
