@@ -89,6 +89,7 @@ class WeeklyStanding(Standing):
                 lead=facts.lead,
                 recent=inputs.recent,
                 grounds=f"{facts.block}\n{inputs.signals}",
+                unread=facts.unread,
             ),
         )
 
