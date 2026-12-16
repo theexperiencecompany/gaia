@@ -1058,12 +1058,18 @@ async def test_a_ledger_run_is_not_stopped_by_the_users_budget_wall() -> None:
     wall.assert_not_awaited()
 
 
-async def _run_stopped_call(check: BudgetCheck) -> list[Any]:
+#: A chat run's config: its conversation is its thread.
+CHAT_CONFIG: dict[str, Any] = {
+    "configurable": {**CONFIG["configurable"], "conversation_id": "conv-1"}
+}
+
+
+async def _run_stopped_call(check: BudgetCheck, config: dict[str, Any] = CHAT_CONFIG) -> list[Any]:
     """Drive one stopped call; return the streamed frames."""
     frames: list[Any] = []
     mw = LLMAccountingMiddleware(agent_name="a")
     with (
-        patch.object(accounting, "current_run_config", lambda: CONFIG),
+        patch.object(accounting, "current_run_config", lambda: config),
         patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=check)),
         patch.object(accounting, "current_stream_writer", lambda: frames.append),
     ):
@@ -1183,6 +1189,24 @@ async def test_gaia_writes_the_stop_from_its_facts_never_a_code_sentence(
     assert (tell.user_id, tell.conversation_id) == (USER_ID, "conv-1")
     assert tell.id == notification_id(USER_ID, "budget_stop", check.wall.value, "conv-1")
     assert (tell.facts, tell.links) == ((fact,), links)
+
+
+async def test_an_executor_stop_is_written_for_the_conversation_not_its_wrapped_thread(
+    stop_writer: AsyncMock,
+) -> None:
+    executor = {
+        "configurable": {
+            **CHAT_CONFIG["configurable"],
+            "thread_id": "executor_conv-1",
+            "conversation_id": "conv-1",
+        }
+    }
+    await _run_stopped_call(
+        BudgetCheck(cost_budget.BudgetWall.TASK_SIZE, 0.01, PlanType.PRO), executor
+    )
+
+    [tell] = [call.args[0] for call in stop_writer.await_args_list]
+    assert tell.conversation_id == "conv-1"
 
 
 async def test_a_stop_gaia_could_not_write_ends_on_the_card_alone_and_alerts(

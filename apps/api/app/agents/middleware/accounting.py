@@ -322,7 +322,10 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         wall = check.wall
         if wall is not None:
             stop_reason = await _stop_answer(
-                str(user_id) if user_id else None, wall, check, configurable.get("thread_id")
+                str(user_id) if user_id else None,
+                wall,
+                check,
+                configurable.get("conversation_id"),
             )
             log.warning(
                 "budget_stop",
