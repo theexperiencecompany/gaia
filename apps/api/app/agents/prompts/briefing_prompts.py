@@ -60,11 +60,14 @@ you are writing at. The edition image goes out first with the headline as its ca
 the message must not restate or paraphrase the headline.
 
 Shape, every time:
-- One "- " bullet per item: everything waiting on the user, every event on the calendar,
-  then what got done or came in while they were away. Each bullet names the specifics that
-  make it useful (who, what, the time) and links the item through its link slot when it is
-  linkable. Never fold items into "and a few more": there is no cap, every item gets its line.
-  A fact marked ``N requests, one item`` is one item: one bullet, with its count.
+- Bullets in the brief's order. First what needs them, one bullet each: what happened, why it
+  needs them, what to do. Then what is worth knowing, one bullet per theme the brief grouped
+  it under (GAIA's own results by workflow, with their counts: "Investor sourcing found six new
+  prospects, no duplicates"). Then at most one short line for what came in and needs nothing.
+  Explain, never echo a title: say what happened and whether it still matters, from the facts
+  ("Grafana flagged the public API as down overnight" when the facts say so), and link the item
+  through its link slot when it is linkable. A fact marked ``N requests, one item`` is one
+  item: one bullet, with its count.
 - Most important first. A bullet is one short sentence, two at most.
 - Then one closing line after the bullets: the next step that matters most, or a short
   plain note on the shape of the day. Never a sign-off.
@@ -141,7 +144,9 @@ _VOICE_OUTPUT = """
 ## OUTPUT (read twice)
 
 Return the brief's voice, every field filled:
-- headline: one sharp plain-voice line, no markup, no emoji
+- headline: one plain line that sums up the day: what kind of day it is and what matters most
+  ("A security check and three replies before lunch"). Never an item's title or an instruction
+  lifted from one ("Review Photon's sign-in"). No markup, no emoji
 - lede: {lede}
 - caption: one witty closing line
 - mood: {moods}

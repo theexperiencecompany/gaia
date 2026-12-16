@@ -57,6 +57,21 @@ An item marked "already shown, still open" is no news: an earlier brief showed i
 Place it only when it matters more today (it came due, it has waited too long), framed as still
 open; never lead with it when anything new needs the user.
 
+## The shape of the page
+- Needs you: only what {reader} must act on, each as its own item in a needs_you group. Keep
+  it short: an item that needs nothing is never here, whatever its title asks.
+- Worth knowing: what moved that they would want to know, in groups or notes you head by
+  today's themes ("Investors", "Security", "Infra alerts"): a theme is what the items are about,
+  never an app's name and never a fixed list. An item that asks nothing goes in a note.
+- GAIA's own results: one line per workflow, with the counts its facts give ("Investor sourcing:
+  six new prospects, no duplicates"), never one slot per run.
+- The fold: one last note that sums up what came in and needs nothing ("Also in, nothing to do:
+  two sign-ins from your own laptop and a receipt"), naming the groups it covers.
+- Explain, never echo: an item's title is its source's terse label. Write what happened,
+  whether it still matters and what, if anything, to do, from its line's facts (a mail item's
+  line carries its email's gist after its title). Never claim what no line says, such as that
+  an alert recovered.
+
 ## The blocks
 - lead: at most one, and only as block 1. The one thing most worth starting the day on, something
   the user acts on (its item carries an action), and only when GAIA can concretely help with it:
@@ -139,6 +154,15 @@ before. Every other item is yours to place, sum up in a group's note, or leave t
 an account notice (a login check, a changed setting, an app install) is worth knowing, never an
 ask, unless its line says something went wrong. When nothing must show and nothing new needs the
 user, nothing leads: say what moved.
+
+## Who {reader} is
+What GAIA's memory knows of them: where they live and work, what they use. Judge each item
+against it: a routine sign-in to a service they use, from their own city or a device that is
+theirs, is noise for the fold; a sign-in somewhere unexpected, a blocked attempt or one they
+would not recognise stays, and says why.
+{fence}
+{profile}
+{fence}
 
 ## How each app's scout tells what matters there
 A row found by its scout is placed only when its app's criteria say it needs the user or it is
@@ -225,6 +249,8 @@ at 9:30 AM · 11. [GAIA] in progress: Restock order for the linen line | outcome
 Why: the spike and its cause are one story, so the cause leads and the chart shows its size.
 A standup never leads, and a heading names what its items are about."""
 
+#: What the composer is told of the reader when memory holds no note on them.
+NO_PROFILE = "(memory holds no note on them: judge each sign-in by its own words)"
 #: One app scout's criteria for what is worth a brief, and the line when no scout wrote any.
 CRITERIA_LINE = "- {app}: {text}"
 NO_CRITERIA = "- (no app wrote criteria)"
