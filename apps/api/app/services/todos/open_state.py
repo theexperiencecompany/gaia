@@ -194,11 +194,11 @@ def next_occurrence(
         # the time-of-day (and weekday for weekly).
         anchor_local = anchor.astimezone(tz)
         next_local = anchor_local
-        if next_local <= now_utc.astimezone(tz):
+        if next_local <= now_utc:
             elapsed = now_utc.astimezone(tz) - anchor_local
             steps_to_skip = (elapsed // step) + 1
             next_local = anchor_local + step * steps_to_skip
-        return next_local.astimezone(UTC)
+        return next_local.astimezone(UTC)  # pragma: no mutate — the same instant in any zone
 
     # Cron expression — evaluate in the user's local timezone via the canonical
     # helper (single source of cron-in-zone math + observability).

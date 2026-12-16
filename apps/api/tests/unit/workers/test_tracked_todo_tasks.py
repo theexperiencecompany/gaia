@@ -4761,6 +4761,24 @@ class TestComputeNextRunExtra:
 
         assert next_run == now + timedelta(days=1)
 
+    def test_an_anchor_days_before_a_dst_change_keeps_its_wall_clock_after_it(self):
+        """Steps are counted in local days: an hour lost to DST must not land the next run in the past."""
+        anchor = datetime(2025, 3, 1, 8, 0, tzinfo=NEW_YORK)
+        frozen_now = datetime(2025, 3, 10, 12, 30, tzinfo=UTC)
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
+            mock_dt.now.return_value = frozen_now
+            next_run = next_occurrence("daily", "America/New_York", anchor=anchor)
+
+        assert next_run == datetime(2025, 3, 11, 12, 0, tzinfo=UTC)
+
+    def test_a_cron_runs_next_after_the_moment_it_is_asked(self):
+        frozen_now = datetime(2025, 1, 1, 8, 0, tzinfo=UTC)
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
+            mock_dt.now.return_value = frozen_now
+            next_run = next_occurrence("0 9 * * *", "UTC")
+
+        assert next_run == datetime(2025, 1, 1, 9, 0, tzinfo=UTC)
+
     def test_daily_across_a_dst_transition_holds_the_local_wall_clock(self):
         """Across the 2025-03-09 US DST transition, 08:00 EST must stay 08:00 EDT: 13:00 UTC becomes 12:00 UTC, not +24h."""
         anchor = datetime(2025, 3, 8, 8, 0, tzinfo=NEW_YORK)
