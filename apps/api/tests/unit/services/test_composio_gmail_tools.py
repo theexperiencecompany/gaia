@@ -467,8 +467,10 @@ class TestFetchInputsModelsSend:
     @pytest.mark.regression
     def test_the_desk_bucket_the_mail_prompt_names_is_a_field_a_fetch_may_ask_for(self):
         # Sentry GAIA-BACKEND-46R: Inbox desk runs listed "bucket" in fields and were refused.
-        request = FetchMessagesInput.model_validate({"fields": ["id", "subject", "bucket"]})
-        assert request.fields == ["id", "subject", "bucket"]
+        request = FetchMessagesInput.model_validate(
+            {"fields": ["id", "subject", "bucket", "hints"]}
+        )
+        assert request.fields == ["id", "subject", "bucket", "hints"]
 
     @pytest.mark.regression
     def test_an_unknown_field_is_dropped_not_refused(self):
@@ -1038,6 +1040,23 @@ class TestATodoRunsFetchIsBucketed:
         (message,) = result["messages"]
         assert set(message) == {"id", "subject", "bucket"}
         assert message["bucket"] == "fyi"
+
+    def test_a_fetched_message_carries_its_area_hints_through_the_tool_projection(
+        self, mock_proxy: MagicMock
+    ) -> None:
+        async def bucketed(
+            user_id: str, todo_id: str, views: list[GmailMessageView]
+        ) -> list[GmailMessageView]:
+            return [
+                view.model_copy(update={"hints": ["calendar:booking", "calendar:has_date"]})
+                for view in views
+            ]
+
+        result = self._fetch(mock_proxy, AsyncMock(side_effect=bucketed), fields=["id", "subject"])
+
+        (message,) = result["messages"]
+        assert message["hints"] == ["calendar:booking", "calendar:has_date"]
+        assert set(message) == {"id", "subject", "hints"}
 
     def test_a_count_only_sweep_is_never_bucketed(self, mock_proxy: MagicMock) -> None:
         bucketer = self._bucketing(DeskBucket.JUNK)

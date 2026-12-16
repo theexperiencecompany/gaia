@@ -440,6 +440,26 @@ def test_the_fyi_lines_are_capped() -> None:
     ) in _briefing_line("FYI")
 
 
+def test_the_desk_is_nudged_by_mail_hints_and_uses_existing_calendar_tools() -> None:
+    step = "\n".join(_step(EVENTS_STEP))
+    task = todo_prompts.INBOX_DESK_MAIL_TASK
+
+    assert 'carry a "hints" list' in step
+    assert "only a nudge to look, never a verdict" in step
+    assert "CONNECTED INTEGRATIONS lists the user's apps" in step
+    assert "GOOGLECALENDAR_CUSTOM_CREATE_EVENT" in step
+    assert "GOOGLECALENDAR_CUSTOM_PATCH_EVENT" in step
+    assert "GOOGLECALENDAR_CUSTOM_DELETE_EVENT" in step
+    assert "subscribe_todo_to_trigger" in step
+    assert "create_tracked_todo" in step
+    assert 'may also carry a "hints" list' in task
+    assert "A hint is only a nudge to look, never a verdict" in task
+    assert "Never skip a message carrying a" in task
+    assert "item: <area>" in task
+    assert "confirmed is yes only when" in task
+    assert "calendar:invite_file" in task
+
+
 def test_a_proposed_event_is_taken_by_name_not_by_a_bare_yes() -> None:
     today = _briefing_line("Today")
 
