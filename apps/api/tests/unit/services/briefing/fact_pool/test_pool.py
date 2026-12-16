@@ -886,6 +886,26 @@ class TestAnEmptyPool:
         ]
         assert "GROUPS\n" + "\n".join(group_lines(pool)) + "\nSERIES" in pool_block(pool)
 
+    def test_an_item_of_gaias_own_that_moved_says_where_it_stood_and_a_scout_row_does_not(
+        self,
+    ) -> None:
+        """Founder ask (Dec 15): each mention says what changed since yesterday."""
+        memory = SignalMemoryDocument(
+            user_id="u", integration_id=None, external_id="todo:1", last_state="gaia"
+        )
+        mine = TestTheVoicesLine._item
+        moved = mine(memory=memory, moved=True)
+        still = mine(memory=memory)
+        row = mine(memory=memory, moved=True, origin=CandidateOrigin.APP_SIGNAL, signal=_MAYA)
+
+        assert item_line(1, moved, CONTEXT.clock).endswith(
+            " | moved since the last brief: was in progress"
+        )
+        assert "moved since" not in item_line(1, still, CONTEXT.clock)
+        unknown = mine(memory=memory.model_copy(update={"last_state": None}), moved=True)
+        assert "moved since" not in item_line(1, unknown, CONTEXT.clock)
+        assert "moved since the last brief" not in item_line(1, row, CONTEXT.clock)
+
     def test_an_event_or_must_show_item_is_listed_and_the_items_after_it_still_are(self) -> None:
         def item(n: int, **fields: object) -> BriefCandidate:
             return BriefCandidate.model_validate(
@@ -976,26 +996,6 @@ class TestAnEmptyPool:
         assert lines[-1] == (
             f"and {unlisted} more items of G1, not listed: sum them up in the group's note"
         )
-
-    def test_an_item_of_gaias_own_that_moved_says_where_it_stood_and_a_scout_row_does_not(
-        self,
-    ) -> None:
-        """Founder ask (Dec 15): each mention says what changed since yesterday."""
-        memory = SignalMemoryDocument(
-            user_id="u", integration_id=None, external_id="todo:1", last_state="gaia"
-        )
-        mine = TestTheVoicesLine._item
-        moved = mine(memory=memory, moved=True)
-        still = mine(memory=memory)
-        row = mine(memory=memory, moved=True, origin=CandidateOrigin.APP_SIGNAL, signal=_MAYA)
-
-        assert item_line(1, moved, CONTEXT.clock).endswith(
-            " | moved since the last brief: was in progress"
-        )
-        assert "moved since" not in item_line(1, still, CONTEXT.clock)
-        unknown = mine(memory=memory.model_copy(update={"last_state": None}), moved=True)
-        assert "moved since" not in item_line(1, unknown, CONTEXT.clock)
-        assert "moved since the last brief" not in item_line(1, row, CONTEXT.clock)
 
     def test_each_part_with_nothing_in_it_says_none(self) -> None:
         pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
