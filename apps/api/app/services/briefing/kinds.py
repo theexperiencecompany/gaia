@@ -7,14 +7,8 @@ from app.agents.prompts.brief_composition_prompts import DAILY_FRAME, WEEKLY_FRA
 from app.constants.briefing import (
     BRIEF_VOICE_TIMEOUT_SECONDS,
     DAILY_KICKER,
-    DAILY_QUIET_CALENDAR_CLEAR,
-    DAILY_QUIET_HEADLINE,
-    DAILY_QUIET_NOTHING_NEW,
     SERIES_WINDOW_DAYS,
     WEEKLY_KICKER,
-    WEEKLY_QUIET_CALENDAR_CLEAR,
-    WEEKLY_QUIET_HEADLINE,
-    WEEKLY_QUIET_NOTHING_NEW,
     BriefingKind,
     BriefingRunOutcome,
     EditionFamily,
@@ -27,15 +21,6 @@ from app.services.briefing.daily import stand_daily
 from app.services.briefing.facts import TODAY, WEEK_AHEAD, BriefSpan
 from app.services.briefing.standing import Standing
 from app.services.briefing.weekly import stand_weekly
-
-
-@dataclass(frozen=True)
-class QuietWords:
-    """What a kind's quiet note says when nothing needs the reader."""
-
-    headline: str
-    nothing_new: str
-    calendar_clear: str
 
 
 @dataclass(frozen=True)
@@ -55,7 +40,6 @@ class BriefKindSpec:
     stand: Callable[
         [UserDocument, BriefingStateDocument, UserClock], Awaitable[Standing | BriefingRunOutcome]
     ]
-    quiet: QuietWords
     #: A quiet note after a quiet note says the quiet goes on; otherwise the brief stays silent.
     repeats_quiet_note: bool
     #: How the composition is framed, and whether it must place something.
@@ -82,11 +66,6 @@ KIND_SPECS: dict[BriefingKind, BriefKindSpec] = {
         series_window=_week_ending_today,
         span=TODAY,
         stand=stand_daily,
-        quiet=QuietWords(
-            headline=DAILY_QUIET_HEADLINE,
-            nothing_new=DAILY_QUIET_NOTHING_NEW,
-            calendar_clear=DAILY_QUIET_CALENDAR_CLEAR,
-        ),
         repeats_quiet_note=False,
         frame=DAILY_FRAME,
         must_place=False,
@@ -101,11 +80,6 @@ KIND_SPECS: dict[BriefingKind, BriefKindSpec] = {
         series_window=UserClock.this_week,
         span=WEEK_AHEAD,
         stand=stand_weekly,
-        quiet=QuietWords(
-            headline=WEEKLY_QUIET_HEADLINE,
-            nothing_new=WEEKLY_QUIET_NOTHING_NEW,
-            calendar_clear=WEEKLY_QUIET_CALENDAR_CLEAR,
-        ),
         repeats_quiet_note=True,
         frame=WEEKLY_FRAME,
         must_place=True,
