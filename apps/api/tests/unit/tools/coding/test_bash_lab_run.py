@@ -302,7 +302,7 @@ class TestLabHappyPath:
             USER_ID,
             TodoActivityEvent.WATCH_ADDED,
         )
-        assert _subscribed_run_id(todos) in activity.await_args.args[3]
+        assert activity.await_args.args[3]["sandbox_run"] == _subscribed_run_id(todos)
 
     async def test_vanished_todo_at_subscribe_runs_nothing(self) -> None:
         sbx = _sbx(_ok("seeded"), _ok("hi"))
@@ -674,7 +674,7 @@ class TestLabRuns:
         assert store.await_args.args[0] is todo
         assert store.await_args.kwargs == {
             "repaired": False,
-            "activity": f"watching sandbox run r1 (run folder {run_dir('r1')})",
+            "activity": {"sandbox_run": "r1", "run_folder": str(run_dir("r1"))},
         }
 
     async def test_a_todo_gone_before_its_watch_is_stored_is_not_found(self) -> None:

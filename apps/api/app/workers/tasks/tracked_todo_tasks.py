@@ -55,6 +55,7 @@ from app.constants.todos import (
     TODO_RUN_FINISH_RETRY_DELAY,
     TODO_SCHEDULE_FIRE_GRACE,
     TRIGGER_TODO_FEATURE_KEY,
+    RunSkipReason,
     TodoActivityEvent,
     TodoWakeKind,
     WaitingOn,
@@ -90,7 +91,7 @@ from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.question_service import open_question_of
 from app.services.quiet_hours import get_quiet_hours, message_class
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import ActivityFacts, record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
 from app.services.todos.open_state import (
     parked_check_at,
@@ -316,7 +317,7 @@ async def _handle_held_lock(
                 todo_id,
                 doc.user_id,
                 TodoActivityEvent.RUN_SKIPPED,
-                f"dropped a {event.trigger_name} event: a run was going and it could not be held",
+                {"reason": RunSkipReason.RUN_IN_PROGRESS, "trigger": event.trigger_name},
             )
     log.info("tracked_todo.trigger_fire_held", todo_id=todo_id, events=1 + len(coalesced))
     return f"held:{todo_id} (lock held)"
@@ -344,7 +345,7 @@ async def _paused_result(
     coalesced: Sequence[TriggerOrigin],
 ) -> str | None:
     """Skip a run the account cannot make, holding fire events for the catch-up drain."""
-    if not (paused := await _paused_reason(doc)):
+    if not await _app_missing(doc):
         return None
     # Like a lapsed workflow: skip this occurrence, keep the schedule, run again once it clears.
     if origin is None:
@@ -353,8 +354,13 @@ async def _paused_result(
         )
     else:
         await _hold_fire_events_for_catch_up(doc.id, origin, coalesced)
-    await record_todo_activity(doc.id, doc.user_id, TodoActivityEvent.RUN_SKIPPED, paused)
-    log.set(tracked_todo={"paused": paused})
+    await record_todo_activity(
+        doc.id,
+        doc.user_id,
+        TodoActivityEvent.RUN_SKIPPED,
+        {"reason": RunSkipReason.APP_NOT_CONNECTED, "app": GMAIL_INTEGRATION_ID},
+    )
+    log.set(tracked_todo={"paused": RunSkipReason.APP_NOT_CONNECTED.value})
     return f"paused:{doc.id}"
 
 
@@ -380,7 +386,7 @@ async def _asking_result(
         doc.id,
         doc.user_id,
         TodoActivityEvent.RUN_SKIPPED,
-        f"not run: waiting on the answer to {question.subject_name!r}",
+        {"reason": RunSkipReason.WAITING_ON_ANSWER, "subject": question.subject_name},
     )
     log.set(tracked_todo={"asking": True})
     return f"asking:{doc.id}"
@@ -516,7 +522,10 @@ async def _wait_out_the_wall(
 async def _walled_result(todo_id: str, user_id: str, walled: CostBudgetExceededException) -> str:
     """Skip a run the cost wall refused, naming when it lifts: expected while spent, never a failed job."""
     await record_todo_activity(
-        todo_id, user_id, TodoActivityEvent.RUN_SKIPPED, f"skipped: {walled.message}"
+        todo_id,
+        user_id,
+        TodoActivityEvent.RUN_SKIPPED,
+        {"reason": RunSkipReason.USAGE_LIMIT, "period": walled.period.value},
     )
     log.set(tracked_todo={"walled": walled.period.value})
     return f"walled:{todo_id}"
@@ -562,7 +571,7 @@ async def _schedule_retry(
         doc.id,
         doc.user_id,
         TodoActivityEvent.RETRY_SCHEDULED,
-        f"attempt {attempt + 1} of {MAX_RETRY_ATTEMPTS} at {next_attempt.isoformat()}",
+        {"attempt": attempt + 1, "of": MAX_RETRY_ATTEMPTS, "at": next_attempt.isoformat()},
     )
     log.info(
         "tracked_todo.retry_enqueued",
@@ -617,7 +626,7 @@ async def _withheld_result(
         await _pause_for_owner(
             doc,
             DeactivationReason.SUBSCRIPTION_LAPSED,
-            "paused: runs need an active subscription, and resume when it starts",
+            RunSkipReason.SUBSCRIPTION_LAPSED,
             origin,
             coalesced,
         )
@@ -627,7 +636,7 @@ async def _withheld_result(
         await _pause_for_owner(
             doc,
             DeactivationReason.USER_DORMANT,
-            "paused: you have been away a while; runs resume when you are back",
+            RunSkipReason.USER_DORMANT,
             origin,
             coalesced,
         )
@@ -653,7 +662,7 @@ async def _hold_events_while_paused(
 async def _pause_for_owner(
     doc: TodoDocument,
     reason: DeactivationReason,
-    note: str,
+    skipped: RunSkipReason,
     origin: TriggerOrigin | None,
     coalesced: Sequence[TriggerOrigin],
 ) -> None:
@@ -664,7 +673,9 @@ async def _pause_for_owner(
     await todo_repository.update(
         doc.id, user_id=doc.user_id, update=TodoUpdate(pause_reason=reason)
     )
-    await record_todo_activity(doc.id, doc.user_id, TodoActivityEvent.RUN_SKIPPED, note)
+    await record_todo_activity(
+        doc.id, doc.user_id, TodoActivityEvent.RUN_SKIPPED, {"reason": skipped}
+    )
     await _hold_events_while_paused(doc.id, origin, coalesced)
 
 
@@ -680,8 +691,7 @@ async def _give_up_occurrence(
         doc.id,
         doc.user_id,
         TodoActivityEvent.OCCURRENCE_GIVEN_UP,
-        f"gave up after {MAX_RETRY_ATTEMPTS} failed attempts; the next occurrence runs as "
-        "scheduled",
+        {"attempts": MAX_RETRY_ATTEMPTS},
     )
     await _notify_run_failed(doc, RunAfter.NEXT_OCCURRENCE)
     # A watch's run is not the schedule's occurrence: only the retry count is its to clear.
@@ -724,7 +734,8 @@ async def _advance_schedule(
             doc.id,
             doc.user_id,
             TodoActivityEvent.SCHEDULED,
-            f"next run {next_run.isoformat()} ({doc.recurrence or 'once'})",
+            {"run_at": next_run.isoformat()}
+            | ({"recurrence": doc.recurrence} if doc.recurrence else {}),
         )
         log.info("tracked_todo.re_enqueued", todo_id=doc.id, next_run=next_run.isoformat())
     return True
@@ -736,8 +747,7 @@ async def _record_open_state_repair(woke: TodoDocument, next_check: datetime) ->
         woke.id,
         woke.user_id,
         TodoActivityEvent.OPEN_STATE_REPAIRED,
-        "the run ended with no next step even after being sent back, so GAIA parked it "
-        f"as unplanned with a check at {next_check.isoformat()}",
+        {"check_at": next_check.isoformat()},
     )
     waiting_on = woke.waiting_on.value if woke.waiting_on else None
     log.warning("tracked_todo.open_state_repaired", todo_id=woke.id, waiting_on=waiting_on)
@@ -782,12 +792,12 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
 _GMAIL_REF_SOURCES = frozenset({ExternalRefSource.INBOX_DESK, ExternalRefSource.GMAIL_THREAD})
 
 
-async def _paused_reason(doc: TodoDocument) -> str | None:
-    """Say why the todo cannot run right now: Gmail work without Gmail connected."""
+async def _app_missing(doc: TodoDocument) -> bool:
+    """Whether the todo cannot run right now: Gmail work without Gmail connected."""
     needs_gmail = doc.external_ref is not None and doc.external_ref.source in _GMAIL_REF_SOURCES
-    if needs_gmail and GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(doc.user_id):
-        return "skipped: Gmail is not connected"
-    return None
+    return needs_gmail and GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(
+        doc.user_id
+    )
 
 
 async def _skip_reason(
@@ -815,7 +825,7 @@ async def _skip_reason(
                 todo_id,
                 doc.user_id,
                 TodoActivityEvent.RUN_SKIPPED,
-                f"not run: the todo expired at {doc.expires_at.isoformat()}",
+                {"reason": RunSkipReason.EXPIRED, "expires_at": doc.expires_at.isoformat()},
             )
         return f"expired:{todo_id}"
 
@@ -836,8 +846,8 @@ async def _skip_reason(
             todo_id,
             doc.user_id,
             TodoActivityEvent.RUN_SKIPPED,
-            "dropped a leftover fire from an earlier schedule "
-            f"(now scheduled: {scheduled or 'nothing'})",
+            {"reason": RunSkipReason.STALE_OCCURRENCE}
+            | ({"scheduled_at": scheduled} if scheduled else {}),
         )
         return f"stale_occurrence:{todo_id}"
     return None
@@ -861,14 +871,12 @@ def _event_names(wakes: Sequence[TriggerOrigin]) -> list[str]:
     return sorted({wake.trigger_name for wake in wakes})
 
 
-def _woken_by(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) -> str:
-    """Name what woke a run, for its activity.md entries."""
+def _woken_by(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) -> ActivityFacts:
+    """Name what woke a run, as facts for its activity.md entries."""
     if origin is None:
-        return "scheduled run"
-    if not coalesced:
-        return f"run on {origin.trigger_name}"
-    names = ", ".join(_event_names([origin, *coalesced]))
-    return f"run on {1 + len(coalesced)} events ({names})"
+        return {"woken_by": TodoWakeKind.SCHEDULE}
+    names = ",".join(_event_names([origin, *coalesced]))
+    return {"woken_by": TodoWakeKind.TRIGGER, "events": 1 + len(coalesced), "triggers": names}
 
 
 def _message_class(
@@ -987,7 +995,7 @@ async def _execute_on_executor(
                     todo_id,
                     user_id,
                     TodoActivityEvent.RUN_STARTED,
-                    f"{woken_by} (conversation {conversation_id[:8]})",
+                    {**woken_by, "conversation": conversation_id},
                 ),
             )
         )
@@ -997,20 +1005,18 @@ async def _execute_on_executor(
             todo_id,
             user_id,
             TodoActivityEvent.RUN_SKIPPED,
-            f"{woken_by} waits: another run is going in its chat",
+            {"reason": RunSkipReason.CHAT_BUSY, **woken_by},
         )
         raise
     except TodoRunCancelledError:
-        await record_todo_activity(
-            todo_id, user_id, TodoActivityEvent.RUN_CANCELLED, f"{woken_by} stopped by the user"
-        )
+        await record_todo_activity(todo_id, user_id, TodoActivityEvent.RUN_CANCELLED, woken_by)
         raise
     except Exception as exc:
         await record_todo_activity(
             todo_id,
             user_id,
             TodoActivityEvent.RUN_FAILED,
-            f"{woken_by} failed ({type(exc).__name__}: {str(exc)[:160]})",
+            {**woken_by, "error": type(exc).__name__},
         )
         raise
     log.info("tracked_todo.run_completed", todo_id=todo_id)
@@ -1096,7 +1102,7 @@ async def _defer_resume(pool: ArqRedis, job: _ResumeJob, attempt: int, *, reason
                 doc.id,
                 doc.user_id,
                 TodoActivityEvent.RUN_SKIPPED,
-                f"{job.approval_id}: the run was not continued after the approval ({reason})",
+                {"reason": RunSkipReason.RESUME_DROPPED, "approval": job.approval_id},
             )
         return f"resume_dropped:{job.todo_id} ({reason})"
     await enqueue_worker_job(
@@ -1162,7 +1168,7 @@ async def _resume_holding_lock(
         return await _walled_result(todo_id, user_id, walled)
     except TodoRunCancelledError:
         await record_todo_activity(
-            todo_id, user_id, TodoActivityEvent.RUN_CANCELLED, "approval resume stopped by the user"
+            todo_id, user_id, TodoActivityEvent.RUN_CANCELLED, {"woken_by": TodoWakeKind.APPROVAL}
         )
         return f"cancelled:{todo_id}"
     except Exception as exc:
@@ -1170,7 +1176,7 @@ async def _resume_holding_lock(
             todo_id,
             user_id,
             TodoActivityEvent.RUN_FAILED,
-            f"approval resume failed ({type(exc).__name__}: {str(exc)[:160]})",
+            {"woken_by": TodoWakeKind.APPROVAL, "error": type(exc).__name__},
         )
         raise
 
@@ -1258,8 +1264,7 @@ async def _mark_todo_failed(todo_id: str, user_id: str, doc: TodoDocument) -> No
         todo_id,
         user_id,
         TodoActivityEvent.MARKED_FAILED,
-        f"stopped after {MAX_RETRY_ATTEMPTS} failed attempts; runs resume once the failed "
-        "label is removed",
+        {"attempts": MAX_RETRY_ATTEMPTS},
     )
     log.info("tracked_todo.marked_failed", todo_id=todo_id)
     await _notify_run_failed(doc, RunAfter.STOPPED)

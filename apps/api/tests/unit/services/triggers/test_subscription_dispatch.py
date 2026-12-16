@@ -440,7 +440,7 @@ class TestGating:
         )
         deps.enqueue.assert_not_awaited()
         detail = deps.activity.await_args.args[3]
-        assert detail == f"{GMAIL} matched; action: execute; held for the todo's next run"
+        assert detail == {"trigger": GMAIL, "action": "execute", "held": "next_run"}
 
     async def test_a_repeat_that_cannot_be_held_runs_now_rather_than_vanish(self, deps) -> None:
         deps.redis.redis.set = AsyncMock(return_value=None)
@@ -805,7 +805,7 @@ class TestActions:
 
         todo_id, user_id, event, detail = deps.activity.await_args.args
         assert (todo_id, user_id, event) == (TODO_ID, USER_ID, TodoActivityEvent.TRIGGER_FIRED)
-        assert detail == f"{GMAIL} matched; action: {sub.action.value}"
+        assert detail == {"trigger": GMAIL, "action": sub.action.value}
 
     async def test_an_action_that_fails_is_on_the_timeline_after_the_fire(self, deps) -> None:
         """Regression: a failed action left only "trigger_fired", reading as if it had run."""
@@ -818,12 +818,17 @@ class TestActions:
         assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
 
         assert [c.args for c in deps.activity.await_args_list] == [
-            (TODO_ID, USER_ID, TodoActivityEvent.TRIGGER_FIRED, f"{GMAIL} matched; action: notify"),
+            (
+                TODO_ID,
+                USER_ID,
+                TodoActivityEvent.TRIGGER_FIRED,
+                {"trigger": GMAIL, "action": "notify"},
+            ),
             (
                 TODO_ID,
                 USER_ID,
                 TodoActivityEvent.TRIGGER_ACTION_FAILED,
-                "notify failed: RuntimeError",
+                {"action": "notify", "error": "RuntimeError"},
             ),
         ]
 
@@ -1354,7 +1359,7 @@ class TestQuietHours:
         assert origin.payload == _NEW_THREAD
         event, detail = deps.activity.await_args.args[2:]
         assert event is TodoActivityEvent.TRIGGER_FIRED
-        assert detail.endswith("; held until your quiet hours end")
+        assert detail["held"] == "quiet_hours"
 
     async def test_a_held_event_cancelled_after_buffering_keeps_its_repeat_slot(
         self, deps, night: respx.Route
@@ -1408,7 +1413,7 @@ class TestQuietHours:
         assert origin.quiet_hours_bypass is not None
         assert origin.quiet_hours_bypass.reason == MEETING
         _, detail = deps.activity.await_args.args[2:]
-        assert detail.endswith(f". Ran during quiet hours: {MEETING}")
+        assert detail["quiet_hours"] == "bypassed"
 
     async def test_a_confident_skip_at_night_still_skips(self, deps, night: respx.Route) -> None:
         body = _night_body(can_wait=1.0, not_needed=0.99)
