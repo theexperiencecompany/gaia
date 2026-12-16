@@ -538,6 +538,7 @@ class TrackedTodoService:
         *,
         by: TodoCompleter,
         reason: str | None = None,
+        parent_id: str | None = None,
     ) -> bool:
         """Complete a tracked todo and its open sub-todos, as by: log it, mark it done, stop its watches."""
         doc = await todo_repository.get(todo_id, user_id=user_id)
@@ -549,7 +550,7 @@ class TrackedTodoService:
             return True
 
         # Sub-todos first, so a retry after a partial failure finds the parent still open.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
+        await TrackedTodoService._complete_open_sub_todos(doc, by)
 
         now = datetime.now(UTC)
 
@@ -559,7 +560,8 @@ class TrackedTodoService:
             TodoActivityEvent.COMPLETED,
             {"by": by.value}
             | ({"summary": summary} if summary else {})
-            | ({"reason": reason} if reason else {}),
+            | ({"reason": reason} if reason else {})
+            | ({"with_parent": parent_id} if parent_id else {}),
         )
 
         # Derived, never the stored one: legacy docs carry a host-side /users/<uid>/todos/<id>
@@ -580,7 +582,7 @@ class TrackedTodoService:
         await teardown_subscriptions(todo_id, user_id, reason="completed")
 
         # Again, for any sub-todo created after the first sweep and before the parent closed.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
+        await TrackedTodoService._complete_open_sub_todos(doc, by)
         # A sub-todo reports to its parent: its outcome is in the parent's next run.
         if doc.parent_todo_id:
             await record_todo_activity(
@@ -610,16 +612,15 @@ class TrackedTodoService:
         await TrackedTodoService.schedule_execution(parent_id, wake_at)
 
     @staticmethod
-    async def _complete_open_sub_todos(
-        parent: TodoDocument, summary: str | None, by: TodoCompleter
-    ) -> None:
+    async def _complete_open_sub_todos(parent: TodoDocument, by: TodoCompleter) -> None:
         for child in await todo_repository.find_sub_todos(parent.user_id, [parent.id]):
             if not child.completed:
                 await TrackedTodoService.complete_tracked_todo(
                     child.id,
                     parent.user_id,
-                    summary=summary,
+                    summary=None,
                     by=by,
+                    parent_id=parent.id,
                 )
 
     @staticmethod

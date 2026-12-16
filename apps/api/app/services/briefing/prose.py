@@ -29,7 +29,6 @@ from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.user_models import UserDocument
 from app.services.briefing.checked_call import (
     CheckedCall,
-    CheckedCallExhausted,
     Rejected,
     checked_structured_call,
 )
@@ -37,7 +36,6 @@ from app.services.briefing.claims import claim_problems
 from app.services.briefing.clock import UserClock
 from app.services.briefing.facts import Facts
 from app.services.briefing.formats import opening_line
-from app.services.briefing.metrics import count_voice_failed
 from app.services.briefing.slots import (
     SlotValues,
     referenced_facts,
@@ -231,23 +229,19 @@ async def written_brief(user_id: str, prompt: str, writing: Writing) -> Voiced:
         note = voice_correction_note(checked, voice.model_dump_json(indent=2))
         return Rejected(checked, note, voice)
 
-    try:
-        return await checked_structured_call(
-            user_id,
-            prompt,
-            CheckedCall(
-                name=_VOICE_CALL,
-                schema=BriefVoice,
-                label=BRIEF_VOICE_LABEL,
-                attempts=MAX_VOICE_ATTEMPTS,
-                check=held,
-                unreadable=voice_unreadable_note,
-                salvage=None,
-            ),
-        )
-    except CheckedCallExhausted:
-        count_voice_failed()
-        raise
+    return await checked_structured_call(
+        user_id,
+        prompt,
+        CheckedCall(
+            name=_VOICE_CALL,
+            schema=BriefVoice,
+            label=BRIEF_VOICE_LABEL,
+            attempts=MAX_VOICE_ATTEMPTS,
+            check=held,
+            unreadable=voice_unreadable_note,
+            salvage=None,
+        ),
+    )
 
 
 @dataclass(frozen=True)

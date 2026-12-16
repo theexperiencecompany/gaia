@@ -5,7 +5,7 @@ an empty list is a composition the brief can be built from.
 """
 
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 from app.agents.prompts import brief_check_prompts as says
 from app.constants.briefing import (
@@ -322,6 +322,13 @@ def _shared_heading_problems(composition: BriefComposition) -> list[str]:
         for key, at in numbers.items()
         if len(at) > 1
     ]
+
+
+def must_show_problems(placed: Iterable[int], pool: FactPool) -> list[str]:
+    """Return the must-show items the composer placed nowhere, for it to write in itself."""
+    placed_ids = set(placed)
+    left_out = [i for i, c in pool.items.items() if c.must_show and i not in placed_ids]
+    return [says.MUST_SHOW_LEFT_OUT.format(ids=", ".join(map(str, left_out)))] if left_out else []
 
 
 def composition_problems(

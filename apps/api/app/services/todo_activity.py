@@ -10,8 +10,8 @@ without a cycle.
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
+import json
 import re
-import shlex
 from typing import Protocol
 
 from app.constants.todos import ActivityActor, TodoActivityEvent, WaitingOn
@@ -25,15 +25,24 @@ from shared.py.wide_events import log
 #: twice is the same entry twice, whoever wrote it.
 TIMESTAMPED_ENTRY = re.compile(r"^- \d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 #: One code-written entry: its time, its event and its facts.
-_CODE_ENTRY = re.compile(r"^- (?P<at>\S+) \[(?P<event>[a-z_]+)\] ?(?P<facts>.*)$")
+_CODE_ENTRY = re.compile(r"^- (\S+) \[([a-z_]+)\] ?(.*)$")
+#: A value written bare: one token a reader cannot mistake; anything else is a JSON string.
+_BARE_VALUE = re.compile(r"[\w@%+=:,./-]+")
+#: One key=value fact, its value bare or a JSON string (one line, whatever it holds).
+_FACT = re.compile(r'(\w+)=("(?:[^"\\]|\\.)*"|[\w@%+=:,./-]+)(?: |$)')
 
 #: What an entry records: each fact by its name.
 ActivityFacts = Mapping[str, str | int]
 
 
+def _written(value: str | int) -> str:
+    text = str(value)
+    return text if _BARE_VALUE.fullmatch(text) else json.dumps(text)
+
+
 def activity_facts(facts: ActivityFacts) -> str:
-    """Write facts as an entry carries them: key=value, a value with spaces quoted."""
-    return " ".join(f"{key}={shlex.quote(str(value))}" for key, value in facts.items())
+    """Write facts as an entry carries them: key=value on one line, a value with spaces or breaks as JSON."""
+    return " ".join(f"{key}={_written(value)}" for key, value in facts.items())
 
 
 def activity_line(
@@ -46,25 +55,38 @@ def activity_line(
 
 def activity_entries(activity: str | None) -> list[TodoActivityEntry]:
     """Read activity.md as entries: each code line as its event and facts, any other line as text."""
-    entries: list[TodoActivityEntry] = []
-    for line in (activity or "").splitlines():
-        if not line.strip():
-            continue
-        entries.append(_entry(line))
-    return entries
+    return [_entry(line) for line in (activity or "").splitlines() if line.strip()]
+
+
+def _facts(detail: str) -> dict[str, str] | None:
+    """Read an entry's facts, or None when the detail is not facts (an entry from before them)."""
+    facts: dict[str, str] = {}
+    at = 0
+    while at < len(detail):
+        found = _FACT.match(detail, at)
+        if found is None:
+            return None
+        key, value = found.groups()
+        facts[key] = json.loads(value) if value.startswith('"') else value
+        at = found.end()
+    return facts
 
 
 def _entry(line: str) -> TodoActivityEntry:
     match = _CODE_ENTRY.match(line)
-    if match is None or match["event"] not in TodoActivityEvent:
+    if match is None:
         return TodoActivityEntry(text=line.removeprefix("- "))
-    at = datetime.fromisoformat(match["at"])
-    event = TodoActivityEvent(match["event"])
-    words = shlex.split(match["facts"])
-    if not all("=" in word for word in words):
-        # An entry written before entries were facts: its detail stays as it was written.
-        return TodoActivityEntry(at=at, event=event, text=match["facts"])
-    return TodoActivityEntry(at=at, event=event, facts=dict(w.split("=", 1) for w in words))
+    stamp, name, detail = match.groups()
+    try:
+        at = datetime.fromisoformat(stamp)
+    except ValueError:
+        at = None
+    if at is None or name not in TodoActivityEvent:
+        return TodoActivityEntry(text=line.removeprefix("- "))
+    facts = _facts(detail)
+    if facts is None:
+        return TodoActivityEntry(at=at, event=TodoActivityEvent(name), text=detail)
+    return TodoActivityEntry(at=at, event=TodoActivityEvent(name), facts=facts)
 
 
 async def record_todo_activity(
@@ -99,6 +121,18 @@ def run_finished_marker(run_id: str) -> str:
     return f"[{TodoActivityEvent.RUN_FINISHED.value}] {activity_facts({'run': run_id})} "
 
 
+def run_finished_markers(run_id: str) -> tuple[str, str]:
+    """Every name one run's finish entry goes by, including the sentence form written before facts."""
+    return run_finished_marker(run_id), f"[{TodoActivityEvent.RUN_FINISHED.value}] run {run_id}:"
+
+
+def run_finished_recorded(activity: str | None, run_id: str) -> bool:
+    """Whether the log already holds this run's finish entry, in either form."""
+    return activity is not None and any(
+        marker in activity for marker in run_finished_markers(run_id)
+    )
+
+
 async def record_run_finished(todo_id: str, user_id: str, run_id: str, facts: str) -> None:
     """Append a run's finish entry exactly once, retrying a failed write with backoff.
 
@@ -110,7 +144,7 @@ async def record_run_finished(todo_id: str, user_id: str, run_id: str, facts: st
     line = f"- {stamp} {run_finished_marker(run_id)}{facts}".rstrip()
     async for attempt in TRANSIENT_STORE_RETRY.copy():
         with attempt:
-            await append_activity(todo_id, user_id, line, once=run_finished_marker(run_id))
+            await append_activity(todo_id, user_id, line, once=run_finished_markers(run_id))
 
 
 class ScheduleFieldChanges(Protocol):

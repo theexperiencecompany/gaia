@@ -1238,7 +1238,7 @@ class TestCompletingAParentCompletesItsSubTodos:
             _CHILD_ID,
             USER_ID,
             TodoActivityEvent.COMPLETED,
-            {"by": "gaia", "summary": "Desk retired"},
+            {"by": "gaia", "with_parent": _PARENT_ID},
         )
         assert mock_repo.find_sub_todos.await_args_list[0] == call(USER_ID, [_PARENT_ID])
 
@@ -1272,7 +1272,7 @@ class TestCompletingAParentCompletesItsSubTodos:
             _CHILD_ID,
             USER_ID,
             TodoActivityEvent.COMPLETED,
-            {"by": "gaia", "summary": "Desk retired"},
+            {"by": "gaia", "with_parent": _PARENT_ID},
         )
 
 

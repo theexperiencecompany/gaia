@@ -117,9 +117,7 @@ def _patch_repo(store: _MemoryReminderStore):
 def _patch_delivery_edges(paid: bool = True):
     """Double the plan read and the notify pipeline, whose own delivery is proven in test_notify_pipeline_real."""
     paid_m = AsyncMock(return_value=paid)
-    notify_m = AsyncMock(
-        return_value=Notified(record=MagicMock(), target=InApp(reason="no_chat_app"))
-    )
+    notify_m = AsyncMock(return_value=Notified(record=MagicMock(), target=InApp()))
     patchers = (
         patch(f"{REMINDER_TASKS}.is_paid", new=paid_m),
         patch(f"{REMINDER_TASKS}.notification_service.notify", new=notify_m),

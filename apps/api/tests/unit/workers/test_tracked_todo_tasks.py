@@ -1721,7 +1721,7 @@ class TestATodoWaitingOnItsQuestion:
         assert (
             TodoActivityEvent.RUN_SKIPPED,
             "reason=waiting_on_answer "
-            "subject='Share the Hospitality Program Tasks database with GAIA?'",
+            'subject="Share the Hospitality Program Tasks database with GAIA?"',
         ) in _recorded(activity)
 
     # A cron recurrence counts from now, not from the anchor: the clock is pinned past the anchor.
