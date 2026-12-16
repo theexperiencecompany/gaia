@@ -30,6 +30,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
+from sqlalchemy.orm import aliased
 
 from app.constants.cache import TODO_CACHE_PREFIX
 from app.constants.todos import (
@@ -587,16 +588,6 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         # pragma: no mutate end
         return {str(row[Todo.__table__.c.parent_todo_id]): int(row[open_count]) for row in rows}
 
-    async def list_active_gaia_tracked_since(
-        self, user_id: str, *, completed_since: datetime
-    ) -> list[TodoDocument]:
-        """Tracked todos open or completed since completed_since — the VFS set for /workspace/gaia-tasks/."""
-        return await self._find(
-            Todo.user_id == user_id,
-            labelled(GAIA_TRACKED_LABEL),
-            open_or_completed_since(completed_since),
-        )
-
     async def list_tracked_heads_since(
         self, user_id: str, *, completed_since: datetime
     ) -> list[TrackedTodoHead]:
@@ -755,13 +746,22 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Every active trigger_name watch on an incomplete todo, read without the todos.
 
         Found by the user's account (Gmail registers no Composio instance) and by the Composio
-        instance on the event, which spans users; a watch found both ways is returned once.
+        instance on the event, which spans users: every todo holding an active watch on that
+        instance, whatever its trigger, so its account-level watch is reached too. A watch found
+        both ways is returned once.
         """
         owners: list[ColumnElement[bool]] = []
         if user_id is not None:
             owners.append(Todo.user_id == user_id)
         if composio_trigger_id is not None:
-            owners.append(Watch.composio_trigger_ids.contains([composio_trigger_id]))
+            sibling = aliased(Watch)
+            owners.append(
+                exists().where(
+                    sibling.todo_id == Todo.id,
+                    sibling.composio_trigger_ids.contains([composio_trigger_id]),
+                    sibling.status == TriggerSubscriptionStatus.ACTIVE.value,
+                )
+            )
         watches: dict[tuple[str, str], TodoWatch] = {}
         for owner in owners:
             rows = await self._rows(

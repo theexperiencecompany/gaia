@@ -961,7 +961,7 @@ class TestTodosRepository:
         cutoff = datetime.now(UTC) - timedelta(days=7)
         await repo.create(make_doc(user_id=USER_U, title="tracked", labels=[GAIA_TRACKED_LABEL]))
         await repo.create(make_doc(user_id=USER_U, title="user", labels=[]))
-        gaia = await repo.list_active_gaia_tracked_since(USER_U, completed_since=cutoff)
+        gaia = await repo.list_tracked_heads_since(USER_U, completed_since=cutoff)
         users = await repo.list_active_user_todos_since(USER_U, completed_since=cutoff)
         assert [t.title for t in gaia] == ["tracked"]
         assert [t.title for t in users] == ["user"]
@@ -1180,6 +1180,23 @@ class TestTodosRepository:
             (a.id, shared.id),
             (b.id, shared.id),
         }
+
+    async def test_find_active_watches_by_instance_reaches_the_todos_account_level_watch(
+        self, repo, make_doc
+    ):
+        poll = _subscription(
+            trigger_name="gmail_poll_inbox",
+            resolution=SubscriptionResolution.TRIGGER_ID,
+            composio_trigger_ids=["ti_poll"],
+        )
+        account = _subscription()
+        todo = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[poll, account]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=None, composio_trigger_id="ti_poll"
+        )
+
+        assert found == [TodoWatch(todo.id, account)]
 
     async def test_find_active_watches_by_user_is_user_and_trigger_scoped(self, repo, make_doc):
         gmail, calendar = (
@@ -3492,7 +3509,7 @@ class TestScopedReads:
                 )
             )
 
-        tracked = await repo.list_active_gaia_tracked_since(USER_U1, completed_since=since)
+        tracked = await repo.list_tracked_heads_since(USER_U1, completed_since=since)
         classic = await repo.list_active_user_todos_since(USER_U1, completed_since=since)
 
         assert sorted(t.title for t in tracked) == ["at", "open"]

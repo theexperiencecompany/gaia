@@ -242,6 +242,28 @@ class TestResolution:
         assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-2"}) == 0
         deps.repo.find_open_by_ids.assert_not_awaited()
 
+    async def test_a_watch_that_cannot_be_evaluated_does_not_stop_the_others(self, deps) -> None:
+        poisoned = _subscription(
+            conditions=[
+                SubscriptionCondition(
+                    field_name="thread_id", operator=ConditionOperator.EQUALS, value="t-1"
+                )
+            ]
+        )
+        healthy = _subscription()
+        deps.subscribers[:] = [
+            _todo(id="a" * 24, trigger_subscriptions=[poisoned]),
+            _todo(id="b" * 24, trigger_subscriptions=[healthy]),
+        ]
+
+        with patch(
+            f"{_MOD}.conditions_match", side_effect=[OverflowError("too large"), True, True]
+        ):
+            fired = await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-1"})
+
+        assert fired == 1
+        deps.repo.find_open_by_ids.assert_awaited_once_with(["b" * 24])
+
     async def test_only_the_todos_a_watch_matches_are_loaded(self, deps) -> None:
         watching = _subscription(
             conditions=[

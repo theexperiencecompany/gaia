@@ -43,6 +43,7 @@ from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.trigger_subscription_models import (
     ConditionOperator,
     SubscriptionAction,
+    TodoWatch,
     TriggerOrigin,
     TriggerSubscription,
     TriggerSubscriptionStatus,
@@ -99,7 +100,7 @@ async def dispatch_to_subscribed_todos(
         dict.fromkeys(
             watch.todo_id
             for watch in watches
-            if _event_matches(watch.subscription, trigger_name, trigger_id, payload)
+            if _watch_matches(watch, trigger_name, trigger_id, payload)
         )
     )
     log.set_ns("trigger", todo_watches=len(watches), todos_matched=len(matched))
@@ -153,6 +154,28 @@ def _tracked_threads(todo: TodoDocument, subscription: TriggerSubscription) -> f
     if ref is not None and ref.source is ExternalRefSource.GMAIL_THREAD:
         pinned.add(ref.id)
     return frozenset(pinned)
+
+
+def _watch_matches(
+    watch: TodoWatch,
+    trigger_name: str,
+    trigger_id: str | None,
+    payload: dict[str, object],
+) -> bool:
+    """Whether one watch wants the event; a watch that cannot be evaluated never stops the others."""
+    try:
+        return _event_matches(watch.subscription, trigger_name, trigger_id, payload)
+    except Exception as e:
+        log.error(
+            "todo_subscription.match_failed",
+            todo_id=watch.todo_id,
+            subscription_id=watch.subscription.id,
+            trigger_name=trigger_name,
+            error=str(e),
+            error_type=type(e).__name__,
+            exc_info=True,
+        )
+        return False
 
 
 def _event_matches(

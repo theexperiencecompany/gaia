@@ -78,7 +78,6 @@ def mock_repo():
     ):
         m.get = AsyncMock(return_value=None)
         m.find_tracked_by_short_id = AsyncMock(return_value=[])
-        m.list_active_gaia_tracked_since = AsyncMock(return_value=[])
         m.is_valid_id = is_object_id
         yield m
 

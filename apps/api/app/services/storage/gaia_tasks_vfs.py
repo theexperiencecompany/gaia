@@ -242,7 +242,7 @@ def _write_changed_docs(
         if read_marker(marker_path) == sig and folder.is_dir():
             continue
 
-        bodies = doc["bodies"]
+        bodies: GaiaTaskBodies | None = doc["bodies"]
         if bodies is None:
             raise ValueError(
                 f"gaia-task {doc['id']} is stale on disk but its bodies were not loaded"
