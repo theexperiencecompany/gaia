@@ -600,3 +600,20 @@ def test_shipped_base_fails_when_the_mark_cannot_be_read(repo: Path, tmp_path: P
     assert result.returncode != 0
     assert "Shipped mark unreadable" in result.stdout
     assert env == ""
+
+
+def test_base_rev_for_a_change_on_a_merge_group_is_the_commit_the_group_was_built_on(
+    repo: Path,
+) -> None:
+    """Regression: regression-proof diffed a queued PR against master and charged it with #2288's tests."""
+    ahead = _queue(repo)
+    env = {"GAIA_PR_BASE": "master", "MERGE_GROUP_BASE_SHA": ahead}
+
+    assert _run(repo, "base-rev", "--change", **env).stdout.strip() == ahead
+    assert _run(repo, "base-rev", **env).stdout.strip() == "origin/master"
+
+
+def test_base_rev_for_a_change_off_a_merge_group_is_the_ordinary_base(repo: Path) -> None:
+    assert (
+        _run(repo, "base-rev", "--change", GAIA_PR_BASE="master").stdout.strip() == "origin/master"
+    )

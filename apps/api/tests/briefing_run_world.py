@@ -165,7 +165,7 @@ TODAY_START = datetime(2026, 10, 13, 18, 30, tzinfo=UTC)
 WEEK_AHEAD_END = TODAY_START + timedelta(days=8)
 EVENT = BriefingEvent(date="2026-10-14", start="11:00", title="Sequoia")
 FRIDAY_PITCH = BriefingEvent(date="2026-10-16", start="15:00", title="Pitch to Accel")
-CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority")
+CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 RENDERED = RenderedImage(image=b"edition-png", fold=0.3, paper=(0.1, 0.2, 0.9, 0.8))
 BRIEF_ID = "brief_abc123"
 EDITION_KEY = "edition0key0of0the0brief0abc0123"
@@ -972,7 +972,7 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         return MemorySearchResult(memories=facts, has_confident_match=bool(facts))
 
     async def chat_target(user_id: str) -> ChatChannel | InApp:
-        return w.chat if user_id == USER and w.chat else InApp(reason="no_chat_app")
+        return w.chat if user_id == USER and w.chat else InApp()
 
     async def calendar_of(user_id: str, start: datetime, end: datetime) -> object:
         if isinstance(w.calendar, CalendarGap):

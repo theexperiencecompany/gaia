@@ -203,7 +203,7 @@ async def format_tool_call_entry(
     timestamp = datetime.now(UTC).isoformat()
 
     # Look up mcp_ui metadata. Try the global registry first (covers platform
-    # tools); fall back to MCPClient._tools for per-user MCP tools.
+    # tools); fall back to the user's MCP tools for per-user MCP tools.
     mcp_ui, mcp_server_url = _registry_mcp_ui_metadata(tool_registry, tool_name_raw)
 
     if mcp_ui is None and user_id:
@@ -334,7 +334,7 @@ async def _resolve_mcp_ui_metadata(
     """Pull mcp_ui + mcp_server_url off the user's MCPClient tool object."""
     try:
         mcp_client = await get_mcp_client(user_id)
-        for tools in mcp_client._tools.values():
+        for tools in (await mcp_client.named_tools()).values():
             for tool in tools:
                 if tool.name == tool_name:
                     meta = getattr(tool, "metadata", None)

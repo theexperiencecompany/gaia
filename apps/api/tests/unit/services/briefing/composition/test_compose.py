@@ -3,6 +3,7 @@
 Faked seams: the structured model call and the heading check.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 
@@ -29,8 +30,9 @@ from app.models.brief_composition_models import (
     ComposedChart,
     ComposedItem,
     ComposedItems,
+    placed_items,
 )
-from app.models.brief_item_models import ItemState
+from app.models.brief_item_models import GroupState, ItemState
 from app.models.brief_pool_models import DataSeries, GoalState, SeriesPoint, SeriesShape
 from app.services.briefing import checked_call
 from app.services.briefing.composition import compose, headings as heading_check
@@ -211,6 +213,26 @@ class TestOneCall:
         assert '"Maya is waiting on the term sheet."' in prompt
         assert "{" not in prompt.split("## The pool", 1)[1].split("## Three compositions", 1)[0]
 
+    async def test_a_must_show_item_reaches_the_model_marked_with_its_reason(
+        self, model: AsyncMock
+    ) -> None:
+        failed = BriefCandidate(
+            origin=CandidateOrigin.FAILED_RUN,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.FAILED,
+            title="Nightly sync failed",
+            must_show=True,
+        )
+        pool = replace(POOL, items={**POOL.items, 3: failed})
+
+        await compose_brief(USER, pool, DAILY)
+
+        prompt = _prompt(model)
+        assert "3. [GAIA] failed: Nightly sync failed" in prompt
+        assert "must show: failed" in prompt.split("3. [GAIA]", 1)[1].split("\n", 1)[0]
+        assert "must show" not in prompt.split("1. [Gmail]", 1)[1].split("\n", 1)[0]
+
     async def test_the_example_compositions_reach_the_model_as_json(self, model: AsyncMock) -> None:
         """Regression: the examples went out with every brace doubled, {{"blocks": [...]}}."""
         await compose_brief(USER, POOL, DAILY)
@@ -341,6 +363,71 @@ class TestItemWording:
         )
         problem = says.FACT_HAS_NO_FIELD.format(written="[[fact:1.time]]", id=1, field="time")
         assert says.SLOT_PROBLEM.format(field=field, problem=problem) in _prompt(model, 1)
+
+
+class TestAMustShowItemTheComposerLeftOut:
+    FAILED = BriefCandidate(
+        origin=CandidateOrigin.FAILED_RUN,
+        source="gaia",
+        app="GAIA",
+        state=ItemState.FAILED,
+        title="Nightly sync failed",
+        must_show=True,
+    )
+    POOL = replace(POOL, items={**POOL.items, 3: FAILED})
+    WITH_IT = BriefComposition(
+        blocks=[
+            *_GOOD.blocks,
+            ComposedItems(
+                kind="items",
+                state=GroupState.NEEDS_YOU,
+                heading="Needs you",
+                items=[
+                    ComposedItem(
+                        id=3,
+                        action=BriefAction.REVIEW,
+                        outcome=None,
+                        title="The nightly sync failed again",
+                        detail=None,
+                    )
+                ],
+            ),
+        ]
+    )
+
+    async def test_the_composer_is_sent_back_naming_it_and_writes_it_itself(
+        self, model: AsyncMock
+    ) -> None:
+        model.side_effect = [_GOOD, self.WITH_IT]
+
+        composed = await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 2
+        assert says.MUST_SHOW_LEFT_OUT.format(ids="3") in _prompt(model, 1)
+        assert (composed.written, composed.salvaged) == (self.WITH_IT, False)
+
+    async def test_one_it_still_leaves_out_fails_loud_and_code_places_it(
+        self, model: AsyncMock
+    ) -> None:
+        model.side_effect = [_GOOD, _GOOD]
+
+        async with captured_wide_event() as event:
+            composed = await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 2
+        assert composed.salvaged
+        placed = [i.id for b in composed.written.blocks for i in placed_items(b)]
+        assert 3 in placed
+        assert any(w["msg"] == "briefing.must_show_left_out" for w in event["errors"])
+
+    async def test_a_composer_that_places_it_the_first_time_is_not_asked_again(
+        self, model: AsyncMock
+    ) -> None:
+        model.return_value = self.WITH_IT
+
+        await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 1
 
 
 class TestRetryThenFailLoud:

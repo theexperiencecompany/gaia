@@ -6,6 +6,7 @@ for one tool list cannot coexist. A recipe is read in one statement: its columns
 whose replays failed it, as an ordered JSON subquery.
 """
 
+from collections.abc import Sequence
 from typing import ClassVar
 
 from sqlalchemy import (
@@ -73,6 +74,16 @@ class ScoutRecipesRepository(PostgresRepository[ScoutRecipeDocument, ScoutRecipe
             ScoutRecipeRow.tool_fingerprint == tool_fingerprint,
             ScoutRecipeRow.user_id.is_(None),
         )
+
+    async def lock_existing(self, recipe_ids: Sequence[str]) -> list[str]:
+        """Lock the recipes that exist until the transaction ends; return their ids.
+
+        A scout adopting a locked recipe waits, then fails its foreign key once the recipe is deleted.
+        """
+        statement = (
+            select(ScoutRecipeRow.id).where(ScoutRecipeRow.id.in_(recipe_ids)).with_for_update()
+        )
+        return [str(recipe_id) for recipe_id in await self._scalars(statement)]
 
     @unit_of_work
     async def store(self, recipe: ScoutRecipeDocument) -> ScoutRecipeDocument:

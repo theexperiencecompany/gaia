@@ -274,17 +274,12 @@ class TestCompleteOnboarding:
         sample_onboarding_request: OnboardingRequest,
         sample_user: UserDocument,
     ) -> None:
-        """The pipeline, starter todo, and seeded conversation are now earned only by connecting Gmail."""
+        """The pipeline and starter todo are now earned only by connecting Gmail."""
         mock_repo.complete_onboarding.return_value = sample_user
 
-        with patch(
-            "app.services.conversation.seeding_utils.seed_holo_card_conversation",
-            new_callable=AsyncMock,
-        ) as mock_seed:
-            await complete_onboarding(sample_user_id, sample_onboarding_request)
+        await complete_onboarding(sample_user_id, sample_onboarding_request)
 
         assert await queued_job_names(arq_queue) == []
-        mock_seed.assert_not_awaited()
 
     async def test_seeds_the_getting_started_conversation_and_persists_its_id(
         self,

@@ -5,6 +5,7 @@ import pytest
 from app.agents.prompts.comms_prompts import (
     COMMS_AGENT_PROMPT,
     outcome_delivery_note,
+    tell_prompt,
     tracked_todo_delivery_note,
 )
 from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
@@ -207,3 +208,17 @@ def test_the_hand_off_acknowledgment_never_names_the_final_act_an_approval_may_h
     )[0]
     assert "never its final act" in moment
     assert "may wait on their approval" in moment
+
+
+class TestTellPrompt:
+    def test_the_writer_sees_the_facts_the_button_labels_and_the_chat_so_far(self) -> None:
+        prompt = tell_prompt('{"kind": "x"}', ["Open in GAIA", "View todo"], "user: hi")
+
+        assert 'Facts (JSON):\n{"kind": "x"}' in prompt
+        assert "Buttons under your message: Open in GAIA, View todo." in prompt
+        assert prompt.endswith("The conversation these come from, most recent last:\nuser: hi")
+
+    def test_with_no_buttons_and_no_chat_it_says_so_and_adds_nothing(self) -> None:
+        prompt = tell_prompt("{}", [], "")
+
+        assert prompt.endswith("Facts (JSON):\n{}\n\nNo buttons.")
