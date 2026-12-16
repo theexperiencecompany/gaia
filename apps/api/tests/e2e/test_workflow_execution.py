@@ -34,6 +34,7 @@ from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.api.v1.middleware import tiered_rate_limiter
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -560,7 +561,7 @@ class TestWorkflowExecutionFailurePropagation:
         monkeypatch.setattr(WorkflowScheduler, "initialize", AsyncMock())
         monkeypatch.setattr(WorkflowScheduler, "close", AsyncMock())
         monkeypatch.setattr(
-            workflow_tasks.conversation_repository,
+            conversation_repository,
             "find_workflow_conversation_id",
             AsyncMock(return_value="conv-workflow-1"),
         )
