@@ -6,18 +6,23 @@ Writes that would break it are refused with the problems spelled out for the
 model; the worker repairs a run that ends without one.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import zlib
 
 from app.constants.todos import (
     CODE_SET_CHECK_SPREAD,
     MAX_NEXT_CHECK_AHEAD,
     OPEN_STATE_REPAIR_CHECK,
+    TODO_ANCHORED_RECURRENCES,
+    TODO_INTERVAL_RECURRENCES,
     WaitingOn,
     WakeReason,
 )
 from app.models.todo_models import TodoDocument, TodoUpdate
 from app.services.todos.errors import OpenStateError
+from app.utils.cron_utils import CronError, get_next_run_time
+from app.utils.timezone import Timezone
+from shared.py.wide_events import log
 
 # A duration resolved at parse time lands a moment under its limit by validation time.
 _LIMIT_SLACK = timedelta(minutes=5)
@@ -101,6 +106,16 @@ def _next_check_problems(doc: TodoDocument, now: datetime) -> list[str]:
     return []
 
 
+def reopened_next_step(doc: TodoDocument, timezone: str | None, now: datetime) -> TodoUpdate:
+    """Return the next step a reopened todo gets back, as completing it ended its schedule.
+
+    A recurring todo runs at its next occurrence; any other is parked to be planned.
+    """
+    if doc.recurrence and (next_run := next_occurrence(doc.recurrence, timezone)):
+        return TodoUpdate(scheduled_at=next_run)
+    return TodoUpdate(scheduled_at=parked_check_at(doc.id, now), waiting_on=WaitingOn.UNPLANNED)
+
+
 def wake_reason(doc: TodoDocument) -> WakeReason:
     """Why a scheduled run of this non-recurring todo woke, once its budget was spent."""
     match doc.waiting_on:
@@ -148,3 +163,47 @@ def describe_open_state(doc: TodoDocument, now: datetime) -> str:
             return f"waiting on its sub-todos, backup check {when}"
         case WaitingOn.UNPLANNED:
             return f"not planned yet, plan it {when}"
+
+
+def next_occurrence(
+    recurrence: str,
+    recurrence_tz: str | None = None,
+    anchor: datetime | None = None,
+) -> datetime | None:
+    """Return a recurring todo's next run in UTC, evaluated in recurrence_tz; None when unrecognised.
+
+    "daily"/"weekly" keep the anchor's wall-clock time, so a late run never drifts it.
+    """
+    # Canonical, offset-safe zone resolution (a stored ±HH:MM won't crash here).
+    home_tz = Timezone.parse_strict(recurrence_tz)
+    tz = home_tz.tzinfo
+
+    now_utc = datetime.now(UTC)
+
+    if recurrence in TODO_INTERVAL_RECURRENCES:
+        # Intervals are deltas from "now" — drift is acceptable/expected.
+        return now_utc + TODO_INTERVAL_RECURRENCES[recurrence]
+
+    if recurrence in TODO_ANCHORED_RECURRENCES:
+        step = TODO_ANCHORED_RECURRENCES[recurrence]
+        if anchor is None:
+            # No anchor available — fall back to a plain delta from now.
+            return now_utc + step
+        # Anchor to the original local wall-clock time. Advance whole
+        # days/weeks from the anchor until strictly after now, preserving
+        # the time-of-day (and weekday for weekly).
+        anchor_local = anchor.astimezone(tz)
+        next_local = anchor_local
+        if next_local <= now_utc.astimezone(tz):
+            elapsed = now_utc.astimezone(tz) - anchor_local
+            steps_to_skip = (elapsed // step) + 1
+            next_local = anchor_local + step * steps_to_skip
+        return next_local.astimezone(UTC)
+
+    # Cron expression — evaluate in the user's local timezone via the canonical
+    # helper (single source of cron-in-zone math + observability).
+    try:
+        return get_next_run_time(recurrence, now_utc, home_tz)
+    except CronError:
+        log.warning("tracked_todo.next_run_unrecognised", recurrence=recurrence)
+        return None

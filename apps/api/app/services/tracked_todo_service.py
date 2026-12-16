@@ -35,6 +35,7 @@ from app.constants.todos import (
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.db.vector.canvas_vectors import (
     CanvasRow,
@@ -84,6 +85,7 @@ from app.services.todos.errors import (
 from app.services.todos.external_ref_watch import watch_external_ref
 from app.services.todos.open_state import (
     describe_open_state,
+    reopened_next_step,
     require_open_state,
 )
 from app.services.todos.todo_service import (
@@ -101,6 +103,9 @@ from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRefReopened
 from shared.py.wide_events import log
+
+#: Who gives a reopened todo its schedule back, in its activity log.
+REOPENED_REARM_ACTOR = "GAIA, re-arming the reopened todo"
 
 CANVAS_TEMPLATE = """# {title}
 
@@ -679,6 +684,27 @@ class TrackedTodoService:
             fresh.id, fresh.user_id, notes, expected_updated_at=fresh.updated_at
         )
         return repaired is not None
+
+    @staticmethod
+    async def rearm_reopened(user_id: str, todo_ids: Sequence[str]) -> None:
+        """Give each reopened tracked todo left without a schedule its next step back, and queue it."""
+        hours = await user_repository.get_hours(user_id)
+        if hours is None:
+            raise LookupError(f"Reopened todos {list(todo_ids)} belong to no user {user_id}")
+        now = datetime.now(UTC)
+        for doc in await todo_repository.find_by_ids(user_id, list(todo_ids)):
+            if doc.completed or doc.scheduled_at is not None:
+                continue
+            step = reopened_next_step(doc, hours.timezone, now)
+            armed = await todo_repository.update_if_scheduled_at(
+                doc.id, user_id, expected=None, update=step
+            )
+            if armed is None or armed.scheduled_at is None:
+                # Scheduled by someone else since it was read; that schedule stands.
+                continue
+            await record_field_changes(doc.id, user_id, step, by=REOPENED_REARM_ACTOR)
+            await record_waiting_change(doc.id, user_id, step, by=REOPENED_REARM_ACTOR)
+            await TrackedTodoService.schedule_execution(doc.id, armed.scheduled_at)
 
     @staticmethod
     async def schedule_execution(

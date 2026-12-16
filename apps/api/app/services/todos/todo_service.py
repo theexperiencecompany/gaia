@@ -276,7 +276,7 @@ async def reopening_todos(
     Before it, a ref another open todo holds is refused and each reopened todo's ref is
     watched again, as a completed todo's watch never fires; when the write does not land,
     those watches go and every todo stays completed. Once it lands, each reopened tracked
-    todo logs the reopen (detail) and shows as open in canvas search again.
+    todo logs the reopen (detail), is scheduled again and shows as open in canvas search.
     """
     if not reopening:
         yield
@@ -301,6 +301,12 @@ async def reopening_todos(
     for todo_id in reopened_tracked:
         await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, detail)
     if reopened_tracked:
+        from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
+            tracked_todo_service,
+        )
+
+        # Completing ended its schedule; the reopened todo gets its next step back.
+        await tracked_todo_service.rearm_reopened(user_id, reopened_tracked)
         schedule_gaia_tasks_sync(user_id)
 
 

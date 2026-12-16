@@ -68,6 +68,7 @@ from app.services.tracked_todo_service import (
 )
 from app.services.triggers.subscription_service import SubscriptionError
 from app.utils.occurrence import occurrence_stamp
+from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event
@@ -2086,3 +2087,61 @@ class TestACreatedTodoNeedsANextStep:
             "- 2026-09-13T12:00:00+00:00 [waiting_changed] waiting on event, "
             "by GAIA in conversation 00f7c88f"
         )
+
+
+class TestReopeningGivesTheTodoItsScheduleBack:
+    """Completing ends a todo's schedule, so reopening it arms the next step it lost."""
+
+    @pytest.fixture
+    def rearm(self, mock_repo, mock_deps):
+        mock_repo.update_if_scheduled_at = AsyncMock(
+            side_effect=lambda todo_id, user_id, *, expected, update: _todo_doc(
+                **update.model_dump(exclude_unset=True)
+            )
+        )
+        with (
+            patch(f"{_MOD}.user_repository.get_hours", new_callable=AsyncMock) as hours,
+            patch.object(TrackedTodoService, "schedule_execution", new_callable=AsyncMock) as queue,
+        ):
+            hours.return_value = SimpleNamespace(timezone="Asia/Kolkata")
+            yield SimpleNamespace(repo=mock_repo, queue=queue)
+
+    async def test_a_recurring_todo_runs_at_its_next_occurrence(self, rearm):
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc(recurrence="0 7 * * *")])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
+
+        step = rearm.repo.update_if_scheduled_at.await_args.kwargs["update"]
+        assert rearm.repo.update_if_scheduled_at.await_args.kwargs["expected"] is None
+        local = step.scheduled_at.astimezone(Timezone.parse_strict("Asia/Kolkata").tzinfo)
+        assert (local.hour, local.minute) == (7, 0)
+        assert step.scheduled_at > datetime.now(UTC)
+        assert "waiting_on" not in step.model_fields_set
+        rearm.queue.assert_awaited_once_with(TODO_ID, step.scheduled_at)
+
+    async def test_a_one_shot_todo_is_parked_to_be_planned(self, rearm):
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc()])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
+
+        step = rearm.repo.update_if_scheduled_at.await_args.kwargs["update"]
+        assert step.waiting_on is WaitingOn.UNPLANNED
+        assert step.scheduled_at > datetime.now(UTC)
+        rearm.queue.assert_awaited_once_with(TODO_ID, step.scheduled_at)
+
+    async def test_a_todo_the_reopen_already_scheduled_keeps_its_time(self, rearm):
+        kept = datetime.now(UTC) + timedelta(hours=3)
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc(scheduled_at=kept)])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
+
+        rearm.repo.update_if_scheduled_at.assert_not_awaited()
+        rearm.queue.assert_not_awaited()
+
+    async def test_a_todo_scheduled_meanwhile_is_not_queued_twice(self, rearm):
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc()])
+        rearm.repo.update_if_scheduled_at = AsyncMock(return_value=None)
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
+
+        rearm.queue.assert_not_awaited()

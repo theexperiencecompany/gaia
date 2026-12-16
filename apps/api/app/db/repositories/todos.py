@@ -104,6 +104,8 @@ _INBOX_DESK = "inbox_desk"
 _TOTAL = "total"
 _COMPLETED = "completed"
 _COMPLETED_AT = "completed_at"
+# A completed todo waits on nothing and is never scheduled (the completed_has_no_next_step CHECK).
+_NO_NEXT_STEP: dict[str, object] = {"scheduled_at": None, "waiting_on": None}
 _PAUSE_REASON = "pause_reason"
 _ACTIVITY_AT = "activity_at"
 _CREATED_AT = "created_at"
@@ -157,12 +159,17 @@ def _inbox_desk(row: RowMapping) -> dict[str, object] | None:
 
 
 def _facts_in_step(values: dict[str, object]) -> dict[str, object]:
-    """Keep completed_at with completed and paused_at with pause_reason: each pair is one fact."""
+    """Keep completed_at with completed and paused_at with pause_reason: each pair is one fact.
+
+    Completing also ends the todo's next step, so no schedule outlives a done todo.
+    """
     if _COMPLETED in values:
         if not values[_COMPLETED]:
             values["completed_at"] = None
-        elif values.get(_COMPLETED_AT) is None:
-            values["completed_at"] = func.coalesce(Todo.completed_at, func.now())
+        else:
+            values.update(_NO_NEXT_STEP)
+            if values.get(_COMPLETED_AT) is None:
+                values["completed_at"] = func.coalesce(Todo.completed_at, func.now())
     if _PAUSE_REASON in values:
         paused = values[_PAUSE_REASON] is not None
         values["paused_at"] = func.coalesce(Todo.paused_at, func.now()) if paused else None
@@ -228,8 +235,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         values = super()._insert_values(doc)
         if values.get(_ACTIVITY_AT) is None:
             values[_ACTIVITY_AT] = values[_CREATED_AT]
-        if doc.completed and doc.completed_at is None:
-            values["completed_at"] = func.now()
+        if doc.completed:
+            values.update(_NO_NEXT_STEP)
+            if doc.completed_at is None:
+                values["completed_at"] = func.now()
         if doc.pause_reason is not None and doc.paused_at is None:
             values["paused_at"] = func.now()
         return values
