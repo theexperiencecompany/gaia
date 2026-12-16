@@ -10,6 +10,7 @@ from langchain_core.runnables.config import RunnableConfig
 import pytest
 
 from app.constants.log_tags import LogTag
+from app.constants.notifications import NotificationChannel
 from app.constants.trigger_gates import GateAuthor
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
@@ -244,6 +245,28 @@ class TestApplyWorkflowEdit:
         assert request.trigger_config is not None
         assert request.trigger_config.cron_expression == "0 8 * * *"
         assert request.trigger_config.timezone == "UTC"
+
+    async def test_an_edit_naming_a_chat_app_moves_delivery_there(self) -> None:
+        workflow = _workflow(
+            TriggerConfig(type=TriggerType.MANUAL), delivery=WorkflowDelivery.BRIEF
+        )
+        draft = _draft(trigger_type="manual", delivery_channel=NotificationChannel.TELEGRAM)
+
+        with patch(f"{SERVICE}.update_workflow", new_callable=AsyncMock) as mock_update:
+            mock_update.return_value = workflow
+            await apply_workflow_edit(
+                draft=draft,
+                workflow=workflow,
+                user_id=USER_ID,
+                writer=MagicMock(),
+                run=AgentConfigurableView(),
+            )
+
+        _, request, _ = mock_update.await_args.args
+        assert request.model_dump(exclude_unset=True) == {
+            "delivery": WorkflowDelivery.NOW,
+            "delivery_channel": NotificationChannel.TELEGRAM,
+        }
 
     async def test_a_prompt_edit_regenerates_as_the_editing_user(self) -> None:
         """A dropped user_id would regenerate steps as nobody and fail auth checks."""
@@ -591,6 +614,22 @@ class TestCreateWorkflowDirectly:
             )
 
         assert mock_create.await_args.kwargs["request"].delivery is WorkflowDelivery.BRIEF
+
+    def test_a_chat_app_named_for_results_is_the_workflows_delivery(self) -> None:
+        """Prod 2026-12-10: "tell me ... in the notification of whatsapp" lived in a brief workflow's prompt."""
+        drafted = drafted_workflow(
+            _draft(delivery_channel=NotificationChannel.WHATSAPP), WorkflowDelivery.BRIEF, "UTC"
+        )
+
+        assert (drafted.delivery, drafted.delivery_channel) == (
+            WorkflowDelivery.NOW,
+            NotificationChannel.WHATSAPP,
+        )
+
+    def test_no_named_chat_app_keeps_the_agents_delivery(self) -> None:
+        drafted = drafted_workflow(_draft(), WorkflowDelivery.BRIEF, "UTC")
+
+        assert (drafted.delivery, drafted.delivery_channel) == (WorkflowDelivery.BRIEF, None)
 
     async def test_the_workflow_is_filed_as_the_chat_agents_from_its_conversation(self) -> None:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:

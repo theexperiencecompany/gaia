@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 from app.constants.chat import CONVERSATION_PATH
 from app.constants.notifications import (
+    NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
     pick_workflow_done_copy,
@@ -18,6 +19,7 @@ from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
     ActionType,
+    ChannelConfig,
     NotificationAction,
     NotificationContent,
     NotificationRequest,
@@ -42,6 +44,8 @@ class WorkflowRunResult:
     conversation_id: str
     text: str
     message_class: ProactiveMessageClass
+    #: The workflow's delivery channel; None sends it where the user is reached now.
+    channel: NotificationChannel | None = None
 
 
 async def notify_workflow_result(
@@ -87,6 +91,7 @@ async def notify_workflow_result(
             ),
             message=run.text,
             message_class=run.message_class,
+            channels=_named_channels(run.channel),
         )
     )
     capture(
@@ -101,3 +106,11 @@ async def notify_workflow_result(
         ),
     )
     return notified.record.id
+
+
+def _named_channels(channel: NotificationChannel | None) -> list[ChannelConfig]:
+    """Name the inbox heads-up and the workflow's own channel; none named lets routing find the user."""
+    if channel is None:
+        return []
+    named = dict.fromkeys((NotificationChannel.INAPP, channel))
+    return [ChannelConfig(channel_type=channel_type) for channel_type in named]

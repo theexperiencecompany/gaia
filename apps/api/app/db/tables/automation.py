@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.agents.skills.models import SkillSource
+from app.constants.notifications import NotificationChannel
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
@@ -111,6 +112,7 @@ class WorkflowRow(Base):
     deactivated_reason: Mapped[str | None] = mapped_column(Text)
     deactivated_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     delivery: Mapped[str] = mapped_column(Text, nullable=False)
+    delivery_channel: Mapped[str | None] = mapped_column(Text)
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_explore: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     slug: Mapped[str | None] = mapped_column(Text)
@@ -152,6 +154,10 @@ class WorkflowRow(Base):
         one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
         one_of("deactivated_reason", members(DeactivationReason)),
         one_of("delivery", members(WorkflowDelivery)),
+        one_of("delivery_channel", members(NotificationChannel)),
+        CheckConstraint(
+            "delivery_channel IS NULL OR delivery = 'now'", name="delivery_channel_only_now"
+        ),
         one_of("created_via", members(WorkflowOrigin)),
         CheckConstraint("NOT (is_explore AND activated)", name="explore_never_activated"),
         CheckConstraint(
