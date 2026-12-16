@@ -3,6 +3,10 @@
 import Image from "next/image";
 import { browserApi, liveSocketUrl } from "@/features/browser/api/browserApi";
 import {
+  LiveControl,
+  type LiveControlState,
+} from "@/features/browser/components/LiveControl";
+import {
   type LiveStatus,
   useLiveBrowser,
 } from "@/features/browser/hooks/useLiveBrowser";
@@ -18,6 +22,15 @@ const STATUS_LABEL: Record<LiveStatus, { label: string; dot: string }> = {
   closed: { label: "Session ended", dot: "bg-red-500" },
 };
 
+function hostOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname || null;
+  } catch {
+    return null;
+  }
+}
+
 interface LiveViewPageProps {
   /** The bot link's capability code, or a session id `token` authorizes. */
   code: string;
@@ -28,8 +41,9 @@ interface LiveViewPageProps {
 /**
  * The live browser full screen, for a user with no web session: a bot user
  * opening their handoff link, or the web card opened in a new tab. Same
- * screen, input and decision as the chat card; a bot link's code also answers
- * the handoff it was sent for (I'm done / Stop task), a token link does not.
+ * screen, input and decision as the chat card. A bot link is only ever sent
+ * for a step GAIA handed over, so its page is the user's turn, answered from
+ * the pill over the screen (I'm done / Stop task); a token link answers nothing.
  */
 export function LiveViewPage({ code, token }: LiveViewPageProps) {
   const isMobile = useIsMobile();
@@ -41,15 +55,14 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
     ) : null;
   const post = (decision: BrowserHandoffDecision) =>
     browserApi.postLiveDecision(code, decision);
-  const controls = token ? (
-    keyboard
-  ) : (
-    <HandoffDecision
-      post={post}
-      trailing={keyboard}
-      canDecide={live.status !== "closed"}
-    />
-  );
+  const control: LiveControlState =
+    token || live.status === "closed"
+      ? { kind: "none" }
+      : {
+          kind: "waiting",
+          title: live.page.title || hostOf(live.page.url) || "Live browser",
+          actions: <HandoffDecision post={post} />,
+        };
 
   return (
     <div className="flex h-dvh flex-col bg-zinc-950 text-zinc-200">
@@ -67,11 +80,13 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
           {status.label}
         </div>
         {/* On a phone the controls take a row of their own under the brand. */}
-        {controls && <div className="basis-full sm:basis-auto">{controls}</div>}
+        {keyboard && <div className="basis-full sm:basis-auto">{keyboard}</div>}
       </header>
       <main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-3.5 pb-3.5">
         <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-zinc-900">
-          <LiveScreen live={live} interactive />
+          <LiveControl control={control}>
+            <LiveScreen live={live} interactive />
+          </LiveControl>
         </div>
       </main>
     </div>
