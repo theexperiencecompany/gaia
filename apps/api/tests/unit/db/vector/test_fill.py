@@ -178,7 +178,7 @@ class TestTodosAndCanvases:
         monkeypatch.setattr(fill, "upsert_todo_embeddings", upsert)
 
         todos, canvases, todo_ids, canvas_ids = await fill._fill_todos_and_canvases(
-            "u1", dry_run=False
+            "u1", dry_run=False, only_missing=False
         )
 
         assert page_after.await_args_list[0].args == (None,)
@@ -197,6 +197,23 @@ class TestTodosAndCanvases:
             set(),
         )
 
+    async def test_a_missing_only_walk_pages_the_todos_lacking_a_vector(
+        self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        need = _todo("c44474038d459e40e4714afe", "need")
+        lacking = AsyncMock(side_effect=[[need], []])
+        monkeypatch.setattr(todo_repository, "page_lacking_vectors", lacking)
+        monkeypatch.setattr(todo_repository, "page_after", AsyncMock(side_effect=AssertionError))
+        _stub_present(monkeypatch)
+        monkeypatch.setattr(fill, "upsert_todo_embeddings", AsyncMock())
+
+        todos, _, _, _ = await fill._fill_todos_and_canvases(None, dry_run=False, only_missing=True)
+
+        assert lacking.await_args_list[0].args == (None,)
+        assert lacking.await_args_list[0].kwargs == {"limit": PAGE, "user_id": None, "model": MODEL}
+        assert lacking.await_args_list[1].args == (need.id,)
+        assert todos.written == 1
+
     async def test_a_dry_run_counts_what_would_be_embedded_and_writes_nothing(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -209,7 +226,7 @@ class TestTodosAndCanvases:
         upsert = AsyncMock()
         monkeypatch.setattr(fill, "upsert_todo_embeddings", upsert)
 
-        todos, _, _, _ = await fill._fill_todos_and_canvases(None, dry_run=True)
+        todos, _, _, _ = await fill._fill_todos_and_canvases(None, dry_run=True, only_missing=False)
 
         embed.assert_not_awaited()
         upsert.assert_not_awaited()
@@ -240,7 +257,9 @@ class TestTodosAndCanvases:
         upsert = AsyncMock()
         monkeypatch.setattr(fill, "upsert_canvas_embeddings", upsert)
 
-        _, canvases, _, canvas_ids = await fill._fill_todos_and_canvases(None, dry_run=False)
+        _, canvases, _, canvas_ids = await fill._fill_todos_and_canvases(
+            None, dry_run=False, only_missing=False
+        )
 
         assert present.await_args_list[1].args == (
             fill.CANVAS_TABLE,
@@ -267,7 +286,9 @@ class TestTodosAndCanvases:
         upsert = AsyncMock()
         monkeypatch.setattr(fill, "upsert_canvas_embeddings", upsert)
 
-        _, canvases, _, _ = await fill._fill_todos_and_canvases(None, dry_run=True)
+        _, canvases, _, _ = await fill._fill_todos_and_canvases(
+            None, dry_run=True, only_missing=False
+        )
 
         upsert.assert_not_awaited()
         assert (canvases.embed, canvases.embed_chars, canvases.written) == (1, 4, 0)
@@ -291,7 +312,7 @@ class TestTodosAndCanvases:
         monkeypatch.setattr(fill, "upsert_canvas_embeddings", AsyncMock())
 
         todos, canvases, todo_ids, canvas_ids = await fill._fill_todos_and_canvases(
-            None, dry_run=False
+            None, dry_run=False, only_missing=False
         )
 
         assert [call.args for call in present.await_args_list] == [
@@ -332,7 +353,7 @@ class TestDocuments:
         replace = AsyncMock()
         monkeypatch.setattr(fill, "replace_file_vectors", replace)
 
-        tally, chunk_ids = await fill._fill_documents("u1", dry_run=False)
+        tally, chunk_ids = await fill._fill_documents("u1", dry_run=False, only_missing=False)
 
         assert page_after.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1"}
         assert page_after.await_args_list[1].args == (partial.file_id,)
@@ -343,6 +364,22 @@ class TestDocuments:
         assert chunks == [DocumentChunk("f2", "f2", None, "bravo")]
         assert tally == Tally(seen=2, present=1, embed=1, embed_chars=5, written=1)
         assert chunk_ids == {"3f524cdc07a11d7c6220bdb0", "f2"}
+
+    async def test_a_missing_only_walk_pages_the_files_lacking_a_vector(
+        self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        need = _file("f-need", "a summary")
+        lacking = AsyncMock(side_effect=[[need], []])
+        monkeypatch.setattr(file_repository, "page_lacking_vectors", lacking)
+        monkeypatch.setattr(file_repository, "page_after", AsyncMock(side_effect=AssertionError))
+        _stub_present(monkeypatch)
+        monkeypatch.setattr(fill, "replace_file_vectors", AsyncMock())
+
+        tally, _ = await fill._fill_documents(None, dry_run=False, only_missing=True)
+
+        assert lacking.await_args_list[0].kwargs == {"limit": PAGE, "user_id": None, "model": MODEL}
+        assert lacking.await_args_list[1].args == (need.file_id,)
+        assert tally.written == 1
 
     async def test_a_dry_run_counts_the_chunks_and_writes_nothing(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
@@ -356,7 +393,7 @@ class TestDocuments:
         replace = AsyncMock()
         monkeypatch.setattr(fill, "replace_file_vectors", replace)
 
-        tally, _ = await fill._fill_documents(None, dry_run=True)
+        tally, _ = await fill._fill_documents(None, dry_run=True, only_missing=False)
 
         embed.assert_not_awaited()
         replace.assert_not_awaited()
@@ -381,7 +418,7 @@ class TestDocuments:
         _stub_present(monkeypatch, {"3f524cdc07a11d7c6220bdb0", "f1b"}, {"f4"})
         monkeypatch.setattr(fill, "replace_file_vectors", AsyncMock())
 
-        tally, chunk_ids = await fill._fill_documents(None, dry_run=False)
+        tally, chunk_ids = await fill._fill_documents(None, dry_run=False, only_missing=False)
 
         assert page_after.await_args_list[0].args == (None,)
         assert tally == Tally(seen=6, present=3, embed=3, embed_chars=10, written=3)
@@ -455,8 +492,8 @@ class TestFillUserVectors:
     async def test_every_source_is_filled_and_tallied_by_name(self, steps: SimpleNamespace) -> None:
         result = await fill.fill_user_vectors(apply=True)
 
-        steps.todos.assert_awaited_once_with(None, dry_run=False)
-        steps.documents.assert_awaited_once_with(None, dry_run=False)
+        steps.todos.assert_awaited_once_with(None, dry_run=False, only_missing=False)
+        steps.documents.assert_awaited_once_with(None, dry_run=False, only_missing=False)
         steps.integrations.assert_awaited_once_with(dry_run=False)
         steps.prune.assert_not_awaited()
         assert result.tallies == {
@@ -470,8 +507,8 @@ class TestFillUserVectors:
     async def test_without_apply_every_source_only_measures(self, steps: SimpleNamespace) -> None:
         await fill.fill_user_vectors(apply=False)
 
-        steps.todos.assert_awaited_once_with(None, dry_run=True)
-        steps.documents.assert_awaited_once_with(None, dry_run=True)
+        steps.todos.assert_awaited_once_with(None, dry_run=True, only_missing=False)
+        steps.documents.assert_awaited_once_with(None, dry_run=True, only_missing=False)
         steps.integrations.assert_awaited_once_with(dry_run=True)
 
     async def test_one_users_fill_skips_the_global_integrations(
@@ -479,8 +516,8 @@ class TestFillUserVectors:
     ) -> None:
         result = await fill.fill_user_vectors(apply=True, user_id="u1")
 
-        steps.todos.assert_awaited_once_with("u1", dry_run=False)
-        steps.documents.assert_awaited_once_with("u1", dry_run=False)
+        steps.todos.assert_awaited_once_with("u1", dry_run=False, only_missing=False)
+        steps.documents.assert_awaited_once_with("u1", dry_run=False, only_missing=False)
         steps.integrations.assert_not_awaited()
         assert result.tallies[fill.PUBLIC_INTEGRATIONS] == Tally()
 
@@ -505,6 +542,21 @@ class TestFillUserVectors:
             fill.DOCUMENTS: 30,
             fill.PUBLIC_INTEGRATIONS: 40,
         }
+
+    async def test_a_missing_only_fill_walks_only_rows_lacking_a_vector(
+        self, steps: SimpleNamespace
+    ) -> None:
+        await fill.fill_user_vectors(apply=True, only_missing=True)
+
+        steps.todos.assert_awaited_once_with(None, dry_run=False, only_missing=True)
+        steps.documents.assert_awaited_once_with(None, dry_run=False, only_missing=True)
+
+    async def test_a_prune_refuses_a_missing_only_walk(self, steps: SimpleNamespace) -> None:
+        with pytest.raises(ValueError, match="every source row"):
+            await fill.fill_user_vectors(apply=True, prune_orphans=True, only_missing=True)
+
+        steps.todos.assert_not_awaited()
+        steps.prune.assert_not_awaited()
 
     async def test_a_users_prune_is_scoped_to_them_and_leaves_integrations_alone(
         self, steps: SimpleNamespace

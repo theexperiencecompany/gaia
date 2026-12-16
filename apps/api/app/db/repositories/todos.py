@@ -17,7 +17,9 @@ from sqlalchemy import (
     ColumnElement,
     SQLColumnExpression,
     Update,
+    and_,
     delete,
+    exists,
     func,
     insert,
     literal,
@@ -74,6 +76,7 @@ from app.db.repositories.todo_sql import (
     watching,
 )
 from app.db.tables.productivity import TodoRow
+from app.db.tables.vectors import CanvasEmbedding, TodoEmbedding
 from app.db.unit_of_work import unit_of_work
 from app.models.brief_pool_models import ThreadActivity
 from app.models.scheduler_models import DeactivationReason
@@ -701,6 +704,25 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         # pragma: no mutate start — ascending is any direction but -1
         return await self._find(labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit)
         # pragma: no mutate end
+
+    async def page_lacking_vectors(
+        self, after_id: str | None, *, limit: int, user_id: str | None, model: str
+    ) -> list[TodoDocument]:
+        """One id-ordered page of todos with no todo vector under model, or tracked with no canvas one."""
+        lacks_todo_vector = ~exists().where(
+            TodoEmbedding.todo_id == Todo.id, TodoEmbedding.model == model
+        )
+        lacks_canvas_vector = and_(
+            Todo.vfs_path.is_not(None),
+            ~exists().where(CanvasEmbedding.todo_id == Todo.id, CanvasEmbedding.model == model),
+        )
+        return await self._find(
+            or_(lacks_todo_vector, lacks_canvas_vector),
+            *(() if user_id is None else (Todo.user_id == user_id,)),
+            *(() if after_id is None else (Todo.id > after_id,)),
+            sort=[("id", 1)],
+            limit=limit,
+        )
 
     async def find_active_watches(
         self, trigger_name: str, *, user_id: str | None, composio_trigger_id: str | None

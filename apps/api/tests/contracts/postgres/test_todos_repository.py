@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import time
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
@@ -35,6 +35,7 @@ from app.db.tables.productivity import (
     TodoTriggerSubscriptionRow,
     TodoWatchRepeatClaimRow,
 )
+from app.db.tables.vectors import CanvasEmbedding, TodoEmbedding
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
@@ -134,6 +135,21 @@ async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> TodosRepository:
 async def _insert_rows(engine: AsyncEngine, statement: str, rows: list[dict[str, object]]) -> None:
     async with engine.begin() as connection:
         await connection.execute(text(statement), rows)
+
+
+_MODEL = "test-model"
+
+
+async def _insert_vector(
+    engine: AsyncEngine, table: type[TodoEmbedding] | type[CanvasEmbedding], todo: str, model: str
+) -> None:
+    """Store a vector for the todo under model, behind the vector writers."""
+    owner = select(TodoRow.user_id).where(TodoRow.id == todo).scalar_subquery()
+    extra = {"snippet": "s"} if table is CanvasEmbedding else {}
+    async with engine.begin() as connection:
+        await connection.execute(
+            insert(table).values(todo_id=todo, model=model, user_id=owner, embedding=[1.0], **extra)
+        )
 
 
 async def _set_columns(engine: AsyncEngine, todo_id: str, **values: object) -> None:
@@ -1041,6 +1057,38 @@ class TestTodosRepository:
         await repo.create(make_doc(user_id=USER_U4, trigger_subscriptions=[_subscription()]))
 
         assert await repo.distinct_users_with_active_subscription(soon) == [USER_U1]
+
+    async def test_page_lacking_vectors_reads_todos_missing_a_todo_or_canvas_vector(
+        self, repo, make_doc, pg_engine
+    ):
+        bare = await repo.create(make_doc(user_id=USER_U, title="bare"))
+        embedded = await repo.create(make_doc(user_id=USER_U, title="embedded"))
+        tracked = await repo.create(make_doc(user_id=USER_U, title="tracked", vfs_path="/t/1"))
+        complete = await repo.create(make_doc(user_id=USER_U, title="complete", vfs_path="/t/2"))
+        other_model = await repo.create(make_doc(user_id=USER_U, title="other model"))
+        for todo in (embedded, tracked, complete):
+            await _insert_vector(pg_engine, TodoEmbedding, todo.id, _MODEL)
+        await _insert_vector(pg_engine, CanvasEmbedding, complete.id, _MODEL)
+        await _insert_vector(pg_engine, TodoEmbedding, other_model.id, "another-model")
+
+        page = await repo.page_lacking_vectors(None, limit=10, user_id=None, model=_MODEL)
+
+        assert sorted(t.id for t in page) == sorted([bare.id, tracked.id, other_model.id])
+
+    async def test_page_lacking_vectors_pages_by_id_within_a_user(self, repo, make_doc):
+        first, second = sorted(
+            [
+                await repo.create(make_doc(user_id=USER_U1, title="a")),
+                await repo.create(make_doc(user_id=USER_U1, title="b")),
+            ],
+            key=lambda t: t.id,
+        )
+        await repo.create(make_doc(user_id=USER_U2, title="theirs"))
+
+        page = await repo.page_lacking_vectors(None, limit=1, user_id=USER_U1, model=_MODEL)
+        rest = await repo.page_lacking_vectors(first.id, limit=10, user_id=USER_U1, model=_MODEL)
+
+        assert ([t.id for t in page], [t.id for t in rest]) == ([first.id], [second.id])
 
     async def test_find_active_watches_by_instance_spans_users(self, repo, make_doc):
         shared = _subscription(
