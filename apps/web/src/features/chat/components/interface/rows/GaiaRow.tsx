@@ -8,6 +8,7 @@ import { useDeferredValue } from "react";
 import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";
 import ChatBubbleBot from "@/features/chat/components/bubbles/bot/ChatBubbleBot";
 import type { ChatBubbleBotProps } from "@/types/features/chatBubbleTypes";
+import { NoticeLinks } from "./NoticeLinks";
 import { type RowActions, type RowLayout, STOPPED_WORK } from "./rows";
 
 type GaiaItem = Extract<ScreenItem, { kind: "reply" | "work" | "notice" }>;
@@ -129,6 +130,10 @@ export function GaiaRow({
         withNext: layout.isGroupedWithNext,
       }}
       hideAvatar={layout.compact}
-    />
+    >
+      {shownItem?.kind === SCREEN_ITEM_KIND.NOTICE && (
+        <NoticeLinks links={shownItem.links ?? []} />
+      )}
+    </ChatBubbleBot>
   );
 }
