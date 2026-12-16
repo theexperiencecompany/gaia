@@ -181,7 +181,8 @@ Items: """
 scout's own judgement; the states are defined beside ITEMS. Series: id | label, unit (app), shape | points | the figures its slots
 render. Groups: id | app | its items | how many are news, and of those how many arrived or moved
 since the last brief: say what changed since the last brief and how fresh it is, never only that
-something exists. Quotes: id | author, app, the item they
+something exists. Those counts are for your judgement: never recite them ("four new messages and
+one moved item") in place of saying what the items are. Quotes: id | author, app, the item they
 belong to: the words. Goals: id | the goal | the todos linked to it.
 
 {fence}
