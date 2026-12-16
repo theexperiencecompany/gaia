@@ -62,6 +62,7 @@ from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.models.short_link_models import ShortLinkTargetType
+from app.services.briefing.clock import resolve_clock
 from app.services.briefing.facts import WEEK_AHEAD
 from app.services.briefing.message import email_subject, notification_body
 from app.services.briefing.pipeline import run_brief
@@ -291,7 +292,9 @@ class TestAWeeklyDigest:
         assert world.pool.context.recent_openings == ["Priya replied overnight."]
         prompt_args = world.weekly_prompt.call_args.kwargs
         assert prompt_args["date_local"] == DATE
-        assert prompt_args["blocks"].reader == reader_block(world.user)
+        assert prompt_args["blocks"].reader == reader_block(
+            world.user, resolve_clock(world.user.timezone)
+        )
         assert prompt_args["blocks"].signals
         assert [(c.signal.title, c.memory) for _, c in world.signals if c.signal] == [
             (LOGIN.title, remembered("ENG-12", "In Progress"))

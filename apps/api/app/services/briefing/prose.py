@@ -33,6 +33,7 @@ from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.user_models import UserDocument
 from app.services.briefing.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.briefing.claims import claim_problems, points_back
+from app.services.briefing.clock import UserClock
 from app.services.briefing.facts import Facts
 from app.services.briefing.formats import opening_line
 from app.services.briefing.slots import (
@@ -69,13 +70,14 @@ async def links_in(user_id: str, message: str, facts: Facts) -> dict[int, str]:
     return links
 
 
-def reader_block(user: UserDocument) -> str:
-    """Who the voice writes to: their name, their timezone and the profile onboarding gave them."""
+def reader_block(user: UserDocument, clock: UserClock) -> str:
+    """Who the voice writes to: their name, timezone and time of day, and their onboarding profile."""
     preferences, _ = onboarding_preferences(user.onboarding)
     return "\n".join(
         [
             reader_line(display_first_name(user)),
             f"Their timezone: {user.timezone or Timezone.utc().value}.",
+            f"Their time now: {clock.now_local:%-I:%M %p}.",
             *build_user_context_parts(preferences or {}),
         ]
     )

@@ -194,6 +194,16 @@ class AllowanceNotice(WireModel):
     pauses: tuple[str, ...] = ("chat", "workflows", "tracked todos")
 
 
+class HeldResults(WireModel):
+    """Results the user's todos and workflows held for the brief, now sent at once instead."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["held_results"] = "held_results"
+    #: Each result as "<where it came from>: <the result as GAIA wrote it>".
+    results: tuple[str, ...]
+
+
 TellFact = Annotated[
     ApprovalAsk
     | QuestionAsk
@@ -204,7 +214,8 @@ TellFact = Annotated[
     | WorkflowsSetUp
     | AccountSignedOut
     | WorkflowPaused
-    | AllowanceNotice,
+    | AllowanceNotice
+    | HeldResults,
     Field(discriminator="kind"),
 ]
 
