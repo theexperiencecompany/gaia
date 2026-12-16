@@ -39,7 +39,7 @@ async def _nothing() -> None:
 
 def _stored_log(clock: FakeClock) -> LogUnderTest:
     return LogUnderTest(
-        log=ConversationLogStore(ConversationLogRepository(), clock), lapse=_nothing
+        log=PausingLog(ConversationLogStore(ConversationLogRepository(), clock)), lapse=_nothing
     )
 
 
