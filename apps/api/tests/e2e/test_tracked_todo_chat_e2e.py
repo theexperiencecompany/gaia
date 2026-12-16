@@ -38,6 +38,7 @@ from app.agents.core.background.todo_run import TodoRunFailedError
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.comms import STAY_SILENT_TOOL_NAME
+from app.constants.notifications import TELL_TASK
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     TodoActivityEvent,
@@ -836,7 +837,8 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         assert decided.json()["outcome"] == "denied"
         ledger = await approval_ledger_repository.get_by_approval_id(row.approval_id)
         assert ledger is not None and (ledger.outcome, ledger.action) == ("denied", None)
-        assert await worker_pool.queued_jobs() == []
+        # Nothing resumes: the only job left is the tell that announced the approval when it was asked.
+        assert [job.function for job in await worker_pool.queued_jobs()] == [TELL_TASK]
         # The run the verdict started told the chat what was skipped.
         shown = await _shown(pg_engine, todo_id)
         parked, verdict = _reports(shown)
