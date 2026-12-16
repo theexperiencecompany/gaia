@@ -1,6 +1,7 @@
 """Approvals waiting on the user as candidates, read from the approval ledger.
 
-An approval a tracked todo parked on is that todo's, already a candidate.
+An approval a tracked todo parked on is that todo's, already a candidate. Several waiting on
+the same action are one candidate that says how many, never one item per copy.
 """
 
 from collections.abc import Collection
@@ -19,7 +20,10 @@ from app.models.brief_candidate_models import (
 )
 from app.models.brief_item_models import ItemState
 from app.models.hil_models import ApprovalLedgerDocument
+from app.services.hil.describe import describe_call
 from app.services.hil.tool_key import parse_hil_tool_key
+from app.services.hil.when import UserClock
+from app.utils.timezone import Timezone
 
 
 def _ledger_app(row: ApprovalLedgerDocument) -> tuple[str, str]:
@@ -61,20 +65,34 @@ def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
     )
 
 
+def _grouped(source: str, app: str, rows: list[ApprovalLedgerDocument]) -> BriefCandidate:
+    """Return several approvals of one action as one candidate: the action, and how many wait."""
+    first = rows[0]
+    action = describe_call(
+        first.tool_name, first.args, app, clock=UserClock.current(Timezone.utc())
+    ).action
+    pending = _Pending(first.approval_id, first.conversation_id, first.tool_name, action)
+    return _candidate(source, app, pending).model_copy(
+        update={"detail": f"{len(rows)} of these wait for your approval"}
+    )
+
+
 async def approval_candidates(
     user_id: str, covered_todo_ids: Collection[str]
 ) -> list[BriefCandidate]:
-    """Return every approval still waiting on the user that no tracked todo already stands for."""
-    candidates: list[BriefCandidate] = []
+    """Return the approvals still waiting on the user that no tracked todo already stands for."""
+    by_action: dict[tuple[str, str, str], list[ApprovalLedgerDocument]] = {}
     for row in await approval_ledger_repository.list_pending_for_user(user_id):
         if row.owner_id and row.owner_id in covered_todo_ids:
             continue
         source, app = _ledger_app(row)
-        candidates.append(
-            _candidate(
-                source,
-                app,
-                _Pending(row.approval_id, row.conversation_id, row.tool_name, row.summary),
-            )
-        )
+        by_action.setdefault((source, app, row.tool_name), []).append(row)
+    candidates: list[BriefCandidate] = []
+    for (source, app, _), rows in by_action.items():
+        if len(rows) > 1:
+            candidates.append(_grouped(source, app, rows))
+            continue
+        [row] = rows
+        pending = _Pending(row.approval_id, row.conversation_id, row.tool_name, row.summary)
+        candidates.append(_candidate(source, app, pending))
     return candidates
