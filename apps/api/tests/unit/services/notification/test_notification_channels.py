@@ -10,13 +10,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.notifications import (
-    CHANNEL_TYPE_CONVERSATION,
     NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
 )
 from app.models.chat_models import ConversationSource
-from app.models.conversation_log_models import Notice, NoticeLink
+from app.models.conversation_log_models import NoticeLink
 from app.models.notification.details_models import TodoNotification
 from app.models.notification.notification_models import (
     ActionConfig,
@@ -33,10 +32,6 @@ from app.models.notification.notification_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.notification.channels.conversation import (
-    ConversationChannelAdapter,
-    ConversationPayload,
-)
 from app.services.notification.channels.discord import DiscordChannelAdapter
 from app.services.notification.channels.external import ExternalPayload, notice_origin
 from app.services.notification.channels.imessage import ImessageChannelAdapter
@@ -44,7 +39,6 @@ from app.services.notification.channels.slack import SlackChannelAdapter
 from app.services.notification.channels.telegram import TelegramChannelAdapter
 from app.services.notification.channels.whatsapp import WhatsAppChannelAdapter
 from app.services.outbound_delivery import OutboundResult
-from app.utils.errors import ConversationNotFoundError
 
 _SENTINEL = object()
 _DETAILS = TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1")
@@ -233,7 +227,7 @@ class TestExternalPlatformDeliver:
         kwargs = post.await_args.kwargs
         assert kwargs["user"].user_id == "c6c289e49e9c05b214586038"
         assert kwargs["channel"] == ChatChannel(
-            source=ConversationSource.DISCORD, platform_user_id="dc-7", basis="priority"
+            source=ConversationSource.DISCORD, platform_user_id="dc-7"
         )
         assert (kwargs["message"].text, kwargs["message"].origin) == (
             "hello",
@@ -417,85 +411,3 @@ class TestExternalTransformBrutalEdges:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
         assert content.text == "B"
-
-
-_CONVERSATION = "app.services.notification.channels.conversation"
-
-
-class TestConversationChannel:
-    def test_it_handles_only_a_notification_that_names_a_conversation(self) -> None:
-        adapter = ConversationChannelAdapter()
-        request = _make_request()
-
-        assert adapter.channel_type == CHANNEL_TYPE_CONVERSATION
-        assert adapter.can_handle(request) is False
-        assert adapter.can_handle(request.model_copy(update={"conversation_id": "c1"})) is True
-
-    async def test_transform_carries_the_conversation_the_text_and_the_origin(self) -> None:
-        request = _make_request(title="Standup").model_copy(
-            update={"conversation_id": "c1", "message": "standup moved to 10"}
-        )
-
-        payload = await ConversationChannelAdapter().transform(request)
-
-        assert payload == ConversationPayload(
-            conversation_id="c1",
-            notification_id="notif-1",
-            text="standup moved to 10",
-            origin=f'{NotificationSourceEnum.AI_TODO_ADDED.value} "Standup" (id notif-1)',
-        )
-
-    async def test_transform_refuses_a_notification_without_a_conversation(self) -> None:
-        with pytest.raises(ValueError) as refused:
-            await ConversationChannelAdapter().transform(_make_request())
-        assert (
-            str(refused.value) == "a conversation notice needs the notification's conversation_id"
-        )
-
-    async def test_deliver_logs_the_notice_once_under_the_notification_id(self) -> None:
-        payload = ConversationPayload("c1", "notif-1", "hi", "origin")
-        ports = object()
-        with (
-            patch(f"{_CONVERSATION}.runtime_ports", return_value=ports),
-            patch(f"{_CONVERSATION}.accept", new=AsyncMock()) as accept,
-        ):
-            result = await ConversationChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
-
-        accept.assert_awaited_once_with(
-            ports,
-            "c1",
-            "c6c289e49e9c05b214586038",
-            Notice(id="notice:notif-1", text="hi", origin="origin"),
-        )
-        assert (result.channel_type, result.status, result.error_message) == (
-            CHANNEL_TYPE_CONVERSATION,
-            NotificationStatus.DELIVERED,
-            None,
-        )
-
-    @pytest.mark.parametrize(
-        ("text", "refusal", "error"),
-        [
-            ("  ", None, "conversation: nothing to say"),
-            (
-                "hi",
-                ConversationNotFoundError(message="conversation c1 not found"),
-                "conversation: deleted",
-            ),
-        ],
-    )
-    async def test_deliver_skips_an_empty_notice_and_a_deleted_conversation(
-        self, text: str, refusal: Exception | None, error: str
-    ) -> None:
-        payload = ConversationPayload("c1", "notif-1", text, "origin")
-        with (
-            patch(f"{_CONVERSATION}.runtime_ports"),
-            patch(f"{_CONVERSATION}.accept", new=AsyncMock(side_effect=refusal)),
-        ):
-            result = await ConversationChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
-
-        assert (result.status, result.skipped, result.error_message) == (
-            NotificationStatus.FAILED,
-            True,
-            error,
-        )

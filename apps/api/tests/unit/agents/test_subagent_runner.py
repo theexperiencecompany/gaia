@@ -2147,11 +2147,8 @@ class TestTheExecutorsCancel:
 class _ColdMcpClient:
     """A user's MCPClient that has not loaded the tool in this process: only its owner lookup knows it."""
 
-    def __init__(self) -> None:
-        self._tools: dict[str, list[Any]] = {}
-
-    def find_integration(self, tool_name: str) -> str | None:
-        return None
+    async def named_tools(self) -> dict[str, list[Any]]:
+        return {}
 
     async def resolve_tool_owner(self, tool_name: str) -> str | None:
         return "int_weather" if tool_name == "get_forecast" else None

@@ -148,7 +148,6 @@ class TestOrchestratorInit:
     def test_default_components_registered(self) -> None:
         """Default channel adapters and action handlers are registered."""
         orch = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
-        assert "conversation" in orch.channel_adapters
         assert "push" in orch.channel_adapters
         assert "telegram" in orch.channel_adapters
         assert "discord" in orch.channel_adapters
@@ -741,65 +740,45 @@ class TestSerializeNotification:
         assert data["channels"] == []
 
 
-TELEGRAM_ACTIVE = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
-)
-TELEGRAM_BY_ORDER = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
-)
+TELEGRAM = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
+IMESSAGE = ChatChannel(source=ConversationSource.IMESSAGE, platform_user_id="im-1")
 ORCHESTRATOR = "app.services.notification.orchestrator"
 
 
 class TestRouting:
-    """Channels are chosen once: the inbox, the fact's own chat unless the user is active elsewhere, their chat app; push only for an approval."""
+    """Channels are chosen once: the inbox and the one chat app the user is reached on, wherever the fact began; push only for an approval."""
 
     @pytest.mark.parametrize(
         ("target", "set_in", "expected"),
         [
-            # Active on the chat app it was set in: that chat only, never a second DM.
-            (TELEGRAM_ACTIVE, ConversationSource.TELEGRAM, ["inapp", "conversation"]),
-            # Active on a chat app after setting it on the web: the chat app only.
-            (TELEGRAM_ACTIVE, ConversationSource.WEB, ["inapp", "telegram"]),
-            # Nobody active and its chat is the first chat app: delivered there once.
-            (TELEGRAM_BY_ORDER, ConversationSource.TELEGRAM, ["inapp", "conversation"]),
-            # Nobody active, set on the web: its chat and the first chat app.
-            (
-                TELEGRAM_BY_ORDER,
-                ConversationSource.WEB,
-                ["inapp", "conversation", "telegram"],
-            ),
-            # Active in the app, set in a web chat stored without a source: that chat.
-            (InApp(reason="active_in_app"), None, ["inapp", "conversation"]),
-            # Active in the app after setting it on a chat app: no chat message at all.
-            (InApp(reason="active_in_app"), ConversationSource.TELEGRAM, ["inapp"]),
-            # No chat app: back into the chat it was set in.
-            (
-                InApp(reason="no_chat_app"),
-                ConversationSource.TELEGRAM,
-                ["inapp", "conversation"],
-            ),
+            # Priority is iMessage, reminder set in Telegram: iMessage only.
+            (IMESSAGE, ConversationSource.TELEGRAM, ["inapp", "imessage"]),
+            # Set in iMessage: iMessage once.
+            (IMESSAGE, ConversationSource.IMESSAGE, ["inapp", "imessage"]),
+            # Set on the web: the chat app only, no second copy in the web chat.
+            (TELEGRAM, ConversationSource.WEB, ["inapp", "telegram"]),
+            # Set in the chat the resolver picked: that chat once.
+            (TELEGRAM, ConversationSource.TELEGRAM, ["inapp", "telegram"]),
+            # No chat app linked: the inbox alone.
+            (InApp(), ConversationSource.TELEGRAM, ["inapp"]),
+            (InApp(), None, ["inapp"]),
         ],
     )
-    async def test_a_fact_with_a_conversation_reaches_the_one_place_the_user_is(
+    async def test_a_fact_reaches_the_one_chat_the_resolver_picks_wherever_it_began(
         self, target: ProactiveTarget, set_in: ConversationSource | None, expected: list[str]
     ) -> None:
-        request = _make_request().model_copy(update={"channels": [], "conversation_id": "conv-1"})
-        with (
-            patch(
-                f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=target)
-            ) as resolve,
-            patch(
-                f"{ORCHESTRATOR}.conversation_repository.get_source",
-                AsyncMock(return_value=set_in),
-            ) as source,
-        ):
+        request = _make_request().model_copy(
+            update={"channels": [], "conversation_id": f"conv-in-{set_in}"}
+        )
+        with patch(
+            f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=target)
+        ) as resolve:
             channels, routed = await NotificationOrchestrator(
                 email_renderers={}, storage=MagicMock()
             )._route(request)
 
         assert (channels, routed) == (expected, target)
         resolve.assert_awaited_once_with("user-1")
-        source.assert_awaited_once_with("conv-1", user_id="user-1")
 
     async def test_named_channels_are_sent_as_named_and_nothing_is_resolved(self) -> None:
         request = _make_request(channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)])
@@ -815,9 +794,7 @@ class TestRouting:
         named = _make_request(channels=[ChannelConfig(channel_type="push")])
         routed = _make_request(channels=[])
         orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
-        with patch(
-            f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=TELEGRAM_ACTIVE)
-        ):
+        with patch(f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=TELEGRAM)):
             assert (await orchestrator._route(named))[0] == []
             assert CHANNEL_TYPE_PUSH not in (await orchestrator._route(routed))[0]
             approval = {"source": NotificationSourceEnum.APPROVAL}
@@ -839,4 +816,4 @@ class TestRouting:
                 email_renderers={}, storage=MagicMock()
             )._route(request)
 
-        assert (channels, routed) == (["inapp"], InApp(reason="no_chat_app"))
+        assert (channels, routed) == (["inapp"], InApp())

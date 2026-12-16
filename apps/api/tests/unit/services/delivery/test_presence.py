@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from app.constants.notifications import (
-    PRESENCE_ACTIVE_WINDOW_SECONDS,
     PRESENCE_RETENTION_SECONDS,
 )
 from app.db.redis import AsyncRedisCommands
@@ -13,7 +12,6 @@ from app.models.conversation_log_models import UserMessage
 from app.models.presence_models import PresenceSnapshot
 from app.services.delivery import presence as presence_module
 from app.services.delivery.presence import (
-    active_surface,
     presence_before,
     previous_surface,
     read_presence,
@@ -24,7 +22,6 @@ from app.services.delivery.presence import (
 USER_ID = "6acc0dac0cc0a00000000001"
 KEY = f"user_presence:{USER_ID}"
 NOW = 1_800_000_000
-WINDOW = PRESENCE_ACTIVE_WINDOW_SECONDS
 
 
 def _snapshot(**last_seen: int) -> PresenceSnapshot:
@@ -52,7 +49,7 @@ class TestRecordTurnPresence:
         assert stored.keys() == {"telegram"}
         assert start <= int(stored["telegram"]) <= _epoch()
 
-    async def test_the_key_is_kept_for_the_retention_window_not_the_active_one(
+    async def test_the_key_is_kept_for_the_retention_window(
         self, fake_redis: AsyncRedisCommands
     ) -> None:
         await record_turn_presence(USER_ID, ConversationSource.WEB)
@@ -102,9 +99,6 @@ class TestRecordTurnPresenceStorage:
         await record_turn_presence(USER_ID, ConversationSource.WEB)
 
         assert 2_592_000 - 5 <= await fake_redis.ttl(KEY) <= 2_592_000
-
-    async def test_the_active_window_is_exactly_three_hours(self) -> None:
-        assert WINDOW == 10_800
 
 
 class TestNow:
@@ -167,34 +161,6 @@ class TestPreviousSurface:
 
     def test_nothing_seen_before_is_no_switch(self) -> None:
         assert previous_surface(_snapshot(), ConversationSource.TELEGRAM) is None
-
-
-class TestActiveSurface:
-    def test_the_newest_surface_inside_the_window_wins(self) -> None:
-        snapshot = _snapshot(whatsapp=NOW - 600, telegram=NOW - 60)
-
-        assert active_surface(snapshot, NOW) is ConversationSource.TELEGRAM
-
-    def test_a_web_turn_newer_than_a_chat_app_turn_is_where_they_are(self) -> None:
-        snapshot = _snapshot(web=NOW - 30, telegram=NOW - 120)
-
-        assert active_surface(snapshot, NOW) is ConversationSource.WEB
-
-    def test_a_surface_at_the_window_edge_is_still_active(self) -> None:
-        assert active_surface(_snapshot(slack=NOW - WINDOW), NOW) is ConversationSource.SLACK
-
-    def test_everything_outside_the_window_is_none(self) -> None:
-        snapshot = _snapshot(telegram=NOW - WINDOW - 1, web=NOW - WINDOW - 60)
-
-        assert active_surface(snapshot, NOW) is None
-
-    def test_background_stamps_are_not_a_surface_the_user_is_on(self) -> None:
-        snapshot = _snapshot(carrier_pigeon=NOW, background=NOW, discord=NOW - 30)
-
-        assert active_surface(snapshot, NOW) is ConversationSource.DISCORD
-
-    def test_no_entries_is_none(self) -> None:
-        assert active_surface(_snapshot(), NOW) is None
 
 
 class TestPresenceBeforeAMessage:

@@ -299,7 +299,7 @@ async def _user_mcp_tools(
         return tools
     try:
         mcp_client = await get_mcp_client(user_id=str(user_id))
-        for integration_tools in mcp_client._tools.values():
+        for integration_tools in (await mcp_client.named_tools()).values():
             tools.names.update(t.name for t in integration_tools)
     except Exception as e:
         log.warning(
