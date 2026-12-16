@@ -93,6 +93,24 @@ class TestRecordedSteps:
 
         assert steps == [_step("insights-list", limit=50)]
 
+    def test_a_first_page_and_its_next_page_each_freeze_their_own_call(self) -> None:
+        """Regression: PostHog's report froze page 2 for both steps, so the second matched none."""
+        first = _call("exec-read", command='call --json reports-list {"view":"mine","limit":50}')
+        second = _call(
+            "exec-read", command='call --json reports-list {"view":"mine","limit":50,"offset":5}'
+        )
+        steps = [
+            ToolStep(id="page", tool="reports-list", args={"view": "mine", "limit": 50}),
+            ToolStep(
+                id="next", tool="reports-list", args={"view": "mine", "limit": 50, "offset": 5}
+            ),
+        ]
+
+        recorded = recorded_steps(steps, [first, second])
+
+        assert [step.args for step in recorded] == [dict(first.args), dict(second.args)]
+        assert not isinstance(freeze_sources(recorded, [first, second]), str)
+
     def test_a_non_text_value_is_matched_as_it_reads_in_json(self) -> None:
         wrapped = _call("exec-read", command='call flags-list {"active": true}')
 

@@ -6,7 +6,7 @@ from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import parse_qs, urlparse
 
-from langchain_core.tools import BaseTool, StructuredTool, tool
+from langchain_core.tools import BaseTool, tool
 import pytest
 from tests.factories import make_user_id, stable_object_id
 from tests.integration_account_factories import make_integration_record
@@ -338,8 +338,8 @@ class TestReadOnly:
         posthog_url = posthog.mcp_config.server_url
 
         def _posthog_tool(name: str, **annotations: bool) -> BaseTool:
-            command_tool = StructuredTool.from_function(
-                coroutine=fetch_digest.coroutine, name=name, description=f"PostHog {name}"
+            command_tool = fetch_digest.model_copy(
+                update={"name": name, "description": f"PostHog {name}"}
             )
             return _annotated(command_tool, **annotations)
 

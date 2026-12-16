@@ -58,25 +58,39 @@ def recorded_steps(
     """Return the steps, each naming an operation no call ran replaced by the recorded call that ran it.
 
     A wrapper server (PostHog's exec-read) runs every operation through one tool, and a report may
-    name the operation instead of that tool. The call it means is the last whose args carry the
-    operation's name and every key and value the step gives; it freezes exactly as recorded.
+    name the operation instead of that tool. The call it means carries the operation's name and
+    every key and value the step gives. Each call answers one step: the step fewest calls could
+    answer picks first, each taking the last one left; the call freezes exactly as recorded.
     """
     ran = {call.tool_name for call in calls}
+    carrying = {
+        position: _carrying(step, calls)
+        for position, step in enumerate(steps)
+        if step.tool not in ran and isinstance(step, ToolStep)
+    }
+    taken: set[int] = set()
+    chosen: dict[int, LearnCall] = {}
+    for position in sorted(carrying, key=lambda p: len(carrying[p])):
+        left = [index for index in carrying[position] if index not in taken]
+        if left:
+            taken.add(left[-1])
+            chosen[position] = calls[left[-1]]
     return [
-        step if step.tool in ran or not isinstance(step, ToolStep) else _wrapper_step(step, calls)
-        for step in steps
+        ToolStep(id=step.id, tool=chosen[position].tool_name, args=dict(chosen[position].args))
+        if position in chosen
+        else step
+        for position, step in enumerate(steps)
     ]
 
 
-def _wrapper_step(step: ToolStep, calls: Sequence[LearnCall]) -> ToolStep:
-    """Return the recorded call that ran the step's operation, as a step; the step itself when none did."""
+def _carrying(step: ToolStep, calls: Sequence[LearnCall]) -> list[int]:
+    """Return the indexes of the calls whose args carry the step's operation and every arg it gives."""
     needles = [step.tool, *_arg_needles(step.args)]
-    carrying = [
-        call for call in calls if all(needle in json.dumps(call.args) for needle in needles)
+    return [
+        index
+        for index, call in enumerate(calls)
+        if all(needle in json.dumps(call.args) for needle in needles)
     ]
-    if not carrying:
-        return step
-    return ToolStep(id=step.id, tool=carrying[-1].tool_name, args=dict(carrying[-1].args))
 
 
 def _arg_needles(args: Mapping[str, Any]) -> list[str]:

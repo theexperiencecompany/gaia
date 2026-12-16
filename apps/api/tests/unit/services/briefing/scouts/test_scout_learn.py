@@ -469,6 +469,20 @@ class TestLearnFreezeReplay:
             ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"})
         ]
 
+    async def test_a_learn_through_a_command_style_server_has_the_calls_to_reach_data(
+        self,
+    ) -> None:
+        """Regression: PostHog's learn ran out of steps on discovery (12 calls) before its data call."""
+        app = _App([_ISSUE])
+        discovery = [ScriptedCall("list_issues", {"assignee": f"probe-{n}"}) for n in range(14)]
+        learner = _Learner(
+            script=[*discovery, ScriptedCall("list_issues", {"assignee": "me"})], report=_report()
+        )
+        with _seams(app, _report(), model=learner):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+
     async def test_a_quiet_day_still_freezes_the_watch(self) -> None:
         app = _App([])
         with _seams(app, _report(signals=[])):
