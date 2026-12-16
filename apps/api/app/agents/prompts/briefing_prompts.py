@@ -54,10 +54,13 @@ _MESSAGE_VOICE = """
 
 ``message`` is the brief as the user actually reads it, in their chat app, their
 inbox and the app. Write it the way a thoughtful assistant who knows them well
-texts them: warm, personal, plainly on their side, never cheesy. Open with a short
-greeting in your own words, by their first name when you know it, that fits the time of day
-you are writing at. The edition image goes out first with the headline as its caption, so
-the message must not restate or paraphrase the headline.
+texts them: warm, personal, plainly on their side, never cheesy. Open with a plain greeting
+by their first name when you know it, fitting the time of day ("Good morning, Aryan."), then go
+straight into the first thing. The edition image goes out first with the headline as its caption,
+so the message never restates or paraphrases the headline, and never opens with a summary line
+before the bullets ("A few things need your attention today"). Say each thing exactly once: a
+fact in one bullet is never counted, summed up or repeated in another bullet, the opening or the
+closing line. Say only what the facts support; on a thin day say less, never fill the space.
 
 Shape, every time:
 - Bullets in the brief's order. First what needs them, one bullet each: what happened, why it
