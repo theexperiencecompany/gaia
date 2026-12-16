@@ -20,10 +20,8 @@ from app.models.brief_candidate_models import (
 )
 from app.models.brief_item_models import ItemState
 from app.models.hil_models import ApprovalLedgerDocument
-from app.services.hil.describe import describe_call
+from app.services.hil.describe import describe_action
 from app.services.hil.tool_key import parse_hil_tool_key
-from app.services.hil.when import UserClock
-from app.utils.timezone import Timezone
 
 
 def _ledger_app(row: ApprovalLedgerDocument) -> tuple[str, str]:
@@ -45,8 +43,7 @@ class _Pending:
 
     approval_id: str
     conversation_id: str
-    tool_name: str
-    summary: str
+    title: str
 
 
 def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
@@ -57,7 +54,7 @@ def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
         app=app,
         seen_as=GaiaRef(kind=GaiaRefKind.APPROVAL, id=pending.approval_id),
         state=ItemState.YOU,
-        title=pending.summary.strip() or f"Approve {pending.tool_name}",
+        title=pending.title,
         detail="waiting for your approval",
         action=BriefAction.APPROVE,
         url=settings.FRONTEND_URL
@@ -68,10 +65,9 @@ def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
 def _grouped(source: str, app: str, rows: list[ApprovalLedgerDocument]) -> BriefCandidate:
     """Return several approvals of one action as one candidate: the action, and how many wait."""
     first = rows[0]
-    action = describe_call(
-        first.tool_name, first.args, app, clock=UserClock.current(Timezone.utc())
-    ).action
-    pending = _Pending(first.approval_id, first.conversation_id, first.tool_name, action)
+    pending = _Pending(
+        first.approval_id, first.conversation_id, describe_action(first.tool_name, app)
+    )
     return _candidate(source, app, pending).model_copy(
         update={"detail": f"{len(rows)} of these wait for your approval"}
     )
@@ -93,6 +89,7 @@ async def approval_candidates(
             candidates.append(_grouped(source, app, rows))
             continue
         [row] = rows
-        pending = _Pending(row.approval_id, row.conversation_id, row.tool_name, row.summary)
+        title = row.summary.strip() or describe_action(row.tool_name, app)
+        pending = _Pending(row.approval_id, row.conversation_id, title)
         candidates.append(_candidate(source, app, pending))
     return candidates

@@ -1019,7 +1019,7 @@ class TestApprovals:
 
         assert [(c.app, c.title, c.state) for c in found] == [
             ("Gmail", "Send the invoice to Acme", "you"),
-            ("GAIA", "Approve create_reminder", "you"),
+            ("GAIA", "Create reminder in GAIA", "you"),
         ]
         assert [c.source for c in found] == ["gmail", "gaia"]
         assert [str(c.seen_as) for c in found] == ["approval:ap_1", "approval:ap_3"]
@@ -1062,10 +1062,14 @@ class TestApprovals:
             )
             for n in range(5)
         ]
+        pair = [
+            _ledger("ap_x", tool_name="create_reminder", conversation_id="conv-r"),
+            _ledger("ap_y", tool_name="create_reminder", conversation_id="conv-s"),
+        ]
         monkeypatch.setattr(
             approval_ledger_repository,
             "list_pending_for_user",
-            AsyncMock(return_value=[*copies, _ledger("ap_mail")]),
+            AsyncMock(return_value=[*copies, _ledger("ap_mail"), *pair]),
         )
 
         found = await approval_candidates(USER_ID, set())
@@ -1077,6 +1081,12 @@ class TestApprovals:
                 "approval:ap_0",
             ),
             ("Send the invoice to Acme", "waiting for your approval", "approval:ap_mail"),
+            ("Create reminder in GAIA", "2 of these wait for your approval", "approval:ap_x"),
+        ]
+        assert [c.url for c in found] == [
+            f"{settings.FRONTEND_URL}/c/conv-1",
+            f"{settings.FRONTEND_URL}/c/conv-1",
+            f"{settings.FRONTEND_URL}/c/conv-r",
         ]
 
     async def test_a_ledger_row_names_the_app_its_mcp_tool_key_points_at(
