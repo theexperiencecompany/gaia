@@ -24,7 +24,7 @@ from app.services.composio.custom_tools.context_tool import (
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
 from app.services.composio.hooks.gmail_hooks import (
     gmail_compose_before_hook,
-    gmail_create_draft_after_hook,
+    gmail_draft_saved_after_hook,
     gmail_drafts_after_hook,
     gmail_send_email_schema_modifier,
 )
@@ -459,7 +459,7 @@ class TestGmailBeforeHooks:
             # Nothing streams yet: a card with attachments needs the draft id its
             # Send button uses, and that only exists once the tool has run.
             writer_mock.assert_not_called()
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT",
                 "gmail",
                 {"data": {"id": "draft-77"}, "successful": True, "error": None},
