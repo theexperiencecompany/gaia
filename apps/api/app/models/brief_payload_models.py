@@ -196,6 +196,16 @@ class BriefVoice(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_BRIEF_MESSAGE_CHARS)
 
 
+class QuietVoice(BaseModel):
+    """The words a quiet day's note says, which its model writes over code-read facts."""
+
+    # Whitespace is stripped first, so a blank note fails its length check and is asked again.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    headline: str = Field(min_length=1, max_length=MAX_BRIEF_HEADLINE_CHARS)
+    message: str = Field(min_length=1, max_length=MAX_BRIEF_MESSAGE_CHARS)
+
+
 class BriefingPayload(BaseModel):
     """The structured briefing the run emits and every channel renders."""
 

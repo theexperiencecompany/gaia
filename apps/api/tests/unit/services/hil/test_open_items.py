@@ -438,6 +438,67 @@ class TestTheAiAnswer:
 
         seams.resume.assert_not_awaited()
 
+    async def test_not_sure_asks_even_when_the_reasons_would_not_hold(self, seams: Seams) -> None:
+        """Review on #2278: an honest "unsure" with a word that offered no choice was refused instead of asked."""
+        question = _question().model_copy(update={"choices": ["Work", "Personal"]})
+        seams.sent.return_value = [question]
+        why = Justification(user_words="maybe", anchor="named")
+        with _waiting():
+            answered = await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=False), _said("maybe", _notice())
+            )
+
+        assert answered == Answered(AnswerOutcome.UNSURE, "Which calendar?")
+        seams.resume.assert_not_awaited()
+
+    async def test_a_reason_that_does_not_hold_comes_back_as_its_check_worded_it(
+        self, seams: Seams
+    ) -> None:
+        seams.sent.return_value = [_question()]
+        why = Justification(user_words="the work one", anchor="reply_to")
+        said = _said("the work one", _notice())
+        with _waiting(), pytest.raises(OpenItemRefusedError) as refused:
+            await answer_open_item(USER, CHAT, Q1, ItemAnswer(why=why, sure=True), said)
+
+        assert str(refused.value) == (
+            "That isn't recorded: their message isn't a reply to “Which calendar?”. Here follows "
+            "holds: call answer_open_item again with anchor='follows' if their words answer it."
+        )
+        seams.resume.assert_not_awaited()
+
+    async def test_a_reason_another_open_item_shares_answers_neither(self, seams: Seams) -> None:
+        twin = _question(stable_object_id("q2"))
+        seams.sent.return_value = [_question(), twin]
+        why = Justification(user_words="the work one", anchor="follows")
+        with _waiting(), pytest.raises(OpenItemRefusedError, match="more than one item"):
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+            )
+
+        seams.resume.assert_not_awaited()
+
+    async def test_a_request_marked_unsure_is_still_refused(self, seams: Seams) -> None:
+        """A request is never a question to ask back: it is handled, and the item keeps waiting."""
+        seams.sent.return_value = [_question()]
+        why = Justification(user_words="add dune", anchor="follows", requests=("add dune",))
+        with _waiting(), pytest.raises(OpenItemRefusedError, match="request you're acting on"):
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=False), _said("add dune", _notice())
+            )
+
+    async def test_a_question_with_no_choices_resumes_with_the_users_words(
+        self, seams: Seams
+    ) -> None:
+        """Review on #2278: an unchecked choice replaced the quoted words on a question that offered none."""
+        seams.sent.return_value = [_question()]
+        why = Justification(user_words="the work one", anchor="follows", choice="personal")
+        with _waiting():
+            await answer_open_item(
+                USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
+            )
+
+        assert seams.resume.await_args.args[1:] == ("the work one", "reply")
+
     async def test_not_sure_answers_nothing_and_says_which_item(self, seams: Seams) -> None:
         seams.sent.return_value = [_question()]
         with _waiting():

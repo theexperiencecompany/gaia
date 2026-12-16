@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A connected integration GAIA could not read says so on its row, from the server's
+ * An integration GAIA cannot read shows a short status chip on its row, from the server's
  * read status alone. Fidelity: the real IntegrationSection renders the item; the
  * websocket push that re-reads it after a brief is not run.
  */
@@ -41,19 +41,26 @@ function renderRow(item: MyIntegrationItem) {
   );
 }
 
-describe("a connected integration's read status", () => {
-  it("names a failed read on its row", () => {
+describe("an integration's read status chip", () => {
+  it("shows a failed read as can't read", () => {
     renderRow(notion("connected", "read_failed"));
-    expect(screen.getByText("GAIA couldn't read it")).toBeDefined();
+    expect(screen.getByText("Can't read")).toBeDefined();
   });
 
-  it("names a failed connect apart from a failed read", () => {
+  it("shows a failed connect apart from a failed read", () => {
     renderRow(notion("connected", "connect_failed"));
-    expect(screen.getByText("GAIA couldn't connect to it")).toBeDefined();
+    expect(screen.getByText("Couldn't connect")).toBeDefined();
   });
 
-  it("says nothing while GAIA reads it", () => {
+  it("shows a dead sign-in as signed out", () => {
+    renderRow(notion("expired", null));
+    expect(screen.getByText("Signed out")).toBeDefined();
+  });
+
+  it("shows no status chip while GAIA reads it", () => {
     renderRow(notion("connected", null));
-    expect(screen.queryByText(/GAIA couldn't/)).toBeNull();
+    expect(
+      screen.queryByText(/Can't read|Couldn't connect|Signed out/),
+    ).toBeNull();
   });
 });

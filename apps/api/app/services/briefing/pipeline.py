@@ -58,7 +58,12 @@ from app.services.briefing.payload import PayloadParts, edition_payload
 from app.services.briefing.postmarks import new_stamp
 from app.services.briefing.prose import Prose, links_in, recent_lines, written_brief
 from app.services.briefing.publish import PoolCounts, Sending, finish_started_delivery, publish
-from app.services.briefing.quiet_note import QuietFacts, continued, last_was_quiet, quiet_note
+from app.services.briefing.quiet_note import (
+    QuietFacts,
+    continued,
+    last_was_quiet,
+    write_quiet_note,
+)
 from app.services.briefing.scouts.service import ScoutSignals, scout_signals
 from app.services.briefing.sections import (
     Laid,
@@ -273,7 +278,7 @@ async def _quiet(run: Run, pool: FactPool) -> BriefingRunOutcome:
         run.user,
         run.clock,
         spec,
-        quiet_note(run.clock, spec, facts),
+        await write_quiet_note(run.user, run.clock, spec, facts),
         # A quiet note carries no goal question and no goodbye, so it settles nothing.
         Sending(push=True, pool=PoolCounts.of(pool), held_ids=_carried(reads.gathered)),
     )

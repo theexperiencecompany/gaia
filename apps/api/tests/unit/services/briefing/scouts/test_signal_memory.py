@@ -273,6 +273,7 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         ),
     ]
     monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=results))
+    monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=True))
     monkeypatch.setattr(
         scout_service,
         "remember",

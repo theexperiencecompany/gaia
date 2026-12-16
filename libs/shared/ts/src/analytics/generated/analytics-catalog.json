@@ -5574,9 +5574,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"
@@ -6806,9 +6804,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"
@@ -9045,9 +9041,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"
@@ -10744,9 +10738,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"

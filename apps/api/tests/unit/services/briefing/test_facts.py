@@ -926,8 +926,8 @@ class TestTheClosingLines:
             "The digest holds no items from this week. Do not claim anything ran, finished, or "
             "is pending beyond what is stated here.",
             "Not read this time: Linear. Nothing is known about what they hold today: never say "
-            "they hold nothing, or that nothing there needs the user. The brief ends with its own "
-            "line naming them, so never name them yourself.",
+            "they hold nothing, or that nothing there needs the user. Name every one of them in "
+            "the message, in one short plain line near the end.",
             "[THE WEEK IN NUMBERS] (voice these as one grouped recap of the week, never as a list)",
             "- Tasks GAIA finished: [[series:gaia_finished.total]] (6 tasks)",
             "The user's own todo list is empty.",

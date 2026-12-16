@@ -52,6 +52,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
+from app.models.tell_models import RunBlock, RunNotDone, RunSubject, Tell
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.models.workflow_execution_models import (
@@ -538,9 +539,16 @@ class TestWorkflowExecutionFailurePropagation:
                 created_at=datetime.now(UTC),
                 original_request=request,
             )
-            return Notified(record=record, target=InApp("no_chat_app"))
+            return Notified(record=record, target=InApp())
 
         monkeypatch.setattr(notification_service, "notify", _create_notification)
+
+        tells: list[Tell] = []
+
+        async def _tell(tell: Tell) -> None:
+            tells.append(tell)
+
+        monkeypatch.setattr(workflow_tasks, "tell_user", _tell)
 
         monkeypatch.setattr(WorkflowScheduler, "initialize", AsyncMock())
         monkeypatch.setattr(WorkflowScheduler, "close", AsyncMock())
@@ -601,6 +609,7 @@ class TestWorkflowExecutionFailurePropagation:
             "owner_id": owner.id,
             "records": records,
             "notifications": notifications,
+            "tells": tells,
             "serve": serve,
         }
         await user_repository.delete(owner.id)
@@ -695,11 +704,13 @@ class TestWorkflowExecutionFailurePropagation:
         assert execution.summary is None, "A failed run must not carry a success summary"
         assert execution.completed_at is not None and execution.duration_seconds is not None
 
-        notifications = workflow_execution_env["notifications"]
-        assert len(notifications) == 1, f"Expected one failure notification, got {notifications!r}"
-        assert notifications[0].user_id == workflow.user_id
-        assert workflow.title in notifications[0].content.title
-        details = notifications[0].details
+        tells = workflow_execution_env["tells"]
+        assert len(tells) == 1, f"Expected one failure tell, got {tells!r}"
+        assert tells[0].user_id == workflow.user_id
+        assert tells[0].facts == (
+            RunNotDone(subject=RunSubject.WORKFLOW, title=workflow.title, block=RunBlock.FAILED),
+        )
+        details = tells[0].details
         assert isinstance(details, WorkflowFailedNotification)
         assert details.workflow_id == workflow.id
 
@@ -748,8 +759,8 @@ class TestWorkflowExecutionFailurePropagation:
 
         workflow = await workflow_execution_env["serve"](workflow)
         monkeypatch.setattr(
-            notification_service,
-            "notify",
+            workflow_tasks,
+            "tell_user",
             AsyncMock(side_effect=RuntimeError("notification backend unreachable")),
         )
 
@@ -774,3 +785,4 @@ class TestWorkflowExecutionFailurePropagation:
             "No execution record may be created for a workflow that no longer exists"
         )
         assert workflow_execution_env["notifications"] == []
+        assert workflow_execution_env["tells"] == []

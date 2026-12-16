@@ -59,7 +59,8 @@ def _said(text: str, *before: Entry, reply_to: str | None = None) -> SaidTurn:
     message = UserMessage(
         id="m9", text=text, surface=ConversationSource.IMESSAGE, reply_to=reply_to
     )
-    return SaidTurn(message=message, before=tuple(before))
+    replied = next((entry for entry in before if entry.id == reply_to), None)
+    return SaidTurn(message=message, before=tuple(before), replied=replied)
 
 
 def _why(
@@ -193,7 +194,8 @@ class TestARefusalSaysWhatWouldHold:
     def test_with_no_reason_holding_it_says_to_ask(self) -> None:
         said = _said("yes that's fine", *ASKED_SNAPCHAT_THEN_WHOOP)
         assert str(refusal(SNAPCHAT, _why("yes that's fine"), said)).endswith(
-            "No reason holds here, so ask them."
+            "Nothing ties their message to this item, so leave it waiting: handle what the "
+            "message asks for, and ask which item they meant only if it asks for nothing."
         )
 
 
@@ -242,15 +244,20 @@ class TestEachRefusalReadsWhole:
         said = _said("yes that's fine", *ASKED_SNAPCHAT_THEN_WHOOP, reply_to="n6")
         assert refusal(SNAPCHAT, _why("yes that's fine", "named"), said) == (
             f"That isn't recorded: the quote doesn't name what “{SNAPCHAT_QUESTION}” is about "
-            "(Snapchat). No reason holds here, so ask them."
+            "(Snapchat). Nothing ties their message to this item, so leave it waiting: "
+            "handle what the message asks for, and ask which item they meant only if it asks "
+            "for nothing."
         )
         assert refusal(SNAPCHAT, _why("yes that's fine"), said) == (
             f"That isn't recorded: “{SNAPCHAT_QUESTION}” wasn't the last thing GAIA sent before "
-            "their message. No reason holds here, so ask them."
+            "their message. Nothing ties their message to this item, so leave it waiting: "
+            "handle what the message asks for, and ask which item they meant only if it asks "
+            "for nothing."
         )
         assert refusal(SNAPCHAT, _why("yes that's fine", "reply_to"), said) == (
-            f"That isn't recorded: their message isn't a reply to “{SNAPCHAT_QUESTION}”. No "
-            "reason holds here, so ask them."
+            f"That isn't recorded: their message isn't a reply to “{SNAPCHAT_QUESTION}”. "
+            "Nothing ties their message to this item, so leave it waiting: handle what the "
+            "message asks for, and ask which item they meant only if it asks for nothing."
         )
         assert str(refusal(WHOOP, _why("yes that's fine", "named"), said)).endswith(
             " Here follows or reply_to holds: call answer_open_item again with "
@@ -306,3 +313,144 @@ class TestEdges:
         said = _said("yes add yes dune", *ASKED_SNAPCHAT_THEN_WHOOP)
         assert refusal(WHOOP, _why("yes", requests=("add yes dune",)), said) is None
         assert refusal(WHOOP, _why("yes", requests=("yes add yes dune",)), said) is not None
+
+
+class TestWholeWords:
+    """Review on #2278: a quote or a name cut from inside another word is no match."""
+
+    def test_a_quote_inside_another_word_is_not_their_words(self) -> None:
+        said = _said("I don't know", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert "didn't write" in str(refusal(WHOOP, _why("no"), said))
+
+    def test_a_name_inside_another_word_names_nothing(self) -> None:
+        linear = OpenItem(
+            id="ap-lin",
+            kind=OpenItemKind.APPROVAL,
+            owner="this chat",
+            summary="Create a Linear issue",
+            created_at=NOW,
+            expires_at=None,
+            about="Linear",
+        )
+        said = _said("nonlinear thinking, sure", _asked("Can I create it?", "n1"))
+        assert "doesn't name" in str(
+            refusal(linear, _why("nonlinear thinking, sure", "named"), said)
+        )
+
+    def test_punctuation_beside_a_quote_still_counts(self) -> None:
+        said = _said("yes,add dune 3", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(WHOOP, _why("yes", requests=("add dune 3",)), said) is None
+
+
+class TestAReplyToAnOldMessage:
+    def test_the_replied_message_counts_even_beyond_the_window_read(self) -> None:
+        """Review on #2278: a reply to an approval asked long ago was refused because the entry fell outside the window."""
+        asked_long_ago = _asked(SNAPCHAT_QUESTION, "n-old")
+        message = UserMessage(
+            id="m9", text="it was me", surface=ConversationSource.IMESSAGE, reply_to="n-old"
+        )
+        said = SaidTurn(
+            message=message, before=(_asked(WHOOP_QUESTION, "n6"),), replied=asked_long_ago
+        )
+        why = _why("it was me", "reply_to", choice="Yes, it was mine")
+        assert refusal(SNAPCHAT, why, said) is None
+
+
+class TestReviewRoundTwo:
+    def test_a_message_sent_before_the_item_was_asked_answers_nothing(self) -> None:
+        """Review on #2278: an older "yes gmail" could approve a Gmail approval asked after it."""
+        said = SaidTurn(
+            message=UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE),
+            before=(),
+            at=datetime(2026, 12, 14, 11, 0, tzinfo=UTC),
+        )
+        assert "before" in str(refusal(SEND, _why("yes gmail", "named"), said))
+
+    def test_a_request_found_twice_overlapping_covers_both_places(self) -> None:
+        """Review on #2278: an overlapping second occurrence of a request was missed."""
+        said = _said("say yes say yes say yes", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert "request" in str(refusal(WHOOP, _why("yes", requests=("say yes say yes",)), said))
+        lead = _said("yes, say yes say yes", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(WHOOP, _why("yes", requests=("say yes say yes",)), lead) is None
+
+    def test_a_reason_two_open_items_share_ties_the_message_to_neither(self) -> None:
+        """Review on #2278: two questions worded alike both matched the notice the user replied after."""
+        twin = OpenItem(
+            id="q-twin",
+            kind=OpenItemKind.QUESTION,
+            owner="todo:t3",
+            summary=WHOOP_QUESTION,
+            created_at=NOW,
+            expires_at=None,
+        )
+        said = _said("yeah reconnect it", *ASKED_SNAPCHAT_THEN_WHOOP)
+        refused = refusal(WHOOP, _why("yeah reconnect it"), said, rivals=(twin,))
+        assert "more than one" in str(refused)
+        assert refusal(WHOOP, _why("yeah reconnect it"), said, rivals=(SNAPCHAT,)) is None
+
+
+class TestRoundTwoWording:
+    def test_an_earlier_message_reads_whole_and_the_same_moment_still_answers(self) -> None:
+        def at(minute: int) -> SaidTurn:
+            return SaidTurn(
+                message=UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE),
+                before=(),
+                at=NOW.replace(minute=minute),
+            )
+
+        assert refusal(SEND, _why("yes gmail", "named"), at(0)) is None
+        late = OpenItem(
+            id="ap1",
+            kind=OpenItemKind.APPROVAL,
+            owner="this chat",
+            summary="Email Bob about Q3",
+            created_at=NOW.replace(minute=1),
+            expires_at=None,
+            about="Gmail",
+        )
+        assert refusal(late, _why("yes gmail", "named"), at(0)) == (
+            "That isn't recorded: their message came before “Email Bob about Q3” was asked, so "
+            "it can't answer it. Leave it waiting."
+        )
+
+    def test_a_shared_reason_reads_whole(self) -> None:
+        twin = OpenItem(
+            id="q-twin",
+            kind=OpenItemKind.QUESTION,
+            owner="todo:t3",
+            summary=WHOOP_QUESTION,
+            created_at=NOW,
+            expires_at=None,
+        )
+        said = _said("yeah reconnect it", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(WHOOP, _why("yeah reconnect it"), said, rivals=(twin, SNAPCHAT)) == (
+            f"That isn't recorded: that reason fits more than one item (“{WHOOP_QUESTION}” or "
+            f"“{WHOOP_QUESTION}”), so ask them which they meant."
+        )
+
+    def test_an_item_asked_after_the_message_is_no_rival(self) -> None:
+        """Review on #2278: a later approval about the same app made an earlier one look ambiguous."""
+        message = UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE)
+        said = SaidTurn(message=message, before=(), at=NOW.replace(minute=5))
+        later = OpenItem(
+            id="ap2",
+            kind=OpenItemKind.APPROVAL,
+            owner="this chat",
+            summary="Email Sam",
+            created_at=NOW.replace(minute=6),
+            expires_at=None,
+            about="Gmail",
+        )
+        earlier = OpenItem(
+            id="ap3",
+            kind=OpenItemKind.APPROVAL,
+            owner="this chat",
+            summary="Email Ann",
+            created_at=NOW.replace(minute=1),
+            expires_at=None,
+            about="Gmail",
+        )
+        assert refusal(SEND, _why("yes gmail", "named"), said, rivals=(later,)) is None
+        assert "more than one" in str(
+            refusal(SEND, _why("yes gmail", "named"), said, rivals=(earlier,))
+        )

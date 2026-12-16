@@ -64,13 +64,16 @@ def _is_text(value: object) -> bool:
 
 
 def _source_at(path: str, items: list[object], kind: str) -> SignalSource | None:
-    """Return how to read a list of items, by the keys its first item holds; None when it has no id and title."""
-    first = items[0]
-    if not isinstance(first, Mapping):
+    """Return how to read a list of items, by the keys its first readable item holds; None when none has an id and title."""
+    keyed = (
+        (item, _first_key(item, BASELINE_ID_KEYS), _first_key(item, BASELINE_TITLE_KEYS))
+        for item in items
+        if isinstance(item, Mapping)
+    )
+    readable = next((k for k in keyed if k[1] is not None and k[2] is not None), None)
+    if readable is None:
         return None
-    external_id, title = _first_key(first, BASELINE_ID_KEYS), _first_key(first, BASELINE_TITLE_KEYS)
-    if external_id is None or title is None:
-        return None
+    first, external_id, title = readable
     return SignalSource(
         step_id=BASELINE_STEP_ID,
         kind=kind,
@@ -86,19 +89,30 @@ def _source_at(path: str, items: list[object], kind: str) -> SignalSource | None
     )
 
 
-def _readable_lists(value: object, kind: str, path: str = "") -> list[tuple[int, SignalSource]]:
-    """Return every list of objects in value whose items read as signals, with its length.
+def _readable(items: list[object], fields: SignalFields) -> int:
+    """Count the items that hold their id and title as text: the rows a source would read."""
+    return sum(
+        isinstance(item, Mapping)
+        and _is_text(item.get(fields.external_id))
+        and _is_text(item.get(fields.title))
+        for item in items
+    )
 
-    A key holding a dot is passed over: the items path reads dots as nesting.
+
+def _readable_lists(value: object, kind: str, path: str = "") -> list[tuple[int, SignalSource]]:
+    """Return every list of objects in value whose items read as signals, with how many read.
+
+    A key holding a dot, or an empty one, is passed over: the items path reads dots as nesting
+    and an empty path as the whole answer.
     """
     found: list[tuple[int, SignalSource]] = []
     if isinstance(value, list) and value and all(isinstance(item, Mapping) for item in value):
         source = _source_at(path, value, kind)
         if source is not None:
-            found.append((len(value), source))
+            found.append((_readable(value, source.fields), source))
     if isinstance(value, Mapping):
         for key, child in value.items():
-            if isinstance(key, str) and "." not in key:
+            if isinstance(key, str) and key and "." not in key:
                 found += _readable_lists(child, kind, f"{path}.{key}" if path else key)
     return found
 

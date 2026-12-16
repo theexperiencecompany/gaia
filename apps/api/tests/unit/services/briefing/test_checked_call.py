@@ -1,6 +1,6 @@
 """The one policy every checked brief call follows: ask, check, send back named, salvage in code."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from pydantic import BaseModel, ValidationError
 import pytest
@@ -8,7 +8,7 @@ from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 
 from app.agents.llm.exceptions import MalformedStructuredOutputError
-from app.services.briefing import checked_call
+from app.services.briefing import checked_call, metrics
 from app.services.briefing.checked_call import (
     CheckedCall,
     Rejected,
@@ -170,3 +170,11 @@ class TestTheCheckedCall:
         monkeypatch.setattr(checked_call, "ainvoke_structured", AsyncMock(side_effect=answers))
 
         assert await checked_structured_call(USER_ID, "PROMPT", _call()) == "salvaged from None"
+
+
+def test_every_checked_calls_unwritten_series_exists_at_zero_before_its_first_failure() -> None:
+    """The unwritten-brief alert reads increase(); a series born on its first failure shows none."""
+    with patch.object(metrics, "BRIEF_UNWRITTEN_TOTAL") as counter:
+        metrics.create_brief_run_series()
+
+    assert [c.args for c in counter.labels.call_args_list] == [("composition",), ("voice",)]
