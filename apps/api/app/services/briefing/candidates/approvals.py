@@ -1,7 +1,7 @@
 """Approvals waiting on the user as candidates, read from the approval ledger.
 
 An approval a tracked todo parked on is that todo's, already a candidate. Several waiting on
-the same action are one candidate that says how many, never one item per copy.
+the same action in one conversation are one candidate that says how many, never one item per copy.
 """
 
 from collections.abc import Collection
@@ -63,10 +63,10 @@ def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
 
 
 def _grouped(source: str, app: str, rows: list[ApprovalLedgerDocument]) -> BriefCandidate:
-    """Return several approvals of one action as one candidate: the action, and how many wait."""
-    first = rows[0]
+    """Return copies of one action as one candidate named by the newest, so a new copy reads as new."""
+    newest = max(rows, key=lambda row: row.created_at)
     pending = _Pending(
-        first.approval_id, first.conversation_id, describe_action(first.tool_name, app)
+        newest.approval_id, newest.conversation_id, describe_action(newest.tool_name, app)
     )
     return _candidate(source, app, pending).model_copy(
         update={"detail": f"{len(rows)} of these wait for your approval"}
@@ -77,14 +77,15 @@ async def approval_candidates(
     user_id: str, covered_todo_ids: Collection[str]
 ) -> list[BriefCandidate]:
     """Return the approvals still waiting on the user that no tracked todo already stands for."""
-    by_action: dict[tuple[str, str, str], list[ApprovalLedgerDocument]] = {}
+    by_action: dict[tuple[str, str, str, str], list[ApprovalLedgerDocument]] = {}
     for row in await approval_ledger_repository.list_pending_for_user(user_id):
         if row.owner_id and row.owner_id in covered_todo_ids:
             continue
         source, app = _ledger_app(row)
-        by_action.setdefault((source, app, row.tool_name), []).append(row)
+        key = (source, app, row.tool_name, row.conversation_id)
+        by_action.setdefault(key, []).append(row)
     candidates: list[BriefCandidate] = []
-    for (source, app, _), rows in by_action.items():
+    for (source, app, _, _), rows in by_action.items():
         if len(rows) > 1:
             candidates.append(_grouped(source, app, rows))
             continue
