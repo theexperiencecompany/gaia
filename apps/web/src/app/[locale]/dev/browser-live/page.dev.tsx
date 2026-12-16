@@ -1,29 +1,34 @@
 "use client";
 
 import type { HandoffDecisionResponse } from "@shared/api/generated";
+import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { LiveControl } from "@/features/browser/components/LiveControl";
 import { HandoffDecision } from "@/features/chat/components/bubbles/bot/HandoffPrompt";
-
-/** A page of this app stands in for the streamed frame: the overlay is what is under review. */
-const FRAME_SRC = "/";
 
 const settle = async (): Promise<HandoffDecisionResponse> => ({
   handoff_id: "dev",
   status: "completed",
 });
 
-function Frame() {
+/** The streamed frame stand-in: ?frame=<image url> (a real step screenshot), else a blank page. */
+function Frame({ src }: { src: string | null }) {
+  if (!src) return <div className="aspect-[8/5] w-full bg-zinc-200" />;
   return (
-    <iframe
-      src={FRAME_SRC}
-      title="Live browser frame"
-      className="pointer-events-none block aspect-[8/5] w-full bg-zinc-900"
+    <Image
+      src={src}
+      alt="Live browser frame"
+      width={1280}
+      height={800}
+      unoptimized
+      className="block h-auto w-full"
     />
   );
 }
 
 /** The live screen's control overlay in both states, for design review. */
 export default function BrowserLiveDevPage() {
+  const frame = useSearchParams().get("frame");
   return (
     <main className="min-h-dvh space-y-8 bg-zinc-950 p-8 text-zinc-200">
       <section className="space-y-2">
@@ -36,7 +41,7 @@ export default function BrowserLiveDevPage() {
               onStop: () => undefined,
             }}
           >
-            <Frame />
+            <Frame src={frame} />
           </LiveControl>
         </div>
       </section>
@@ -50,7 +55,7 @@ export default function BrowserLiveDevPage() {
               actions: <HandoffDecision post={settle} />,
             }}
           >
-            <Frame />
+            <Frame src={frame} />
           </LiveControl>
         </div>
       </section>
