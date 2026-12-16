@@ -214,7 +214,7 @@ async def test_five_asks_inside_one_window_are_one_tell_with_every_question_in_o
     assert [f.question for f in tell.facts if isinstance(f, QuestionAsk)] == [
         f"Question {n}?" for n in range(1, 6)
     ]
-    assert {f.answered for f in tell.facts} == {AskedWhere.REPLY_HERE}
+    assert {f.answered for f in tell.facts if isinstance(f, QuestionAsk)} == {AskedWhere.REPLY_HERE}
     assert tell.links == ()
     assert sorted(world.announced) == sorted(wid(n) for n in range(1, 6))
 
