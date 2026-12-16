@@ -76,6 +76,11 @@ def describe_call(
     )
 
 
+def describe_action(tool_name: str, integration_name: str | None) -> str:
+    """Name what a gated tool does, the same for every call of it: "Send an email"."""
+    return _spec(tool_name, {}, integration_name).action
+
+
 def _spec(
     tool_name: str, args: Mapping[str, object], integration_name: str | None
 ) -> ToolDescription:
