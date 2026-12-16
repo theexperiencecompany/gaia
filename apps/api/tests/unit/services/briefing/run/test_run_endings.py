@@ -20,7 +20,6 @@ from tests.briefing_run_world import (
     RENDERED,
     TZ,
     USER,
-    VOICE,
     World,
     delivered,
     dormant,
@@ -64,12 +63,11 @@ from app.models.notification.notification_models import (
 from app.models.user_models import UserDocument
 from app.services.briefing import delivery, errors
 from app.services.briefing.kinds import KIND_SPECS
-from app.services.briefing.message import brief_message, brief_title, chat_text
+from app.services.briefing.message import brief_message
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.wind_down import ladder_state
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
-from app.utils.message_breaks import split_message_bubbles
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
 
@@ -309,10 +307,7 @@ class TestHowARunEnds:
             "daily brief",
             ProactiveMessageClass.ROUTINE,
         )
-        assert split_message_bubbles(post["message"].text) == [
-            f"{brief_title(BriefingKind.DAILY, payload)}\n{VOICE['headline']}",
-            message,
-        ]
+        assert post["message"].text == message
         assert [link.url for link in post["message"].links] == [BRIEF_LINK]
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
         user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
@@ -330,7 +325,7 @@ class TestHowARunEnds:
         message = brief_message(payload)
         post = world.post.await_args.kwargs
         assert (post["message"].text, post["message"].image_url, post["message"].origin) == (
-            chat_text(BriefingKind.DAILY, payload),
+            brief_message(payload),
             None,
             "daily brief",
         )

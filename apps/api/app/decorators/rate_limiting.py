@@ -24,6 +24,7 @@ from app.config.rate_limits import (
     get_reset_time,
 )
 from app.config.settings import settings
+from app.constants import fixed_messages
 from app.constants.log_tags import LogTag
 from app.core.request_context import resolve_caller
 from app.models.agent_config import read_run_metadata
@@ -32,6 +33,7 @@ from app.models.payment_models import PlanType
 from app.models.rate_limit_card_models import RateLimitCardData
 from app.models.usage_models import UsageInfo
 from app.services.cost_budget import (
+    format_reset_date,
     get_cost,
     is_daily_budget_exhausted,
     is_monthly_budget_exhausted,
@@ -43,7 +45,6 @@ from app.services.limit_upsell import (
     current_limit_origin,
     schedule_limit_upsell,
 )
-from app.services.monthly_refusal import monthly_refusal
 from app.services.payments.payment_service import payment_service
 from app.services.turn_timings import TurnStep, turn_step
 from shared.py.analytics import UserId
@@ -460,20 +461,14 @@ async def enforce_cost_budget(
             spent_usd=round(month_spent, 6),
             feature_key=feature_key,
         )
-        window, reset = await monthly_allowance_window(user_id)
+        _, reset = await monthly_allowance_window(user_id)
         capture_limit_hit(UserId(user_id), feature_key, plan_type, origin=origin, window="month")
-        # A background run's own notice says what it paused; a message the user sent is answered here.
-        refusal = (
-            await monthly_refusal(user_id, window, reset)
-            if origin is LimitHitOrigin.INTERACTIVE
-            else None
-        )
         raise CostBudgetExceededException(
             feature=feature_key,
             reset_time=reset,
             current_plan=plan_type.value,
             period=RateLimitPeriod.MONTH,
-            message=refusal,
+            message=fixed_messages.MONTHLY_REFUSAL.format(resets=format_reset_date(reset)),
         )
 
 

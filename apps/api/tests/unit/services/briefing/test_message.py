@@ -11,12 +11,10 @@ from app.services.briefing import message as briefing_message
 from app.services.briefing.message import (
     brief_links,
     brief_message,
-    chat_text,
     email_subject,
     preheader,
 )
 from app.utils.message_breaks import split_message_bubbles
-from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 
 _LINK = "https://heygaia.io/brief/brief_1"
 _MESSAGE = "Priya's deck is waiting on you.\n\nSequoia at 11:00.\nThen lunch with Dhruv."
@@ -45,24 +43,18 @@ class TestBriefTitle:
 
 @pytest.mark.unit
 class TestChatText:
-    def test_the_title_and_headline_lead_then_the_message_ends_the_post(self) -> None:
+    def test_a_chat_gets_gaias_message_alone_with_no_header_above_it(self) -> None:
+        """Founder: "Your daily brief · date", then a headline, then "Morning." read robotic."""
         brief = make_briefing_payload(
             date="2026-11-30", headline="The deck, then Sequoia", message=_MESSAGE
         )
 
-        assert split_message_bubbles(chat_text(BriefingKind.DAILY, brief)) == [
-            "Your daily brief \u00b7 Mon, Nov 30\nThe deck, then Sequoia",
-            _MESSAGE,
-        ]
+        assert split_message_bubbles(brief_message(brief)) == split_message_bubbles(_MESSAGE)
+        assert "The deck, then Sequoia" not in brief_message(brief)
 
     def test_the_full_brief_is_a_button_never_a_line_of_text(self) -> None:
         assert brief_links(_BRIEF, _LINK) == (NoticeLink(label="Open briefing", url=_LINK),)
         assert brief_links(_BRIEF, None) == ()
-
-    def test_the_message_keeps_its_line_breaks(self) -> None:
-        text = chat_text(BriefingKind.DAILY, _BRIEF)
-
-        assert text.split(NEW_MESSAGE_BREAKER)[1].startswith(_MESSAGE)
 
 
 @pytest.mark.unit
@@ -93,11 +85,6 @@ class TestPreheader:
 @pytest.mark.unit
 class TestLinkedPhrases:
     _LINKED = "The [venue shortlist](https://heygaia.link/v1) is ready.\nPick one."
-
-    def test_chat_keeps_the_markdown_link_each_bot_renders_natively(self) -> None:
-        text = chat_text(BriefingKind.DAILY, make_briefing_payload(message=self._LINKED))
-
-        assert "The [venue shortlist](https://heygaia.link/v1) is ready." in text
 
     def test_the_preview_line_shows_the_phrase_without_its_url(self) -> None:
         assert preheader(make_briefing_payload(message=self._LINKED)) == (
@@ -132,7 +119,7 @@ class TestNewStamp:
         [stamps] = brief_links(payload, None)
         assert stamps.label == "See your stamps"
         assert stamps.url == "https://app.example/settings/postmarks"
-        assert chat_text(BriefingKind.DAILY, payload).endswith(_MESSAGE)
+        assert brief_message(payload) == _MESSAGE
         assert preheader(payload) == preheader(_BRIEF)
 
     def test_no_code_greeting_opens_the_message(self) -> None:
@@ -141,5 +128,5 @@ class TestNewStamp:
             message=_MESSAGE, recipient_name="Priya Shah", generated_at="7:05 AM"
         )
 
-        assert chat_text(BriefingKind.DAILY, payload).endswith(_MESSAGE)
+        assert brief_message(payload) == _MESSAGE
         assert not briefing_message.notification_body(payload).count("Good morning")

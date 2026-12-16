@@ -75,7 +75,6 @@ from app.services.briefing.message import (
 )
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.prose import reader_block
-from app.utils.message_breaks import split_message_bubbles
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
 
@@ -138,10 +137,8 @@ class TestADailyBrief:
         post = world.post.await_args.kwargs
         assert post["channel"] == CHAT
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
-        assert split_message_bubbles(post["message"].text) == [
-            f"{brief_title(BriefingKind.DAILY, payload)}\n{VOICE['headline']}",
-            brief_message(payload),
-        ]
+        # A chat gets GAIA's message alone, like a text: no "Your daily brief" header or headline.
+        assert post["message"].text == brief_message(payload)
         # The full brief is a button under GAIA's words, never a line of text.
         assert post["message"].links == (NoticeLink(label="Open briefing", url=BRIEF_LINK),)
         assert world.delivered_to() == [*ORCHESTRATED, NotificationChannel.TELEGRAM]

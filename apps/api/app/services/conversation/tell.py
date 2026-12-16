@@ -1,11 +1,11 @@
-"""The one way GAIA tells a user something on its own: code hands over facts, the comms voice writes it.
+"""The one way GAIA tells a user something on its own: code hands over facts, and the message is worded from them.
 
-tell_queue.tell_user queues the write; this job writes the message from the facts and the
-conversation they come from, then sends it through the one notify pipeline. The
-writer never sees a URL: each link rides on the notification as a button, which every
-surface attaches to the message. A write that fails is retried with backoff for a few
-minutes. If it never succeeds the user gets nothing and the team is alerted: no
-message is ever worded by code.
+tell_queue.tell_user queues the message; this job words it and sends it through the one
+notify pipeline. A fixed event (overdue todo, paused workflow, lost sign-in, a limit) gets
+its one fixed text from app.constants.fixed_messages; anything whose content varies is
+written by the comms voice from the facts and the conversation they come from. Each link
+rides on the notification as a button. A write that fails is retried with backoff for a
+few minutes; if it never succeeds the user gets nothing and the team is alerted.
 """
 
 from app.models.notification.notification_models import (
@@ -14,6 +14,7 @@ from app.models.notification.notification_models import (
     NotificationStatus,
 )
 from app.models.tell_models import Tell
+from app.services.conversation.fixed_text import fixed_message
 from app.services.conversation.metrics import TellOutcome, count_tell
 from app.services.conversation.tell_writer import report_tell_failed, write_tell
 from app.services.notification.link_buttons import link_button
@@ -25,11 +26,11 @@ class TellNotDelivered(Exception):
 
 
 async def write_and_send(tell: Tell) -> None:
-    """Write the message from the facts and send it with its links as buttons; raise when the write fails.
+    """Word the message (a fixed event's fixed text, else GAIA's writer) and send it with its links as buttons.
 
-    Counted by what delivery did: reached the user, held for quiet hours, or refused everywhere.
+    Raises when the write fails. Counted by what delivery did: reached the user, held for quiet hours, or refused everywhere.
     """
-    written = await write_tell(tell)
+    written = fixed_message(tell.facts) or await write_tell(tell)
     notified = await notification_service.notify(
         NotificationRequest(
             id=tell.id,

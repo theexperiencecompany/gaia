@@ -56,7 +56,6 @@ from app.services.briefing.message import (
     brief_message,
     brief_path,
     brief_title,
-    chat_text,
     email_subject,
     notification_body,
 )
@@ -133,7 +132,7 @@ async def _notify(
 
 
 async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: BriefingModel) -> bool:
-    """Post the edition captioned with the title and headline, then the message, into the user's DM.
+    """Post the edition captioned with GAIA's message into the user's DM, like a text.
 
     A note has no edition or link and posts as text. A reply there lands with the brief in context.
     """
@@ -143,7 +142,7 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
         channel=channel,
         message=ProactiveMessage(
             notice_id=f"brief:{brief.id}:{channel.source.value}",
-            text=chat_text(brief.kind, payload),
+            text=brief_message(payload),
             origin=f"{brief.kind} brief",
             links=brief_links(payload, brief.link),
             message_class=ProactiveMessageClass.ROUTINE,

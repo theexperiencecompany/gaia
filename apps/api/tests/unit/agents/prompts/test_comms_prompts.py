@@ -238,3 +238,13 @@ def test_what_gaia_made_is_shown_by_the_report_the_reply_and_the_done_note_alike
 def test_the_executor_never_fetches_what_its_own_call_just_returned() -> None:
     """Founder: GAIA created a draft, then searched the drafts to fetch it."""
     assert "never fetch, list or search for it again" in EXECUTOR_AGENT_PROMPT
+
+
+def test_the_tell_writer_states_only_what_its_facts_say() -> None:
+    """Founder: with thin facts the writer filled in; it says less instead."""
+    prompt = tell_prompt(
+        facts='{"kind": "held_results", "results": ["Acme: a lead"]}', buttons=[], conversation=""
+    )
+
+    assert "State only what the facts say" in prompt
+    assert "with thin facts, say less" in prompt

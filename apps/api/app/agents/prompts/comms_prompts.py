@@ -740,6 +740,8 @@ _TELL_RULES = (
     "each clearly its own, in the order given.\n"
     "- Give the specifics that let them decide without opening anything: who, what, when, "
     "the words that would be sent.\n"
+    "- State only what the facts say. Never add a detail, reason, time, name or next step "
+    "they do not give; with thin facts, say less.\n"
     "- Never write a link or a URL, and never point at the buttons: any button listed is "
     "attached under your message on its own.\n"
     "- Never explain how to answer, where to tap or that they can reply: they know. The one "

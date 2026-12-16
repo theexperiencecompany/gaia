@@ -58,7 +58,7 @@ from app.models.scout_models import (
 )
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.goals import StatedGoal
-from app.services.briefing.message import brief_message, chat_text
+from app.services.briefing.message import brief_message
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.quiet_note import QuietFacts
 from app.services.briefing.wind_down import ladder_state
@@ -89,7 +89,7 @@ class TestAQuietDay:
         assert [c.channel_type for c in request.channels] == ["inapp", "email"]
         posted = world.post.await_args.kwargs
         assert (posted["message"].text, posted["message"].image_url) == (
-            chat_text(BriefingKind.DAILY, payload),
+            brief_message(payload),
             None,
         )
         world.brief_message.assert_awaited_once_with(

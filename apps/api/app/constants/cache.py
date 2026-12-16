@@ -229,9 +229,6 @@ ELEVENLABS_SHARED_VOICES_CACHE_KEY = "voice:elevenlabs_shared_voices"
 # One-shot gate (SET NX) for the heads-up at PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION of
 # the month, so a pro user is told once per month, not once per request.
 COST_BUDGET_NEAR_NOTIFIED_KEY = "cost_budget_near_notified:{user_id}:{window}"
-# GAIA's written words for a message the used-up month refused, kept until the reset, so a
-# user who keeps sending costs one model call a window.
-MONTHLY_REFUSAL_KEY = "monthly_refusal:{user_id}:{window}"
 
 #: Prefix of the tiered rate limiter's per-user counters: ``{prefix}:{user_id}:{feature}:{period}:{window}``.
 #: Named so a dev tool can clear one user's counters without knowing the rest of the key.

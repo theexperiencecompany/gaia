@@ -569,5 +569,9 @@ async def test_an_integration_expiry_raises_one_notification(
 
     (stored,) = await _notifications(str(LINKED_OID))
     assert stored.original_request.source == NotificationSourceEnum.INTEGRATION_EXPIRED
-    assert delivered.bot_messages == []
+    # Founder: a lost sign-in reached only the in-app inbox; it reaches the chat app too, once.
+    (wake,) = delivered.bot_messages
+    assert OutboundMessageEnvelope.model_validate(wake).destination_id == TELEGRAM_USER_ID
+    (notice,) = await _notices(pg_engine)
+    assert notice["text"] == "I've lost access to your Gmail account until you reconnect."
     assert len(delivered.socket_events) == 1

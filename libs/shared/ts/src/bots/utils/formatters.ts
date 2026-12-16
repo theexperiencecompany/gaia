@@ -566,8 +566,8 @@ Type /help <command> for details.`,
  *
  * Every non-2xx body is the flat error envelope, and its `message` is the
  * copy to show: `RateLimitExceededException` composes copy naming the wall
- * that was hit ("You've used today's AI usage allowance. Upgrade to Pro for
- * higher limits."), which is the only place that distinction exists.
+ * that was hit ("You've used today's allowance, so I can't reply until it
+ * resets."), which is the only place that distinction exists.
  */
 function serverMessage(error: unknown): string | null {
   const candidate = getErrorReason(error).message;

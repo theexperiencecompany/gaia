@@ -1,10 +1,10 @@
 """The brief's text on each surface: the message the model wrote, framed per channel.
 
-The message is the one canonical text, its links markdown on a phrase. Every surface titles
-the brief by its kind and day ("Your daily brief · Mon, Nov 30"): the push and in-app
-notification carry the headline then the message under it, chat posts the edition image
-captioned with the title and headline, then the message with the full brief and any new
-stamp as buttons, and the email carries the message as it is.
+The message is the one canonical text, its links markdown on a phrase. The push and in-app
+notification are titled by the brief's kind and day ("Your daily brief · Mon, Nov 30") with
+the headline then the message under it; a chat gets the message alone, like a text, captioning
+the edition image, with the full brief and any new stamp as buttons; the email carries the
+message as it is.
 """
 
 from datetime import date, timedelta
@@ -24,7 +24,6 @@ from app.constants.briefing import (
 from app.models.brief_payload_models import BriefingPayload
 from app.models.conversation_log_models import NoticeLink
 from app.services.briefing.formats import day
-from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 
 # A linked phrase in the message, as markdown: every bot renders it natively, the
 # email turns it into an anchor and the app into a link.
@@ -74,12 +73,6 @@ def brief_title(kind: BriefingKind, payload: BriefingPayload) -> str:
 def notification_body(payload: BriefingPayload) -> str:
     """Return the notification's text under its title: the headline, then the message."""
     return f"{payload.headline}\n\n{brief_message(payload)}"
-
-
-def chat_text(kind: BriefingKind, payload: BriefingPayload) -> str:
-    """Return the chat post: the title and headline (the image's caption), then the message; its links are buttons."""
-    lead = f"{brief_title(kind, payload)}\n{payload.headline}"
-    return f"{lead}{NEW_MESSAGE_BREAKER}{brief_message(payload)}"
 
 
 def email_subject(kind: BriefingKind, payload: BriefingPayload) -> str:

@@ -37,6 +37,7 @@ from app.models.notification.notification_models import (
 from app.models.tell_models import (
     ApprovalAsk,
     AskedWhere,
+    HeldResults,
     MemoriesAdded,
     QuestionAsk,
     Tell,
@@ -291,12 +292,12 @@ async def test_a_fact_of_no_conversation_is_routed_by_the_pipeline_with_its_kind
     routed = Tell(
         id="tell-2",
         user_id=USER_ID,
-        facts=(MemoriesAdded(learned_from="their inbox"),),
+        facts=(HeldResults(results=("Acme lead: a new inbound lead",)),),
         source=NotificationSourceEnum.BACKGROUND_JOB,
         type=NotificationType.SUCCESS,
         priority=2,
     )
-    writer = AsyncMock(return_value=WrittenTell(title="Memories", message="Saved a lot."))
+    writer = AsyncMock(return_value=WrittenTell(title="Leads", message="A new lead came in."))
     monkeypatch.setattr(tell_writer, "ainvoke_structured", writer)
 
     await tell.write_and_send(routed)
@@ -313,3 +314,25 @@ def test_every_tell_outcome_exists_at_zero_before_the_first_one() -> None:
         create_tell_series()
 
     assert [c.args for c in counter.labels.call_args_list] == [(o.value,) for o in TellOutcome]
+
+
+async def test_a_fixed_event_sends_its_fixed_text_and_never_calls_the_model(
+    sent: list[NotificationRequest],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Founder: a fixed event is one well-written fixed message; a model call there only costs money."""
+    writer = AsyncMock()
+    monkeypatch.setattr(tell_writer, "ainvoke_structured", writer)
+
+    await tell.write_and_send(
+        Tell(
+            id="tell-3",
+            user_id=USER_ID,
+            facts=(MemoriesAdded(learned_from="your inbox"),),
+            source=NotificationSourceEnum.BACKGROUND_JOB,
+        )
+    )
+
+    writer.assert_not_awaited()
+    [request] = sent
+    assert request.message == "I picked up a few new things about you from your inbox."

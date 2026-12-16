@@ -21,11 +21,10 @@ from typing import Literal
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.constants.notifications import LinkPurpose, NotificationChannel, NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.models.integration_models import IntegrationAccount
 from app.models.notification.details_models import IntegrationExpiredNotification
 from app.models.notification.notification_models import (
-    ChannelConfig,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
@@ -192,7 +191,6 @@ async def announce_account_expiry(
             ),
             source=NotificationSourceEnum.INTEGRATION_EXPIRED,
             type=NotificationType.WARNING,
-            channels=(ChannelConfig(channel_type=NotificationChannel.INAPP),),
             details=IntegrationExpiredNotification(
                 kind=NotificationKind.INTEGRATION_EXPIRED,
                 integration_id=integration_id,

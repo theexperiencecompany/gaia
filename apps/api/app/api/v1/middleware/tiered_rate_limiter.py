@@ -18,12 +18,14 @@ from app.config.rate_limits import (
     FEATURE_LIMITS,
     RateLimitConfig,
     RateLimitPeriod,
+    get_feature_info,
     get_feature_limits,
     get_limits_for_plan,
     get_reset_time,
     get_time_window_key,
 )
 from app.config.settings import settings
+from app.constants import fixed_messages
 from app.constants.cache import RATE_LIMIT_KEY_PREFIX
 from app.constants.http import RATE_LIMIT_EXCEEDED_CODE
 from app.constants.log_tags import LogTag
@@ -35,6 +37,7 @@ from app.models.usage_models import (
     UsagePeriod,
     UserUsageSnapshot,
 )
+from app.services.cost_budget import format_reset_date
 from app.services.limit_upsell import (
     LimitHitOrigin,
     capture_limit_hit,
@@ -53,6 +56,27 @@ P = ParamSpec("P")
 R = TypeVar("R")
 
 
+def _quota_line(
+    feature: str,
+    plan_required: str | None,
+    reset_time: datetime | None,
+    period: RateLimitPeriod | None,
+) -> str:
+    """Say which limit bound, in the feature's own name: a plan gate, or a spent day or month."""
+    name = get_feature_info(feature).title.lower()
+    if plan_required:
+        return fixed_messages.PLAN_REQUIRED.format(
+            feature=name.capitalize(), plan=plan_required.capitalize()
+        )
+    if period is RateLimitPeriod.DAY:
+        return fixed_messages.QUOTA_USED_TODAY.format(feature=name)
+    if period is RateLimitPeriod.MONTH and reset_time is not None:
+        return fixed_messages.QUOTA_USED_THIS_MONTH.format(
+            feature=name, resets=format_reset_date(reset_time)
+        )
+    return fixed_messages.QUOTA_USED.format(feature=name)
+
+
 class RateLimitExceededException(HTTPException):
     """429 carrying the feature, required plan (when gated), and reset time."""
 
@@ -68,17 +92,12 @@ class RateLimitExceededException(HTTPException):
         detail = {
             "code": RATE_LIMIT_EXCEEDED_CODE,
             "feature": feature,
-            "message": f"Rate limit exceeded for {feature}",
+            "message": message or _quota_line(feature, plan_required, reset_time, period),
         }
         if plan_required:
             detail["plan_required"] = plan_required
-            detail["message"] = (
-                f"{feature} is not available in your current plan. Upgrade to {plan_required.capitalize()} to access this feature."
-            )
         if reset_time:
             detail["reset_time"] = reset_time.isoformat()
-        if message:
-            detail["message"] = message
         # The user's actual plan travels with the 429 so every surface (chat
         # toast, workflow-pause notification, bot notice) can suppress the
         # upgrade pitch for a user who is already on the top tier.
@@ -100,8 +119,8 @@ class CostBudgetExceededException(RateLimitExceededException):
     """429 raised when a rolling USD cost budget (not a count limit) binds.
 
     Same wire shape as the count-limit 429, plus the period that bound, so callers (the
-    workflow worker, the clients) can branch on the cause. A bound month refusing a message
-    carries GAIA's own words for it (monthly_refusal).
+    workflow worker, the clients) can branch on the cause. Its message is the fixed line for
+    that limit (app.constants.fixed_messages).
     """
 
     def __init__(
@@ -115,9 +134,9 @@ class CostBudgetExceededException(RateLimitExceededException):
         message: str | None = None,
     ):
         if period is RateLimitPeriod.DAY and message is None:
-            message = "You've used today's AI usage allowance."
-            if plan_required:
-                message += f" Upgrade to {plan_required.capitalize()} for higher limits."
+            message = fixed_messages.DAILY_REFUSAL + (
+                fixed_messages.PRO_LIFTS_IT if plan_required else ""
+            )
         self.period = period
         super().__init__(
             feature,
@@ -210,7 +229,7 @@ class TieredRateLimiter:
                 # paywall — both are only reachable when the caller's own limit for
                 # this period is non-zero, so the two never coincide.
                 raise RateLimitExceededException(
-                    feature_key, reset_time=reset_time, current_plan=user_plan.value
+                    feature_key, reset_time=reset_time, current_plan=user_plan.value, period=period
                 )
         return usage_info
 
@@ -280,6 +299,7 @@ class TieredRateLimiter:
                                 feature_key,
                                 reset_time=get_reset_time(period),
                                 current_plan=user_plan.value,
+                                period=period,
                             )
 
                         # Execute atomic increment

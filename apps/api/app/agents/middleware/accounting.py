@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.llm.lane import ModelLane
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, get_daily_cost_budget_usd
+from app.constants import fixed_messages
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     FALLBACK_MODEL_METADATA_KEY,
@@ -42,7 +43,6 @@ from app.constants.llm import (
     UNKNOWN_MODEL_NAME,
 )
 from app.constants.log_tags import LogTag
-from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH, LinkPurpose
 from app.decorators.rate_limiting import build_rate_limit_card
 from app.models.agent_models import (
     AgentConfigurable,
@@ -50,11 +50,8 @@ from app.models.agent_models import (
     current_run_config,
     current_stream_writer,
 )
-from app.models.notification.notification_models import NotificationSourceEnum, notification_id
 from app.models.payment_models import PlanType
 from app.models.rate_limit_card_models import RateLimitCardData
-from app.models.tell_models import BudgetStopped, Tell, TellLink
-from app.services.conversation.tell_writer import report_tell_failed, write_tell
 from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
     BudgetCheck,
@@ -200,7 +197,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
     def _emit_budget_stop_card(
         self,
         wall: BudgetWall,
-        stop_reason: str | None,
+        stop_reason: str,
         plan_type: PlanType,
         reset_at: datetime | None,
     ) -> None:
@@ -321,12 +318,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
         wall = check.wall
         if wall is not None:
-            stop_reason = await _stop_answer(
-                str(user_id) if user_id else None,
-                wall,
-                check,
-                configurable.get("conversation_id"),
-            )
+            stop_reason = _stop_answer(wall, check)
             log.warning(
                 "budget_stop",
                 event_name="budget_stop",
@@ -352,7 +344,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             return ModelResponse(
                 result=[
                     AIMessage(
-                        content=stop_reason or "",
+                        content=stop_reason,
                         response_metadata={STOP_ANSWER_METADATA_KEY: True},
                     )
                 ]
@@ -570,37 +562,13 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         return None
 
 
-async def _stop_answer(
-    user_id: str | None, wall: BudgetWall, check: BudgetCheck, conversation_id: str | None
-) -> str | None:
-    """Have GAIA write why the reply stopped, from the facts; None, and the team alerted, when it cannot."""
-    if user_id is None:
-        return None
-    pro_lifts_it = check.plan_type == PlanType.FREE
-    tell = Tell(
-        id=notification_id(user_id, "budget_stop", wall.value, str(conversation_id)),
-        user_id=user_id,
-        conversation_id=conversation_id,
-        facts=(
-            BudgetStopped(
-                window=wall.limit_window,
-                resets=format_reset_date(check.reset_at) if check.reset_at else None,
-                pro_lifts_it=pro_lifts_it,
-                gets_past_it=(
-                    "a_smaller_request" if wall is BudgetWall.TASK_SIZE else "wait_for_reset"
-                ),
-            ),
-        ),
-        links=(
-            (TellLink(purpose=LinkPurpose.UPGRADE, url=SUBSCRIPTION_SETTINGS_PATH),)
-            if pro_lifts_it
-            else ()
-        ),
-        source=NotificationSourceEnum.AI_AGENT,
+def _stop_answer(wall: BudgetWall, check: BudgetCheck) -> str:
+    """Say why the reply stopped, in the fixed line for the limit that bound."""
+    if wall is BudgetWall.TASK_SIZE:
+        return fixed_messages.REPLY_STOPPED_REQUEST
+    line = (
+        fixed_messages.REPLY_STOPPED_MONTH.format(resets=format_reset_date(check.reset_at))
+        if wall is BudgetWall.MONTHLY_USAGE and check.reset_at is not None
+        else fixed_messages.REPLY_STOPPED_DAY
     )
-    try:
-        return (await write_tell(tell)).message
-    except Exception as cause:
-        # The reply ends on the limit card alone; the failure is counted and alerted.
-        report_tell_failed(tell, cause)
-        return None
+    return line + (fixed_messages.PRO_LIFTS_IT if check.plan_type == PlanType.FREE else "")

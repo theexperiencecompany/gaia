@@ -13,7 +13,7 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 
 from app.constants.integrations import IntegrationStatus
-from app.constants.notifications import LinkPurpose, NotificationChannel, NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
@@ -279,7 +279,7 @@ class TestTheAnnouncement:
         tell = announce_seams["tell"].await_args.args[0]
         assert tell.facts == (AccountSignedOut(integration="Notion", account="ca_1@acme.com"),)
 
-    async def test_it_is_an_in_app_warning_whose_button_signs_that_account_back_in(
+    async def test_it_reaches_the_users_chat_as_a_warning_whose_button_signs_that_account_back_in(
         self, announce_seams: dict[str, MagicMock]
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), ["Digest"], None)
@@ -287,7 +287,8 @@ class TestTheAnnouncement:
         tell = announce_seams["tell"].await_args.args[0]
         assert tell.user_id == USER_ID
         assert tell.type == NotificationType.WARNING
-        assert [c.channel_type for c in tell.channels] == [NotificationChannel.INAPP]
+        # Founder: a lost sign-in reached only the in-app inbox; no channel pin lets it reach the chat app.
+        assert tell.channels == ()
         assert tell.links == (
             TellLink(
                 purpose=LinkPurpose.RECONNECT,
