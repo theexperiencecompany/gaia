@@ -125,7 +125,7 @@ def _structured_text(result: CallToolResult) -> str | None:
     """
     if result.structuredContent is None:
         return None
-    document = json.dumps(result.structuredContent, default=str)
+    document = json.dumps(result.structuredContent)
     notes = [
         item.text
         for item in result.content

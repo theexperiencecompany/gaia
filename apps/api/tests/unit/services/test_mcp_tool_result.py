@@ -161,6 +161,18 @@ class TestStructuredResult:
             f'{TOOL_RESULT_NOTE_SEPARATOR}Input adjusted: orgId (unset) -> "org_1".'
         )
 
+    async def test_several_notes_follow_the_document_one_per_line(self) -> None:
+        result = CallToolResult(
+            content=[_text("Input adjusted: a."), _text("Input adjusted: b.")],
+            structuredContent={"items": []},
+        )
+
+        out = await _tool_result_to_content(result)
+
+        assert out == (
+            f'{{"items": []}}{TOOL_RESULT_NOTE_SEPARATOR}Input adjusted: a.\nInput adjusted: b.'
+        )
+
     async def test_a_result_with_no_structured_content_reads_as_its_text(self) -> None:
         out = await _tool_result_to_content(_result(_text("Found 1 domain:"), _text("Name: x")))
 
