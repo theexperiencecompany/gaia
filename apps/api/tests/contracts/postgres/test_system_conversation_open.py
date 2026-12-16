@@ -18,6 +18,7 @@ from tests.unit.services.conversation.runtime_doubles import (
     USER,
     FakeClock,
     LogUnderTest,
+    PausingLog,
     Runtime,
 )
 
@@ -57,7 +58,9 @@ class _FailingAppend(ConversationLogStore):
 
 
 def _failing_log(clock: FakeClock) -> LogUnderTest:
-    return LogUnderTest(log=_FailingAppend(ConversationLogRepository(), clock), lapse=_nothing)
+    return LogUnderTest(
+        log=PausingLog(_FailingAppend(ConversationLogRepository(), clock)), lapse=_nothing
+    )
 
 
 def _briefings(existing: str | None) -> SystemChat:
