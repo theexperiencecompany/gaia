@@ -44,18 +44,9 @@ class ExternalPayload:
     links: tuple[NoticeLink, ...] = ()
 
 
-def _join_nonempty(*segments: str, sep: str = "\n") -> str:
-    """Join only the non-empty segments with sep (no leading/trailing seps)."""
-    return sep.join(s for s in segments if s)
-
-
 def render_notification_text(notification: NotificationRequest) -> str:
-    """Return what a chat reads: the producer's message, else the title and body. Links go as buttons."""
-    if notification.message is not None:
-        return notification.message
-    content = notification.content
-    title = content.title or ""
-    return _join_nonempty(f"**{title}**" if title else "", content.body or "")
+    """Return what a chat reads: the producer's message, else the body; never the title. Links go as buttons."""
+    return notification.content.body if notification.message is None else notification.message
 
 
 def notification_links(notification: NotificationRequest) -> tuple[NoticeLink, ...]:

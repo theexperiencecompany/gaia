@@ -169,7 +169,7 @@ class TestTheLimitNoticeSpeaksOncePerWindow:
                 new_callable=AsyncMock,
                 return_value=not already_sent,
             ),
-            patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify,
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify,
         ):
             error = RateLimitExceededException(feature="trigger_workflow_executions")
             await _notify_workflow_failed(error, _workflow(), "exec_1")
@@ -261,7 +261,7 @@ class TestTheLimitNoticeIsClaimedPerWorkflow:
                 new_callable=AsyncMock,
                 return_value=True,
             ) as claim,
-            patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock),
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock),
         ):
             await _notify_workflow_failed(
                 RateLimitExceededException(feature="trigger_workflow_executions"),
@@ -282,7 +282,7 @@ class TestEachNoticeHasTheOneIdItsFactHas:
         assert notify.await_args.args[0].id == "0c283fdd-c262-5a7c-a6b2-ba1839d4f004"
 
     async def test_a_failure_notice_is_keyed_by_its_execution(self) -> None:
-        with patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify:
+        with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_failed(RuntimeError("boom"), _workflow(), "exec_1")
 
         assert notify.await_args.args[0].id == "bbca019f-e409-551c-b121-e67c1ebd72f0"
@@ -290,7 +290,7 @@ class TestEachNoticeHasTheOneIdItsFactHas:
     # 02:00 in Kolkata is still 14 Nov in UTC: the day is UTC's, never the host's.
     @time_machine.travel(datetime(2026, 11, 15, 2, 0, tzinfo=ZoneInfo("Asia/Kolkata")), tick=False)
     async def test_a_failure_before_any_execution_record_is_one_notice_per_utc_day(self) -> None:
-        with patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify:
+        with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_failed(RuntimeError("boom"), _workflow(), None)
 
         assert notify.await_args.args[0].id == "d8b0529b-1aee-5758-9a1e-6d540d28c8c0"
@@ -298,7 +298,7 @@ class TestEachNoticeHasTheOneIdItsFactHas:
     async def test_closing_out_a_failed_run_notifies_under_that_run(self) -> None:
         with (
             patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-            patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify,
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify,
         ):
             await _record_execution_failure(RuntimeError("boom"), _workflow(), "wf-1", "exec_9")
 

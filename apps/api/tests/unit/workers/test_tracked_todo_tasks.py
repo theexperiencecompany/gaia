@@ -121,7 +121,14 @@ from app.models.notification.notification_models import (
 )
 from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
 from app.models.scheduler_models import DeactivationReason
-from app.models.tell_models import AllowanceNotice, Tell
+from app.models.tell_models import (
+    AllowanceNotice,
+    RunAfter,
+    RunBlock,
+    RunNotDone,
+    RunSubject,
+    Tell,
+)
 from app.models.todo_models import (
     ExternalRef,
     ExternalRefSource,
@@ -149,6 +156,7 @@ from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todos import open_state
 from app.services.todos.open_state import spread_offset
+from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
@@ -2447,7 +2455,7 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
                 LOAD_USER,
                 AsyncMock(side_effect=_user_context(timezone=timezone)),
             ),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.teardown_subscriptions", teardown),
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
@@ -2499,11 +2507,16 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
         )
         (request,) = (c.args[0] for c in seams.notify.await_args_list)
         assert (request.user_id, request.type) == (OWNER_ID, NotificationType.ERROR)
-        assert request.content.title == "Scheduled Task Failed: Inbox desk"
-        assert request.content.body == (
-            f"This run of 'Inbox desk' failed after {MAX_RETRY_ATTEMPTS} attempts. "
-            "It runs again at its next scheduled time."
+        assert request.facts == (
+            RunNotDone(
+                subject=RunSubject.TRACKED_TODO,
+                title="Inbox desk",
+                block=RunBlock.FAILED,
+                after=RunAfter.NEXT_OCCURRENCE,
+                attempts=MAX_RETRY_ATTEMPTS,
+            ),
         )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         assert request.details == TodoFailedNotification(
             kind=NotificationKind.TODO_FAILED,
             todo_id="d7071d09ca908f903e13d1b4",
@@ -4633,7 +4646,7 @@ class TestMarkTodoFailed:
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.teardown_subscriptions", teardown),
         ):
             doc = _doc(title="Nightly backup", scheduled_at=datetime(2026, 11, 14, 8, tzinfo=UTC))
@@ -4653,8 +4666,16 @@ class TestMarkTodoFailed:
         assert request.user_id == OWNER_ID
         assert request.source == NotificationSourceEnum.BACKGROUND_JOB
         assert request.type == NotificationType.ERROR
-        assert request.content.title == "Scheduled Task Failed: Nightly backup"
-        assert f"after {MAX_RETRY_ATTEMPTS} attempts" in request.content.body
+        assert request.facts == (
+            RunNotDone(
+                subject=RunSubject.TRACKED_TODO,
+                title="Nightly backup",
+                block=RunBlock.FAILED,
+                after=RunAfter.STOPPED,
+                attempts=MAX_RETRY_ATTEMPTS,
+            ),
+        )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         assert request.details == TodoFailedNotification(
             kind=NotificationKind.TODO_FAILED,
             todo_id="d7071d09ca908f903e13d1b4",
@@ -4668,7 +4689,7 @@ class TestMarkTodoFailed:
                 "app.workers.tasks.todo_run_context.todo_repository",
                 MagicMock(add_labels=AsyncMock()),
             ),
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+            patch(f"{MODULE}.tell_user", AsyncMock()),
             patch(f"{MODULE}.teardown_subscriptions", AsyncMock(return_value=0)),
         ):
             await _mark_todo_failed("d7071d09ca908f903e13d1b4", OWNER_ID, _doc())
@@ -4691,7 +4712,7 @@ class TestMarkTodoFailed:
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
             patch(
-                f"{MODULE}.notification_service.notify",
+                f"{MODULE}.tell_user",
                 AsyncMock(side_effect=RuntimeError("notification bus down")),
             ),
             patch(f"{MODULE}.teardown_subscriptions", AsyncMock(return_value=0)),
