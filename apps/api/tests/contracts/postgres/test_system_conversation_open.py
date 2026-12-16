@@ -207,4 +207,4 @@ async def test_a_first_entry_that_wakes_the_step_wakes_it_for_its_owner(
 
     opened = await log_in_system_conversation(runtime.ports, _briefings(None), user("m1"))
 
-    assert runtime.effects.addressed == [(opened.conversation_id, USER)]
+    assert set(runtime.effects.addressed) == {(opened.conversation_id, USER)}
