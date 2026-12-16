@@ -207,10 +207,10 @@ class TestTodosAndCanvases:
         _stub_present(monkeypatch)
         monkeypatch.setattr(fill, "upsert_todo_embeddings", AsyncMock())
 
-        todos, _, _, _ = await fill._fill_todos_and_canvases(None, dry_run=False, only_missing=True)
+        todos, _, _, _ = await fill._fill_todos_and_canvases("u1", dry_run=False, only_missing=True)
 
         assert lacking.await_args_list[0].args == (None,)
-        assert lacking.await_args_list[0].kwargs == {"limit": PAGE, "user_id": None, "model": MODEL}
+        assert lacking.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1", "model": MODEL}
         assert lacking.await_args_list[1].args == (need.id,)
         assert todos.written == 1
 
@@ -375,9 +375,9 @@ class TestDocuments:
         _stub_present(monkeypatch)
         monkeypatch.setattr(fill, "replace_file_vectors", AsyncMock())
 
-        tally, _ = await fill._fill_documents(None, dry_run=False, only_missing=True)
+        tally, _ = await fill._fill_documents("u1", dry_run=False, only_missing=True)
 
-        assert lacking.await_args_list[0].kwargs == {"limit": PAGE, "user_id": None, "model": MODEL}
+        assert lacking.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1", "model": MODEL}
         assert lacking.await_args_list[1].args == (need.file_id,)
         assert tally.written == 1
 
@@ -552,7 +552,10 @@ class TestFillUserVectors:
         steps.documents.assert_awaited_once_with(None, dry_run=False, only_missing=True)
 
     async def test_a_prune_refuses_a_missing_only_walk(self, steps: SimpleNamespace) -> None:
-        with pytest.raises(ValueError, match="every source row"):
+        with pytest.raises(
+            ValueError,
+            match=r"^a prune needs every source row; it cannot walk only the missing ones$",
+        ):
             await fill.fill_user_vectors(apply=True, prune_orphans=True, only_missing=True)
 
         steps.todos.assert_not_awaited()

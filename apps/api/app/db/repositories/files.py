@@ -36,6 +36,7 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
         self, after_id: str | None, *, limit: int, user_id: str | None, model: str
     ) -> list[FileDocument]:
         """One file_id-ordered page of files with a summary and no document vector under model."""
+        # pragma: no mutate start — ascending is any direction but -1
         return await self._find(
             or_(FileRow.page_wise_summary.is_not(None), FileRow.description.is_not(None)),
             ~exists().where(
@@ -46,6 +47,7 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
             sort=[("file_id", 1)],
             limit=limit,
         )
+        # pragma: no mutate end
 
     async def find_for_conversation(self, conversation_id: str, user_id: str) -> list[FileDocument]:
         """Return every file the user uploaded in this conversation."""

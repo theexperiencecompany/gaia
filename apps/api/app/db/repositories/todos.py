@@ -716,6 +716,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             Todo.vfs_path.is_not(None),
             ~exists().where(CanvasEmbedding.todo_id == Todo.id, CanvasEmbedding.model == model),
         )
+        # pragma: no mutate start — ascending is any direction but -1
         return await self._find(
             or_(lacks_todo_vector, lacks_canvas_vector),
             *(() if user_id is None else (Todo.user_id == user_id,)),
@@ -723,6 +724,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             sort=[("id", 1)],
             limit=limit,
         )
+        # pragma: no mutate end
 
     async def find_active_watches(
         self, trigger_name: str, *, user_id: str | None, composio_trigger_id: str | None
@@ -741,7 +743,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         for owner in owners:
             rows = await self._rows(
                 select(Watch.todo_id.label(_TODO_ID), _WATCH_OBJECT)
-                .join(Todo, Todo.id == Watch.todo_id)
+                .join(Todo)
                 .where(
                     owner,
                     Watch.trigger_name == trigger_name,

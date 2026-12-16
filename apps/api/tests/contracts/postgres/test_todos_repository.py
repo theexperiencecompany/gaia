@@ -1066,14 +1066,18 @@ class TestTodosRepository:
         tracked = await repo.create(make_doc(user_id=USER_U, title="tracked", vfs_path="/t/1"))
         complete = await repo.create(make_doc(user_id=USER_U, title="complete", vfs_path="/t/2"))
         other_model = await repo.create(make_doc(user_id=USER_U, title="other model"))
-        for todo in (embedded, tracked, complete):
+        old_canvas = await repo.create(make_doc(user_id=USER_U, title="old", vfs_path="/t/3"))
+        for todo in (embedded, tracked, complete, old_canvas):
             await _insert_vector(pg_engine, TodoEmbedding, todo.id, _MODEL)
         await _insert_vector(pg_engine, CanvasEmbedding, complete.id, _MODEL)
+        await _insert_vector(pg_engine, CanvasEmbedding, old_canvas.id, "another-model")
         await _insert_vector(pg_engine, TodoEmbedding, other_model.id, "another-model")
 
         page = await repo.page_lacking_vectors(None, limit=10, user_id=None, model=_MODEL)
 
-        assert sorted(t.id for t in page) == sorted([bare.id, tracked.id, other_model.id])
+        assert sorted(t.id for t in page) == sorted(
+            [bare.id, tracked.id, other_model.id, old_canvas.id]
+        )
 
     async def test_page_lacking_vectors_pages_by_id_within_a_user(self, repo, make_doc):
         first, second = sorted(
