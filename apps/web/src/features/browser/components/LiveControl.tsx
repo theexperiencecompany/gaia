@@ -41,7 +41,7 @@ export function LiveControl({
             key="glow"
             data-testid="live-driving-glow"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 shadow-[inset_0_0_40px_6px_rgba(0,187,255,0.55)] ring-2 ring-inset ring-primary/60"
+            className="pointer-events-none absolute inset-0 shadow-[inset_0_0_48px_8px_color-mix(in_oklab,var(--accent)_55%,transparent)] ring-2 ring-inset ring-accent/60"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -74,7 +74,7 @@ function ControlPill({
       transition={FADE}
     >
       {driving ? (
-        <Spinner size="sm" color="current" className="shrink-0 text-primary" />
+        <Spinner size="sm" color="current" className="shrink-0 text-accent" />
       ) : (
         <CursorInWindowIcon className="size-5 shrink-0 text-warning" />
       )}
@@ -86,7 +86,7 @@ function ControlPill({
           {control.title}
         </p>
         <p
-          className={`text-xs font-medium ${driving ? "text-primary" : "text-warning"}`}
+          className={`text-xs font-medium ${driving ? "text-accent" : "text-warning"}`}
         >
           {driving ? "GAIA is in control" : "Your turn"}
         </p>
