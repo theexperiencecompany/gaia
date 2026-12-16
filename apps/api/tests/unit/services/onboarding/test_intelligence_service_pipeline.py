@@ -19,13 +19,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
-    CHANNEL_TYPE_CONVERSATION,
     MEMORY_SETTINGS_URL,
     LinkPurpose,
-    NotificationChannel,
     NotificationKind,
 )
 from app.constants.onboarding import GMAIL_PERSONALIZATION_MARKER
@@ -44,7 +41,6 @@ from app.models.onboarding_models import (
 )
 from app.models.tell_models import MemoriesAdded, TellLink
 from app.models.user_models import UserDocument
-from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.onboarding import intelligence_service
 from app.services.onboarding.intelligence_service import (
     InboxScanContext,
@@ -233,7 +229,7 @@ def pipeline_stack() -> Any:
         patch(f"{MODULE}._persist_profiles", AsyncMock()) as persist,
         patch(f"{MODULE}._run_social_profiles", AsyncMock(return_value=[])) as social,
         patch(f"{MODULE}._run_holo_card", AsyncMock(return_value=True)) as holo,
-        patch(f"{MODULE}._announce_personalization", AsyncMock(return_value="conv-1")) as announce,
+        patch(f"{MODULE}._announce_personalization", AsyncMock()) as announce,
     ):
         repo.get = AsyncMock(return_value=_user())
         repo.mark_gmail_personalization_done = AsyncMock()
@@ -398,7 +394,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
         assert done.kwargs["writing_style_learned"] is True
         assert done.kwargs["triage_important_count"] == len(triage.important_emails)
         assert done.kwargs["social_profiles_count"] == 1
-        assert done.kwargs["conversation_seeded"] is True
+        assert done.kwargs["holo_card_ready"] is True
         assert done.kwargs["outcome"] == "ok"
 
     async def test_a_run_that_found_nothing_reports_zero_not_one(
@@ -480,28 +476,11 @@ class TestProcessOnboardingIntelligenceHappyPath:
 
         assert pipeline_stack["holo"].await_args.args[1] is user
 
-    async def test_the_marker_is_stamped_once_with_the_seeded_conversation_id(
-        self, pipeline_stack: Any
-    ) -> None:
-        """The seeded conversation id rides along with the marker so a reset can tear it down."""
-        pipeline_stack["announce"].return_value = "conv-7"
-
+    async def test_the_marker_is_stamped_once_for_the_user(self, pipeline_stack: Any) -> None:
         await process_onboarding_intelligence(USER)
 
         mark = pipeline_stack["repo"].mark_gmail_personalization_done
-        assert mark.await_count == 1
-        assert mark.await_args.args == (USER,)
-        assert mark.await_args.kwargs == {"conversation_id": "conv-7"}
-
-    async def test_a_failed_announcement_still_stamps_the_marker(self, pipeline_stack: Any) -> None:
-        # An undelivered reward must not leave the user eligible for a re-run.
-        pipeline_stack["announce"].return_value = None
-
-        await process_onboarding_intelligence(USER)
-
-        mark = pipeline_stack["repo"].mark_gmail_personalization_done
-        assert mark.await_count == 1
-        assert mark.await_args.kwargs == {"conversation_id": None}
+        assert [c.args for c in mark.await_args_list] == [(USER,)]
 
     async def test_the_card_outcome_decides_what_is_announced(self, pipeline_stack: Any) -> None:
         await process_onboarding_intelligence(USER)
@@ -514,14 +493,10 @@ class TestProcessOnboardingIntelligenceHappyPath:
     ) -> None:
         """The public /profile page 404s until the card exists, so a failed card must never be advertised."""
         pipeline_stack["holo"].return_value = False
-        pipeline_stack["announce"].return_value = None
 
         await process_onboarding_intelligence(USER)
 
         assert pipeline_stack["announce"].await_args.kwargs == {"card_ready": False}
-        mark = pipeline_stack["repo"].mark_gmail_personalization_done
-        assert mark.await_count == 1
-        assert mark.await_args.kwargs == {"conversation_id": None}
 
     async def test_a_nameless_user_is_searched_for_by_no_name(self, pipeline_stack: Any) -> None:
         """The name identifies the user to the social-profile filter; "there" made it match nobody."""
@@ -573,15 +548,6 @@ class TestProcessOnboardingIntelligenceCreatesNothingToCleanUp:
 CARD_URL = "https://app.example.test/profile/6d894aa3ee802549d7f340e7"
 
 
-async def _telegram_for_user(user_id: str) -> ProactiveTarget:
-    """Only USER reaches Telegram, so the announcement must look up its own user."""
-    if user_id != USER:
-        return InApp(reason="no_chat_app")
-    return ChatChannel(
-        source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
-    )
-
-
 @pytest.fixture
 def announce_stack() -> Any:
     frontend = MagicMock()
@@ -589,10 +555,8 @@ def announce_stack() -> Any:
     with (
         patch(f"{MODULE}.settings", frontend),
         patch(f"{MODULE}.tell_user", AsyncMock()) as told,
-        patch(f"{MODULE}.seed_holo_card_conversation", AsyncMock(return_value="conv-1")) as seed,
-        patch(f"{MODULE}.resolve_proactive_target", _telegram_for_user),
     ):
-        yield told, seed
+        yield told, None
 
 
 class TestHoloCardUrl:
@@ -637,44 +601,15 @@ class TestAnnouncePersonalization:
 
     async def test_a_card_that_does_not_exist_is_never_linked(self, announce_stack: Any) -> None:
         """The public card page 404s until the card is persisted, so a failed card must leave no link anywhere."""
-        told, seed = announce_stack
+        told, _ = announce_stack
 
-        assert await _announce_personalization(USER, card_ready=False) is None
+        await _announce_personalization(USER, card_ready=False)
 
         tell = told.await_args.args[0]
         assert tell.links == (MEMORIES,)
         assert tell.facts == (MemoriesAdded(learned_from="their inbox", holo_card_ready=False),)
+        # Routed like every proactive message: to the user's first chat, else the app.
         assert (tell.conversation_id, tell.channels) == (None, ())
-        assert seed.await_count == 0
-
-    async def test_the_seeded_conversation_holds_the_message(self, announce_stack: Any) -> None:
-        told, seed = announce_stack
-
-        assert await _announce_personalization(USER, card_ready=True) == "conv-1"
-
-        seed.assert_awaited_once_with(USER)
-        tell = told.await_args.args[0]
-        assert tell.conversation_id == "conv-1"
-        assert [c.channel_type for c in tell.channels] == [
-            NotificationChannel.INAPP,
-            CHANNEL_TYPE_CONVERSATION,
-            "push",
-            NotificationChannel.TELEGRAM,
-        ]
-
-    async def test_an_untold_message_still_seeds_the_conversation(
-        self, announce_stack: Any
-    ) -> None:
-        told, seed = announce_stack
-        told.side_effect = RuntimeError("queue down")
-
-        assert await _announce_personalization(USER, card_ready=True) == "conv-1"
-
-        assert seed.await_args.args == (USER,)
-
-    async def test_a_failed_seed_reports_no_conversation(self, announce_stack: Any) -> None:
-        with patch(f"{MODULE}.seed_holo_card_conversation", AsyncMock(return_value=None)):
-            assert await _announce_personalization(USER, card_ready=True) is None
 
     async def test_a_retried_announcement_reuses_the_one_id_this_fact_has(
         self, announce_stack: Any
@@ -717,19 +652,16 @@ class TestAnnouncePersonalization:
             error_type="RuntimeError",
         )
 
-    @pytest.mark.parametrize(("seeded", "outcome"), [("conv-1", "ok"), (None, "partial")])
-    async def test_the_announce_line_reports_which_half_landed(
-        self, quiet_logs: MagicMock, announce_stack: Any, seeded: str | None, outcome: str
+    @pytest.mark.parametrize(("card_ready", "outcome"), [(True, "ok"), (False, "partial")])
+    async def test_the_announce_line_reports_whether_the_card_was_handed_over(
+        self, quiet_logs: MagicMock, announce_stack: Any, card_ready: bool, outcome: str
     ) -> None:
-        """Outcome is the only line that records whether the user got their card handed over or just a notification."""
-        with patch(f"{MODULE}.seed_holo_card_conversation", AsyncMock(return_value=seeded)):
-            await _announce_personalization(USER, card_ready=True)
+        await _announce_personalization(USER, card_ready=card_ready)
 
         quiet_logs.info.assert_called_once_with(
             f"{LogTag.ONBOARDING} announce done",
             user_id=USER,
             step="announce",
-            card_ready=True,
+            card_ready=card_ready,
             outcome=outcome,
-            conversation_id=seeded,
         )
