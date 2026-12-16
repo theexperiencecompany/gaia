@@ -2804,7 +2804,7 @@ async def test_a_fire_during_a_users_chat_turn_is_answered_after_it_never_merged
             await appended.wait()
 
         model._during[0] = fire_mid_chat
-        with patch.object(workflow_tasks, "accept", accept_and_say):
+        with patch.object(conversation_service, "accept", accept_and_say):
             await rig.send("m1", "what time is it?")
             await model.entered(0).wait()
             await appended.wait()
