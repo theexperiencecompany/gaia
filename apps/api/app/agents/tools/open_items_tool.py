@@ -11,7 +11,6 @@ from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.core.agent_utils import ToolCallView
-from app.agents.core.comms_ledger import vouch_answer
 from app.agents.llm.multimodal import extract_text_content
 from app.constants.conversation import LOG_SEQ, MESSAGE_HANDLE
 from app.constants.general import CALL_EXECUTOR_NAME
@@ -37,9 +36,9 @@ UNSURE_RESULT = (
     "you mean the WHOOP reconnect?”"
 )
 TAKEN_FOR_CHAT_RESULT = (
-    "Recorded their answer to “{summary}”, but the work that asked it is paused until you hand "
-    "the answer on: call call_executor now with the answer as the task (the user's own words "
-    "for it), and say back in a few words what you took it as."
+    "That is their answer to “{summary}”, but the work that asked it is paused until you hand "
+    "the answer on: call call_executor now with the answer as the task (and choice, when they "
+    "picked one of the options offered), then say back in a few words what you took it as."
 )
 ALREADY_RESULT = (
     "“{summary}” was already decided or answered before this reply, so nothing changed. Tell "
@@ -136,7 +135,6 @@ async def answer_open_item(
         case AnswerOutcome.TAKEN:
             return TAKEN_RESULT.format(summary=answered.summary)
         case AnswerOutcome.TAKEN_FOR_CHAT:
-            vouch_answer(config, item_id)
             return TAKEN_FOR_CHAT_RESULT.format(summary=answered.summary)
 
 

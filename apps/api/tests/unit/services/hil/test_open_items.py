@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -35,6 +35,7 @@ from app.services.hil.open_items import (
     OpenItemKind,
     answer_open_item,
     answer_plain_reply,
+    chat_question_answered,
     open_items,
 )
 from app.services.hil.pending import PendingApproval
@@ -601,3 +602,100 @@ class TestTheAiAnswer:
 def _notice() -> Notice:
     """Return the question as it reached the chat: the last thing GAIA sent."""
     return Notice(id="n1", text="Which calendar?", origin="question")
+
+
+def _chat_question(**update: object) -> WaitDocument:
+    return _question().model_copy(
+        update={
+            "waiter": WaiterKind.CHAT,
+            "waiter_id": CHAT,
+            "subject_id": CHAT,
+            "reply_to": "",
+            "about": "calendar",
+            "choices": [],
+            **update,
+        }
+    )
+
+
+class TestAChatQuestionAnsweredByTheHandOff:
+    async def _read(
+        self, seams: Seams, said: SaidTurn, question: WaitDocument, choice: str | None = None
+    ) -> WaitDocument | None:
+        return await self._read_all(seams, said, [question], choice)
+
+    async def _read_all(
+        self,
+        seams: Seams,
+        said: SaidTurn,
+        questions: list[WaitDocument],
+        choice: str | None = None,
+    ) -> WaitDocument | None:
+        seams.asked.return_value = questions
+        with (
+            patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=said)) as load,
+            _waiting(),
+        ):
+            found = await chat_question_answered(USER, CHAT, 9, choice)
+        load.assert_awaited_once_with(CHAT, USER, 9)
+        seams.asked.assert_awaited_with(USER, CHAT)
+        return found
+
+    async def test_a_message_that_fits_two_waiting_questions_answers_neither(
+        self, seams: Seams
+    ) -> None:
+        first = _chat_question()
+        second = _chat_question(id=stable_object_id("q2"), subject_name="Which calendar next?")
+        said = _said("the work calendar", _notice())
+        assert await self._read_all(seams, said, [first, second]) is None
+
+    async def test_a_message_sent_before_the_question_was_asked_answers_nothing(
+        self, seams: Seams
+    ) -> None:
+        said = replace(
+            _said("the work calendar", _notice()), at=datetime.now(UTC) - timedelta(minutes=30)
+        )
+        assert await self._read(seams, said, _chat_question()) is None
+
+    async def test_a_message_replying_to_the_question_answers_it(self, seams: Seams) -> None:
+        question = _chat_question(about=None)
+        asked = _notice()
+        message = UserMessage(
+            id="m9", text="work", surface=ConversationSource.TELEGRAM, reply_to=asked.id
+        )
+        said = SaidTurn(message=message, before=(asked,), replied=asked)
+        assert await self._read(seams, said, question) is question
+
+    async def test_a_message_naming_what_it_is_about_answers_it(self, seams: Seams) -> None:
+        question = _chat_question()
+        said = _said("the work calendar", _notice())
+        assert await self._read(seams, said, question) is question
+
+    async def test_a_new_request_right_after_the_question_answers_nothing(
+        self, seams: Seams
+    ) -> None:
+        """#2278: the question was the last thing sent, yet a request is not its answer."""
+        said = _said("add Dune 3 to my watchlist", _notice())
+        assert await self._read(seams, said, _chat_question()) is None
+
+    async def test_picking_an_offered_option_answers_it_even_when_it_was_the_last_thing_sent(
+        self, seams: Seams
+    ) -> None:
+        question = _chat_question(choices=["Work", "Personal"], about=None)
+        said = _said("work please", _notice())
+        assert await self._read(seams, said, question, "Work") is question
+        assert await self._read(seams, said, question, "Other") is None
+
+    async def test_a_question_a_background_run_sent_here_is_not_the_chats_to_close(
+        self, seams: Seams
+    ) -> None:
+        said = _said("the work calendar", _notice())
+        assert (
+            await self._read(seams, said, _question().model_copy(update={"about": "calendar"}))
+            is None
+        )
+
+    async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
+        seams.asked.return_value = [_chat_question()]
+        with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=None)):
+            assert await chat_question_answered(USER, CHAT, 9, None) is None

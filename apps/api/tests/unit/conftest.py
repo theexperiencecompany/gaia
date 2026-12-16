@@ -302,6 +302,11 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
         patch(
+            "app.agents.tools.executor_tool.chat_question_answered",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
             "app.services.question_service.questions_asked_in",
             AsyncMock(return_value=[]),
             create=True,

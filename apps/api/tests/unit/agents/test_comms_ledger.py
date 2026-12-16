@@ -8,7 +8,6 @@ from app.agents.core.comms_ledger import (
     Closure,
     NotOpenError,
     answer_sole,
-    answered_questions,
     attach_files,
     clear_attached,
     close,
@@ -19,7 +18,6 @@ from app.agents.core.comms_ledger import (
     owe,
     peek_attached,
     still_open,
-    vouch_answer,
 )
 
 RUN = "comms-ledger-run"
@@ -156,17 +154,3 @@ def test_a_run_given_no_message_still_carries_the_files_its_reply_attaches() -> 
         assert peek_attached("work-result-run") == ("report.pdf",)
     finally:
         close_ledger("work-result-run")
-
-
-def test_an_answer_recorded_in_the_attempt_is_read_back_by_it(config: RunnableConfig) -> None:
-    assert answered_questions(config) == frozenset()
-    vouch_answer(config, "q1")
-    assert answered_questions(config) == {"q1"}
-
-
-def test_a_run_the_runner_did_not_start_has_no_answers_to_carry_on() -> None:
-    assert answered_questions(NO_LEDGER) == frozenset()
-    with pytest.raises(
-        NotOpenError, match="^this run was given no message, so there is no answer to carry on$"
-    ):
-        vouch_answer(NO_LEDGER, "q1")

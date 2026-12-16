@@ -15,7 +15,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, ToolMessage
 import pytest
 
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
@@ -36,7 +35,7 @@ from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
-from tests.e2e._harness.step_stack import OpenStack, Stack, replayed
+from tests.e2e._harness.step_stack import OpenStack, replayed
 
 pytestmark = pytest.mark.e2e
 
@@ -47,18 +46,6 @@ CANCELLED = "Done: the WHOOP nightly journal reminder is cancelled."
 NOTE_TAKER = "put a note-taker on my standup notes"
 ASKED = "Which should I put on the standup notes: the AI one or the spreadsheet one?"
 STANDUP_DONE = "Done: the AI note-taker is on the standup notes."
-
-
-async def _the_open_question(owner: AuthenticatedUser) -> str:
-    (asked,) = await wait_repository.find_open(owner.user_id, WaitCondition.QUESTION_ANSWERED)
-    return asked.id
-
-
-def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
-    """Point the scripted answer_open_item call at the question the chat agent was shown."""
-    scripted = stack.comms_model.responses[at]
-    assert isinstance(scripted, AIMessage)
-    scripted.tool_calls[0]["args"]["item_id"] = item_id
 
 
 async def _say(owner: AuthenticatedUser, conversation_id: str, text: str) -> None:
@@ -124,19 +111,13 @@ class TestAConfirmedDeleteInAFollowedBotChat:
             "On it.",
             CONFIRM,
             call(
-                "answer_open_item",
+                "call_executor",
                 {
-                    "item_id": "",
-                    "user_words": "yes",
-                    "anchor": "follows",
-                    "sure": "yes",
+                    "task": "yes",
+                    "irreversible_approved": True,
+                    "for_messages": [10],
                     "choice": "Yes, cancel only that one",
                 },
-                call_id="tc_item",
-            ),
-            call(
-                "call_executor",
-                {"task": "yes", "irreversible_approved": True, "for_messages": [10]},
                 call_id="tc_yes",
             ),
             "On it.",
@@ -145,7 +126,6 @@ class TestAConfirmedDeleteInAFollowedBotChat:
 
         async with open_stack(executor=executor, comms=comms) as stack:
             await _say(owner, conversation_id, REMOVE)
-            _aim_answer(stack, 3, await _the_open_question(owner))
             await _say(owner, conversation_id, "yes")
 
         answering = [
@@ -188,11 +168,6 @@ class TestALateAnswerToAQuestionAskedInTheChat:
             ASKED,
             "Paris.",
             "Anytime.",
-            call(
-                "answer_open_item",
-                {"item_id": "", "user_words": "the AI one", "anchor": "named", "sure": "yes"},
-                call_id="tc_answer",
-            ),
             call("call_executor", {"task": "the AI one", "for_messages": [16]}, call_id="tc_2"),
             "On it.",
             STANDUP_DONE,
@@ -200,7 +175,6 @@ class TestALateAnswerToAQuestionAskedInTheChat:
 
         async with open_stack(executor=executor, comms=comms) as stack:
             await _say(owner, conversation_id, NOTE_TAKER)
-            _aim_answer(stack, 5, await _the_open_question(owner))
             await _say(owner, conversation_id, "what is the capital of France")
             await _say(owner, conversation_id, "thanks")
             await _say(owner, conversation_id, "the AI one")
@@ -211,14 +185,6 @@ class TestALateAnswerToAQuestionAskedInTheChat:
             if any(QUESTION_ANSWERED_LEAD in str(m.content) for m in messages)
         ]
         assert answering, "the task that asked was never told the late answer"
-        recorded = [
-            m.content
-            for messages in stack.comms_model.chat_messages_log
-            for m in messages
-            if isinstance(m, ToolMessage) and m.tool_call_id == "tc_answer"
-        ]
-        assert recorded
-        assert all(str(text).startswith("Recorded their answer") for text in recorded), recorded
         finished = [
             e for e in await replayed(conversation_id, owner.user_id) if isinstance(e, WorkFinished)
         ]

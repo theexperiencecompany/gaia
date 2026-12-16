@@ -8,7 +8,6 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 import pytest
 
-from app.agents.core.comms_ledger import answered_questions, close_ledger, open_ledger
 from app.agents.tools.open_items_tool import (
     ALREADY_RESULT,
     TAKEN_FOR_CHAT_RESULT,
@@ -215,25 +214,13 @@ class TestWhatTheToolReads:
     async def test_each_outcome_reads_whole(self) -> None:
         for outcome, wording in [
             (AnswerOutcome.TAKEN, TAKEN_RESULT),
+            (AnswerOutcome.TAKEN_FOR_CHAT, TAKEN_FOR_CHAT_RESULT),
             (AnswerOutcome.UNSURE, UNSURE_RESULT),
             (AnswerOutcome.ALREADY, ALREADY_RESULT),
         ]:
             answered = Answered(outcome, "Reconnect WHOOP?")
             with patch(f"{MODULE}.answer_item", AsyncMock(return_value=answered)):
                 assert await _call(_args()) == wording.format(summary="Reconnect WHOOP?")
-
-    async def test_an_answer_for_the_chats_own_work_is_recorded_for_its_hand_off(self) -> None:
-        answered = Answered(AnswerOutcome.TAKEN_FOR_CHAT, "Reconnect WHOOP?")
-        open_ledger("run-1", {7: "m7"})
-        config = _config(thread_id="conv-1", comms_run="run-1")
-        try:
-            with patch(f"{MODULE}.answer_item", AsyncMock(return_value=answered)):
-                reply = await _call(_args(), config)
-            assert answered_questions(config) == {"q1"}
-        finally:
-            close_ledger("run-1")
-
-        assert reply == TAKEN_FOR_CHAT_RESULT.format(summary="Reconnect WHOOP?")
 
     async def test_no_user_message_reads_whole(self) -> None:
         reply = await _call(_args(messages=[AIMessage(content="hi")]))

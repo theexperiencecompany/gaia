@@ -296,8 +296,6 @@ OPEN_ITEMS_ANSWER_LINE = (
     "checks all of it. If the message could mean it or something else, pass sure=unsure and "
     "ask them. For an approval or a draft: approve or deny (change only when they ask for "
     "something different). A number they use is the [n] shown here. Once an answer is "
-    "recorded, say back in a few words what you took it as. A question the work in this chat "
-    "asked is carried on only by recording its answer first and then handing the answer to "
-    "call_executor: handing it over alone starts new work and leaves the question open."
+    "recorded, say back in a few words what you took it as."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'
