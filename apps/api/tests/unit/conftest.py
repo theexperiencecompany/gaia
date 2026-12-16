@@ -311,10 +311,15 @@ def _no_open_question() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def _no_real_tell(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuse to queue a real tell: a unit test that reaches one leaked a job into the developer's Redis."""
+def _no_real_tell() -> Iterator[None]:
+    """Refuse to queue a real tell: a unit test that reaches one leaked a job into the developer's Redis.
+
+    Its own patch, not monkeypatch: an autouse monkeypatch here would outlive a module's own
+    autouse fixtures and reorder their teardown.
+    """
 
     async def refuse(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("a unit test queued a real tell; patch tell_user where it is called")
 
-    monkeypatch.setattr(tell_module, "enqueue_worker_job", refuse)
+    with patch.object(tell_module, "enqueue_worker_job", refuse):
+        yield

@@ -42,7 +42,10 @@ def _chat(*beside: str) -> list[AnyMessage]:
             content="",
             tool_calls=[
                 {"name": "answer_open_item", "args": {}, "id": "tc_answer"},
-                *({"name": name, "args": {}, "id": f"tc_{name}"} for name in beside),
+                *(
+                    {"name": name, "args": {"for_messages": [7]}, "id": f"tc_{name}"}
+                    for name in beside
+                ),
             ],
         ),
     ]
@@ -161,6 +164,7 @@ class TestAnswerOpenItem:
             "anchor",
             "sure",
             "requests",
+            "message",
             "choice",
             "decision",
             "change",
@@ -184,7 +188,8 @@ class TestWhatTheToolReads:
 
     async def test_a_hand_off_in_an_earlier_step_is_not_this_ones(self) -> None:
         earlier = AIMessage(
-            content="", tool_calls=[{"name": "call_executor", "args": {}, "id": "tc_old"}]
+            content="",
+            tool_calls=[{"name": "call_executor", "args": {"for_messages": [7]}, "id": "tc_old"}],
         )
         later = ToolMessage(content="Handed off.", tool_call_id="tc_other")
         messages = [earlier, *_chat(), later]
@@ -218,3 +223,89 @@ class TestWhatTheToolReads:
     async def test_no_user_message_reads_whole(self) -> None:
         reply = await _call(_args(messages=[AIMessage(content="hi")]))
         assert reply == "There's no message from the user in this turn to read an answer from."
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("said")
+class TestTheMessageItAnswers:
+    """Review on #2278: with two messages batched in one turn, the newest one was always read."""
+
+    def _two_messages(self) -> list[AnyMessage]:
+        return [
+            HumanMessage(content="[#7] yeah reconnect it", additional_kwargs={LOG_SEQ: 7}),
+            HumanMessage(content="[#8] add Dune to my calendar", additional_kwargs={LOG_SEQ: 8}),
+            AIMessage(
+                content="", tool_calls=[{"name": "answer_open_item", "args": {}, "id": "tc_answer"}]
+            ),
+        ]
+
+    async def test_the_named_message_is_the_one_read(self, said: AsyncMock) -> None:
+        taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
+        with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)):
+            await _call(_args(message=7, messages=self._two_messages()))
+
+        said.assert_awaited_once_with("conv-1", USER, 7)
+
+    async def test_with_no_message_named_the_newest_is_read(self, said: AsyncMock) -> None:
+        taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
+        with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)):
+            await _call(_args(messages=self._two_messages()))
+
+        said.assert_awaited_once_with("conv-1", USER, 8)
+
+    async def test_a_message_not_in_this_turn_is_refused(self, said: AsyncMock) -> None:
+        with patch(f"{MODULE}.answer_item", AsyncMock()) as answer:
+            reply = await _call(_args(message=3, messages=self._two_messages()))
+
+        answer.assert_not_awaited()
+        said.assert_not_awaited()
+        assert reply == "#3 isn't one of the user's messages in this turn: name #7 or #8."
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("said")
+class TestAHandOffCoversItsOwnMessages:
+    """Review on #2278: a hand-off for #8 made the answer from #7 look like it handed off too."""
+
+    async def _handing_off(self, for_messages: list[int]) -> bool:
+        messages: list[AnyMessage] = [
+            HumanMessage(content="[#7] yeah reconnect it", additional_kwargs={LOG_SEQ: 7}),
+            HumanMessage(content="[#8] add Dune to my calendar", additional_kwargs={LOG_SEQ: 8}),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {"name": "answer_open_item", "args": {}, "id": "tc_answer"},
+                    {
+                        "name": "call_executor",
+                        "args": {"task": "add Dune", "for_messages": for_messages},
+                        "id": "tc_exec",
+                    },
+                ],
+            ),
+        ]
+        taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
+        with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
+            await _call(_args(message=7, messages=messages))
+        return bool(answer.await_args.args[3].why.handing_off)
+
+    async def test_a_hand_off_for_another_message_is_not_this_answers(self) -> None:
+        assert await self._handing_off([8]) is False
+
+    async def test_a_hand_off_for_this_message_is(self) -> None:
+        assert await self._handing_off([7, 8]) is True
+
+    async def test_only_a_hand_off_counts_not_another_call_naming_the_message(self) -> None:
+        messages: list[AnyMessage] = [
+            HumanMessage(content="[#7] yeah reconnect it", additional_kwargs={LOG_SEQ: 7}),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {"name": "answer_open_item", "args": {}, "id": "tc_answer"},
+                    {"name": "answered", "args": {"for_messages": [7]}, "id": "tc_other"},
+                ],
+            ),
+        ]
+        taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
+        with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
+            await _call(_args(messages=messages))
+        assert answer.await_args.args[3].why.handing_off is False

@@ -375,6 +375,7 @@ cmd_regression_proof() {
   # git pathspecs are cwd-relative — resolve from the repo root or the
   # `apps/api/tests/...` patterns match nothing when invoked from apps/api.
   cd "$REPO_ROOT"
+  echo "regression-proof: base $BASE ($(git rev-parse --short "$BASE"))"
 
   # git's `**` matches one-or-more dirs, never zero — cover top-level too.
   # --diff-filter=ACMR: skip Deleted files (a deleted test has no base copy to

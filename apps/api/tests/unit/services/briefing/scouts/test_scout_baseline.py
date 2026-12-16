@@ -160,6 +160,53 @@ class TestReadingTheAnswer:
 
         assert source is not None and source.items_path == "notifications"
 
+    def test_lists_are_ranked_by_the_items_that_read_not_by_their_rows(self) -> None:
+        """Review: a list with one readable row and two bare ones outranked two readable issues."""
+        answer = {
+            "metadata": [{"id": "m1", "title": "meta"}, {"value": 1}, {"value": 2}],
+            "issues": [{"id": "i1", "title": "one"}, {"id": "i2", "title": "two"}],
+        }
+
+        source = baseline_source(answer, "issues")
+
+        assert source is not None and source.items_path == "issues"
+
+    def test_an_item_with_an_id_but_no_title_is_not_counted_as_readable(self) -> None:
+        answer = {
+            "people": [{"id": "1", "title": "a"}, {"id": "2"}, {"id": "3"}],
+            "issues": [{"id": "i1", "title": "one"}, {"id": "i2", "title": "two"}],
+        }
+
+        source = baseline_source(answer, "issues")
+
+        assert source is not None and source.items_path == "issues"
+
+    def test_a_list_under_an_empty_key_is_never_chosen(self) -> None:
+        """Review: an empty key gave the path "" and the extractor read the whole answer instead."""
+        answer = {"": [{"id": "x", "title": "meta"}], "items": [{"id": "i", "title": "task"}]}
+
+        source = baseline_source(answer, "items")
+
+        assert source is not None and source.items_path == "items"
+
+    @pytest.mark.parametrize(
+        "items",
+        [[{}, {"id": "i1", "title": "one"}], [{"id": "i1", "title": "one"}, {}]],
+        ids=["blank-first", "blank-last"],
+    )
+    def test_a_blank_row_never_hides_the_readable_ones_beside_it(
+        self, items: list[dict[str, str]]
+    ) -> None:
+        """Review: a blank first row rejected the whole list and the app read as empty."""
+        source = baseline_source({"items": items}, "items")
+
+        assert source is not None
+        assert (source.items_path, source.fields.external_id, source.fields.title) == (
+            "items",
+            "id",
+            "title",
+        )
+
     def test_of_two_lists_as_long_the_first_is_read(self) -> None:
         answer = {"open": [{"id": "1", "title": "a"}], "closed": [{"id": "2", "title": "b"}]}
 
@@ -231,7 +278,11 @@ class TestTheBaselineRead:
         with pytest.raises(ScoutSourceFailed) as failed:
             await baseline_read(user, "u1", app, _tools(list_open_tickets))
 
-        assert failed.value.why == failure
+        assert (failed.value.message, failed.value.why, failed.value.fix) == (
+            "the acme baseline call answered in text",
+            failure,
+            "the app is read again on the next brief",
+        )
 
     async def test_an_answer_with_nothing_readable_is_a_read_with_no_items(
         self, monkeypatch: pytest.MonkeyPatch

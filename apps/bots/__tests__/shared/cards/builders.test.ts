@@ -172,6 +172,32 @@ describe("approval_request card", () => {
     expect(card.footer).toContain("asked 2d ago");
   });
 
+  it("shows a changed fact the detail cap left out, and a shown one once", () => {
+    const card = postedCard(
+      approval("waiting", {
+        description: {
+          headline: "Send the deck to Vee",
+          details: [
+            { label: "To", value: "vee@x.com" },
+            { label: "Subject", value: "Deck" },
+          ],
+          changes: [
+            { label: "Subject", value: "Deck" },
+            { label: "Cc", value: "sam@x.com" },
+          ],
+        },
+      }),
+    );
+    const fields = card.blocks.flatMap((b) =>
+      b.kind === "fields" ? b.fields : [],
+    );
+    expect(fields).toEqual([
+      { label: "To", value: "vee@x.com" },
+      { label: "Subject", value: "Deck" },
+      { label: "Cc", value: "sam@x.com" },
+    ]);
+  });
+
   it("posts nothing for a settled approval", () => {
     expect(toolCardsFor(approval("approved"))).toEqual([]);
   });

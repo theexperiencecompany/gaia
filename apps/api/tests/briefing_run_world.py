@@ -72,7 +72,12 @@ from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_document_models import BriefDelivery, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
-from app.models.brief_payload_models import BriefingEvent, BriefingPayload, BriefVoice
+from app.models.brief_payload_models import (
+    BriefingEvent,
+    BriefingPayload,
+    BriefVoice,
+    QuietVoice,
+)
 from app.models.briefing_state_models import BriefingStateDocument, BriefingWindDown, ShuffleBag
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.chat_models import ConversationSource
@@ -103,6 +108,7 @@ from app.services.briefing import (
     pipeline,
     prose,
     publish,
+    quiet_note as quiet_note_module,
     store,
     weekly,
     work as work_module,
@@ -118,7 +124,7 @@ from app.services.briefing.facts import FactSources, build_facts
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.kinds import KIND_SPECS
 from app.services.briefing.prose import Voiced, Writing
-from app.services.briefing.quiet_note import QuietFacts, quiet_note
+from app.services.briefing.quiet_note import QuietFacts, quiet_fact_lines
 from app.services.briefing.scouts import service as scout_service
 from app.services.briefing.scouts.tools import ScoutIntegration
 from app.services.briefing.slots import BriefFact
@@ -167,7 +173,7 @@ TODAY_START = datetime(2026, 10, 13, 18, 30, tzinfo=UTC)
 WEEK_AHEAD_END = TODAY_START + timedelta(days=8)
 EVENT = BriefingEvent(date="2026-10-14", start="11:00", title="Sequoia")
 FRIDAY_PITCH = BriefingEvent(date="2026-10-16", start="15:00", title="Pitch to Accel")
-CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority")
+CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 RENDERED = RenderedImage(image=b"edition-png", fold=0.3, paper=(0.1, 0.2, 0.9, 0.8))
 BRIEF_ID = "brief_abc123"
 EDITION_KEY = "edition0key0of0the0brief0abc0123"
@@ -222,6 +228,9 @@ def _filled(writing: Writing, text: str) -> str:
     """Fill a scripted field's tokens from the facts the voice is held to."""
     text = _FACT_OF.sub(lambda m: str(fact_id(writing, m.group(1))), text)
     every = "\n".join(f"[[fact:{n}]]" for n in writing.values.facts) or "A quiet day."
+    if writing.unread:
+        # A voice that says everything also says what the brief could not read.
+        every += f"\nI couldn't read {', '.join(writing.unread)} today."
     return text.replace(EVERY_FACT, every)
 
 
@@ -666,6 +675,8 @@ class World:
     pool: FactPool | None = None
     fact_sources: FactSources | None = None
     writing: Writing | None = None
+    #: The facts the quiet note's model was given, once a quiet note was asked for.
+    quiet_lines: list[str] | None = None
     signals: list[tuple[int, BriefCandidate]] = field(default_factory=list)
 
     @property
@@ -849,9 +860,13 @@ def shown_before(world: World, *todo_ids: str, times: int) -> None:
     ]
 
 
+#: The headline the stand-in model gives every quiet note.
+QUIET_HEADLINE = "A quiet day"
+
+
 def expected_note(kind: BriefingKind, facts: QuietFacts) -> str:
-    """Return the quiet note the quiet-note module writes on the run's clock for facts."""
-    return quiet_note(resolve_clock(TZ), KIND_SPECS[kind], facts).message or ""
+    """Return the quiet note the stand-in model words from facts on the run's clock: every fact, in order."""
+    return " ".join(quiet_fact_lines(KIND_SPECS[kind], facts, resolve_clock(TZ)))
 
 
 def todo_link(todo_id: str) -> str:
@@ -864,6 +879,9 @@ def _model(w: World) -> Callable[..., Awaitable[BaseModel]]:
     async def structured(schema: type[BaseModel], prompt: str, **kwargs: Any) -> BaseModel:
         if schema is BriefVoice:
             return await w.voice(schema, prompt, **kwargs)
+        if schema is QuietVoice:
+            assert w.quiet_lines is not None, "the quiet note was asked before its facts were read"
+            return QuietVoice(headline=QUIET_HEADLINE, message=" ".join(w.quiet_lines))
         assert w.pool is not None, "composed before the pool was built"
         return await w.composer(schema, prompt, pool=w.pool, **kwargs)
 
@@ -903,6 +921,11 @@ def _records_what_the_run_built(monkeypatch: pytest.MonkeyPatch, w: World) -> No
         w.writing = writing
         return await prose.written_brief(user_id, prompt, writing)
 
+    def quiet_lines(*args: Any) -> list[str]:
+        w.quiet_lines = quiet_fact_lines(*args)
+        return w.quiet_lines
+
+    monkeypatch.setattr(quiet_note_module, "quiet_fact_lines", quiet_lines)
     monkeypatch.setattr(pipeline, "build_fact_pool", pooled)
     monkeypatch.setattr(pipeline, "build_facts", facts)
     monkeypatch.setattr(pipeline, "written_brief", written)
@@ -974,7 +997,7 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         return MemorySearchResult(memories=facts, has_confident_match=bool(facts))
 
     async def chat_target(user_id: str) -> ChatChannel | InApp:
-        return w.chat if user_id == USER and w.chat else InApp(reason="no_chat_app")
+        return w.chat if user_id == USER and w.chat else InApp()
 
     async def calendar_of(user_id: str, start: datetime, end: datetime) -> object:
         if isinstance(w.calendar, CalendarGap):

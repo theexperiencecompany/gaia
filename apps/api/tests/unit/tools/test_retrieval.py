@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.store.base import SearchItem, SearchOp
 import pytest
 
@@ -1521,7 +1521,9 @@ class TestActivatedMcpIntegrations:
         github = get_subagent_by_id("github")
         assert github is not None
         mcp_client = MagicMock()
-        mcp_client._tools = {"warm_mcp": [_live_mcp_tool("WARM_TOOL", "warm_mcp")]}
+        mcp_client.named_tools = AsyncMock(
+            return_value={"warm_mcp": [_live_mcp_tool("WARM_TOOL", "warm_mcp")]}
+        )
         mcp_client.ensure_connected = AsyncMock(
             return_value=[_live_mcp_tool("ACME_INVOICES", _CUSTOM_MCP.id)]
         )
@@ -1543,7 +1545,7 @@ class TestActivatedMcpIntegrations:
         renamed = _live_mcp_tool("search", _CUSTOM_MCP.id)
         renamed.name = "acme_search"
         mcp_client = MagicMock()
-        mcp_client._tools = {}
+        mcp_client.named_tools = AsyncMock(return_value={})
         mcp_client.ensure_connected = AsyncMock(
             return_value=[renamed, _live_mcp_tool("invoices", _CUSTOM_MCP.id)]
         )
@@ -1587,8 +1589,8 @@ class TestActivatedMcpIntegrations:
             },
             set(),
         )
-        tool_naming.apply_gaia_names(posthog, names["posthog"])
-        tool_naming.apply_gaia_names(context7, names["context7"])
+        posthog = tool_naming.named_copies(posthog, names["posthog"])
+        context7 = tool_naming.named_copies(context7, names["context7"])
         live_names = {
             "mcp.posthog": tool_naming.live_names_by_index_key(posthog, set()),
             "mcp.context7": tool_naming.live_names_by_index_key(context7, set()),
@@ -1617,7 +1619,9 @@ class TestActivatedMcpIntegrations:
 
     async def test_without_an_activation_no_mcp_is_connected(self) -> None:
         mcp_client = MagicMock()
-        mcp_client._tools = {"warm_mcp": [_live_mcp_tool("WARM_TOOL", "warm_mcp")]}
+        mcp_client.named_tools = AsyncMock(
+            return_value={"warm_mcp": [_live_mcp_tool("WARM_TOOL", "warm_mcp")]}
+        )
         mcp_client.ensure_connected = AsyncMock()
 
         with patch.object(retrieval, "get_mcp_client", new=AsyncMock(return_value=mcp_client)):
@@ -1628,7 +1632,9 @@ class TestActivatedMcpIntegrations:
     @pytest.mark.usefixtures("core_tool_registry")
     async def test_an_unreachable_activated_mcp_keeps_the_rest_and_warns(self) -> None:
         mcp_client = MagicMock()
-        mcp_client._tools = {"warm_mcp": [_live_mcp_tool("WARM_TOOL", "warm_mcp")]}
+        mcp_client.named_tools = AsyncMock(
+            return_value={"warm_mcp": [_live_mcp_tool("WARM_TOOL", "warm_mcp")]}
+        )
         mcp_client.ensure_connected = AsyncMock(side_effect=ConnectionError("down"))
 
         with patch.object(retrieval, "get_mcp_client", new=AsyncMock(return_value=mcp_client)):
@@ -1643,8 +1649,7 @@ class TestActivatedMcpIntegrations:
 
 def _live_mcp_tool(server_name: str, integration_id: str, source_name: str = "Acme") -> BaseTool:
     """Build a live MCP tool as MCPClient holds it, stamped with its server identity."""
-    # Only name/description/metadata are read or written along the MCP naming path.
-    tool = cast(BaseTool, SimpleNamespace(name=server_name, description="", metadata=None))
+    tool = StructuredTool.from_function(func=lambda: "", name=server_name, description="")
     stamp_tool_metadata([tool], integration_id, "https://mcp.acme.dev", source_name)
     return tool
 

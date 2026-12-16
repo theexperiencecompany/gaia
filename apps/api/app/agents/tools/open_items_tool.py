@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, ToolException, tool
 from langgraph.prebuilt import InjectedState
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.core.agent_utils import ToolCallView
 from app.agents.llm.multimodal import extract_text_content
@@ -69,6 +70,11 @@ async def answer_open_item(
         "Every part of the same message that asks for something new, copied exactly, such as "
         "'add Dune 3 to my calendar'. Those words never answer an item.",
     ] = None,
+    message: Annotated[
+        int | None,
+        "The [#n] of the user's message the words come from, when this turn holds more than "
+        "one; leave it out for their newest.",
+    ] = None,
     choice: Annotated[
         str | None, "When the item offered choices: the one they picked, as it was offered."
     ] = None,
@@ -91,7 +97,13 @@ async def answer_open_item(
     conversation_id = read_agent_configurable(config).thread_id
     if conversation_id is None:
         raise ToolException("This run has no chat, so there is no item to answer here.")
-    seq = _newest_user_seq(messages)
+    sent = _user_seqs(messages)
+    if message is not None and message not in sent:
+        named = " or ".join(f"#{seq}" for seq in sent)
+        raise ToolException(
+            f"#{message} isn't one of the user's messages in this turn: name {named}."
+        )
+    seq = message if message is not None else (sent[-1] if sent else None)
     said = None if seq is None else await load_said_turn(conversation_id, get_user_id(config), seq)
     if said is None:
         raise ToolException("There's no message from the user in this turn to read an answer from.")
@@ -100,7 +112,7 @@ async def answer_open_item(
         anchor=anchor,
         requests=tuple(requests or ()),
         choice=choice,
-        handing_off=_hands_off_beside(messages, tool_call_id),
+        handing_off=_hands_off_beside(messages, tool_call_id, seq),
     )
     answered = await answer_item(
         get_user_id(config),
@@ -123,25 +135,35 @@ async def answer_open_item(
 answer_open_item.handle_tool_error = True
 
 
-def _newest_user_seq(messages: Sequence[AnyMessage]) -> int | None:
-    """Return the log seq of the newest user message in the turn; GAIA's own notes carry no handle."""
-    for message in reversed(messages):
-        seq = message.additional_kwargs.get(LOG_SEQ)
-        if (
-            isinstance(message, HumanMessage)
-            and isinstance(seq, int)
-            and _USER_MESSAGE.match(extract_text_content(message.content))
-        ):
-            return seq
-    return None
+def _user_seqs(messages: Sequence[AnyMessage]) -> list[int]:
+    """Return the log seqs of the user's messages in the turn, oldest first; GAIA's own notes carry no handle."""
+    return [
+        seq
+        for message in messages
+        if isinstance(message, HumanMessage)
+        and isinstance(seq := message.additional_kwargs.get(LOG_SEQ), int)
+        and _USER_MESSAGE.match(extract_text_content(message.content))
+    ]
 
 
-def _hands_off_beside(messages: Sequence[AnyMessage], tool_call_id: str) -> bool:
-    """Return whether the step making this call also hands work off."""
+class _HandOff(BaseModel):
+    """The part of a call_executor call that says which of the user's messages it handles."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    for_messages: list[int] = Field(default_factory=list)
+
+
+def _hands_off_beside(messages: Sequence[AnyMessage], tool_call_id: str, seq: int) -> bool:
+    """Return whether the step making this call also hands off work for the message at seq."""
     for message in reversed(messages):
         if not isinstance(message, AIMessage):
             continue
         calls = [ToolCallView.model_validate(call) for call in message.tool_calls]
         if any(call.id == tool_call_id for call in calls):
-            return any(call.name == CALL_EXECUTOR_NAME for call in calls)
+            return any(
+                call.name == CALL_EXECUTOR_NAME
+                and seq in _HandOff.model_validate(call.args).for_messages
+                for call in calls
+            )
     return False

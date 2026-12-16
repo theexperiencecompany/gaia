@@ -35,14 +35,14 @@ REPEAT_MARK = "already shown, still open"
 MUST_SHOW_MARK = "must show: {reason}"
 #: The pool's groups, one line each: its id, its app, its items and how many of them are news.
 GROUP_LINE = "{group} | {app} | items {ids} | {news} with news"
-#: An item past its group's share of the prompt for whole lines: its title alone.
-TITLE_ONLY_LINE = "{id}. [{app}] {title}"
-#: The items past even their group's share for titles: counted, for the group's note to sum up.
-UNLISTED_LINE = "and {count} more items of {group}, not listed: sum them up in the group's note"
 #: How a group's news splits since the last brief: arrived, or moved on from where it stood.
 GROUP_CHANGES = ": {new} new since the last brief, {moved} moved"
 #: How an item of GAIA's own that moved since the last brief says where it stood then.
 MOVED_SINCE = "moved since the last brief: was {was}"
+#: An item past its group's share of the prompt for whole lines: its title alone.
+TITLE_ONLY_LINE = "{id}. [{app}] {title}"
+#: The items past even their group's share for titles: counted, for the group's note to sum up.
+UNLISTED_LINE = "and {count} more items of {group}, not listed: sum them up in the group's note"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.
@@ -142,12 +142,12 @@ RECENT_OPENINGS = (
 
 UNREAD_NOTE = (
     "Not read this time: {apps}. Nothing is known about what they hold today: never say "
-    "they hold nothing, or that nothing there needs the user. The brief ends with its own line "
-    "naming them, so never name them yourself."
+    "they hold nothing, or that nothing there needs the user. Name every one of them in the "
+    "message, in one short plain line near the end."
 )
 SIGNED_OUT_NOTE = (
     " Signed out: {apps}. Their sign-in expired, so they stay unread until the user reconnects "
-    "them in Settings, Integrations."
+    "them in Settings, Integrations: say so in that line."
 )
 
 #: Said after a day or week whose facts hold no item.

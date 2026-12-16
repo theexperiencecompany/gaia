@@ -8,7 +8,7 @@ silent (fire-and-forget emits, nodes swallow errors, the task returns a string),
 run means a second card and announcement for a user who merely reconnected.
 Real: endpoints, onboarding_service, handle_oauth_connection's Gmail branch, intelligence_job,
 the ARQ wrapper, the whole intelligence_service DAG, and ARQ itself on fakeredis-backed
-ArqRedis (run_queued_jobs, real abort set). Doubled: LLM, Gmail, Composio, notifications and
+ArqRedis (run_queued_jobs, real abort set). Doubled: LLM, Gmail, Composio, tells and
 persistence — _UserStore mirrors the onboarding {$exists: false} gate and job-id
 compare-and-clear, both certified in tests/contracts/test_users_repository.py.
 """
@@ -31,6 +31,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.constants.integrations import GMAIL_INTEGRATION_ID, AccountConnectOutcome
+from app.constants.notifications import MEMORY_SETTINGS_URL, LinkPurpose
 from app.constants.onboarding import (
     GETTING_STARTED_CONVERSATION_ID_FIELD,
     GMAIL_PERSONALIZATION_MARKER,
@@ -49,6 +50,7 @@ from app.models.onboarding_models import (
     WritingStyleExampleBlocks,
     WritingStyleOutput,
 )
+from app.models.tell_models import MemoriesAdded, Tell
 from app.models.user_models import (
     OnboardingPhase,
     PersonalizationBundle,
@@ -191,15 +193,11 @@ class _UserStore:
         return await self.get(user_id)
 
     # -- pipeline writes ---------------------------------------------------
-    async def mark_gmail_personalization_done(
-        self, user_id: str, *, conversation_id: str | None = None
-    ) -> None:
+    async def mark_gmail_personalization_done(self, user_id: str) -> None:
         sub = self._sub(user_id)
         if sub is None:
             return
         sub[GMAIL_PERSONALIZATION_MARKER] = datetime.now(UTC)
-        if conversation_id is not None:
-            sub[HOLO_CONVERSATION_ID_FIELD] = conversation_id
 
     async def set_social_profiles_if_unset(
         self, user_id: str, profiles: list[SocialProfile]
@@ -261,7 +259,8 @@ class _Externals:
     #: assert one conversation's turns without the other's leaking in.
     seeded_messages: dict[str, list[str]] = field(default_factory=dict)
     seeding_fails: bool = False
-    notifications: list[str] = field(default_factory=list)
+    #: Each tell the flow queued, as GAIA will write it from these facts.
+    tells: list[Tell] = field(default_factory=list)
     conversations_deleted: list[str] = field(default_factory=list)
     demo_conversations: int = 0
     todos_purged: int = 0
@@ -276,7 +275,6 @@ class _Externals:
 #: is earned by submitting the form, the other by connecting Gmail — asserting
 #: on the description is what keeps a test from passing on the wrong one.
 GETTING_STARTED_DESCRIPTION = "Getting started"
-HOLO_CARD_DESCRIPTION = "Your holo card is ready"
 
 
 def seeded_descriptions(externals: _Externals) -> list[str]:
@@ -435,15 +433,12 @@ def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _
 
 
 def _enter_transport_patches(stack: ExitStack, externals: _Externals) -> None:
-    """Record the notification service rather than delivering it."""
+    """Record each tell the flow queues rather than writing and delivering it."""
 
-    async def _create_notification(request: Any) -> None:
-        externals.notifications.append(request.content.title)
+    async def _tell(tell: Tell) -> None:
+        externals.tells.append(tell)
 
-    notifications = AsyncMock()
-    notifications.notify.side_effect = _create_notification
-
-    stack.enter_context(patch(f"{SVC}.intelligence_service.notification_service", notifications))
+    stack.enter_context(patch(f"{SVC}.intelligence_service.tell_user", _tell))
 
 
 def _enter_external_service_patches(stack: ExitStack, externals: _Externals) -> None:
@@ -720,31 +715,21 @@ class TestConnectingGmailEarnsThePersonalization:
         assert STYLE_SUMMARY in prompt
         assert "Lawyer" in prompt  # the profession answer reaches the card prompt
 
-    async def test_the_user_is_handed_the_card_in_a_seeded_conversation(
+    async def test_the_user_is_handed_the_card_as_a_button_under_gaias_message(
         self, externals: _Externals
     ):
-        """Chat has no holo-card renderer, so the card travels as its public link."""
-        assert seeded_descriptions(externals) == [
-            GETTING_STARTED_DESCRIPTION,
-            HOLO_CARD_DESCRIPTION,
+        """Code once seeded a conversation holding a sentence of its own with the card's link."""
+        [tell] = externals.tells
+        assert tell.facts == (MemoriesAdded(learned_from="their inbox", holo_card_ready=True),)
+        assert [(link.purpose, link.url) for link in tell.links] == [
+            (LinkPurpose.OPEN_MEMORIES, MEMORY_SETTINGS_URL),
+            (LinkPurpose.OPEN_HOLO_CARD, holo_card_url(USER_ID)),
         ]
-        holo_turns = externals.seeded_messages[seeded_id_of(externals, HOLO_CARD_DESCRIPTION)]
-        assert len(holo_turns) == 1
-        assert holo_card_url(USER_ID) in holo_turns[0]
+        assert seeded_descriptions(externals) == [GETTING_STARTED_DESCRIPTION]
 
-    async def test_the_notification_goes_out_too(self, externals: _Externals):
-        assert externals.notifications == ["Check your memories — I just added a lot"]
-
-    async def test_the_marker_and_the_conversation_id_are_persisted_together(
-        self, users: _UserStore, externals: _Externals
-    ):
-        """The marker makes a reconnect a no-op; the id lets a reset tear the announcement down."""
-        onboarding = users.onboarding_of(USER_ID)
-
-        assert onboarding[GMAIL_PERSONALIZATION_MARKER]
-        assert onboarding[HOLO_CONVERSATION_ID_FIELD] == seeded_id_of(
-            externals, HOLO_CARD_DESCRIPTION
-        )
+    async def test_the_marker_is_persisted(self, users: _UserStore):
+        """The marker makes a reconnect a no-op."""
+        assert users.onboarding_of(USER_ID)[GMAIL_PERSONALIZATION_MARKER]
 
     async def test_the_personalization_endpoint_serves_what_the_pipeline_wrote(
         self, client: AsyncClient
@@ -780,7 +765,7 @@ class TestThePipelineRunsAtMostOnce:
 
         assert await queued_job_names(arq_queue) == [MEMORY_TASK]
         assert externals.seeded_conversations == seeded_after_first
-        assert users.onboarding_of(USER_ID)[HOLO_CONVERSATION_ID_FIELD]
+        assert len(externals.tells) == 1
 
     async def test_a_legacy_user_who_already_has_a_card_is_not_re_run(
         self, client: AsyncClient, arq_queue: ArqRedis, users: _UserStore
@@ -805,7 +790,7 @@ class TestThePipelineRunsAtMostOnce:
         await run_queued_jobs(arq_queue)
 
         assert seeded_descriptions(externals) == [GETTING_STARTED_DESCRIPTION]
-        assert externals.notifications == []
+        assert externals.tells == []
 
 
 class TestGmailIsNotActuallyConnected:
@@ -844,10 +829,7 @@ class TestThePipelineDegrades:
 
         assert "writing_style" not in users.onboarding_of(USER_ID)
         assert users.onboarding_of(USER_ID)["personality_phrase"] == HOLO_PHRASE
-        assert seeded_descriptions(externals) == [
-            GETTING_STARTED_DESCRIPTION,
-            HOLO_CARD_DESCRIPTION,
-        ]
+        assert seeded_descriptions(externals) == [GETTING_STARTED_DESCRIPTION]
 
     async def test_an_empty_sent_folder_learns_no_style_and_still_triages(
         self, client: AsyncClient, arq_queue: ArqRedis, externals: _Externals, users: _UserStore
@@ -908,17 +890,16 @@ class TestResettingOnboarding:
         again = await complete_submit(client)
         assert again.status_code == 200
 
-    async def test_both_seeded_conversations_are_torn_down(
+    async def test_the_seeded_conversation_is_torn_down(
         self, client: AsyncClient, externals: _Externals, personalized: None
     ):
-        """Completion and the pipeline each seed a conversation; a reset must not orphan either."""
+        """Completion seeds a conversation; a reset must not orphan it."""
         body = (await client.post(RESET)).json()
 
         assert externals.conversations_deleted == [
             seeded_id_of(externals, GETTING_STARTED_DESCRIPTION),
-            seeded_id_of(externals, HOLO_CARD_DESCRIPTION),
         ]
-        assert body["conversation_deleted"] == 2
+        assert body["conversation_deleted"] == 1
 
     async def test_a_legacy_first_message_conversation_is_deleted_too(
         self, client: AsyncClient, externals: _Externals, users: _UserStore, personalized: None
@@ -931,9 +912,8 @@ class TestResettingOnboarding:
         assert externals.conversations_deleted == [
             "conv-legacy",
             seeded_id_of(externals, GETTING_STARTED_DESCRIPTION),
-            seeded_id_of(externals, HOLO_CARD_DESCRIPTION),
         ]
-        assert body["conversation_deleted"] == 3
+        assert body["conversation_deleted"] == 2
 
     async def test_everything_the_pipeline_created_is_counted_as_deleted(
         self, client: AsyncClient, personalized: None

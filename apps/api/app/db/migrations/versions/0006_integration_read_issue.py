@@ -1,7 +1,7 @@
 """Record why GAIA could not read a signed-in integration, on the user's integration record.
 
-Revision ID: 0004_integration_read_issue
-Revises: 0003_upgrade_steps
+Revision ID: 0006_integration_read_issue
+Revises: 0005_customer_id
 Create Date: 2026-12-14
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0004_integration_read_issue"
-down_revision: str | Sequence[str] | None = "0003_upgrade_steps"
+revision: str = "0006_integration_read_issue"
+down_revision: str | Sequence[str] | None = "0005_customer_id"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
