@@ -1,6 +1,6 @@
 """What GAIA tells a user on its own reaches them only as the model wrote it, or not at all."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from arq import Retry
 from prometheus_client import REGISTRY
@@ -35,7 +35,8 @@ from app.models.tell_models import (
     TellLink,
     WrittenTell,
 )
-from app.services.conversation import tell
+from app.services.conversation import metrics, tell
+from app.services.conversation.metrics import TellOutcome, create_tell_series
 from app.services.notification_service import notification_service
 from app.workers.tasks.tell_tasks import tell_user_job
 from tests.factories import stable_object_id
@@ -178,3 +179,11 @@ async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted
     assert sent == []
     assert _failed_tells() == failed_before + 1
     assert logged.error.call_args.kwargs["error_type"] == "TimeoutError"
+
+
+def test_every_tell_outcome_exists_at_zero_before_the_first_one() -> None:
+    """The failed-tell alert reads increase(); a series born on its first failure shows no increase."""
+    with patch.object(metrics, "_TELL_TOTAL") as counter:
+        create_tell_series()
+
+    assert [c.args for c in counter.labels.call_args_list] == [(o.value,) for o in TellOutcome]

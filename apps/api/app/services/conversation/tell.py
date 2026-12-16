@@ -16,6 +16,7 @@ from app.constants.notifications import (
     TELL_TASK,
     LinkPurpose,
 )
+from app.models.message_models import CHAT_TURNS
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -110,5 +111,7 @@ async def _prompt(tell: Tell) -> str:
     return tell_prompt(
         facts="\n".join(fact.model_dump_json() for fact in tell.facts),
         buttons=[LINK_BUTTON_LABELS[link.purpose] for link in tell.links],
-        conversation="\n".join(f"{turn['role']}: {turn['content']}" for turn in turns),
+        conversation="\n".join(
+            f"{turn.role}: {turn.content}" for turn in CHAT_TURNS.validate_python(turns)
+        ),
     )
