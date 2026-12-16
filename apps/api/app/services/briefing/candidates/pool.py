@@ -19,6 +19,7 @@ from app.services.briefing.candidates.app_signals import app_signal_candidates
 from app.services.briefing.candidates.approvals import approval_candidates
 from app.services.briefing.candidates.calendar import calendar_candidates
 from app.services.briefing.candidates.failed_runs import failed_run_candidates
+from app.services.briefing.candidates.gone import gone_candidates
 from app.services.briefing.candidates.held import held_candidates
 from app.services.briefing.candidates.memory import remember_candidates
 from app.services.briefing.candidates.reminders import reminder_candidates
@@ -170,6 +171,9 @@ async def gather_candidates(
         *own_todo_candidates(sources.open_own, day_end, work),
         *await failed_run_candidates(user_id, since),
         *app_signal_candidates(sources.scouts.remembered, clock),
+        *await gone_candidates(
+            user_id, since, {r.integration_id: r.app for r in sources.scouts.results}
+        ),
         *await held_candidates(user_id, sources.held),
         *user_done_candidates(sources.user_done),
         *gaia_work_candidates(work),

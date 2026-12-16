@@ -350,6 +350,8 @@ class ScoutResult(BaseModel):
     error: str | None = None
     #: Whether the integration has tools that change things, so GAIA can act in it, not only read.
     can_write: bool = False
+    #: A replay whose read holds every item its watch covers: a row it no longer returns is gone.
+    complete: bool = False
 
 
 class SignalMemoryDocument(UserScopedDocument):
@@ -364,6 +366,16 @@ class SignalMemoryDocument(UserScopedDocument):
     times_shown: Int32 = 0
     last_shown: datetime | None = None
     last_state: str | None = None
+    #: A scout row's due date, title, assignees and amount at its last sighting.
+    last_due_at: datetime | None = None
+    last_title: str | None = None
+    last_assignees: list[str] = Field(default_factory=list)
+    last_amount: float | None = None
+    #: When its state, due date, title, assignees or amount last changed, as GAIA saw it.
+    changed_at: datetime | None = None
+    #: The first complete read of its app that no longer returned it, and its state then.
+    gone_at: datetime | None = None
+    gone_state: str | None = None
 
     @model_validator(mode="after")
     def _gaias_own_item_holds_an_item_state(self) -> "SignalMemoryDocument":
@@ -401,6 +413,22 @@ class SignalMemoryUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def assignees_of(signal: "Signal") -> list[str]:
+    """Return who an app names as an item's assignees; [] when it names none as such."""
+    return list(signal.people) if signal.people_role is PeopleRole.ASSIGNEE else []
+
+
+class SignalChanges(BaseModel):
+    """What a scout row's due date, title, assignees and amount were before they changed; None where unchanged."""
+
+    due_at: datetime | None = None
+    #: The row had a due date before and has none now.
+    due_cleared: bool = False
+    title: str | None = None
+    assignees: list[str] | None = None
+    amount: float | None = None
+
+
 class RememberedSignal(BaseModel):
     """A signal the writer sees, with what the brief remembers about it."""
 
@@ -408,6 +436,8 @@ class RememberedSignal(BaseModel):
     memory: SignalMemoryDocument | None = None
     #: The state memory held before today's, when it moved.
     previous_state: str | None = None
+    #: What memory held before today for each tracked field that changed; None when it did not.
+    previous: "SignalChanges | None" = None
     #: Read by its scout's first replay after a learn: open before GAIA ever read the app.
     baseline: bool = False
 

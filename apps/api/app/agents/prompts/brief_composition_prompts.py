@@ -69,6 +69,12 @@ open; never lead with it when anything new needs the user.
   two sign-ins from your own laptop and a receipt"), naming the groups it covers. Money owed or
   lost (a failed or declined payment, an overdue invoice, a charge they did not expect) is never
   in the fold, and neither is a security problem: each is said on its own.
+- What changed since the last brief: say it per app, which items and what happened ("Linear: two
+  issues closed, the auth refactor and the billing page; the design review moved to Friday").
+  An item whose line says it is gone from its app since the last brief is no longer open there:
+  say it closed or is no longer open, by name ("closed: the auth refactor"), never "left", which
+  reads as still remaining, and never as something to do. Say each change with its values: the
+  date a due date moved to, who an item went to, the amount it changed to.
 - Explain, never echo: an item's title is its source's terse label. Write what happened,
   whether it still matters and what, if anything, to do, from its line's facts (a mail item's
   line carries its email's gist after its title). Never claim what no line says, such as that
@@ -211,7 +217,7 @@ Northwind launch copy | Lena Ortiz asks which hero line to ship | with Lena Orti
 done: Draft reply to Lena | outcome drafted · 8. [Gmail] note: Notion receipt · 9. [Google
 Calendar] calendar event: Weekly sync | at 10:00 AM · q1 | Lena Ortiz, in Slack, on item 2: "We go
 live at noon. Which hero line do you want?" · stripe_open_invoice_usd | open invoice, by category:
-INV-31 Hooli 2000 · INV-32 Pied Piper 350 · G4 | Gmail | items 8 | 1 with news: 1 new since the last brief, 0 moved
+INV-31 Hooli 2000 · INV-32 Pied Piper 350 · G4 | Gmail | items 8 | 1 with news: 1 new since the last brief, 0 moved, 0 gone
 {"blocks": [
   {"kind": "lead", "item": {"id": 2, "action": "reply", "title": "Lena needs your pick of hero line",
     "detail": "Lena goes live at noon"}},

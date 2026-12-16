@@ -129,8 +129,10 @@ class BriefCandidate(BaseModel):
     gaia_acts: bool = False
     #: What earlier briefs remember of it, as it stood before today; None the first time.
     memory: SignalMemoryDocument | None = None
-    #: Whether its state changed since an earlier brief saw it.
+    #: Whether its state, due date, title, assignees or amount changed since an earlier brief saw it.
     moved: bool = False
+    #: A scout row a complete read of its app no longer returns: closed, done or out of their view.
+    gone: bool = False
     #: Found by its app's first read, or a row its app last touched APP_ROW_NEWS_DAYS ago: never news.
     seen_before: bool = False
     #: Why the brief must show it however the composer chooses; None when nothing makes it.

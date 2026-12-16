@@ -1,29 +1,33 @@
 """What the writer is told about each signal: its memory as of before today, and the move."""
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 from zoneinfo import ZoneInfo
 
 import pytest
 from tests.factories import make_user_id
 
+from app.constants.briefing import BriefOutcome
 from app.db.repositories.signal_memory import signal_memory_repository
+from app.models.brief_item_models import ItemState
 from app.models.scout_models import (
     PeopleRole,
     RememberedSignal,
     ScoutOutcome,
     ScoutResult,
     Signal,
+    SignalChanges,
     SignalImportance,
     SignalMemoryDocument,
 )
 from app.models.user_models import UserDocument
 from app.services.briefing.candidates.app_signals import app_signal_candidates
+from app.services.briefing.candidates.gone import gone_candidates
 from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import item_line
 from app.services.briefing.scouts import service as scout_service
 from app.services.briefing.scouts.facts import memory_note
-from app.services.briefing.scouts.memory import remember
+from app.services.briefing.scouts.memory import changes, remember
 
 USER_ID = make_user_id()
 NOW = datetime(2026, 10, 22, 6, 0, tzinfo=UTC)
@@ -62,7 +66,12 @@ def _memory(
 
 @pytest.fixture
 def store(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
-    seams = {"find_for": AsyncMock(return_value=[]), "record_seen": AsyncMock()}
+    seams = {
+        "find_for": AsyncMock(return_value=[]),
+        "record_seen": AsyncMock(),
+        "record_signals": AsyncMock(),
+        "find_gone_since": AsyncMock(return_value=[]),
+    }
     for name, mock in seams.items():
         monkeypatch.setattr(signal_memory_repository, name, mock)
     return seams
@@ -88,7 +97,7 @@ class TestRemember:
         assert remembered[0].memory is not None and remembered[0].memory.times_shown == 2
         assert remembered[2].memory is None
         store["find_for"].assert_awaited_once_with(USER_ID, [moved, same, new])
-        store["record_seen"].assert_awaited_once_with(USER_ID, [moved, same, new], NOW)
+        store["record_signals"].assert_awaited_once_with(USER_ID, [moved, same, new], NOW)
 
 
 def _line(remembered: RememberedSignal, clock: UserClock = CLOCK) -> str:
@@ -288,3 +297,117 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         ("old", True),
         ("ENG-1", False),
     ]
+
+
+class TestWhatChangedSinceTheLastBrief:
+    """Founder ask (Dec 16): a row's due date, title, assignee and amount moves are said, not just its state."""
+
+    @staticmethod
+    def _row(**fields: object) -> Signal:
+        return _signal("9").model_copy(update=fields)
+
+    @staticmethod
+    def _held(**fields: object) -> SignalMemoryDocument:
+        held = {"last_title": "Issue 9", "last_state": "Todo"} | fields
+        return _memory("9").model_copy(update=held)
+
+    def test_a_moved_due_date_a_retitle_a_reassignment_and_a_new_amount_are_each_noted(
+        self,
+    ) -> None:
+        was = datetime(2026, 10, 23, 9, tzinfo=UTC)
+        now = datetime(2026, 10, 26, 9, tzinfo=UTC)
+        held = self._held(
+            last_due_at=was, last_title="Old name", last_assignees=["Ana"], last_amount=120.0
+        )
+        row = self._row(
+            due_at=now,
+            people=["Bo"],
+            people_role=PeopleRole.ASSIGNEE,
+            amount=85.0,
+            amount_unit="USD",
+        )
+
+        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        [found] = app_signal_candidates([remembered], CLOCK)
+
+        assert remembered.previous == SignalChanges(
+            due_at=was, title="Old name", assignees=["Ana"], amount=120.0
+        )
+        assert found.moved and found.is_news
+        assert found.detail is not None
+        for said in (
+            "due moved from Fri Oct 23 to Mon Oct 26",
+            "retitled from Old name",
+            "reassigned from Ana to Bo",
+            "amount was 120 USD, now 85 USD",
+        ):
+            assert said in found.detail
+
+    def test_a_cleared_due_date_is_said_and_nothing_else_changed_is_no_change(self) -> None:
+        was = datetime(2026, 10, 23, 9, tzinfo=UTC)
+
+        assert changes(self._row(), self._held(last_due_at=was)) == SignalChanges(due_cleared=True)
+        assert changes(self._row(), self._held()) is None
+
+    def test_a_row_remembered_before_its_fields_were_tracked_has_no_history(self) -> None:
+        untracked = _memory("9", last_state="Todo")
+
+        assert changes(self._row(title="Renamed", amount=5.0), untracked) is None
+
+    async def test_remember_carries_each_rows_changes(self, store: dict[str, AsyncMock]) -> None:
+        store["find_for"].return_value = [self._held(last_title="Old name")]
+
+        [remembered] = await remember(USER_ID, [self._row()], NOW)
+
+        assert remembered.previous == SignalChanges(title="Old name")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "complete", "marked"),
+    [
+        (ScoutOutcome.REPLAYED, True, True),
+        (ScoutOutcome.REPLAYED, False, False),
+        (ScoutOutcome.BASELINE, True, False),
+    ],
+    ids=["complete-replay", "page-may-hold-more", "first-read"],
+)
+async def test_only_a_complete_replay_marks_its_unreturned_rows_gone(
+    monkeypatch: pytest.MonkeyPatch, outcome: ScoutOutcome, complete: bool, marked: bool
+) -> None:
+    """Founder rule (Dec 16): never report "closed" for an app whose read cannot be proven complete."""
+    result = ScoutResult(
+        integration_id="linear", app="Linear", outcome=outcome, signals=[], complete=complete
+    )
+    gone = AsyncMock(return_value=0)
+    monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=[result]))
+    monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=False))
+    monkeypatch.setattr(scout_service, "remember", AsyncMock(return_value=[]))
+    monkeypatch.setattr(signal_memory_repository, "mark_gone", gone)
+
+    await scout_service.scout_signals(UserDocument(email="user@example.com", id=USER_ID), NOW)
+
+    assert gone.await_args_list == ([call(USER_ID, "linear", NOW, NOW)] if marked else [])
+
+
+async def test_a_row_gone_since_the_last_brief_is_a_one_time_look_back_of_its_app(
+    store: dict[str, AsyncMock],
+) -> None:
+    gone = _memory("ENG-7", last_state="In Review").model_copy(
+        update={"last_title": "Auth refactor", "gone_at": NOW, "gone_state": "In Review"}
+    )
+    store["find_gone_since"].return_value = [gone]
+
+    [found] = await gone_candidates(USER_ID, NOW - timedelta(days=1), {"linear": "Linear"})
+
+    store["find_gone_since"].assert_awaited_once_with(USER_ID, NOW - timedelta(days=1))
+    assert (found.title, found.app, found.state, found.outcome, found.gone, found.is_news) == (
+        "Auth refactor",
+        "Linear",
+        ItemState.LOOKBACK,
+        BriefOutcome.CHANGED,
+        True,
+        True,
+    )
+    assert found.detail == (
+        "gone from Linear since the last brief (last seen In Review): closed, done or no longer theirs"
+    )

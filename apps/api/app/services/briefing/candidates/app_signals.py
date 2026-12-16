@@ -4,11 +4,19 @@ from collections.abc import Sequence
 from datetime import timedelta
 import math
 
+from app.agents.prompts.brief_fact_prompts import (
+    AMOUNT_CHANGED,
+    DUE_CLEARED,
+    DUE_MOVED,
+    NOBODY,
+    REASSIGNED,
+    RETITLED,
+)
 from app.constants.briefing import APP_ROW_NEWS_DAYS
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, OutsideRef
 from app.models.brief_item_models import ItemState
-from app.models.scout_models import RememberedSignal, SignalImportance
-from app.services.briefing.clock import UserClock
+from app.models.scout_models import RememberedSignal, SignalImportance, assignees_of
+from app.services.briefing.clock import UserClock, due_on
 from app.services.briefing.scouts.facts import memory_note
 from app.utils.timezone import as_utc
 
@@ -21,7 +29,32 @@ def _detail(item: RememberedSignal, clock: UserClock) -> str:
     if signal.why:
         parts.append(f"why: {signal.why}")
     parts.append(memory_note(item, clock))
+    parts += change_notes(item, clock)
     return " | ".join(parts)
+
+
+def change_notes(item: RememberedSignal, clock: UserClock) -> list[str]:
+    """Say how the row's due date, title, assignees and amount changed since the last brief."""
+    was, signal = item.previous, item.signal
+    if was is None:
+        return []
+    notes: list[str] = []
+    if was.due_at is not None and signal.due_at is not None:
+        notes.append(
+            DUE_MOVED.format(was=due_on(was.due_at, clock), now=due_on(signal.due_at, clock))
+        )
+    if was.due_cleared and item.memory is not None and item.memory.last_due_at is not None:
+        notes.append(DUE_CLEARED.format(was=due_on(item.memory.last_due_at, clock)))
+    if was.title is not None:
+        notes.append(RETITLED.format(was=was.title))
+    if was.assignees is not None:
+        now = ", ".join(assignees_of(signal)) or NOBODY
+        notes.append(REASSIGNED.format(was=", ".join(was.assignees) or NOBODY, now=now))
+    if was.amount is not None:
+        unit = f" {signal.amount_unit}" if signal.amount_unit else ""
+        now = f"{signal.amount:g}{unit}" if signal.amount is not None else NOBODY
+        notes.append(AMOUNT_CHANGED.format(was=f"{was.amount:g}{unit}", now=now))
+    return notes
 
 
 def _rank(item: RememberedSignal) -> tuple[bool, float]:
@@ -51,7 +84,7 @@ def app_signal_candidates(
                 external_id=item.signal.external_id,
             ),
             memory=item.memory,
-            moved=item.previous_state is not None,
+            moved=item.previous_state is not None or item.previous is not None,
             seen_before=item.baseline or _stale(item, clock),
         )
         for item in sorted(_newest_per_thread(remembered), key=_rank)
@@ -63,7 +96,7 @@ def _stale(item: RememberedSignal, clock: UserClock) -> bool:
 
     A row its app gives no date carries its news from when GAIA first read it.
     """
-    if item.previous_state is not None:
+    if item.previous_state is not None or item.previous is not None:
         return False
     touched = as_utc(item.signal.updated_at or item.signal.created_at)
     if touched is None and item.memory is not None:

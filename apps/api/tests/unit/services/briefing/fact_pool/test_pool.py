@@ -880,8 +880,8 @@ class TestAnEmptyPool:
         pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
 
         assert group_lines(pool) == [
-            "G1 | Gmail | items 1, 3 | 1 with news: 1 new since the last brief, 0 moved",
-            "G2 | Linear | items 2, 5, 6 | 2 with news: 1 new since the last brief, 1 moved",
+            "G1 | Gmail | items 1, 3 | 1 with news: 1 new since the last brief, 0 moved, 0 gone",
+            "G2 | Linear | items 2, 5, 6 | 2 with news: 1 new since the last brief, 1 moved, 0 gone",
             "G3 | Slack | items 7 | 0 with news",
         ]
         assert "GROUPS\n" + "\n".join(group_lines(pool)) + "\nSERIES" in pool_block(pool)

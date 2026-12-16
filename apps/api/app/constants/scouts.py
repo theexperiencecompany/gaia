@@ -53,6 +53,21 @@ SCOUT_CRITERION_MAX_CHARS: Final[int] = 200
 
 #: Safety ceiling on signals one scout may hand the brief: a runaway list, not a quota.
 SCOUT_SIGNAL_CEILING: Final[int] = 50
+#: The arguments by which a scout's call asks for a page of results: a page that comes back full
+#: may have more behind it, so the read cannot be proven complete.
+SCOUT_PAGE_SIZE_ARGS: Final[frozenset[str]] = frozenset(
+    {
+        "limit",
+        "first",
+        "per_page",
+        "page_size",
+        "pageSize",
+        "max_results",
+        "maxResults",
+        "count",
+        "top",
+    }
+)
 #: How long the brief remembers an item no brief has seen since; the TTL index expires the rest.
 SIGNAL_MEMORY_RETENTION: Final = timedelta(days=90)
 #: How recently an app must say an item was created for a brief to call its first sighting new.

@@ -268,12 +268,13 @@ class TestLearnFreezeReplay:
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
             assert learned.recipe is not None
             assert learned.recipe.watch is not None
-            replayed = await watch(
+            watched = await watch(
                 USER,
                 USER_ID,
                 FrozenWatch(LINEAR, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
+            replayed = watched.signals
 
         assert learned.recipe is not None
         assert learned.recipe.tool_fingerprint == "fp-1"
@@ -330,12 +331,13 @@ class TestLearnFreezeReplay:
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
             assert learned.recipe is not None
             assert learned.recipe.watch is not None
-            replayed = await watch(
+            watched = await watch(
                 USER,
                 USER_ID,
                 FrozenWatch(LINEAR, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
+            replayed = watched.signals
 
         assert learned.signals == replayed
         assert [s.state for s in learned.signals] == ["In Progress"]
@@ -374,12 +376,13 @@ class TestLearnFreezeReplay:
             learned = await learn_scout(USER, USER_ID, mine, _tools(app), _SPEND)
             assert learned.recipe is not None
             assert learned.recipe.watch is not None
-            replayed = await watch(
+            watched = await watch(
                 USER,
                 USER_ID,
                 FrozenWatch(mine, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
+            replayed = watched.signals
 
         assert [s.people_you for s in learned.signals] == [["Priya"]]
         assert [s.people_you for s in replayed] == [["Priya"]]
@@ -441,12 +444,13 @@ class TestLearnFreezeReplay:
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
             assert learned.recipe is not None
             assert learned.recipe.watch is not None
-            replayed = await watch(
+            watched = await watch(
                 USER,
                 USER_ID,
                 FrozenWatch(LINEAR, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
+            replayed = watched.signals
 
         assert learned.recipe.watch is not None
         assert [(s.external_id, s.people) for s in replayed] == [
@@ -1123,7 +1127,7 @@ class TestSlackShapedRecipe:
         app.fetched.clear()
         frozen = FrozenWatch(SLACK, recipe.watch.playbook, recipe.watch.sources)
         with _seams(app, ""):
-            signals = await watch(BEN, BEN_ID, frozen, app.tools())
+            signals = (await watch(BEN, BEN_ID, frozen, app.tools())).signals
 
         assert app.fetched == [(BEN_ID, "D0BBB3333")]
         assert [signal.title for signal in signals] == ["ben hears from z"]
