@@ -25,6 +25,8 @@ class EmailComposeCard(ResponseModel):
     is_html: bool | None
     attachments: list[AttachmentDisplay]
     draft_id: str | None = None
+    #: Gmail's link to the saved draft, the card's Open in Gmail button; None until Gmail saved it.
+    open_url: str | None = None
 
 
 class EmailSentDraftCard(ResponseModel):

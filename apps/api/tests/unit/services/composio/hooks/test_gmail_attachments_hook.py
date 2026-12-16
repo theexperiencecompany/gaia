@@ -378,6 +378,7 @@ class TestStreamComposePreview:
                         "is_html": True,
                         "attachments": display,
                         "draft_id": "draft-1",
+                        "open_url": None,
                     }
                 ]
             }
@@ -600,6 +601,7 @@ class TestComposePreviewDefaults:
             "is_html": False,
             "attachments": [],
             "draft_id": None,
+            "open_url": None,
         }
 
     def test_recipients_default_to_empty_recipient_and_no_extras(self):

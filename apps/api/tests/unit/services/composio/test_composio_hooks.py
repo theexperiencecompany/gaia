@@ -793,6 +793,30 @@ class TestGmailBeforeHooks:
         assert payload["email_compose_data"][0]["draft_id"] is None
 
     @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
+    def test_a_saved_drafts_card_opens_it_in_gmail(self, mock_writer: MagicMock) -> None:
+        """Founder: GAIA said only that it landed in drafts; the card's button opens the draft itself."""
+        from app.services.composio.hooks.gmail_hooks import (
+            gmail_compose_before_hook,
+            gmail_draft_saved_after_hook,
+        )
+
+        writer = _noop_writer()
+        mock_writer.return_value = writer
+        gmail_compose_before_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT",
+            "GMAIL",
+            _make_params({"recipient_email": "a@b.co", "subject": "S", "body": "B"}),
+        )
+        gmail_draft_saved_after_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT",
+            "GMAIL",
+            _make_response({"id": "r-9", "display_url": "https://mail.google.com/#drafts/r-9"}),
+        )
+
+        card = writer.call_args[0][0]["email_compose_data"][0]
+        assert card["open_url"] == "https://mail.google.com/#drafts/r-9"
+
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_a_saved_draft_hands_back_what_it_says_beside_gmails_ids(
         self, mock_writer: MagicMock
     ) -> None:
