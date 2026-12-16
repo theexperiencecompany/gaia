@@ -499,6 +499,17 @@ class TestEveryGroupWithNewsIsSaid:
         [error] = [e for e in event["errors"] if e["msg"] == "briefing.groups_left_out"]
         assert error["groups"] == ["G3"]
 
+    async def test_a_rewrite_that_breaks_its_check_keeps_the_held_composition_after_one_try(
+        self, model: AsyncMock
+    ) -> None:
+        unreadable = MalformedStructuredOutputError("BriefComposition: reply stopped at the cap")
+        model.side_effect = [_GOOD, unreadable, self.COVERED]
+
+        composed = await compose_brief(USER, self.POOL, DAILY)
+
+        assert model.await_count == 2
+        assert composed.written == _GOOD
+
     async def test_placing_one_item_of_a_group_says_the_whole_group(self, model: AsyncMock) -> None:
         linear = ComposedItem(
             id=3, action=BriefAction.REVIEW, outcome=None, title="ENG-12 is in review", detail=None
