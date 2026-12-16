@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import time_machine
 
 from app.constants.todos import ActivityActor, TodoActivityEvent, WaitingOn
 from app.constants.workflows import WorkflowDelivery
@@ -16,7 +17,8 @@ from app.services.todo_activity import (
     agent_actor,
     record_field_changes,
     record_todo_activity,
-    run_finished_marker,
+    run_finished_markers,
+    run_finished_recorded,
     waiting_change_line,
 )
 
@@ -35,10 +37,23 @@ class TestActivityLine:
 
         assert line == "- 2026-09-26T04:30:00+00:00 [run_skipped] reason=chat_busy events=2"
 
+    @pytest.mark.parametrize(
+        "value",
+        ["too pricey\nplease revise", 'say "no"', "Sent the deck's v2", "a=1 b=2", "\\path"],
+        ids=["newline", "double-quotes", "apostrophe", "equals-signs", "backslash"],
+    )
+    def test_any_value_stays_on_one_line_and_reads_back_whole(self, value: str) -> None:
+        """Feedback with a line break once split its entry, and the whole canvas failed to load."""
+        line = activity_line(TodoActivityEvent.APPROVAL_DENIED, {"feedback": value}, at=AT)
+
+        assert "\n" not in line
+        [entry] = activity_entries(line)
+        assert entry.facts == {"feedback": value}
+
     def test_a_fact_with_spaces_is_quoted_so_it_reads_back_whole(self) -> None:
         line = activity_line(TodoActivityEvent.COMPLETED, {"summary": "Sent the deck's v2"}, at=AT)
 
-        assert line == "- 2026-09-26T04:30:00+00:00 [completed] summary='Sent the deck'\"'\"'s v2'"
+        assert line == '- 2026-09-26T04:30:00+00:00 [completed] summary="Sent the deck\'s v2"'
         [entry] = activity_entries(line)
         assert entry.facts == {"summary": "Sent the deck's v2"}
 
@@ -83,6 +98,29 @@ class TestActivityEntries:
                 text="2026-09-26T04:32:00+00:00 [reminder_issued] Reminder delivered."
             ),
         ]
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "- 2026-09-26T04:30:00+00:00 [completed] Sent the deck's v2",
+            '- 2026-09-26T04:30:00+00:00 [completed] said "yes',
+        ],
+        ids=["unbalanced-apostrophe", "unbalanced-quote"],
+    )
+    def test_an_entry_from_before_facts_reads_back_as_its_text(self, line: str) -> None:
+        """A summary with an apostrophe, written before entries were facts, once broke the canvas read."""
+        [entry] = activity_entries(line)
+
+        assert (entry.event, entry.facts, entry.text) == (
+            TodoActivityEvent.COMPLETED,
+            {},
+            line.split("[completed] ", 1)[1],
+        )
+
+    def test_a_line_shaped_like_an_entry_with_no_real_time_is_text(self) -> None:
+        line = "- yesterday-ish [completed] wrapped it up"
+
+        assert activity_entries(line) == [TodoActivityEntry(text=line.removeprefix("- "))]
 
     @pytest.mark.parametrize("log", [None, "", "\n\n"])
     def test_an_empty_log_has_no_entries(self, log: str | None) -> None:
@@ -207,8 +245,34 @@ class TestRecentRunOutcomes:
         assert todo_activity.recent_run_outcomes(log, limit=3) == []
 
     def test_a_runs_marker_finds_its_own_entry_and_no_other(self) -> None:
-        assert run_finished_marker("r2") in self.LOG
-        assert run_finished_marker("r") not in self.LOG
+        assert run_finished_recorded(self.LOG, "r2")
+        assert not run_finished_recorded(self.LOG, "r")
+
+    def test_a_finish_written_in_the_older_sentence_form_is_found_too(self) -> None:
+        """A finish job re-run across the deploy that changed the form once wrote a second entry."""
+        old = "- 2026-11-06T05:32:00+00:00 [run_finished] run r1: result sent on telegram\n"
+
+        assert run_finished_recorded(old, "r1")
+        assert not run_finished_recorded(old, "r10")
+        assert not run_finished_recorded(None, "r1")
+
+    async def test_recording_a_finish_names_both_forms_so_neither_is_doubled(self) -> None:
+        with (
+            patch(f"{_MOD}.append_activity", AsyncMock(return_value=True)) as append,
+            time_machine.travel(AT, tick=False),
+        ):
+            await todo_activity.record_run_finished("t1", "u1", "r1", "outcome=delivered")
+
+        assert append.await_args.args == (
+            "t1",
+            "u1",
+            "- 2026-09-26T04:30:00+00:00 [run_finished] run=r1 outcome=delivered",
+        )
+        assert append.await_args.kwargs == {"once": run_finished_markers("r1")}
+        assert run_finished_markers("r1") == (
+            "[run_finished] run=r1 ",
+            "[run_finished] run r1:",
+        )
 
 
 class TestWaitingChangeLine:
@@ -227,3 +291,13 @@ class TestWaitingChangeLine:
 
     def test_an_update_that_sets_no_waiting_field_records_nothing(self) -> None:
         assert waiting_change_line(TodoUpdate(title="renamed"), by=_GAIA, at=AT) is None
+
+
+async def test_a_finish_with_no_facts_ends_without_a_trailing_space() -> None:
+    with (
+        patch(f"{_MOD}.append_activity", AsyncMock(return_value=True)) as append,
+        time_machine.travel(AT, tick=False),
+    ):
+        await todo_activity.record_run_finished("t1", "u1", "r1", "")
+
+    assert append.await_args.args[2] == "- 2026-09-26T04:30:00+00:00 [run_finished] run=r1"

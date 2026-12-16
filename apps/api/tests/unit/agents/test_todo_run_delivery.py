@@ -493,7 +493,7 @@ class TestAttribution:
 
         todo_id, user_id, run_id, detail = seams.activity.await_args.args
         assert (todo_id, user_id, run_id) == ("d7071d09ca908f903e13d1b4", OWNER_ID, "s1")
-        assert detail == "outcome=delivered summary='a long report'"
+        assert detail == 'outcome=delivered summary="a long report"'
 
 
 class TestTheEventSaysWhereTheResultWasRouted:

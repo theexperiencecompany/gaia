@@ -58,7 +58,7 @@ from app.services.todo_activity import (
     activity_facts,
     recent_run_outcomes,
     record_run_finished,
-    run_finished_marker,
+    run_finished_recorded,
 )
 from app.utils.message_breaks import split_message_bubbles
 from app.utils.redis_utils import RedisPoolManager
@@ -210,7 +210,7 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
             f"{LogTag.AGENT} todo run finished for a deleted todo", todo_id=finished.todo_id
         )
         return None
-    if todo.activity_content and run_finished_marker(finished.run_id) in todo.activity_content:
+    if run_finished_recorded(todo.activity_content, finished.run_id):
         return None
 
     held_back = _held_back(finished, todo)
