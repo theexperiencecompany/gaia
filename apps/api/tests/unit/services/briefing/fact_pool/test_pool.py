@@ -20,6 +20,7 @@ from app.constants.briefing import (
     BriefOutcome,
 )
 from app.constants.desk_buckets import DeskBucket
+from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
 from app.db.repositories.email_verdicts import email_verdict_repository
 from app.db.repositories.todos import todo_repository
@@ -39,7 +40,6 @@ from app.models.brief_pool_models import (
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.scout_models import (
     PeopleRole,
-    ScoutSkipReason,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
@@ -244,6 +244,38 @@ class TestTheFactPool:
 
         assert pool.criteria == {"Gmail": "a person waiting on a reply"}
 
+    async def test_a_failure_and_a_deadline_today_reach_the_composer_marked_must_show(
+        self, stores: Stores
+    ) -> None:
+        reads = await _reads()
+        failed = BriefCandidate(
+            origin=CandidateOrigin.FAILED_RUN,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.FAILED,
+            title="Nightly sync failed",
+        )
+        due = BriefCandidate(
+            origin=CandidateOrigin.OWN_TODO,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.YOU,
+            title="File the return",
+            due_at=datetime(2026, 11, 11, 9, tzinfo=UTC),
+        )
+        with_failure = PoolReads(
+            items={**reads.items, 4: failed, 5: due},
+            signals=[],
+            calendar=[],
+            goals=[],
+            criteria={},
+            work=reads.work,
+        )
+
+        pool = await build_fact_pool(USER_ID, WINDOW, with_failure, CONTEXT, NOW)
+
+        assert [i for i, c in pool.items.items() if c.must_show] == [4, 5]
+
     async def test_a_pool_of_only_the_calendar_has_nothing_to_compose(
         self, stores: Stores, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -361,9 +393,9 @@ class TestTheContextBlock:
         unread = replace(
             CONTEXT,
             unread=[
-                UnreadSource(app="Slack", reason=ScoutSkipReason.FAILED),
-                UnreadSource(app="Notion", reason=ScoutSkipReason.BUDGET),
-                UnreadSource(app="Slack", reason=ScoutSkipReason.SOURCE_FAILED),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="Notion", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
             ],
         )
 
@@ -371,25 +403,27 @@ class TestTheContextBlock:
             "Wed Nov 11, 2026, Asia/Kolkata.",
             "Calendar today: 2 event(s), every one listed below.",
             "Not read this time: Slack, Notion. Nothing is known about what they hold today:"
-            " never say they hold nothing, or that nothing there needs the user.",
+            " never say they hold nothing, or that nothing there needs the user. Name every one"
+            " of them in the message, in one short plain line near the end.",
         ]
 
     def test_an_app_whose_sign_in_died_is_named_for_a_reconnect(self) -> None:
         unread = replace(
             CONTEXT,
             unread=[
-                UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-                UnreadSource(app="Slack", reason=ScoutSkipReason.FAILED),
-                UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-                UnreadSource(app="Linear", reason=ScoutSkipReason.SIGNED_OUT),
+                UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+                UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT),
             ],
         )
 
         assert context_block(unread).splitlines()[2] == (
             "Not read this time: GitHub, Slack, Linear. Nothing is known about what they hold"
-            " today: never say they hold nothing, or that nothing there needs the user. Signed"
+            " today: never say they hold nothing, or that nothing there needs the user. Name"
+            " every one of them in the message, in one short plain line near the end. Signed"
             " out: GitHub, Linear. Their sign-in expired, so they stay unread until the user"
-            " reconnects them in Settings, Integrations: say so in one short line."
+            " reconnects them in Settings, Integrations: say so in that line."
         )
 
 
@@ -417,6 +451,17 @@ class TestTheVoicesLine:
             "7. [GAIA] waiting on you: Maya's term sheet | at [[fact:7.time]] (3:00 PM)"
             " | [[fact:7.count]] (3) todos on this one subject | linkable"
         )
+
+    def test_a_must_show_item_says_why_to_the_composition_and_the_voice_does_not_hear_it(
+        self,
+    ) -> None:
+        failed = self._item(state=ItemState.FAILED, must_show=True)
+        due = self._item(must_show=True)
+
+        assert item_line(1, failed, CONTEXT.clock).endswith(" | must show: failed")
+        assert item_line(1, due, CONTEXT.clock).endswith(" | must show: due today")
+        assert "must show" not in item_line(1, self._item(), CONTEXT.clock)
+        assert "must show" not in item_line(1, due, CONTEXT.clock, Voiced(BriefFact(title="Reply")))
 
     def test_a_due_item_says_its_due_day_by_its_slot(self) -> None:
         item = self._item(due_at=datetime(2026, 11, 11, 19, 30, tzinfo=UTC))

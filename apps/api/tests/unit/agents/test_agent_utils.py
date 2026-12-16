@@ -206,7 +206,7 @@ class TestResolveMcpUiMetadata:
         tool.name = "ui_tool"
         tool.metadata = {"mcp_ui": {"type": "form"}, "mcp_server_url": "https://mcp.example.com"}
         client = MagicMock()
-        client._tools = {"notion_int": [tool]}
+        client.named_tools = AsyncMock(return_value={"notion_int": [tool]})
 
         with patch(
             "app.agents.core.agent_utils.get_mcp_client",

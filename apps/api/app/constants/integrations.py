@@ -96,6 +96,26 @@ class ToolsSetup(StrEnum):
     FAILED = "failed"
 
 
+class ReadIssue(StrEnum):
+    """Why GAIA could not read a signed-in integration the last time it tried; stored on its record."""
+
+    #: The connect itself failed for a reason other than a dead sign-in.
+    CONNECT_FAILED = "connect_failed"
+    #: Connected, but neither its learned read nor its baseline read answered.
+    READ_FAILED = "read_failed"
+    #: None of its tools is proven read-only, so GAIA never calls one to read it.
+    NO_READ_TOOLS = "no_read_tools"
+
+
+class ReadReason(StrEnum):
+    """Why GAIA cannot read an integration now: a dead sign-in, or the record's read issue."""
+
+    SIGNED_OUT = "signed_out"
+    CONNECT_FAILED = ReadIssue.CONNECT_FAILED.value
+    READ_FAILED = ReadIssue.READ_FAILED.value
+    NO_READ_TOOLS = ReadIssue.NO_READ_TOOLS.value
+
+
 class ConnectMode(StrEnum):
     """What a connect_integration call asks the user to do."""
 
