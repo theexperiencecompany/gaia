@@ -42,6 +42,7 @@ from app.services.briefing.slots import (
     render_slots,
     slot_problems,
 )
+from app.services.briefing.unread import unnamed_unread
 from app.services.links.service import attach_link
 from app.services.links.urls import build_url
 from app.utils.timezone import Timezone
@@ -93,6 +94,8 @@ class Writing:
     recent: RecentLines = field(default_factory=RecentLines)
     #: The facts the voice was shown; a claim of how often something happens must be among them.
     grounds: str = ""
+    #: The apps the brief could not read: an answer that leaves one unnamed is sent back.
+    unread: list[str] = field(default_factory=list)
 
 
 _VOICED_FIELDS = ("headline", "lede", "caption", "message")
@@ -215,19 +218,31 @@ class Voiced:
     draft: BriefVoice
 
 
+def _unread_problems(message: str, unread: list[str]) -> list[str]:
+    return [
+        f"the message never names {app}, which this brief could not read; say so in your own words"
+        for app in unnamed_unread(message, unread)
+    ]
+
+
 async def written_brief(user_id: str, prompt: str, writing: Writing) -> Voiced:
     """Voice the brief and hold it to its facts; return what the model wrote and its rendered draft.
 
-    An unreadable reply, a bad slot, a missing lead or an overlong field is sent back to the
-    model with the problems named; past the last attempt the run fails and nothing is sent.
+    An unreadable reply, a bad slot, a missing lead, an unread app left unnamed or an overlong
+    field is sent back to the model with the problems named; past the last attempt the run fails
+    and nothing is sent.
     """
 
     async def held(voice: BriefVoice) -> Voiced | Rejected[BriefVoice]:
         checked = _held_to_facts(voice, writing)
         if isinstance(checked, BriefVoice):
-            return Voiced(voice, checked)
-        note = voice_correction_note(checked, voice.model_dump_json(indent=2))
-        return Rejected(checked, note, voice)
+            problems = _unread_problems(checked.message, writing.unread)
+            if not problems:
+                return Voiced(voice, checked)
+        else:
+            problems = checked
+        note = voice_correction_note(problems, voice.model_dump_json(indent=2))
+        return Rejected(problems, note, voice)
 
     return await checked_structured_call(
         user_id,

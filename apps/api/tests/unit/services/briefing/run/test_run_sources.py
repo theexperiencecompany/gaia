@@ -33,10 +33,10 @@ from app.constants.briefing import (
     BriefItemSource,
     BriefOutcome,
 )
+from app.constants.integrations import ReadReason
 from app.models.brief_slot_models import CountName
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
-    ScoutSkipReason,
     Sighting,
     SignalMemoryDocument,
 )
@@ -195,7 +195,7 @@ class TestSourcesReachTheBrief:
         assert payload.sections[0].items[2].url == LOGIN.url
         assert payload.sources_read == ["Gmail", "Linear", "Google Calendar"]
         assert [(u.app, u.reason) for u in payload.sources_unavailable] == [
-            ("Notion", ScoutSkipReason.FAILED)
+            ("Notion", ReadReason.READ_FAILED)
         ]
         event = world.capture.call_args.args[1]
         assert (event.block_kinds, event.item_count, event.pool_item_count, event.source_count) == (
