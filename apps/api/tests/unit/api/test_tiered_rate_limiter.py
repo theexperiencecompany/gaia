@@ -8,6 +8,7 @@ import pytest
 import redis.asyncio as aioredis
 
 from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
     RateLimitExceededException,
     TieredRateLimiter,
 )
@@ -47,6 +48,19 @@ class TestRateLimitExceededException:
         exc = RateLimitExceededException("file_upload", plan_required="pro")
         assert rate_limit_detail(exc)["plan_required"] == "pro"
         assert rate_limit_detail(exc)["message"] == "File upload comes with Pro. Upgrade to use it."
+
+    def test_only_a_spent_day_defaults_to_the_daily_refusal(self) -> None:
+        month = CostBudgetExceededException(
+            "chat_messages",
+            reset_time=datetime(2026, 4, 1, tzinfo=UTC),
+            period=RateLimitPeriod.MONTH,
+        )
+        day = CostBudgetExceededException("chat_messages", message="Told already.")
+
+        assert rate_limit_detail(month)["message"] == (
+            "You've hit this month's limit for chat messages. It resets on April 1."
+        )
+        assert rate_limit_detail(day)["message"] == "Told already."
 
     @pytest.mark.parametrize(
         ("period", "reset", "message"),

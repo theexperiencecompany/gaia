@@ -128,6 +128,16 @@ pytestmark = pytest.mark.unit
             "its next scheduled time.",
         ),
         (
+            RunNotDone(
+                subject=RunSubject.TRACKED_TODO,
+                title="Suggest a podcast",
+                block=RunBlock.FAILED,
+                attempts=2,
+            ),
+            "Suggest a podcast didn't run",
+            "Your “Suggest a podcast” todo didn't go through after 2 tries.",
+        ),
+        (
             RunNotDone(subject=RunSubject.WORKFLOW, title="Invoices", block=RunBlock.FAILED),
             "Invoices didn't run",
             "Your “Invoices” workflow didn't go through.",
