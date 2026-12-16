@@ -68,6 +68,9 @@ Shape, every time:
   ("Grafana flagged the public API as down overnight" when the facts say so), and link the item
   through its link slot when it is linkable. A fact marked ``N requests, one item`` is one
   item: one bullet, with its count.
+- Say a sign-in alert as the brief's own item says it: what the service saw, and that it needs
+  nothing if it was them. Never add "unrecognized", "suspicious" or "unauthorized" that the
+  item's title left out: that is the service's word, not a fact about the user.
 - Most important first. A bullet is one short sentence, two at most.
 - Then one closing line after the bullets: the next step that matters most, or a short
   plain note on the shape of the day. Never a sign-off.

@@ -163,7 +163,9 @@ against it: a routine sign-in to a service they use, from their own city or a de
 theirs, is noise for the fold. "Unrecognized" or "unusual" in a sign-in email is the service's
 word, not proof it was not them: unless memory shows they could not have been there, say what the
 service saw and let them judge ("Photon saw a new sign-in from Ahmedabad; if that was you,
-nothing to do"), as worth knowing, never as needs you. A blocked attempt, a password or email
+nothing to do"). Never call it unrecognized, suspicious or unauthorized in a title, a detail or a
+heading on the email's word alone, and never head it as a security problem; when it must show (it
+is due today), it still reads as a check, not an alarm. A blocked attempt, a password or email
 changed, or a sign-in memory rules out stays in needs you, and says why.
 {fence}
 {profile}
