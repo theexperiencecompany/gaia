@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import pytest
 from redis.asyncio import Redis
@@ -30,7 +31,12 @@ from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import Alongside, Appended
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation_service import SystemChat, log_in_system_conversation
+from app.services.workflow.conversation_service import log_in_workflow_conversation
 from app.workers.tasks import workflow_tasks
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.chat import ChatConversationCreated
+
+_SERVICE = "app.services.conversation_service"
 
 
 async def _nothing() -> None:
@@ -83,6 +89,17 @@ async def _heads(engine: AsyncEngine) -> list[tuple[str, int, str | None]]:
         return [(str(r[0]), int(r[1]), r[2]) for r in rows]
 
 
+async def _insert_workflow(engine: AsyncEngine) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, created_at)"
+                " VALUES ('wf_meeting', :u, 'Meeting Reminder', 'manual', 'now', now())"
+            ),
+            {"u": USER},
+        )
+
+
 @pytest.fixture
 async def runtime_for(
     make_user: MakeUser, pg_engine: AsyncEngine, redis: Redis
@@ -96,10 +113,31 @@ async def test_a_new_system_conversation_is_created_holding_its_first_entry(
 ) -> None:
     runtime = runtime_for(_stored_log)
 
-    opened = await log_in_system_conversation(runtime.ports, _briefings(None), _notice("brief:1"))
+    with patch(f"{_SERVICE}.capture") as captured:
+        opened = await log_in_system_conversation(
+            runtime.ports, _briefings(None), _notice("brief:1")
+        )
 
+    assert UUID(opened.conversation_id).version == 4
     assert await _heads(pg_engine) == [(opened.conversation_id, 1, None)]
     assert opened.accepted.appended.logged.entry == _notice("brief:1")
+    # Published to the client on the conversation it opened.
+    assert runtime.frames.conversations == [opened.conversation_id]
+    captured.assert_called_once_with(
+        UserId(USER), ChatConversationCreated(is_system_generated=True, system_purpose="briefing")
+    )
+
+
+async def test_a_workflows_conversation_is_bound_to_it_as_it_opens(
+    runtime_for: Callable[[Callable[[FakeClock], LogUnderTest]], Runtime], pg_engine: AsyncEngine
+) -> None:
+    runtime = runtime_for(_stored_log)
+    await _insert_workflow(pg_engine)
+    chat = SystemChat(USER, "HN", SystemPurpose.WORKFLOW_EXECUTION, None, "wf_meeting")
+
+    opened = await log_in_system_conversation(runtime.ports, chat, _notice("workflow:1"))
+
+    assert await _heads(pg_engine) == [(opened.conversation_id, 1, "wf_meeting")]
 
 
 async def test_a_first_entry_that_fails_leaves_no_conversation_behind(
@@ -124,6 +162,7 @@ async def test_an_existing_system_conversation_takes_the_entry_and_none_is_opene
     )
 
     assert again.conversation_id == first.conversation_id
+    assert again.accepted.appended.logged.entry == _notice("brief:2")
     assert await _heads(pg_engine) == [(first.conversation_id, 2, None)]
 
 
@@ -132,14 +171,7 @@ async def test_admitting_a_workflow_fire_opens_no_conversation(
 ) -> None:
     """The fire's own entry opens it: a fire stopped after admission must leave no empty chat."""
     await make_user(USER)
-    async with pg_engine.begin() as connection:
-        await connection.execute(
-            text(
-                "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, created_at)"
-                " VALUES ('wf_meeting', :u, 'Meeting Reminder', 'manual', 'now', now())"
-            ),
-            {"u": USER},
-        )
+    await _insert_workflow(pg_engine)
     workflow = await workflow_repository.get_for_user("wf_meeting", USER)
     assert workflow is not None
     admission_key = MagicMock(set=AsyncMock(return_value=True))
@@ -150,3 +182,18 @@ async def test_admitting_a_workflow_fire_opens_no_conversation(
 
     assert admission is not None
     assert await _heads(pg_engine) == []
+
+
+async def test_a_workflows_fires_share_the_one_conversation_its_first_fire_opened(
+    runtime_for: Callable[[Callable[[FakeClock], LogUnderTest]], Runtime], pg_engine: AsyncEngine
+) -> None:
+    install_runtime_ports(runtime_for(_stored_log).ports)
+    await _insert_workflow(pg_engine)
+    workflow = await workflow_repository.get_for_user("wf_meeting", USER)
+    assert workflow is not None
+
+    first = await log_in_workflow_conversation(workflow, USER, _notice("workflow:1"))
+    second = await log_in_workflow_conversation(workflow, USER, _notice("workflow:2"))
+
+    assert second.conversation_id == first.conversation_id
+    assert await _heads(pg_engine) == [(first.conversation_id, 2, "wf_meeting")]
