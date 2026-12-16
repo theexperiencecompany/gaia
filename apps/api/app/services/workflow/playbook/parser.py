@@ -404,7 +404,7 @@ def _check_required_args(
     a run-result match agrees with an empty mapping trivially.
     """
     tool = space.tools[tool_name]
-    for name in sorted(_required_args(tool) - set(step.args)):
+    for name in sorted(required_args(tool) - set(step.args)):
         walk.issues.append(
             PlaybookIssue(
                 kind=PlaybookRefusal.ARG_SCHEMA,
@@ -415,7 +415,7 @@ def _check_required_args(
         )
 
 
-def _required_args(tool: BaseTool) -> set[str]:
+def required_args(tool: BaseTool) -> set[str]:
     """Return the arg names a tool cannot be called without, from its own call schema.
 
     tool.args is only the property map; the required list lives one

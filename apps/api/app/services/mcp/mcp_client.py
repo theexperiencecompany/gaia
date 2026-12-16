@@ -14,7 +14,7 @@ from mcp_use.client.session import MCPSession
 from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX
 from app.constants.device_bridge import DEVICE_TRANSPORT
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import (
     COMPOSIO_MCP_HOST,
@@ -23,6 +23,7 @@ from app.constants.mcp import (
 )
 from app.constants.providers import CredentialProviderName
 from app.db.redis import delete_cache
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.vector.catalog_store import get_catalog_store
@@ -36,6 +37,7 @@ from app.models.mcp_config import (
     MCPUseServerConfig,
 )
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
+from app.services.integrations.read_status import record_read
 from app.services.integrations.user_integration_status import (
     announce_integration_changed,
     publish_tools_setup,
@@ -728,6 +730,12 @@ class MCPClient:
                 ),
             )
         )
+        labelled.append(
+            (
+                "clear_connect_failed",
+                record_read(self.user_id, integration_id, None, only_from=ReadIssue.CONNECT_FAILED),
+            )
+        )
         await self._await_logged(integration_id, labelled)
 
     async def _persist_and_index_tools(
@@ -911,12 +919,18 @@ class MCPClient:
             )
             raise MCPAuthorizationRequiredError(integration_id) from e
         log.warning(
-            f"{LogTag.MCP} Transient connection failure — keeping "
-            f"connected status so next attempt retries with current tokens",
+            f"{LogTag.MCP} Connect failed with the sign-in intact — keeping its status, "
+            "recording it as unreadable",
             integration_id=integration_id,
             error=str(e),
             error_type=type(e).__name__,
         )
+        try:
+            await record_read(self.user_id, integration_id, ReadIssue.CONNECT_FAILED)
+        except RepositoryError as write_failed:
+            # The connect's own failure is what its caller handles; the lost write rides on it.
+            e.add_note(f"recording the failed connect also failed: {write_failed}")
+            raise e from None
         return None
 
     async def _do_connect(self, integration_id: str) -> list[BaseTool]:
@@ -1266,6 +1280,11 @@ class MCPClient:
         """Which of the user's connected MCP integrations exposes tool_name; the DB status is authoritative."""
         naming = await self._naming()
         owner = naming.owner_of(tool_name)
+        if owner is None:
+            # Another process may have rewritten a stored list since this client read it.
+            self._stored_names = None
+            naming = await self._naming()
+            owner = naming.owner_of(tool_name)
         if owner is None:
             await self._connect_unlisted(listed=naming.names.keys())
             owner = (await self._naming()).owner_of(tool_name)

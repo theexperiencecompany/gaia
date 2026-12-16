@@ -14,7 +14,7 @@ from tests.integration_account_factories import EXPIRED_AT
 
 from app.agents.tools.integration_account_tools import rename_integration_account
 from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
-from app.constants.integrations import IntegrationStatus
+from app.constants.integrations import IntegrationStatus, ReadIssue
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.user_integrations import ConnectTransition, UserIntegrationsRepository
 from app.db.tables.integrations import UserIntegrationRow
@@ -696,6 +696,34 @@ class TestAccountRows:
         assert await repo.set_tools_setup(U, "absent", "ready") is False
         stored = await repo.get_for_user(U, "notion")
         assert stored is not None and stored.tools_setup == "ready"
+
+    async def test_a_read_issue_is_written_only_when_it_changes_and_stamped_while_held(self, repo):
+        await repo.create(_ui(U, "notion"))
+
+        assert await repo.set_read_issue(U, "notion", ReadIssue.READ_FAILED) is True
+        assert await repo.set_read_issue(U, "notion", ReadIssue.READ_FAILED) is False
+        failed = await repo.get_for_user(U, "notion")
+        assert failed is not None and failed.read_issue_at is not None
+        # A connect clears only its own failure, never a failed read.
+        assert (
+            await repo.set_read_issue(U, "notion", None, only_from=ReadIssue.CONNECT_FAILED)
+            is False
+        )
+        assert await repo.set_read_issue(U, "notion", None) is True
+        assert await repo.set_read_issue(U, "absent", ReadIssue.READ_FAILED) is False
+        stored = await repo.get_for_user(U, "notion")
+        assert stored is not None and (stored.read_issue, stored.read_issue_at) == (None, None)
+
+    async def test_only_the_first_read_is_stamped(self, repo):
+        await repo.create(_ui(U, "notion"))
+
+        assert await repo.mark_first_read(U, "notion") is True
+        first = await repo.get_for_user(U, "notion")
+        assert await repo.mark_first_read(U, "notion") is False
+        again = await repo.get_for_user(U, "notion")
+        assert first is not None and again is not None
+        assert first.first_read_at is not None and again.first_read_at == first.first_read_at
+        assert await repo.mark_first_read(U, "absent") is False
 
     async def test_user_ids_with_integration_spans_users(self, repo):
         await repo.create(_ui(U, "slack"))
