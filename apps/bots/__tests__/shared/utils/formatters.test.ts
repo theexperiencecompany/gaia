@@ -631,7 +631,7 @@ describe("formatBotError", () => {
     };
 
     expect(formatBotError(err)).toBe(
-      "⏳ You've used today's AI usage allowance. Upgrade to Pro for higher limits.",
+      "You've used today's AI usage allowance. Upgrade to Pro for higher limits.",
     );
   });
 

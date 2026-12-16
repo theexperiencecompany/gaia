@@ -617,6 +617,6 @@ export function formatBotError(
     getApiErrorCode(error) === USAGE_WALL_CODE
       ? serverMessage(error)
       : null;
-  if (fromServer) return `⏳ ${fromServer}`;
+  if (fromServer) return fromServer;
   return GAIA_UNAVAILABLE_LINE;
 }
