@@ -402,7 +402,9 @@ class TestTheBriefsWideEvent:
         """Code once sent a plain brief of its own ("- Reply to Dan") when the voice never held."""
         asked = AsyncMock(side_effect=[_voice(message="Nothing.")] * MAX_VOICE_ATTEMPTS)
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
-        failed_before = REGISTRY.get_sample_value("gaia_brief_voice_failed_total") or 0.0
+        failed_before = (
+            REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"}) or 0.0
+        )
 
         async with captured_wide_event() as event:
             with pytest.raises(
@@ -419,7 +421,10 @@ class TestTheBriefsWideEvent:
             "attempts": MAX_VOICE_ATTEMPTS,
             "rejections": [missed] * MAX_VOICE_ATTEMPTS,
         }
-        assert REGISTRY.get_sample_value("gaia_brief_voice_failed_total") == failed_before + 1
+        assert (
+            REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"})
+            == failed_before + 1
+        )
 
     async def test_a_brief_voiced_first_time_says_so(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(checked_call, "ainvoke_structured", AsyncMock(side_effect=[_voice()]))

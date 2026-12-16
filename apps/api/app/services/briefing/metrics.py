@@ -27,13 +27,16 @@ BRIEF_RUN_TOTAL = register_once(
 )
 
 
-BRIEF_VOICE_FAILED_TOTAL = register_once(
-    "gaia_brief_voice_failed_total",
+BRIEF_UNWRITTEN_TOTAL = register_once(
+    "gaia_brief_unwritten_total",
     lambda: Counter(
-        name="gaia_brief_voice_failed_total",
-        documentation="Briefs not sent because the voice failed its check on every attempt",
+        name="gaia_brief_unwritten_total",
+        documentation="Briefs not sent because a model call (composition or voice) failed its check on every attempt",
+        labelnames=("call",),
     ),
 )
+#: The brief's checked model calls, each one a label of gaia_brief_unwritten_total.
+BRIEF_CHECKED_CALLS = ("composition", "voice")
 
 
 async def counted_run(kind: BriefingKind, run: Awaitable[BriefingRunOutcome]) -> BriefingRunOutcome:
@@ -49,9 +52,9 @@ async def counted_run(kind: BriefingKind, run: Awaitable[BriefingRunOutcome]) ->
     return outcome
 
 
-def count_voice_failed() -> None:
-    """Count a brief whose voice never passed its check, so the team is alerted."""
-    BRIEF_VOICE_FAILED_TOTAL.inc()
+def count_unwritten(call: str) -> None:
+    """Count a brief one of whose model calls never passed its check, so the team is alerted."""
+    BRIEF_UNWRITTEN_TOTAL.labels(call).inc()
 
 
 def create_brief_run_series() -> None:
@@ -59,3 +62,5 @@ def create_brief_run_series() -> None:
     for kind in BriefingKind:
         for outcome in [*(o.value for o in BriefingRunOutcome), FAILED]:
             BRIEF_RUN_TOTAL.labels(kind, outcome)
+    for call in BRIEF_CHECKED_CALLS:
+        BRIEF_UNWRITTEN_TOTAL.labels(call)

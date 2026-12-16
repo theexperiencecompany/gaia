@@ -1,6 +1,6 @@
-# gaia-brief-voice-failed — fires when any brief was not sent because its voice never held to its facts.
+# gaia-brief-voice-failed — fires when any brief was not sent because a model call never held to its check.
 #
-# gaia_brief_voice_failed_total has no labels, so it exists at 0 from process start.
+# gaia_brief_unwritten_total{call} is created at 0 for each call at process start.
 rule_files: [../gaia-rules.yaml]
 evaluation_interval: 1m
 
@@ -8,7 +8,7 @@ tests:
   - name: gaia-brief-voice-failed fires on one brief not sent
     interval: 1m
     input_series:
-      - series: 'gaia_brief_voice_failed_total'
+      - series: 'gaia_brief_unwritten_total{call="voice"}'
         values: '0x20 1x40'
     alert_rule_test:
       - eval_time: 25m
@@ -19,13 +19,13 @@ tests:
               service: api
             exp_annotations:
               description: >-
-                A user got no brief: every draft the model wrote broke a fact check. The brief run's wide event carries brief_voice.rejections, one line per attempt naming what broke. Fix the prompt, the check or the provider they share.
+                A user got no brief: every answer the model gave for one of the brief's calls (composition or voice) broke its check. The brief run's wide event carries brief_composition.rejections or brief_voice.rejections, one line per attempt naming what broke. Fix the prompt, the check or the provider they share.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-voice-failed
 
   - name: gaia-brief-voice-failed stays quiet while every brief is written
     interval: 1m
     input_series:
-      - series: 'gaia_brief_voice_failed_total'
+      - series: 'gaia_brief_unwritten_total{call="composition"}'
         values: '0x60'
     alert_rule_test:
       - eval_time: 40m
