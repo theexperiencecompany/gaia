@@ -79,6 +79,7 @@ interface FakeSpace {
   getMessage: ReturnType<typeof vi.fn>;
   startTyping: ReturnType<typeof vi.fn>;
   stopTyping: ReturnType<typeof vi.fn>;
+  read: ReturnType<typeof vi.fn>;
 }
 
 function makeSpace(overrides: Partial<FakeSpace> = {}): FakeSpace {
@@ -89,6 +90,7 @@ function makeSpace(overrides: Partial<FakeSpace> = {}): FakeSpace {
     getMessage: vi.fn(async (id: string) => ({ id })),
     startTyping: vi.fn(async () => undefined),
     stopTyping: vi.fn(async () => undefined),
+    read: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -350,6 +352,49 @@ describe("handleInboundMessage routing", () => {
     priv.handleInboundMessage(space, makeMessage());
     await settleInbound();
     expect(space.send).not.toHaveBeenCalled();
+  });
+
+  it("marks a received message as read so the user sees Read", async () => {
+    const { priv } = makeAdapter();
+    const space = makeSpace();
+    const message = makeMessage({ content: { type: "text", text: "/help" } });
+    priv.handleInboundMessage(space, message);
+    await settleInbound();
+    expect(space.read).toHaveBeenCalledWith(message);
+  });
+
+  it("does not mark the user's own read receipt as read", async () => {
+    const { priv } = makeAdapter();
+    const space = makeSpace();
+    priv.handleInboundMessage(
+      space,
+      makeMessage({ content: { type: "read" } }),
+    );
+    await settleInbound();
+    expect(space.read).not.toHaveBeenCalled();
+  });
+
+  it("logs a read receipt that fails, without failing the turn", async () => {
+    const { priv } = makeAdapter();
+    const error = vi.fn();
+    (
+      priv as unknown as { adapterLogger: { error: typeof error } }
+    ).adapterLogger.error = error;
+    const space = makeSpace({
+      read: vi.fn(async () => {
+        throw new Error("read rejected");
+      }),
+    });
+    priv.handleInboundMessage(
+      space,
+      makeMessage({ content: { type: "text", text: "/help" } }),
+    );
+    await settleInbound();
+    expect(error).toHaveBeenCalledWith(
+      "read_receipt_failed",
+      expect.objectContaining({ user_hash: expect.any(String) }),
+    );
+    expect(space.send).toHaveBeenCalled();
   });
 
   it("deduplicates redelivered message ids", async () => {

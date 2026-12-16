@@ -276,7 +276,7 @@ class TestAWeeklyDigest:
             weekly_reply(
                 message="[The deck](fact:<fact of Investor deck>) is done. "
                 "[[fact:<fact of Investor deck>]] shipped, "
-                "[Priya](fact:<fact of Fix the login redirect>) waits."
+                "[Priya](fact:<fact of Fix the login redirect>) waits. I couldn't read Notion."
             )
         ]
 

@@ -11,8 +11,6 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
 
-from app.constants.integrations import ReadReason
-
 # Hard ceiling on a brief's voice call, daily or weekly; expiry raises so a stalled
 # run fails loud and retries at its next run instead of hanging the worker slot.
 BRIEF_VOICE_TIMEOUT_SECONDS: Final[int] = 420
@@ -129,11 +127,16 @@ BRIEF_COMPOSITION_LABEL: Final[str] = "brief_composition"
 BRIEF_HEADING_CHECK_LABEL: Final[str] = "brief_heading_check"
 #: The voice call's metering label: the brief's headline, lede, caption and message.
 BRIEF_VOICE_LABEL: Final[str] = "brief_voice"
+#: The quiet note's metering label: a quiet day's headline and message.
+BRIEF_QUIET_NOTE_LABEL: Final[str] = "brief_quiet_note"
 #: The heading check judges, it does not write: the same groups get the same verdict.
 BRIEF_HEADING_CHECK_TEMPERATURE: Final[float] = 0.0
 # The page budget a composition is held to: what one edition image and a minute's read can carry.
 MAX_BRIEF_BLOCKS: Final[int] = 7
 MAX_ITEMS_PER_BLOCK: Final[int] = 5
+#: Apps waiting on the user from which a brief must place something of each: one app may not crowd
+#: out the rest, and none holds more than its share while another's asks go unsaid.
+BRIEF_SPREAD_MIN_APPS: Final[int] = 3
 #: Rows an edition prints in one group or the calendar; the rest are "+N more in the full brief".
 EDITION_ROWS_SHOWN: Final[int] = 3
 MAX_BRIEF_CHARTS: Final[int] = 2
@@ -205,39 +208,6 @@ class BriefForm(StrEnum):
 
     EDITION = "edition"
     QUIET_NOTE = "quiet_note"
-
-
-#: A quiet day's or week's note: nothing new and nothing on the calendar, so no edition, no
-#: filler. Its first line says what is new, then how the calendar stands; a quiet brief after
-#: a quiet brief says it is still quiet and since when, so a quiet streak never reads the same.
-DAILY_QUIET_HEADLINE: Final[str] = "Nothing needs you today"
-WEEKLY_QUIET_HEADLINE: Final[str] = "Nothing needs you this week"
-DAILY_QUIET_NOTHING_NEW: Final[str] = "Nothing new needs you today"
-WEEKLY_QUIET_NOTHING_NEW: Final[str] = "Nothing moved this week"
-QUIET_NOTE_STILL: Final[str] = "Still nothing new, as in your last briefs"
-QUIET_NOTE_STILL_SINCE: Final[str] = "Still nothing new since your brief {when}"
-QUIET_NOTE_STILL_FOR: Final[str] = "Still nothing new: {days} days since your brief {when}"
-DAILY_QUIET_CALENDAR_CLEAR: Final[str] = ", and your calendar is clear."
-WEEKLY_QUIET_CALENDAR_CLEAR: Final[str] = ", and next week's calendar is clear."
-QUIET_NOTE_NO_CALENDAR: Final[str] = "."
-QUIET_NOTE_CALENDAR_UNREAD: Final[str] = (
-    ". I couldn't read your calendar, so check it before you plan."
-)
-QUIET_NOTE_OVERDUE: Final[str] = "{count} of your own todos are past due."
-#: The one line every brief ends with when an app went unread: each app with its plain reason.
-UNREAD_LINE: Final[str] = "Not read today: {apps}."
-UNREAD_LINE_GROUP: Final[str] = "{apps} ({reason})"
-UNREAD_LINE_RECONNECT: Final[str] = " Reconnect signed-out apps in Settings, Integrations."
-#: The apps of one reason the line names before it counts the rest: a line, never a roll call.
-UNREAD_LINE_SHOWN: Final[int] = 3
-#: Each reason as the line says it, in the order the line says them.
-UNREAD_LINE_REASONS: Final[dict[ReadReason, str]] = {
-    ReadReason.SIGNED_OUT: "signed out",
-    ReadReason.CONNECT_FAILED: "couldn't read",
-    ReadReason.READ_FAILED: "couldn't read",
-    ReadReason.NO_READ_TOOLS: "nothing GAIA can read",
-}
-QUIET_NOTE_WATCH: Final[str] = "I'll flag anything that comes in."
 
 
 class DailyBriefDays(StrEnum):

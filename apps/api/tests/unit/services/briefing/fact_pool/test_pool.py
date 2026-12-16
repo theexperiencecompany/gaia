@@ -404,8 +404,8 @@ class TestTheContextBlock:
             "Wed Nov 11, 2026, Asia/Kolkata.",
             "Calendar today: 2 event(s), every one listed below.",
             "Not read this time: Slack, Notion. Nothing is known about what they hold today:"
-            " never say they hold nothing, or that nothing there needs the user. The brief ends"
-            " with its own line naming them, so never name them yourself.",
+            " never say they hold nothing, or that nothing there needs the user. Name every one"
+            " of them in the message, in one short plain line near the end.",
         ]
 
     def test_an_app_whose_sign_in_died_is_named_for_a_reconnect(self) -> None:
@@ -421,10 +421,10 @@ class TestTheContextBlock:
 
         assert context_block(unread).splitlines()[2] == (
             "Not read this time: GitHub, Slack, Linear. Nothing is known about what they hold"
-            " today: never say they hold nothing, or that nothing there needs the user. The"
-            " brief ends with its own line naming them, so never name them yourself. Signed"
+            " today: never say they hold nothing, or that nothing there needs the user. Name"
+            " every one of them in the message, in one short plain line near the end. Signed"
             " out: GitHub, Linear. Their sign-in expired, so they stay unread until the user"
-            " reconnects them in Settings, Integrations."
+            " reconnects them in Settings, Integrations: say so in that line."
         )
 
 

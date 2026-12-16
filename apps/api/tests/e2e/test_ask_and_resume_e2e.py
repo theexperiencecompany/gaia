@@ -32,19 +32,19 @@ from app.agents.core.background.platform_chat import ProactiveMessage, post_to_p
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
 from app.constants.hil import HIL_JEV_ANSWER_QUESTION_KEY
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import TELL_TASK, ProactiveMessageClass
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import (
     QUESTION_ANSWERED_TRIGGER,
     WaitCondition,
     WaiterKind,
 )
-from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
+from app.models.tell_models import QuestionAsk
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
@@ -80,7 +80,7 @@ SYNCED = "Synced 14 tasks from Hospitality Program Tasks."
 ASKED_ALOUD = "Can you share the Hospitality Program Tasks database with me, or name the right one?"
 OTHER_QUESTION = "Which calendar should the standups go on, work or personal?"
 QUESTION_REPLY = "app.services.hil.question_reply"
-TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1", "priority")
+TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1")
 PASSED_ON = "Passed that on."
 
 
@@ -244,9 +244,9 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
             todo_id,
             conversation_id,
         )
-        # The question reached the user once, on the approvals' path (in the app here).
-        (note,) = await notification_repository.list_for_user(owner.user_id)
-        assert QUESTION in str(note)
+        # The question was handed to GAIA to write once, with the question as its fact.
+        ((told,),) = await _jobs(worker_pool, TELL_TASK)
+        assert [fact.question for fact in told.facts if isinstance(fact, QuestionAsk)] == [QUESTION]
         assert held == f"asking:{todo_id}"
         assert model_calls_while_held == model_calls_when_asked
 

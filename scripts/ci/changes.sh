@@ -88,7 +88,8 @@
 #                  GITHUB_REPOSITORY, GITHUB_TOKEN (read-only
 #                  `contents`/`pull-requests` is enough), GITHUB_BASE_REF (the
 #                  fallback), GITHUB_OUTPUT (optional).
-#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF.
+#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF; with --change, MERGE_GROUP_BASE_SHA
+#                  (github.event.merge_group.base_sha) first.
 #   files          GAIA_PR_BASE, GITHUB_BASE_REF, GITHUB_ACTIONS, NX_BASE (local).
 #   py-source      as `files`; also reads pyproject.toml from the repo root.
 #   affected       GITHUB_EVENT_NAME, GAIA_PR_BASE (pull_request, merge_group),
@@ -165,7 +166,16 @@ _resolved_base() {
 
 cmd_base_rev() {
   local base
-  base="$(_resolved_base)"
+  # `--change`: the base of THIS change alone. On a merge group that is the
+  # commit the group was built on (merge_group.base_sha), which already holds
+  # the PRs ahead in the queue; the default base is the target branch, which
+  # makes those PRs part of the diff (right for scoping, wrong for a check
+  # that must charge each PR only with its own tests).
+  if [[ "${1:-}" == "--change" && -n "${MERGE_GROUP_BASE_SHA:-}" ]]; then
+    base="$MERGE_GROUP_BASE_SHA"
+  else
+    base="$(_resolved_base)"
+  fi
   if [[ -z "$base" ]]; then
     echo "changes.sh base-rev: no base (GAIA_PR_BASE and GITHUB_BASE_REF are both empty)" >&2
     exit 1

@@ -853,6 +853,32 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_give
     ]
 
 
+async def test_a_sign_in_this_run_found_dead_outranks_the_older_read_issue_on_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review: an app stored as couldn't-read that hit a scope step-up stayed couldn't-read."""
+    scouts = ScoutSignals(
+        results=[
+            ScoutResult(
+                integration_id="linear",
+                app="Linear",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+            )
+        ],
+        remembered=[],
+        criteria={},
+    )
+    records = [UnreadIntegration("linear", "Linear", ReadReason.READ_FAILED)]
+    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
+
+    gathered = await _gathered(TrackedWork(), scouts)
+
+    assert gathered.sources_unavailable == [
+        UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT)
+    ]
+
+
 async def test_a_sign_in_this_run_found_dead_is_named_before_its_record_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
