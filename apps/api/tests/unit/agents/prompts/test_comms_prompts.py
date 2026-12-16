@@ -4,6 +4,8 @@ import pytest
 
 from app.agents.prompts.comms_prompts import (
     COMMS_AGENT_PROMPT,
+    EXECUTOR_AGENT_PROMPT,
+    WHAT_WAS_MADE,
     outcome_delivery_note,
     tell_prompt,
     tracked_todo_delivery_note,
@@ -222,3 +224,17 @@ class TestTellPrompt:
         prompt = tell_prompt("{}", [], "")
 
         assert prompt.endswith("Facts (JSON):\n{}\n\nNo buttons.")
+
+
+def test_what_gaia_made_is_shown_by_the_report_the_reply_and_the_done_note_alike() -> None:
+    """Founder: GAIA drafted a reply and said only that it landed in drafts."""
+    done = outcome_delivery_note(OutcomeState.DONE, None)
+
+    assert WHAT_WAS_MADE in EXECUTOR_AGENT_PROMPT
+    assert WHAT_WAS_MADE in COMMS_AGENT_PROMPT
+    assert WHAT_WAS_MADE in done
+
+
+def test_the_executor_never_fetches_what_its_own_call_just_returned() -> None:
+    """Founder: GAIA created a draft, then searched the drafts to fetch it."""
+    assert "never fetch, list or search for it again" in EXECUTOR_AGENT_PROMPT

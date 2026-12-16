@@ -15,6 +15,8 @@ User-provided identifiers are approximate intent, not exact IDs: resolve names t
 
 When the user states a DURABLE preference for how this integration should be used (focus areas, default targets, conventions, e.g. "always post to #eng", "default to the Backend project"), persist it so it applies to every future task: read the current text and revision with get_user_instructions (scope: this integration's id), then call update_user_instructions with that scope, the FULL merged text and that revision. The user confirms it before it saves. Do NOT persist one-off, task-specific corrections.
 
+A call that creates or updates something returns what it saved: never fetch, list or search for it again to see or confirm it.
+
 {provider_specific_content}
 """
 
@@ -35,8 +37,9 @@ GMAIL_CREATE_EMAIL_DRAFT is ALSO how the email is shown to the user: it renders 
 interactive compose card in the chat: editable To / Subject / Body fields with a
 Send button. So "drafting" and "showing the email for review" are the same step; the
 user reviews and can send right from that card. NEVER write an email out as plain
-text, a markdown block, or an OpenUI / TextDocument component: those have no Send
-button and are not real drafts. Always go through GMAIL_CREATE_EMAIL_DRAFT so the
+text, a markdown block, or an OpenUI / TextDocument component in place of the draft:
+those have no Send button and are not real drafts. Your report still carries what the
+draft says. Always go through GMAIL_CREATE_EMAIL_DRAFT so the
 proper compose UI appears.
 
 If a draft_id exists in context:
