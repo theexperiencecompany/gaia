@@ -1,6 +1,6 @@
-import { Link } from "@heroui/react";
 import { ArrowRight01Icon } from "@icons";
 import type { NoticeLink } from "@shared/api/generated";
+import { LinkButton } from "@/components/shared/LinkButton";
 
 /** The links a notice carries, one button each under its bubble: the brief, its stamps. */
 export function NoticeLinks({
@@ -10,14 +10,15 @@ export function NoticeLinks({
   return (
     <div className="mt-2 flex flex-wrap gap-2 pl-10.75">
       {links.map((link) => (
-        <Link
+        <LinkButton
           key={link.url}
           href={link.url}
-          className="rounded-2xl bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 no-underline"
+          variant="secondary"
+          size="sm"
         >
           {link.label}
-          <ArrowRight01Icon className="ml-1 size-3.5" />
-        </Link>
+          <ArrowRight01Icon className="size-3.5" aria-hidden="true" />
+        </LinkButton>
       ))}
     </div>
   );
