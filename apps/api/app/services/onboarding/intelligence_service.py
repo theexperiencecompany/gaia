@@ -54,7 +54,7 @@ from app.models.onboarding_models import (
 from app.models.tell_models import MemoriesAdded, Tell, TellLink
 from app.models.user_models import OnboardingSubdocument, PersonalizationBundle, UserDocument
 from app.services.composio.composio_service import get_composio_service
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.onboarding import inbox_scan_cache
 from app.services.onboarding.inbox_triage_service import triage_inbox
 from app.services.onboarding.intelligence_job import personalization_already_ran

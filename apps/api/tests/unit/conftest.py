@@ -24,7 +24,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.work_cancel_models import WorkCancelled
-from app.services.conversation import runtime as conversation_runtime_module, tell as tell_module
+from app.services.conversation import runtime as conversation_runtime_module, tell_queue
 from app.services.providers import provider_credentials_service
 from tests.factories import make_config, make_state, make_user
 from tests.helpers import (
@@ -321,5 +321,5 @@ def _no_real_tell() -> Iterator[None]:
     async def refuse(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("a unit test queued a real tell; patch tell_user where it is called")
 
-    with patch.object(tell_module, "enqueue_worker_job", refuse):
+    with patch.object(tell_queue, "enqueue_worker_job", refuse):
         yield

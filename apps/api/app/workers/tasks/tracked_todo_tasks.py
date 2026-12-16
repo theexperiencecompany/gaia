@@ -83,7 +83,7 @@ from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.conversation.work_log import logged_decision
 from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.hil.errors import ApprovalRequestNotFoundError

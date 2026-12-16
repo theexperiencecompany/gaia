@@ -51,7 +51,7 @@ from app.models.notification.notification_models import notification_id
 from app.models.payment_models import PlanType
 from app.models.tell_models import BudgetStopped, TellLink, WrittenTell
 from app.services import cost_budget, llm_metering
-from app.services.conversation import tell as tell_module
+from app.services.conversation import tell_writer
 from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
     BudgetCheck,
@@ -1223,7 +1223,7 @@ async def test_a_stop_gaia_could_not_write_ends_on_the_card_alone_and_alerts(
         patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=check)),
         patch.object(accounting, "current_stream_writer", lambda: frames.append),
         patch.object(
-            accounting, "report_tell_failed", wraps=tell_module.report_tell_failed
+            accounting, "report_tell_failed", wraps=tell_writer.report_tell_failed
         ) as reported,
     ):
         response = await mw.awrap_model_call(_model_request(), AsyncMock())

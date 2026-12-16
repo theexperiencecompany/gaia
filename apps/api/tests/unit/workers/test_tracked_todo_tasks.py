@@ -1318,18 +1318,11 @@ class TestDeliveryContractInThePrompt:
         assert DELIVERED_REPORT_FORM not in prompt
 
 
-_MONTHLY_STOP = (
-    "You've used this month's AI usage allowance, so chat, workflows and tracked "
-    "todos are paused until December 1, when it resets."
-)
-
-
 def _monthly_wall() -> CostBudgetExceededException:
     return CostBudgetExceededException(
         feature=TRIGGER_TODO_FEATURE_KEY,
         reset_time=datetime(2099, 12, 1, tzinfo=UTC),
         current_plan="pro",
-        message=_MONTHLY_STOP,
         period=RateLimitPeriod.MONTH,
     )
 
@@ -1342,7 +1335,6 @@ def _wall(reset: datetime) -> CostBudgetExceededException:
         feature=TRIGGER_TODO_FEATURE_KEY,
         reset_time=reset,
         current_plan="pro",
-        message=_MONTHLY_STOP,
         period=RateLimitPeriod.MONTH,
     )
 

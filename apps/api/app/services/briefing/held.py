@@ -32,7 +32,7 @@ from app.services.briefing import wind_down
 from app.services.briefing.clock import resolve_clock
 from app.services.briefing.formats import opening_line
 from app.services.briefing.lookback import compute_winback_state
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from shared.py.wide_events import log
 
 

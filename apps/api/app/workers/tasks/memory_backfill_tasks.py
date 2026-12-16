@@ -36,7 +36,7 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.tell_models import MemoriesAdded, Tell, TellLink
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import as_utc
 from app.workers.queue import enqueue_worker_job

@@ -358,15 +358,6 @@ def format_reset_date(reset: datetime) -> str:
     return f"{reset:%B} {reset.day}"
 
 
-def monthly_budget_stop_text(reset_at: datetime) -> str:
-    """Return the user-facing stop for a bound monthly allowance, naming the day it resets."""
-    reset = format_reset_date(reset_at)
-    return (
-        "You've used this month's AI usage allowance, so chat, workflows and tracked "
-        f"todos are paused until {reset}, when it resets."
-    )
-
-
 def is_budget_wrapup_threshold(spent: float, plan_type: PlanType) -> bool:
     """Check whether spend has crossed BUDGET_WRAPUP_REMAINING_FRACTION headroom.
 

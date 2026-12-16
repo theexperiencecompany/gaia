@@ -2610,7 +2610,6 @@ class TestABlockedRunsFacts:
             feature="workflow_executions",
             reset_time=datetime(2026, 12, 1, tzinfo=UTC),
             current_plan="pro",
-            message="You've used this month's AI usage allowance.",
             period=RateLimitPeriod.MONTH,
         )
 

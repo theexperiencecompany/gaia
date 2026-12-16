@@ -47,7 +47,7 @@ from app.models.trigger_subscription_models import (
     TriggerSubscriptionStatus,
 )
 from app.services.analytics_service import capture
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import ActivityFacts, record_todo_activity
 from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import tracked_todo_service

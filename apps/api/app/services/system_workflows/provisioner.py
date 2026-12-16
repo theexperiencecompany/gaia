@@ -35,7 +35,7 @@ from app.models.workflow_models import (
     WorkflowOrigin,
 )
 from app.services.briefing.schedule import resync_briefing_schedules
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.system_workflows.definitions import SYSTEM_WORKFLOWS_BY_INTEGRATION
 from app.services.system_workflows.definitions.briefing import BRIEFING_SYSTEM_WORKFLOWS
 from app.services.system_workflows.recipes import install_recipe

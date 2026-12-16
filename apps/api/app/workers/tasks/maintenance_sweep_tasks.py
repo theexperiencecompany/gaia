@@ -26,7 +26,7 @@ from app.models.notification.notification_models import (
 from app.models.tell_models import Tell, TodoAttention, TodoState
 from app.models.todo_models import TodoDocument, TodoUpdate
 from app.services.canvas_markdown import bounded_canvas
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import tracked_todo_service

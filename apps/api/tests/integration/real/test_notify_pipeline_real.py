@@ -48,7 +48,7 @@ from app.models.user_models import UserDocument
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.schemas.outbound import OutboundMessageEnvelope
-from app.services.conversation import tell
+from app.services.conversation import tell, tell_writer
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
@@ -388,7 +388,7 @@ def told_now(monkeypatch: pytest.MonkeyPatch) -> None:
     """Run each tell's job inline, the model scripted at its boundary, so the real pipeline delivers it."""
 
     async def tell_now(told: Tell) -> None:
-        with patch.object(tell, "ainvoke_structured", AsyncMock(return_value=WRITTEN)):
+        with patch.object(tell_writer, "ainvoke_structured", AsyncMock(return_value=WRITTEN)):
             await tell.write_and_send(told)
 
     monkeypatch.setattr(notify, "tell_user", tell_now)

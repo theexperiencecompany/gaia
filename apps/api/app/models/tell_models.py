@@ -180,6 +180,8 @@ class AllowanceState(StrEnum):
     NEARLY_USED = "nearly_used"
     #: It is used up, so tracked todos wait for the reset.
     TODOS_PAUSED = "todos_paused"
+    #: It is used up, so the message the user just sent was not answered.
+    USED_UP = "used_up"
 
 
 class AllowanceNotice(WireModel):

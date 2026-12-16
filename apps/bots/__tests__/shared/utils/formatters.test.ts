@@ -575,29 +575,48 @@ describe("formatBotError", () => {
     /* silence console.error output in tests */
   });
 
-  it("returns auth message for GaiaApiError with 401", () => {
-    const err = new GaiaApiError("Unauthorized", 401);
-    const result = formatBotError(err);
-    expect(result).toContain("Authentication required");
-    expect(result).toContain("/auth");
+  const UNAVAILABLE =
+    "GAIA is having trouble right now. Try again in a minute.";
+
+  it.each([
+    ["an unauthorized call", new GaiaApiError("Unauthorized", 401)],
+    ["a missing resource", { response: { status: 404 }, message: "Not found" }],
+    ["a timeout", new Error("Request timed out")],
+    [
+      "a lost connection",
+      new Error("Connection lost before receiving a response"),
+    ],
+    ["a refused connection", new Error("ECONNREFUSED")],
+    ["a reset socket", new Error("ECONNRESET")],
+    ["a hung-up socket", new Error("socket hang up")],
+    [
+      "maintenance",
+      {
+        response: {
+          status: 503,
+          data: { code: "MAINTENANCE", message: "GAIA is being upgraded." },
+        },
+      },
+    ],
+    [
+      "the burst limit, which carries no code",
+      {
+        response: {
+          status: 429,
+          data: {
+            message:
+              "Rate limit exceeded. Please wait before sending more messages.",
+          },
+        },
+      },
+    ],
+    ["an unknown failure", new Error("some random failure")],
+    ["a thrown non-Error", "just a string"],
+  ])("answers %s with the one fixed line", (_case, err) => {
+    expect(formatBotError(err)).toBe(UNAVAILABLE);
   });
 
-  it("returns not found message for 404 status", () => {
-    const err = { response: { status: 404 }, message: "Not found" };
-    const result = formatBotError(err);
-    expect(result).toContain("Not found");
-  });
-
-  it("returns rate limit message for 429 status", () => {
-    const err = new GaiaApiError("Rate limited", 429);
-    const result = formatBotError(err);
-    expect(result).toContain("too fast");
-  });
-
-  it("prefers the server's message over the generic throttle line", () => {
-    // Every 429 used to render "you're sending messages too fast", which is
-    // wrong for the budget wall — waiting does not fix it. The envelope's
-    // `message` carries the real copy for the rate-limit family.
+  it("keeps a usage wall's own reason, since waiting a minute never gets past it", () => {
     const err = {
       response: {
         status: 429,
@@ -611,52 +630,22 @@ describe("formatBotError", () => {
       },
     };
 
-    const result = formatBotError(err);
-    expect(result).toContain("today's AI usage allowance");
-    expect(result).not.toContain("too fast");
-  });
-
-  it("uses a plain 429 message as-is", () => {
-    // The bot's flat anti-spam limiter raises HTTPException with a bare string.
-    const err = {
-      response: {
-        status: 429,
-        data: {
-          message:
-            "Rate limit exceeded. Please wait before sending more messages.",
-        },
-      },
-    };
-
-    expect(formatBotError(err)).toContain("Rate limit exceeded");
-  });
-
-  it("returns timeout message for timeout errors", () => {
-    const err = new Error("Request timed out");
-    const result = formatBotError(err);
-    expect(result).toContain("timed out");
-  });
-
-  it.each([
-    "Connection lost before receiving a response",
-    "ECONNRESET",
-    "ECONNREFUSED",
-    "socket hang up",
-  ])("words every unreachable backend (%s) with one line", (message) => {
-    expect(formatBotError(new Error(message))).toBe(
-      "🔌 Connection interrupted. Please try again.",
+    expect(formatBotError(err)).toBe(
+      "⏳ You've used today's AI usage allowance. Upgrade to Pro for higher limits.",
     );
   });
 
-  it('returns "something went wrong" for generic Error', () => {
-    const err = new Error("some random failure");
-    const result = formatBotError(err);
-    expect(result).toContain("Something went wrong");
-  });
+  it("asks an unlinked account to send /auth", () => {
+    const err = {
+      response: {
+        status: 401,
+        data: { code: "BOT_ACCOUNT_NOT_LINKED", message: "not linked" },
+      },
+    };
 
-  it('returns "something went wrong" for non-Error value', () => {
-    const result = formatBotError("just a string");
-    expect(result).toContain("Something went wrong");
+    expect(formatBotError(err, "telegram")).toBe(
+      "🔗 Your Telegram account isn't linked to GAIA yet. Send /auth to link it.",
+    );
   });
 
   it("preserves underscores in URLs while stripping prose _italics_ for iMessage", () => {

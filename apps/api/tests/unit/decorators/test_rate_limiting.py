@@ -707,9 +707,9 @@ class TestMonthlyCostBudget:
                 AsyncMock(side_effect=lambda user_id: {USER_ID: ("20990115", reset)}[user_id]),
             ),
             patch(
-                "app.decorators.rate_limiting.monthly_budget_stop_text",
-                lambda reset_at: f"paused until {reset_at:%B} {reset_at.day}",
-            ),
+                "app.decorators.rate_limiting.monthly_refusal",
+                AsyncMock(return_value="GAIA's own words"),
+            ) as written,
             patch("app.decorators.rate_limiting.log") as log,
             patch("app.decorators.rate_limiting.capture_limit_hit") as hit,
             patch(
@@ -732,16 +732,46 @@ class TestMonthlyCostBudget:
         assert raised.value.detail == {
             "code": "rate_limit_exceeded",
             "feature": "chat_messages",
-            "message": "paused until February 15",
+            "message": "GAIA's own words",
             "reset_time": reset.isoformat(),
             "current_plan": PlanType.PRO.value,
+            "period": "month",
         }
+        written.assert_awaited_once_with(USER_ID, "20990115", reset)
         assert log.warning.call_args.args == ("[API] Monthly cost budget exhausted",)
         assert log.warning.call_args.kwargs == {
             "user": {"id": USER_ID},
             "user_plan": PlanType.PRO.value,
             "spent_usd": pytest.approx(PRO_MONTHLY_COST_BUDGET_USD + 0.123457, abs=1e-9),
             "feature_key": "chat_messages",
+        }
+
+    async def test_a_background_run_at_the_monthly_allowance_is_not_written_for(self) -> None:
+        with (
+            _spend_of(day=0.5, month=PRO_MONTHLY_COST_BUDGET_USD + 1, plan=PlanType.PRO),
+            patch(
+                "app.decorators.rate_limiting.monthly_allowance_window",
+                AsyncMock(return_value=("20990115", datetime(2099, 2, 15, tzinfo=UTC))),
+            ),
+            patch("app.decorators.rate_limiting.monthly_refusal") as written,
+            patch("app.decorators.rate_limiting.capture_limit_hit"),
+            patch(
+                "app.decorators.rate_limiting.current_limit_origin",
+                return_value=LimitHitOrigin.BACKGROUND,
+            ),
+            pytest.raises(CostBudgetExceededException) as raised,
+        ):
+            await rl.enforce_cost_budget(USER_ID, "trigger_workflow_executions")
+
+        written.assert_not_called()
+        assert raised.value.period is RateLimitPeriod.MONTH
+        assert raised.value.detail == {
+            "code": "rate_limit_exceeded",
+            "feature": "trigger_workflow_executions",
+            "message": "Rate limit exceeded for trigger_workflow_executions",
+            "reset_time": datetime(2099, 2, 15, tzinfo=UTC).isoformat(),
+            "current_plan": PlanType.PRO.value,
+            "period": "month",
         }
 
     async def test_a_pro_user_one_cent_short_of_the_allowance_runs(self) -> None:

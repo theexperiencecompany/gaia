@@ -54,7 +54,7 @@ from app.models.notification.notification_models import NotificationSourceEnum, 
 from app.models.payment_models import PlanType
 from app.models.rate_limit_card_models import RateLimitCardData
 from app.models.tell_models import BudgetStopped, Tell, TellLink
-from app.services.conversation.tell import report_tell_failed, write_tell
+from app.services.conversation.tell_writer import report_tell_failed, write_tell
 from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
     BudgetCheck,

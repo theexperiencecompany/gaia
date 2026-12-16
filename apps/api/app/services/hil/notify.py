@@ -17,7 +17,7 @@ from app.models.notification.details_models import ApprovalNotification, Questio
 from app.models.notification.notification_models import NotificationSourceEnum, notification_id
 from app.models.tell_models import ApprovalAsk, AskedWhere, QuestionAsk, Tell, TellLink
 from app.models.wait_models import WaitDocument
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.delivery.chat_channel import ChatChannel, bot_chat_address
 from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
 from app.services.hil.utils import GatedApproval

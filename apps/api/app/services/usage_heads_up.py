@@ -8,7 +8,7 @@ from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.notification.notification_models import NotificationSourceEnum, notification_id
 from app.models.tell_models import AllowanceNotice, AllowanceState, Tell
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.cost_budget import format_reset_date, monthly_allowance_window
 from app.utils.timezone import Timezone
 from shared.py.wide_events import log

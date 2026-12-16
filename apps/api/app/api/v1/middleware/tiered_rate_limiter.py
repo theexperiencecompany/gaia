@@ -63,6 +63,7 @@ class RateLimitExceededException(HTTPException):
         reset_time: datetime | None = None,
         message: str | None = None,
         current_plan: str | None = None,
+        period: RateLimitPeriod | None = None,
     ) -> None:
         detail = {
             "code": RATE_LIMIT_EXCEEDED_CODE,
@@ -83,6 +84,9 @@ class RateLimitExceededException(HTTPException):
         # upgrade pitch for a user who is already on the top tier.
         if current_plan:
             detail["current_plan"] = current_plan
+        # Which window bound, so a client can tell a used-up month from a day that resets soon.
+        if period:
+            detail["period"] = period.value
 
         # Kept as attributes so consumers that rewrite ``detail`` (e.g. the
         # agent-facing exception conversion) can still read the gate and reset.
@@ -95,9 +99,9 @@ class RateLimitExceededException(HTTPException):
 class CostBudgetExceededException(RateLimitExceededException):
     """429 raised when a rolling USD cost budget (not a count limit) binds.
 
-    Same wire shape as the count-limit 429 — the frontend toast / upgrade
-    modal path renders identically — but a distinct type so callers (e.g.
-    the workflow worker) can branch their user-facing copy on the cause.
+    Same wire shape as the count-limit 429, plus the period that bound, so callers (the
+    workflow worker, the clients) can branch on the cause. A bound month refusing a message
+    carries GAIA's own words for it (monthly_refusal).
     """
 
     def __init__(
@@ -107,16 +111,21 @@ class CostBudgetExceededException(RateLimitExceededException):
         reset_time: datetime | None = None,
         current_plan: str | None = None,
         *,
-        message: str = "You've used today's AI usage allowance.",
         period: RateLimitPeriod = RateLimitPeriod.DAY,
+        message: str | None = None,
     ):
-        budget_message = message
-        if plan_required:
-            budget_message += f" Upgrade to {plan_required.capitalize()} for higher limits."
+        if period is RateLimitPeriod.DAY and message is None:
+            message = "You've used today's AI usage allowance."
+            if plan_required:
+                message += f" Upgrade to {plan_required.capitalize()} for higher limits."
         self.period = period
-        self.message = budget_message
         super().__init__(
-            feature, plan_required, reset_time, message=budget_message, current_plan=current_plan
+            feature,
+            plan_required,
+            reset_time,
+            message=message,
+            current_plan=current_plan,
+            period=period,
         )
 
 

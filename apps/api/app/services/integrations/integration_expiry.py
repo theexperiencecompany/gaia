@@ -31,7 +31,7 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.tell_models import AccountSignedOut, ExpiryCause, Tell, TellLink
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.integrations.integration_accounts import (
     get_account_record,
     primary_account,

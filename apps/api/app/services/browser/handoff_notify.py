@@ -19,7 +19,7 @@ from app.models.notification.notification_models import (
 )
 from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 
 
 class AskedIn(StrEnum):

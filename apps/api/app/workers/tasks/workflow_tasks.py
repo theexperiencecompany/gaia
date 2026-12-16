@@ -117,7 +117,7 @@ from app.services.conversation.log import Accepted, accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
-from app.services.conversation.tell import tell_user
+from app.services.conversation.tell_queue import tell_user
 from app.services.conversation.work_log import (
     WorkReport,
     record_work_carried,
