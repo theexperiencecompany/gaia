@@ -108,6 +108,39 @@ class TestAVoiceThatBreaksItsFacts:
         assert [call.kwargs["label"] for call in asked.await_args_list] == ["brief_voice"] * 2
         assert (voiced.written, voiced.draft.message) == (mended, "Reply to Dan first.")
 
+    async def test_a_message_that_leaves_an_unread_app_unnamed_is_sent_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Founder's rule: the voice names what the brief could not read; code adds no line."""
+        silent = _voice()
+        named = _voice(message="[Reply to Dan](fact:1) first. I couldn't read Notion today.")
+        asked = AsyncMock(side_effect=[silent, named])
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(
+            _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+        )
+
+        problem = (
+            "the message never names Notion, which this brief could not read; say so in your "
+            "own words"
+        )
+        assert asked.await_args_list[1].args[1] == (
+            f"PROMPT\n\n{voice_correction_note([problem], silent.model_dump_json(indent=2))}"
+        )
+        assert voiced.written == named
+
+    async def test_a_message_still_missing_an_unread_app_is_not_sent_and_no_line_is_added(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        silent = _voice()
+        monkeypatch.setattr(checked_call, "ainvoke_structured", AsyncMock(return_value=silent))
+
+        with pytest.raises(CheckedCallExhausted):
+            await written_brief(
+                _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+            )
+
     async def test_a_message_claiming_a_state_its_fact_does_not_hold_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -512,6 +545,7 @@ class TestTheLinksAMessageMakes:
             deliverables={1: "628b49d96dcde97a430dd4f5", 2: "t2"},
             addresses={3: "https://linear.app/i/3", 4: "https://linear.app/i/4"},
             lead=None,
+            unread=[],
         )
 
         links = await prose.links_in(_USER_ID, "[The memo](fact:2) and [the issue](fact:4).", facts)

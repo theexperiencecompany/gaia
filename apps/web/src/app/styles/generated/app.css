@@ -632,6 +632,7 @@
 @source "../../../features/integrations/components/PermissionToolList.tsx";
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
+@source "../../../features/integrations/constants/readIssue.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useInlineIntegrationConnect.ts";

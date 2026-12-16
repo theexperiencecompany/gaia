@@ -1,7 +1,8 @@
 """Start a scout's learn on a brief: one per brief, on the day's budget, backing off after a failure.
 
 A learn that fails waits out a backoff and never discards a working scout: it keeps the recipe
-it replays meanwhile.
+it replays meanwhile. These limits only pace learning: an app with no learn this brief is still
+read, by its baseline call (scouts.baseline).
 """
 
 from dataclasses import dataclass
@@ -21,8 +22,10 @@ from app.services.briefing.scouts.learn import learn_scout
 from app.services.briefing.scouts.recipes import Relearn, store_learned
 from app.services.briefing.scouts.spend import start_learn
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
+from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.utils.timezone import Timezone
+from shared.py.wide_events import log
 
 
 @dataclass(slots=True)
@@ -83,6 +86,16 @@ async def _record_failed_learn(
     )
 
 
+def _learn_failed(integration: ScoutIntegration, why: str | None) -> ScoutResult:
+    return ScoutResult(
+        integration_id=integration.integration_id,
+        app=integration.name,
+        outcome=ScoutOutcome.SKIPPED,
+        skip_reason=ScoutSkipReason.LEARN_FAILED,
+        error=why,
+    )
+
+
 async def learn_on_brief(
     user: UserDocument,
     integration: ScoutIntegration,
@@ -95,7 +108,8 @@ async def learn_on_brief(
 
     A Relearn.PRIVATE learn stores the recipe as the user's own even when it is shape-only.
 
-    A brief's second learn waits for a later brief, so one brief never pays for several.
+    A brief's second learn waits for a later brief, so one brief never pays for several. A dead
+    sign-in raises; any other failed learn is a LEARN_FAILED skip.
     """
     if not slot.take():
         return skipped(integration, ScoutSkipReason.LEARN_DEFERRED)
@@ -105,11 +119,24 @@ async def learn_on_brief(
     now = datetime.now(UTC)
     try:
         learned = await learn_scout(playbook_user(user), user.id, integration, tools, spend)
-    except Exception:
-        await _record_failed_learn(user.id, tools, stale, now)
+    except MCP_SIGNED_OUT_ERRORS:
         raise
+    except Exception as exc:
+        # Broad on purpose: a learn that raises (a report that fails validation, a timeout)
+        # is a failed learn, backed off, and the app falls back to its baseline read.
+        await _record_failed_learn(user.id, tools, stale, now)
+        log.error(
+            "briefing.scout_learn_failed",
+            integration_id=integration.integration_id,
+            error=str(exc),
+            error_type=type(exc).__name__,
+        )
+        return _learn_failed(integration, f"{type(exc).__name__}: {exc}")
     if learned.recipe is None:
         await _record_failed_learn(user.id, tools, stale, now)
+        if not learned.signals:
+            # Neither a recipe nor a found item: the learn read nothing the brief can use.
+            return _learn_failed(integration, learned.freeze_problem)
         watch = None
     else:
         recipe = learned.recipe
