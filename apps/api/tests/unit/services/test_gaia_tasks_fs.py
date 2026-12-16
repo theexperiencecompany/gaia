@@ -5,7 +5,7 @@ which bodies to read, which is where the sync once re-read every tracked todo wh
 each write to one of them.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -13,7 +13,13 @@ import pytest
 
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.models.todo_models import Priority, TodoDocument, TrackedTodoHead
-from app.services.gaia_tasks_fs import sync_user_gaia_tasks
+from app.services.gaia_tasks_fs import (
+    ACTIVE_WINDOW_DAYS,
+    fetch_active_projections,
+    gaia_task_meta,
+    load_stale_bodies,
+    sync_user_gaia_tasks,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -115,3 +121,69 @@ async def test_an_unchanged_set_reads_no_bodies(todos: _Todos) -> None:
     assert await sync_user_gaia_tasks(USER_ID) == 0
 
     todos.find_by_ids.assert_not_awaited()
+
+
+async def test_the_index_rows_come_from_the_users_heads_inside_the_window(todos: _Todos) -> None:
+    before = datetime.now(UTC)
+
+    projections = await fetch_active_projections(USER_ID)
+
+    ((user,), window) = todos.list_tracked_heads_since.await_args
+    cutoff = window["completed_since"]
+    assert user == USER_ID
+    assert (
+        before - timedelta(days=ACTIVE_WINDOW_DAYS)
+        <= cutoff
+        <= before - timedelta(days=ACTIVE_WINDOW_DAYS - 1)
+    )
+    assert projections[0] == {
+        "id": FIRST,
+        "meta": gaia_task_meta(todos.heads[0]),
+        "bodies": None,
+    }
+
+
+async def test_staleness_is_read_from_the_users_own_workspace(tmp_path: Path) -> None:
+    repo = _Todos()
+    with (
+        patch(f"{MODULE}.todo_repository", repo),
+        patch(f"{MODULE}.user_workspace_path", return_value=tmp_path) as workspace,
+    ):
+        await load_stale_bodies(USER_ID, await fetch_active_projections(USER_ID))
+
+    workspace.assert_called_once_with(USER_ID)
+
+
+def test_the_meta_carries_every_field_the_agent_reads() -> None:
+    due = datetime(2026, 10, 1, tzinfo=UTC)
+    head = _head(FIRST).model_copy(
+        update={
+            "completed": True,
+            "completed_at": LATER,
+            "priority": Priority.HIGH,
+            "due_date": due,
+            "due_date_timezone": "Asia/Kolkata",
+            "references": [SECOND],
+            "scheduled_at": due,
+            "recurrence": "FREQ=DAILY",
+            "expires_at": due,
+            "project_id": "p1",
+        }
+    )
+
+    assert gaia_task_meta(head) == {
+        "title": "Task 1",
+        "completed": True,
+        "completed_at": LATER,
+        "priority": "high",
+        "due_date": due,
+        "due_date_timezone": "Asia/Kolkata",
+        "labels": [GAIA_TRACKED_LABEL],
+        "references": [SECOND],
+        "scheduled_at": due,
+        "recurrence": "FREQ=DAILY",
+        "expires_at": due,
+        "project_id": "p1",
+        "created_at": CREATED,
+        "updated_at": CREATED,
+    }
