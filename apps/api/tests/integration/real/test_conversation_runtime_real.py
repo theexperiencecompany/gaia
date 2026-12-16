@@ -2584,8 +2584,8 @@ def _replay_seams(rig: Rig, replay: _GatedReplay) -> Iterator[None]:
     """Replay against the rig's conversation; the tools answer through replay, the narration says Two sent."""
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            workflow_tasks.conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(playbook_runner, "_replay_call", replay.call),
@@ -2659,8 +2659,8 @@ async def _fire_rig(
     notified = AsyncMock()
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            workflow_tasks.conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(workflow_tasks, "_notify_run_finished", notified),

@@ -49,6 +49,7 @@ from app.constants.waits import WAIT_MET_CONTEXT_KEY, WaiterKind
 from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
 from app.core.websocket_manager import get_websocket_manager
 from app.db.redis import redis_cache
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
@@ -108,7 +109,6 @@ from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.analytics_service import capture
 from app.services.briefing.formats import listed
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
-from app.services.conversation.log import Accepted, accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
@@ -117,6 +117,7 @@ from app.services.conversation.work_log import (
     record_work_carried,
     record_work_finished,
 )
+from app.services.conversation_service import OpenedConversation
 from app.services.cost_budget import format_reset_date
 from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
 from app.services.links.service import attach_link
@@ -143,7 +144,7 @@ from app.services.user_service import get_user_by_id
 from app.services.workflow.conversation_service import (
     build_playbook_tool_data,
     build_selected_workflow_data,
-    get_or_create_workflow_conversation,
+    log_in_workflow_conversation,
     log_playbook_run,
 )
 from app.services.workflow.execution_service import (
@@ -1427,12 +1428,12 @@ async def _admit_fire(
 class _Admission:
     """A fire's admission to its workflow's conversation: the key it took, and the token it took it with."""
 
-    conversation_id: str
+    workflow_id: str
     token: str
 
     @property
     def key(self) -> str:
-        return f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{self.conversation_id}"
+        return f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{self.workflow_id}"
 
 
 def _system_run_of(workflow: Workflow) -> SystemRun | None:
@@ -1450,17 +1451,19 @@ async def _admit_fire_to_conversation(workflow: Workflow, workflow_id: str) -> _
     """
     if _system_run_of(workflow):
         return None
-    conversation_id = await get_or_create_workflow_conversation(
-        workflow_id=workflow.id,
-        user_id=workflow.user_id,
-        workflow_title=workflow.title,
+    # Never created here: the conversation opens with the fire's own entry, so no fire that
+    # stops before logging leaves an empty chat behind.
+    conversation_id = await conversation_repository.find_workflow_conversation_id(
+        workflow.user_id, workflow.id
     )
-    admission = _Admission(conversation_id=conversation_id, token=str(uuid4()))
+    admission = _Admission(workflow_id=workflow.id, token=str(uuid4()))
     holder = "another fire being admitted"
     awaiting_approval = False
     if await redis_cache.client.set(
         admission.key, admission.token, ex=WORKFLOW_FIRE_ADMISSION_TTL, nx=True
     ):
+        if conversation_id is None:
+            return admission
         state = await runtime_ports().log.state(conversation_id, workflow.user_id)
         if not state.work and not state.unsettled_fires:
             return admission
@@ -2221,9 +2224,9 @@ def _workflow_run(
 
 
 async def _log_fire(
-    conversation_id: str, user_id: str, run: WorkflowRun, *, replayed: bool
-) -> Accepted:
-    """Log the fire, the workflow card its conversation shows on either run path.
+    workflow: Workflow, user_id: str, run: WorkflowRun, *, replayed: bool
+) -> OpenedConversation:
+    """Log the fire, the workflow card its conversation shows on either run path; the first fire opens it.
 
     A replayed fire is the replay's cause and wakes no step, under its own id so an agent
     run finishing the same fire logs its own. EntryRejected while another fire or work runs here.
@@ -2232,7 +2235,7 @@ async def _log_fire(
     fired = WorkflowFired(
         id=f"{entry_id}:replay" if replayed else entry_id, run=run, replayed=replayed
     )
-    return await accept(runtime_ports(), conversation_id, user_id, fired)
+    return await log_in_workflow_conversation(workflow, user_id, fired)
 
 
 # Deliberately NOT decorated with tiered_rate_limit: a replay that falls back
@@ -2255,26 +2258,21 @@ async def execute_workflow_as_playbook(
     """
     user_id = user.user_id
     user_data = _in_run_timezone(workflow, user)
-    conversation_id = await get_or_create_workflow_conversation(
-        workflow_id=workflow.id,
-        user_id=user_id,
-        workflow_title=workflow.title,
-    )
     try:
-        fired = await _log_fire(
-            conversation_id,
+        conversation_id, fired = await _log_fire(
+            workflow,
             user_id,
             _workflow_run(workflow, user_data, context, execution_id),
             replayed=True,
         )
     except EntryRejected as refused:
-        raise PlaybookReplayRefused(conversation_id) from refused
+        raise PlaybookReplayRefused(workflow.id) from refused
     task_id = f"{PLAYBOOK_REPLAY_STREAM_ID_PREFIX}{uuid4().hex}"
     # Caused by its fire, so a Stop logged after the fire refuses the replay before any call.
     if not await record_work_carried(
         conversation_id, user_id, task_id, fired.appended.logged, detached=True, exclusive=True
     ):
-        raise PlaybookReplayRefused(conversation_id)
+        raise PlaybookReplayRefused(workflow.id)
     alive = await keep_alive(conversation_id, build_lock_value(None, task_id))
     result: PlaybookRunResult | None = None
     try:
@@ -2356,16 +2354,11 @@ async def execute_workflow_as_chat(
     the turn or the work it handed off did not complete.
     """
     user_id = user.user_id
-    conversation_id = await get_or_create_workflow_conversation(
-        workflow_id=workflow.id,
-        user_id=user_id,
-        workflow_title=workflow.title,
-    )
     # The step answering the fire starts it from clean threads (RuntimeEffects.reset_workflow_threads).
     await seed_run_record(execution_id, replayed)
     ports = runtime_ports()
     run = _workflow_run(workflow, _in_run_timezone(workflow, user), context, execution_id)
-    fired = await _log_fire(conversation_id, user_id, run, replayed=False)
+    conversation_id, fired = await _log_fire(workflow, user_id, run, replayed=False)
     try:
         outcome = await await_outcome(
             ports.log,
