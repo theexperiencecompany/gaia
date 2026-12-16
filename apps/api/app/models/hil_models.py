@@ -165,6 +165,8 @@ class ApprovalProposal(BaseModel):
     account: str | None = None
     summary: str = ""
     preview: str = ""
+    # The integration the call acts in, as the user would say it ("Gmail"); naming it answers the ask.
+    about: str | None = None
     owner_agent: str = ""
     # Background owner parked on this approval, for the resume driver: who to wake
     # when it decides ("workflow"|"todo" plus the id). Empty on live runs, which

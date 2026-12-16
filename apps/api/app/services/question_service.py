@@ -6,6 +6,7 @@ reply in the bot chat it was sent to, the event it waited on) resumes its owner'
 on the thread that asked.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -40,9 +41,14 @@ class QuestionNotResumedError(RuntimeError):
 
 
 async def ask_question(
-    run: AgentConfigurableView, user_id: str, question: str
+    run: AgentConfigurableView,
+    user_id: str,
+    question: str,
+    *,
+    about: str,
+    choices: Sequence[str] = (),
 ) -> WaitDocument | None:
-    """Keep the run's owner waiting on its question; None for a run speaking for nobody."""
+    """Keep the run's owner waiting on its question, with what it is about and the answers it offers; None for a run speaking for nobody."""
     waiter = waiter_of(run)
     if waiter is None or not run.conversation_id:
         return None
@@ -55,7 +61,10 @@ async def ask_question(
         waiter_id=waiter_id,
     )
     asked = await wait_repository.keep(
-        key, WaitUpdate(subject_name=question, stream_id=run.stream_id)
+        key,
+        WaitUpdate(
+            subject_name=question, stream_id=run.stream_id, about=about, choices=list(choices)
+        ),
     )
     capture(UserId(user_id), QuestionAsked(waiter=kind.value))
     return asked

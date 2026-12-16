@@ -320,10 +320,14 @@ INSTANT_DENY_FACT = (
 # The open-items block (agents/context/fetchers.py), with the line telling each tier how to act on it.
 OPEN_ITEMS_HEADER = "WAITING ON THE USER (open items in this chat, oldest first):"
 OPEN_ITEMS_ANSWER_LINE = (
-    'When the user\'s message answers one or more of these ("yes", "create it", "1 yes 2 no", '
-    '"yes but make it Friday", or an answer to a question), call answer_open_item once per '
-    "item they answered, with its id: approve or deny for an approval or a draft (change only "
-    "when they ask for something different), and their words in answer for a question. A number they use is the "
-    "[n] shown here. Leave alone what they did not answer, and never answer for them."
+    "These wait for the user's answer, and most messages are not one: an item they did not "
+    "answer needs no call. Answer one only when their message replies to it: call "
+    "answer_open_item with the exact words that answer it, why they are its (they name what it "
+    "is about, it was the last thing GAIA sent, or the message replies to it), and every part "
+    "of the message that asks for something new in requests, which you handle as usual. Code "
+    "checks all of it. If the message could mean it or something else, pass sure=unsure and "
+    "ask them. For an approval or a draft: approve or deny (change only when they ask for "
+    "something different). A number they use is the [n] shown here. Once an answer is "
+    "recorded, say back in a few words what you took it as."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'

@@ -163,6 +163,7 @@ class DailyStanding(Standing):
                 lead=None if quiet_lead else facts.lead,
                 recent=inputs.recent,
                 grounds=f"{facts.block}\n{inputs.signals}",
+                unread=facts.unread,
             ),
         )
 

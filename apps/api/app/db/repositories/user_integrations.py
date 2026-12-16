@@ -28,7 +28,7 @@ from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
 from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
@@ -471,6 +471,42 @@ class UserIntegrationsRepository(
         guard = () if only_from is None else (UserIntegrationRow.tools_setup == only_from,)
         stored = await self._set(
             {"tools_setup": state}, *_record_of(user_id, integration_id), *guard
+        )
+        return stored is not None
+
+    async def set_read_issue(
+        self,
+        user_id: str,
+        integration_id: str,
+        issue: ReadIssue | None,
+        *,
+        only_from: ReadIssue | None = None,
+    ) -> bool:
+        """Record why reading failed, None once it reads; False when the record held it already.
+
+        With only_from, the issue changes only out of that one.
+        """
+        current = UserIntegrationRow.read_issue
+        guard = current.is_distinct_from(issue) if only_from is None else current == only_from
+        # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+        stamp = None if issue is None else datetime.now(UTC)
+        # pragma: no mutate end
+        stored = await self._set(
+            {"read_issue": issue, "read_issue_at": stamp},
+            *_record_of(user_id, integration_id),
+            guard,
+        )
+        return stored is not None
+
+    async def mark_first_read(self, user_id: str, integration_id: str) -> bool:
+        """Stamp the first time GAIA read the integration; True only for the read that stamped it."""
+        # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+        now = datetime.now(UTC)
+        # pragma: no mutate end
+        stored = await self._set(
+            {"first_read_at": now},
+            *_record_of(user_id, integration_id),
+            UserIntegrationRow.first_read_at.is_(None),
         )
         return stored is not None
 
