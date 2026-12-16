@@ -327,26 +327,27 @@ def _draft_record(draft_id: str, params: dict[str, object]) -> dict[str, object]
     }
 
 
-def _gmail_draft_ids(draft_id: str) -> dict[str, object]:
-    """What Gmail returns for a saved draft: ids and a link, never its content."""
+def _gmail_draft_ids(draft_id: str, params: dict[str, object]) -> dict[str, object]:
+    """What Gmail returns for a saved draft: ids and a link, never its content; a reply keeps its thread."""
+    thread_id = params.get("thread_id") or f"t_{draft_id}"
     return {
         "id": draft_id,
         "display_url": f"https://mail.google.com/mail/u/0/#drafts/{draft_id}",
-        "message": {"id": f"m_{draft_id}", "labelIds": ["DRAFT"], "threadId": f"t_{draft_id}"},
+        "message": {"id": f"m_{draft_id}", "labelIds": ["DRAFT"], "threadId": thread_id},
     }
 
 
 def _op_create_draft(state: _MailboxState, params: dict[str, object]) -> str:
     draft_id = f"r-{uuid.uuid4().int % 10**18}"
     state.drafts.append(_draft_record(draft_id, params))
-    return _json_dump(_gmail_draft_ids(draft_id))
+    return _json_dump(_gmail_draft_ids(draft_id, params))
 
 
 def _op_update_draft(state: _MailboxState, params: dict[str, object]) -> str:
     draft_id = str(params.get("draft_id") or "")
     state.drafts = [d for d in state.drafts if d["id"] != draft_id]
     state.drafts.append(_draft_record(draft_id, params))
-    return _json_dump(_gmail_draft_ids(draft_id))
+    return _json_dump(_gmail_draft_ids(draft_id, params))
 
 
 def _op_get_draft(state: _MailboxState, params: dict[str, object]) -> str:
