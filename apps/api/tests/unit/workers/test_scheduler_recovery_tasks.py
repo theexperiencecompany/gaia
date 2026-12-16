@@ -7,13 +7,22 @@ loudly — a swallowed scheduler error would silently break the recovery
 guarantee.
 """
 
-from unittest.mock import AsyncMock, patch
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, call, patch
 
 import pytest
 
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 
 MODULE = "app.workers.tasks.scheduler_recovery_tasks"
+
+
+@pytest.fixture(autouse=True)
+def untold_asks() -> Iterator[AsyncMock]:
+    with patch(
+        f"{MODULE}.wait_repository.users_with_untold_asks", AsyncMock(return_value=[])
+    ) as users:
+        yield users
 
 
 class TestRescanPendingScheduledTasks:
@@ -69,3 +78,20 @@ class TestRescanPendingScheduledTasks:
             pytest.raises(RuntimeError, match="redis evicted"),
         ):
             await rescan_pending_scheduled_tasks({})
+
+
+async def test_users_whose_queued_asks_lost_their_batch_job_get_a_new_one(
+    untold_asks: AsyncMock,
+) -> None:
+    untold_asks.return_value = ["u1", "u2"]
+    schedule = AsyncMock()
+    with (
+        patch(f"{MODULE}.workflow_scheduler.reap_stale_executing", AsyncMock(return_value=0)),
+        patch(f"{MODULE}.reminder_scheduler.reap_stale_executing", AsyncMock(return_value=0)),
+        patch(f"{MODULE}.workflow_scheduler.scan_and_schedule_pending_tasks", AsyncMock()),
+        patch(f"{MODULE}.reminder_scheduler.scan_and_schedule_pending_tasks", AsyncMock()),
+        patch(f"{MODULE}.schedule_ask_batch", schedule),
+    ):
+        await rescan_pending_scheduled_tasks({})
+
+    assert schedule.await_args_list == [call("u1"), call("u2")]

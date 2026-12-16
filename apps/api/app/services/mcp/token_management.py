@@ -19,7 +19,7 @@ from app.models.mcp_config import (
 )
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import update_user_integration_status
-from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.mcp_token_store import GrantFate, MCPTokenStore
 from app.services.mcp.oauth_client import resolve_client_credentials, resolve_oauth_client
 from app.utils.mcp_oauth_utils import (
     basic_auth_header,
@@ -69,14 +69,14 @@ async def _drop_rejected_grant(
     await update_user_integration_status(
         user_id, integration_id, IntegrationStatus.EXPIRED, MCP_GRANT_REJECTED_REASON
     )
-    forgotten = (
+    fate = (
         await token_store.forget_rejected_grant(integration_id, refresh_token)
         if client_to_forget is None
         else await token_store.forget_rejected_grant(
             integration_id, refresh_token, client_id=client_to_forget
         )
     )
-    if not forgotten:
+    if fate is GrantFate.REPLACED:
         await update_user_integration_status(user_id, integration_id, IntegrationStatus.CONNECTED)
 
 

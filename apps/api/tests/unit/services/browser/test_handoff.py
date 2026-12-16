@@ -265,7 +265,7 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
     assert queued.link == TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url)
 
 
-async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
+async def test_a_background_runs_reply_ask_has_no_link_a_reply_answers_it(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -280,9 +280,7 @@ async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
     assert card.live_view_url is None
     assert shown.told == []
     queued = (await pending_handoff_asks(_USER))[card.handoff_id]
-    assert queued.link is not None
-    assert queued.link.purpose is LinkPurpose.ANSWER_IN_CHAT
-    assert queued.link.url.endswith("/c/c1")
+    assert queued.link is None
 
 
 def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
@@ -310,6 +308,7 @@ async def test_a_handoff_in_a_followed_chat_is_told_in_that_chat_app_with_its_li
     [card] = shown.cards
     [told] = shown.told
     # No push: the user is in that chat.
+    assert told.conversation_id == "c1"
     assert [c.channel_type for c in told.channels] == ["telegram"]
     assert told.links == (TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url),)
 
@@ -429,7 +428,7 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
 
     assert shown.told == []
     [queued] = (await pending_handoff_asks(_USER)).values()
-    assert queued.link is not None and queued.link.url.endswith("/c/c1")
+    assert queued.link is None
     looked_up.assert_awaited_with("c1")
 
 

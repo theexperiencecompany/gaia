@@ -7,6 +7,7 @@ Follows same patterns as Composio for parity.
 
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 import hashlib
 import hmac
 import json
@@ -133,6 +134,14 @@ def _is_credential_usable(cred: MCPCredential | None) -> bool:
     if expires_at is not None and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
     return bool(cred.access_token) and (expires_at is None or expires_at > datetime.now(UTC))
+
+
+class GrantFate(StrEnum):
+    """What became of a rejected grant: dropped, replaced by a reconnect first, or already gone."""
+
+    FORGOTTEN = "forgotten"
+    REPLACED = "replaced"
+    ABSENT = "absent"
 
 
 class DueGrant(NamedTuple):
@@ -451,13 +460,10 @@ class MCPTokenStore:
 
     async def forget_rejected_grant(
         self, integration_id: str, refresh_token: str, client_id: str | None = None
-    ) -> bool:
-        """Drop a grant its refresh had rejected, and the registered client when client_id names it; False when a reconnect replaced it first.
+    ) -> GrantFate:
+        """Drop a grant its refresh had rejected, and the client client_id names; REPLACED when a reconnect stored a new grant first, ABSENT when none is stored.
 
-        The access token goes with the refresh token: the server revoked the grant, and
-        the renewal cron runs this at most a day before the access token would die anyway.
-        Each is cleared only if it is still what the refresh sent, so a reconnect that
-        stored new credentials meanwhile keeps them.
+        The access token goes with the refresh token: the server revoked the grant.
         """
         async with get_db_session() as session:
             result = await session.execute(
@@ -470,9 +476,9 @@ class MCPTokenStore:
             )
             cred = result.scalar_one_or_none()
             if not cred or not cred.refresh_token:
-                return False
+                return GrantFate.ABSENT
             if self._decrypt(cred.refresh_token) != refresh_token:
-                return False
+                return GrantFate.REPLACED
             cred.access_token = None
             cred.refresh_token = None
             cred.token_expires_at = None
@@ -490,7 +496,7 @@ class MCPTokenStore:
                 integration_id=integration_id,
                 client_forgotten=client_forgotten,
             )
-            return True
+            return GrantFate.FORGOTTEN
 
     async def is_connected(self, integration_id: str) -> bool:
         """Check whether a connected credential can be used or refreshed."""

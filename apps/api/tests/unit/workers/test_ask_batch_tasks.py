@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+import hashlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -99,6 +100,7 @@ class World:
     hold: AsyncMock = field(default_factory=AsyncMock)
     claimed: list[str] = field(default_factory=list)
     announced: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
     finished_handoffs: set[str] = field(default_factory=set)
     released: list[str] = field(default_factory=list)
     batch_id: str = "batch-1"
@@ -124,9 +126,11 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         state.claimed[:] = [ask.id for ask in taken]
         return taken
 
-    async def mark_announced(wait_ids: list[str], batch_id: str) -> None:
+    async def mark_announced(
+        wait_ids: list[str], batch_id: str, outcome: AskAnnouncement = AskAnnouncement.SENT
+    ) -> None:
         assert batch_id == state.batch_id
-        state.announced.extend(wait_ids)
+        (state.skipped if outcome is AskAnnouncement.SKIPPED else state.announced).extend(wait_ids)
 
     async def release_announcements(user_id: str, batch_id: str) -> None:
         assert (user_id, batch_id) == (USER, state.batch_id)
@@ -226,7 +230,7 @@ async def test_five_asks_inside_one_window_are_one_tell_with_every_question_in_o
     assert sorted(world.announced) == sorted(wid(n) for n in range(1, 6))
 
 
-async def test_a_tell_is_keyed_by_the_batch_and_sent_to_the_inbox_and_the_chat_app(
+async def test_a_tell_is_sent_to_the_inbox_and_the_chat_app(
     world: World,
 ) -> None:
     world.asks = [_ask(1), _ask(2)]
@@ -235,7 +239,6 @@ async def test_a_tell_is_keyed_by_the_batch_and_sent_to_the_inbox_and_the_chat_a
     await deliver_ask_batch(CTX, USER)
 
     tell = _tell(world)
-    assert tell.id == notification_id(USER, "ask_batch", "batch-1")
     assert tell.user_id == USER
     assert tell.conversation_id == "chat-1"
     assert [c.channel_type for c in tell.channels] == [
@@ -461,6 +464,7 @@ async def test_runs_hitting_an_integration_that_does_not_read_signed_out_tell_no
     await deliver_ask_batch(CTX, USER)
 
     world.told.assert_not_awaited()
+    assert (world.announced, world.skipped) == ([], [sid(1), sid(2)])
 
 
 async def test_a_question_about_a_runs_own_sign_in_is_not_a_second_item(world: World) -> None:
@@ -576,6 +580,121 @@ async def test_a_retry_hands_over_the_same_tell_so_it_is_told_once(world: World)
 
     assert world.told.await_args.args[0].id == first.id
     assert world.announced == [wid(1)]
+
+
+async def test_the_same_asks_in_a_later_batch_are_the_same_tell(world: World) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+    await deliver_ask_batch(CTX, USER)
+
+    world.announced.clear()
+    world.batch_id = "batch-2"
+    await deliver_ask_batch({"job_id": "batch-2"}, USER)
+    first, again = (call.args[0].id for call in world.told.await_args_list)
+
+    world.announced.clear()
+    world.asks = [_ask(1), _ask(3)]
+    world.delivery["todo-3"] = WorkflowDelivery.NOW
+    await deliver_ask_batch({"job_id": "batch-2"}, USER)
+
+    assert first == again
+    assert world.told.await_args.args[0].id != first
+
+
+async def test_a_batch_that_handed_over_but_could_not_record_it_keeps_its_asks(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    with (
+        patch(
+            f"{MODULE}.wait_repository.mark_announced",
+            new=AsyncMock(side_effect=ConnectionError("db down")),
+        ),
+        pytest.raises(RuntimeError, match="db down"),
+    ):
+        await deliver_ask_batch({**CTX, "job_try": ASK_BATCH_MAX_TRIES}, USER)
+
+    world.told.assert_awaited_once()
+    assert world.released == []
+
+
+async def test_a_reply_ask_with_its_question_is_answered_by_a_reply_in_the_chat_app(
+    world: World,
+) -> None:
+    reply_step = PendingHandoffAsk(
+        conversation_id="chat-1",
+        ask=BrowserAsk(step="Which size?", mode=HandoffMode.REPLY, answered=AskedWhere.IN_GAIA),
+        link=None,
+    )
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {"h1": reply_step}
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    [step] = tell.facts
+    assert isinstance(step, BrowserAsk)
+    assert step.answered is AskedWhere.REPLY_HERE
+    assert tell.links == ()
+
+
+def _reply_step(mode: HandoffMode = HandoffMode.REPLY) -> PendingHandoffAsk:
+    return PendingHandoffAsk(
+        conversation_id="chat-1",
+        ask=BrowserAsk(step="Which size?", mode=mode, answered=AskedWhere.IN_GAIA),
+        link=None,
+    )
+
+
+def _browser_fact(world: World) -> BrowserAsk:
+    [fact] = _tell(world).facts
+    assert isinstance(fact, BrowserAsk)
+    return fact
+
+
+async def test_a_reply_ask_with_no_chat_app_is_answered_in_gaia(world: World) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {"h1": _reply_step()}
+    world.target = InApp()
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _browser_fact(world).answered is AskedWhere.IN_GAIA
+
+
+async def test_a_take_over_step_is_not_answered_by_a_reply_even_with_its_question(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {"h1": _reply_step(HandoffMode.TAKE_OVER)}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _browser_fact(world).answered is AskedWhere.IN_GAIA
+
+
+async def test_a_reply_ask_with_no_question_of_its_own_is_not_answered_by_a_reply(
+    world: World,
+) -> None:
+    world.handoffs = {"h1": _reply_step()}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _browser_fact(world).answered is AskedWhere.IN_GAIA
+
+
+async def test_a_tell_is_keyed_by_the_asks_it_carries(world: World) -> None:
+    world.asks = [_ask(2), _ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch(CTX, USER)
+
+    key = hashlib.sha256(f"{wid(1)}\n{wid(2)}".encode()).hexdigest()
+    assert _tell(world).id == notification_id(USER, "ask_batch", key)
 
 
 async def test_a_claim_that_fails_is_retried_like_any_other_failure(world: World) -> None:

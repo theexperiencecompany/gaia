@@ -30,7 +30,7 @@ def upgrade() -> None:
         "waits", sa.Column("announcement_claimed_at", sa.DateTime(timezone=True), nullable=True)
     )
     op.create_check_constraint(
-        op.f("waits_announcement_check"), "waits", "announcement IN ('claimed', 'pending', 'sent')"
+        op.f("waits_announcement_check"), "waits", "announcement IN ('claimed', 'pending', 'sent', 'skipped')"
     )
     op.create_check_constraint(
         op.f("waits_announcement_claim_whole_check"),

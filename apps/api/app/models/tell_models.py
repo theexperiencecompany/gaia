@@ -39,7 +39,7 @@ class AskedWhere(StrEnum):
 
     #: A reply in the chat app the message arrives in answers it.
     REPLY_HERE = "reply_here"
-    #: Only GAIA's chat (the ANSWER_IN_CHAT button) answers it.
+    #: Only GAIA's own chat answers it; the push that carries the message opens it.
     IN_GAIA = "in_gaia"
     #: A group chat asked: the user answers in that group.
     IN_THE_GROUP = "in_the_group"

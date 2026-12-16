@@ -19,6 +19,7 @@ from app.constants.waits import (
     ASK_TTL,
     QUESTION_TTL,
     RESUME_WAITER_LEASE,
+    AskAnnouncement,
     WaitCondition,
     WaiterKind,
 )
@@ -804,6 +805,108 @@ class TestAQuestionIsToldToTheUserOnce:
             at=datetime.now(UTC) - ASK_CLAIM_LEASE * 2,
         )
         assert [w.id for w in await repo.claim_announcements(USER, "batch-2")] == [asked.id]
+
+    async def test_a_retry_takes_back_only_the_asks_it_held_not_ones_queued_since(
+        self, repo: WaitsRepository
+    ) -> None:
+        await self._queued(repo)
+        [held] = await repo.claim_announcements(USER, "batch-1")
+        await _ask(repo, waiter_id=TODO_2, conversation_id="conv-1")
+        [late] = [w for w in await repo.find_open(USER, QUESTION) if w.subject_id == "conv-1"]
+        await repo.queue_announcement(late)
+
+        assert [w.id for w in await repo.claim_announcements(USER, "batch-1")] == [held.id]
+        assert [w.id for w in await repo.claim_announcements(USER, "batch-2")] == [late.id]
+
+    async def test_an_ask_that_needed_no_telling_is_marked_skipped_and_not_taken_again(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        [asked] = await repo.claim_announcements(USER, "batch-1")
+
+        await repo.mark_announced([asked.id], "batch-1", AskAnnouncement.SKIPPED)
+
+        assert await _sql(pg_engine, "SELECT announcement FROM waits") == [("skipped",)]
+        assert await repo.claim_announcements(USER, "batch-2") == []
+
+    async def test_users_with_asks_no_batch_has_told_are_found_for_recovery(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        assert await repo.users_with_untold_asks() == []
+        await self._queued(repo)
+        assert await repo.users_with_untold_asks() == [USER]
+
+        await repo.claim_announcements(USER, "batch-1")
+        assert await repo.users_with_untold_asks() == []
+        await _sql(
+            pg_engine,
+            "UPDATE waits SET announcement_claimed_at = :at",
+            at=datetime.now(UTC) - ASK_CLAIM_LEASE * 2,
+        )
+        assert await repo.users_with_untold_asks() == [USER]
+
+    async def test_another_users_claim_under_the_same_batch_id_does_not_freeze_this_users_retry(
+        self, repo: WaitsRepository
+    ) -> None:
+        await repo.keep(
+            _key(
+                user_id=OTHER,
+                condition=QUESTION,
+                subject_id=OTHERS_CHAT,
+                waiter=WaiterKind.TODO,
+                waiter_id=OTHERS_TODO,
+            ),
+            WaitUpdate(subject_name="Which one?", stream_id="stream-1"),
+        )
+        [others] = await repo.find_open(OTHER, QUESTION)
+        await repo.queue_announcement(others)
+        await repo.claim_announcements(OTHER, "batch-1")
+        await self._queued(repo)
+
+        assert len(await repo.claim_announcements(USER, "batch-1")) == 1
+
+    async def test_asks_a_batch_told_do_not_freeze_its_next_claim_or_come_back_after_the_lease(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        [told] = await repo.claim_announcements(USER, "batch-1")
+        await repo.mark_announced([told.id], "batch-1")
+        await _sql(
+            pg_engine,
+            "UPDATE waits SET announcement_claimed_at = :at",
+            at=datetime.now(UTC) - ASK_CLAIM_LEASE * 2,
+        )
+        assert await repo.claim_announcements(USER, "batch-2") == []
+        assert await repo.users_with_untold_asks() == []
+
+        await _ask(repo, waiter_id=TODO_2, conversation_id="conv-1")
+        [late] = [w for w in await repo.find_open(USER, QUESTION) if w.subject_id == "conv-1"]
+        await repo.queue_announcement(late)
+
+        assert [w.id for w in await repo.claim_announcements(USER, "batch-1")] == [late.id]
+
+    async def test_an_expired_ask_is_not_found_for_recovery(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        await _asked_ago(pg_engine, QUESTION_TTL + timedelta(minutes=1))
+
+        assert await repo.users_with_untold_asks() == []
+
+    async def test_a_claim_lapsing_at_the_exact_lease_is_not_yet_found_for_recovery(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await self._queued(repo)
+        await repo.claim_announcements(USER, "batch-1")
+        now = datetime(2030, 1, 1, tzinfo=UTC)
+        with time_machine.travel(now, tick=False):
+            await _sql(
+                pg_engine,
+                "UPDATE waits SET created_at = :now, announcement_claimed_at = :at",
+                now=now,
+                at=now - ASK_CLAIM_LEASE,
+            )
+            assert await repo.users_with_untold_asks() == []
 
     async def test_two_batches_racing_for_the_same_asks_take_each_once(
         self, repo: WaitsRepository

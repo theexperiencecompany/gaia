@@ -102,7 +102,7 @@ from app.services.mcp.mcp_oauth import (
     build_oauth_auth_url,
     handle_oauth_callback,
 )
-from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.mcp_token_store import GrantFate, MCPTokenStore
 from app.services.mcp.mcp_utils import gaia_tool_names
 from app.services.mcp.oauth_client import OAuthClient, resolve_client_credentials
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
@@ -2047,7 +2047,7 @@ class TestForgetRejectedGrant:
             forgotten = await store.forget_rejected_grant(
                 INTEGRATION_ID, "old_refresh", client_id="old_client"
             )
-        assert forgotten is True
+        assert forgotten is GrantFate.FORGOTTEN
         assert (existing.access_token, existing.refresh_token, existing.token_expires_at) == (
             None,
             None,
@@ -2076,7 +2076,7 @@ class TestForgetRejectedGrant:
             forgotten = await store.forget_rejected_grant(
                 INTEGRATION_ID, "old_refresh", client_id="old_client"
             )
-        assert forgotten is False
+        assert forgotten is GrantFate.REPLACED
         assert existing.refresh_token == new_refresh
         assert json.loads(existing.client_registration) == {"client_id": "new_client"}
         mock_session.commit.assert_not_awaited()
@@ -2115,7 +2115,7 @@ class TestForgetRejectedGrant:
         ctx_fn, mock_session = _fake_db_session(None)
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             forgotten = await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh")
-        assert forgotten is False
+        assert forgotten is GrantFate.ABSENT
         mock_session.commit.assert_not_awaited()
 
     async def test_a_dead_grant_alone_keeps_the_client(self):
@@ -2529,7 +2529,7 @@ class TestTryRefreshToken:
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
         token_store.get_dcr_client = AsyncMock(return_value=None)
-        token_store.forget_rejected_grant = AsyncMock(return_value=False)
+        token_store.forget_rejected_grant = AsyncMock(return_value=GrantFate.REPLACED)
         mock_response = MagicMock(status_code=400)
         mock_response.json.return_value = {"error": "invalid_grant"}
 
@@ -2555,6 +2555,39 @@ class TestTryRefreshToken:
         assert [call.args[:3] for call in status.await_args_list] == [
             (USER_ID, INTEGRATION_ID, IntegrationStatus.EXPIRED),
             (USER_ID, INTEGRATION_ID, IntegrationStatus.CONNECTED),
+        ]
+
+    async def test_a_grant_already_gone_leaves_the_integration_signed_out(self):
+        """Nothing stored is no reconnect: the integration stays signed out and no connection is published."""
+        token_store = AsyncMock(spec=MCPTokenStore)
+        token_store.user_id = USER_ID
+        token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
+        token_store.get_dcr_client = AsyncMock(return_value=None)
+        token_store.forget_rejected_grant = AsyncMock(return_value=GrantFate.ABSENT)
+        mock_response = MagicMock(status_code=400)
+        mock_response.json.return_value = {"error": "invalid_grant"}
+
+        with (
+            patch("app.services.mcp.token_management.mcp_http_client") as mock_http,
+            patch(
+                "app.services.mcp.token_management.update_user_integration_status",
+                AsyncMock(),
+                create=True,
+            ) as status,
+        ):
+            mock_client = AsyncMock()
+            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_http.return_value.__aenter__ = AsyncMock(return_value=mock_client)
+            mock_http.return_value.__aexit__ = AsyncMock()
+            await try_refresh_token(
+                token_store,
+                INTEGRATION_ID,
+                _make_mcp_config(client_id="cid"),
+                _make_oauth_discovery(),
+            )
+
+        assert [call.args[:3] for call in status.await_args_list] == [
+            (USER_ID, INTEGRATION_ID, IntegrationStatus.EXPIRED)
         ]
 
     async def test_a_status_write_that_fails_leaves_the_grant_for_the_next_refresh(self):

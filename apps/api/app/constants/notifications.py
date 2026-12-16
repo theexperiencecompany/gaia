@@ -123,8 +123,8 @@ TELL_TASK = "tell_user"
 class LinkPurpose(StrEnum):
     """What a link under a message GAIA writes opens; the delivery layer attaches it as a button."""
 
-    #: The chat in GAIA the ask waits in, where it is answered.
-    ANSWER_IN_CHAT = "answer_in_chat"
+    #: The chat in GAIA a run's results are in.
+    OPEN_CHAT = "open_chat"
     #: The live browser the user takes a step in.
     LIVE_BROWSER = "live_browser"
     #: One todo's page, or the todo list.
@@ -145,7 +145,7 @@ class LinkPurpose(StrEnum):
 
 #: The label of each link's button: a control's name, never part of the message.
 LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
-    LinkPurpose.ANSWER_IN_CHAT: "Open in GAIA",
+    LinkPurpose.OPEN_CHAT: "Open in GAIA",
     LinkPurpose.LIVE_BROWSER: "Open the browser",
     LinkPurpose.OPEN_TODO: "View todo",
     LinkPurpose.OPEN_TODOS: "Review todos",

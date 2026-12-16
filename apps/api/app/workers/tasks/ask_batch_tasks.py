@@ -9,15 +9,18 @@ or workflow that reports in the brief is held for the brief instead. A sign-in a
 question the run asked about it are one item, and an integration signed out is one item
 however many runs hit it.
 
-The Tell is keyed by the batch, so a retried job hands over the same one; the asks are marked
-told once it is handed over, and the writing is tell_user's to retry and alert on.
+The Tell is keyed by the asks it carries, so a retry, or a later batch taking the same asks,
+hands over the same one. A batch whose handover went through but whose recording failed keeps
+its claim: releasing it would tell the user the same asks again.
 """
 
 from dataclasses import dataclass
+import hashlib
 
 from arq import Retry
 
 from app.constants.briefing import BriefItemSource
+from app.constants.browser import HandoffMode
 from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_RETRY_DELAY,
@@ -93,10 +96,16 @@ class _Plan:
     asks: list[_Ask]
     held: list[tuple[HeldSource, str]]
     chat: ChatChannel | None
+    #: Connection waits that needed no telling because the integration is connected.
+    skipped: list[str]
 
     @property
     def handoff_ids(self) -> list[str]:
         return [id_ for ask in self.asks for id_ in ask.handoff_ids]
+
+
+class _HandoverUnrecorded(RuntimeError):
+    """The Tell was handed over but the asks could not be recorded told."""
 
 
 async def _owner_of(wait: WaitDocument) -> _Owner | None:
@@ -119,10 +128,18 @@ def _question_ask(wait: WaitDocument, *, chat_replies: bool) -> _Ask:
 
 
 def _handoff_ask(
-    handoff_id: str, handoff: PendingHandoffAsk, question: WaitDocument | None
+    handoff_id: str,
+    handoff: PendingHandoffAsk,
+    question: WaitDocument | None,
+    *,
+    reply_answers: bool = False,
 ) -> _Ask:
+    """Return a browser step with the question its run ended on; reply_answers says a reply in the chat app answers that question."""
+    ask = handoff.ask
+    if reply_answers and ask.mode is HandoffMode.REPLY:
+        ask = ask.model_copy(update={"answered": AskedWhere.REPLY_HERE})
     return _Ask(
-        handoff.ask,
+        ask,
         handoff.link,
         (question,) if question else (),
         (handoff_id,),
@@ -182,7 +199,8 @@ async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
             job_try=job_try,
         )
         if job_try >= ASK_BATCH_MAX_TRIES:
-            await wait_repository.release_announcements(user_id, batch_id)
+            if not isinstance(failure, _HandoverUnrecorded):
+                await wait_repository.release_announcements(user_id, batch_id)
             raise
         raise Retry(defer=ASK_BATCH_RETRY_DELAY * 2 ** (job_try - 1)) from failure
     return f"ask batch {user_id}: told {len(plan.asks)}, held {len(plan.held)}"
@@ -192,19 +210,22 @@ async def _attempt(user_id: str, batch_id: str) -> _Plan:
     """Take the queued asks, hand them to tell_user and record them told; return what was done."""
     taken = await wait_repository.claim_announcements(user_id, batch_id)
     plan = await _plan(user_id, taken)
-    await _hand_over(user_id, batch_id, plan)
-    await _record_told(user_id, batch_id, plan, taken)
+    await _hand_over(user_id, plan)
+    try:
+        await _record_told(user_id, batch_id, plan, taken)
+    except Exception as failure:
+        raise _HandoverUnrecorded(str(failure)) from failure
     await clear_handoff_asks(user_id, plan.handoff_ids)
     return plan
 
 
-async def _hand_over(user_id: str, batch_id: str, plan: _Plan) -> None:
+async def _hand_over(user_id: str, plan: _Plan) -> None:
     """Hand the asks to tell_user as the batch's one Tell; nothing when every ask went to the brief."""
     if plan.asks:
-        await tell_user(_tell(user_id, batch_id, plan))
+        await tell_user(_tell(user_id, plan))
 
 
-def _tell(user_id: str, batch_id: str, plan: _Plan) -> Tell:
+def _tell(user_id: str, plan: _Plan) -> Tell:
     """Build the one Tell for the batch: every ask as a fact, in order, and the pages the user must go to."""
     chat = plan.chat
     channels = (
@@ -216,7 +237,7 @@ def _tell(user_id: str, batch_id: str, plan: _Plan) -> Tell:
         ),
     )
     return Tell(
-        id=notification_id(user_id, "ask_batch", batch_id),
+        id=notification_id(user_id, "ask_batch", _asks_key(plan)),
         user_id=user_id,
         conversation_id=_conversation_of(plan.asks),
         facts=tuple(ask.fact for ask in plan.asks),
@@ -228,6 +249,12 @@ def _tell(user_id: str, batch_id: str, plan: _Plan) -> Tell:
             ProactiveMessageClass.EXPIRING if plan.handoff_ids else ProactiveMessageClass.ROUTINE
         ),
     )
+
+
+def _asks_key(plan: _Plan) -> str:
+    """Key the Tell by the asks it carries, so the same asks are never handed over as two messages."""
+    ids = sorted([wait.id for ask in plan.asks for wait in ask.waits] + plan.handoff_ids)
+    return hashlib.sha256("\n".join(ids).encode()).hexdigest()
 
 
 def _conversation_of(asks: list[_Ask]) -> str:
@@ -246,7 +273,7 @@ async def _plan(user_id: str, taken: list[WaitDocument]) -> _Plan:
     integration_waits = await wait_repository.find_open(
         user_id, WaitCondition.INTEGRATION_CONNECTED
     )
-    sign_ins, covered = await _sign_in_asks(user_id, taken, integration_waits)
+    sign_ins, covered, skipped = await _sign_in_asks(user_id, taken, integration_waits)
     questions = [
         wait
         for wait in taken
@@ -262,7 +289,7 @@ async def _plan(user_id: str, taken: list[WaitDocument]) -> _Plan:
     for wait in questions:
         handoff = _handoff_about(wait, handoffs)
         ask = (
-            _handoff_ask(*handoff, wait)
+            _handoff_ask(*handoff, wait, reply_answers=chat is not None)
             if handoff
             else _question_ask(wait, chat_replies=chat is not None)
         )
@@ -296,7 +323,7 @@ async def _plan(user_id: str, taken: list[WaitDocument]) -> _Plan:
         if handoff.conversation_id not in asked_about
     )
     asks.extend(sign_ins)
-    return _Plan(asks, held, chat)
+    return _Plan(asks, held, chat, skipped)
 
 
 @unit_of_work
@@ -310,7 +337,12 @@ async def _record_told(user_id: str, batch_id: str, plan: _Plan, taken: list[Wai
                 )
     for source, text in plan.held:
         await hold_for_brief(user_id, source, [text])
-    await wait_repository.mark_announced([wait.id for wait in taken], batch_id)
+    skipped = set(plan.skipped)
+    await wait_repository.mark_announced(
+        [wait.id for wait in taken if wait.id not in skipped], batch_id
+    )
+    if plan.skipped:
+        await wait_repository.mark_announced(plan.skipped, batch_id, AskAnnouncement.SKIPPED)
 
 
 async def _still_waiting(
@@ -344,9 +376,11 @@ def _handoff_about(
 
 async def _sign_in_asks(
     user_id: str, taken: list[WaitDocument], integration_waits: list[WaitDocument]
-) -> tuple[list[_Ask], set[tuple[WaiterKind, str]]]:
-    """Return one ask for each integration newly signed out, and the waiters whose sign-in is told.
+) -> tuple[list[_Ask], set[tuple[WaiterKind, str]], list[str]]:
+    """Return one ask for each integration newly signed out, the waiters whose sign-in is told, and the connection waits skipped.
 
+    A connection wait for an integration that reads connected needs no telling: it is skipped,
+    never recorded as a sign-in that was told.
     An integration already told and still signed out is not told again, but its waiters' questions
     about it are still covered. One that does not read signed out covers nothing.
     """
@@ -368,4 +402,11 @@ async def _sign_in_asks(
     covered = {
         (wait.waiter, wait.waiter_id) for wait in integration_waits if wait.subject_id in signed_out
     }
-    return [await _sign_in_ask(waits) for key, waits in fresh.items() if key in signed_out], covered
+    skipped = [
+        wait.id
+        for wait in taken
+        if wait.condition is WaitCondition.INTEGRATION_CONNECTED
+        and wait.subject_id not in signed_out
+    ]
+    sign_ins = [await _sign_in_ask(waits) for key, waits in fresh.items() if key in signed_out]
+    return sign_ins, covered, skipped

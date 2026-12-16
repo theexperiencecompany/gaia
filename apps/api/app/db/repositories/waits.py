@@ -11,9 +11,10 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update as sql_update
+from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
+from sqlalchemy.orm import aliased
 
 from app.constants.waits import (
     ASK_CLAIM_LEASE,
@@ -197,21 +198,34 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
 
         One statement: the rows it locks are skipped by a concurrent batch, so none is taken
         twice. A claim past ASK_CLAIM_LEASE is up for taking again, so a batch that died
-        holding asks loses none, and the same job rerun by ARQ takes back what it held.
+        holding asks loses none. The same job rerun by ARQ takes back exactly what it held and
+        nothing newer, so a retry hands over the message it started with.
         """
         now = datetime.now(UTC)
+        held = aliased(WaitRow)
+        batch_holds_asks = exists().where(
+            held.user_id == user_id,
+            held.announcement == AskAnnouncement.CLAIMED.value,
+            held.announcement_claimed_by == batch_id,
+        )
         takeable = (
             select(WaitRow.id)
             .where(
                 WaitRow.user_id == user_id,
                 _live_by_condition(),
                 or_(
-                    WaitRow.announcement == AskAnnouncement.PENDING.value,
                     and_(
                         WaitRow.announcement == AskAnnouncement.CLAIMED.value,
+                        WaitRow.announcement_claimed_by == batch_id,
+                    ),
+                    and_(
+                        ~batch_holds_asks,
                         or_(
-                            WaitRow.announcement_claimed_by == batch_id,
-                            WaitRow.announcement_claimed_at < now - ASK_CLAIM_LEASE,
+                            WaitRow.announcement == AskAnnouncement.PENDING.value,
+                            and_(
+                                WaitRow.announcement == AskAnnouncement.CLAIMED.value,
+                                WaitRow.announcement_claimed_at < now - ASK_CLAIM_LEASE,
+                            ),
                         ),
                     ),
                 ),
@@ -230,13 +244,36 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         )
         return sorted(claimed, key=lambda wait: wait.created_at)
 
-    async def mark_announced(self, wait_ids: Sequence[str], batch_id: str) -> None:
-        """Record that the user was told these asks, or that the brief carries them; only the batch that holds them says so."""
+    async def mark_announced(
+        self,
+        wait_ids: Sequence[str],
+        batch_id: str,
+        outcome: AskAnnouncement = AskAnnouncement.SENT,
+    ) -> None:
+        """Record the user was told these asks (SENT), that the brief carries them (SENT) or that nothing needed telling (SKIPPED); only the batch that holds them says so."""
         await self._rowcount(
             sql_update(WaitRow)
             .where(WaitRow.id.in_(wait_ids), WaitRow.announcement_claimed_by == batch_id)
-            .values(announcement=AskAnnouncement.SENT.value)
+            .values(announcement=outcome.value)
         )
+
+    async def users_with_untold_asks(self) -> list[str]:
+        """Return the users with a live ask still queued, or claimed by a batch whose lease lapsed."""
+        rows = await self._scalars(
+            select(WaitRow.user_id)
+            .where(
+                _live_by_condition(),
+                or_(
+                    WaitRow.announcement == AskAnnouncement.PENDING.value,
+                    and_(
+                        WaitRow.announcement == AskAnnouncement.CLAIMED.value,
+                        WaitRow.announcement_claimed_at < datetime.now(UTC) - ASK_CLAIM_LEASE,
+                    ),
+                ),
+            )
+            .distinct()
+        )
+        return [str(user_id) for user_id in rows]
 
     async def release_announcements(self, user_id: str, batch_id: str) -> None:
         """Queue the asks a batch holds again after it failed to tell the user."""

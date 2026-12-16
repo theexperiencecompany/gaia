@@ -68,7 +68,7 @@ TELL = Tell(
     conversation_id="todo-chat",
     facts=(APPROVAL, QUESTION),
     links=(
-        TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=CHAT_URL),
+        TellLink(purpose=LinkPurpose.OPEN_CHAT, url=CHAT_URL),
         TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=LIVE_URL),
     ),
     source=NotificationSourceEnum.APPROVAL,

@@ -9,8 +9,6 @@ the run's other asks, answered on the live page or in the run's chat in GAIA.
 
 from enum import StrEnum
 
-from app.constants.browser import HandoffMode
-from app.constants.chat import CONVERSATION_PATH
 from app.constants.notifications import LinkPurpose, ProactiveMessageClass
 from app.models.notification.notification_models import (
     ChannelConfig,
@@ -57,7 +55,7 @@ async def tell_handoff_pending(
         saves_login=handoff.saves_login,
         answered=_ANSWERED[asked_in],
     )
-    links = _links(handoff, conversation_id, asked_in)
+    links = _links(handoff)
     if asked_in is AskedIn.UNWATCHED:
         await queue_handoff_ask(
             user_id,
@@ -81,13 +79,8 @@ async def tell_handoff_pending(
     )
 
 
-def _links(
-    handoff: BrowserHandoffSnapshot, conversation_id: str, asked_in: AskedIn
-) -> tuple[TellLink, ...]:
-    """Link the live browser to take the step in; a background run's reply-ask links its chat in GAIA instead."""
+def _links(handoff: BrowserHandoffSnapshot) -> tuple[TellLink, ...]:
+    """Link the live browser to take the step in; a reply-ask has none, a reply answers it."""
     if handoff.live_view_url is not None:
         return (TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=handoff.live_view_url),)
-    if asked_in is AskedIn.UNWATCHED and handoff.mode is HandoffMode.REPLY:
-        page = CONVERSATION_PATH.format(conversation_id=conversation_id)
-        return (TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=page),)
     return ()
