@@ -2127,7 +2127,9 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         short_name="posthog",
         managed_by="mcp",
         mcp_config=MCPConfig(
-            server_url="https://mcp.posthog.com/mcp",
+            # split_writes: PostHog's default mode lists one exec tool its server declares
+            # not read-only, so nothing reads it; split, exec-read is declared read-only.
+            server_url="https://mcp.posthog.com/mcp?split_writes=true",
             requires_auth=True,
         ),
         result_auth_error_codes=("INVALID_API_KEY",),
@@ -2139,9 +2141,9 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             capabilities="tracking events, analyzing funnels, running A/B tests, managing feature flags, querying session recordings, creating dashboards",
             use_cases="product analytics, user behavior analysis, A/B testing, feature flag management, session replay analysis",
             system_prompt=POSTHOG_AGENT_SYSTEM_PROMPT,
-            # PostHog's MCP runs in CLI mode: one `exec` tool wraps every
+            # PostHog's MCP runs in CLI mode, split: exec-read and exec-write wrap every
             # PostHog tool, reached via search/info/schema/call subcommands.
-            auto_bind_tools=["exec"],
+            auto_bind_tools=["exec-read", "exec-write"],
             memory_prompt=POSTHOG_MEMORY_PROMPT,
         ),
         content=POSTHOG_CONTENT,
