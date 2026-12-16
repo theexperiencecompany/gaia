@@ -59,7 +59,7 @@ class ContextSources:
         default_factory=lambda: PresenceSnapshot(captured_at=0, last_seen={})
     )
     #: The one place a proactive message would land on.
-    proactive_target: ProactiveTarget = field(default_factory=lambda: InApp(reason="no_chat_app"))
+    proactive_target: ProactiveTarget = field(default_factory=lambda: InApp())
 
 
 #: The real clients underneath the faked edges, reachable from some context

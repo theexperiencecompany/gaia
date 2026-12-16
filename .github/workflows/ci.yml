@@ -89,6 +89,8 @@ env:
   # push/PR/merge_group → the lib's default; a dispatch may override it (e.g.
   # 999 to disable for before/after measurement).
   GAIA_CPU_TOKENS: ${{ inputs.cpu_tokens || '' }}
+  # The commit a merge group was built on; `changes.sh base-rev --change` diffs against it.
+  MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
 
 jobs:
   # ── Runner selection (control plane, never queues behind what it routes) ──
@@ -1172,7 +1174,7 @@ jobs:
         working-directory: apps/api
         env:
           GAIA_VERDICT_DIR: ${{ runner.temp }}/regression-proof-verdicts
-        run: bash ../../scripts/ci/pytest.sh regression-proof --services true "$(bash ../../scripts/ci/changes.sh base-rev)"
+        run: bash ../../scripts/ci/pytest.sh regression-proof --services true "$(bash ../../scripts/ci/changes.sh base-rev --change)"
       # ── Record the map (every whole-suite run: the queue, master, dispatch) ──
       # !cancelled(): a lane with a red test still produced a valid map, and a
       # missing map makes every PR run the whole slice.

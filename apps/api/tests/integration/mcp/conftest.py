@@ -30,9 +30,15 @@ def _mock_ssrf_guard() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def _no_other_connected_servers() -> Iterator[None]:
     """Collision naming reads the user's other connected servers from Postgres; this suite has none."""
-    with patch(
-        "app.services.mcp.mcp_client.connected_tool_records",
-        new=AsyncMock(return_value=[]),
+    with (
+        patch(
+            "app.services.mcp.mcp_client.connected_tool_records",
+            new=AsyncMock(return_value=[]),
+        ),
+        patch(
+            "app.services.mcp.mcp_client.user_integration_repository.list_for_user",
+            new=AsyncMock(return_value=[]),
+        ),
     ):
         yield
 
