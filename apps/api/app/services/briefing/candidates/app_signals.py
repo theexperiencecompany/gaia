@@ -39,12 +39,13 @@ def change_notes(item: RememberedSignal, clock: UserClock) -> list[str]:
     if was is None:
         return []
     notes: list[str] = []
-    if was.due_at is not None and signal.due_at is not None:
+    if was.due_at is not None:
+        before = due_on(was.due_at, clock)
         notes.append(
-            DUE_MOVED.format(was=due_on(was.due_at, clock), now=due_on(signal.due_at, clock))
+            DUE_MOVED.format(was=before, now=due_on(signal.due_at, clock))
+            if signal.due_at is not None
+            else DUE_CLEARED.format(was=before)
         )
-    if was.due_cleared and item.memory is not None and item.memory.last_due_at is not None:
-        notes.append(DUE_CLEARED.format(was=due_on(item.memory.last_due_at, clock)))
     if was.title is not None:
         notes.append(RETITLED.format(was=was.title))
     if was.assignees is not None:

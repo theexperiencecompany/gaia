@@ -345,9 +345,45 @@ class TestWhatChangedSinceTheLastBrief:
 
     def test_a_cleared_due_date_is_said_and_nothing_else_changed_is_no_change(self) -> None:
         was = datetime(2026, 10, 23, 9, tzinfo=UTC)
+        held = self._held(last_due_at=was)
+        row = self._row()
 
-        assert changes(self._row(), self._held(last_due_at=was)) == SignalChanges(due_cleared=True)
+        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        [found] = app_signal_candidates([remembered], CLOCK)
+
+        assert remembered.previous == SignalChanges(due_at=was)
+        assert found.detail is not None
+        assert "no longer has a due date (was Fri Oct 23)" in found.detail
+        assert "due moved" not in found.detail
         assert changes(self._row(), self._held()) is None
+
+    def test_a_kept_due_date_and_a_first_due_date_are_no_due_change(self) -> None:
+        due = datetime(2026, 10, 26, 9, tzinfo=UTC)
+        held = self._held(last_title="Old name", last_due_at=due)
+        row = self._row(due_at=due)
+
+        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        [found] = app_signal_candidates([remembered], CLOCK)
+
+        assert remembered.previous == SignalChanges(title="Old name")
+        assert found.detail is not None
+        assert "due moved" not in found.detail
+        assert "no longer has a due date" not in found.detail
+        assert changes(self._row(due_at=due), self._held()) is None
+
+    def test_several_assignees_and_a_unitless_amount_read_plainly(self) -> None:
+        held = self._held(last_assignees=["Ana", "Cy"], last_amount=3.0)
+        row = self._row(people=["Bo", "Di"], people_role=PeopleRole.ASSIGNEE, amount=4.0)
+
+        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        [found] = app_signal_candidates([remembered], CLOCK)
+
+        assert found.detail is not None
+        assert "reassigned from Ana, Cy to Bo, Di" in found.detail
+        assert found.detail.endswith("amount was 3, now 4")
+
+    def test_an_amount_first_seen_today_is_no_change(self) -> None:
+        assert changes(self._row(amount=5.0), self._held()) is None
 
     def test_a_row_remembered_before_its_fields_were_tracked_has_no_history(self) -> None:
         untracked = _memory("9", last_state="Todo")
@@ -411,3 +447,17 @@ async def test_a_row_gone_since_the_last_brief_is_a_one_time_look_back_of_its_ap
     assert found.detail == (
         "gone from Linear since the last brief (last seen In Review): closed, done or no longer theirs"
     )
+    assert found.ref is not None
+    assert (found.ref.integration_id, found.ref.external_id) == ("linear", "ENG-7")
+
+
+async def test_a_gone_row_with_no_state_on_record_was_last_seen_open(
+    store: dict[str, AsyncMock],
+) -> None:
+    store["find_gone_since"].return_value = [_memory("ENG-8").model_copy(update={"gone_at": NOW})]
+
+    [found] = await gone_candidates(USER_ID, NOW - timedelta(days=1), {"linear": "Linear"})
+
+    assert found.title == "ENG-8"
+    assert found.detail is not None
+    assert "(last seen open)" in found.detail

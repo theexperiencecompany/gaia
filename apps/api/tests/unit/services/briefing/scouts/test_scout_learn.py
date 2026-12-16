@@ -286,6 +286,7 @@ class TestLearnFreezeReplay:
         # The agent's call, the freeze's verification replay, then the brief's replay.
         assert app.calls == [{"assignee": "me", "user_id": USER_ID}] * 3
         assert learned.signals == replayed
+        assert watched.complete is True
         [signal] = replayed
         assert (signal.app, signal.external_id, signal.title, signal.state, signal.people) == (
             "Linear",

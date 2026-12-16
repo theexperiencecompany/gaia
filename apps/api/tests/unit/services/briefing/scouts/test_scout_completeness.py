@@ -26,8 +26,8 @@ def _values(n: int) -> dict[str, object]:
 @pytest.mark.parametrize(
     ("args", "returned", "complete"),
     [
-        ({"first": 50}, 12, True),
-        ({"first": 50}, 50, False),
+        ({"first": 20}, 12, True),
+        ({"first": 20}, 20, False),
         ({"limit": 10}, 11, False),
         ({"assignee": "me"}, 12, True),
         ({"per_page": True}, 12, True),

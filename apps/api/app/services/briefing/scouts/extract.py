@@ -242,16 +242,21 @@ def _source_signals(
     return signals
 
 
+def source_items(source: SignalSource, values: Mapping[str, object]) -> list[object]:
+    """Return the list of items a source points at in the replay's results."""
+    steps = {step_id: StepResult(value=value) for step_id, value in values.items()}
+    path = f"{source.step_id}.{source.items_path}" if source.items_path else source.step_id
+    items = resolve_step(f"$steps.{path}", path, steps)
+    if not isinstance(items, list):
+        raise _shape_error(f"{source.step_id}'s items", items)
+    return items
+
+
 def extract_signals(
     integration: ScoutIntegration, sources: Sequence[SignalSource], values: Mapping[str, object]
 ) -> list[Signal]:
     """Return every readable item the sources point at as a signal, up to the safety ceiling."""
-    steps = {step_id: StepResult(value=value) for step_id, value in values.items()}
     signals: list[Signal] = []
     for source in sources:
-        path = f"{source.step_id}.{source.items_path}" if source.items_path else source.step_id
-        items = resolve_step(f"$steps.{path}", path, steps)
-        if not isinstance(items, list):
-            raise _shape_error(f"{source.step_id}'s items", items)
-        signals.extend(_source_signals(integration, source, items))
+        signals.extend(_source_signals(integration, source, source_items(source, values)))
     return signals[:SCOUT_SIGNAL_CEILING]

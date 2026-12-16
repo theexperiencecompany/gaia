@@ -421,9 +421,8 @@ def assignees_of(signal: "Signal") -> list[str]:
 class SignalChanges(BaseModel):
     """What a scout row's due date, title, assignees and amount were before they changed; None where unchanged."""
 
+    #: The due date before it moved or was cleared.
     due_at: datetime | None = None
-    #: The row had a due date before and has none now.
-    due_cleared: bool = False
     title: str | None = None
     assignees: list[str] | None = None
     amount: float | None = None

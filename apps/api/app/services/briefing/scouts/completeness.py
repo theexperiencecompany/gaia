@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from app.constants.scouts import SCOUT_PAGE_SIZE_ARGS, SCOUT_SIGNAL_CEILING
 from app.models.playbook_models import ForEachStep, PlaybookBody
 from app.models.scout_models import SignalSource
-from app.services.workflow.playbook.evaluator import StepResult, resolve_step
+from app.services.briefing.scouts.extract import source_items
 
 
 def read_is_complete(
@@ -23,16 +23,12 @@ def read_is_complete(
     if extracted >= SCOUT_SIGNAL_CEILING:
         return False
     steps = {step.label: step for step in playbook.steps}
-    results = {step_id: StepResult(value=value) for step_id, value in values.items()}
     for source in sources:
         step = steps.get(source.step_id)
         if step is None or isinstance(step, ForEachStep):
             return False
-        path = f"{source.step_id}.{source.items_path}" if source.items_path else source.step_id
-        items = resolve_step(f"$steps.{path}", path, results)
-        if not isinstance(items, list):
-            return False
-        if any(_fills(step.args.get(name), len(items)) for name in SCOUT_PAGE_SIZE_ARGS):
+        returned = len(source_items(source, values))
+        if any(_fills(step.args.get(name), returned) for name in SCOUT_PAGE_SIZE_ARGS):
             return False
     return True
 
