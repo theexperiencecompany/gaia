@@ -8,10 +8,10 @@ from sqlalchemy import (
     CheckConstraint,
     Computed,
     Date,
-    Float,
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
@@ -341,7 +341,7 @@ class SignalMemoryRow(Base):
     last_assignees: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default="{}"
     )
-    last_amount: Mapped[float | None] = mapped_column(Float)
+    last_amount: Mapped[float | None] = mapped_column(Numeric(asdecimal=False))
     changed_at: Mapped[datetime | None] = mapped_column(
         AwareDateTime(),
         comment="When the item's state, due date, title, assignees or amount last changed, as GAIA saw it",

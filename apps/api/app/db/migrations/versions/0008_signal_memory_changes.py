@@ -26,7 +26,7 @@ def upgrade() -> None:
             "last_assignees", postgresql.ARRAY(sa.Text()), server_default="{}", nullable=False
         ),
     )
-    op.add_column("signal_memory", sa.Column("last_amount", sa.Float()))
+    op.add_column("signal_memory", sa.Column("last_amount", sa.Numeric(asdecimal=False)))
     op.add_column(
         "signal_memory",
         sa.Column(
