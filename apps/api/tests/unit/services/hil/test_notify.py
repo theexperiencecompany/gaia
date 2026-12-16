@@ -234,7 +234,9 @@ async def test_a_question_in_a_chat_its_bot_follows_is_not_queued(
     assert await arq_queue.queued_jobs() == []
 
 
-async def test_a_connection_the_question_waits_on_is_queued_with_it(arq_queue: ArqRedis) -> None:
+async def test_a_connection_the_question_waits_on_is_queued_with_it(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
     connection = _asked().model_copy(
         update={
             "id": stable_object_id("connection"),

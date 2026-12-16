@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from arq import Retry
+from arq.connections import ArqRedis
 from fakeredis.aioredis import FakeRedis
 import pytest
 
@@ -497,7 +498,7 @@ async def test_the_batch_says_no_job_is_waiting_before_it_takes_anything(world: 
 
 
 async def test_an_ask_queued_while_the_batch_hands_over_is_left_for_the_next_batch(
-    world: World, fake_redis: FakeRedis, arq_queue: object
+    world: World, fake_redis: FakeRedis, arq_queue: ArqRedis
 ) -> None:
     world.asks = [_ask(1)]
     world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
@@ -513,7 +514,7 @@ async def test_an_ask_queued_while_the_batch_hands_over_is_left_for_the_next_bat
         await deliver_ask_batch(CTX, USER)
 
     assert world.announced == [wid(1)]
-    assert len(await arq_queue.queued_jobs()) == 2  # type: ignore[attr-defined]
+    assert len(await arq_queue.queued_jobs()) == 2
 
     world.told.side_effect = None
     world.batch_id = "batch-2"
