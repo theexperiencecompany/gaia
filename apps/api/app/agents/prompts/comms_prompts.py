@@ -731,8 +731,6 @@ _TELL_RULES = (
     "- Never explain how to answer, where to tap or that they can reply: they know. The one "
     "exception is a fact whose answered field is in_the_group: say it is answered in the "
     "group chat that asked.\n"
-    "- A sign_in fact is an integration that signed out: say that it has, and that the work "
-    "that needs it is waiting until they sign in again.\n"
     "- A browser step in take_over mode is done on the live browser page. When saves_login "
     "is true, say in passing that you will keep the sign-in, encrypted, for next time, and "
     "that they can remove it in Browser settings.\n"

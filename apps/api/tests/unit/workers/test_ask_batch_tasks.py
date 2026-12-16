@@ -24,10 +24,10 @@ from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.models.notification.notification_models import notification_id
 from app.models.tell_models import (
+    AccountSignedOut,
     AskedWhere,
     BrowserAsk,
     QuestionAsk,
-    SignInAsk,
     Tell,
     TellLink,
 )
@@ -419,9 +419,11 @@ async def test_three_runs_hitting_the_same_signed_out_integration_are_one_sign_i
     await deliver_ask_batch(CTX, USER)
 
     tell = _tell(world)
-    assert tell.facts == (SignInAsk(integration="PostHog"),)
+    assert tell.facts == (AccountSignedOut(integration="PostHog"),)
     assert tell.links == (
-        TellLink(purpose=LinkPurpose.SIGN_IN, url="/integrations?connect=posthog"),
+        TellLink(
+            purpose=LinkPurpose.RECONNECT, url="/integrations?connect=posthog", name="PostHog"
+        ),
     )
     assert sorted(world.announced) == sorted(sid(n) for n in (1, 2, 3))
 
@@ -432,7 +434,7 @@ async def test_two_signed_out_integrations_are_two_facts(world: World) -> None:
 
     await deliver_ask_batch(CTX, USER)
 
-    assert [f.integration for f in _tell(world).facts if isinstance(f, SignInAsk)] == [
+    assert [f.integration for f in _tell(world).facts if isinstance(f, AccountSignedOut)] == [
         "PostHog",
         "Notion",
     ]
@@ -466,7 +468,7 @@ async def test_a_question_about_a_runs_own_sign_in_is_not_a_second_item(world: W
 
     await deliver_ask_batch(CTX, USER)
 
-    assert [f.kind for f in _tell(world).facts] == ["sign_in"]
+    assert [f.kind for f in _tell(world).facts] == ["account_signed_out"]
 
 
 async def test_a_question_about_connecting_stays_when_the_integration_does_not_read_signed_out(

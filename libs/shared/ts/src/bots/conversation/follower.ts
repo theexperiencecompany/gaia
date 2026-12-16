@@ -81,7 +81,7 @@ import type {
   StreamingOptions,
 } from "./follower.types";
 import { OwedReactions } from "./owed-reactions";
-import { RATE_LIMIT_TOOL, rateLimitNotices } from "./rate-limit-notice";
+import { RATE_LIMIT_TOOL, rateLimitCards } from "./rate-limit-notice";
 import { ReplyDelivery } from "./reply-delivery";
 
 const logger = createBotLogger("shared", "conversation-follower");
@@ -405,7 +405,7 @@ export class ConversationFollower {
       : browserCards(item.timeline).length;
     const limits = held
       ? (held[RATE_LIMIT_TOOL] ?? 0)
-      : rateLimitNotices(item.timeline, links).length;
+      : rateLimitCards(item.timeline, links).length;
     this.browserRun(item.id).skip(steps);
     // Work that never hit a limit may still hit one when it runs again.
     if (limits > 0) this.limitTold.add(item.id);
@@ -566,10 +566,13 @@ export class ConversationFollower {
     timeline: ToolTimeline,
   ): Promise<void> {
     if (this.limitTold.has(itemId)) return;
-    const lines = rateLimitNotices(timeline, this.surface.links);
-    if (lines.length === 0) return;
+    const cards = rateLimitCards(timeline, this.surface.links);
+    if (cards.length === 0) return;
     this.limitTold.add(itemId);
-    await this.sendLines(lines);
+    for (const card of cards) {
+      // react-doctor-disable-next-line async-await-in-loop -- limit cards post in the order they were hit
+      await this.deliverCard(card);
+    }
   }
 
   private browserRun(itemId: string): BrowserProgress {
@@ -754,18 +757,21 @@ export class ConversationFollower {
     if (this.finishedReplies.has(reply.id)) return;
     this.finishedReplies.add(reply.id);
     this.clearPreview();
-    const tail = [
-      ...rateLimitNotices(reply.timeline, this.surface.links),
-      ...(reply.failure_line ? [reply.failure_line] : []),
-    ];
-    const says = reply.bubbles.length > 0 || tail.length > 0;
+    const limits = rateLimitCards(reply.timeline, this.surface.links);
+    const tail = reply.failure_line ? [reply.failure_line] : [];
+    const says =
+      reply.bubbles.length > 0 || tail.length > 0 || limits.length > 0;
     if (says && !this.open && (await this.surface.windowClosed())) {
       // Outside the platform's window only the approved template reaches the user.
-      if (await this.sendLines([...reply.bubbles, ...tail]))
-        this.summary.repliesDelivered += 1;
+      const lines = [...reply.bubbles, ...tail, ...limits.map(renderCardText)];
+      if (await this.sendLines(lines)) this.summary.repliesDelivered += 1;
     } else {
       await this.streamReply(reply);
       await this.sendLines(tail);
+      for (const card of limits) {
+        // react-doctor-disable-next-line async-await-in-loop -- limit cards post in the order they were hit
+        await this.deliverCard(card);
+      }
     }
     await this.renderTimelineCards(reply.timeline);
     for (const file of reply.files) {

@@ -29,7 +29,6 @@ from app.api.v1.middleware.tiered_rate_limiter import (
     RateLimitExceededException,
 )
 from app.config.rate_limits import RateLimitPeriod
-from app.config.settings import settings
 from app.constants.agents import (
     PLAYBOOK_FALLBACK_CONTEXT_KEY,
     PLAYBOOK_REPLAY_STREAM_ID_PREFIX,
@@ -43,7 +42,7 @@ from app.constants.cache import (
     WORKFLOW_FIRE_ADMISSION_TTL,
 )
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.constants.user_activity import ActivityStatus
 from app.constants.waits import WAIT_MET_CONTEXT_KEY, WaiterKind
 from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
@@ -84,6 +83,7 @@ from app.models.payment_models import PlanType
 from app.models.playbook_models import PlaybookDocument, PlaybookRunOutcome, PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
+from app.models.tell_models import Tell, TellLink, WorkflowPaused
 from app.models.trigger_gate_models import QuietHoursBypass, QuietHoursHold, QuietHoursStamp
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_execution_models import (
@@ -106,12 +106,12 @@ from app.models.workflow_models import (
 )
 from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.analytics_service import capture
-from app.services.briefing.formats import listed
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
 from app.services.conversation.log import Accepted, accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
+from app.services.conversation.tell import tell_user
 from app.services.conversation.work_log import (
     WorkReport,
     record_work_carried,
@@ -580,20 +580,6 @@ async def _limit_notice_already_sent(workflow: Workflow) -> bool:
     return not await workflow_repository.claim_limit_notice(workflow.user_id, workflow.id)
 
 
-def _paused_notice_text(workflow_title: str, missing: list[IntegrationRef]) -> str:
-    """Say which workflow paused, for which apps, with a link that reconnects each one."""
-    frontend = settings.FRONTEND_URL.rstrip("/")  # pragma: no mutate — "XX/XX" strips the same "/"
-    apps = listed([ref.name for ref in missing])
-    verb = "isn't" if len(missing) == 1 else "aren't"
-    links = listed(
-        [f"[{ref.name}]({frontend}{integration_connect_path(ref.id)})" for ref in missing]
-    )
-    return (
-        f"{workflow_title} is paused because {apps} {verb} connected. "
-        f"Reconnect {links} and it'll resume automatically."
-    )
-
-
 async def _notify_workflow_paused_for_integrations(
     workflow: Workflow, missing: list[IntegrationRef], fired_at: datetime
 ) -> None:
@@ -603,41 +589,34 @@ async def _notify_workflow_paused_for_integrations(
     error. The workflow is already paused, so a lost notice costs one
     message, not one per occurrence.
     """
-    first = missing[0]
-    message = _paused_notice_text(workflow.title, missing)
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(
                     workflow.user_id, "workflow_paused", workflow.id, fired_at.isoformat()
                 ),
                 user_id=workflow.user_id,
+                facts=(
+                    WorkflowPaused(
+                        workflow=workflow.title, missing_apps=tuple(ref.name for ref in missing)
+                    ),
+                ),
+                # One button per app: each reconnects one, and the workflow resumes once all are.
+                links=tuple(
+                    TellLink(
+                        purpose=LinkPurpose.RECONNECT,
+                        url=integration_connect_path(ref.id),
+                        name=ref.name,
+                    )
+                    for ref in missing
+                ),
                 source=NotificationSourceEnum.INTEGRATION_EXPIRED,
                 type=NotificationType.WARNING,
-                content=NotificationContent(
-                    title=workflow.title,
-                    body=message,
-                    actions=[
-                        NotificationAction(
-                            type=ActionType.REDIRECT,
-                            label=f"Connect {first.name}",
-                            style=ActionStyle.PRIMARY,
-                            config=ActionConfig(
-                                redirect=RedirectConfig(
-                                    url=integration_connect_path(first.id),
-                                    open_in_new_tab=False,
-                                    close_notification=True,
-                                )
-                            ),
-                        )
-                    ],
-                ),
                 details=WorkflowPausedNotification(
                     kind=NotificationKind.WORKFLOW_PAUSED,
                     workflow_id=workflow.id,
                     missing_integrations=[ref.id for ref in missing],
                 ),
-                message=message,
             )
         )
     except Exception as notify_err:

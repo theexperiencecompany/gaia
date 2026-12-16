@@ -794,7 +794,6 @@ const redditFixture: RedditData = {
 const integrationConnectionFixture: Record<string, unknown> = {
   integration_id: "gcal",
   integration_name: "Google Calendar",
-  message: "Connect Google Calendar to let GAIA schedule events for you.",
   icon_url:
     "https://www.google.com/calendar/images/ext/calendar_ext_favicon.png",
   connect_url: "/integrations/connect/gcal",

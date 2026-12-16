@@ -39,9 +39,9 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.tell_models import (
+    AccountSignedOut,
     AskedWhere,
     QuestionAsk,
-    SignInAsk,
     Tell,
     TellFact,
     TellLink,
@@ -148,9 +148,13 @@ async def _chat_of_waiter(wait: WaitDocument) -> str | None:
 async def _sign_in_ask(waits: list[WaitDocument]) -> _Ask:
     """One ask for an integration however many runs hit it signed out."""
     first = waits[0]
-    link = TellLink(purpose=LinkPurpose.SIGN_IN, url=integration_connect_path(first.subject_id))
+    link = TellLink(
+        purpose=LinkPurpose.RECONNECT,
+        url=integration_connect_path(first.subject_id),
+        name=first.subject_name,
+    )
     return _Ask(
-        SignInAsk(integration=first.subject_name),
+        AccountSignedOut(integration=first.subject_name),
         link,
         tuple(waits),
         (),

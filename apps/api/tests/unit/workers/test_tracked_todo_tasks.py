@@ -115,13 +115,13 @@ from app.models.conversation_log_models import (
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
 )
 from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import AllowanceNotice, Tell
 from app.models.todo_models import (
     ExternalRef,
     ExternalRefSource,
@@ -143,9 +143,9 @@ from app.models.trigger_subscription_models import (
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitMetPayload
 from app.models.workflow_models import TriggerType
+from app.services import usage_heads_up
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
-from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todos import open_state
 from app.services.todos.open_state import spread_offset
@@ -1338,13 +1338,13 @@ def _wall(reset: datetime) -> CostBudgetExceededException:
 
 
 class _NotifyOncePerId:
-    """notify's contract (tests/contracts/test_notifications_repository.py): a repeated id sends nothing."""
+    """A tell's contract: keyed by its id, so a repeated id is queued and sent once."""
 
     def __init__(self) -> None:
-        self.sent: list[NotificationRequest] = []
+        self.sent: list[Tell] = []
         self._seen: set[str] = set()
 
-    async def __call__(self, request: NotificationRequest) -> None:
+    async def __call__(self, request: Tell) -> None:
         if request.id not in self._seen:
             self._seen.add(request.id)
             self.sent.append(request)
@@ -1376,7 +1376,7 @@ class TestTriggeredExecutionGating:
             patch(f"{MODULE}._execute_on_executor", via_agent),
             patch(f"{MODULE}.enforce_cost_budget", budget),
             patch(f"{MODULE}._execute_on_executor", via_agent),
-            patch.object(notification_service, "notify", notify),
+            patch.object(usage_heads_up, "tell_user", notify),
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
@@ -1474,9 +1474,12 @@ class TestTriggeredExecutionGating:
         assert other.user_id == "6812f0b3c9a14e2b7d5a91d0"
         assert first.user_id == OWNER_ID
         assert first.source is NotificationSourceEnum.USAGE_LIMIT
-        assert first.content.title == "Your tracked todos are paused"
-        assert "paused until December 3, when your allowance resets" in first.content.body
-        assert "paused until January 3, when your allowance resets" in renewed.content.body
+        assert [fact.resets_on for fact in first.facts if isinstance(fact, AllowanceNotice)] == [
+            "December 3"
+        ]
+        assert [fact.resets_on for fact in renewed.facts if isinstance(fact, AllowanceNotice)] == [
+            "January 3"
+        ]
 
     async def test_a_wall_that_names_no_reset_fails_loudly_for_its_todo(self):
         unnamed = CostBudgetExceededException(feature=TRIGGER_TODO_FEATURE_KEY, reset_time=None)

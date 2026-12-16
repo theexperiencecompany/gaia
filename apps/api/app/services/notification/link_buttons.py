@@ -15,7 +15,7 @@ def link_button(link: TellLink) -> NotificationAction:
     """Return the link as a button under the message; the live browser opens outside the app."""
     return NotificationAction(
         type=ActionType.REDIRECT,
-        label=LINK_BUTTON_LABELS[link.purpose],
+        label=LINK_BUTTON_LABELS[link.purpose].format(name=link.name),
         style=ActionStyle.PRIMARY,
         config=ActionConfig(
             redirect=RedirectConfig(

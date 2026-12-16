@@ -127,8 +127,6 @@ class LinkPurpose(StrEnum):
     ANSWER_IN_CHAT = "answer_in_chat"
     #: The live browser the user takes a step in.
     LIVE_BROWSER = "live_browser"
-    #: The page that signs the user in to an integration again.
-    SIGN_IN = "sign_in"
     #: One todo's page, or the todo list.
     OPEN_TODO = "open_todo"
     OPEN_TODOS = "open_todos"
@@ -139,19 +137,21 @@ class LinkPurpose(StrEnum):
     #: The user's workflows, or one workflow run.
     OPEN_WORKFLOWS = "open_workflows"
     OPEN_RUN = "open_run"
+    #: Sign back in to, or connect, one integration; its label names the integration.
+    RECONNECT = "reconnect"
 
 
 #: The label of each link's button: a control's name, never part of the message.
 LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.ANSWER_IN_CHAT: "Open in GAIA",
     LinkPurpose.LIVE_BROWSER: "Open the browser",
-    LinkPurpose.SIGN_IN: "Sign in again",
     LinkPurpose.OPEN_TODO: "View todo",
     LinkPurpose.OPEN_TODOS: "Review todos",
     LinkPurpose.OPEN_MEMORIES: "View memories",
     LinkPurpose.OPEN_HOLO_CARD: "See your holo card",
     LinkPurpose.OPEN_WORKFLOWS: "View workflows",
     LinkPurpose.OPEN_RUN: "Open this run",
+    LinkPurpose.RECONNECT: "Reconnect {name}",
 }
 
 #: How long asks from GAIA's own work gather before they go out as one message.
