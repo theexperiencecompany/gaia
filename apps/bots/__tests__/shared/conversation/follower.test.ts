@@ -1285,7 +1285,7 @@ describe("a browser run on a work item", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
       { op: "photo", url: SHOT, caption: "Opening example.test" },
-      { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+      { op: "notice", bubbles: [REPLAY] },
     ]);
   });
 
@@ -1358,7 +1358,7 @@ describe("a browser run on a work item", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
       { op: "photo", url: SHOT, caption: "Opening example.test" },
-      { op: "dm", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+      { op: "dm", bubbles: [REPLAY] },
     ]);
   });
 
@@ -1378,7 +1378,7 @@ describe("a browser run on a work item", () => {
     expect(follower.deliveryFailed).toBe(false);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
       { op: "notice", bubbles: [`Opening example.test\n${SHOT}`] },
-      { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+      { op: "notice", bubbles: [REPLAY] },
     ]);
   });
 
@@ -1424,7 +1424,7 @@ describe("a browser run on a work item", () => {
     ]);
     expect(follower.finished).toBe(true);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
-      { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+      { op: "notice", bubbles: [REPLAY] },
     ]);
   });
 

@@ -118,8 +118,9 @@ from app.services.conversation.work_log import (
     record_work_finished,
 )
 from app.services.cost_budget import format_reset_date
-from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
+from app.services.links.placeholders import resolve_link_placeholders
 from app.services.links.service import attach_link
+from app.services.links.urls import build_url
 from app.services.notification_service import notification_service
 from app.services.question_service import open_question_of, take_question_of
 from app.services.quiet_hours import message_class
@@ -1075,12 +1076,12 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose
         ) from exc
 
 
-async def _run_link_line(user_id: str, execution_id: str) -> str:
-    """Return the closing line linking the run's page by its placeholder; "" when no link is live."""
-    target = RecordTarget(type=ShortLinkTargetType.WORKFLOW_RUN, id=execution_id)
-    if await attach_link(user_id, target) is None:
-        return ""
-    return f"\n\n[Open this run]({link_placeholder(target)})"
+async def _run_url(user_id: str, execution_id: str) -> str | None:
+    """Return the run's page as a link, a button under its result; None when no link is live."""
+    link = await attach_link(
+        user_id, RecordTarget(type=ShortLinkTargetType.WORKFLOW_RUN, id=execution_id)
+    )
+    return None if link is None else build_url(link.slug)
 
 
 @unit_of_work
@@ -1123,11 +1124,10 @@ async def _notify_run_finished(
     now goes out through the one notify pipeline (URGENT when the trigger gate let it
     through quiet hours); brief holds it for the next daily brief, or goes now when no
     brief will carry it; silent leaves it in its conversation. Best-effort: the result
-    is already there. What leaves the conversation closes on the run's link, every placeholder resolved.
+    is already there. What leaves the conversation has every placeholder resolved, the run's page as a button.
     """
     try:
-        link_line = await _run_link_line(workflow.user_id, execution_id)
-        text = await resolve_link_placeholders(workflow.user_id, text + link_line)
+        text = await resolve_link_placeholders(workflow.user_id, text)
         if delivery is WorkflowDelivery.BRIEF and not await brief_will_carry(workflow.user_id):
             log.info(
                 f"{LogTag.WORKFLOW} Workflow result sent now: no daily brief will carry it",
@@ -1151,6 +1151,7 @@ async def _notify_run_finished(
                     conversation_id=conversation_id,
                     text=text,
                     message_class=message_class(broke_through),
+                    run_url=await _run_url(workflow.user_id, execution_id),
                 ),
             )
         await _record_delivery(

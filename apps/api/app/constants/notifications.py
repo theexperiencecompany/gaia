@@ -129,6 +129,16 @@ class LinkPurpose(StrEnum):
     LIVE_BROWSER = "live_browser"
     #: The page that signs the user in to an integration again.
     SIGN_IN = "sign_in"
+    #: One todo's page, or the todo list.
+    OPEN_TODO = "open_todo"
+    OPEN_TODOS = "open_todos"
+    #: The memories GAIA keeps.
+    OPEN_MEMORIES = "open_memories"
+    #: The user's public holo card.
+    OPEN_HOLO_CARD = "open_holo_card"
+    #: The user's workflows, or one workflow run.
+    OPEN_WORKFLOWS = "open_workflows"
+    OPEN_RUN = "open_run"
 
 
 #: The label of each link's button: a control's name, never part of the message.
@@ -136,6 +146,12 @@ LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.ANSWER_IN_CHAT: "Open in GAIA",
     LinkPurpose.LIVE_BROWSER: "Open the browser",
     LinkPurpose.SIGN_IN: "Sign in again",
+    LinkPurpose.OPEN_TODO: "View todo",
+    LinkPurpose.OPEN_TODOS: "Review todos",
+    LinkPurpose.OPEN_MEMORIES: "View memories",
+    LinkPurpose.OPEN_HOLO_CARD: "See your holo card",
+    LinkPurpose.OPEN_WORKFLOWS: "View workflows",
+    LinkPurpose.OPEN_RUN: "Open this run",
 }
 
 #: How long asks from GAIA's own work gather before they go out as one message.
@@ -159,30 +175,8 @@ TELL_RETRY_DELAY = timedelta(seconds=15)
 # In-app route a notification action redirects to. Shared so the memory-backfill
 # and Gmail-personalization notifications can't drift onto different pages.
 MEMORY_SETTINGS_URL = "/settings/memory"
-
-# Workflow-completion copy: first-person and casual. Each entry is (title, body);
-# {title} is the workflow name, one pair picked per run. In-app (web) heads-up
-# with a "View Results" button, so bodies never claim a place like "in your chat".
-WORKFLOW_DONE_COPY: tuple[tuple[str, str], ...] = (
-    ("sorted {title} for you", "it's all ready whenever you are 🙌"),
-    ("{title} is done", "had a proper look, everything's ready for you"),
-    ("just wrapped up {title}", "pulled it all together, take a peek"),
-    ("handled {title} for you", "all done end to end, give it a look"),
-    ("finished {title}", "got everything ready for you to check out"),
-    ("{title}: all set", "took care of it, here's what I found"),
-)
-
-
-def pick_workflow_done_copy(workflow_id: str, title: str, salt: str) -> tuple[str, str]:
-    """Pick one human completion title/body, rotating per run, no RNG.
-
-    salt (a per-run value such as a timestamp) only seeds the rotation so the
-    same workflow doesn't always read identically; it is never shown to the user.
-    """
-    seed = sum(ord(c) for c in f"{workflow_id}{salt}")
-    title_tmpl, body = WORKFLOW_DONE_COPY[seed % len(WORKFLOW_DONE_COPY)]
-    return title_tmpl.format(title=title), body
-
+#: The user's workflows page.
+WORKFLOWS_PATH = "/workflows"
 
 # A photo caption's limit on Telegram and WhatsApp; post_to_platform_chat carries
 # the rest of a longer caption as follow-up text.

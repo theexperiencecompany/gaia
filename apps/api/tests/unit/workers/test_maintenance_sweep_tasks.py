@@ -29,8 +29,10 @@ from app.models.notification.notification_models import (
     NotificationType,
     notification_id,
 )
+from app.models.tell_models import TodoAttention, TodoState
 from app.models.todo_models import TodoDocument
 from app.models.user_activity_models import UserActivityRow
+from app.services.todos.todo_notifications import todo_link
 from app.workers.tasks.maintenance_sweep_tasks import (
     DORMANT_DAYS,
     NOTIFICATION_BACKOFF_DAYS,
@@ -122,7 +124,7 @@ def _sweep_patches(**overrides) -> tuple[MagicMock, dict[str, AsyncMock], list]:
         patch(f"{MODULE}.todo_repository.update", mocks["store_schedule"]),
         patch(f"{MODULE}.record_todo_activity", mocks["activity"]),
         patch(f"{MODULE}.todo_repository.add_labels", mocks["add_labels"]),
-        patch(f"{MODULE}.notification_service.notify", mocks["notify"]),
+        patch(f"{MODULE}.tell_user", mocks["notify"]),
         patch(f"{MODULE}.tracked_todo_service.normalize_stored_canvas", mocks["migrate"]),
     ]
     return pool, mocks, patches
@@ -311,7 +313,7 @@ class TestHealthCheckExpired:
                 f"{MODULE}._health_check_verdict",
                 AsyncMock(return_value="NOTIFY: Your todo expired and needs a decision."),
             ),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.record_todo_activity", AsyncMock()) as activity,
         ):
             outcome = await _health_check_expired(_doc(title="Ship the report"), pool)
@@ -330,13 +332,15 @@ class TestHealthCheckExpired:
         assert request.user_id == "user-1"
         assert request.source == NotificationSourceEnum.BACKGROUND_JOB
         assert request.type == NotificationType.WARNING
-        assert request.content.title == "Expired: Ship the report"
-        assert request.content.body == "Your todo expired and needs a decision."
-        assert request.content.actions[0].label == "View todo"
-        assert (
-            request.content.actions[0].config.redirect.url
-            == "/todos?todoId=d7071d09ca908f903e13d1b4"
+        # Facts for GAIA to word, never "Expired: …" built here.
+        assert request.facts == (
+            TodoAttention(
+                todo="Ship the report",
+                state=TodoState.EXPIRED,
+                finding="Your todo expired and needs a decision.",
+            ),
         )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         assert request.details == TodoNotification(
             kind=NotificationKind.TODO, todo_id="d7071d09ca908f903e13d1b4"
         )
@@ -351,7 +355,7 @@ class TestHealthCheckExpired:
                 f"{MODULE}._health_check_verdict",
                 AsyncMock(return_value="NOTIFY: still expired"),
             ),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
         ):
             outcome = await _health_check_expired(_doc(), pool)
 
@@ -367,7 +371,7 @@ class TestHealthCheckExpired:
                 f"{MODULE}._health_check_verdict",
                 AsyncMock(side_effect=ValueError("No human message or selected tool")),
             ),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             pytest.raises(ValueError, match="No human message"),
         ):
             await _health_check_expired(_doc(), pool)
@@ -488,7 +492,7 @@ class TestNotifyOverdue:
         notify = AsyncMock()
         add_labels = AsyncMock()
         with (
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.todo_repository.add_labels", add_labels),
             patch(f"{MODULE}.record_todo_activity", AsyncMock()) as activity,
         ):
@@ -501,8 +505,10 @@ class TestNotifyOverdue:
 
         assert result is True
         request = notify.await_args.args[0]
-        assert request.content.title == "Overdue: Pay the invoice"
-        assert "2 days ago" in request.content.body
+        assert request.facts == (
+            TodoAttention(todo="Pay the invoice", state=TodoState.OVERDUE, days=2),
+        )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         add_labels.assert_awaited_once_with(
             "d7071d09ca908f903e13d1b4", user_id="user-1", labels=["needs-follow-up"]
         )
@@ -518,7 +524,7 @@ class TestNotifyOverdue:
         pool.get = AsyncMock(return_value="4")
         notify = AsyncMock()
         with (
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.todo_repository.add_labels", AsyncMock()),
         ):
             result = await _notify_overdue(_doc(), pool)
@@ -573,14 +579,14 @@ class TestRegisterNotification:
 
 
 # ---------------------------------------------------------------------------
-# _send_user_dormant_digest — redirect-action tests moved to test_todo_notifications.py
+# _send_user_dormant_digest — the todo link itself is tested in test_todo_notifications.py
 # ---------------------------------------------------------------------------
 
 
 class TestSendUserDormantDigest:
     async def test_single_todo_digest(self):
         notify = AsyncMock()
-        with patch(f"{MODULE}.notification_service.notify", notify):
+        with patch(f"{MODULE}.tell_user", notify):
             await _send_user_dormant_digest(
                 "user-1", [_doc(title="Unfinished thing", activity_at=NOW - timedelta(days=7))], NOW
             )
@@ -590,19 +596,17 @@ class TestSendUserDormantDigest:
         assert request.user_id == "user-1"
         assert request.source == NotificationSourceEnum.BACKGROUND_JOB
         assert request.type == NotificationType.INFO
-        assert request.content.title == "1 dormant todo needs attention"
-        assert request.content.body == "- Unfinished thing (idle 7d)"
+        assert request.facts == (
+            TodoAttention(todo="Unfinished thing", state=TodoState.DORMANT, days=7),
+        )
         assert request.details == DormantTodosNotification(
             kind=NotificationKind.DORMANT_TODOS, todo_count=1
         )
-        assert (
-            request.content.actions[0].config.redirect.url
-            == "/todos?todoId=d7071d09ca908f903e13d1b4"
-        )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
 
     async def test_multi_todo_digest_counts_and_links_to_the_list(self):
         notify = AsyncMock()
-        with patch(f"{MODULE}.notification_service.notify", notify):
+        with patch(f"{MODULE}.tell_user", notify):
             await _send_user_dormant_digest(
                 "user-1",
                 [
@@ -617,14 +621,16 @@ class TestSendUserDormantDigest:
             )
 
         request = notify.await_args.args[0]
-        assert request.content.title == "2 dormant todos need attention"
-        assert request.content.body == "- One (idle 10d)\n- Two (idle 3d)"
-        assert request.content.actions[0].label == "Review todos"
-        assert request.content.actions[0].config.redirect.url == "/todos"
+        # Several todos are one message GAIA writes, linking the list.
+        assert request.facts == (
+            TodoAttention(todo="One", state=TodoState.DORMANT, days=10),
+            TodoAttention(todo="Two", state=TodoState.DORMANT, days=3),
+        )
+        assert request.links == (todo_link(None),)
 
     async def test_notification_failure_is_swallowed(self):
         with patch(
-            f"{MODULE}.notification_service.notify",
+            f"{MODULE}.tell_user",
             AsyncMock(side_effect=RuntimeError("notification bus down")),
         ):
             await _send_user_dormant_digest("user-1", [_doc()], NOW)
@@ -894,7 +900,7 @@ class TestMaintenanceSweep:
         )
         mocks["notify"].assert_awaited_once()
         request = mocks["notify"].await_args.args[0]
-        assert request.content.title == "1 dormant todo needs attention"
+        assert [fact.state for fact in request.facts] == [TodoState.DORMANT]
 
     async def test_todo_inside_its_cooldown_is_skipped_entirely(self):
         def _exists(key: str) -> int:
@@ -1078,11 +1084,8 @@ class TestSweepSurvivesOneFailingTodo:
         # The survivor is digested; the failed todo is not notified on the
         # strength of a check that never produced a verdict.
         request = mocks["notify"].await_args.args[0]
-        assert request.content.title == "1 dormant todo needs attention"
-        assert (
-            request.content.actions[0].config.redirect.url
-            == "/todos?todoId=ff482e15f3661af2ae270368"
-        )
+        assert [fact.state for fact in request.facts] == [TodoState.DORMANT]
+        assert request.links == (todo_link("ff482e15f3661af2ae270368"),)
 
         # Failing loud is the other half of the fix — a silent skip would hide
         # the next oversized canvas exactly as long as this one hid.
@@ -1107,7 +1110,7 @@ class TestExpiredTierContainment:
         with (
             patch(f"{MODULE}._read_canvas", canvas),
             patch(f"{MODULE}._health_check_verdict", health),
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+            patch(f"{MODULE}.tell_user", AsyncMock()),
         ):
             outcome = await _health_check_expired(doc, pool)
 
@@ -1169,7 +1172,9 @@ class TestOverdueTier:
             summary == "archived:0 notified_expired:0 notified_overdue:1 requeued:0 digest_items:0"
         )
         request = mocks["notify"].await_args.args[0]
-        assert request.content.title == "Overdue: Follow up with the client"
+        assert [(fact.todo, fact.state) for fact in request.facts] == [
+            ("Follow up with the client", TodoState.OVERDUE)
+        ]
         mocks["add_labels"].assert_awaited_once_with(
             "d4c532879b41de5d2d5835a7", user_id="user-1", labels=["needs-follow-up"]
         )

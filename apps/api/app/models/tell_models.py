@@ -13,7 +13,11 @@ from app.constants.browser import HandoffMode
 from app.constants.notifications import LinkPurpose, ProactiveMessageClass
 from app.models.hil_models import ApprovalDetail
 from app.models.notification.details_models import NotificationDetails
-from app.models.notification.notification_models import ChannelConfig, NotificationSourceEnum
+from app.models.notification.notification_models import (
+    ChannelConfig,
+    NotificationSourceEnum,
+    NotificationType,
+)
 from app.models.wire_models import WireModel
 
 
@@ -89,8 +93,72 @@ class SignInAsk(WireModel):
     integration: str
 
 
+class TodoState(StrEnum):
+    """Why a tracked todo needs the user's look."""
+
+    EXPIRED = "expired"
+    OVERDUE = "overdue"
+    #: Nothing has happened on it for a long while.
+    DORMANT = "dormant"
+
+
+class TodoAttention(WireModel):
+    """A tracked todo that needs the user's look."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["todo_attention"] = "todo_attention"
+    todo: str
+    state: TodoState
+    #: Days overdue, or idle.
+    days: int | None = None
+    #: What GAIA's check of the todo found, in its own words.
+    finding: str | None = None
+
+
+class WatchFired(WireModel):
+    """An event a tracked todo watches happened, and its run had nothing to say about it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["watch_fired"] = "watch_fired"
+    todo: str
+    event: str
+
+
+class MemoriesAdded(WireModel):
+    """GAIA saved a batch of memories about the user."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["memories_added"] = "memories_added"
+    #: Where they came from, e.g. "your past conversations", "your inbox".
+    learned_from: str
+    #: The user's holo card was built from the same reading.
+    holo_card_ready: bool = False
+
+
+class WorkflowsSetUp(WireModel):
+    """GAIA set up workflows for the user after they connected an integration."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["workflows_set_up"] = "workflows_set_up"
+    integration: str
+    #: Each workflow, as its title and what it does.
+    workflows: tuple[str, ...]
+
+
 TellFact = Annotated[
-    ApprovalAsk | QuestionAsk | BrowserAsk | SignInAsk, Field(discriminator="kind")
+    ApprovalAsk
+    | QuestionAsk
+    | BrowserAsk
+    | TodoAttention
+    | WatchFired
+    | MemoriesAdded
+    | WorkflowsSetUp
+    | SignInAsk,
+    Field(discriminator="kind"),
 ]
 
 
@@ -104,13 +172,18 @@ class Tell(BaseModel):
 
     id: str
     user_id: str
-    #: The conversation the facts come from; its recent turns are the writer's context.
-    conversation_id: str
+    #: The conversation the facts come from, whose recent turns are the writer's context, and
+    #: where the message lands when routing picks it; None for a fact of no conversation.
+    conversation_id: str | None = None
     facts: tuple[TellFact, ...] = Field(min_length=1)
     links: tuple[TellLink, ...] = ()
     source: NotificationSourceEnum
-    channels: tuple[ChannelConfig, ...]
+    #: Where it goes; empty lets the notify pipeline route it (inbox, chat app, conversation, push).
+    channels: tuple[ChannelConfig, ...] = ()
     details: NotificationDetails | None = None
+    type: NotificationType = NotificationType.INFO
+    #: 1 is highest, as the notification's.
+    priority: int = Field(default=3, ge=1, le=5)
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
 
 

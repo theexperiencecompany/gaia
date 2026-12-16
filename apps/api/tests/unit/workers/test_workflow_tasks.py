@@ -40,15 +40,10 @@ from app.models.notification.details_models import (
     WorkflowFailedNotification,
 )
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
     ChannelDeliveryStatus,
-    NotificationAction,
     NotificationSourceEnum,
     NotificationStatus,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
 from app.models.playbook_models import PlaybookRunOutcome, PlaybookRunStatus
@@ -1218,7 +1213,7 @@ class TestWorkflowNotificationSenders:
     """Tests for the workflow completion/failure notification senders."""
 
     async def test_a_run_result_is_one_notification_keyed_by_its_execution(self) -> None:
-        """The inbox gets a short heads-up with a link; a chat app gets the result itself."""
+        """The run's own reply is the whole message; its chat and its page are buttons, never words."""
         with (
             patch(
                 "app.services.workflow.notifications.notification_service",
@@ -1237,31 +1232,27 @@ class TestWorkflowNotificationSenders:
                     conversation_id="conv_xyz",
                     text="Three meetings today.",
                     message_class=ProactiveMessageClass.URGENT,
+                    run_url="https://gaia.test/l/run123",
                 ),
             )
 
         (notif_req,) = mock_notif.notify.call_args.args
         assert notif_req.id == notification_id(USER_ID, "workflow_result", "exec_9")
-        # Human copy: phrasing rotates, but the workflow name is woven into the title.
-        assert "Morning Briefing" in notif_req.content.title
-        assert notif_req.content.body
+        # No canned copy: the inbox titles it by the workflow and reads GAIA's own reply.
+        assert (notif_req.content.title, notif_req.content.body) == (
+            "Morning Briefing",
+            "Three meetings today.",
+        )
         assert notif_req.message == "Three meetings today."
         assert notif_req.message_class is ProactiveMessageClass.URGENT
         # Routed by the pipeline, not pinned to the inbox.
         assert notif_req.channels == []
         assert notif_req.type is NotificationType.SUCCESS
-        (action,) = notif_req.content.actions
-        expected_action = NotificationAction(
-            type=ActionType.REDIRECT,
-            label="View Results",
-            style=ActionStyle.PRIMARY,
-            config=ActionConfig(
-                redirect=RedirectConfig(
-                    url="/c/conv_xyz", open_in_new_tab=False, close_notification=True
-                )
-            ),
-        )
-        assert action.model_dump(exclude={"id"}) == expected_action.model_dump(exclude={"id"})
+        assert [
+            (action.label, action.config.redirect.url)
+            for action in notif_req.content.actions or []
+            if action.config.redirect
+        ] == [("Open in GAIA", "/c/conv_xyz"), ("Open this run", "https://gaia.test/l/run123")]
         assert notif_req.details == WorkflowCompletedNotification(
             kind=NotificationKind.WORKFLOW_COMPLETED, workflow_id="wf_1", conversation_id="conv_xyz"
         )
@@ -1412,7 +1403,7 @@ class TestRunResultRoutesByDelivery:
         await self._route(WorkflowDelivery.BRIEF, log=log)
         log.set.assert_called_once_with(workflow_delivery="brief")
 
-    async def test_the_result_closes_on_the_runs_link_with_every_placeholder_resolved(
+    async def test_the_result_carries_the_runs_link_as_a_button_with_every_placeholder_resolved(
         self,
     ) -> None:
         """Regression: the runtime merge dropped the run's link from the delivered result."""
@@ -1437,7 +1428,8 @@ class TestRunResultRoutesByDelivery:
                 broke_through=False,
             )
         url = build_url("run123")
-        assert notify.await_args.kwargs["run"].text == f"Done: {url}\n\n[Open this run]({url})"
+        run = notify.await_args.kwargs["run"]
+        assert (run.text, run.run_url) == (f"Done: {url}", url)
         attach.assert_awaited_once_with(USER_ID, target)
         assert {call.args[0] for call in live.await_args_list} == {USER_ID}
 
