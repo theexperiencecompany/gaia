@@ -885,10 +885,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Replay Page
-         * @description Standalone recap slideshow for a finished session: its code is the capability.
+         * Replay Frames
+         * @description The frames the web app's recap page plays for a finished session: its code is the capability.
          */
-        get: operations["browser_replay_page"];
+        get: operations["browser_replay_frames"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8302,6 +8302,14 @@ export interface components {
          * @enum {string}
          */
         BrowserLoginSource: "import";
+        /**
+         * BrowserReplayResponse
+         * @description Body of ``GET /browser/replays/{code}``: the recap page's frames, in step order.
+         */
+        BrowserReplayResponse: {
+            /** Frames */
+            frames: components["schemas"]["BrowserTaskFrame"][];
+        };
         /**
          * BrowserResultSnapshot
          * @description Immutable snapshot of the final result for the task record.
@@ -22414,6 +22422,7 @@ export type BrowserImportRequest = components['schemas']['BrowserImportRequest']
 export type BrowserImportResponse = components['schemas']['BrowserImportResponse'];
 export type BrowserLoginResponse = components['schemas']['BrowserLoginResponse'];
 export type BrowserLoginSource = components['schemas']['BrowserLoginSource'];
+export type BrowserReplayResponse = components['schemas']['BrowserReplayResponse'];
 export type BrowserResultSnapshot = components['schemas']['BrowserResultSnapshot'];
 export type BrowserSessionSnapshot = components['schemas']['BrowserSessionSnapshot'];
 export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus'];
@@ -25503,7 +25512,7 @@ export interface operations {
             };
         };
     };
-    browser_replay_page: {
+    browser_replay_frames: {
         parameters: {
             query?: never;
             header?: never;
@@ -25538,7 +25547,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/html": string;
+                    "application/json": components["schemas"]["BrowserReplayResponse"];
                 };
             };
             /** @description Unprocessable Entity */

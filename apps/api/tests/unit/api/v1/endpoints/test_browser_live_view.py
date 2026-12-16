@@ -25,6 +25,7 @@ from app.api.v1.endpoints import browser_live_view as blv
 from app.config.settings import settings
 from app.constants.browser import BrowserEngine, LiveViewCloseCode
 from app.constants.http import API_V1_PREFIX
+from app.schemas.browser import BrowserTaskFrame
 from app.services.browser import takeover_token
 from app.services.browser.live_code import mint_live_code, revoke_handoff_live_code
 from app.services.browser.replay import create_replay_link
@@ -247,21 +248,25 @@ async def test_a_non_integer_frame_index_is_refused_by_the_route_itself(
     assert (await client.get(f"/api/v1/browser/shots/{code}/{index}.jpg")).status_code == 422
 
 
-async def test_a_recap_link_opens_its_slideshow_and_an_unknown_one_does_not(
+async def test_a_recap_code_opens_its_frames_and_an_unknown_one_does_not(
     client: AsyncClient, events: list[dict[str, Any]]
 ) -> None:
-    link = await create_replay_link("sess-1", ["https://cdn/1.jpg"])
+    frame = BrowserTaskFrame(url="https://cdn/1.jpg", caption="Opened your AWS case")
+    link = await create_replay_link("sess-1", [frame])
     assert link is not None
+    code = link.rsplit("/recap/", 1)[1]
 
-    page = await client.get(link.removeprefix(_BASE))
+    recap = await client.get(f"/api/v1/browser/replays/{code}")
     missing = await client.get("/api/v1/browser/replays/never-minted")
 
-    assert page.status_code == 200
-    assert "https://cdn/1.jpg" in page.text
+    assert recap.status_code == 200
+    assert recap.json() == {
+        "frames": [{"url": "https://cdn/1.jpg", "caption": "Opened your AWS case"}]
+    }
     assert (missing.status_code, missing.json()["detail"]) == (404, "Recap not found or expired")
     assert [event["browser"] for event in events] == [
-        {"operation": "replay_page", "session_id": "sess-1"},
-        {"operation": "replay_page"},
+        {"operation": "replay_frames", "session_id": "sess-1"},
+        {"operation": "replay_frames"},
     ]
 
 
