@@ -1198,6 +1198,23 @@ class TestTodosRepository:
 
         assert found == [TodoWatch(todo.id, account)]
 
+    async def test_find_active_watches_by_instance_ignores_a_paused_sibling(self, repo, make_doc):
+        paused_poll = _subscription(
+            trigger_name="gmail_poll_inbox",
+            resolution=SubscriptionResolution.TRIGGER_ID,
+            composio_trigger_ids=["ti_poll"],
+            status=TriggerSubscriptionStatus.PAUSED,
+        )
+        await repo.create(
+            make_doc(user_id=USER_U1, trigger_subscriptions=[paused_poll, _subscription()])
+        )
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=None, composio_trigger_id="ti_poll"
+        )
+
+        assert found == []
+
     async def test_find_active_watches_by_user_is_user_and_trigger_scoped(self, repo, make_doc):
         gmail, calendar = (
             _subscription(),

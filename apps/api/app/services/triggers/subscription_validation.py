@@ -127,18 +127,17 @@ def _coerce_bool(value: ConditionValue, field: MatchableField) -> Coerced:
 def _coerce_number(value: ConditionValue, field: MatchableField) -> Coerced:
     integer = field.type is MatchableFieldType.INTEGER
     try:
+        # Matching compares as float, so a number beyond float range could never be evaluated.
         if isinstance(value, int) if integer else isinstance(value, int | float):
             parsed: ConditionValue = value if integer else float(value)
-            message = None
-        else:
-            parsed = int(str(value)) if integer else float(str(value))
-            kind = "an integer" if integer else "a number"
-            message = f"'{value}' coerced to {kind} for '{field.name}'"
-        # Matching compares as float, so an integer beyond float range could never be evaluated.
+            float(parsed)
+            return parsed, None
+        parsed = int(str(value)) if integer else float(str(value))
         float(parsed)
     except (ValueError, OverflowError):
         return None, None
-    return parsed, message
+    kind = "an integer" if integer else "a number"
+    return parsed, f"'{value}' coerced to {kind} for '{field.name}'"
 
 
 def _coerce_value(value: ConditionValue, field: MatchableField) -> Coerced:
