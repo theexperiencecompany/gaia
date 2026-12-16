@@ -374,7 +374,7 @@ class TestOwnedCrud:
         self, repo: WorkflowsRepository
     ) -> None:
         # Prod 2026-12-16: 103 "Todo: ..." workflows whose todo was gone showed as never-run.
-        with pytest.raises(IntegrityError, match="todo_workflow_has_its_todo"):
+        with pytest.raises(RepositoryError, match="todo_workflow_has_its_todo"):
             await repo.create(_workflow(created_via=WorkflowOrigin.TODO_REQUESTED))
 
     async def test_a_workflow_keeps_what_created_it_and_the_conversation_it_came_from(
