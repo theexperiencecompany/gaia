@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.unit.services.conversation.log_helpers import user
 from tests.unit.services.conversation.runtime_doubles import (
     USER,
     FakeClock,
@@ -197,3 +198,13 @@ async def test_a_workflows_fires_share_the_one_conversation_its_first_fire_opene
 
     assert second.conversation_id == first.conversation_id
     assert await _heads(pg_engine) == [(first.conversation_id, 2, "wf_meeting")]
+
+
+async def test_a_first_entry_that_wakes_the_step_wakes_it_for_its_owner(
+    runtime_for: Callable[[Callable[[FakeClock], LogUnderTest]], Runtime],
+) -> None:
+    runtime = runtime_for(_stored_log)
+
+    opened = await log_in_system_conversation(runtime.ports, _briefings(None), user("m1"))
+
+    assert runtime.effects.addressed == [(opened.conversation_id, USER)]
