@@ -42,7 +42,7 @@ USER = "6812f0b3c9a14e2b7d5a91cc"
 MODULE = "app.workers.tasks.ask_batch_tasks"
 CTX: ArqJobContext = {"job_id": "batch-1"}
 LAST_TRY: ArqJobContext = {"job_id": "batch-1", "job_try": ASK_BATCH_MAX_TRIES}
-CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority")
+CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 BROWSER_LINK = TellLink(purpose=LinkPurpose.LIVE_BROWSER, url="https://live.test/u")
 
 
@@ -250,7 +250,7 @@ async def test_with_no_chat_app_the_questions_are_answered_in_gaia_and_nothing_i
 ) -> None:
     world.asks = [_ask(1)]
     world.delivery = {"todo-1": WorkflowDelivery.NOW}
-    world.target = InApp(reason="no_chat_app")
+    world.target = InApp()
 
     await deliver_ask_batch(CTX, USER)
 
