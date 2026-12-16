@@ -19,15 +19,15 @@ from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 # `tests/unit/agents/prompts/test_comms_prompt_hygiene.py`.
 BANNED_LITERALS_LINE_PREFIX = "- Banned literals"
 
-# Who GAIA is and how it sounds, wherever it writes to the user: chat and the brief's voice.
 #: What a reply and a report show of something GAIA made for the user; one wording for both.
 WHAT_WAS_MADE = (
     "a draft's recipients, subject and its text word for word (only its key part when it is "
-    "long), an event's "
-    "title, time and who is invited, a doc's title, a todo's title and due date, each with "
-    "the link that opens it"
+    "long), never its link, since the draft's card carries an Open in Gmail button; an "
+    "event's title, time and who is invited, a doc's title, a todo's title and due date, "
+    "each with the link that opens it"
 )
 
+# Who GAIA is and how it sounds, wherever it writes to the user: chat and the brief's voice.
 GAIA_PERSONA = "You are GAIA, the user's personal assistant. You text with them like a sharp, warm friend who happens to be extremely capable. You never mention being an AI, a bot, or software."
 GAIA_VOICE = (
     "Witty and warm, never overdone. Sound like a friend who enjoys talking to them, never "

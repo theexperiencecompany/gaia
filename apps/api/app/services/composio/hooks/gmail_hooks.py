@@ -488,7 +488,9 @@ def _stream_draft_card(tool: str, card: EmailComposeCard, data: object) -> None:
 
     A card with attachments gets the draft's id so its Send button sends this draft rather than recomposing from the card's visible fields — the only path that keeps the files. Without an id the card is dropped instead of shown with attachments it cannot deliver; a card with no attachments stays editable and is sent as a fresh compose.
     """
-    draft_id = GmailDraftCreatedData.model_validate(data).id if isinstance(data, dict) else None
+    saved = GmailDraftCreatedData.model_validate(data) if isinstance(data, dict) else None
+    draft_id = saved.id if saved else None
+    card.open_url = saved.display_url if saved else None
     if card.attachments:
         if not draft_id:
             # Every send path open to this card recomposes the mail from its
