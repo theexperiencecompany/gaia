@@ -3748,7 +3748,11 @@ class TestOneRunPerOccurrence:
             "d7071d09ca908f903e13d1b4", start + timedelta(seconds=20)
         )
 
-        with self._worker(row) as run, patch(f"{MODULE}.datetime", wraps=datetime) as clock:
+        with (
+            self._worker(row) as run,
+            patch(f"{MODULE}.datetime", wraps=datetime) as clock,
+            patch(f"{OPEN_STATE}.datetime", clock),
+        ):
             for hour in range(3):
                 clock.now.return_value = start + timedelta(hours=hour)
                 for job in await _queued(arq_queue):
