@@ -1059,34 +1059,58 @@ class TestApprovals:
                 tool_name="update_user_instructions",
                 summary=f"Change your saved instructions to rule {n}",
                 args={"scope": "global", "content": f"rule {n}"},
+                created_at=NOW + timedelta(minutes=n),
             )
-            for n in range(5)
+            for n in (3, 0, 4, 1, 2)
         ]
-        pair = [
-            _ledger("ap_x", tool_name="create_reminder", conversation_id="conv-r"),
-            _ledger("ap_y", tool_name="create_reminder", conversation_id="conv-s"),
+        reminders = [
+            _ledger("ap_y", tool_name="create_reminder", conversation_id="conv-r", created_at=NOW),
+            _ledger(
+                "ap_x",
+                tool_name="create_reminder",
+                conversation_id="conv-r",
+                created_at=NOW + timedelta(minutes=1),
+            ),
+            _ledger(
+                "ap_z",
+                tool_name="create_reminder",
+                conversation_id="conv-s",
+                summary="Remind you to call Sam",
+            ),
         ]
         monkeypatch.setattr(
             approval_ledger_repository,
             "list_pending_for_user",
-            AsyncMock(return_value=[*copies, _ledger("ap_mail"), *pair]),
+            AsyncMock(return_value=[*copies, _ledger("ap_mail"), *reminders]),
         )
 
         found = await approval_candidates(USER_ID, set())
 
-        assert [(c.title, c.detail, str(c.seen_as)) for c in found] == [
+        assert [(c.title, c.detail, str(c.seen_as), c.url) for c in found] == [
             (
                 "Change your saved instructions for GAIA",
                 "5 of these wait for your approval",
-                "approval:ap_0",
+                "approval:ap_4",
+                f"{settings.FRONTEND_URL}/c/conv-1",
             ),
-            ("Send the invoice to Acme", "waiting for your approval", "approval:ap_mail"),
-            ("Create reminder in GAIA", "2 of these wait for your approval", "approval:ap_x"),
-        ]
-        assert [c.url for c in found] == [
-            f"{settings.FRONTEND_URL}/c/conv-1",
-            f"{settings.FRONTEND_URL}/c/conv-1",
-            f"{settings.FRONTEND_URL}/c/conv-r",
+            (
+                "Send the invoice to Acme",
+                "waiting for your approval",
+                "approval:ap_mail",
+                f"{settings.FRONTEND_URL}/c/conv-1",
+            ),
+            (
+                "Create reminder in GAIA",
+                "2 of these wait for your approval",
+                "approval:ap_x",
+                f"{settings.FRONTEND_URL}/c/conv-r",
+            ),
+            (
+                "Remind you to call Sam",
+                "waiting for your approval",
+                "approval:ap_z",
+                f"{settings.FRONTEND_URL}/c/conv-s",
+            ),
         ]
 
     async def test_a_ledger_row_names_the_app_its_mcp_tool_key_points_at(
