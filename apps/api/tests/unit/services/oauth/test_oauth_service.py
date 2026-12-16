@@ -27,9 +27,6 @@ from app.services.oauth.oauth_service import (
     handle_oauth_connection,
     store_user_info,
 )
-from app.services.workflow.integration_pause import (
-    resume_workflows_for_reconnected_integration,
-)
 from shared.py.analytics import UserId
 from shared.py.ids import new_object_id
 
@@ -637,6 +634,7 @@ class TestHandleOAuthConnection:
                 account=mock_record_account.return_value.account,
                 newly_connected=True,
                 reconnected=False,
+                primary_live=True,
             )
         )
 
@@ -991,26 +989,33 @@ class TestHandleOAuthConnection:
             for call in background_tasks.add_task.call_args_list:
                 assert call[0][0] is not mock_psw
 
-    async def test_reconnecting_schedules_the_workflow_resume_for_that_user_and_integration(
+    @pytest.mark.parametrize(
+        ("primary_changed", "primary_restored", "primary_live"),
+        [(True, False, True), (False, True, True), (False, False, False)],
+    )
+    async def test_the_connect_tells_its_hooks_whether_the_primary_is_live(
         self,
-        mock_record_account,
-    ):
-        """A reconnect scheduled for the wrong user or integration leaves workflows dark."""
-        config = make_integration_config(integration_id="notion", name="Notion")
-        background_tasks = MagicMock()
-
-        await handle_oauth_connection(
-            user_id="user123",
-            integration_config=config,
-            background_tasks=background_tasks,
-            connected_account_id="ca_new",
+        mock_record_account: AsyncMock,
+        primary_changed: bool,
+        primary_restored: bool,
+        primary_live: bool,
+    ) -> None:
+        """Workflows bind to the primary; the paused-work hook resumes them only when it is live."""
+        mock_record_account.return_value = replace(
+            mock_record_account.return_value,
+            primary_changed=primary_changed,
+            primary_restored=primary_restored,
         )
+        with patch("app.services.oauth.oauth_service.publish_connected") as publish:
+            await handle_oauth_connection(
+                user_id="user123",
+                integration_config=make_integration_config(integration_id="notion"),
+                background_tasks=MagicMock(),
+                connected_account_id="ca_new",
+            )
 
-        background_tasks.add_task.assert_any_call(
-            resume_workflows_for_reconnected_integration,
-            "user123",
-            "notion",
-        )
+        (connection,) = publish.await_args.args
+        assert connection.primary_live is primary_live
 
     async def test_a_new_primary_moves_the_workflow_triggers_onto_it(self, mock_record_account):
         """Workflow and todo triggers live on the primary; a connect that moved it must re-register them."""
@@ -1056,7 +1061,6 @@ class TestHandleOAuthConnection:
 
         scheduled = {call.args[0] for call in background_tasks.add_task.call_args_list}
         assert resync_primary_bound_triggers not in scheduled
-        assert resume_workflows_for_reconnected_integration not in scheduled
         gmail.assert_not_called()
 
 
