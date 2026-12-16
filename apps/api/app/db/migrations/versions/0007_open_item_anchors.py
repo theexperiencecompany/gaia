@@ -1,7 +1,7 @@
 """Keep what an open item is about, and a question's offered answers, so an answer can be checked against them.
 
-Revision ID: 0006_open_item_anchors
-Revises: 0005_customer_id
+Revision ID: 0007_open_item_anchors
+Revises: 0006_integration_read_issue
 Create Date: 2026-12-14
 """
 
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0006_open_item_anchors"
-down_revision: str | Sequence[str] | None = "0005_customer_id"
+revision: str = "0007_open_item_anchors"
+down_revision: str | Sequence[str] | None = "0006_integration_read_issue"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

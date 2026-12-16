@@ -140,6 +140,8 @@ BRIEF_COMPOSITION_LABEL: Final[str] = "brief_composition"
 BRIEF_HEADING_CHECK_LABEL: Final[str] = "brief_heading_check"
 #: The voice call's metering label: the brief's headline, lede, caption and message.
 BRIEF_VOICE_LABEL: Final[str] = "brief_voice"
+#: The quiet note's metering label: a quiet day's headline and message.
+BRIEF_QUIET_NOTE_LABEL: Final[str] = "brief_quiet_note"
 #: The heading check judges, it does not write: the same groups get the same verdict.
 BRIEF_HEADING_CHECK_TEMPERATURE: Final[float] = 0.0
 # The page budget a composition is held to: what one edition image and a minute's read can carry.
@@ -222,38 +224,6 @@ class BriefForm(StrEnum):
 
     EDITION = "edition"
     QUIET_NOTE = "quiet_note"
-
-
-#: A quiet day's or week's note: nothing new and nothing on the calendar, so no edition, no
-#: filler. Its first line says what is new, then how the calendar stands; a quiet brief after
-#: a quiet brief says it is still quiet and since when, so a quiet streak never reads the same.
-DAILY_QUIET_HEADLINE: Final[str] = "Nothing needs you today"
-WEEKLY_QUIET_HEADLINE: Final[str] = "Nothing needs you this week"
-DAILY_QUIET_NOTHING_NEW: Final[str] = "Nothing new needs you today"
-WEEKLY_QUIET_NOTHING_NEW: Final[str] = "Nothing moved this week"
-QUIET_NOTE_STILL: Final[str] = "Still nothing new, as in your last briefs"
-QUIET_NOTE_STILL_SINCE: Final[str] = "Still nothing new since your brief {when}"
-QUIET_NOTE_STILL_FOR: Final[str] = "Still nothing new: {days} days since your brief {when}"
-DAILY_QUIET_CALENDAR_CLEAR: Final[str] = ", and your calendar is clear."
-WEEKLY_QUIET_CALENDAR_CLEAR: Final[str] = ", and next week's calendar is clear."
-QUIET_NOTE_NO_CALENDAR: Final[str] = "."
-QUIET_NOTE_CALENDAR_UNREAD: Final[str] = (
-    ". I couldn't read your calendar, so check it before you plan."
-)
-QUIET_NOTE_OVERDUE: Final[str] = "{count} of your own todos are past due."
-#: A quiet brief that could not read every app: its quiet is only of what it read.
-QUIET_NOTE_UNREAD_HEADLINE: Final[str] = "Nothing new in what I could read"
-QUIET_NOTE_UNREAD: Final[str] = "I couldn't read {apps} this time, so I can't say what they hold."
-# The unread apps a quiet note names before it counts the rest: a line, never a roll call.
-QUIET_NOTE_UNREAD_SHOWN: Final[int] = 3
-QUIET_NOTE_SIGNED_OUT: Final[str] = (
-    "Your {apps} sign-in expired: reconnect it in Settings, Integrations and I'll read it again."
-)
-QUIET_NOTE_SIGNED_OUT_MANY: Final[str] = (
-    "Your {apps} sign-ins expired: reconnect them in Settings, Integrations and I'll read them "
-    "again."
-)
-QUIET_NOTE_WATCH: Final[str] = "I'll flag anything that comes in."
 
 
 class DailyBriefDays(StrEnum):
