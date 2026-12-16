@@ -177,8 +177,8 @@ class _Host:
 
         return show
 
-    async def replay(self, session_id: str, shots: list[str]) -> str:
-        return f"https://replay.test/{session_id}/{len(shots)}"
+    async def replay(self, session_id: str, frames: list[BrowserTaskFrame]) -> str:
+        return f"https://replay.test/{session_id}/{len(frames)}"
 
     async def record_task(
         self,

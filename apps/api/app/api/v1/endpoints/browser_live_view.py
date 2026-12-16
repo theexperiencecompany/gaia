@@ -23,7 +23,7 @@ from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, WebSocket, status
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import Response
 from jwt import PyJWTError
 import websockets
 
@@ -34,12 +34,15 @@ from app.constants.browser import (
     LiveViewCloseCode,
 )
 from app.constants.log_tags import LogTag
-from app.schemas.browser import HandoffDecisionRequest, HandoffDecisionResponse
-from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES
+from app.schemas.browser import (
+    BrowserReplayResponse,
+    HandoffDecisionRequest,
+    HandoffDecisionResponse,
+)
 from app.services.browser import registry
 from app.services.browser.handoff_buttons import decide_handoff_by_button
 from app.services.browser.live_code import live_code_ended, resolve_live_code
-from app.services.browser.replay import render_replay_page, resolve_replay_code
+from app.services.browser.replay import resolve_replay_code
 from app.services.browser.shot_store import SHOT_SUFFIX, read_step_screenshot
 from app.services.browser.takeover_token import (
     takeover_token_ttl_seconds,
@@ -112,20 +115,18 @@ async def step_screenshot(code: str, index: int) -> Response:
     return Response(content=frame, media_type="image/jpeg")
 
 
-@router.get(
-    "/replays/{code}", response_class=HTMLResponse, responses=NON_JSON_ROUTE_ERROR_RESPONSES
-)
-async def replay_page(code: str) -> HTMLResponse:
-    """Standalone recap slideshow for a finished session: its code is the capability."""
-    log.set(browser={"operation": "replay_page"})
+@router.get("/replays/{code}")
+async def replay_frames(code: str) -> BrowserReplayResponse:
+    """The frames the web app's recap page plays for a finished session: its code is the capability."""
+    log.set(browser={"operation": "replay_frames"})
     record = await resolve_replay_code(code)
     if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Recap not found or expired"
         )
     log.set(browser={"session_id": record.session_id})
-    log.info(f"{LogTag.BROWSER} browser replay page served")
-    return HTMLResponse(content=render_replay_page(record))
+    log.info(f"{LogTag.BROWSER} browser replay frames served")
+    return BrowserReplayResponse(frames=record.frames)
 
 
 @router.post("/live/{code}/decision")

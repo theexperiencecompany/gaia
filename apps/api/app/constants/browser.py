@@ -137,9 +137,10 @@ BROWSER_LIVE_CODE_HANDOFF_PREFIX = "browser:livecode:handoff:"
 # Pub/sub channel a revoked code is announced on, so a socket it opened closes at once.
 BROWSER_LIVE_CODE_REVOKED_PREFIX = "browser:livecode:revoked:"
 
-# Replay: a short code maps to a finished session's screenshot set, so the recap
-# link ({HOST}/api/v1/browser/replays/{code}) plays every step back as a slideshow.
+# Replay: a short code maps to a finished session's frames, so the recap link
+# ({FRONTEND_URL}{BROWSER_RECAP_PATH}) plays every step back on the web app.
 # Longer-lived than the live code — a recap should still open days later.
+BROWSER_RECAP_PATH = "/recap/{code}"
 BROWSER_REPLAY_CODE_KEY_PREFIX = "browser:replay:"
 BROWSER_REPLAY_CODE_TTL_SECONDS = 7 * 24 * 3600
 # Bytes of entropy for the code (token_urlsafe → ~1.3 chars/byte, so ~12 chars).
