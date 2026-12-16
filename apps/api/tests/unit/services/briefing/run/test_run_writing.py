@@ -127,13 +127,13 @@ class TestTheVoice:
     ) -> None:
         """Code once sent a plain brief of its own ("Your brief") when the voice never held."""
         world.replies = [MalformedStructuredOutputError("invalid JSON: Expecting value")]
-        failed_before = REGISTRY.get_sample_value("gaia_brief_voice_failed_total")
+        failed_before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"})
 
         with pytest.raises(CheckedCallExhausted):
             await run_brief(USER, kind)
 
         assert world.voice.await_count == MAX_VOICE_ATTEMPTS
-        assert REGISTRY.get_sample_value("gaia_brief_voice_failed_total") == (
+        assert REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"}) == (
             (failed_before or 0.0) + 1
         )
         world.nothing_sent()

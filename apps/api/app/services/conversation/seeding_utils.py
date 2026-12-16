@@ -12,7 +12,6 @@ from app.services.onboarding.first_conversation import FirstConversation
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
 
-_HOLO_CARD_CONVERSATION_DESCRIPTION = "Your holo card is ready"
 _FIRST_CONVERSATION_DESCRIPTION = "Getting started"
 #: The origin of what GAIA says in a conversation it seeds.
 _SEEDED = "seeded"
@@ -23,43 +22,6 @@ async def _say(conversation_id: str, user_id: str, notices: list[Notice]) -> Non
     for n, notice in enumerate(notices, 1):
         entry = notice.model_copy(update={"id": f"seed:{conversation_id}:{n}"})
         await accept(runtime_ports(), conversation_id, user_id, entry)
-
-
-async def seed_holo_card_conversation(user_id: str) -> str | None:
-    """Seed the conversation that hands the user their holo card.
-
-    An unread conversation GAIA's message about the card lands in (intelligence_service
-    tells it). Returns the conversation id, or None if seeding failed (the announcement
-    is a reward, never a reason to fail the pipeline).
-    """
-    log.set(operation="seed_holo_card_conversation", user_id=user_id)
-    try:
-        conversation_id = str(uuid4())
-        conversation = ConversationModel(
-            conversation_id=conversation_id,
-            description=_HOLO_CARD_CONVERSATION_DESCRIPTION,
-            system_purpose=SystemPurpose.HOLO_CARD,
-            is_unread=True,
-            source=ConversationSource.WEB,
-        )
-
-        await create_conversation_service(conversation, AuthenticatedUser(user_id=user_id))
-
-        log.info(
-            f"{LogTag.STARTUP} Seeded holo card conversation for user",
-            conversation_id=conversation_id,
-            user_id=user_id,
-        )
-        return conversation_id
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.STARTUP} Failed to seed holo card conversation for user",
-            user_id=user_id,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        return None
 
 
 async def seed_first_conversation(user_id: str, composed: FirstConversation) -> str | None:

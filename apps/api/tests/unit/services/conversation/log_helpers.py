@@ -127,7 +127,9 @@ def started(entry_id: str, task_id: str, cause_through: int) -> WorkStarted:
     return WorkStarted(id=entry_id, task_id=task_id, cause_through=cause_through)
 
 
-SEND_EMAIL = ApprovalDescription(
+# Built without validation so this shared helper also imports against an older ApprovalDescription
+# (the regression-proof lane runs these tests on the base's app code).
+SEND_EMAIL = ApprovalDescription.model_construct(
     action="Send an email",
     headline='Send an email to sam@x.com: "Q3 numbers"',
     details=[ApprovalDetail(label="To", value="sam@x.com")],
@@ -135,7 +137,7 @@ SEND_EMAIL = ApprovalDescription(
 
 
 def described(headline: str) -> ApprovalDescription:
-    return ApprovalDescription(action=headline, headline=headline, details=[])
+    return ApprovalDescription.model_construct(action=headline, headline=headline, details=[])
 
 
 def asked(

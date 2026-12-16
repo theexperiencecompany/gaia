@@ -196,7 +196,7 @@ class TestDelivery:
 
         post = seams.post.await_args.kwargs
         assert post["channel"] == ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="42", basis="priority"
+            source=ConversationSource.TELEGRAM, platform_user_id="42"
         )
         assert post["message"].text == f"Hi Ada!{NEW_MESSAGE_BREAKER}Brief at 8."
         assert post["message"].notice_id == f"day-zero-hello:{_USER}"

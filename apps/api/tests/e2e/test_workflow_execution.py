@@ -538,7 +538,7 @@ class TestWorkflowExecutionFailurePropagation:
                 created_at=datetime.now(UTC),
                 original_request=request,
             )
-            return Notified(record=record, target=InApp("no_chat_app"))
+            return Notified(record=record, target=InApp())
 
         monkeypatch.setattr(notification_service, "notify", _create_notification)
 

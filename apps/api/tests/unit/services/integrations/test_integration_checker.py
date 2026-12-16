@@ -291,7 +291,7 @@ class TestExpiredConnectionPrompt:
         assert "reconnect" in bot_message.lower()
 
     @pytest.mark.regression
-    async def test_forced_reauthorization_is_told_to_the_agent_exactly(self) -> None:
+    async def test_forced_reauthorization_copy_is_exact(self) -> None:
         """The agent words the reconnect ask; what it is told about the connection is pinned verbatim."""
         with _graph_run("ui"):
             ui_message = await request_integration_connection(
