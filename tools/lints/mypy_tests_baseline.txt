@@ -123,4 +123,3 @@ apps/api/tests/unit/utils/test_property_never_raises.py	func-returns-value
 apps/api/tests/unit/utils/test_schema_fixes.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	index
 apps/api/tests/unit/utils/test_schema_fixes.py	operator
-apps/api/tests/unit/workers/test_tracked_todo_recurrence.py	arg-type
