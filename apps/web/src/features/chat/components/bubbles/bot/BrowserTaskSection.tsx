@@ -235,7 +235,7 @@ export default function BrowserTaskSection({
           <BrowserLivePanel
             sessionId={session?.session_id ?? null}
             phase={phase}
-            currentTask={task.currentTask ?? null}
+            currentTask={task.currentTask ?? session?.task ?? null}
             pendingHandoff={pendingHandoff ?? null}
             onClose={closePanel}
           />
