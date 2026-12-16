@@ -31,7 +31,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BotService
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
-from app.services.delivery.chat_channel import ChatChannel, ChatChannelBasis
+from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.services.quiet_hours import quiet_hours_end
 from app.utils.message_breaks import split_for_caption, split_message_bubbles
@@ -67,15 +67,12 @@ class DeferredChatMessage(BaseModel):
     user_id: str
     source: ConversationSource
     platform_user_id: str
-    basis: ChatChannelBasis
     message: ProactiveMessage
 
     @property
     def channel(self) -> ChatChannel:
         """The platform and account the message was addressed to."""
-        return ChatChannel(
-            source=self.source, platform_user_id=self.platform_user_id, basis=self.basis
-        )
+        return ChatChannel(source=self.source, platform_user_id=self.platform_user_id)
 
 
 def _captioned(bubbles: list[str]) -> list[str]:
@@ -102,7 +99,6 @@ async def post_to_platform_chat(
                 user_id=user.user_id,
                 source=channel.source,
                 platform_user_id=channel.platform_user_id,
-                basis=channel.basis,
                 message=message,
             ),
             deliver_at,

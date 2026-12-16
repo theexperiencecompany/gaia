@@ -75,13 +75,19 @@ When you are done, your ENTIRE final message is one JSON object in a ```json fen
 ```
 
 "steps" are the calls that answered the question, so tomorrow's look repeats them exactly, with no
-model: copy each call's tool name and the args you sent, leaving out calls that found nothing
-useful or only discovered ids. Other GAIA users of {app} reuse these steps and criteria, so
-prefer calls that read "whoever is signed in" (the viewer, me, my items) over ones that name this
-user's own team, channel or project ids, and write "criteria" about {app} itself (what needs the
-signed-in user), never about this user's people, projects or names. Write a date that should move with the calendar as
+model: copy each call's tool name and the args you sent. Other GAIA users of {app} reuse these
+steps and criteria, so they must hold nothing that belongs to this user: never write a channel,
+conversation, thread, team, project or user id, an email or a person's name as an arg, and never
+put a name or id in a step "id" (use "dms", "history", "assigned"). When a call needs one, keep
+the call that lists them (conversations, channels, projects) as an earlier step and pass its
+result on with a placeholder: give the step "for_each": "$steps.<list step id>.<path to the
+list>" and a "max_items" cap, and write "$item.<path to the id>" as the arg (or
+"$steps.<id>.<path>" for a single value). Prefer calls that read "whoever is signed in" (the
+viewer, me, my items). Write "criteria" about {app} itself (what needs the signed-in user),
+never about this user's people, projects or names. Write a date that should move with the calendar as
 {{"$time": "$today", "format": "<the strftime layout you sent, e.g. %Y-%m-%d>"}} (or "$today + 7d").
-"sources" say where each step's result holds the items and how to read one item; every path is
+A for_each step's result is the list of what each element returned: its items_path is "" and one
+item is one element's whole result. "sources" say where each step's result holds the items and how to read one item; every path is
 dotted keys and list indexes into the JSON that tool returned. Tomorrow's look reads EVERY item
 at those paths, so "criteria" is what then decides, without you, which of them matter: write it
 from what you saw today, concretely enough to drop the items you left out, each part one short

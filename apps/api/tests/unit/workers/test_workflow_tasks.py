@@ -1280,20 +1280,19 @@ class TestWorkflowNotificationSenders:
                 ChatChannel(
                     source=ConversationSource.TELEGRAM,
                     platform_user_id="tg-1",
-                    basis="recent_activity",
                 ),
                 WorkflowResultDelivered(
                     workflow_id="wf_1",
                     outcome="delivered",
                     platform="telegram",
                     destination="chat_app",
-                    destination_basis="recent_activity",
+                    destination_basis="priority",
                 ),
             ),
             (
                 NotificationStatus.PENDING,
                 [],
-                InApp(reason="no_chat_app"),
+                InApp(),
                 WorkflowResultDelivered(
                     workflow_id="wf_1",
                     outcome="undelivered",

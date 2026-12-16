@@ -27,12 +27,7 @@ MODULE = "app.tasks.reminder_tasks"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 REMINDER_ID = "6812f0b3c9a14e2b7d5a91dd"
 
-TELEGRAM_ACTIVE = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
-)
-TELEGRAM_BY_ORDER = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
-)
+TELEGRAM = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +35,7 @@ def notify() -> Iterator[AsyncMock]:
     """Route every reminder to the first chat app unless a test says otherwise."""
     with patch(
         f"{MODULE}.notification_service.notify",
-        AsyncMock(return_value=Notified(record=MagicMock(), target=TELEGRAM_BY_ORDER)),
+        AsyncMock(return_value=Notified(record=MagicMock(), target=TELEGRAM)),
     ) as sent:
         yield sent
 
@@ -85,10 +80,8 @@ async def test_a_fired_reminder_is_one_notification_keyed_by_its_occurrence(
 @pytest.mark.parametrize(
     ("routed_to", "destination", "basis"),
     [
-        (TELEGRAM_BY_ORDER, "chat_app", "priority"),
-        (TELEGRAM_ACTIVE, "chat_app", "recent_activity"),
-        (InApp(reason="active_in_app"), "in_app", "active_in_app"),
-        (InApp(reason="no_chat_app"), "in_app", "no_chat_app"),
+        (TELEGRAM, "chat_app", "priority"),
+        (InApp(), "in_app", "no_chat_app"),
     ],
 )
 async def test_reminder_completion_names_where_it_was_routed(

@@ -80,6 +80,7 @@ pytestmark = pytest.mark.service
 LINKED_OID = "6acc0dac0cc0a00000000201"
 UNLINKED_OID = "6acc0dac0cc0a00000000202"
 TELEGRAM_USER_ID = "tg-notify-1"
+IMESSAGE_USER_ID = "+15550100"
 DEVICE_TOKEN = "ExponentPushToken[notify-pipeline]"
 
 
@@ -216,11 +217,14 @@ async def _notices(engine: AsyncEngine) -> list[_StoredNotice]:
         ]
 
 
-async def _stored_reminder(user_id: str) -> ReminderDocument:
+async def _stored_reminder(
+    user_id: str, source_conversation_id: str | None = None
+) -> ReminderDocument:
     return await reminder_repository.create(
         ReminderDocument(
             id=new_object_id(),
             user_id=user_id,
+            source_conversation_id=source_conversation_id,
             payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),
             repeat=None,
             scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -257,6 +261,23 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     # Only an approval wakes the phone (f399ea57e2).
     assert delivered.pushes == []
     assert delivered.socket_event_types() == ["notification.delivered"]
+
+
+async def test_a_reminder_set_in_telegram_reaches_the_users_first_chat_app_only(
+    pg_engine: AsyncEngine, delivered: Delivered
+) -> None:
+    """Founder report 2026-12-14: iMessage first in the chat priority, yet reminders arrived on Telegram too."""
+    await PlatformLinkService.link_account(str(LINKED_OID), "imessage", IMESSAGE_USER_ID)
+    await user_repository.set_chat_channel_priority(str(LINKED_OID), ["imessage", "telegram"])
+    conversation_id = f"conv-{new_object_id()}"
+    await _telegram_chat_its_bot_follows(conversation_id)
+    reminder = await _stored_reminder(str(LINKED_OID), conversation_id)
+
+    await _deliver_reminder(reminder)
+
+    (wake,) = delivered.bot_messages
+    assert OutboundMessageEnvelope.model_validate(wake).destination_id == IMESSAGE_USER_ID
+    assert conversation_id not in [n["conversation_id"] for n in await _notices(pg_engine)]
 
 
 @pytest.mark.parametrize(

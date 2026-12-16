@@ -48,14 +48,14 @@ def _fake_search_item(key: str, namespace: tuple, score: float = 0.95):
 
 
 def _fake_mcp_client(integration_tools_map: dict[str, list[Any]]):
-    """Build a MagicMock MCPClient whose _tools dict contains the given tools.
+    """Build a MagicMock MCPClient whose named tools are the given ones.
 
     Models the two lookups the execute resolver performs (resolve_tool_owner +
     ensure_connected) so proxied schema-doc rendering exercises the same per-user
     scoping the name filters do.
     """
     client = MagicMock()
-    client._tools = integration_tools_map
+    client.named_tools = AsyncMock(return_value=integration_tools_map)
     client.resolve_tool_owner = AsyncMock(
         side_effect=lambda name: next(
             (
