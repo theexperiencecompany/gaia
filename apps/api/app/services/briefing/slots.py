@@ -398,19 +398,43 @@ def _names_in_words(title: str, sentence: str) -> bool:
     return any(title.casefold() in words.casefold() for words in _ANY_SLOT_RE.split(sentence))
 
 
-def _title_echo_problems(field_name: str, text: str, values: SlotValues) -> list[str]:
-    """Name each title slot whose sentence already names its fact in words.
+def _word_key(word: str) -> str:
+    """Return a word as two spellings of it compare: casefolded, unwrapped, never possessive."""
+    return word.casefold().strip(_WORD_EDGES).removesuffix("'s").removesuffix("\u2019s")
 
-    A title several facts share (two 1:1s) is said once per fact, so it is never an echo.
+
+def _title_opening_before(title: str, before: str) -> str | None:
+    """Return the words that end before and open the title, so a slot after them says them twice."""
+    said = before.split()
+    opening = [_word_key(word) for word in title.split()]
+    for n in range(min(len(said), len(opening)), 0, -1):
+        if [_word_key(word) for word in said[-n:]] == opening[:n]:
+            return " ".join(said[-n:])
+    return None
+
+
+def _title_echo_problems(field_name: str, text: str, values: SlotValues) -> list[str]:
+    """Name each title slot whose sentence already names its fact in words, or runs into its opening.
+
+    A title several facts share (two 1:1s) is said once per fact, so it is never an echo; it still
+    must not follow its own opening words.
     """
     shared = Counter(fact.title.casefold() for fact in values.facts.values())
     problems: list[str] = []
     for sentence in _SENTENCE_END_RE.split(text):
         for match in _TITLE_SLOT_RE.finditer(sentence):
             fact = values.facts.get(int(match.group(1)))
-            if fact is None or shared[fact.title.casefold()] > 1:
+            if fact is None:
                 continue
-            if _names_in_words(fact.title, sentence):
+            before = _ANY_SLOT_RE.split(sentence[: match.start()])[-1]
+            opening = _title_opening_before(fact.title, before)
+            if opening is not None:
+                problems.append(
+                    says.TITLE_AFTER_ITS_OPENING.format(
+                        field=field_name, words=opening, slot=match.group(0), title=fact.title
+                    )
+                )
+            elif shared[fact.title.casefold()] == 1 and _names_in_words(fact.title, sentence):
                 problems.append(
                     says.ECHOED_TITLE.format(
                         field=field_name, title=fact.title, slot=match.group(0)
