@@ -64,7 +64,6 @@ def _playbook(status: PlaybookRunStatus, reason: str | None = None) -> PlaybookD
         workflow_hash="h",
         description="d",
         steps=[ToolStep(id="s1", tool="create_todo", args={})],
-        result_brief="s",
         last_run_status=status,
         last_run_reason=reason,
         created_at=now,
@@ -358,9 +357,7 @@ def test_the_check_asks_whether_every_frozen_call_actually_returned_the_data():
 
 def test_the_narration_is_told_the_result_is_final_text_written_once():
     """Seen on a live replay: the narration drafted then rewrote inline in the result field; structured output can't separate a draft from the answer."""
-    rendered = PLAYBOOK_NARRATION_PROMPT.format(
-        description="d", completed="c", asks="none", result_brief="three bullets"
-    )
+    rendered = PLAYBOOK_NARRATION_PROMPT.format(instructions="i", completed="c", asks="none")
     assert "written once" in rendered
     assert "Never a draft followed by a rewrite" in rendered
     assert "hand back only the final version" in rendered
@@ -381,7 +378,7 @@ def test_the_check_shows_a_record_and_the_write_picked_from_it():
     )
     assert '"call": "web_search_tool#1",' in PLAYBOOK_CHECK_BRIEF
     assert '"vary"' in PLAYBOOK_CHECK_BRIEF
-    assert '"result_brief"' in PLAYBOOK_CHECK_BRIEF
+    assert "result_brief" not in PLAYBOOK_CHECK_BRIEF
     assert "Call read_run_record" in PLAYBOOK_CHECK_BRIEF
 
 
@@ -429,7 +426,7 @@ def test_the_tools_own_schema_carries_the_pick_shape():
     """Regression: an opaque YAML string schema ("argument 2 is a string") let a live run invent a goal field three times running."""
     schema = write_playbook.tool_call_schema.model_json_schema()
 
-    assert {"description", "steps", "result_brief"} == set(schema["properties"])
+    assert {"description", "steps"} == set(schema["properties"])
     # The workflow is resolved from the run's config server-side. Exposing it as
     # an argument is what let a live run hallucinate "inbox-triage" as an id.
     assert "workflow_id" not in schema["properties"]
@@ -475,7 +472,6 @@ def _frozen(*tools: str) -> PlaybookDocument:
         workflow_hash="h",
         description="triage",
         steps=steps,
-        result_brief="say",
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )

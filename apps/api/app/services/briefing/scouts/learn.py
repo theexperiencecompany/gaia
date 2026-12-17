@@ -27,7 +27,6 @@ from app.constants.scouts import (
     SCOUT_CRITERION_MAX_CHARS,
     SCOUT_LEARN_RECURSION_LIMIT,
     SCOUT_LEARN_TIMEOUT,
-    SCOUT_RESULT_BRIEF,
     SCOUT_SIGNAL_CEILING,
 )
 from app.models.agent_config import AgentConfigurable
@@ -111,7 +110,6 @@ def _body(report: ScoutReport) -> PlaybookBody | None:
     return PlaybookBody(
         description=report.watching,
         steps=[step.to_step() for step in report.steps],
-        result_brief=SCOUT_RESULT_BRIEF,
     )
 
 

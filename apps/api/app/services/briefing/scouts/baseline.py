@@ -22,7 +22,6 @@ from app.constants.scouts import (
     BASELINE_UPDATED_KEYS,
     BASELINE_URL_KEYS,
     BASELINE_VERB_RANKS,
-    SCOUT_RESULT_BRIEF,
 )
 from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import Signal, SignalFields, SignalSource
@@ -149,7 +148,6 @@ async def baseline_read(
     playbook = PlaybookBody(
         description=f"Read {integration.name} by its baseline call",
         steps=[ToolStep(id=BASELINE_STEP_ID, tool=tool)],
-        result_brief=SCOUT_RESULT_BRIEF,
     )
     values = await replay_scout_calls(user, user_id, integration, playbook, read_only)
     answer = values.get(BASELINE_STEP_ID)

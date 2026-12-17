@@ -175,6 +175,7 @@ from app.services.workflow.playbook.lifecycle import (
 from app.services.workflow.playbook.metrics import record_replay
 from app.services.workflow.playbook.runner import (
     PlaybookRunResult,
+    ReplayFire,
     completed_block,
     run_playbook,
 )
@@ -2286,7 +2287,7 @@ async def execute_workflow_as_playbook(
             ),
             conversation_id=conversation_id,
             stream_id=task_id,
-            trigger=context,
+            fire=ReplayFire(trigger=context, instructions=workflow.prompt),
         )
         return conversation_id, result
     finally:

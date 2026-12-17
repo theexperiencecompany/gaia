@@ -76,6 +76,7 @@ from app.services.workflow.playbook.evaluator import (
 from app.services.workflow.playbook.runner import (
     PlaybookNarration,
     PlaybookRunResult,
+    ReplayFire,
     ReplaySubject,
     _call_step,
     _empty_where_previous_had_items,
@@ -189,7 +190,6 @@ def _playbook(steps: Sequence[ToolStep | ForEachStep]) -> PlaybookDocument:
     return PlaybookDocument(
         description="Mail the day's agenda",
         steps=list(steps),
-        result_brief="Say how many events there were and that the mail went out.",
         workflow_id="wf_1",
         user_id=USER_ID,
         workflow_hash="hash_1",
@@ -255,6 +255,10 @@ class _Seams:
     dry_run: DryRun | None = None
 
 
+#: The workflow's own prompt: the authority on how the result reads.
+INSTRUCTIONS = "Summarise today like a newsletter, with proper markdown and real links."
+
+
 async def _run(
     playbook: PlaybookDocument,
     registry: _FakeRegistry,
@@ -293,7 +297,7 @@ async def _run(
             user=USER,
             conversation_id="conv_1",
             stream_id="playbook_test",
-            trigger={"to": "team@example.com"},
+            fire=ReplayFire(trigger={"to": "team@example.com"}, instructions=INSTRUCTIONS),
             dry_run=seams.dry_run,
         )
     return result, llm
@@ -841,16 +845,14 @@ class TestNarrationCall:
             'events (list_events {"calendar_id":"primary"}) -> {"count": 12}',
             'mail (send_email {"to":"team@example.com"}) -> sent',
         ]
-        assert playbook.description in prompt
-        assert playbook.result_brief in prompt
         assert "\n".join(result.completed) in prompt
         # Narrated at the end, so nothing is outstanding: the prompt has no
         # still-to-run section at all, rather than an empty one the model could
         # read as "some steps are missing".
         assert "<still_to_run>" not in prompt
 
-    async def test_the_end_call_is_given_the_result_brief_as_the_brief_to_write_to(self) -> None:
-        """The result brief is the only instruction on how to write the user's result; omitting it summarises the wrong thing."""
+    async def test_the_workflows_instructions_decide_how_the_result_reads(self) -> None:
+        """Prod 2026-12-16: the HN replay wrote to a model-written brief that never saw the user's prompt, and pasted raw HTML."""
         recorder = _Recorder()
         registry = _FakeRegistry(_tools(recorder))
         playbook = _playbook(AGENDA_STEPS)
@@ -858,9 +860,10 @@ class TestNarrationCall:
         result, llm = await _run(playbook, registry)
 
         assert result.ok is True, result.failure
-        assert f"written to this brief (result_brief): {playbook.result_brief}" in _result_prompt(
-            llm
-        )
+        prompt = _result_prompt(llm)
+        assert _prompt_block(prompt, "instructions") == INSTRUCTIONS
+        # The recorded recipe's own wording never reaches the writer: it decides fetching only.
+        assert playbook.description not in prompt
 
     async def test_a_mid_run_ask_fill_is_told_what_has_not_happened_yet(self) -> None:
         """An ask fill can fire as early as the first step, so the prompt must list the steps still to come."""

@@ -24,7 +24,6 @@ _WATCH = ScoutWatch(
     playbook=PlaybookBody(
         description="open issues",
         steps=[ToolStep(id="assigned", tool="list_issues")],
-        result_brief="-",
     ),
     sources=[],
     criteria=ScoutCriteria(

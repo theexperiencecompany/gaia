@@ -421,7 +421,6 @@ async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_s
         workflow_hash=workflow_hash(workflow.prompt, workflow.steps),
         description="Mail the day's agenda",
         steps=[ToolStep(id="events", tool="list_events", args={})],
-        result_brief="Say what happened.",
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
