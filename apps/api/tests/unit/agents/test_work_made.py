@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
+from pydantic import JsonValue
 import pytest
 
 from app.agents.core.work_made import made_in_apps, returned_ids_and_links
@@ -75,7 +76,10 @@ def _proxied(tool_name: str, data: dict[str, Any], call_id: str, result: str) ->
 async def _made(*turns: list[AnyMessage]) -> tuple[MadeInApp, ...]:
     messages: list[AnyMessage] = [HumanMessage(content="draft priya a note and book friday")]
     messages += [message for turn in turns for message in turn]
-    resolve = AsyncMock(side_effect=lambda _user, name: RESOLVED.get(name))
+    # An MCP tool resolves per user, so the lookup must name the run's user.
+    resolve = AsyncMock(
+        side_effect=lambda user, name: RESOLVED.get(name) if user == USER_ID else None
+    )
     with patch("app.agents.core.work_made.resolve_tool", resolve):
         return await made_in_apps(USER_ID, State(messages=messages))
 
@@ -84,7 +88,11 @@ class TestMadeInApps:
     async def test_an_app_write_is_recorded_with_what_it_sent_and_the_ids_and_links_returned(
         self,
     ) -> None:
-        body = {"recipient_email": "priya@northwind.io", "subject": "Monday", "body": "Can't."}
+        body: dict[str, JsonValue] = {
+            "recipient_email": "priya@northwind.io",
+            "subject": "Monday",
+            "body": "Can't.",
+        }
 
         made = await _made(_proxied(DRAFT, body, "c1", SAVED))
 
@@ -113,10 +121,11 @@ class TestMadeInApps:
 
         assert made == ()
 
-    async def test_every_write_is_kept_in_the_order_it_ran(self) -> None:
+    async def test_every_write_is_kept_in_the_order_it_ran_past_the_reads_between(self) -> None:
         made = await _made(
             _ran(EVENT, {"summary": "Board review"}, "c1", "{}"),
-            _proxied(DRAFT, {"subject": "Monday"}, "c2", SAVED),
+            _proxied(LIST, {"max_results": 5}, "c2", SAVED),
+            _proxied(DRAFT, {"subject": "Monday"}, "c3", SAVED),
         )
 
         assert [thing.tool for thing in made] == [EVENT, DRAFT]

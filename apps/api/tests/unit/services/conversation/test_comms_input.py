@@ -243,17 +243,28 @@ def test_what_work_made_reads_between_its_report_and_the_reviews_note() -> None:
         arguments={"recipient_email": "priya@northwind.io", "body": "Can't make Monday."},
         returned={"id": "r-1", "display_url": "https://mail.google.com/#drafts/r-1"},
     )
-    work = finished("f1", "t1").model_copy(update={"made": (draft,), "note": "the review"})
+    event = MadeInApp(
+        tool="GOOGLECALENDAR_CREATE_EVENT",
+        arguments={"summary": "Café sync"},
+        returned={"id": "é-1"},
+    )
+    work = finished("f1", "t1").model_copy(update={"made": (draft, event), "note": "the review"})
 
     [message] = entry_messages(logged(2, work))
 
-    made = WORK_MADE_NOTE.format(
-        made=WORK_MADE_LINE.format(
+    lines = (
+        WORK_MADE_LINE.format(
             tool="GMAIL_CREATE_EMAIL_DRAFT",
             arguments='{"recipient_email": "priya@northwind.io", "body": "Can\'t make Monday."}',
             returned='{"id": "r-1", "display_url": "https://mail.google.com/#drafts/r-1"}',
-        )
+        ),
+        WORK_MADE_LINE.format(
+            tool="GOOGLECALENDAR_CREATE_EVENT",
+            arguments='{"summary": "Café sync"}',
+            returned='{"id": "é-1"}',
+        ),
     )
+    made = WORK_MADE_NOTE.format(made="\n".join(lines))
     assert message.content == WORK_DONE_NOTE.format(report=f"report\n\n{made}\n\nthe review")
 
 

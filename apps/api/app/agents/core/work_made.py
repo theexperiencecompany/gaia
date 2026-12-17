@@ -54,15 +54,15 @@ def returned_ids_and_links(result: str) -> dict[str, str]:
     if isinstance(parsed, dict) and _RESULT_DATA_KEY in parsed:
         parsed = parsed[_RESULT_DATA_KEY]
     found: dict[str, str] = {}
-    for path, value in _scalars(parsed, ""):
+    for path, value in _scalars(parsed):
         if value not in found.values() and (
-            _ID_KEY.search(path.rsplit(".", 1)[-1]) or value.startswith(_LINK_PREFIXES)
+            _ID_KEY.search(path.rpartition(".")[2]) or value.startswith(_LINK_PREFIXES)
         ):
             found[path] = value
     return found
 
 
-def _scalars(node: object, path: str) -> Iterator[tuple[str, str]]:
+def _scalars(node: object, path: str = "") -> Iterator[tuple[str, str]]:
     """Walk a parsed JSON value, yielding each string or number leaf with its dotted path."""
     if isinstance(node, dict):
         for key, child in node.items():

@@ -10,6 +10,7 @@ import pytest
 
 from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions
 from app.agents.llm.lane import ModelLane
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
 from app.constants.llm import LLMProviderName, ModelUse
 from app.models.hil_models import ToolReadOnlyVerdict
@@ -20,12 +21,32 @@ from app.services.hil.read_only import (
     read_only_declaration,
     tool_shape_hash,
     voices_write_intent,
+    writes_to_an_app,
 )
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 
 from .conftest import make_tool
 
 MODULE = "app.services.hil.read_only"
+
+
+class TestWritesToAnApp:
+    """Only a connected app's own tool that is not read-only counts as writing to an app."""
+
+    @pytest.mark.parametrize(
+        ("tags", "is_integration", "writes"),
+        [(["gmail"], True, True), (["gmail", "readOnlyHint"], True, False), ([], False, False)],
+        ids=["app-write", "app-read", "gaia-tool"],
+    )
+    async def test_an_apps_own_write_only(
+        self, tags: list[str], is_integration: bool, writes: bool
+    ) -> None:
+        tool = make_tool("GMAIL_CREATE_EMAIL_DRAFT", metadata={COMPOSIO_TAGS_METADATA_KEY: tags})
+
+        assert await writes_to_an_app(ResolvedTool(tool.name, tool, is_integration)) is writes
+
+    async def test_a_name_nothing_resolves_writes_nothing(self) -> None:
+        assert await writes_to_an_app(None) is False
 
 
 class TestReadOnlyDeclaration:
