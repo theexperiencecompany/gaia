@@ -16,6 +16,8 @@ import {
   BaseBotAdapter,
   type ConversationSurface,
   type OutboundFile,
+  type PlatformName,
+  renderForPlatform,
 } from "@gaia/shared/bots";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GaiaClient } from "../../../../../libs/shared/ts/src/bots/api";
@@ -39,7 +41,7 @@ const publicFetch = vi.mocked(fetchPublicAsset);
 
 /** Concrete adapter that keeps the file the base class fetched and handed it. */
 class TestAdapter extends BaseBotAdapter {
-  readonly platform = "discord" as const;
+  readonly platform: PlatformName = "discord";
   protected readonly defaultServerPort = 3200;
 
   protected async initialize(): Promise<void> {
@@ -77,11 +79,16 @@ class TestAdapter extends BaseBotAdapter {
   /** Whether the platform takes the next photo by its URL, as Telegram does a public one. */
   takesPhotoByUrl = false;
   photosByUrl: string[] = [];
+  captionsByUrl: string[] = [];
   protected override async sendPhotoFromUrl(
     _destinationId: string,
     url: string,
+    caption: string,
   ): Promise<boolean> {
-    if (this.takesPhotoByUrl) this.photosByUrl.push(url);
+    if (this.takesPhotoByUrl) {
+      this.photosByUrl.push(url);
+      this.captionsByUrl.push(caption);
+    }
     return this.takesPhotoByUrl;
   }
   override buildContext() {
@@ -122,7 +129,10 @@ class TestAdapter extends BaseBotAdapter {
   }
 
   /** Sends a notice's image the way a follow does, through the adapter's real follow surface. */
-  sendFollowPhoto(url: string): Promise<void> {
+  sendFollowPhoto(
+    url: string,
+    caption = "Two GitHub threads are on you",
+  ): Promise<void> {
     const surface = (
       this as unknown as {
         followSurface: (
@@ -133,7 +143,7 @@ class TestAdapter extends BaseBotAdapter {
         ) => FollowSurface;
       }
     ).followSurface({} as ConversationSurface, "conv-1", DESTINATION_ID, null);
-    return surface.sendPhoto(url, "Two GitHub threads are on you");
+    return surface.sendPhoto(url, caption);
   }
 }
 
@@ -141,11 +151,16 @@ class TestAdapter extends BaseBotAdapter {
  * A real `GaiaClient` on a real axios instance — so `baseURL` is whatever the
  * constructor actually stored — with only the network call replaced.
  */
-function setup(baseUrl = API_BASE) {
+/** The same adapter on Telegram, whose messages render as HTML. */
+class TelegramTestAdapter extends TestAdapter {
+  override readonly platform: PlatformName = "telegram";
+}
+
+function setup(baseUrl = API_BASE, Adapter = TestAdapter) {
   const gaia = new GaiaClient(baseUrl, "bot-key", "https://app.gaia.test");
   (gaia as unknown as { client: { get: typeof axiosGet } }).client.get =
     axiosGet;
-  const adapter = new TestAdapter();
+  const adapter = new Adapter();
   adapter.install(gaia);
   return adapter;
 }
@@ -374,5 +389,32 @@ describe("a photo the platform fetches by its URL", () => {
     await adapter.sendFollowPhoto(SHOT);
 
     expect(adapter.sentFile?.filename).toBe("step-3.jpg");
+  });
+
+  it("carries its caption rendered like a message, links and bold included", async () => {
+    // Regression: a brief's caption reached Telegram as raw [review the invoices](https://…).
+    const caption = "**Two bills** are due: [review the invoices](https://heygaia.link/i)";
+    const adapter = setup(API_BASE, TelegramTestAdapter);
+    adapter.takesPhotoByUrl = true;
+
+    await adapter.sendFollowPhoto(SHOT, caption);
+
+    expect(adapter.captionsByUrl).toEqual([
+      renderForPlatform(caption, "telegram"),
+    ]);
+    expect(adapter.captionsByUrl[0]).toContain(
+      '<a href="https://heygaia.link/i">review the invoices</a>',
+    );
+  });
+
+  it("carries its caption rendered when it goes as bytes", async () => {
+    const caption = "[review the invoices](https://heygaia.link/i)";
+    const adapter = setup(API_BASE, TelegramTestAdapter);
+
+    await adapter.sendFollowPhoto(SHOT, caption);
+
+    expect(adapter.sentFile?.caption).toBe(
+      renderForPlatform(caption, "telegram"),
+    );
   });
 });
