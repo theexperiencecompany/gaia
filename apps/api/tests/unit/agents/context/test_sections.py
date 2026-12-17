@@ -187,10 +187,13 @@ class TestApprovalsOffGuidance:
         with patch(
             "app.agents.context.sections.get_hil_preferences",
             AsyncMock(return_value=HILPreferences(mode="always_allow")),
-        ):
-            rendered = await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR))
+        ) as get:
+            rendered = await section("approvals_guidance").fetch(
+                ctx(AgentTier.EXECUTOR, user_id="user-42")
+            )
 
         assert rendered == APPROVALS_OFF_GUIDANCE
+        get.assert_awaited_once_with("user-42")
 
     @pytest.mark.parametrize("mode", ["auto", "always_ask"])
     async def test_other_modes_stay_silent(self, mode: HILMode) -> None:
