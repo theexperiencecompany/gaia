@@ -88,7 +88,6 @@ class WeeklyStanding(Standing):
                 values=replace(facts.values, quoted=facts.values.quoted | figures_in([goal])),
                 lead=facts.lead,
                 grounds=f"{facts.block}\n{inputs.signals}",
-                unread=facts.unread,
             ),
         )
 

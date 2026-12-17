@@ -5,7 +5,8 @@ back with the problems named; when the last attempt still fails, the run fails a
 is not sent: code never writes a brief of its own (briefing.checked_call).
 """
 
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
 import re
 
 from pydantic import ValidationError
@@ -92,8 +93,6 @@ class Writing:
     lead: int | None
     #: The facts the voice was shown; a claim of how often something happens must be among them.
     grounds: str = ""
-    #: The apps the brief could not read: an answer that leaves one unnamed is sent back.
-    unread: list[str] = field(default_factory=list)
 
 
 _VOICED_FIELDS = ("headline", "lede", "caption", "message")
@@ -201,7 +200,7 @@ class Voiced:
     draft: BriefVoice
 
 
-def _unread_problems(message: str, unread: list[str]) -> list[str]:
+def _unread_problems(message: str, unread: Sequence[str]) -> list[str]:
     return [
         f"the message never names {app}, which this brief could not read; say so in your own words"
         for app in unnamed_unread(message, unread)
@@ -219,7 +218,7 @@ async def written_brief(user_id: str, prompt: str, writing: Writing) -> Voiced:
     async def held(voice: BriefVoice) -> Voiced | Rejected[BriefVoice]:
         checked = _held_to_facts(voice, writing)
         if isinstance(checked, BriefVoice):
-            problems = _unread_problems(checked.message, writing.unread)
+            problems = _unread_problems(checked.message, writing.values.unread)
             if not problems:
                 return Voiced(voice, checked)
         else:

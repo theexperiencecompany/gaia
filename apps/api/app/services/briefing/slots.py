@@ -113,6 +113,8 @@ class SlotValues:
     series: Mapping[str, Mapping[SeriesField, str]] = field(default_factory=dict)
     #: Figures the facts' own words carry ("1x" in a quoted ask), which prose may quote as they stand.
     quoted: frozenset[str] = frozenset()
+    #: The apps the brief could not read, which its message names, each once.
+    unread: tuple[str, ...] = ()
 
 
 class SlotError(ValueError):
@@ -280,10 +282,20 @@ def _counted(values: SlotValues) -> set[str]:
     return counted
 
 
+def _names(values: SlotValues) -> list[str]:
+    """Return every name the facts carry: each title, each item's app, each app left unread."""
+    titles = [fact.title for fact in values.facts.values()]
+    apps = [fact.app for fact in values.facts.values() if fact.app is not None]
+    return [*titles, *apps, *values.unread]
+
+
 def _typed_figures(text: str, values: SlotValues) -> list[str]:
-    """Return each word with a digit no fact carries as it stands: no title, own words or count."""
+    """Return each word with a digit no fact carries as it stands: no name, own words or count.
+
+    A digit inside a name the facts carry ("Context7", "Mem0") is the name's, never a figure.
+    """
     held = (
-        {word.strip(_WORD_EDGES) for fact in values.facts.values() for word in fact.title.split()}
+        {word.strip(_WORD_EDGES) for name in _names(values) for word in name.split()}
         | values.quoted
         | _counted(values)
     )

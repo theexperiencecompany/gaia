@@ -1,5 +1,6 @@
 """The voice's reader, its unreadable replies and the way a rejected voice is sent back."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
@@ -19,12 +20,20 @@ from app.constants.briefing import (
     MAX_BRIEF_HEADLINE_CHARS,
     MAX_BRIEF_LEDE_CHARS,
     MAX_VOICE_ATTEMPTS,
+    BriefAction,
     BriefOutcome,
 )
+from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, WaitingOn
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_item_models import ItemState
-from app.models.brief_payload_models import BriefingItem, BriefingSection, BriefVoice
+from app.models.brief_payload_models import (
+    BriefingItem,
+    BriefingSection,
+    BriefVoice,
+    UnreadSource,
+)
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.todo_models import TodoDocument
 from app.models.user_models import OnboardingSubdocument, UserDocument
@@ -40,7 +49,7 @@ from app.services.briefing.facts import TODAY, Facts, FactSources, build_facts
 from app.services.briefing.formats import first_point, opening_line
 from app.services.briefing.prose import Writing, reader_block, written_brief
 from app.services.briefing.sections import Chosen
-from app.services.briefing.slots import BriefFact, SlotValues, render_slots
+from app.services.briefing.slots import BriefFact, SlotValues, render_slots, slot_problems
 from app.services.briefing.work import TrackedWork
 
 pytestmark = pytest.mark.unit
@@ -124,7 +133,7 @@ class TestAVoiceThatBreaksItsFacts:
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
 
         voiced = await written_brief(
-            _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+            _USER_ID, "PROMPT", Writing(values=replace(_VALUES, unread=("Notion",)), lead=1)
         )
 
         problem = (
@@ -144,7 +153,7 @@ class TestAVoiceThatBreaksItsFacts:
 
         with pytest.raises(CheckedCallExhausted):
             await written_brief(
-                _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+                _USER_ID, "PROMPT", Writing(values=replace(_VALUES, unread=("Notion",)), lead=1)
             )
 
     async def test_a_message_claiming_a_state_its_fact_does_not_hold_is_sent_back(
@@ -445,6 +454,85 @@ class TestAFigureTheFactsShow:
         asked.assert_awaited_once()
 
 
+#: The apps the Dec 17 replay could not read, as prod's brief that day listed them.
+_DEC_17_UNREAD = [
+    UnreadSource(app="email automation", reason=ReadReason.SIGNED_OUT),
+    *(
+        UnreadSource(app=app, reason=ReadReason.READ_FAILED)
+        for app in ("Manicule", "Context7", "Resend", "Adspo")
+    ),
+]
+
+
+def _dec_17_pool() -> FactPool:
+    return FactPool(
+        items={
+            1: BriefCandidate(
+                origin=CandidateOrigin.APP_SIGNAL,
+                source="mem0",
+                app="Mem0",
+                state=ItemState.YOU,
+                title="Reply to Dan",
+            )
+        },
+        series=[],
+        quotes=[],
+        goals=[],
+        context=PoolContext(
+            reader="Aryan",
+            clock=_CLOCK,
+            calendar=0,
+            calendar_span="today",
+            done_since=_NOW,
+            unread=_DEC_17_UNREAD,
+        ),
+        criteria={},
+    )
+
+
+class TestAnAppNameWithAFigureInIt:
+    """Replay of Dec 17: the voice was refused "Context7" as a figure, yet told it must name it."""
+
+    async def test_the_message_names_every_unread_app_and_holds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        item = BriefingItem(text="Reply to Dan", kind=ItemState.YOU, action=BriefAction.REPLY)
+        pool = _dec_17_pool()
+        facts = build_facts(
+            Chosen(
+                sections=[BriefingSection(numeral="I", title="Open", items=[item])],
+                picked=[[(1, pool.items[1])]],
+            ),
+            FactSources(
+                artifacts={},
+                open_todos=0,
+                calendar=CalendarRead(),
+                event_items={},
+                span=TODAY,
+                todos_note=None,
+                unread=_DEC_17_UNREAD,
+            ),
+            pool_values(pool),
+            _CLOCK,
+        )
+        named = _voice(
+            message="[Reply to Dan](fact:1) first. I couldn't read email automation, Manicule, "
+            "Context7's docs, Resend or Adspo today."
+        )
+        asked = AsyncMock(return_value=named)
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(_USER_ID, "PROMPT", Writing(values=facts.values, lead=1))
+
+        assert voiced.written == named
+        asked.assert_awaited_once()
+
+    def test_a_composition_note_may_name_an_unread_app_or_an_items_app(self) -> None:
+        note = "Context7 wasn't read today, and Mem0 sent nothing new."
+
+        assert slot_problems("block 4 (note) text", note, pool_values(_dec_17_pool())) == []
+
+
 class TestTheBriefsWideEvent:
     async def test_a_voice_that_never_holds_sends_nothing_counts_it_and_logs_each_draft(
         self, monkeypatch: pytest.MonkeyPatch
@@ -544,7 +632,6 @@ class TestTheLinksAMessageMakes:
             deliverables={1: "628b49d96dcde97a430dd4f5", 2: "t2"},
             addresses={3: "https://linear.app/i/3", 4: "https://linear.app/i/4"},
             lead=None,
-            unread=[],
         )
 
         links = await prose.links_in(_USER_ID, "[The memo](fact:2) and [the issue](fact:4).", facts)

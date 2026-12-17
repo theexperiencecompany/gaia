@@ -126,14 +126,14 @@ class TestAQuietDay:
         assert payload.form is BriefForm.EDITION
         # The voice is held to naming every one; no line is written for it in code.
         assert world.writing is not None
-        assert world.writing.unread == [
+        assert world.writing.values.unread == (
             "Airtable",
             "Asana",
             "ClickUp",
             "HubSpot",
             "Linear",
             "Notion",
-        ]
+        )
         assert "Not read today" not in (payload.message or "")
 
     async def test_an_app_read_again_is_no_longer_named(self, world: World) -> None:

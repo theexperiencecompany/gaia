@@ -228,9 +228,9 @@ def _filled(writing: Writing, text: str) -> str:
     """Fill a scripted field's tokens from the facts the voice is held to."""
     text = _FACT_OF.sub(lambda m: str(fact_id(writing, m.group(1))), text)
     every = "\n".join(f"[[fact:{n}]]" for n in writing.values.facts) or "A quiet day."
-    if writing.unread:
+    if writing.values.unread:
         # A voice that says everything also says what the brief could not read.
-        every += f"\nI couldn't read {', '.join(writing.unread)} today."
+        every += f"\nI couldn't read {', '.join(writing.values.unread)} today."
     return text.replace(EVERY_FACT, every)
 
 
