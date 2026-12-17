@@ -109,5 +109,9 @@ DAY_AT_TIME = (
     "drop it"
 )
 ECHOED_TITLE = "the {field} names {title!r} in words and again with {slot}; keep one"
+TITLE_AFTER_ITS_OPENING = (
+    "the {field} says {words!r} right before {slot}, which renders {title!r} and so says them "
+    "twice; drop those words or the slot"
+)
 MALFORMED_SLOT = "the {field} has a malformed slot {written!r}; write {forms} exactly"
 TYPED_ADDRESS = "the {field} writes the address {address!r}; link a phrase with ({fact}:N)"
