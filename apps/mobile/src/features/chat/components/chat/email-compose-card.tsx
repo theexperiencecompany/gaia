@@ -20,6 +20,7 @@ export const SAMPLE_EMAIL_COMPOSE: EmailComposeData = {
   subject: "Checking In",
   body: "Hi Sudarshan,\n\nI hope you are doing well! Just wanted to check in and see how you are doing.\n\nBest regards,\n\n[Your Name]",
   draft_id: null,
+  open_url: null,
   thread_id: "",
   bcc: [],
   cc: [],

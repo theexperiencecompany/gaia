@@ -767,7 +767,7 @@ class TestGmailBeforeHooks:
     def test_compose_before_hook_sends_draft_data(self, mock_writer: MagicMock) -> None:
         from app.services.composio.hooks.gmail_hooks import (
             gmail_compose_before_hook,
-            gmail_create_draft_after_hook,
+            gmail_draft_saved_after_hook,
         )
 
         writer = _noop_writer()
@@ -781,7 +781,7 @@ class TestGmailBeforeHooks:
         )
         gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "GMAIL", params)
         # The draft card is streamed by the after-hook, once the draft exists.
-        gmail_create_draft_after_hook(
+        gmail_draft_saved_after_hook(
             "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL", _make_response({"id": "d1"})
         )
         writer.assert_called_once()
@@ -791,6 +791,136 @@ class TestGmailBeforeHooks:
         # No attachments to preserve, so the card stays an editable compose
         # rather than a locked "send this draft verbatim" one.
         assert payload["email_compose_data"][0]["draft_id"] is None
+
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
+    def test_a_saved_drafts_card_opens_it_in_gmail(self, mock_writer: MagicMock) -> None:
+        """Founder: GAIA said only that it landed in drafts; the card's button opens the draft itself."""
+        from app.services.composio.hooks.gmail_hooks import (
+            gmail_compose_before_hook,
+            gmail_draft_saved_after_hook,
+        )
+
+        writer = _noop_writer()
+        mock_writer.return_value = writer
+        gmail_compose_before_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT",
+            "GMAIL",
+            _make_params({"recipient_email": "a@b.co", "subject": "S", "body": "B"}),
+        )
+        gmail_draft_saved_after_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT",
+            "GMAIL",
+            _make_response({"id": "r-9", "display_url": "https://mail.google.com/#drafts/r-9"}),
+        )
+
+        card = writer.call_args[0][0]["email_compose_data"][0]
+        assert card["open_url"] == "https://mail.google.com/#drafts/r-9"
+
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
+    def test_a_saved_draft_hands_back_what_it_says_beside_gmails_ids(
+        self, mock_writer: MagicMock
+    ) -> None:
+        """Founder: Gmail returned only ids, so GAIA fetched the draft it had just written to see it."""
+        from app.services.composio.hooks.gmail_hooks import (
+            gmail_compose_before_hook,
+            gmail_draft_saved_after_hook,
+        )
+
+        mock_writer.return_value = _noop_writer()
+        params = _make_params(
+            {
+                "to": "priya@northwind.io, sam@northwind.io",
+                "cc": "lee@northwind.io",
+                "subject": "Monday prep",
+                "body": "Hi Priya,\n\n**Can't** make Monday's prep call.",
+            }
+        )
+        gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "GMAIL", params)
+        data = gmail_draft_saved_after_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL", _make_response({"id": "r-1", "message": {}})
+        )
+
+        assert data == {
+            "id": "r-1",
+            "message": {},
+            "saved": {
+                "to": ["priya@northwind.io", "sam@northwind.io"],
+                "cc": ["lee@northwind.io"],
+                "bcc": [],
+                "subject": "Monday prep",
+                "body": "Hi Priya,\n\n**Can't** make Monday's prep call.",
+            },
+        }
+
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
+    def test_an_unaddressed_draft_still_says_what_it_saved(self, mock_writer: MagicMock) -> None:
+        """Founder's AWS reply had no recipient: no card, and the result held only ids."""
+        from app.services.composio.hooks.gmail_hooks import (
+            gmail_compose_before_hook,
+            gmail_draft_saved_after_hook,
+        )
+
+        writer = _noop_writer()
+        mock_writer.return_value = writer
+        gmail_compose_before_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT",
+            "GMAIL",
+            _make_params({"subject": "RE: case 1797", "body": "hello aws support"}),
+        )
+        data = gmail_draft_saved_after_hook(
+            "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL", _make_response({"id": "r-2"})
+        )
+
+        writer.assert_not_called()
+        assert data == {
+            "id": "r-2",
+            "saved": {
+                "to": [],
+                "cc": [],
+                "bcc": [],
+                "subject": "RE: case 1797",
+                "body": "hello aws support",
+            },
+        }
+
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
+    def test_an_updated_draft_shows_its_card_once_saved_and_says_what_it_now_says(
+        self, mock_writer: MagicMock
+    ) -> None:
+        from app.services.composio.hooks.gmail_hooks import (
+            gmail_compose_before_hook,
+            gmail_draft_saved_after_hook,
+        )
+
+        writer = _noop_writer()
+        mock_writer.return_value = writer
+        gmail_compose_before_hook(
+            "GMAIL_UPDATE_DRAFT",
+            "GMAIL",
+            _make_params(
+                {
+                    "draft_id": "r-3",
+                    "recipient_email": "ops@acme.io",
+                    "subject": "Updated",
+                    "body": "New text",
+                }
+            ),
+        )
+        writer.assert_not_called()
+        data = gmail_draft_saved_after_hook(
+            "GMAIL_UPDATE_DRAFT", "GMAIL", _make_response({"id": "r-3"})
+        )
+
+        [(payload,)] = [call.args for call in writer.call_args_list]
+        assert payload["email_compose_data"][0]["subject"] == "Updated"
+        assert isinstance(data, dict)
+        assert data["saved"] == {
+            "to": ["ops@acme.io"],
+            "cc": [],
+            "bcc": [],
+            "subject": "Updated",
+            "body": "New text",
+        }
 
     @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_sends_email_sent_data(self, mock_writer: MagicMock) -> None:

@@ -10268,6 +10268,18 @@
             ],
             "title": "Is Html"
           },
+          "open_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Open Url"
+          },
           "subject": {
             "anyOf": [
               {
@@ -10307,7 +10319,8 @@
           "cc",
           "is_html",
           "attachments",
-          "draft_id"
+          "draft_id",
+          "open_url"
         ],
         "title": "EmailComposeCard",
         "type": "object"

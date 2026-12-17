@@ -296,6 +296,7 @@ const emailComposeFixture: EmailComposeData[] = [
     body: "Hi Sarah,\n\nThe tool gallery is live at /dev/tool-gallery on both web and mobile. Same fixture data on both sides — just load and screenshot-diff.\n\nLet me know what jumps out.\n\nDhruv",
     bcc: [],
     draft_id: "draft-001",
+    open_url: null,
     thread_id: null,
     is_html: false,
     attachments: [],

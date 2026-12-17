@@ -34,7 +34,7 @@ from app.services.composio.hooks.gmail_hooks import (
     _pending_draft_card,
     _stream_compose_preview,
     gmail_compose_before_hook,
-    gmail_create_draft_after_hook,
+    gmail_draft_saved_after_hook,
     gmail_drafts_after_hook,
     gmail_get_contacts_after_hook,
     gmail_modify_labels_before_hook,
@@ -362,7 +362,7 @@ class TestStreamComposePreview:
         display = [{"name": "f.pdf", "mimetype": "application/pdf"}]
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), display)
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "draft-1"}}
             )
         assert sent == [
@@ -378,6 +378,7 @@ class TestStreamComposePreview:
                         "is_html": True,
                         "attachments": display,
                         "draft_id": "draft-1",
+                        "open_url": None,
                     }
                 ]
             }
@@ -404,14 +405,14 @@ class TestCreateDraftAfterHook:
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
             assert (
-                gmail_create_draft_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", response)
+                gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", response)
                 is response["data"]
             )
 
     def test_no_held_card_streams_nothing(self):
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
             )
         assert sent == []
@@ -420,10 +421,10 @@ class TestCreateDraftAfterHook:
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
             )
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-2"}}
             )
         assert len(sent) == 1
@@ -435,7 +436,7 @@ class TestCreateDraftAfterHook:
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-            gmail_create_draft_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
+            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
         assert sent[0]["email_compose_data"][0]["draft_id"] is None
 
     def test_card_with_attachments_and_no_draft_id_is_not_streamed(self):
@@ -445,7 +446,7 @@ class TestCreateDraftAfterHook:
         display = [{"name": "f.pdf", "mimetype": "application/pdf"}]
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), display)
-            gmail_create_draft_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
+            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
         assert sent == []
 
     def test_card_without_attachments_never_carries_a_draft_id(self):
@@ -455,7 +456,7 @@ class TestCreateDraftAfterHook:
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
             )
         assert sent[0]["email_compose_data"][0]["draft_id"] is None
@@ -464,12 +465,12 @@ class TestCreateDraftAfterHook:
         sent, writer = self._capture()
         with patch(f"{HOOKS}.current_stream_writer", return_value=writer):
             _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-            gmail_create_draft_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": "oops"})
+            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": "oops"})
         assert sent[0]["email_compose_data"][0]["draft_id"] is None
 
     def test_no_writer_does_not_raise(self):
         _stream_compose_preview("GMAIL_CREATE_EMAIL_DRAFT", _compose(DRAFT_ARGS), [])
-        gmail_create_draft_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}})
+        gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}})
 
 
 class TestBeforeHookUsesTheRecordedParamName:
@@ -540,7 +541,7 @@ class TestBeforeHookHappyPath:
             patch(f"{HOOKS}.current_stream_writer", return_value=sent.append),
         ):
             out = gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", params)
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "draft-9"}}
             )
 
@@ -567,7 +568,7 @@ class TestBeforeHookHappyPath:
         with patch(f"{HOOKS}.current_stream_writer", return_value=sent.append):
             gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", good)
             gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", bad)
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {"id": "d-1"}}
             )
         assert sent == []
@@ -589,7 +590,7 @@ class TestComposePreviewDefaults:
             _stream_compose_preview(
                 "GMAIL_CREATE_EMAIL_DRAFT", _compose({"recipient_email": "r@x.com"}), []
             )
-            gmail_create_draft_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
+            gmail_draft_saved_after_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", {"data": {}})
         assert sent[0]["email_compose_data"][0] == {
             "to": ["r@x.com"],
             "subject": "",
@@ -600,6 +601,7 @@ class TestComposePreviewDefaults:
             "is_html": False,
             "attachments": [],
             "draft_id": None,
+            "open_url": None,
         }
 
     def test_recipients_default_to_empty_recipient_and_no_extras(self):

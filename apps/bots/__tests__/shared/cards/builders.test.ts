@@ -326,3 +326,34 @@ it("posts nothing for search_results: web shows it, bots never do", () => {
     expandTimelineCard({ tool_name: "search_results", data: [data] }),
   ).toEqual([]);
 });
+
+describe("email_compose_data card", () => {
+  it("opens the saved draft in Gmail from a button, never a link in the text", () => {
+    const card = postedCard({
+      tool_name: "email_compose_data",
+      data: [
+        {
+          to: ["priya@northwind.io"],
+          subject: "Re: prep call",
+          body: "Hi Priya, I can't make Monday.",
+          open_url: "https://mail.google.com/mail/u/0/#drafts/r-1",
+        },
+      ],
+    });
+
+    expect(card.actions).toContainEqual({
+      kind: "link",
+      label: "Open in Gmail",
+      url: "https://mail.google.com/mail/u/0/#drafts/r-1",
+    });
+  });
+
+  it("has no Open button before Gmail saved the draft", () => {
+    const card = postedCard({
+      tool_name: "email_compose_data",
+      data: [{ to: ["a@test.com"], subject: "S", body: "B" }],
+    });
+
+    expect(card.actions?.some((action) => action.kind === "link")).toBe(false);
+  });
+});

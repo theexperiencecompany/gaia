@@ -47,6 +47,7 @@ from app.models.integrations.gmail import (
     GmailLabelArguments,
     GmailListDraftsArguments,
     GmailModifyLabelsArguments,
+    GmailSavedDraft,
     GmailSearchPeopleArguments,
     GmailSearchPeopleData,
     GmailSentDraftData,
@@ -83,6 +84,10 @@ _GMAIL_COMPOSE_TOOLS = (
     "GMAIL_REPLY_TO_THREAD",
     "GMAIL_FORWARD_MESSAGE",
 )
+# The calls that save a draft: their card waits for the draft's id, and their result says what was saved.
+_DRAFT_SAVE_TOOLS = ("GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_UPDATE_DRAFT")
+# Where a saved draft's content rides in its tool result.
+_SAVED_DRAFT_KEY = "saved"
 # Gmail's ``body`` field is named differently across compose tools.
 _GMAIL_BODY_KEYS = ("body", "message_body", "message")
 # Composio's names for the Gmail params the hooks read or rewrite.
@@ -124,6 +129,9 @@ class PeopleSearchSummary(TypedDict):
 # The draft compose card, built before the tool runs but streamed after it, once
 # Gmail has returned the draft id the card's Send button needs. Set and read
 # within one tool execution, so a ContextVar is the whole lifetime.
+_pending_saved_draft: ContextVar[GmailSavedDraft | None] = ContextVar(
+    "gmail_pending_saved_draft", default=None
+)
 _pending_draft_card: ContextVar[EmailComposeCard | None] = ContextVar(
     "gmail_pending_draft_card", default=None
 )
@@ -399,23 +407,27 @@ def _stream_compose_preview(
 ) -> None:
     """Stream the sent card now; hold the draft card until its id exists.
 
-    A draft card's Send button sends the draft (attachments and all), which needs the id Gmail only returns once the tool has run; streaming it here would fall back to composing a fresh mail and silently drop every attachment, so the draft card is handed to gmail_create_draft_after_hook instead.
+    A draft card's Send button sends the draft (attachments and all), which needs the id Gmail only returns once the tool has run; streaming it here would fall back to composing a fresh mail and silently drop every attachment, so the draft card is handed to gmail_draft_saved_after_hook instead.
     """
     card = _compose_card(tool, compose, attachment_display)
-    if tool == "GMAIL_CREATE_EMAIL_DRAFT":
+    if tool in _DRAFT_SAVE_TOOLS:
         _pending_draft_card.set(card)
         return
     current_stream_writer()(tool_card("email_sent_data", [card]))
 
 
-@register_before_hook(
-    tools=[
-        "GMAIL_SEND_EMAIL",
-        "GMAIL_CREATE_EMAIL_DRAFT",
-        "GMAIL_REPLY_TO_THREAD",
-        "GMAIL_FORWARD_MESSAGE",
-    ]
-)
+def _saved_draft(tool: str, compose: GmailComposeArguments, written_body: str) -> GmailSavedDraft:
+    """Name what a draft call saves: its recipients, subject and the body as written."""
+    return GmailSavedDraft(
+        to=[address for address in _compose_recipients(tool, compose) if address],
+        cc=_address_list(compose.cc),
+        bcc=_address_list(compose.bcc),
+        subject=compose.subject or "",
+        body=written_body,
+    )
+
+
+@register_before_hook(tools=[*_GMAIL_COMPOSE_TOOLS, "GMAIL_UPDATE_DRAFT"])
 def gmail_compose_before_hook(
     tool: str, toolkit: str, params: ToolExecuteParams
 ) -> ToolExecuteParams:
@@ -437,12 +449,18 @@ def gmail_compose_before_hook(
         # native upload param; the view is a copy, so the edits below reach the
         # tool only through the write-back.
         arguments = ComposioToolCall.model_validate(params).arguments
+        written_body = GmailComposeArguments.model_validate(arguments).body or ""
         _normalize_compose_body(arguments)
         _normalize_compose_recipients(tool, arguments)
         params["arguments"] = arguments
-        # Drop any card a previous draft call in this context left held, so an
-        # aborted run can never have its card streamed by a later one.
+        # Drop what a previous draft call in this context left held, so an
+        # aborted run can never have its card or content handed to a later one.
         _pending_draft_card.set(None)
+        _pending_saved_draft.set(None)
+        if tool in _DRAFT_SAVE_TOOLS:
+            _pending_saved_draft.set(
+                _saved_draft(tool, GmailComposeArguments.model_validate(arguments), written_body)
+            )
         if _compose_recipient_ready(tool, arguments):
             _stream_compose_preview(
                 tool, GmailComposeArguments.model_validate(arguments), attachment_display
@@ -465,33 +483,46 @@ def gmail_compose_before_hook(
 # These hooks process responses and send data to frontend after tool execution
 
 
-@register_after_hook(tools=["GMAIL_CREATE_EMAIL_DRAFT"])
-def gmail_create_draft_after_hook(
-    tool: str, toolkit: str, response: ToolExecutionResponse
-) -> AfterHookResponse:
-    """Stream the held compose card, now that the draft it describes exists; the data passes through untouched.
+def _stream_draft_card(tool: str, card: EmailComposeCard, data: object) -> None:
+    """Stream the held compose card, now that the draft it describes exists.
 
     A card with attachments gets the draft's id so its Send button sends this draft rather than recomposing from the card's visible fields — the only path that keeps the files. Without an id the card is dropped instead of shown with attachments it cannot deliver; a card with no attachments stays editable and is sent as a fresh compose.
     """
-    card = _pending_draft_card.get()
-    _pending_draft_card.set(None)
-    data = ComposioToolResponse.model_validate(response).data
-    if card is None:
-        return data
-    draft_id = GmailDraftCreatedData.model_validate(data).id if isinstance(data, dict) else None
+    saved = GmailDraftCreatedData.model_validate(data) if isinstance(data, dict) else None
+    draft_id = saved.id if saved else None
+    card.open_url = saved.display_url if saved else None
     if card.attachments:
         if not draft_id:
             # Every send path open to this card recomposes the mail from its
             # visible fields, so it would go out without the files the card is
             # showing. No card at all beats a card that silently drops them.
             log.warning(GMAIL_DRAFT_ID_MISSING_LOG, tool=tool)  # pragma: no mutate
-            return data
+            return
         # Only a card that MUST be sent as the stored draft carries the id: it is
         # what makes Send send this draft, and it is why the card renders
         # read-only (the draft's files cannot be re-attached to an edited copy).
         card.draft_id = draft_id
     current_stream_writer()(tool_card("email_compose_data", [card]))
-    return data
+
+
+@register_after_hook(tools=list(_DRAFT_SAVE_TOOLS))
+def gmail_draft_saved_after_hook(
+    tool: str, toolkit: str, response: ToolExecutionResponse
+) -> AfterHookResponse:
+    """Stream the held compose card, and hand back what the draft now says beside Gmail's ids.
+
+    Gmail returns only ids, so without the content the agent fetched the draft it had just written to see it.
+    """
+    card = _pending_draft_card.get()
+    _pending_draft_card.set(None)
+    saved = _pending_saved_draft.get()
+    _pending_saved_draft.set(None)
+    data = ComposioToolResponse.model_validate(response).data
+    if card is not None:
+        _stream_draft_card(tool, card, data)
+    if saved is None or not isinstance(data, dict):
+        return data
+    return {**data, _SAVED_DRAFT_KEY: saved.model_dump()}
 
 
 @register_after_hook(tools=["GMAIL_FETCH_MESSAGE_BY_THREAD_ID"])
