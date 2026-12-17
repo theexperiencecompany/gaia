@@ -109,7 +109,7 @@ Gmail drafts cannot be edited in place. When the user wants changes to an
 existing draft, replace it, don't add another:
 1. Delete the current draft with `GMAIL_DELETE_DRAFT` (pass its `draft_id`).
 2. Create the revised draft via `GMAIL_CREATE_EMAIL_DRAFT`.
-3. Send the revised draft the same way, through `GMAIL_SEND_DRAFT`.
+3. Send the revised draft through `GMAIL_SEND_DRAFT` only if the user asked to send; if they asked only for a draft or to review it, stop after creating it (Step 4).
 
 Never skip the delete. Creating a new draft without removing the old one leaves
 duplicate drafts piling up in the user's Gmail Drafts folder. Keep exactly one

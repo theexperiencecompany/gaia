@@ -273,6 +273,36 @@ class TestDelegation:
         assert reader.turn(include_nested_tool_names=False).tools == ["tool_calls_data"]
         assert called_tools(turn.tool_data) == [{"name": "create_todo", "args": {"title": "milk"}}]
 
+    def test_called_tools_merges_completion_output_into_the_announcement(self) -> None:
+        announced = card(
+            "tool_calls_data",
+            {
+                "tool_name": "send_notification",
+                "tool_call_id": "t3",
+                "inputs": {"message": "hi"},
+            },
+        )
+        completed = card(
+            "tool_calls_data",
+            {
+                "tool_name": "send_notification",
+                "tool_call_id": "t3",
+                "inputs": {"message": "hi"},
+                "output": '{"success": true}',
+            },
+        )
+        reader = read(
+            shown(user()), insert(work(2, WorkStatus.DONE, tool_data=(announced, completed)))
+        )
+
+        assert called_tools(reader.turn().tool_data) == [
+            {
+                "name": "send_notification",
+                "args": {"message": "hi"},
+                "output": '{"success": true}',
+            }
+        ]
+
     def test_called_tools_keeps_a_recorded_output(self) -> None:
         call = card(
             "tool_calls_data",

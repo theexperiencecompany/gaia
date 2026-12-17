@@ -415,6 +415,9 @@ _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
     "execute_workflow",
     "browser_submit",
+    "delete_todo",
+    "bulk_delete_todos",
+    "delete_project",
 }
 
 

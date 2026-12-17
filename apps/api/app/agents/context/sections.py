@@ -227,12 +227,7 @@ async def _global_instructions(ctx: SectionContext) -> str:
 
 
 async def _approvals_off_guidance(ctx: SectionContext) -> str:
-    """Tell a worker to confirm risky actions in prose when the mode is always_allow.
-
-    Other modes stay silent because the gate asks. A failed read renders the
-    guidance anyway: the gate reads the mode separately, so failing closed
-    keeps a confirmation even when the section read fails.
-    """
+    """Return the always-allow confirmation guidance; failed or timed-out reads fail closed in every mode."""
     if not ctx.user_id:
         return ""
     try:
