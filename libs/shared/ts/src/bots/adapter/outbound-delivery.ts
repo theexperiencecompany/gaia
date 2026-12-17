@@ -71,14 +71,17 @@ export async function deliverOutboundFile(
     data: artifact.data,
     mime,
     filename: withMimeExtension(attachment.filename, mime),
-    caption: attachment.caption ?? undefined,
+    caption: attachment.caption
+      ? renderForPlatform(attachment.caption, deps.platform)
+      : undefined,
   };
   await runUpload(() => deps.sendOutboundFile(destinationId, file, isChannel));
 }
 
 /**
  * Delivers a photo the API serves at `url`, such as a browser step's screenshot:
- * by URL where the platform fetches it itself, else downloaded and uploaded.
+ * by URL where the platform fetches it itself, else downloaded and uploaded. Its
+ * caption is rendered for the platform the way a message's text is.
  */
 export async function deliverPhoto(
   deps: OutboundDeliveryDeps,
@@ -88,7 +91,11 @@ export async function deliverPhoto(
   isChannel: boolean,
 ): Promise<void> {
   const sent = await retryTransientPlatformCall(() =>
-    deps.sendPhotoFromUrl(destinationId, url, caption),
+    deps.sendPhotoFromUrl(
+      destinationId,
+      url,
+      renderForPlatform(caption, deps.platform),
+    ),
   );
   if (sent) return;
   await deliverOutboundFile(
