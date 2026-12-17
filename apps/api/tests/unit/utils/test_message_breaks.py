@@ -5,6 +5,7 @@ import re
 
 import pytest
 
+from app.constants.notifications import CHAT_CAPTION_MAX_CHARS
 from app.utils.message_breaks import (
     _OPEN,
     _SENTINEL_WORD_SEQUENCES,
@@ -24,6 +25,28 @@ from app.utils.message_breaks import (
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 
 BR = NEW_MESSAGE_BREAKER
+#: The Dec 15 replay's brief as chat sends it, its links as prod mints them: 1,359 chars of bullets.
+_DEC_15_BRIEF = (
+    "Good morning, Aryan.\n"
+    "- [Grafana\u2019s monitoring failure](https://heygaia.link/l/uEm07KovtEk) means it couldn\u2019t"
+    " evaluate the Public API availability rule, not that the API is necessarily down; review the alert.\n"
+    "- Bing says your crawl setting is limiting crawling and affecting search results, so"
+    " [review its crawl-rate alert](https://heygaia.link/l/mxDFEkpIzJo).\n"
+    "- Balaji Nelakurthi is waiting to hear whether you\u2019re interested in an AI/backend role;"
+    " [reply to Balaji](https://heygaia.link/l/sQtaxn1Nt9a).\n"
+    "- Rick Tchuimegni\u2019s \u20ac32.94 GAIA Pro Monthly payment failed for insufficient funds;"
+    " [review it](https://heygaia.link/l/n8S9UgdxIYM) and decide whether to follow up. Blacksmith\u2019s"
+    " three overdue invoices total $85.99, with a service-pause warning for Dec 18 at 4:30 PM UTC;"
+    " [review the invoices](https://heygaia.link/l/Rrh0n3DEFBX).\n"
+    "- UptimeRobot\u2019s weekly report puts heygaia.io at 61.898% uptime, with 40 incidents and"
+    " 21 days of downtime.\n"
+    "- SBI says YONO biometric access was enabled. Snapchat asked you to verify the Surat login"
+    " attempt, and I handled that yesterday.\n"
+    "- Notion\u2019s Ahmedabad sign-in, the Mintlify invite, PostHog and timing digests, three reply"
+    " drafts, and Todoist\u2019s unchecked Y Combinator application came in with nothing to do.\n"
+    "- Manufact and Slack weren\u2019t read. Email automation is signed out, so reconnect it in"
+    " Settings > Integrations to read it."
+)
 
 
 #: Every non-empty prefix of a spelling's underscore-joined form, e.g. for
@@ -252,8 +275,17 @@ class TestSplitForCaption:
     def test_a_paragraph_that_fits_keeps_its_own_spacing(self) -> None:
         assert split_for_caption("a  b", limit=4) == ["a  b"]
 
-    def test_only_blank_lines_separate_paragraphs(self) -> None:
+    def test_a_line_that_fits_is_never_cut(self) -> None:
         assert split_for_caption("a b\nc", limit=1024) == ["a b\nc"]
+
+    def test_a_bulleted_brief_splits_between_its_bullets_keeping_every_line(self) -> None:
+        """Replay of Dec 15: one long bullet list was flattened to a run-on and cut mid-sentence."""
+        parts = split_for_caption(_DEC_15_BRIEF, limit=CHAT_CAPTION_MAX_CHARS)
+
+        assert len(parts) == 2
+        assert all(len(part) <= CHAT_CAPTION_MAX_CHARS for part in parts)
+        assert "\n".join(parts) == _DEC_15_BRIEF
+        assert parts[1].startswith("- SBI says")
 
 
 class TestNormalizeMessageBreaks:
