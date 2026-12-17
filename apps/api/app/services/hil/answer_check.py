@@ -159,7 +159,7 @@ def reason_refusal(
             else f" {_NOTHING_TIES}"
         )
         return refused + hint
-    return _choice_refusal(item, why.choice)
+    return choice_refusal(item, why.choice)
 
 
 def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
@@ -189,7 +189,7 @@ def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str |
             return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
 
 
-def _choice_refusal(item: OpenItem, choice: str | None) -> str | None:
+def choice_refusal(item: OpenItem, choice: str | None) -> str | None:
     if not item.choices or (
         choice is not None and _plain(choice) in {_plain(c) for c in item.choices}
     ):

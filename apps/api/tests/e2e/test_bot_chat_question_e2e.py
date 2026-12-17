@@ -117,6 +117,7 @@ class TestAConfirmedDeleteInAFollowedBotChat:
                     "irreversible_approved": True,
                     "for_messages": [10],
                     "choice": "Yes, cancel only that one",
+                    "answer_words": "yes",
                 },
                 call_id="tc_yes",
             ),
@@ -168,7 +169,11 @@ class TestALateAnswerToAQuestionAskedInTheChat:
             ASKED,
             "Paris.",
             "Anytime.",
-            call("call_executor", {"task": "the AI one", "for_messages": [16]}, call_id="tc_2"),
+            call(
+                "call_executor",
+                {"task": "the first one", "for_messages": [16], "answer_words": "the first one"},
+                call_id="tc_2",
+            ),
             "On it.",
             STANDUP_DONE,
         ]
@@ -177,7 +182,7 @@ class TestALateAnswerToAQuestionAskedInTheChat:
             await _say(owner, conversation_id, NOTE_TAKER)
             await _say(owner, conversation_id, "what is the capital of France")
             await _say(owner, conversation_id, "thanks")
-            await _say(owner, conversation_id, "the AI one")
+            await _say(owner, conversation_id, "the first one")
 
         answering = [
             messages

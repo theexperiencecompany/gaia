@@ -307,7 +307,7 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
     questions: dict[str, WaitDocument] = {}
 
     async def chat_question_answered(
-        user_id: str, conversation_id: str, seq: int, choice: str | None
+        user_id: str, conversation_id: str, seq: int, answer_words: str, choice: str | None
     ) -> WaitDocument | None:
         asked = questions.get(conversation_id)
         return None if asked is None or asked.user_id != user_id else asked
@@ -453,6 +453,7 @@ class TestIrreversibleApprovalNeedsAnAsk:
             config=await turn_config(user_request=said),
             task=task,
             irreversible_approved=approved,
+            answer_words=said or None,
         )
         await drain_background_tasks()
         return str(spawned_runs[-1]["task"])
@@ -466,10 +467,33 @@ class TestIrreversibleApprovalNeedsAnAsk:
             config=await turn_config(user_request="work please"),
             task="book it",
             for_messages=[3, 5],
+            answer_words="work please",
             choice="Work",
         )
 
-        read.assert_awaited_once_with("user-1", CONVERSATION_ID, 5, "Work")
+        read.assert_awaited_once_with("user-1", CONVERSATION_ID, 5, "work please", "Work")
+
+    @pytest.mark.parametrize(
+        ("for_messages", "answer_words"), [([], "yes"), ([3], None)], ids=["no-message", "no-words"]
+    )
+    async def test_no_question_is_read_without_a_message_and_the_words_that_answer(
+        self,
+        fake_redis: AsyncRedisCommands,
+        monkeypatch: pytest.MonkeyPatch,
+        for_messages: list[int],
+        answer_words: str | None,
+    ) -> None:
+        read = AsyncMock(return_value=None)
+        monkeypatch.setattr(executor_tool, "chat_question_answered", read)
+
+        await call_executor_with(
+            config=await turn_config(user_request="yes"),
+            task="book it",
+            for_messages=for_messages,
+            answer_words=answer_words,
+        )
+
+        read.assert_not_awaited()
 
     async def test_the_first_request_is_never_its_own_approval(
         self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]

@@ -620,82 +620,61 @@ def _chat_question(**update: object) -> WaitDocument:
 
 class TestAChatQuestionAnsweredByTheHandOff:
     async def _read(
-        self, seams: Seams, said: SaidTurn, question: WaitDocument, choice: str | None = None
-    ) -> WaitDocument | None:
-        return await self._read_all(seams, said, [question], choice)
-
-    async def _read_all(
         self,
         seams: Seams,
         said: SaidTurn,
         questions: list[WaitDocument],
+        words: str = "yes, delete both",
         choice: str | None = None,
     ) -> WaitDocument | None:
         seams.asked.return_value = questions
-        with (
-            patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=said)) as load,
-            _waiting(),
-        ):
-            found = await chat_question_answered(USER, CHAT, 9, choice)
+        with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=said)) as load, _waiting():
+            found = await chat_question_answered(USER, CHAT, 9, words, choice)
         load.assert_awaited_once_with(CHAT, USER, 9)
         seams.asked.assert_awaited_with(USER, CHAT)
         return found
 
-    async def test_a_message_that_fits_two_waiting_questions_answers_neither(
+    async def test_the_answer_closes_the_question_without_repeating_its_topic(
         self, seams: Seams
     ) -> None:
-        first = _chat_question()
-        second = _chat_question(id=stable_object_id("q2"), subject_name="Which calendar next?")
-        said = _said("the work calendar", _notice())
-        assert await self._read_all(seams, said, [first, second]) is None
+        """Kiran: a late "yes, delete both" never said "the two Kiran reminders"."""
+        question = _chat_question(about="the two Kiran reminders")
+        said = _said("yes, delete both", Notice(id="n0", text="Unrelated.", origin="question"))
+        assert await self._read(seams, said, [question]) is question
 
-    async def test_a_message_sent_before_the_question_was_asked_answers_nothing(
+    async def test_words_the_user_did_not_write_answer_nothing(self, seams: Seams) -> None:
+        said = _said("add Dune 3 to my watchlist")
+        assert await self._read(seams, said, [_chat_question()], "delete both") is None
+
+    async def test_the_option_picked_names_which_of_two_questions_it_answers(
         self, seams: Seams
     ) -> None:
-        said = replace(
-            _said("the work calendar", _notice()), at=datetime.now(UTC) - timedelta(minutes=30)
-        )
-        assert await self._read(seams, said, _chat_question()) is None
+        first = _chat_question(choices=["Work", "Personal"])
+        second = _chat_question(id=stable_object_id("q2"), choices=["Yes", "No"])
+        said = _said("work please")
+        assert await self._read(seams, said, [first, second], "work please", "Work") is first
+        assert await self._read(seams, said, [first, second], "work please", "Maybe") is None
 
-    async def test_a_message_replying_to_the_question_answers_it(self, seams: Seams) -> None:
-        question = _chat_question(about=None)
-        asked = _notice()
-        message = UserMessage(
-            id="m9", text="work", surface=ConversationSource.TELEGRAM, reply_to=asked.id
-        )
-        said = SaidTurn(message=message, before=(asked,), replied=asked)
-        assert await self._read(seams, said, question) is question
-
-    async def test_a_message_naming_what_it_is_about_answers_it(self, seams: Seams) -> None:
-        question = _chat_question()
-        said = _said("the work calendar", _notice())
-        assert await self._read(seams, said, question) is question
-
-    async def test_a_new_request_right_after_the_question_answers_nothing(
+    async def test_two_open_questions_and_no_option_picked_answer_neither(
         self, seams: Seams
     ) -> None:
-        """#2278: the question was the last thing sent, yet a request is not its answer."""
-        said = _said("add Dune 3 to my watchlist", _notice())
-        assert await self._read(seams, said, _chat_question()) is None
-
-    async def test_picking_an_offered_option_answers_it_even_when_it_was_the_last_thing_sent(
-        self, seams: Seams
-    ) -> None:
-        question = _chat_question(choices=["Work", "Personal"], about=None)
-        said = _said("work please", _notice())
-        assert await self._read(seams, said, question, "Work") is question
-        assert await self._read(seams, said, question, "Other") is None
+        second = _chat_question(id=stable_object_id("q2"))
+        said = _said("yes, delete both")
+        assert await self._read(seams, said, [_chat_question(), second]) is None
 
     async def test_a_question_a_background_run_sent_here_is_not_the_chats_to_close(
         self, seams: Seams
     ) -> None:
-        said = _said("the work calendar", _notice())
-        assert (
-            await self._read(seams, said, _question().model_copy(update={"about": "calendar"}))
-            is None
-        )
+        said = _said("yes, delete both")
+        assert await self._read(seams, said, [_question()]) is None
+
+    async def test_a_message_sent_before_the_question_was_asked_answers_nothing(
+        self, seams: Seams
+    ) -> None:
+        said = replace(_said("yes, delete both"), at=datetime.now(UTC) - timedelta(minutes=30))
+        assert await self._read(seams, said, [_chat_question()]) is None
 
     async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
         seams.asked.return_value = [_chat_question()]
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=None)):
-            assert await chat_question_answered(USER, CHAT, 9, None) is None
+            assert await chat_question_answered(USER, CHAT, 9, "yes", None) is None

@@ -141,10 +141,14 @@ async def call_executor(
         "bulk change, send or post this task performs. False makes the executor "
         "prepare it and ask.",
     ] = False,
+    answer_words: Annotated[
+        str | None,
+        "When the user's message answers a question waiting on them: only the words that answer "
+        "it, copied exactly. Omit when the message is a new request.",
+    ] = None,
     choice: Annotated[
         str | None,
-        "When the user's message picks one of the options an open question offered: the option, as "
-        "offered. Omit otherwise.",
+        "When the question offered options and they picked one: the option, as offered.",
     ] = None,
     active_todo_id: Annotated[
         str | None,
@@ -215,8 +219,10 @@ async def call_executor(
     # is a new request and the question stays open.
     said = base_configurable.get("user_request") or ""
     question = (
-        await chat_question_answered(user_id, conversation_id, for_messages[-1], choice)
-        if for_messages
+        await chat_question_answered(
+            user_id, conversation_id, for_messages[-1], answer_words, choice
+        )
+        if for_messages and answer_words
         else None
     )
     # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.

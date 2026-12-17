@@ -29,9 +29,9 @@ from app.services import question_service
 from app.services.conversation.ports import PlainReplyAnswer
 from app.services.delivery.chat_channel import bot_chat_address
 from app.services.hil.answer_check import (
-    Anchor,
     Justification,
     SaidTurn,
+    choice_refusal,
     load_said_turn,
     reason_refusal,
     words_refusal,
@@ -168,13 +168,13 @@ async def answer_open_item(
 
 
 async def chat_question_answered(
-    user_id: str, conversation_id: str, seq: int, choice: str | None
+    user_id: str, conversation_id: str, seq: int, answer_words: str, choice: str | None
 ) -> WaitDocument | None:
     """Return the open question the chat's own work asked that the user's message at seq answers; None when none is.
 
-    The message must pass the same reason check as answer_open_item. The whole message is the
-    quote, so only a reason that needs no quote holds: the message names what the question is
-    about or replies to it, or picks one of the options it offered (choice).
+    The hand-off resumes that work and closes the question together. It must quote the user's own
+    words (words_refusal) and pick an offered option when the question offered any; no word has
+    to repeat the topic. The option picked names the question, else being the only one open.
     """
     said = await load_said_turn(conversation_id, user_id, seq)
     if said is None:
@@ -184,23 +184,19 @@ async def chat_question_answered(
         for question in await _open_questions(user_id, conversation_id)
         if question.waiter is WaiterKind.CHAT
     ]
-    # Anchors are typed literals, so a mutated spelling cannot type-check.
-    anchors: tuple[Anchor, ...] = (
-        ("reply_to", "named", "follows")  # pragma: no mutate
-        if choice
-        else ("reply_to", "named")  # pragma: no mutate
-    )
-    for question in reversed(asked):
-        item = _question_item(question)
-        rivals = [_question_item(other) for other in asked if other.id != question.id]
-        for anchor in anchors:
-            why = Justification(user_words=said.message.text, anchor=anchor, choice=choice)
-            if (
-                words_refusal(item, why, said) is None
-                and reason_refusal(item, why, said, rivals) is None
-            ):
-                return question
-    return None
+    offering = [
+        question
+        for question in asked
+        if choice is None or choice_refusal(_question_item(question), choice) is None
+    ]
+    if len(offering) != 1:
+        return None
+    question = offering[0]
+    item = _question_item(question)
+    why = Justification(user_words=answer_words, anchor="follows")  # pragma: no mutate
+    if words_refusal(item, why, said) is not None or choice_refusal(item, choice) is not None:
+        return None
+    return question
 
 
 async def answer_plain_reply(
