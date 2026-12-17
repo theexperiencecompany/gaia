@@ -736,3 +736,10 @@ def test_the_default_layout_guide_is_code_and_the_write_up_prompt_carries_it_who
     assert WORKFLOW_RESULT_LAYOUT in rendered
     assert "the instructions win" in WORKFLOW_RESULT_LAYOUT
     assert "WORKFLOW_RESULT_LAYOUT" not in PLAYBOOK_CHECK_BRIEF
+
+
+def test_a_field_the_source_itself_lacks_is_never_a_reason_to_flag_the_run():
+    """Real HN: Ask HN and Tell HN posts have no url; linking their thread must not send every replay to heal."""
+    rendered = PLAYBOOK_NARRATION_PROMPT.format(instructions="i", completed="c", asks="none")
+    assert "A field the source itself does not have is never a defect" in rendered
+    assert "links the item's own page instead" in rendered
