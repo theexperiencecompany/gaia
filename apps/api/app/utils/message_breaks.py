@@ -214,14 +214,11 @@ def normalize_message_breaks(text: str) -> str:
     return NEW_MESSAGE_BREAKER.join(split_message_bubbles(text))
 
 
-_CAPTION_PARAGRAPH = "\n\n"
-
-
-def _cut_words(paragraph: str, limit: int) -> list[str]:
-    """Cut a paragraph longer than limit between words."""
+def _cut_words(line: str, limit: int) -> list[str]:
+    """Cut a line longer than limit between words."""
     chunks: list[str] = []
     current = ""
-    for word in paragraph.split():
+    for word in line.split():
         candidate = f"{current} {word}" if current else word
         if len(candidate) > limit and current:
             chunks.append(current)
@@ -236,19 +233,19 @@ def _cut_words(paragraph: str, limit: int) -> list[str]:
 def split_for_caption(text: str, *, limit: int) -> list[str]:
     """Cut text into a first caption plus follow-up messages, each within limit chars.
 
-    Breaks fall between paragraphs (then words), never mid-word.
+    Breaks fall between lines, so a bullet list stays one bullet per line; only a line longer
+    than limit is cut, between words. No part opens or closes on a blank line.
     """
     parts: list[str] = []
     current = ""
-    for paragraph in text.split(_CAPTION_PARAGRAPH):
-        pieces = [paragraph] if len(paragraph) <= limit else _cut_words(paragraph, limit)
-        for piece in pieces:
-            candidate = f"{current}{_CAPTION_PARAGRAPH}{piece}" if current else piece
-            if len(candidate) > limit and current:
-                parts.append(current)
+    for line in text.split("\n"):
+        for piece in [line] if len(line) <= limit else _cut_words(line, limit):
+            candidate = f"{current}\n{piece}" if current else piece
+            if len(candidate) > limit and current.strip():
+                parts.append(current.strip("\n"))
                 current = piece
             else:
                 current = candidate
-    if current:
-        parts.append(current)
+    if current.strip():
+        parts.append(current.strip("\n"))
     return parts
