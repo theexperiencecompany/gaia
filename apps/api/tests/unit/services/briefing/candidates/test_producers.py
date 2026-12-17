@@ -70,6 +70,7 @@ from app.services.briefing.fact_pool.render import stands_part
 from app.services.briefing.work import TrackedWork
 from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_key
 from app.services.todos.inbox_desk import INBOX_DESK_REF
+from app.utils.artifact_utils import FILE_LINKS
 
 USER_ID = make_user_id()
 NOW = datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
@@ -462,6 +463,7 @@ def _held(
         source=source,
         workflow_id=source_id if source is BriefItemSource.WORKFLOW else None,
         todo_id=source_id if source is BriefItemSource.TODO else None,
+        ask_wait_id=source_id if source is BriefItemSource.ASK else None,
         source_title=title,
         conversation_id=f"conv-{item_id}",
         text=text,
@@ -510,6 +512,28 @@ class TestHeldResults:
         ]
         assert found[1].detail is None
         assert find_desk.await_args.args == (USER_ID, INBOX_DESK_REF)
+
+    async def test_a_held_question_links_the_run_that_asked_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            todo_repository, "find_latest_by_external_ref", AsyncMock(return_value=None)
+        )
+        held = [
+            _held(
+                stable_object_id("h1"),
+                BriefItemSource.ASK,
+                stable_object_id("wait"),
+                "Book the venue",
+                "Which city?",
+            ),
+            _held(stable_object_id("h2"), BriefItemSource.TODO, "t-2", "Book the venue", "Done"),
+        ]
+
+        asked, reported = await held_candidates(USER_ID, held)
+
+        assert asked.url == FILE_LINKS.conversation_page(f"conv-{stable_object_id('h1')}")
+        assert reported.url is None
 
     async def test_a_todo_runs_held_report_is_not_called_finished(
         self, monkeypatch: pytest.MonkeyPatch

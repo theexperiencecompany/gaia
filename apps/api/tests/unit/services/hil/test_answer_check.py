@@ -11,6 +11,8 @@ from app.models.conversation_log_models import (
     Notice,
     Reply,
     UserMessage,
+    WorkFinished,
+    WorkOutcome,
 )
 from app.models.hil_models import ApprovalDescription
 from app.services.hil.answer_check import Anchor, Justification, SaidTurn, refusal
@@ -157,6 +159,47 @@ class TestWhyThisItem:
         said = _said("yeah reconnect it", *ASKED_SNAPCHAT_THEN_WHOOP, reply)
         assert "last thing" in str(refusal(WHOOP, _why("yeah reconnect it"), said))
 
+    def test_the_reply_narrating_the_work_that_asked_the_question_follows_it(self) -> None:
+        """A question asked in the chat reaches the user as the chat agent's own words, not as a notice."""
+        work = WorkFinished(
+            id="w1",
+            task_id="t1",
+            outcome=WorkOutcome.DONE,
+            report=WHOOP_QUESTION,
+            awaits_decision=True,
+        )
+        narration = Reply(
+            id="r1", reply_id="r1", attempt_id="a1", text="Quick one first.", narrates=("t1",)
+        )
+        said = _said("yeah reconnect it", work, narration)
+        assert refusal(WHOOP, _why("yeah reconnect it"), said) is None
+
+    def test_a_message_replying_to_the_narration_of_the_asking_work_is_a_reply_to_it(self) -> None:
+        work = WorkFinished(
+            id="w1",
+            task_id="t1",
+            outcome=WorkOutcome.DONE,
+            report=WHOOP_QUESTION,
+            awaits_decision=True,
+        )
+        narration = Reply(
+            id="r1", reply_id="r1", attempt_id="a1", text="Quick one first.", narrates=("t1",)
+        )
+        said = _said("yeah reconnect it", work, narration, reply_to="r1")
+        assert refusal(WHOOP, _why("yeah reconnect it", "reply_to"), said) is None
+
+    def test_a_reply_narrating_other_work_follows_nothing(self) -> None:
+        work = WorkFinished(
+            id="w1",
+            task_id="t1",
+            outcome=WorkOutcome.DONE,
+            report=WHOOP_QUESTION,
+            awaits_decision=True,
+        )
+        narration = Reply(id="r1", reply_id="r1", attempt_id="a1", text="Done.", narrates=("t2",))
+        said = _said("yeah reconnect it", work, narration)
+        assert "last thing" in str(refusal(WHOOP, _why("yeah reconnect it"), said))
+
     def test_an_approval_asked_last_is_followed(self) -> None:
         asked = ApprovalRequested(
             id="approval:ap1",
@@ -165,8 +208,6 @@ class TestWhyThisItem:
             description=ApprovalDescription(
                 action="Send an email",
                 headline="Email Bob",
-                question="Can I email Bob?",
-                confirm="send it",
                 details=[],
             ),
         )

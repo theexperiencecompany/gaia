@@ -65,7 +65,6 @@ import { PLATFORM_MARKDOWN } from "../utils/formatters";
 import { createBotLogger, sanitizeErrorForLog } from "../utils/logger";
 import { REACTION_OUTCOME } from "../utils/reaction-outcome";
 import { chunkResponse } from "../utils/text";
-import { formatApprovalPrompt } from "./approval-prompt";
 import {
   BROWSER_CARD_TOOL,
   BrowserProgress,
@@ -588,7 +587,10 @@ export class ConversationFollower {
     return run;
   }
 
-  /** Ask about each approval the work waits on that is not asked yet, numbered among every open one. */
+  /**
+   * Show each approval the work waits on that is not shown yet, as its card: buttons where the
+   * platform has them, the card's own text where it has none.
+   */
   private async askApproval(): Promise<void> {
     const open = this.view.items.flatMap((item) =>
       item.kind === SCREEN_ITEM_KIND.WORK ? item.asking : [],
@@ -598,39 +600,23 @@ export class ConversationFollower {
     );
     if (fresh.length === 0) return;
     for (const request of fresh) this.asked.add(request.approval_id);
-    if (this.surface.sendCard) {
-      const approvalsById = new Map<string, ApprovalRequestData>();
-      for (const item of this.view.items) {
-        if (item.kind !== SCREEN_ITEM_KIND.WORK) continue;
-        for (const entry of item.approvals) {
-          approvalsById.set(entry.data.approval_id, entry.data);
-        }
+    const approvalsById = new Map<string, ApprovalRequestData>();
+    for (const item of this.view.items) {
+      if (item.kind !== SCREEN_ITEM_KIND.WORK) continue;
+      for (const entry of item.approvals) {
+        approvalsById.set(entry.data.approval_id, entry.data);
       }
-      for (const request of fresh) {
-        const data =
-          approvalsById.get(request.approval_id) ??
-          this.approvalEntryData(request);
-        // react-doctor-disable-next-line async-await-in-loop -- approval cards post in request order
-        const delivered = await this.deliverPreparedEntry({
-          tool_name: APPROVAL_REQUEST_TOOL_NAME,
-          data,
-        });
-        if (!delivered) {
-          const { platform } = this.options;
-          // react-doctor-disable-next-line async-await-in-loop -- fallback text prompt stays ordered with cards
-          await this.surface.send(
-            PLATFORM_MARKDOWN[platform](formatApprovalPrompt(open, [request])),
-            null,
-          );
-        }
-      }
-      return;
     }
-    const { platform } = this.options;
-    await this.surface.send(
-      PLATFORM_MARKDOWN[platform](formatApprovalPrompt(open, fresh)),
-      null,
-    );
+    for (const request of fresh) {
+      const data =
+        approvalsById.get(request.approval_id) ??
+        this.approvalEntryData(request);
+      // react-doctor-disable-next-line async-await-in-loop -- approval cards post in request order
+      await this.deliverPreparedEntry({
+        tool_name: APPROVAL_REQUEST_TOOL_NAME,
+        data,
+      });
+    }
   }
 
   private approvalEntryData(request: ApprovalRequested): ApprovalRequestData {

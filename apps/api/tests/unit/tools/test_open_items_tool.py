@@ -10,6 +10,7 @@ import pytest
 
 from app.agents.tools.open_items_tool import (
     ALREADY_RESULT,
+    TAKEN_FOR_CHAT_RESULT,
     TAKEN_RESULT,
     UNSURE_RESULT,
     answer_open_item,
@@ -213,6 +214,7 @@ class TestWhatTheToolReads:
     async def test_each_outcome_reads_whole(self) -> None:
         for outcome, wording in [
             (AnswerOutcome.TAKEN, TAKEN_RESULT),
+            (AnswerOutcome.TAKEN_FOR_CHAT, TAKEN_FOR_CHAT_RESULT),
             (AnswerOutcome.UNSURE, UNSURE_RESULT),
             (AnswerOutcome.ALREADY, ALREADY_RESULT),
         ]:

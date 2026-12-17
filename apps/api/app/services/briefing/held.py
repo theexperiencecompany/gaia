@@ -15,6 +15,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
+from app.constants.waits import WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
@@ -90,6 +91,17 @@ class HeldSource:
     id: str
     title: str
     conversation_id: str
+    #: The question wait of a held ASK, so answering it elsewhere takes it off the brief.
+    ask_wait_id: str | None = None
+    #: The kind of run that asked a held ASK, so moving its delivery to now releases it.
+    asked_by: WaiterKind | None = None
+
+
+def _owned_by(source: HeldSource, kind: BriefItemSource, waiter: WaiterKind) -> str | None:
+    """Return the id of the todo or workflow that held the item when it is of this kind, else None."""
+    if source.kind is kind or (source.kind is BriefItemSource.ASK and source.asked_by is waiter):
+        return source.id
+    return None
 
 
 async def hold_for_brief(user_id: str, source: HeldSource, texts: Iterable[str]) -> None:
@@ -104,17 +116,21 @@ async def hold_for_brief(user_id: str, source: HeldSource, texts: Iterable[str])
                 PendingBriefItemDocument(
                     user_id=user_id,
                     source=source.kind,
-                    workflow_id=source.id if source.kind is BriefItemSource.WORKFLOW else None,
-                    todo_id=source.id if source.kind is BriefItemSource.TODO else None,
+                    workflow_id=_owned_by(source, BriefItemSource.WORKFLOW, WaiterKind.WORKFLOW),
+                    todo_id=_owned_by(source, BriefItemSource.TODO, WaiterKind.TODO),
                     source_title=source.title,
                     conversation_id=source.conversation_id,
+                    ask_wait_id=source.ask_wait_id,
                     text=stripped,
                 )
             )
 
 
 async def held_items(user_id: str) -> list[PendingBriefItemDocument]:
-    """Return what is held for the user's next daily brief, oldest first."""
+    """Return what is held for the user's next daily brief, oldest first.
+
+    A held question the user answered went with its wait, so it is not here.
+    """
     return await pending_brief_items_repository.list_for_user(user_id, sort=[("created_at", 1)])
 
 

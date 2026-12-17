@@ -50,7 +50,8 @@ from app.services.conversation.work_log import (
     record_gaia_stop,
     record_work_started,
 )
-from app.services.hil.question_reply import confirms_irreversible, question_answered_in_chat
+from app.services.hil.open_items import chat_question_answered
+from app.services.hil.question_reply import confirms_irreversible
 from app.services.question_service import close_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
@@ -140,6 +141,15 @@ async def call_executor(
         "bulk change, send or post this task performs. False makes the executor "
         "prepare it and ask.",
     ] = False,
+    answer_words: Annotated[
+        str | None,
+        "When the user's message answers a question waiting on them: only the words that answer "
+        "it, copied exactly. Omit when the message is a new request.",
+    ] = None,
+    choice: Annotated[
+        str | None,
+        "When the question offered options and they picked one: the option, as offered.",
+    ] = None,
     active_todo_id: Annotated[
         str | None,
         "Optional tracked-todo ID to BIND this executor run to. When set, "
@@ -158,6 +168,7 @@ async def call_executor(
 
     The executor runs in the background and posts its result to the
     conversation as a new bot message when it completes.
+
     """
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
@@ -204,10 +215,16 @@ async def call_executor(
         else ""
     )
 
-    # The user's own message answers the question the conversation's work waits on only when it
-    # really answers it; any other message is a new request and the question stays open.
+    # The question closes only when the message passes the open-item reason check; any other message
+    # is a new request and the question stays open.
     said = base_configurable.get("user_request") or ""
-    question = await question_answered_in_chat(user_id, conversation_id, said) if said else None
+    question = (
+        await chat_question_answered(
+            user_id, conversation_id, for_messages[-1], answer_words, choice
+        )
+        if for_messages and answer_words
+        else None
+    )
     # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
     confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
     composed_task = compose_executor_brief(

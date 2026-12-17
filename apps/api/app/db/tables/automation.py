@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.agents.skills.models import SkillSource
-from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import (
@@ -426,6 +426,10 @@ class WaitRow(Base):
     choices: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     claimed_by: Mapped[str | None] = mapped_column(Text)
     claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    #: Where the ask stands in reaching the user: queued, held by an ask batch, or told. NULL: not an ask to tell.
+    announcement: Mapped[str | None] = mapped_column(Text)
+    announcement_claimed_by: Mapped[str | None] = mapped_column(Text)
+    announcement_claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -433,7 +437,14 @@ class WaitRow(Base):
         object_id(),
         one_of("condition", members(WaitCondition)),
         one_of("waiter", members(WaiterKind)),
+        one_of("announcement", members(AskAnnouncement)),
+        # A held ask in the brief points at its wait.
+        owner_key(),
         CheckConstraint("(claimed_by IS NULL) = (claimed_at IS NULL)", name="claim_whole"),
+        CheckConstraint(
+            "(announcement_claimed_by IS NULL) = (announcement_claimed_at IS NULL)",
+            name="announcement_claim_whole",
+        ),
         ForeignKeyConstraint(
             ["subject_integration_id"], [INTEGRATIONS_ID], ondelete=OnDelete.CASCADE.value
         ),
@@ -479,6 +490,13 @@ class WaitRow(Base):
             postgresql_nulls_not_distinct=True,
         ),
         Index("ix_waits_created_at", "created_at"),
+        # The ask batch finds a user's queued or held asks.
+        Index(
+            "ix_waits_user_id_announcement",
+            "user_id",
+            "announcement",
+            postgresql_where=text("announcement IN ('pending', 'claimed')"),
+        ),
         # Each finder leads with the owner and one kind's key, and a parent's delete finds its waits by it.
         *(
             Index(

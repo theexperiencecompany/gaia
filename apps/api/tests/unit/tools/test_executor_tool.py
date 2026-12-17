@@ -27,7 +27,13 @@ from app.agents.core.background.run_stop import request_stop, stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.session import get_session, teardown_session
 from app.agents.core.background.work_cancel import cancel_named_work
-from app.agents.core.comms_ledger import Closing, Closure, close_ledger, drain, open_ledger
+from app.agents.core.comms_ledger import (
+    Closing,
+    Closure,
+    close_ledger,
+    drain,
+    open_ledger,
+)
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
 from app.agents.tools import executor_tool
 from app.agents.tools.executor_tool import (
@@ -300,20 +306,17 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
     """Stand in for the waits store: each conversation's open question, taken once."""
     questions: dict[str, WaitDocument] = {}
 
-    async def question_answered_in_chat(
-        user_id: str, conversation_id: str, message: str
+    async def chat_question_answered(
+        user_id: str, conversation_id: str, seq: int, answer_words: str, choice: str | None
     ) -> WaitDocument | None:
-        # Only the conversation's own user can answer its question, and only with a message.
         asked = questions.get(conversation_id)
-        if asked is None or asked.user_id != user_id or not message:
-            return None
-        return asked
+        return None if asked is None or asked.user_id != user_id else asked
 
     async def close_question(question: WaitDocument, via: str) -> bool:
         assert via == "reply"
         return questions.pop(question.subject_id, None) is not None
 
-    monkeypatch.setattr(executor_tool, "question_answered_in_chat", question_answered_in_chat)
+    monkeypatch.setattr(executor_tool, "chat_question_answered", chat_question_answered)
     monkeypatch.setattr(executor_tool, "close_question", close_question)
     return questions
 
@@ -450,9 +453,47 @@ class TestIrreversibleApprovalNeedsAnAsk:
             config=await turn_config(user_request=said),
             task=task,
             irreversible_approved=approved,
+            answer_words=said or None,
         )
         await drain_background_tasks()
         return str(spawned_runs[-1]["task"])
+
+    async def test_the_last_message_handed_over_is_the_one_read_for_an_answer(
+        self, fake_redis: AsyncRedisCommands, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        read = AsyncMock(return_value=None)
+        monkeypatch.setattr(executor_tool, "chat_question_answered", read)
+        await call_executor_with(
+            config=await turn_config(user_request="work please"),
+            task="book it",
+            for_messages=[3, 5],
+            answer_words="work please",
+            choice="Work",
+        )
+
+        read.assert_awaited_once_with("user-1", CONVERSATION_ID, 5, "work please", "Work")
+
+    @pytest.mark.parametrize(
+        ("for_messages", "answer_words"), [([], "yes"), ([3], None)], ids=["no-message", "no-words"]
+    )
+    async def test_no_question_is_read_without_a_message_and_the_words_that_answer(
+        self,
+        fake_redis: AsyncRedisCommands,
+        monkeypatch: pytest.MonkeyPatch,
+        for_messages: list[int],
+        answer_words: str | None,
+    ) -> None:
+        read = AsyncMock(return_value=None)
+        monkeypatch.setattr(executor_tool, "chat_question_answered", read)
+
+        await call_executor_with(
+            config=await turn_config(user_request="yes"),
+            task="book it",
+            for_messages=for_messages,
+            answer_words=answer_words,
+        )
+
+        read.assert_not_awaited()
 
     async def test_the_first_request_is_never_its_own_approval(
         self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
@@ -500,15 +541,18 @@ class TestIrreversibleApprovalNeedsAnAsk:
 
         assert CONVERSATION_ID in open_questions
 
-    async def test_a_dispatch_with_no_user_message_answers_nothing(
+    async def test_a_dispatch_with_no_recorded_answer_answers_nothing(
         self,
         fake_redis: AsyncRedisCommands,
         spawned_runs: list[dict[str, Any]],
         open_questions: dict[str, WaitDocument],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        """A new request beside an open question never answers it (#2278)."""
         open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+        monkeypatch.setattr(executor_tool, "chat_question_answered", AsyncMock(return_value=None))
 
-        brief = await self._dispatched_brief(spawned_runs, said="")
+        brief = await self._dispatched_brief(spawned_runs, said="what is the weather?")
 
         assert "This answers your question" not in brief
         assert CONVERSATION_ID in open_questions

@@ -1,8 +1,9 @@
-"""Describe a gated call in plain words: one natural sentence and the few facts that matter.
+"""Describe a gated call for its approval card: its action as one line and the few facts that matter.
 
-Deterministic (no LLM in the gate's hot path). One description feeds the web card,
-the bot prompt, the reply classifier and the model-facing summary, so every surface
-states the same facts. Dates read in the user's zone, relative to now.
+Deterministic (no LLM in the gate's hot path). One description feeds the web and bot
+cards, the reply classifier, the model-facing summary and the facts GAIA writes its
+ask from (hil/notify.py), so every surface states the same facts. Dates read in the
+user's zone, relative to now.
 """
 
 from collections.abc import Mapping
@@ -10,14 +11,10 @@ from dataclasses import dataclass
 from string import Formatter
 
 from app.constants.hil_descriptions import (
-    HIL_CHANGE_JOIN,
-    HIL_CHANGE_LEAD,
-    HIL_DEFAULT_CONFIRM,
     HIL_DESCRIPTION_MAX_DETAILS,
     HIL_DESCRIPTION_MAX_LIST_ITEMS,
     HIL_DESCRIPTION_VALUE_CHARS,
     HIL_FALLBACK_TITLE_KEYS,
-    HIL_REASK,
     HIL_SENTENCE_ROLES,
     HIL_TOOL_DESCRIPTIONS,
     DetailField,
@@ -62,29 +59,20 @@ def describe_call(
     """Describe one gated call; tools with no curated entry get a humanised fallback.
 
     amended_args is the call the user approved with a change; the facts that differ from it
-    are the changes, and the question leads with them.
+    are the changes.
     """
     spec = _spec(tool_name, args, integration_name)
     facts = _facts(spec, args, clock)
     phrase = _phrase(spec, facts)
     if account:
         phrase += f" as {account}"
-    changes = [] if amended_args is None else _changed(facts, _facts(spec, amended_args, clock))
-    change_note = _change_note(changes)
     return ApprovalDescription(
         action=spec.action,
         headline=_capitalise(phrase),
-        question=(
-            HIL_REASK.format(change=change_note, confirm=spec.confirm)
-            if change_note
-            else f"{spec.ask} {phrase}?"
-        ),
-        confirm=spec.confirm,
         details=[f.detail() for f in facts if f.role not in HIL_SENTENCE_ROLES][
             :HIL_DESCRIPTION_MAX_DETAILS
         ],
-        changes=changes,
-        change_note=change_note,
+        changes=[] if amended_args is None else _changed(facts, _facts(spec, amended_args, clock)),
     )
 
 
@@ -115,7 +103,6 @@ def _spec(
     return ToolDescription(
         action=_capitalise(f"{words}{place}"),
         phrase=(words, " {title}", place),
-        confirm=HIL_DEFAULT_CONFIRM,
         fields=fields,
     )
 
@@ -158,13 +145,6 @@ def _changed(facts: list[_Fact], before: list[_Fact]) -> list[ApprovalDetail]:
     """Return the facts whose value the change set or moved."""
     was = {fact.label: fact.detail().value for fact in before}
     return [fact.detail() for fact in facts if was.get(fact.label) != fact.detail().value]
-
-
-def _change_note(changes: list[ApprovalDetail]) -> str | None:
-    if not changes:
-        return None
-    said = HIL_CHANGE_JOIN.join(f"{_lower_first(c.label)} to {c.value}" for c in changes)
-    return f"{HIL_CHANGE_LEAD} {said}"
 
 
 def _values(args: Mapping[str, object], key: str) -> list[str]:
@@ -230,7 +210,3 @@ def _humanise_key(key: str) -> str:
 
 def _capitalise(text: str) -> str:
     return text[:1].upper() + text[1:]
-
-
-def _lower_first(text: str) -> str:
-    return text[:1].lower() + text[1:]

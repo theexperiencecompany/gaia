@@ -44,14 +44,6 @@ DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
 DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNEL_TYPE_CONVERSATION)
 #: The push category the mobile app answers with approve/deny buttons.
 APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
-#: The title a pending approval's push carries.
-APPROVAL_PUSH_TITLE: Final = "GAIA needs your approval"
-#: The link under an approval sent to a chat app, which opens the chat it was asked in.
-APPROVAL_CHAT_LINK_LABEL: Final = "Approve or decline it in GAIA"
-#: The title of a question GAIA's own work asks the user.
-QUESTION_TITLE: Final = "GAIA has a question"
-#: The link under a question sent to a chat app, which opens the chat it was asked in.
-QUESTION_CHAT_LINK_LABEL: Final = "Answer it in GAIA"
 
 # External channel types a notification can be delivered on
 EXTERNAL_NOTIFICATION_CHANNELS = (
@@ -131,8 +123,8 @@ TELL_TASK = "tell_user"
 class LinkPurpose(StrEnum):
     """What a link under a message GAIA writes opens; the delivery layer attaches it as a button."""
 
-    #: The chat in GAIA the ask waits in, where it is answered.
-    ANSWER_IN_CHAT = "answer_in_chat"
+    #: The chat in GAIA a run's results are in.
+    OPEN_CHAT = "open_chat"
     #: The live browser the user takes a step in.
     LIVE_BROWSER = "live_browser"
     #: One todo's page, or the todo list.
@@ -153,7 +145,7 @@ class LinkPurpose(StrEnum):
 
 #: The label of each link's button: a control's name, never part of the message.
 LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
-    LinkPurpose.ANSWER_IN_CHAT: "Open in GAIA",
+    LinkPurpose.OPEN_CHAT: "Open in GAIA",
     LinkPurpose.LIVE_BROWSER: "Open the browser",
     LinkPurpose.OPEN_TODO: "View todo",
     LinkPurpose.OPEN_TODOS: "Review todos",
@@ -164,6 +156,18 @@ LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.RECONNECT: "Reconnect {name}",
     LinkPurpose.UPGRADE: "Upgrade to Pro",
 }
+
+#: The worker job that tells a user's gathered asks, and the prefix of the key marking one waiting.
+ASK_BATCH_TASK: Final = "deliver_ask_batch"
+ASK_BATCH_SCHEDULED_KEY_PREFIX: Final = "ask-batch-scheduled:"
+#: How long a scheduled mark outlives its job's queueing, so a lost job cannot silence the user's asks for good.
+ASK_BATCH_SCHEDULED_MARGIN: Final = timedelta(minutes=5)
+#: Tries of an ask batch that failed before it handed the message over, and the first wait between them (it doubles).
+ASK_BATCH_MAX_TRIES: Final = 4
+ASK_BATCH_RETRY_DELAY: Final = timedelta(minutes=2)
+#: Where a user's queued browser asks wait for the batch, and how long one waits before it lapses.
+ASK_HANDOFFS_KEY_PREFIX: Final = "ask_handoffs:"
+ASK_HANDOFFS_TTL_SECONDS: Final = 24 * 60 * 60
 
 TELL_JOB_PREFIX = "tell:"
 TELL_MAX_TRIES = 5

@@ -70,10 +70,10 @@ async def ask_question(
     return asked
 
 
-async def open_question_in(user_id: str, conversation_id: str) -> WaitDocument | None:
-    """Return the newest question open in the conversation, without closing it."""
+async def questions_asked_in(user_id: str, conversation_id: str) -> list[WaitDocument]:
+    """Return the open questions asked in the conversation, oldest first, without closing them."""
     asked = await wait_repository.find_met(user_id, QUESTION, conversation_id)
-    return max(asked, key=lambda wait: wait.created_at, default=None)
+    return sorted(asked, key=lambda wait: wait.created_at)
 
 
 async def open_question_of(user_id: str, waiter: WaiterKind, waiter_id: str) -> WaitDocument | None:
@@ -124,9 +124,8 @@ async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
 async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
     """Close the question and continue its owner's run with the answer; False when it was already closed.
 
-    For an answer given outside the asking chat: a todo runs again on the thread that asked,
-    a workflow fires with the answer in its context. A chat's own question is answered in the
-    chat, by the next dispatch there.
+    A todo runs again on the thread that asked, a workflow fires with the answer in its
+    context. A chat's own question is closed by the dispatch that carries its answer on (call_executor).
     """
     if not await close_question(question, via):
         return False

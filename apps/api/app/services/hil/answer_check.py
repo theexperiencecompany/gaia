@@ -22,6 +22,7 @@ from app.models.conversation_log_models import (
     Notice,
     Reply,
     UserMessage,
+    WorkFinished,
 )
 
 if TYPE_CHECKING:
@@ -158,7 +159,7 @@ def reason_refusal(
             else f" {_NOTHING_TIES}"
         )
         return refused + hint
-    return _choice_refusal(item, why.choice)
+    return choice_refusal(item, why.choice)
 
 
 def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
@@ -176,19 +177,19 @@ def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str |
                 f"{f' ({item.about})' if item.about else ''}."
             )
         case "follows":
-            if _is_items(item, _last_sent(said.before)):
+            if _is_items(item, _last_sent(said.before), said.before):
                 return None
             return (
                 f"That isn't recorded: “{item.summary}” wasn't the last thing GAIA sent before "
                 "their message."
             )
         case "reply_to":
-            if said.replied is not None and _is_items(item, said.replied):
+            if said.replied is not None and _is_items(item, said.replied, said.before):
                 return None
             return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
 
 
-def _choice_refusal(item: OpenItem, choice: str | None) -> str | None:
+def choice_refusal(item: OpenItem, choice: str | None) -> str | None:
     if not item.choices or (
         choice is not None and _plain(choice) in {_plain(c) for c in item.choices}
     ):
@@ -210,13 +211,22 @@ def _last_sent(before: Sequence[Entry]) -> Entry | None:
     return None
 
 
-def _is_items(item: OpenItem, entry: Entry | None) -> bool:
-    """Return whether entry is the item's own ask: its approval request, or the notice carrying its words."""
+def _is_items(item: OpenItem, entry: Entry | None, before: Sequence[Entry]) -> bool:
+    """Return whether entry is the item's own ask: its approval request, the notice or reply carrying its words, or the reply narrating the work that asked it."""
     match entry:
         case ApprovalRequested(approval_id=approval_id):
             return approval_id == item.id
         case Notice(text=text):
             return _plain(item.summary) in _plain(text)
+        case Reply(text=text, narrates=narrates):
+            asked = _plain(item.summary)
+            return asked in _plain(text) or any(
+                isinstance(earlier, WorkFinished)
+                and earlier.awaits_decision
+                and earlier.task_id in narrates
+                and asked in _plain(earlier.report)
+                for earlier in before
+            )
     return False
 
 

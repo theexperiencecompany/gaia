@@ -117,7 +117,7 @@ class TestAskUser:
         assert (run.active_todo_id, user, question) == ("todo-1", USER, worded)
         # What it is about and what it offered are kept with it: an answer is checked against them.
         assert seams.ask.await_args.kwargs == {"about": "Notion", "choices": ["Tasks", "Projects"]}
-        seams.notify.assert_awaited_once_with(KEPT, "call-1")
+        seams.notify.assert_awaited_once_with(KEPT, None)
         seams.wait.assert_not_awaited()
 
     async def test_naming_an_integration_waits_on_its_connection_too(
@@ -125,6 +125,8 @@ class TestAskUser:
     ) -> None:
         await _ask(question="Connect Notion?", about="Notion", resume_when_connected="Notion")
 
+        # The wait it keeps for the connection is queued with the question for the ask batch.
+        seams.notify.assert_awaited_once_with(KEPT, seams.wait.return_value)
         run, user, condition, subject, name = seams.wait.await_args.args
         assert run is seams.ask.await_args.args[0]
         assert (user, condition, subject, name) == (
