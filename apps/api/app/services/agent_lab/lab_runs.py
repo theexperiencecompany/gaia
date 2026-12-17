@@ -120,7 +120,7 @@ async def subscribe_todo_to_run(todo: TodoDocument, run_id: str) -> TriggerSubsc
         todo,
         subscription,
         repaired=False,
-        activity=f"watching sandbox run {run_id} (run folder {run_dir(run_id)})",
+        activity={"sandbox_run": run_id, "run_folder": str(run_dir(run_id))},
     )
     if stored is None:
         raise AppError(

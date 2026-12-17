@@ -323,7 +323,7 @@ class TestHealthCheckExpired:
             "d7071d09ca908f903e13d1b4",
             "user-1",
             TodoActivityEvent.MAINTENANCE,
-            "told the user this todo expired",
+            {"told": "expired"},
         )
         request = notify.await_args.args[0]
         assert request.id == notification_id(
@@ -422,8 +422,8 @@ class TestHealthCheckDormant:
             "user-1",
             TodoActivityEvent.MAINTENANCE,
         )
-        assert detail.startswith("re-queued after ")
-        assert detail.endswith(" idle days to: send the follow-up email")
+        assert detail["action"] == "send the follow-up email"
+        assert set(detail) == {"requeued_after_idle_days", "action"}
         pool.set.assert_awaited_once_with(
             "gaia_maintenance_notified:d7071d09ca908f903e13d1b4", "1", ex=SECONDS_PER_DAY
         )
@@ -448,7 +448,7 @@ class TestHealthCheckDormant:
             await _health_check_dormant(_doc(activity_at=activity_at), _pool())
 
         assert f"dormant for {idle_days} days" in verdict.await_args.args[1]
-        assert syslog.await_args.args[3].startswith(f"re-queued after {idle_days} idle days to:")
+        assert syslog.await_args.args[3]["requeued_after_idle_days"] == idle_days
 
     async def test_needs_attention_does_not_touch_the_schedule(self):
         pool = _pool()
@@ -516,7 +516,7 @@ class TestNotifyOverdue:
             "d7071d09ca908f903e13d1b4",
             "user-1",
             TodoActivityEvent.MAINTENANCE,
-            "told the user it is 2 day(s) overdue with nothing scheduled",
+            {"told": "overdue", "days_overdue": 2},
         )
 
     async def test_muted_overdue_sends_nothing(self):

@@ -1438,23 +1438,23 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         *,
         field: Literal["activity_content", "log_content"],
         suffix: str,
-        once: str | None = None,
+        once: Sequence[str] = (),
     ) -> TodoDocument | None:
         """Append suffix to a note body in one UPDATE so concurrent appends cannot lose each other.
 
-        Leading newlines are stripped so an append onto an empty body starts clean. With once,
-        a body that already contains it is left as is (and the todo untouched), so a write
+        Leading newlines are stripped so an append onto an empty body starts clean. A body that
+        already contains any of once is left as is (and the todo untouched), so a write
         retried after its acknowledgement was lost cannot append twice.
         """
         body = func.coalesce(getattr(Todo, field), "")
-        absent = () if once is None else (func.strpos(body, once) == 0,)
+        absent = tuple(func.strpos(body, name) == 0 for name in once)
         appended = await self._set(
             {field: func.ltrim(func.concat(body, suffix), "\n")},
             *owned(todo_id, user_id),
             *absent,
         )
         # no mutate: the todo it re-reads is the one the append returned
-        if appended is None and once is not None:  # pragma: no mutate
+        if appended is None and once:  # pragma: no mutate
             return await self._find_one(*owned(todo_id, user_id))
         return appended
 

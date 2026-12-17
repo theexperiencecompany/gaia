@@ -28622,6 +28622,90 @@
           }
         ]
       },
+      "TodoActivityEntry": {
+        "description": "One line of a tracked todo's activity.md: an event code recorded, or text GAIA wrote.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodoActivityEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "facts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Facts",
+            "type": "object"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "TodoActivityEntry",
+        "type": "object"
+      },
+      "TodoActivityEvent": {
+        "description": "A lifecycle event code records in a tracked todo's activity.md, as \"[event] key=value\".",
+        "enum": [
+          "created",
+          "scheduled",
+          "schedule_cleared",
+          "recurrence_changed",
+          "delivery_changed",
+          "expiry_changed",
+          "due_date_changed",
+          "watch_added",
+          "watch_removed",
+          "watch_paused",
+          "watch_resumed",
+          "trigger_fired",
+          "trigger_action_failed",
+          "sub_todo_completed",
+          "run_started",
+          "run_finished",
+          "run_failed",
+          "run_skipped",
+          "run_cancelled",
+          "retry_scheduled",
+          "marked_failed",
+          "occurrence_given_up",
+          "approval_granted",
+          "approval_denied",
+          "maintenance",
+          "waiting_changed",
+          "open_state_repaired",
+          "sandbox_event",
+          "completed",
+          "reopened"
+        ],
+        "title": "TodoActivityEvent",
+        "type": "string"
+      },
       "TodoBucket": {
         "description": "One bucket of the summary: its count over every todo, and a capped preview.",
         "properties": {
@@ -28650,11 +28734,14 @@
         "type": "object"
       },
       "TodoCanvasResponse": {
-        "description": "A tracked todo's notes: canvas.md and activity.md. Empty strings when unset.",
+        "description": "A tracked todo's notes: canvas.md, and activity.md as its entries.",
         "properties": {
           "activity": {
+            "items": {
+              "$ref": "#/components/schemas/TodoActivityEntry"
+            },
             "title": "Activity",
-            "type": "string"
+            "type": "array"
           },
           "content": {
             "title": "Content",
@@ -54948,7 +55035,7 @@
     },
     "/api/v1/todos/{todo_id}/canvas": {
       "get": {
-        "description": "Return a tracked todo's notes: canvas.md and activity.md.",
+        "description": "Return a tracked todo's notes: canvas.md, and activity.md as its entries.",
         "operationId": "todos_get_todo_canvas",
         "parameters": [
           {

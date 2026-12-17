@@ -10,7 +10,7 @@ from typing import NamedTuple, NoReturn
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     NO_INBOX_PROJECT_ID,
-    REOPENED_IN_THE_APP_DETAIL,
+    ActivityActor,
     TodoActivityEvent,
     TodoCompleter,
 )
@@ -60,7 +60,7 @@ from app.services.briefing.held import release_on_tell_me_now
 from app.services.conversation_service import delete_todo_conversations
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.hil.pending import pending_approvals_by_owner
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import ActivityFacts, actor, record_todo_activity
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
@@ -269,7 +269,7 @@ async def _refuse_a_reopen_under_a_closed_parent(user_id: str, todo_ids: list[st
 
 @asynccontextmanager
 async def reopening_todos(
-    user_id: str, todo_ids: list[str], *, reopening: bool, detail: str
+    user_id: str, todo_ids: list[str], *, reopening: bool, by: ActivityFacts
 ) -> AsyncIterator[None]:
     """Wrap the write that reopens the completed todos among todo_ids.
 
@@ -299,7 +299,7 @@ async def reopening_todos(
         raise
     reopened_tracked = [todo.id for todo in todos if todo.completed and todo.vfs_path]
     for todo_id in reopened_tracked:
-        await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, detail)
+        await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, by)
     if reopened_tracked:
         schedule_gaia_tasks_sync(user_id)
 
@@ -452,7 +452,7 @@ async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -
         )
 
         await tracked_todo_service.complete_tracked_todo(
-            todo_id, user_id, summary="Completed via UI", by=TodoCompleter.USER
+            todo_id, user_id, summary=None, by=TodoCompleter.USER
         )
     except Exception as e:
         log.warning("tracked_todo.ui_complete_failed", todo_id=todo_id, error=str(e))
@@ -650,7 +650,7 @@ class TodoService:
         if reopening:
             await _refuse_a_reopen_under_a_closed_parent(user_id, [todo_id])
         async with reopening_todos(
-            user_id, [todo_id], reopening=reopening, detail=REOPENED_IN_THE_APP_DETAIL
+            user_id, [todo_id], reopening=reopening, by=actor(ActivityActor.USER)
         ):
             updated = await _persist_update(todo_id, user_id, updates.workflow_id, update)
 
@@ -751,7 +751,7 @@ class TodoService:
             if reopening:
                 await _refuse_a_reopen_under_a_closed_parent(user_id, plain_ids)
             async with reopening_todos(
-                user_id, plain_ids, reopening=reopening, detail=REOPENED_IN_THE_APP_DETAIL
+                user_id, plain_ids, reopening=reopening, by=actor(ActivityActor.USER)
             ):
                 try:
                     modified = await todo_repository.bulk_update(user_id, plain_ids, update)
