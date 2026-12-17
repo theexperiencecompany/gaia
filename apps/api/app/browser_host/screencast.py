@@ -2,7 +2,9 @@
 
 WS /live/{session_id} is the backend of the live view the user watches (and,
 during a handoff, drives). It attaches to the page the agent last brought to the
-front, streams JPEG frames out as {"type":"frame", data, url, title}, and turns
+front, streams JPEG frames out as {"type":"frame", data, url, title}, and shows
+the agent's pointer as {"type":"cursor", x, y, clicks} (page CSS pixels; clicks grows
+with each press), and turns
 inbound {"type":"mouse"|"key"|"text"|"resize"} messages into CDP input (text is
 a phone keyboard's committed text, inserted as one edit). When the agent moves
 to another tab, or the streamed one closes, it follows; when no page is left it
@@ -127,7 +129,7 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
                 break
             stream = await _open_stream(mux, target_id, frames, background)
             try:
-                await _serve_stream(mux, client_ws, stream, frames, focus_moved)
+                await _serve_stream(mux, client_ws, session, stream, frames, focus_moved)
             finally:
                 await _close_stream(mux, stream)
             if not stream.retargeted:
@@ -171,6 +173,7 @@ async def _open_stream(
 async def _serve_stream(
     mux: CdpMux,
     client_ws: WebSocket,
+    session: HostSession,
     stream: _Stream,
     frames: asyncio.Queue[_Frame],
     focus_moved: asyncio.Event,
@@ -180,8 +183,26 @@ async def _serve_stream(
         _apply_input(mux, client_ws, stream.page_session),
         mux.wait_closed(),
         _follow_focus(stream, focus_moved),
+        _send_pointer(client_ws, session),
         sockets=(client_ws,),
     )
+
+
+async def _send_pointer(client_ws: WebSocket, session: HostSession) -> None:
+    """Send each move of the agent's pointer after the view opened, so a late viewer is not shown a stale one."""
+    sent = session.pointer
+    while True:
+        # Taken before the read, so a move between the read and the wait still wakes this.
+        moved = session.pointer_moved
+        pointer = session.pointer
+        if pointer is not None and pointer != sent:
+            sent = pointer
+            await client_ws.send_text(
+                json.dumps(
+                    {"type": "cursor", "x": pointer.x, "y": pointer.y, "clicks": pointer.clicks}
+                )
+            )
+        await moved.wait()
 
 
 async def _follow_focus(stream: _Stream, focus_moved: asyncio.Event) -> None:

@@ -675,3 +675,29 @@ async def test_a_finished_side_task_leaves_the_views_set() -> None:
     await _settle()
 
     assert background == set()
+
+
+async def test_the_view_shows_where_the_agent_points_and_clicks() -> None:
+    run = _Run()
+    await run.start()
+
+    await _settle()
+    run.session.move_pointer(120, 340, pressed=False)
+    run.session.move_pointer(121, 341, pressed=True)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert cursors[-1] == {"type": "cursor", "x": 121, "y": 341, "clicks": 1}
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_viewer_joining_late_is_not_shown_a_stale_pointer() -> None:
+    run = _Run()
+    run.session.move_pointer(5, 6, pressed=True)
+    await run.start()
+    await _settle()
+
+    assert [message for message in run.viewer.sent if message["type"] == "cursor"] == []
+    run.viewer.leave()
+    await run.finish()
