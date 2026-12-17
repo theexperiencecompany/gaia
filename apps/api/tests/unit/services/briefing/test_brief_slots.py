@@ -166,6 +166,24 @@ class TestProblems:
             f"which renders {title!r} and so says them twice; drop those words or the slot"
         ]
 
+    @pytest.mark.parametrize(
+        ("written", "words"),
+        [
+            ("UptimeRobot’s weekly report: [[fact:4]].", "UptimeRobot’s weekly report:"),
+            ("See UptimeRobot weekly [[fact:4]].", "UptimeRobot weekly"),
+            ("(UptimeRobot) [[fact:4]] came in.", "(UptimeRobot)"),
+        ],
+        ids=["curly-possessive", "two-words-of-three", "one-wrapped-word"],
+    )
+    def test_any_run_of_a_titles_opening_words_before_its_slot_is_named(
+        self, written: str, words: str
+    ) -> None:
+        values = SlotValues(facts={4: BriefFact(title="UptimeRobot weekly report")}, counts={})
+
+        [problem] = slot_problems("message", written, values)
+
+        assert problem.startswith(f"the message says {words!r} right before [[fact:4]]")
+
     def test_words_before_a_title_slot_that_are_not_its_opening_are_fine(self) -> None:
         assert (
             slot_problems("lede", "Ahead of the board meeting, [[fact:7]] is ready.", _VALUES) == []
