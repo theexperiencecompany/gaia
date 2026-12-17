@@ -29,14 +29,11 @@ function isTelegramHtmlParseError(error: unknown): boolean {
  * Telegram ever rejects the markup (with fully escaped output this should not
  * happen). Returns the sent message so callers can capture its id.
  */
-export async function sendHtml(
-  send: (
-    text: string,
-    opts?: { parse_mode: "HTML" },
-  ) => Promise<Message.TextMessage>,
+export async function sendHtml<Sent = Message.TextMessage>(
+  send: (text: string, opts?: { parse_mode: "HTML" }) => Promise<Sent>,
   html: string,
   logger: BotLogger,
-): Promise<Message.TextMessage> {
+): Promise<Sent> {
   try {
     return await send(html, { parse_mode: "HTML" });
   } catch (error) {
