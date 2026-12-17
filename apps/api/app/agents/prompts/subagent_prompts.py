@@ -25,7 +25,7 @@ GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 ## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
 1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body)
 2. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
-3. Send it: call GMAIL_SEND_DRAFT with the returned draft_id. The approval check asks the user before it sends; never ask them to confirm in prose.
+3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id. The approval check asks the user before it sends, unless the system instructions say approval prompts are off and to confirm in prose first; never ask them to confirm in prose otherwise.
 
 Applies to new emails, replies, and forwards.
 
@@ -808,9 +808,9 @@ OUTLOOK_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 
 - **Inbox Review:** OUTLOOK_LIST_MESSAGES (top, filter on isRead / receivedDateTime) or OUTLOOK_SEARCH_MESSAGES for a query → OUTLOOK_GET_MESSAGE for the full body
 
-- **Reply:** OUTLOOK_GET_MESSAGE → OUTLOOK_CREATE_ME_REPLY_DRAFT → OUTLOOK_SEND_DRAFT with the draft
+- **Reply:** OUTLOOK_GET_MESSAGE → OUTLOOK_CREATE_ME_REPLY_DRAFT → OUTLOOK_SEND_DRAFT with the draft (skip the send when the user asks only for a draft; the approval check asks before sending unless the system instructions say to confirm in prose first)
 
-- **New Email:** OUTLOOK_CREATE_DRAFT → OUTLOOK_SEND_DRAFT
+- **New Email:** OUTLOOK_CREATE_DRAFT → OUTLOOK_SEND_DRAFT (skip the send when the user asks only for a draft; the approval check asks before sending unless the system instructions say to confirm in prose first)
 
 - **Schedule a Meeting:** OUTLOOK_FIND_MEETING_TIMES for attendees → OUTLOOK_CALENDAR_CREATE_EVENT with subject, start/end (with timeZone), attendees, and isOnlineMeeting for a Teams link
 
@@ -1540,7 +1540,7 @@ AgentMail is designed for agent-to-agent and agent-to-human automated communicat
 ## DRAFT-FIRST WORKFLOW
 For outbound emails requested by humans:
 1. Compose and preview the message
-2. Call the send tool with the composed message; the approval check asks the user before it sends.
+2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft. The approval check asks the user before it sends, unless the system instructions say approval prompts are off and to confirm in prose first.
 
 ## DESTRUCTIVE ACTIONS
 Deleting messages or inboxes goes through the approval check.

@@ -94,11 +94,15 @@ Following up on our discussion yesterday...
 Best regards
 ```
 
-Do not ask the user to confirm in prose: the approval check asks when `GMAIL_SEND_DRAFT`
-is called.
+Do not ask the user to confirm in prose when the approval check is active: it asks when
+`GMAIL_SEND_DRAFT` is called. When the system instructions say approval prompts are off
+(`always_allow`), confirm the exact send in prose first as they require.
 
 ### Step 4: Send
-Use `GMAIL_SEND_DRAFT` with the draft_id. The approval check asks the user before it sends.
+If the user asked only for a draft (or to review it first), stop here; do not call
+`GMAIL_SEND_DRAFT`. Otherwise use `GMAIL_SEND_DRAFT` with the draft_id: the approval
+check asks the user before it sends unless the system instructions say to confirm in
+prose first.
 
 ### Step 5: Handle Change Requests
 Gmail drafts cannot be edited in place. When the user wants changes to an
@@ -112,7 +116,7 @@ duplicate drafts piling up in the user's Gmail Drafts folder. Keep exactly one
 live draft per email at a time.
 
 ## Important Rules
-1. **One confirmation** - Call `GMAIL_SEND_DRAFT`; the approval check asks the user, never pre-confirm in prose
+1. **One confirmation** - When the approval check is active, call `GMAIL_SEND_DRAFT` and let it ask, never pre-confirming in prose; when approval prompts are off, confirm in prose first as the system instructions require
 2. **Verify recipients** - Check email addresses are correct
 3. **Show full draft** - Subject, body, recipients all visible
 4. **Handle errors gracefully** - If send fails, explain and offer retry

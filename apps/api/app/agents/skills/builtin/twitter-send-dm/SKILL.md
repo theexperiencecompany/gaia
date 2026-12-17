@@ -107,7 +107,8 @@ Try in this order:
 
 When the user named an exact handle or one clear match fits, use it. When several
 matches fit, show them and ask which one; never guess. The approval check asks the
-user before the DM is sent.
+user before the DM is sent, unless the system instructions say approval prompts are
+off and to confirm in prose first.
 
 ### Step 3: Send the DM
 
@@ -150,4 +151,4 @@ Let user know:
 - Ask for @username when possible
 - Search by handle works better than name
 - Recent DMs is easiest path
-- The approval check asks before sending; never pre-confirm in prose
+- The approval check asks before sending unless the system instructions say approval prompts are off; when they are off, confirm in prose first

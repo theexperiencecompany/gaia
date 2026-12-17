@@ -56,10 +56,10 @@ Composio fallback tools may require explicit author URNs:
 
 For creating posts:
 
-1. Draft the post copy first.
-2. Call the chosen post-creation tool with that copy; the approval check asks the user before it publishes.
+1. Draft the post copy first. If the user asked only for a draft, return the copy and do not call a post-creation tool.
+2. Otherwise call the chosen post-creation tool with that copy; the approval check asks the user before it publishes unless the system instructions say approval prompts are off and to confirm in prose first.
 
-Publish only content the user asked to post; never ask for confirmation in prose yourself.
+Publish only content the user asked to post; never ask for confirmation in prose when the approval check is active.
 
 ## Step 1: Determine Author and Goal
 

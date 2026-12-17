@@ -122,7 +122,7 @@ def card_tool_names(entry: ToolDataEntry, *, include_nested: bool = True) -> lis
 
 
 def called_tools(tool_data: list[ToolDataEntry]) -> list[dict[str, object]]:
-    """Every tool call a tool_calls_data card announced, once per tool_call_id, as name and args."""
+    """Every tool call a tool_calls_data card announced, once per tool_call_id, as name, args and output."""
     calls: list[dict[str, object]] = []
     seen: set[str] = set()
     for entry in tool_data:
@@ -135,9 +135,14 @@ def called_tools(tool_data: list[ToolDataEntry]) -> list[dict[str, object]]:
                 continue
             seen.add(call_id)
         inputs = data.get("inputs")
-        calls.append(
-            {"name": data.get("tool_name"), "args": inputs if isinstance(inputs, dict) else {}}
-        )
+        call: dict[str, object] = {
+            "name": data.get("tool_name"),
+            "args": inputs if isinstance(inputs, dict) else {},
+        }
+        output = data.get("output")
+        if isinstance(output, str):
+            call["output"] = output
+        calls.append(call)
     return calls
 
 

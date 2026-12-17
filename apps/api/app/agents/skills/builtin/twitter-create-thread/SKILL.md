@@ -99,7 +99,9 @@ Compose the complete thread:
 ### Step 5: Post the Thread
 
 Call the post tool with the drafted tweets; the approval check asks the user before it
-posts. Never ask them to confirm in prose yourself:
+posts, unless the system instructions say approval prompts are off and to confirm in
+prose first. When the approval check is active, never ask them to confirm in prose
+yourself:
 ```
 TWITTER_CUSTOM_CREATE_THREAD(tweets=[
     "Tweet 1 text",
@@ -130,6 +132,6 @@ Report back with:
 ## Important Rules
 1. **Research first**: Understand what's already being said
 2. **Hook is everything**: First tweet determines if people read the rest
-3. **Draft before posting**: Compose the full thread before calling the post tool; let the approval check ask before it posts
+3. **Draft before posting**: Compose the full thread before calling the post tool; let the approval check ask before it posts unless the system instructions say to confirm in prose first
 4. **One idea per tweet**: Keep each tweet focused and standalone
 5. **4-8 tweets sweet spot**: Respect the reader's time

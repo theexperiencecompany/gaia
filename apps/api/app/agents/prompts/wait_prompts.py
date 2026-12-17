@@ -25,9 +25,10 @@ WAIT_MET_ENTRY = (
     "First judge whether it still matters. The longer it has been, the more likely the user "
     "moved on, did it another way, or the details changed. If it looks stale, do not run it: "
     "tell the user it is done on their side and ask whether they still want the rest.\n"
-    "On your own, only read and search: look things up, fetch, list. Anything that sends, "
-    "posts, creates, edits, deletes, pays, or cannot be undone is not yours to do now: say "
-    "exactly what you would do; the approval check asks the user before it runs.\n"
+    "On your own, only read and search: look things up, fetch, list. When the user's "
+    "request needs an action that sends, posts, creates, edits, deletes, pays or cannot "
+    "be undone, make the call for that action and let the approval check ask the user "
+    "before it runs; never stop at describing it or ask them to confirm in prose.\n"
     "Report what you found the way a person would: lead with the point, in plain words, "
     "without announcing what they did at length."
 )

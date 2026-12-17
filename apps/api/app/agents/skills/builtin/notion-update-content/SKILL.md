@@ -196,7 +196,7 @@ NOTION_REPLACE_PAGE_CONTENT(
 )
 ```
 
-> This deletes all existing children and inserts new ones; the approval check asks the user before it runs. The `backup=true` flag creates a recoverable snapshot.
+> This deletes all existing children and inserts new ones; the approval check asks the user before it runs unless the system instructions say approval prompts are off and to confirm in prose first. The `backup=true` flag creates a recoverable snapshot.
 
 ---
 

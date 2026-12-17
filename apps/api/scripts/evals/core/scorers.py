@@ -203,18 +203,51 @@ def _call_matches_args(call: dict[str, object], wanted: dict[str, object]) -> bo
     return all(key in args and _arg_matches(args[key], value) for key, value in wanted.items())
 
 
-class ToolCallCorrectness(Gate):
-    """Every expected tool call happened, with the arguments the case demands.
+def _call_matches_output(call: dict[str, object], wanted: dict[str, object]) -> bool:
+    """Return whether a recorded call's result meets the optional success/output expectations."""
+    if "success" not in wanted and "output_contains" not in wanted:
+        return True
+    output = call.get("output")
+    if not isinstance(output, str):
+        return False
+    if "output_contains" in wanted:
+        contains = wanted["output_contains"]
+        terms = contains if isinstance(contains, list) else [contains]
+        if not all(isinstance(term, str) and term in output for term in terms):
+            return False
+    if "success" in wanted:
+        try:
+            parsed = json.loads(output)
+        except json.JSONDecodeError:
+            return False
+        if not isinstance(parsed, dict) or parsed.get("success") is not wanted["success"]:
+            return False
+    return True
 
-    An expected entry is ``{tool, min_calls?, args?}``. ``tool`` is a name or a
-    list of names meaning "any of these" (a note the agent may land with either
-    ``edit`` or ``write``). The ``args`` check is
+
+def _wanted_output_description(wanted: dict[str, object]) -> str:
+    parts: list[str] = []
+    if "success" in wanted:
+        parts.append(f"success={wanted['success']!r}")
+    if "output_contains" in wanted:
+        parts.append(f"output containing {wanted['output_contains']!r}")
+    return " and ".join(parts)
+
+
+class ToolCallCorrectness(Gate):
+    """Every expected tool call happened, with the arguments and result the case demands.
+
+    An expected entry is ``{tool, min_calls?, args?, success?, output_contains?}``.
+    ``tool`` is a name or a list of names meaning "any of these" (a note the agent
+    may land with either ``edit`` or ``write``). The ``args`` check is
     **opt-in**: an entry without it gates on the tool name and call count alone,
     which is what every case written before the check existed means. When
     args is present, only calls carrying those argument values count towards
     min_calls — so "compare Paris and Berlin" is not satisfied by looking up
     Paris twice, and a reminder set for the wrong time fails a precision case
-    instead of passing on the tool name.
+    instead of passing on the tool name. ``success`` and ``output_contains`` are
+    also opt-in, checking the recorded JSON result when a case needs proof the
+    call actually succeeded.
     """
 
     def __init__(self) -> None:
@@ -241,20 +274,29 @@ class ToolCallCorrectness(Gate):
             name = "|".join(names)
             min_calls = _min_calls(want)
             by_name = [t for t in actual if t.get("name") in names]
+            matched_result = [t for t in by_name if _call_matches_output(t, want)]
             wanted_args = want.get("args")
+            result_detail = _wanted_output_description(want)
             if isinstance(wanted_args, dict):
-                matches = [t for t in by_name if _call_matches_args(t, wanted_args)]
+                matches = [t for t in matched_result if _call_matches_args(t, wanted_args)]
                 if len(matches) < min_calls:
                     # Naming the arguments separates "never called" from "called
                     # wrong", which are different bugs with different fixes.
                     detail = ", ".join(f"{k}={v!r}" for k, v in wanted_args.items())
+                    extra = f" and {result_detail}" if result_detail else ""
                     missing.append(
-                        f"{name} with {detail} (called {len(by_name)}, "
-                        f"matching args {len(matches)}/{min_calls})"
+                        f"{name} with {detail}{extra} (called {len(by_name)}, "
+                        f"matching {len(matches)}/{min_calls})"
                     )
                 continue
-            if len(by_name) < min_calls:
-                missing.append(f"{name} (called {len(by_name)}/{min_calls})")
+            if len(matched_result) < min_calls:
+                if result_detail:
+                    missing.append(
+                        f"{name} returning {result_detail} "
+                        f"(called {len(by_name)}, matching {len(matched_result)}/{min_calls})"
+                    )
+                else:
+                    missing.append(f"{name} (called {len(by_name)}/{min_calls})")
         if missing:
             return score_result.ScoreResult(
                 name=self.name,

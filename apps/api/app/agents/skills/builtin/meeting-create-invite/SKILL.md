@@ -16,7 +16,7 @@ target: executor
 3. **Zoom or Microsoft Teams:** When creating a meeting for a platform *other* than Google Meet, do not attempt to "create a calendar event with attendees". Instead, use the exact platform tools to generate a meeting link:
    - For Zoom, use `ZOOM_CREATE_A_MEETING`
    - For Teams, use `MICROSOFT_TEAMS_CREATE_USER_ONLINE_MEETING` (or `MICROSOFT_TEAMS_CREATE_MEETING`)
-4. **Drafting Emails for Links:** If sharing the link via email is requested or necessary (e.g., for Zoom/Teams links), use `GMAIL_CREATE_EMAIL_DRAFT` to draft an email with the generated link, then call `GMAIL_SEND_DRAFT`; the approval check asks before it sends.
+4. **Drafting Emails for Links:** If sharing the link via email is requested or necessary (e.g., for Zoom/Teams links), use `GMAIL_CREATE_EMAIL_DRAFT` to draft an email with the generated link, then call `GMAIL_SEND_DRAFT` only if the user asked to send it; the approval check asks before it sends unless the system instructions say to confirm in prose first.
 5. Resolve participant identities before inviting; ask which one only when ambiguous.
 
 ## Tools
@@ -53,11 +53,11 @@ Use `GOOGLECALENDAR_CUSTOM_CREATE_EVENT` and include the participants as `attend
 Use `ZOOM_CREATE_A_MEETING` or `MICROSOFT_TEAMS_CREATE_USER_ONLINE_MEETING` to generate the meeting link.
 
 ### Step 4: Share the Meeting Link (Only if Option B OR explicitly requested)
-- **Drafting Email:** Use `GMAIL_CREATE_EMAIL_DRAFT(to="...", subject="...", body="Here is the meeting link: [LINK]")`, then `GMAIL_SEND_DRAFT` when the email should go out; the approval check asks before it sends.
+- **Drafting Email:** Use `GMAIL_CREATE_EMAIL_DRAFT(to="...", subject="...", body="Here is the meeting link: [LINK]")`; call `GMAIL_SEND_DRAFT` only when the user asked to send the email; the approval check asks before it sends unless the system instructions say to confirm in prose first.
 - **Slack:** Use `SLACK_SEND_MESSAGE` to share via Slack.
 
 ### Step 5: Confirm to User
 Report:
 - Meeting scheduled / link created.
 - The platform used.
-- That the invite link was drafted in an email (if applicable) or that the link was sent via Slack.
+- That the invite link was drafted in an email (if applicable), sent by email, or sent via Slack.

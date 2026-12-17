@@ -5,8 +5,9 @@ by any later tool call or UI action. Three buckets qualify:
   1. Outbound communication that reaches people (send email/DM/message, public post).
   2. Permanent deletion that bypasses trash/recycle.
   3. Financial actions (pay / purchase / checkout).
-Reversible actions — trash/archive, create/update/edit, follow/like/star/react,
-labels, internal comments, reads — are NOT listed. Each integration references its
+Reversible single-message actions — trash, read/unread, labels — are NOT listed;
+batch modifications and bulk archive gate because one call changes many of the
+user's messages at once. Each integration references its
 constant via destructive_tools= in app/config/oauth_config.py; the registry
 stamps Tool.destructive from it. A present (possibly empty) list = reviewed:
 exactly those gate, every other tool in the toolkit is safe. These are the DEFAULT
@@ -40,7 +41,9 @@ GOOGLEDRIVE_DESTRUCTIVE_TOOLS: list[str] = [
 # GMAIL_DELETE_DRAFT is intentionally NOT gated: revising a draft deletes the
 # old one and creates a new one, so gating it would prompt on routine cleanup.
 GMAIL_DESTRUCTIVE_TOOLS: list[str] = [
+    "GMAIL_ARCHIVE_EMAIL",
     "GMAIL_BATCH_DELETE_MESSAGES",
+    "GMAIL_BATCH_MODIFY_MESSAGES",
     "GMAIL_DELETE_FILTER",
     "GMAIL_DELETE_LABEL",
     "GMAIL_DELETE_MESSAGE",
@@ -51,11 +54,15 @@ GMAIL_DESTRUCTIVE_TOOLS: list[str] = [
     "GMAIL_SEND_EMAIL",
 ]
 
-NOTION_DESTRUCTIVE_TOOLS: list[str] = []
+NOTION_DESTRUCTIVE_TOOLS: list[str] = [
+    "NOTION_REPLACE_PAGE_CONTENT",
+]
 
 TWITTER_DESTRUCTIVE_TOOLS: list[str] = [
     "TWITTER_CREATE_DM_CONVERSATION",
     "TWITTER_CREATION_OF_A_POST",
+    "TWITTER_CUSTOM_BATCH_UNFOLLOW",
+    "TWITTER_CUSTOM_CREATE_THREAD",
     "TWITTER_DELETE_DM",
     "TWITTER_DELETE_LIST",
     "TWITTER_POST_DELETE_BY_POST_ID",
@@ -71,12 +78,15 @@ LINKEDIN_DESTRUCTIVE_TOOLS: list[str] = [
     "LINKEDIN_CREATE_ARTICLE_OR_URL_SHARE",
     "LINKEDIN_CREATE_COMMENT_ON_POST",
     "LINKEDIN_CREATE_LINKED_IN_POST",
+    "LINKEDIN_CUSTOM_CREATE_POST",
+    "LINKEDIN_CUSTOM_DELETE_REACTION",
     "LINKEDIN_DELETE_LINKED_IN_POST",
     "LINKEDIN_DELETE_POST",
     "LINKEDIN_DELETE_UGC_POST",
 ]
 
 GITHUB_DESTRUCTIVE_TOOLS: list[str] = [
+    "GITHUB_CREATE_AN_ISSUE",
     "GITHUB_CREATE_A_PULL_REQUEST",
     "GITHUB_DISMISS_A_REVIEW_FOR_A_PULL_REQUEST",
     "GITHUB_CREATE_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER",

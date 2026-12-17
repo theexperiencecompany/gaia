@@ -110,6 +110,26 @@ def test_non_string_arguments_compare_by_value() -> None:
     )
 
 
+def test_success_true_requires_a_successful_result() -> None:
+    """A tool call that ran is not enough when the case demands a successful result."""
+    succeeded = [{"name": "send_notification", "output": '{"success": true}'}]
+    failed = [{"name": "send_notification", "output": '{"success": false}'}]
+    missing_output = [{"name": "send_notification"}]
+    want = [{"tool": "send_notification", "success": True}]
+
+    assert _score(succeeded, want) == 1.0
+    assert _score(failed, want) == 0.0
+    assert _score(missing_output, want) == 0.0
+
+
+def test_output_contains_checks_the_recorded_result() -> None:
+    called = [{"name": "send_notification", "output": '{"success": true, "note": "delivered"}'}]
+    want = [{"tool": "send_notification", "output_contains": "delivered"}]
+
+    assert _score(called, want) == 1.0
+    assert _score(called, [{"tool": "send_notification", "output_contains": "failed"}]) == 0.0
+
+
 def test_reason_distinguishes_wrong_args_from_never_called() -> None:
     """A report reader must be able to tell the two failures apart."""
     metric = ToolCallCorrectness()

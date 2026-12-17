@@ -99,9 +99,12 @@ class Section:
     #: existing ones without renumbering the table.
     order: int
     fetch: SectionFetch
-    #: Longest the assembly waits on fetch; past it the section renders empty,
-    #: counted and logged, and the turn goes on without it.
+    #: Longest the assembly waits on fetch; past it the section renders its
+    #: timeout_fallback (empty by default), counted and logged, and the turn goes on.
     budget_seconds: float = CONTEXT_SECTION_BUDGET_SECONDS
+    #: Text that must survive a timeout because an empty render would remove the
+    #: only confirmation mechanism for a gated action.
+    timeout_fallback: str = ""
 
     def applies(self, tier: AgentTier) -> bool:
         return tier in self.applies_to
@@ -224,12 +227,11 @@ async def _global_instructions(ctx: SectionContext) -> str:
 
 
 async def _approvals_off_guidance(ctx: SectionContext) -> str:
-    """Tell a worker to ask before risky actions when the user's mode is always_allow.
+    """Tell a worker to confirm risky actions in prose when the mode is always_allow.
 
-    The gate does not ask in that mode, so the prompt is the only place the
-    confirmation can come from. In every other mode the approval check asks and
-    the prompt stays silent. A preference read that fails renders empty: the
-    mode defaults to auto, where the gate still asks.
+    Other modes stay silent because the gate asks. A failed read renders the
+    guidance anyway: the gate reads the mode separately, so failing closed
+    keeps a confirmation even when the section read fails.
     """
     if not ctx.user_id:
         return ""
@@ -242,7 +244,7 @@ async def _approvals_off_guidance(ctx: SectionContext) -> str:
             error_type=type(e).__name__,
             error=str(e),
         )
-        return ""
+        return APPROVALS_OFF_GUIDANCE
     return APPROVALS_OFF_GUIDANCE if prefs.mode == "always_allow" else ""
 
 
@@ -323,6 +325,7 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.EXECUTOR, AgentTier.SPAWN}),
         23,
         _approvals_off_guidance,
+        timeout_fallback=APPROVALS_OFF_GUIDANCE,
     ),
     # Comms only: the executor never opens a conversation. Stable rather than
     # volatile since it's a pure function of signup answers plus a slow

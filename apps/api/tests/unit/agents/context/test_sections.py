@@ -212,12 +212,18 @@ class TestApprovalsOffGuidance:
 
         get.assert_not_awaited()
 
-    async def test_a_failed_preference_read_stays_silent(self) -> None:
+    async def test_a_failed_preference_read_falls_back_to_confirmation(self) -> None:
         with patch(
             "app.agents.context.sections.get_hil_preferences",
             AsyncMock(side_effect=RuntimeError("store down")),
         ):
-            assert await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR)) == ""
+            assert (
+                await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR))
+                == APPROVALS_OFF_GUIDANCE
+            )
+
+    def test_a_section_timeout_also_keeps_the_confirmation(self) -> None:
+        assert section("approvals_guidance").timeout_fallback == APPROVALS_OFF_GUIDANCE
 
     def test_only_execution_tiers_receive_it(self) -> None:
         assert section("approvals_guidance").applies_to == frozenset(
