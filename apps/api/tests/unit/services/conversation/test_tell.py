@@ -11,6 +11,7 @@ from app.constants.chat import ConversationSource
 from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
 from app.constants.notifications import (
     CHANNEL_TYPE_PUSH,
+    TELL_JOB_PREFIX,
     TELL_MAX_TRIES,
     TELL_RETRY_DELAY,
     TELL_TASK,
@@ -31,19 +32,24 @@ from app.models.notification.notification_models import (
     NotificationRequest,
     NotificationSourceEnum,
     NotificationStatus,
+    NotificationType,
 )
 from app.models.tell_models import (
     ApprovalAsk,
     AskedWhere,
+    HeldResults,
+    MemoriesAdded,
+    MemorySource,
     QuestionAsk,
     Tell,
     TellLink,
     WrittenTell,
 )
-from app.services.conversation import metrics, tell
+from app.services.conversation import metrics, tell, tell_queue, tell_writer
 from app.services.conversation.metrics import TellOutcome, create_tell_series
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
+from app.utils.redis_utils import RedisPoolManager
 from app.workers.tasks.tell_tasks import tell_user_job
 from tests.factories import stable_object_id
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -152,9 +158,9 @@ async def test_a_tell_is_counted_by_what_delivery_did_not_by_the_call_returning(
 ) -> None:
     """A Telegram post that failed once counted as sent, so no alert fired for a tell nobody got."""
     delivery[0] = statuses
-    monkeypatch.setattr(tell, "ainvoke_structured", AsyncMock(return_value=WRITTEN))
+    monkeypatch.setattr(tell_writer, "ainvoke_structured", AsyncMock(return_value=WRITTEN))
     logged = MagicMock()
-    monkeypatch.setattr(tell, "log", logged)
+    monkeypatch.setattr(tell_writer, "log", logged)
     before = {outcome: _tells(outcome) for outcome in TellOutcome}
 
     await tell.write_and_send(TELL)
@@ -174,6 +180,18 @@ def _failed_tells() -> float:
     return REGISTRY.get_sample_value("gaia_tell_total", {"outcome": "failed"}) or 0.0
 
 
+async def test_a_tell_is_one_job_keyed_by_its_id() -> None:
+    pool = object()
+    enqueue = AsyncMock()
+    with (
+        patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)),
+        patch.object(tell_queue, "enqueue_worker_job", enqueue),
+    ):
+        await tell_queue.tell_user(TELL)
+
+    enqueue.assert_awaited_once_with(pool, TELL_TASK, TELL, _job_id=f"{TELL_JOB_PREFIX}tell-1")
+
+
 async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
     conversation_runtime: Runtime,
     sent: list[NotificationRequest],
@@ -187,7 +205,7 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
             UserMessage(id=f"m{n}", text=f"turn {n}", surface=ConversationSource.TELEGRAM),
         )
     writer = AsyncMock(return_value=WRITTEN)
-    monkeypatch.setattr(tell, "ainvoke_structured", writer)
+    monkeypatch.setattr(tell_writer, "ainvoke_structured", writer)
 
     assert await tell_user_job({"job_try": 1}, TELL) == "sent:tell-1"
 
@@ -197,11 +215,18 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
         WRITTEN.title,
         WRITTEN.message,
     )
-    assert (request.id, request.channels, request.details, request.message_class) == (
+    assert (
+        request.id,
+        request.channels,
+        request.details,
+        request.message_class,
+        request.conversation_id,
+    ) == (
         TELL.id,
         list(TELL.channels),
         TELL.details,
         ProactiveMessageClass.EXPIRING,
+        "todo-chat",
     )
     # The comms voice writes it, metered to the user; never a template to fill.
     schema, prompt = writer.await_args.args
@@ -236,11 +261,11 @@ async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        tell, "ainvoke_structured", AsyncMock(side_effect=TimeoutError("provider down"))
+        tell_writer, "ainvoke_structured", AsyncMock(side_effect=TimeoutError("provider down"))
     )
     failed_before = _failed_tells()
     logged = MagicMock()
-    monkeypatch.setattr(tell, "log", logged)
+    monkeypatch.setattr(tell_writer, "log", logged)
 
     defers = []
     for job_try in range(1, TELL_MAX_TRIES):
@@ -261,9 +286,54 @@ async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted
     assert logged.error.call_args.kwargs["error_type"] == "TimeoutError"
 
 
+async def test_a_fact_of_no_conversation_is_routed_by_the_pipeline_with_its_kind_and_weight(
+    sent: list[NotificationRequest],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    routed = Tell(
+        id="tell-2",
+        user_id=USER_ID,
+        facts=(HeldResults(results=("Acme lead: a new inbound lead",)),),
+        source=NotificationSourceEnum.BACKGROUND_JOB,
+        type=NotificationType.SUCCESS,
+        priority=2,
+    )
+    writer = AsyncMock(return_value=WrittenTell(title="Leads", message="A new lead came in."))
+    monkeypatch.setattr(tell_writer, "ainvoke_structured", writer)
+
+    await tell.write_and_send(routed)
+
+    [request] = sent
+    assert (request.channels, request.conversation_id) == ([], None)
+    assert (request.type, request.priority) == (NotificationType.SUCCESS, 2)
+    assert "The conversation these come from" not in writer.await_args.args[1]
+
+
 def test_every_tell_outcome_exists_at_zero_before_the_first_one() -> None:
     """The failed-tell alert reads increase(); a series born on its first failure shows no increase."""
     with patch.object(metrics, "_TELL_TOTAL") as counter:
         create_tell_series()
 
     assert [c.args for c in counter.labels.call_args_list] == [(o.value,) for o in TellOutcome]
+
+
+async def test_a_fixed_event_sends_its_fixed_text_and_never_calls_the_model(
+    sent: list[NotificationRequest],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Founder: a fixed event is one well-written fixed message; a model call there only costs money."""
+    writer = AsyncMock()
+    monkeypatch.setattr(tell_writer, "ainvoke_structured", writer)
+
+    await tell.write_and_send(
+        Tell(
+            id="tell-3",
+            user_id=USER_ID,
+            facts=(MemoriesAdded(learned_from=MemorySource.INBOX),),
+            source=NotificationSourceEnum.BACKGROUND_JOB,
+        )
+    )
+
+    writer.assert_not_awaited()
+    [request] = sent
+    assert request.message == "I picked up a few new things about you from your inbox."

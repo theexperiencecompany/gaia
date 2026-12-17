@@ -719,12 +719,15 @@ def outcome_delivery_note(
 
 #: How the comms voice writes a message from facts nobody else words (services/conversation/tell.py).
 _TELL_RULES = (
-    "Something is waiting on the user and they are not looking at it. Write the one text "
-    "message that tells them, from the facts below, in your normal voice.\n"
-    "- Ask, in your own words, exactly what each fact needs from them. Several facts go in one "
-    "message, each clearly its own, in the order given.\n"
+    "You are reaching out to the user on your own, and they are not looking at GAIA. Write "
+    "the one text message that tells them what the facts below say, in your normal voice.\n"
+    "- When a fact waits on them (an approval, a question, a step), ask exactly what it "
+    "needs, in your own words; otherwise just tell them. Several facts go in one message, "
+    "each clearly its own, in the order given.\n"
     "- Give the specifics that let them decide without opening anything: who, what, when, "
     "the words that would be sent.\n"
+    "- State only what the facts say. Never add a detail, reason, time, name or next step "
+    "they do not give; with thin facts, say less.\n"
     "- Never write a link or a URL, and never point at the buttons: any button listed is "
     "attached under your message on its own.\n"
     "- Never explain how to answer, where to tap or that they can reply: they know. The one "

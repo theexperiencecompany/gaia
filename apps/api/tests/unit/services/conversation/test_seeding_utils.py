@@ -6,18 +6,15 @@ one per bubble group and the chips on the last, are the only chance to get it ri
 
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
-from uuid import UUID
 
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice
 from app.models.user_models import OnboardingPreferences
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.seeding_utils import (
     seed_first_conversation,
-    seed_holo_card_conversation,
 )
 from app.services.onboarding.first_conversation import (
     FirstConversation,
@@ -117,64 +114,6 @@ class TestSeedFirstConversation:
 
         log.error.assert_called_once_with(
             f"{LogTag.ONBOARDING} Failed to seed first conversation for user",
-            user_id=USER,
-            error="database down",
-            error_type="RuntimeError",
-        )
-
-
-@pytest.mark.unit
-class TestSeedHoloCardConversation:
-    """The holo card announcement is a one-shot reward turn: written once, never regenerated."""
-
-    async def test_logs_one_notice_in_an_unread_conversation(
-        self, runtime: Runtime, create: AsyncMock
-    ) -> None:
-        conversation_id = await seed_holo_card_conversation(USER, "Your card is here")
-
-        assert conversation_id is not None
-        conversation = create.await_args.args[0]
-        assert conversation.conversation_id == conversation_id
-        assert conversation.description == "Your holo card is ready"
-        assert conversation.system_purpose is SystemPurpose.HOLO_CARD
-        # Unread is what raises the badge: a read conversation is a reward nobody is told about.
-        assert conversation.is_unread is True
-        assert create.await_args.args[1].user_id == USER
-        [notice] = await _notices(runtime, conversation_id)
-        assert notice.text == "Your card is here"
-
-    async def test_each_seed_gets_its_own_random_conversation_id(
-        self, runtime: Runtime, create: AsyncMock
-    ) -> None:
-        """A constant id would land the second user's card in the first user's conversation."""
-        first = await seed_holo_card_conversation(USER, "one")
-        second = await seed_holo_card_conversation(USER, "two")
-
-        assert first is not None and second is not None
-        assert first != second
-        UUID(first)
-
-    async def test_the_wide_event_names_the_operation_and_the_user(
-        self, runtime: Runtime, create: AsyncMock
-    ) -> None:
-        with patch(f"{MODULE}.log") as log:
-            await seed_holo_card_conversation(USER, "Your card is here")
-
-        log.set.assert_called_once_with(operation="seed_holo_card_conversation", user_id=USER)
-
-    async def test_a_failure_is_swallowed_and_named_with_its_cause(self, runtime: Runtime) -> None:
-        """The announcement is a reward, never a reason to fail the pipeline, but the error must name its cause."""
-        with (
-            patch(
-                f"{MODULE}.create_conversation_service",
-                AsyncMock(side_effect=RuntimeError("database down")),
-            ),
-            patch(f"{MODULE}.log") as log,
-        ):
-            assert await seed_holo_card_conversation(USER, "Your card is here") is None
-
-        log.error.assert_called_once_with(
-            f"{LogTag.STARTUP} Failed to seed holo card conversation for user",
             user_id=USER,
             error="database down",
             error_type="RuntimeError",

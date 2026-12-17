@@ -4,7 +4,8 @@ from arq import Retry
 
 from app.constants.notifications import TELL_MAX_TRIES, TELL_RETRY_DELAY
 from app.models.tell_models import Tell
-from app.services.conversation.tell import report_tell_failed, write_and_send
+from app.services.conversation.tell import write_and_send
+from app.services.conversation.tell_writer import report_tell_failed
 from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 

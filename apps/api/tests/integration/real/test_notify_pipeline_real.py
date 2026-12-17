@@ -48,7 +48,7 @@ from app.models.user_models import UserDocument
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.schemas.outbound import OutboundMessageEnvelope
-from app.services.conversation import tell
+from app.services.conversation import tell, tell_writer
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
@@ -57,6 +57,7 @@ from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.hil import notify
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
+from app.services.integrations import integration_expiry
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
@@ -387,10 +388,11 @@ def told_now(monkeypatch: pytest.MonkeyPatch) -> None:
     """Run each tell's job inline, the model scripted at its boundary, so the real pipeline delivers it."""
 
     async def tell_now(told: Tell) -> None:
-        with patch.object(tell, "ainvoke_structured", AsyncMock(return_value=WRITTEN)):
+        with patch.object(tell_writer, "ainvoke_structured", AsyncMock(return_value=WRITTEN)):
             await tell.write_and_send(told)
 
     monkeypatch.setattr(notify, "tell_user", tell_now)
+    monkeypatch.setattr(integration_expiry, "tell_user", tell_now)
 
 
 async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
@@ -550,6 +552,7 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     assert await _notifications(str(LINKED_OID)) == []
 
 
+@pytest.mark.usefixtures("told_now")
 async def test_an_integration_expiry_raises_one_notification(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
@@ -566,5 +569,9 @@ async def test_an_integration_expiry_raises_one_notification(
 
     (stored,) = await _notifications(str(LINKED_OID))
     assert stored.original_request.source == NotificationSourceEnum.INTEGRATION_EXPIRED
-    assert delivered.bot_messages == []
+    # Founder: a lost sign-in reached only the in-app inbox; it reaches the chat app too, once.
+    (wake,) = delivered.bot_messages
+    assert OutboundMessageEnvelope.model_validate(wake).destination_id == TELEGRAM_USER_ID
+    (notice,) = await _notices(pg_engine)
+    assert notice["text"] == "I've lost access to your Gmail account until you reconnect."
     assert len(delivered.socket_events) == 1

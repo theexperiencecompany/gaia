@@ -8,6 +8,7 @@ import pytest
 import redis.asyncio as aioredis
 
 from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
     RateLimitExceededException,
     TieredRateLimiter,
 )
@@ -46,7 +47,44 @@ class TestRateLimitExceededException:
     def test_with_plan_required(self) -> None:
         exc = RateLimitExceededException("file_upload", plan_required="pro")
         assert rate_limit_detail(exc)["plan_required"] == "pro"
-        assert "Upgrade to Pro" in rate_limit_detail(exc)["message"]
+        assert rate_limit_detail(exc)["message"] == "File upload comes with Pro. Upgrade to use it."
+
+    def test_only_a_spent_day_defaults_to_the_daily_refusal(self) -> None:
+        month = CostBudgetExceededException(
+            "chat_messages",
+            reset_time=datetime(2026, 4, 1, tzinfo=UTC),
+            period=RateLimitPeriod.MONTH,
+        )
+        day = CostBudgetExceededException("chat_messages", message="Told already.")
+
+        assert rate_limit_detail(month)["message"] == (
+            "You've hit this month's limit for chat messages. It resets on April 1."
+        )
+        assert rate_limit_detail(day)["message"] == "Told already."
+
+    @pytest.mark.parametrize(
+        ("period", "reset", "message"),
+        [
+            (
+                RateLimitPeriod.DAY,
+                None,
+                "You've hit today's limit for file upload. It resets tomorrow.",
+            ),
+            (
+                RateLimitPeriod.MONTH,
+                datetime(2026, 4, 1, tzinfo=UTC),
+                "You've hit this month's limit for file upload. It resets on April 1.",
+            ),
+            (RateLimitPeriod.MONTH, None, "You've hit your limit for file upload for now."),
+            (None, None, "You've hit your limit for file upload for now."),
+        ],
+    )
+    def test_a_spent_limit_says_which_one_in_the_features_own_name(
+        self, period: RateLimitPeriod | None, reset: datetime | None, message: str
+    ) -> None:
+        """Founder: "Rate limit exceeded for file_upload" read like a machine."""
+        exc = RateLimitExceededException("file_upload", reset_time=reset, period=period)
+        assert rate_limit_detail(exc)["message"] == message
 
     def test_with_reset_time(self) -> None:
         reset = datetime(2026, 4, 1, tzinfo=UTC)

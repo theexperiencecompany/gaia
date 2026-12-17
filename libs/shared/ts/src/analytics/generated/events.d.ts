@@ -519,7 +519,6 @@ export interface EventProperties {
     "series_count": number;
     "source_count": number;
     "composition_salvaged": boolean;
-    "voice_salvaged": boolean;
   };
   "browser:handoff_resolved": {
     "actor": "user" | "staff" | "agent";

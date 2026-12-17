@@ -34,7 +34,6 @@ from app.constants.briefing import (
     GAIA_APP_NAME,
     MAX_BRIEF_BLOCKS,
     MAX_ITEMS_PER_BLOCK,
-    PLAIN_BRIEF_HEADLINE,
     WINBACK_THRESHOLD,
     BriefAction,
     BriefForm,
@@ -199,10 +198,11 @@ EVERY_FACT = "<every fact>"
 #: In a scripted voice field, the id of the fact whose title holds TITLE.
 _FACT_OF = re.compile(r"<fact of ([^>]+)>")
 
+#: Lines of its own, never the factory brief's: a stored recent brief would make them repeats.
 VOICE: dict[str, str] = {
-    "headline": "Your morning, sorted",
-    "lede": "Everything else is moving.",
-    "caption": "Onward.",
+    "headline": "Today, in order",
+    "lede": "The rest is moving along.",
+    "caption": "On it.",
     "mood": "packed",
     "message": EVERY_FACT,
 }
@@ -228,6 +228,9 @@ def _filled(writing: Writing, text: str) -> str:
     """Fill a scripted field's tokens from the facts the voice is held to."""
     text = _FACT_OF.sub(lambda m: str(fact_id(writing, m.group(1))), text)
     every = "\n".join(f"[[fact:{n}]]" for n in writing.values.facts) or "A quiet day."
+    if writing.unread:
+        # A voice that says everything also says what the brief could not read.
+        every += f"\nI couldn't read {', '.join(writing.unread)} today."
     return text.replace(EVERY_FACT, every)
 
 
@@ -639,6 +642,10 @@ class World:
     render: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=RENDERED))
     store_edition: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=EDITION_KEY))
     capture: MagicMock = field(default_factory=MagicMock)
+    #: The tells the run queued for the user.
+    told: AsyncMock = field(default_factory=AsyncMock)
+    #: The waits between a failed run and its next try, which pass at once here.
+    sleep: AsyncMock = field(default_factory=AsyncMock)
     brief_message: AsyncMock = field(default_factory=AsyncMock)
     voice_prompt: MagicMock = field(
         default_factory=lambda: MagicMock(wraps=build_briefing_voice_prompt)
@@ -757,13 +764,6 @@ class World:
         assert brief is not None and brief.delivery is not None
         assert brief.delivery.completed_at is not None
         return brief.delivered_channels
-
-    def sent_plainly(self) -> BriefingPayload:
-        """Assert the brief still went out, voiced plainly from its facts: never nothing."""
-        payload = self.stored()
-        assert payload.headline == PLAIN_BRIEF_HEADLINE
-        self.notify.assert_awaited()
-        return payload
 
     def nothing_sent(self) -> None:
         assert self.today() is None, "a brief was stored today"
@@ -1063,6 +1063,9 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
 
     # raising=False: regression-proof runs this harness against base, whose pipeline has no lock.
     monkeypatch.setattr(pipeline, "DistributedLock", run_lock, raising=False)
+    # raising=False likewise: base's pipeline neither retries nor tells.
+    monkeypatch.setattr(pipeline, "sleep", w.sleep, raising=False)
+    monkeypatch.setattr(pipeline, "tell_user", w.told, raising=False)
 
 
 def run_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:

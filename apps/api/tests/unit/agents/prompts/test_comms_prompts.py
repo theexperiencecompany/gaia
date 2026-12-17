@@ -222,3 +222,13 @@ class TestTellPrompt:
         prompt = tell_prompt("{}", [], "")
 
         assert prompt.endswith("Facts (JSON):\n{}\n\nNo buttons.")
+
+
+def test_the_tell_writer_states_only_what_its_facts_say() -> None:
+    """Founder: with thin facts the writer filled in; it says less instead."""
+    prompt = tell_prompt(
+        facts='{"kind": "held_results", "results": ["Acme: a lead"]}', buttons=[], conversation=""
+    )
+
+    assert "State only what the facts say" in prompt
+    assert "with thin facts, say less" in prompt

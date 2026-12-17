@@ -634,7 +634,8 @@ class TestDailyCostBudget:
         assert detail["plan_required"] == PlanType.PRO.value
         assert detail["current_plan"] == PlanType.FREE.value
         assert detail["message"] == (
-            "You've used today's AI usage allowance. Upgrade to Pro for higher limits."
+            "You've used today's allowance, so I can't reply until it resets. "
+            "Pro gives you a lot more room."
         )
 
     async def test_the_upsell_names_the_user_feature_plan_and_origin(self) -> None:
@@ -668,7 +669,9 @@ class TestDailyCostBudget:
         assert isinstance(detail, dict)
         assert "plan_required" not in detail
         assert detail["current_plan"] == PlanType.PRO.value
-        assert detail["message"] == "You've used today's AI usage allowance."
+        assert detail["message"] == (
+            "You've used today's allowance, so I can't reply until it resets."
+        )
         assert raised.value.period is RateLimitPeriod.DAY
 
 
@@ -706,10 +709,6 @@ class TestMonthlyCostBudget:
                 "app.decorators.rate_limiting.monthly_allowance_window",
                 AsyncMock(side_effect=lambda user_id: {USER_ID: ("20990115", reset)}[user_id]),
             ),
-            patch(
-                "app.decorators.rate_limiting.monthly_budget_stop_text",
-                lambda reset_at: f"paused until {reset_at:%B} {reset_at.day}",
-            ),
             patch("app.decorators.rate_limiting.log") as log,
             patch("app.decorators.rate_limiting.capture_limit_hit") as hit,
             patch(
@@ -732,9 +731,11 @@ class TestMonthlyCostBudget:
         assert raised.value.detail == {
             "code": "rate_limit_exceeded",
             "feature": "chat_messages",
-            "message": "paused until February 15",
+            "message": "You've used this month's allowance, so I can't reply until it "
+            "resets on February 15.",
             "reset_time": reset.isoformat(),
             "current_plan": PlanType.PRO.value,
+            "period": "month",
         }
         assert log.warning.call_args.args == ("[API] Monthly cost budget exhausted",)
         assert log.warning.call_args.kwargs == {
