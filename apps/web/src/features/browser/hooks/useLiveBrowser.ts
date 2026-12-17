@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  BrowserCursorMessage,
   BrowserFrameMessage,
   BrowserLiveInputMessage,
 } from "@/types/features/browserTaskTypes";
@@ -7,6 +8,13 @@ import { LIVE_VIEW_SESSION_GONE_CLOSE_CODE } from "../constants";
 import { useLiveInput } from "./useLiveInput";
 
 export type LiveStatus = "connecting" | "live" | "closed";
+
+/** GAIA's pointer: x and y are fractions of the page (0 to 1); `clicks` grows with each press. */
+export interface LiveCursor {
+  x: number;
+  y: number;
+  clicks: number;
+}
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
 
@@ -40,6 +48,9 @@ export function useLiveBrowser(
     title: string | null;
     favicon: string | null;
   }>({ url: null, title: null, favicon: null });
+
+  // Where GAIA's pointer is, as fractions of the page so it holds at any size.
+  const [cursor, setCursor] = useState<LiveCursor | null>(null);
 
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
@@ -107,10 +118,15 @@ export function useLiveBrowser(
       );
     };
     ws.onmessage = (ev: MessageEvent<string>) => {
-      let msg: BrowserFrameMessage;
+      let msg: BrowserFrameMessage | BrowserCursorMessage;
       try {
-        msg = JSON.parse(ev.data) as BrowserFrameMessage;
+        msg = JSON.parse(ev.data) as BrowserFrameMessage | BrowserCursorMessage;
       } catch {
+        return;
+      }
+      if (msg.type === "cursor") {
+        const { w, h } = cssSizeRef.current;
+        setCursor({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
         return;
       }
       if (msg.type !== "frame") return;
@@ -153,5 +169,5 @@ export function useLiveBrowser(
     enabled: interactive && !!socketUrl,
   });
 
-  return { canvasRef, keyboardRef, openKeyboard, status, page };
+  return { canvasRef, keyboardRef, openKeyboard, status, page, cursor };
 }

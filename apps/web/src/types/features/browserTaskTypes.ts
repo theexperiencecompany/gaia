@@ -18,7 +18,7 @@ export type {
 
 /**
  * Live-view WebSocket wire protocol. The API proxies these between the viewer
- * and the browser host: the host streams `frame` messages out; the viewer sends
+ * and the browser host: the host streams `frame` and `cursor` messages out; the viewer sends
  * CDP-shaped `mouse` / `key` messages and keyboard `text` back (only when
  * interactive).
  */
@@ -34,6 +34,16 @@ export interface BrowserFrameMessage {
    * expects. The frame bitmap may be downscaled relative to this. */
   cssWidth?: number | null;
   cssHeight?: number | null;
+}
+
+/** Where the agent's pointer is, in the same page CSS pixels as the frame; `clicks`
+ * grows by one with each press, so a viewer can pulse a click even when the move
+ * and the press arrive together. */
+export interface BrowserCursorMessage {
+  type: "cursor";
+  x: number;
+  y: number;
+  clicks: number;
 }
 
 export type BrowserMouseEvent =

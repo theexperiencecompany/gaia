@@ -66,4 +66,23 @@ describe("useLiveBrowser", () => {
     expect(FakeSocket.opened).toHaveLength(1);
     expect(result.current.status).toBe("closed");
   });
+
+  it("turns the agent's pointer into page fractions once a frame has told it the page size", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1?t=a", false),
+    );
+    const socket = FakeSocket.opened[0];
+    const say = (message: object) =>
+      act(() =>
+        socket.onmessage?.({
+          data: JSON.stringify(message),
+        } as MessageEvent<string>),
+      );
+
+    expect(result.current.cursor).toBeNull();
+    say({ type: "frame", data: "", cssWidth: 1000, cssHeight: 500 });
+    say({ type: "cursor", x: 250, y: 100, clicks: 2 });
+
+    expect(result.current.cursor).toEqual({ x: 0.25, y: 0.2, clicks: 2 });
+  });
 });

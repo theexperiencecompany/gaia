@@ -67,6 +67,15 @@ _ADMISSION_WAIT_SECONDS = 5.0
 _CTX_OPTS: dict[str, Any] = {"disposeOnDetach": True}
 
 
+@dataclass(frozen=True, slots=True)
+class AgentPointer:
+    """Where the agent last pointed, in page CSS pixels, and how many presses it has made so far."""
+
+    x: float
+    y: float
+    clicks: int
+
+
 @dataclass(eq=False, slots=True)
 class HostSession:
     """A single browser session: one isolated context, its page, and the connection carrying both."""
@@ -88,6 +97,10 @@ class HostSession:
     focused_target_id: str
     # Set (and replaced) whenever the focus moves, so every watcher wakes once per move.
     focus_moved: asyncio.Event = field(default_factory=asyncio.Event)
+    # Where the agent last pointed; the live view draws it. Replaced, not mutated, so a viewer compares by value.
+    pointer: AgentPointer | None = None
+    # Set (and replaced) whenever the pointer moves, like focus_moved.
+    pointer_moved: asyncio.Event = field(default_factory=asyncio.Event)
     lease: asyncio.TimerHandle | None = None
     connection_watch: asyncio.Task[None] | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
@@ -97,6 +110,13 @@ class HostSession:
     typed_secrets: set[str] = field(default_factory=set)
     # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
     secret_documents: set[SecretDocument] = field(default_factory=set)
+
+    def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
+        """Record the agent's pointer at (x, y), counting a press, and wake every live view."""
+        clicks = (self.pointer.clicks if self.pointer else 0) + int(pressed)
+        self.pointer = AgentPointer(x=x, y=y, clicks=clicks)
+        moved, self.pointer_moved = self.pointer_moved, asyncio.Event()
+        moved.set()
 
 
 class AtCapacityError(RuntimeError):
