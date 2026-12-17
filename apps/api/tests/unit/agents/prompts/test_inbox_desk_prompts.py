@@ -448,14 +448,23 @@ def test_the_desk_is_nudged_by_mail_hints_and_uses_existing_calendar_tools() -> 
     assert "only a nudge to look, never a verdict" in step
     assert "CONNECTED INTEGRATIONS lists the user's apps" in step
     assert "GOOGLECALENDAR_CUSTOM_CREATE_EVENT" in step
+    assert "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS" in step
+    assert "GOOGLECALENDAR_CUSTOM_FIND_EVENT" in step
+    assert "GOOGLECALENDAR_CUSTOM_GET_EVENT" not in step
+    assert "action note" in step
     assert "GOOGLECALENDAR_CUSTOM_PATCH_EVENT" in step
     assert "GOOGLECALENDAR_CUSTOM_DELETE_EVENT" in step
     assert "subscribe_todo_to_trigger" in step
     assert "create_tracked_todo" in step
+    assert "plain task with no date" in step
+    assert "never use create_todo for a dated ask" in step
+    assert "subscribe_todo_to_trigger" in step
     assert 'may also carry a "hints" list' in task
     assert "A hint is only a nudge to look, never a verdict" in task
     assert "Never skip a message carrying a" in task
-    assert "item: <area>" in task
+    assert "item: <area> | <action> | <kind>" in task
+    assert "until is its end in the same form" in task
+    assert "ref is its confirmation/booking/invoice reference" in task
     assert "confirmed is yes only when" in task
     assert "calendar:invite_file" in task
 
