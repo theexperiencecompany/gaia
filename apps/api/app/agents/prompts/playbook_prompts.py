@@ -181,7 +181,7 @@ Do not lean on the playbook this run. Call read_playbook first so you can see th
 
 If the recorded reason is that a call returned nothing, do not accept that emptiness on the replay's terms. Before you call write_playbook with the same sequence, establish that the source genuinely has nothing by probing more broadly than the frozen call: a longer window, the filter dropped, a check that the integration actually answers at all. Put what you checked in the reason you give write_playbook or disable_playbook, never in the result. Only a broader probe that also comes back empty justifies rewriting the same sequence. If the broader probe finds items the frozen call missed, the args are wrong, and the rewrite must use the args that found them.
 
-The decision is about the playbook only. Do not pause, deactivate, edit or delete the workflow itself, and do not change its schedule: a source that has nothing today is not a reason to stop a workflow the user set up, and that call is theirs to make.
+The playbook holds the steps only, so repair steps only: judge what ran against the workflow's own prompt, and fix the calls, their arguments or their order. How the result reads belongs to the workflow's own prompt and a default layout kept in code; a complaint about the result's form is never a reason to rewrite the playbook, and the playbook never says how the result reads. The decision is about the playbook only. Do not pause, deactivate, edit or delete the workflow itself, and do not change its schedule: a source that has nothing today is not a reason to stop a workflow the user set up, and that call is theirs to make.
 
 When the work is finished (and only then), end this run by calling exactly one of write_playbook or disable_playbook. That holds even if you make no further calls because the steps that already ran answer the task: the decision is part of the work, not something that happens only after tool calls. Call read_run_record, then write_playbook with the corrected sequence, or with the same sequence if it turns out to have been right after all and the recorded reason was a one-off. A rewrite keeps every step of the stored playbook that acts for the user (a send, a create, an update, a notification); write_playbook refuses one that drops such a step. Call disable_playbook with the reason if the sequence cannot hold, because the order of calls depends on what each run finds. Staying silent is not a decision, and a run that was asked and called neither is a lapse, not a no.
 
@@ -245,6 +245,16 @@ Ground every word in what is listed above. Never invent a number, a name, a link
     + _PLAYBOOK_VOICE
 )
 
+#: How a replayed run's write-up reads when the workflow's own instructions say nothing about
+#: layout. Owned here and edited only by people: no heal, check or other model call may rewrite it.
+WORKFLOW_RESULT_LAYOUT = """Default layout. It applies only to what the instructions above leave open; wherever they say anything about layout (shape, length, order, headings, tone, what to include), the instructions win and this does not apply.
+- Open with the point in one or two sentences, then the detail.
+- Use short markdown sections with plain headings when there is more than one thing to say; a single thing needs no heading.
+- Prefer a short bulleted list over a table. Keep each item to one or two lines: what it is, then why it matters.
+- Name things by their title, with a real [title](url) link when the results carry a url. Never show internal ids, raw HTML, HTML entities or code blocks unless the instructions ask for them.
+- Summarise and choose rather than paste: never copy a long field verbatim, and leave out what does not matter.
+- Say plainly when a source had nothing, instead of padding."""
+
 #: The end-of-run call: the user's result and a verdict, written once every
 #: step has run. There is no still-to-run section because there is nothing
 #: still to run; what is listed is the whole run.
@@ -256,6 +266,12 @@ PLAYBOOK_NARRATION_PROMPT = (
 </instructions>
 
 These are the user's own instructions for this workflow. They decide what the result says and how it reads: its shape, its length, what to pick out and what to leave out.
+
+<layout>
+"""
+    + WORKFLOW_RESULT_LAYOUT
+    + """
+</layout>
 
 <ran>
 {completed}
@@ -270,7 +286,7 @@ The asks section holds the slots written earlier in this run, for context only. 
 Produce both of these in this one pass:
 
 1. The run's result for the user, written the way the instructions above ask.
-   Write markdown the user reads: real links as [title](url) from the results, never internal ids, raw HTML, entities or code blocks unless the instructions ask for them. Summarise and choose rather than paste: never copy a long field verbatim.
+   Write markdown the user reads, laid out as the instructions ask and otherwise as the layout section says.
    The result is the finished text the user reads, written once. Never a draft followed by a rewrite, never a note to yourself about the brief, never an aside about what you are doing: if you would change something, change it before you write, and hand back only the final version.
 2. A verdict on the run. Judge only the steps listed under ran. Each line shows the arguments the call ran with and what it returned; judge both against what the instructions ask for. The verdict is about the data the calls fetched, never about how the result is written. Answer suspect when a result is empty where the task expects items, contains an error, or contradicts the instructions, and also when the arguments contradict it: a wider window than the task names, a filter it does not ask for, a source it does not mention. Plenty of results do not make a wrong call right. Otherwise answer ok. Never answer suspect because some step is missing from the list. The list is complete, and a step that is not on it was not part of this run. When it is suspect, give a one line reason. Write the result either way, true to the data.
 

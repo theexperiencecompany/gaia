@@ -35,7 +35,7 @@ from app.agents.middleware.factory import (
     ContextOptions,
     create_middleware_stack as real_create_middleware_stack,
 )
-from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT
+from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT, WORKFLOW_RESULT_LAYOUT
 from app.agents.tools.core.registry import ToolRegistry
 from app.agents.tools.execute.effect_claims import StoredEffect, doc_create_key
 from app.agents.workspace.offload import mark_offload
@@ -245,6 +245,10 @@ def _gate_policy(policy: str) -> Iterator[AsyncMock]:
         yield resolve
 
 
+#: The workflow's own prompt: the authority on how the result reads.
+INSTRUCTIONS = "Summarise today like a newsletter, with proper markdown and real links."
+
+
 @dataclass(frozen=True)
 class _Seams:
     """The mocked seams a test may hold on to; see _run."""
@@ -253,10 +257,8 @@ class _Seams:
     llm: AsyncMock | None = None
     #: Runs the replay as a dry run, letting only these reads reach a tool.
     dry_run: DryRun | None = None
-
-
-#: The workflow's own prompt: the authority on how the result reads.
-INSTRUCTIONS = "Summarise today like a newsletter, with proper markdown and real links."
+    #: The workflow prompt the replay is fired with.
+    instructions: str = INSTRUCTIONS
 
 
 async def _run(
@@ -297,7 +299,7 @@ async def _run(
             user=USER,
             conversation_id="conv_1",
             stream_id="playbook_test",
-            fire=ReplayFire(trigger={"to": "team@example.com"}, instructions=INSTRUCTIONS),
+            fire=ReplayFire(trigger={"to": "team@example.com"}, instructions=seams.instructions),
             dry_run=seams.dry_run,
         )
     return result, llm
@@ -864,6 +866,40 @@ class TestNarrationCall:
         assert _prompt_block(prompt, "instructions") == INSTRUCTIONS
         # The recorded recipe's own wording never reaches the writer: it decides fetching only.
         assert playbook.description not in prompt
+
+    async def test_instructions_silent_on_layout_leave_the_write_up_to_the_default_guide(
+        self,
+    ) -> None:
+        recorder = _Recorder()
+        registry = _FakeRegistry(_tools(recorder))
+
+        result, llm = await _run(
+            _playbook(AGENDA_STEPS),
+            registry,
+            seams=_Seams(instructions="Tell me what is on today."),
+        )
+
+        assert result.ok is True, result.failure
+        prompt = _result_prompt(llm)
+        assert _prompt_block(prompt, "layout") == WORKFLOW_RESULT_LAYOUT
+        assert "no headings" not in prompt
+
+    async def test_instructions_about_layout_reach_the_writer_ahead_of_the_default_guide(
+        self,
+    ) -> None:
+        recorder = _Recorder()
+        registry = _FakeRegistry(_tools(recorder))
+        instructions = "Reply in one plain line, no headings, no bullets."
+
+        result, llm = await _run(
+            _playbook(AGENDA_STEPS), registry, seams=_Seams(instructions=instructions)
+        )
+
+        assert result.ok is True, result.failure
+        prompt = _result_prompt(llm)
+        assert _prompt_block(prompt, "instructions") == instructions
+        assert prompt.index("<instructions>") < prompt.index("<layout>")
+        assert "the instructions win" in _prompt_block(prompt, "layout")
 
     async def test_a_mid_run_ask_fill_is_told_what_has_not_happened_yet(self) -> None:
         """An ask fill can fire as early as the first step, so the prompt must list the steps still to come."""

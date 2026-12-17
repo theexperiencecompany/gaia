@@ -26,6 +26,7 @@ from app.agents.prompts.playbook_prompts import (
     PLAYBOOK_HEAL_NO_REASON,
     PLAYBOOK_NARRATION_PROMPT,
     PLAYBOOK_SUSPECT_FALLBACK_TEMPLATE,
+    WORKFLOW_RESULT_LAYOUT,
 )
 from app.agents.tools.playbook_tools import write_playbook
 from app.constants.agents import PLAYBOOK_CHECK_TAG
@@ -716,3 +717,22 @@ def test_a_fetch_that_found_nothing_is_still_suspect() -> None:
 
     assert reason is not None
     assert "GMAIL_FETCH_MESSAGES" in reason
+
+
+def test_the_heal_repairs_steps_against_the_workflows_own_prompt_never_how_the_result_reads():
+    """Prod 2026-12-13: a form complaint made the heal rewrite model-written notes until they said 'every id verbatim'."""
+    assert "steps only" in PLAYBOOK_HEAL_BRIEF
+    assert "the workflow's own prompt" in PLAYBOOK_HEAL_BRIEF
+    assert "never says how the result reads" in PLAYBOOK_HEAL_BRIEF
+
+
+def test_the_verdict_never_judges_how_the_result_is_written():
+    rendered = PLAYBOOK_NARRATION_PROMPT.format(instructions="i", completed="c", asks="none")
+    assert "never about how the result is written" in rendered
+
+
+def test_the_default_layout_guide_is_code_and_the_write_up_prompt_carries_it_whole():
+    rendered = PLAYBOOK_NARRATION_PROMPT.format(instructions="i", completed="c", asks="none")
+    assert WORKFLOW_RESULT_LAYOUT in rendered
+    assert "the instructions win" in WORKFLOW_RESULT_LAYOUT
+    assert "WORKFLOW_RESULT_LAYOUT" not in PLAYBOOK_CHECK_BRIEF
