@@ -477,7 +477,12 @@ export class TelegramAdapter extends BaseBotAdapter {
     destinationId: string,
     file: OutboundFile,
   ): Promise<void> {
-    return sendTelegramFile(this.bot.api, destinationId, file);
+    return sendTelegramFile(
+      this.bot.api,
+      destinationId,
+      file,
+      this.adapterLogger,
+    );
   }
 
   /** Hands Telegram the photo's URL; see {@link sendTelegramPhotoUrl}. */
