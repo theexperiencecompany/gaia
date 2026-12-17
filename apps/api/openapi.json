@@ -18176,6 +18176,14 @@
             "title": "Kind",
             "type": "string"
           },
+          "links": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NoticeLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
           "seq": {
             "minimum": 1.0,
             "title": "Seq",
@@ -18204,6 +18212,28 @@
           "image_url"
         ],
         "title": "NoticeItem",
+        "type": "object"
+      },
+      "NoticeLink": {
+        "additionalProperties": false,
+        "description": "A link a notice carries as a button: a chat app's inline button, or the bare URL where it has none.",
+        "properties": {
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "NoticeLink",
         "type": "object"
       },
       "NotificationAction": {

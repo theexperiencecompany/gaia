@@ -123,6 +123,30 @@ QUIET_HOURS_EXEMPT: frozenset[ProactiveMessageClass] = frozenset(
 DEFERRED_CHAT_MESSAGE_TASK = "deliver_deferred_chat_message"
 DEFERRED_CHAT_MESSAGE_JOB_PREFIX = "deferred-chat-message:"
 
+# ARQ task that writes a message from facts and sends it (services/conversation/tell.py), the
+# prefix of its per-tell job id, and its retry budget: 15 s doubling over 5 tries, ~4 minutes.
+TELL_TASK = "tell_user"
+
+
+class LinkPurpose(StrEnum):
+    """What a link under a message GAIA writes opens; the delivery layer attaches it as a button."""
+
+    #: The chat in GAIA the ask waits in, where it is answered.
+    ANSWER_IN_CHAT = "answer_in_chat"
+    #: The live browser the user takes a step in.
+    LIVE_BROWSER = "live_browser"
+
+
+#: The label of each link's button: a control's name, never part of the message.
+LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
+    LinkPurpose.ANSWER_IN_CHAT: "Open in GAIA",
+    LinkPurpose.LIVE_BROWSER: "Open the browser",
+}
+
+TELL_JOB_PREFIX = "tell:"
+TELL_MAX_TRIES = 5
+TELL_RETRY_DELAY = timedelta(seconds=15)
+
 # In-app route a notification action redirects to. Shared so the memory-backfill
 # and Gmail-personalization notifications can't drift onto different pages.
 MEMORY_SETTINGS_URL = "/settings/memory"

@@ -26,7 +26,7 @@ from app.constants.notifications import (
     ProactiveMessageClass,
 )
 from app.models.chat_models import ConversationSource
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BotService
 from app.services.conversation.log import accept
@@ -55,6 +55,8 @@ class ProactiveMessage(BaseModel):
     origin: str
     message_class: ProactiveMessageClass
     image_url: str | None = None
+    #: Buttons under the text; the follower attaches them, never the text.
+    links: tuple[NoticeLink, ...] = ()
 
 
 class DeferredChatMessage(BaseModel):
@@ -117,6 +119,7 @@ async def post_to_platform_chat(
         text=NEW_MESSAGE_BREAKER.join(_captioned(bubbles) if message.image_url else bubbles),
         origin=message.origin,
         image_url=message.image_url,
+        links=message.links,
     )
     await accept(runtime_ports(), conversation_id, user.user_id, notice)
     log.info(
