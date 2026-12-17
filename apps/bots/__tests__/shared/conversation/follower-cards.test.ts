@@ -251,7 +251,7 @@ describe("ConversationFollower card delivery", () => {
     ]);
   });
 
-  it("sends the approval card's own text on platforms without sendCard", async () => {
+  it("uses text formatApprovalPrompt on platforms without sendCard", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -269,9 +269,8 @@ describe("ConversationFollower card delivery", () => {
       ),
     ]);
 
-    const [card, ...rest] = noticed(calls);
-    expect(rest).toEqual([]);
-    expect(card).toContain("Send email to Vee");
+    expect(sent(calls)).toHaveLength(1);
+    expect(sent(calls)[0]?.text).toContain("Send email to Vee");
   });
 
   it("keeps reply instructions on native approval cards even when prepareCard fails", async () => {
