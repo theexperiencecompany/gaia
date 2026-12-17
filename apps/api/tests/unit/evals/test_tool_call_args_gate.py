@@ -14,12 +14,17 @@ not silently change what they measure.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from scripts.evals.core.scorers import ToolCallCorrectness
 
 REMINDER = "create_reminder_tool"
 
 
-def _score(tool_calls: list[dict[str, object]], expected: list[dict[str, object]]) -> float:
+def _score(
+    tool_calls: Sequence[Mapping[str, object]],
+    expected: Sequence[Mapping[str, object]],
+) -> float:
     return (
         ToolCallCorrectness()
         .score(output="", tool_calls=tool_calls, expected={"tool_calls": expected})
@@ -29,7 +34,7 @@ def _score(tool_calls: list[dict[str, object]], expected: list[dict[str, object]
 
 def test_wrong_datetime_fails_the_gate() -> None:
     """The bug: a 6:45pm reminder passed a case that demanded 06:45."""
-    called_wrong_time = [
+    called_wrong_time: list[dict[str, object]] = [
         {"name": REMINDER, "args": {"scheduled_at": "2027-01-09 18:45:00"}},
     ]
     assert (
