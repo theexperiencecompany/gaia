@@ -275,6 +275,16 @@ class TestSplitForCaption:
     def test_a_paragraph_that_fits_keeps_its_own_spacing(self) -> None:
         assert split_for_caption("a  b", limit=4) == ["a  b"]
 
+    def test_a_part_drops_the_blank_lines_at_its_edges_and_keeps_its_first_lines_indent(
+        self,
+    ) -> None:
+        assert split_for_caption("aaaa\n\n  - Xero\n\nXero", limit=8) == [
+            "aaaa",
+            "  - Xero",
+            "Xero",
+        ]
+        assert split_for_caption("Xa\n\n  b", limit=3) == ["Xa", "  b"]
+
     def test_a_line_that_fits_is_never_cut(self) -> None:
         assert split_for_caption("a b\nc", limit=1024) == ["a b\nc"]
 
