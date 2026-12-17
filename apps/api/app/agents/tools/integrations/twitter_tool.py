@@ -158,7 +158,7 @@ def CUSTOM_BATCH_UNFOLLOW(
     execute_request: ExecuteRequestFn,
     auth_credentials: dict[str, object],
 ) -> dict[str, object]:
-    """Unfollow multiple Twitter users at once. DESTRUCTIVE - requires user consent."""
+    """Unfollow multiple Twitter users at once. DESTRUCTIVE."""
     del execute_request  # unused: framework-mandated custom-tool signature
     writer = current_stream_writer()
     user_id = _user_id(auth_credentials)

@@ -38,7 +38,7 @@ Use these when a custom tool does not fit the request:
 - **LINKEDIN_CREATE_ARTICLE_OR_URL_SHARE** - fallback for URL/article share flows
 - **LINKEDIN_CREATE_COMMENT_ON_POST** - fallback comment creation
 - **LINKEDIN_LIST_REACTIONS** - fallback reactions listing
-- **LINKEDIN_DELETE_POST** / **LINKEDIN_DELETE_LINKED_IN_POST** / **LINKEDIN_DELETE_UGC_POST** / **LINKEDIN_DELETE_UGC_POSTS** - deletion tools (explicit consent required)
+- **LINKEDIN_DELETE_POST** / **LINKEDIN_DELETE_LINKED_IN_POST** / **LINKEDIN_DELETE_UGC_POST** / **LINKEDIN_DELETE_UGC_POSTS** - deletion tools (gated)
 
 Composio fallback tools may require explicit author URNs:
 - Person author: `urn:li:person:<person_id>` (resolve via `LINKEDIN_GET_MY_INFO`)
@@ -56,11 +56,10 @@ Composio fallback tools may require explicit author URNs:
 
 For creating posts:
 
-1. Draft the post copy first and show it to the user.
-2. Ask for explicit confirmation to post (e.g., "Post it", "Yes, publish", "Go ahead").
-3. Only then call the chosen post-creation tool.
+1. Draft the post copy first.
+2. Call the chosen post-creation tool with that copy; the approval check asks the user before it publishes.
 
-Do not publish on the user's behalf without explicit confirmation.
+Publish only content the user asked to post; never ask for confirmation in prose yourself.
 
 ## Step 1: Determine Author and Goal
 
@@ -155,7 +154,7 @@ Note: the tool returns `post_id` as the post URN; use it as `post_urn` for comme
 - Add comment: `LINKEDIN_CUSTOM_ADD_COMMENT` (fallback: `LINKEDIN_CREATE_COMMENT_ON_POST`)
 - Fetch reactions: `LINKEDIN_CUSTOM_GET_POST_REACTIONS` (fallback: `LINKEDIN_LIST_REACTIONS`)
 - Add reaction: `LINKEDIN_CUSTOM_REACT_TO_POST`
-- Remove reaction: `LINKEDIN_CUSTOM_DELETE_REACTION` (only after explicit user confirmation)
+- Remove reaction: `LINKEDIN_CUSTOM_DELETE_REACTION`
 
 ### Reactions
 

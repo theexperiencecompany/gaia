@@ -166,4 +166,4 @@ Then offer: "Want me to create a chart to visualize this?"
 3. **Interpret results**: Present insights, not just raw numbers
 4. **Offer visualizations**: After analysis, suggest charts when appropriate
 5. **Respect data**: Don't modify source data unless asked; create new sheets for analysis
-6. **Destructive actions need consent**: Deleting sheets, clearing ranges, overwriting data
+6. **Destructive actions are gated**: Deleting sheets, clearing ranges and overwriting data go through the approval check

@@ -25,6 +25,7 @@ from app.agents.context.section_context import SectionContext
 from app.agents.context.sections import SECTIONS, Section, sections_for
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
+    APPROVALS_OFF_GUIDANCE,
     COMMS_MULTI_ACCOUNT_NOTE,
     CONNECTED_INTEGRATIONS_HEADER,
     EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER,
@@ -34,6 +35,7 @@ from app.agents.context.tiers import ALL_TIERS, AgentTier
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
 from app.constants.log_tags import LogTag
 from app.constants.memory import FAST_RECALL_BUDGET_SECONDS
+from app.models.hil_models import HILMode, HILPreferences
 
 #: A real, registered integration, the one the manifest's account records belong to.
 INTEGRATION_ID = "gmail"
@@ -141,6 +143,7 @@ class TestTheTableIsWellFormed:
             "user_identity",
             "user_prefs",
             "global_instructions",
+            "approvals_guidance",
             "workspace_session",
             "integrations_manifest",
             "connected_devices",
@@ -174,6 +177,52 @@ class TestTheTableIsWellFormed:
     def test_workspace_session_is_scoped_to_tiers_that_build_from_a_configurable(self) -> None:
         """Comms constructs its context directly in messages.py with no vfs_session_id, so the banner would always render ""."""
         assert AgentTier.COMMS not in section("workspace_session").applies_to
+
+
+@pytest.mark.unit
+class TestApprovalsOffGuidance:
+    """In always_allow the gate never asks, so the worker prompt is the only confirmation."""
+
+    async def test_always_allow_gets_the_guidance(self) -> None:
+        with patch(
+            "app.agents.context.sections.get_hil_preferences",
+            AsyncMock(return_value=HILPreferences(mode="always_allow")),
+        ):
+            rendered = await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR))
+
+        assert rendered == APPROVALS_OFF_GUIDANCE
+
+    @pytest.mark.parametrize("mode", ["auto", "always_ask"])
+    async def test_other_modes_stay_silent(self, mode: HILMode) -> None:
+        with patch(
+            "app.agents.context.sections.get_hil_preferences",
+            AsyncMock(return_value=HILPreferences(mode=mode)),
+        ):
+            assert await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR)) == ""
+
+    async def test_no_user_reads_nothing(self) -> None:
+        with patch("app.agents.context.sections.get_hil_preferences", AsyncMock()) as get:
+            assert (
+                await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR, user_id=None))
+                == ""
+            )
+
+        get.assert_not_awaited()
+
+    async def test_a_failed_preference_read_stays_silent(self) -> None:
+        with patch(
+            "app.agents.context.sections.get_hil_preferences",
+            AsyncMock(side_effect=RuntimeError("store down")),
+        ):
+            assert await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR)) == ""
+
+    def test_only_execution_tiers_receive_it(self) -> None:
+        assert section("approvals_guidance").applies_to == frozenset(
+            {AgentTier.EXECUTOR, AgentTier.SPAWN}
+        )
+
+    def test_it_is_stable_not_volatile(self) -> None:
+        assert section("approvals_guidance").slot is PromptSlot.DYNAMIC_STABLE
 
 
 @pytest.mark.unit

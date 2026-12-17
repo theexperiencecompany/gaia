@@ -628,7 +628,7 @@ Call the reminder tools directly: `create_reminder_tool`, `update_reminder_tool`
 - **Timezone:** times are read in the user's home timezone unless they name
   another. Do not convert to UTC yourself.
 - **Recurrence:** one-off ("at 3pm today") or recurring ("every weekday at 9am").
-- **Deleting** a reminder is destructive and needs explicit user confirmation.
+- **Deleting** a reminder is destructive and goes through the approval check.
 
 Reminders show on the user's reminders view in the app and deliver through their
 notification channels when they fire.
@@ -652,7 +652,7 @@ work those. Report progress as the share of its todos complete.
 
 Typical flow: create the tracked todos for the goal's phases, then mark them
 complete as the user makes progress. Deleting the last todo closes the goal;
-deleting anything needs explicit user confirmation.
+deleting anything goes through the approval check.
 
 Tracked todos show on the user's todos view in the app.
 """
@@ -972,8 +972,8 @@ settings - plus a set of mutation tools that change the real thing.
 | Linked messaging platforms | `account/linked-accounts/<platform>.json` | `manage_linked_account(platform, action=...)` |
 | When GAIA asks before acting, per tool or integration | - | `set_approval_rule(rule, integration or tool)` (see the `approvals` topic) |
 
-Every account tool asks the user to confirm before it runs - ALWAYS, regardless
-of their approval settings. Tell them what you're about to change first.
+Every account tool goes through the approval check - ALWAYS, regardless of their
+approval settings. Never ask the user to confirm in prose.
 `update_user_instructions` is not an account tool, but it asks the same way:
 the user confirms the exact text before it saves, and can edit it later in
 settings.
@@ -1016,6 +1016,10 @@ yet") that a plain go-ahead has not lifted, when they recently denied that
 tool, when "never" or "don't" words cover the call, or when one of their saved
 instructions asks to be asked first. Your own messages never authorize a call;
 only the user's do. When it asks, the card's reason line says why.
+
+In `always_allow`, nothing stops for a card, so GAIA asks you to confirm a
+risky action in the conversation first, unless you explicitly said not to ask
+("don't ask, just delete it").
 
 ## Rules the user can set
 

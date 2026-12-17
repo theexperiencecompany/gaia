@@ -43,7 +43,7 @@ Look up user by ID or username.
 
 **Best for:** Verifying user identity
 - Get profile details
-- Confirm correct person
+- Verify correct person
 
 ### Sending Messages
 
@@ -105,21 +105,13 @@ Try in this order:
 
 ### Step 2: Verify Identity
 
-**ALWAYS verify before sending!**
-
-Show user the profile and ask:
-```
-Is this the right person?
-@johnsmith - John Smith
-Bio: Software Engineer at Company
-Followers: 1.2K
-```
-
-Wait for confirmation before proceeding.
+When the user named an exact handle or one clear match fits, use it. When several
+matches fit, show them and ask which one; never guess. The approval check asks the
+user before the DM is sent.
 
 ### Step 3: Send the DM
 
-Only after user confirms:
+Call the send tool:
 - Use TWITTER_SEND_A_NEW_MESSAGE_TO_A_USER
 - Include username and message
 
@@ -148,7 +140,7 @@ Let user know:
 - Verify with profile
 
 ## Important Rules
-1. **ALWAYS verify** - Show profile, get confirmation
+1. **Verify identity** - Resolve the handle; ask which one only when multiple matches fit
 2. **Check permissions** - Some users block DMs
 3. **Handle failures** - Explain what went wrong
 4. **Ask for help** - If can't find, ask user
@@ -158,4 +150,4 @@ Let user know:
 - Ask for @username when possible
 - Search by handle works better than name
 - Recent DMs is easiest path
-- Always confirm before sending
+- The approval check asks before sending; never pre-confirm in prose

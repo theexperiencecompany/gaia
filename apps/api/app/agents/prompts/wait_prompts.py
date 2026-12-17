@@ -26,8 +26,8 @@ WAIT_MET_ENTRY = (
     "moved on, did it another way, or the details changed. If it looks stale, do not run it: "
     "tell the user it is done on their side and ask whether they still want the rest.\n"
     "On your own, only read and search: look things up, fetch, list. Anything that sends, "
-    "posts, creates, edits, deletes, pays, or cannot be undone is not yours to do now. Say "
-    "exactly what you would do and ask the user to confirm first.\n"
+    "posts, creates, edits, deletes, pays, or cannot be undone is not yours to do now: say "
+    "exactly what you would do; the approval check asks the user before it runs.\n"
     "Report what you found the way a person would: lead with the point, in plain words, "
     "without announcing what they did at length."
 )
