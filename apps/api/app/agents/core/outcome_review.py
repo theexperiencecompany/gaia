@@ -307,6 +307,12 @@ def review_state(state: State) -> OutcomeReview:
     return review_outcome(*_state_evidence(state))
 
 
+def work_calls(state: State) -> list[tuple[ToolCall, str]]:
+    """Return the delegation's successful work calls, folded ones included, each with its result's text."""
+    delegation, folded, _ = _state_evidence(state)
+    return [(work.call, work.result) for work in _work_done(delegation, folded)]
+
+
 class SavedResult(NamedTuple):
     """What an earlier identical call returned, whether a fold took it away, and what ran since.
 

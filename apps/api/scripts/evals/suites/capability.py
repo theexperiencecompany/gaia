@@ -490,7 +490,7 @@ def _make_gmail_tool(name: str) -> object:
         if name not in _HOOKED_DRAFT_TOOLS:
             return handler(state, dict(kwargs))
         # A draft call runs GAIA's own Composio hooks around the fake, so the agent sees
-        # exactly what production hands it (Gmail's ids plus what the hook adds).
+        # exactly what production hands it (Gmail's ids) and its card streams as it would.
         # Composio passes only what the model set; the loose schema's unset defaults are not arguments.
         given = {key: value for key, value in kwargs.items() if value is not None}
         params = hook_registry.execute_before_hooks(

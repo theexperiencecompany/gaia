@@ -29,17 +29,6 @@ class GmailDraftCreatedData(BaseModel):
     display_url: str | None = None
 
 
-class GmailSavedDraft(BaseModel):
-    """What a draft create or update saved, handed back with Gmail's ids so the agent never fetches it to see it."""
-
-    to: list[str]
-    cc: list[str]
-    bcc: list[str]
-    subject: str
-    #: The body as the agent wrote it, before it was rendered to HTML for Gmail.
-    body: str
-
-
 class GmailSentDraftMessage(BaseModel):
     """The ``message`` block of a ``GMAIL_SEND_DRAFT`` result."""
 
