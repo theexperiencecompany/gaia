@@ -44,6 +44,14 @@ class TestDismiss:
 
         assert [i.signal.title for i in kept] == ["Pay rent"]
 
+    def test_the_users_own_words_for_an_item_dismiss_it(self) -> None:
+        """Dec 19 on Telegram the rule was saved as "Y Combinator application task"; the title has no "task"."""
+        rules = [_rule(BriefPreferenceKind.DISMISS, "Y Combinator application task")]
+
+        kept = without_dismissed([_item("Submit Y Combinator application")], rules)
+
+        assert kept == []
+
     def test_a_dismissed_item_that_changes_comes_back(self) -> None:
         rules = [_rule(BriefPreferenceKind.DISMISS, "Y Combinator application")]
 

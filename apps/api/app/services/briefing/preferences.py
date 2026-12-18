@@ -7,6 +7,7 @@ drops the open item it names from every brief until that item changes.
 
 from collections.abc import Sequence
 
+from app.constants.briefing import TITLE_WORD
 from app.db.repositories.brief_preferences import brief_preferences_repository
 from app.db.repositories.scouts import scouts_repository
 from app.db.unit_of_work import unit_of_work
@@ -15,6 +16,10 @@ from app.models.scout_models import RememberedSignal
 from app.services.briefing.scouts.tools import ScoutIntegration, scout_integrations
 from app.utils.errors import AppError
 
+#: Words that say what kind of thing an item is, never which one: "the YC application task".
+_NAMING_WORDS = frozenset(
+    {"the", "a", "an", "my", "task", "todo", "item", "issue", "email", "message", "ticket"}
+)
 #: The rules a learn reads: they change which calls answer for the app.
 _LEARN_KINDS = frozenset(
     {BriefPreferenceKind.HIDE, BriefPreferenceKind.ONLY, BriefPreferenceKind.WATCH}
@@ -44,11 +49,22 @@ def composer_rules(rules: Sequence[BriefAppPreferenceDocument], names: dict[str,
     ]
 
 
+def _words(text: str) -> set[str]:
+    return {w for w in TITLE_WORD.findall(text.casefold()) if w not in _NAMING_WORDS}
+
+
 def _dismisses(rule: BriefAppPreferenceDocument, item: RememberedSignal) -> bool:
+    """Whether a dismiss rule names the item: every word the user said is in its title.
+
+    The user names an item in their own words ("the Y Combinator application task"), not its title
+    ("Submit Y Combinator application"): words that only say what kind of thing it is are skipped.
+    """
+    said = _words(rule.rule)
     return (
         rule.kind is BriefPreferenceKind.DISMISS
         and rule.integration_id == item.signal.integration_id
-        and rule.rule.casefold() in item.signal.title.casefold()
+        and bool(said)
+        and said <= _words(item.signal.title)
     )
 
 
