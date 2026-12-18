@@ -10,14 +10,15 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import CopyButton from "@/components/ui/CopyButton";
 import InlineCode from "@/components/ui/InlineCode";
-import { SITE_URL } from "@/config/site";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import NumberedSteps from "@/features/landing/components/shared/NumberedSteps";
 import {
   CLI_FAQS,
   CLI_REFERENCE_URL,
+  INSTALLER_COMMAND,
   SELFHOST_DOCS_URL,
   SELFHOST_REQUIREMENTS,
+  SELFHOST_SETUP_URL,
 } from "@/features/landing/data/cliContent";
 import { copyText } from "@/lib/clipboard";
 import { siteConfig } from "@/lib/seo";
@@ -55,8 +56,6 @@ function CodeBlock({ code }: { code: string }) {
     </div>
   );
 }
-
-const INSTALLER_COMMAND = `curl -fsSL ${SITE_URL}/install.sh | sh`;
 
 function InstallTab({ code, hint }: { code: string; hint: ReactNode }) {
   return (
@@ -170,9 +169,9 @@ const steps = [
       <div className="space-y-3">
         <p>
           GAIA downloads into <InlineCode>~/gaia</InlineCode> and runs in
-          Docker. Open <InlineCode>http://localhost:3000/setup</InlineCode>,
-          create the admin account and pick your AI provider. Invite others by
-          link from the Members page in Settings.
+          Docker. Open <InlineCode>{SELFHOST_SETUP_URL}</InlineCode>, create the
+          admin account and pick your AI provider. Invite others by link from
+          the Members page in Settings.
         </p>
         <p>
           Keep it running with <InlineCode>gaia update</InlineCode>,{" "}

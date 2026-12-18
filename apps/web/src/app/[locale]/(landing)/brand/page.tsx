@@ -3,6 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import JsonLd from "@/components/seo/JsonLd";
+import {
+  BRAND_DONTS,
+  BRAND_INTRO,
+  BRAND_LEGAL_NOTICE,
+  BRAND_USAGE_GUIDELINES,
+} from "@/features/landing/data/brandContent";
 import { generatePageMetadata, organizationRef, siteConfig } from "@/lib/seo";
 
 import { BrandAssets } from "./components/BrandAssets";
@@ -71,17 +77,9 @@ export default function BrandPage() {
                 GAIA Logo and Brand Assets
               </h1>
               <p className="mb-4 text-lg text-zinc-300 dark:text-zinc-500">
-                Download the official GAIA logo as SVG or PNG, the GAIA wordmark
-                in black and white, and The Experience Company logos. Use the
-                SVG for print and anything that scales, and the PNG for slides,
-                documents and social posts.
+                {BRAND_INTRO.lead}
               </p>
-              <p className="mb-8 text-sm text-zinc-400">
-                These are the assets for GAIA, the proactive AI assistant at
-                heygaia.io, made by The Experience Company. GAIA is not
-                affiliated with the Gaia streaming service or other companies
-                that share the name.
-              </p>
+              <p className="mb-8 text-sm text-zinc-400">{BRAND_INTRO.note}</p>
               <DownloadAll />
             </div>
           </section>
@@ -102,77 +100,34 @@ export default function BrandPage() {
             <div className="mx-auto max-w-3xl">
               <h2 className="mb-8 text-3xl font-medium">Usage Guidelines</h2>
               <div className="space-y-8">
-                <div>
-                  <h3 className="mb-3 text-xl font-semibold">Logo Usage</h3>
-                  <div className="space-y-3 text-zinc-300 dark:text-zinc-500">
-                    <p>
-                      Use the full logo with wordmark whenever space allows. For
-                      tight layouts or logo grids, the standalone icon is
-                      acceptable.
-                    </p>
-                    <p>
-                      Monochrome usage is preferred. Use white logos on dark
-                      backgrounds and black logos on light backgrounds for
-                      optimal visibility and brand consistency.
-                    </p>
+                {BRAND_USAGE_GUIDELINES.map((group) => (
+                  <div key={group.heading}>
+                    <h3 className="mb-3 text-xl font-semibold">
+                      {group.heading}
+                    </h3>
+                    <div className="space-y-3 text-zinc-300 dark:text-zinc-500">
+                      {group.paragraphs.map((paragraph) => (
+                        <p key={paragraph}>{paragraph}</p>
+                      ))}
+                    </div>
                   </div>
-                </div>
-
-                <div>
-                  <h3 className="mb-3 text-xl font-semibold">
-                    Spacing & Sizing
-                  </h3>
-                  <div className="space-y-3 text-zinc-300 dark:text-zinc-500">
-                    <p>
-                      Provide plenty of space around our brand assets. Make them
-                      big or make them small, but give them room to breathe.
-                      They shouldn't feel cramped or cluttered.
-                    </p>
-                    <p>
-                      Maintain clear space around our logos equal to the height
-                      of the logo icon. This ensures the logo has room to
-                      breathe and maintains visual impact.
-                    </p>
-                    <p>
-                      The minimum logo size should be 32px in height for digital
-                      use and 0.5 inches for print to maintain legibility.
-                    </p>
-                  </div>
-                </div>
+                ))}
 
                 <div className="rounded-2xl bg-warning-50 p-4 dark:border-warning-900">
                   <h3 className="mb-2 text-lg font-semibold text-warning">
                     Don'ts
                   </h3>
                   <ul className="list-inside list-disc space-y-1 text-warning-800 dark:text-warning-300 text-sm">
-                    <li>
-                      Do not alter, rotate, or modify the logos in any way
-                    </li>
-                    <li>
-                      Do not change the logo colors outside the approved palette
-                    </li>
-                    <li>
-                      Do not place logos on busy backgrounds that reduce
-                      legibility
-                    </li>
-                    <li>Do not stretch or distort the logo proportions</li>
-                    <li>
-                      Do not use the logos to imply endorsement without
-                      permission
-                    </li>
+                    {BRAND_DONTS.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
                   </ul>
                 </div>
 
                 <div className="rounded-3xl bg-zinc-800 p-4 dark:border-zinc-100">
                   <p className="mb-3">
-                    <strong className="text-zinc-300">Important:</strong> The
-                    provided graphics are proprietary and protected under
-                    intellectual property laws. Please do not alter these files
-                    in any way, display these graphics in a way that implies a
-                    relationship, affiliation, or endorsement by The Experience
-                    Company of your product, service, or business, or use these
-                    graphics as part of your own product, business, or service's
-                    name.
+                    <strong className="text-zinc-300">Important:</strong>{" "}
+                    {BRAND_LEGAL_NOTICE}
                   </p>
                   <p className="text-zinc-300">
                     For questions or special requests, please{" "}

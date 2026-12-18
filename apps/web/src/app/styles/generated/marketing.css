@@ -291,6 +291,7 @@
 @source "../../../features/comparisons/data/getTranslatedComparison.ts";
 @source "../../../features/contact/components/ContactForm.tsx";
 @source "../../../features/contact/components/ContactSidebar.tsx";
+@source "../../../features/contact/data/contactChannels.ts";
 @source "../../../features/contact/hooks/useVisitorContact.ts";
 @source "../../../features/download/api/desktopApi.ts";
 @source "../../../features/download/components/DownloadPage.tsx";
@@ -311,6 +312,7 @@
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/landing/constants/data.ts";
+@source "../../../features/landing/data/brandContent.ts";
 @source "../../../features/landing/data/cliContent.ts";
 @source "../../../features/landing/data/featuresAtAGlance.ts";
 @source "../../../features/landing/data/featuresData.ts";

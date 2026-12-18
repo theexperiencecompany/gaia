@@ -2,32 +2,15 @@
 
 import { Tick01Icon } from "@icons";
 import { useState } from "react";
+import {
+  BRAND_COLORS,
+  type BrandColor,
+} from "@/features/landing/data/brandContent";
 import { copyWithFeedback } from "@/lib/clipboard";
 
-interface ColorCardProps {
-  name: string;
-  hex: string;
+interface ColorCardProps extends BrandColor {
+  readonly hex: string;
 }
-
-interface BrandColor {
-  name: string;
-  hex: string;
-}
-
-const BRAND_COLORS: BrandColor[] = [
-  {
-    name: "Primary Blue",
-    hex: "#00BBFF",
-  },
-  {
-    name: "Black",
-    hex: "#000000",
-  },
-  {
-    name: "White",
-    hex: "#FFFFFF",
-  },
-];
 
 function ColorCard({ name, hex }: ColorCardProps) {
   const [copied, setCopied] = useState(false);

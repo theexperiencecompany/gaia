@@ -1,3 +1,11 @@
+import { SITE_URL } from "@/config/site";
+
+/** The one-command installer the CLI page and its markdown variant show. */
+export const INSTALLER_COMMAND = `curl -fsSL ${SITE_URL}/install.sh | sh`;
+
+/** Where a fresh self-hosted instance sends the first admin to create their account. */
+export const SELFHOST_SETUP_URL = "http://localhost:3000/setup";
+
 /** What a self-host needs, from docs/self-hosting/overview.mdx ("What you need"). */
 export const SELFHOST_REQUIREMENTS = [
   {

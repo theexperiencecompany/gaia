@@ -458,7 +458,6 @@ score:Security=96
 /es/alternative-to/jira	content/keyword-stuffing/keyword-stuffing	jira
 /es/alternative-to/lindy-ai	content/keyword-stuffing/keyword-stuffing	lindy
 /es/alternative-to/linear	content/keyword-stuffing/keyword-stuffing	linear
-/es/alternative-to/missive	content/keyword-stuffing/keyword-stuffing	email
 /es/alternative-to/notion-ai	content/keyword-stuffing/keyword-stuffing	notion
 /es/alternative-to/omi	content/keyword-stuffing/keyword-stuffing	omi
 /es/alternative-to/openclaw	content/keyword-stuffing/keyword-stuffing	openclaw

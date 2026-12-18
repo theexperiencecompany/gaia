@@ -19,7 +19,7 @@ export const AI_CHIEF_OF_STAFF_FAQS = [
   {
     question: "Is my email data private?",
     answer:
-      "On the cloud tier, your data is processed with strict security controls, and content from your connected accounts is never used to improve our services. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy. On the self-hosted tier, your email content never leaves your own infrastructure. GAIA processes everything locally using your own LLM API key.",
+      "On the cloud tier, your data is processed with strict security controls, and content from your connected accounts is never used to improve our services. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy. On the self-hosted tier, your data is stored on your own infrastructure, and the model provider you configure processes the email content it receives: a hosted provider receives the content it works on, while a local model keeps it on your own server.",
   },
 ];
 
@@ -32,7 +32,7 @@ export const INBOX_ZERO_FAQS = [
   {
     question: "Does GAIA read my emails?",
     answer:
-      "Yes, that's how it triages them. GAIA reads the subject, sender, and body of each email to classify urgency and draft replies. On the self-hosted tier, this processing happens entirely on your own server. On the cloud tier, emails are processed securely and never used to improve our services. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy.",
+      "Yes, that's how it triages them. GAIA reads the subject, sender, and body of each email to classify urgency and draft replies. On the cloud tier, emails are processed securely and never used to improve our services. On the self-hosted tier, email data is stored on your own infrastructure, and processing depends on the model provider you configure: a hosted provider receives the email content it processes, while a local model keeps it on your own server. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy.",
   },
   {
     question: "Can I customize how GAIA triages my inbox?",

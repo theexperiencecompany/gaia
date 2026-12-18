@@ -1,7 +1,7 @@
 /** Markdown variants (/<path>.md, served by /md/[...path]) mirror their HTML page's data, stay out of the index, and exist only for covered pages. */
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { GET as getAgentsMd } from "@/app/AGENTS.md/route";
 import { GET as getLlms } from "@/app/llms.txt/route";
@@ -11,6 +11,10 @@ import { getComparison } from "@/features/comparisons/data/comparisonsData";
 import { getGlossaryTerm } from "@/features/glossary/data/glossaryData";
 import { getGuide } from "@/features/guides/data/guidesData";
 import { getCombo } from "@/features/integrations/data/combosData";
+import {
+  CLI_REFERENCE_URL,
+  SELFHOST_DOCS_URL,
+} from "@/features/landing/data/cliContent";
 import { FEATURES } from "@/features/landing/data/featuresData";
 import { getPersona } from "@/features/personas/data/personasData";
 import { getBlogPost } from "@/lib/blog";
@@ -18,6 +22,59 @@ import { getAllFAQs, homepageFAQs } from "@/lib/faq";
 import { MARKETING_PAGES } from "@/lib/marketingPages";
 import { pricingFAQs } from "@/lib/page-faqs";
 import { siteConfig } from "@/lib/seo";
+
+vi.mock("@/features/integrations/lib/serverMarketplaceApi", () => ({
+  getNativeIntegrations: async () => [
+    {
+      integrationId: "gmail",
+      slug: "gmail",
+      name: "Gmail",
+      description: "Read, draft and send email.",
+      category: "email",
+      iconUrl: null,
+      cloneCount: 0,
+      toolCount: 0,
+      tools: [],
+      publishedAt: null,
+      creator: null,
+      source: "platform",
+    },
+  ],
+  getAllCommunityIntegrations: async () => [
+    {
+      integrationId: "notion",
+      slug: "notion-mcp",
+      name: "Notion MCP",
+      description: "Search and update Notion pages.",
+      category: "productivity",
+      iconUrl: null,
+      cloneCount: 0,
+      toolCount: 0,
+      tools: [],
+      publishedAt: null,
+      creator: null,
+    },
+  ],
+}));
+
+vi.mock("@/features/workflows/lib/serverWorkflowsApi", () => ({
+  getExploreWorkflowsServer: async () => [
+    {
+      title: "Morning briefing",
+      slug: "morning-briefing",
+      description: "A daily summary of email and calendar.",
+      categories: ["featured"],
+    },
+  ],
+  getAllCommunityWorkflowsServer: async () => [
+    {
+      title: "Slack standup",
+      slug: "slack-standup",
+      description: "Post a standup reminder to Slack.",
+      categories: ["community"],
+    },
+  ],
+}));
 
 const BASE_URL = siteConfig.url;
 const APP_DIR = path.join(process.cwd(), "src", "app");
@@ -194,6 +251,34 @@ describe("GET /<path>.md", () => {
       `${BASE_URL}/best-ai-assistant`,
     );
     expect(best).toContain("## GAIA (our pick)");
+    const marketplace = await expectMarkdownFor(
+      "marketplace",
+      `${BASE_URL}/marketplace`,
+    );
+    expect(marketplace).toContain("## Built by GAIA");
+    expect(marketplace).toContain(`[Gmail](${BASE_URL}/marketplace/gmail)`);
+    expect(marketplace).toContain("[Notion MCP]");
+    const useCases = await expectMarkdownFor(
+      "use-cases",
+      `${BASE_URL}/use-cases`,
+    );
+    expect(useCases).toContain("## Official workflows");
+    expect(useCases).toContain(
+      `[Morning briefing](${BASE_URL}/use-cases/morning-briefing)`,
+    );
+    expect(useCases).toContain("## Published by the community");
+    const contact = await expectMarkdownFor("contact", `${BASE_URL}/contact`);
+    expect(contact).toContain(
+      "[contact@heygaia.io](mailto:contact@heygaia.io)",
+    );
+    const brand = await expectMarkdownFor("brand", `${BASE_URL}/brand`);
+    expect(brand).toContain("Primary Blue: #00BBFF");
+    expect(brand).toContain("/brand/gaia_logo.svg");
+    const cli = await expectMarkdownFor("cli", `${BASE_URL}/cli`);
+    expect(cli).toContain("curl -fsSL https://heygaia.io/install.sh | sh");
+    expect(cli).toContain("npm install -g @heygaia/cli");
+    expect(cli).toContain(SELFHOST_DOCS_URL);
+    expect(cli).toContain(CLI_REFERENCE_URL);
   });
 
   it("renders a hub page listing its children", async () => {

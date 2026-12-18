@@ -4,6 +4,8 @@
  * pages reuse the FAQ/copy data their HTML page renders.
  */
 
+import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
+
 import type { BestHubConfig } from "@/components/seo/bestAssistantHubConfig";
 import { loadBestHubData } from "@/components/seo/bestAssistantHubData";
 import {
@@ -11,15 +13,39 @@ import {
   getAlternative,
 } from "@/features/alternatives/data/alternativesData";
 import { getAllComparisons } from "@/features/comparisons/data/comparisonsData";
+import {
+  CONTACT_CHANNELS,
+  CONTACT_SOCIALS,
+} from "@/features/contact/data/contactChannels";
 import { getAllGlossaryTerms } from "@/features/glossary/data/glossaryData";
 import { getAllCombos } from "@/features/integrations/data/combosData";
+import { marketplaceDirectoryPages } from "@/features/integrations/lib/marketplaceDirectoryPages";
+import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
+import {
+  getAllCommunityIntegrations,
+  getNativeIntegrations,
+} from "@/features/integrations/lib/serverMarketplaceApi";
 import { CONFIG as BEST_AI_ASSISTANT_CONFIG } from "@/features/landing/data/bestAssistants/best-ai-assistant";
 import { CONFIG as BEST_AI_CALENDAR_ASSISTANT_CONFIG } from "@/features/landing/data/bestAssistants/best-ai-calendar-assistant";
 import { CONFIG as BEST_AI_EMAIL_ASSISTANT_CONFIG } from "@/features/landing/data/bestAssistants/best-ai-email-assistant";
 import { CONFIG as BEST_AI_EXECUTIVE_ASSISTANT_CONFIG } from "@/features/landing/data/bestAssistants/best-ai-executive-assistant";
 import {
+  BRAND_ASSET_GROUPS,
+  BRAND_ASSETS_ZIP,
+  BRAND_COLORS,
+  BRAND_DONTS,
+  BRAND_INTRO,
+  BRAND_LEGAL_NOTICE,
+  BRAND_NAMING,
+  BRAND_USAGE_GUIDELINES,
+} from "@/features/landing/data/brandContent";
+import {
   CLI_FAQS,
+  CLI_REFERENCE_URL,
+  INSTALLER_COMMAND,
+  SELFHOST_DOCS_URL,
   SELFHOST_REQUIREMENTS,
+  SELFHOST_SETUP_URL,
 } from "@/features/landing/data/cliContent";
 import {
   CAPABILITY_GROUPS,
@@ -36,6 +62,12 @@ import {
   SELF_HOST_STEPS,
 } from "@/features/landing/data/openSourceContent";
 import { getAllPersonas } from "@/features/personas/data/personasData";
+import { SUPPORT_REQUEST_TYPE_LABELS } from "@/features/support/constants/supportConstants";
+import {
+  getAllCommunityWorkflowsServer,
+  getExploreWorkflowsServer,
+} from "@/features/workflows/lib/serverWorkflowsApi";
+import { withoutTemplateCopies } from "@/features/workflows/lib/templateCopies";
 import { getAllBlogPosts } from "@/lib/blog";
 import { getAllFAQs } from "@/lib/faq";
 import { fillCurrentYear } from "@/lib/feature-data";
@@ -87,13 +119,18 @@ async function renderHub(
   ]);
 }
 
-function simplePage(path: string): string {
-  const { title, description } = copyFor(path);
-  return document([
-    `# ${title}`,
-    description,
-    `Full page: ${absoluteUrl(path)}`,
-  ]);
+function workflowLine(workflow: {
+  readonly title: string;
+  readonly slug?: string;
+  readonly description?: string;
+}): string {
+  const url = workflow.slug
+    ? `${siteConfig.url}/use-cases/${workflow.slug}`
+    : absoluteUrl("/use-cases");
+  const description = workflow.description
+    ? `: ${oneLine(workflow.description)}`
+    : "";
+  return `${link(workflow.title, url)}${description}`;
 }
 
 async function renderBestHub(config: BestHubConfig): Promise<string> {
@@ -197,8 +234,72 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       ]),
     ]);
   },
-  marketplace: async () => simplePage("/marketplace"),
-  "use-cases": async () => simplePage("/use-cases"),
+  marketplace: async () => {
+    const { title, description } = copyFor("/marketplace");
+    const [native, community] = await Promise.all([
+      getNativeIntegrations(),
+      getAllCommunityIntegrations(),
+    ]);
+    const sections = new Map<
+      string,
+      {
+        label: string;
+        items: { name: string; slug: string; description: string }[];
+      }
+    >();
+    for (const page of marketplaceDirectoryPages(native, community)) {
+      for (const section of page.sections) {
+        const current = sections.get(section.id);
+        if (current) {
+          current.items.push(...section.items);
+        } else {
+          sections.set(section.id, {
+            label: section.label,
+            items: [...section.items],
+          });
+        }
+      }
+    }
+    return document([
+      `# ${title}`,
+      description,
+      `Browse and search the directory at ${absoluteUrl("/marketplace")}.`,
+      ...[...sections.values()].flatMap((section) => [
+        `## ${section.label}`,
+        bulletList(
+          section.items.map(
+            (item) =>
+              `${link(item.name, absoluteUrl(marketplacePath(item.slug)))}: ${oneLine(item.description)}`,
+          ),
+        ),
+      ]),
+    ]);
+  },
+  "use-cases": async () => {
+    const { title, description } = copyFor("/use-cases");
+    const [community, templates] = await Promise.all([
+      getAllCommunityWorkflowsServer(),
+      getExploreWorkflowsServer(1000),
+    ]);
+    const communityWorkflows = withoutTemplateCopies(
+      community,
+      templates,
+    ).slice(0, 8);
+    return document([
+      `# ${title}`,
+      description,
+      ...(templates.length > 0
+        ? ["## Official workflows", bulletList(templates.map(workflowLine))]
+        : []),
+      ...(communityWorkflows.length > 0
+        ? [
+            "## Published by the community",
+            bulletList(communityWorkflows.map(workflowLine)),
+          ]
+        : []),
+      `Run any workflow in your own account: ${absoluteUrl("/use-cases")}`,
+    ]);
+  },
   faq: async () =>
     document([
       `# ${copyFor("/faq").title}`,
@@ -214,19 +315,88 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
         .join(" and ")}.`,
       `Full page: ${absoluteUrl("/about")}`,
     ]),
-  contact: async () => simplePage("/contact"),
-  brand: async () => simplePage("/brand"),
+  contact: async () => {
+    const { title, description } = copyFor("/contact");
+    return document([
+      `# ${title}`,
+      description,
+      "## Get in touch",
+      bulletList(
+        CONTACT_CHANNELS.map((channel) => link(channel.label, channel.href)),
+      ),
+      "## Request types",
+      bulletList(Object.values(SUPPORT_REQUEST_TYPE_LABELS)),
+      "## Socials",
+      bulletList(
+        CONTACT_SOCIALS.map((social) => link(social.label, social.href)),
+      ),
+      `Send a message through the form at ${absoluteUrl("/contact")}.`,
+    ]);
+  },
+  brand: async () => {
+    const { title, description } = copyFor("/brand");
+    return document([
+      `# ${title}`,
+      description,
+      BRAND_INTRO.lead,
+      BRAND_INTRO.note,
+      `Download all assets: ${link("the-experience-company-brand-assets.zip", absoluteUrl(BRAND_ASSETS_ZIP))}`,
+      "## Naming",
+      bulletList(BRAND_NAMING.map((item) => `**${item.term}** ${item.body}`)),
+      "## Brand assets",
+      ...BRAND_ASSET_GROUPS.flatMap((group) => [
+        `### ${group.heading}`,
+        group.description,
+        bulletList(
+          group.assets.map(
+            (asset) =>
+              `${asset.name}: ${asset.downloadOptions
+                .map(
+                  (option) =>
+                    `${option.format.toUpperCase()} (${absoluteUrl(option.path)})`,
+                )
+                .join(", ")}`,
+          ),
+        ),
+      ]),
+      "## Brand colors",
+      bulletList(BRAND_COLORS.map((color) => `${color.name}: ${color.hex}`)),
+      "## Usage guidelines",
+      ...BRAND_USAGE_GUIDELINES.flatMap((group) => [
+        `### ${group.heading}`,
+        group.paragraphs.join("\n\n"),
+      ]),
+      "## Don'ts",
+      bulletList(BRAND_DONTS),
+      "## Important",
+      BRAND_LEGAL_NOTICE,
+      `Questions or special requests: ${absoluteUrl("/contact")}`,
+    ]);
+  },
   cli: async () => {
     const { title, description } = copyFor("/cli");
     return document([
       `# ${title}`,
       description,
+      "## Install",
+      `Run the installer:\n\n\`\`\`bash\n${INSTALLER_COMMAND}\n\`\`\``,
+      `Or install the GAIA CLI with npm, pnpm or bun:\n\n${bulletList([
+        `npm: \`${CLI_INSTALL_COMMANDS.npm}\``,
+        `pnpm: \`${CLI_INSTALL_COMMANDS.pnpm}\``,
+        `bun: \`${CLI_INSTALL_COMMANDS.bun}\``,
+      ])}`,
+      `Then run \`gaia up\` to download GAIA and start it. Open ${SELFHOST_SETUP_URL} to create the admin account and pick your AI provider.`,
       "## What you need",
       bulletList(
         SELFHOST_REQUIREMENTS.map(
           (item) => `${oneLine(item.label)}: ${oneLine(item.detail)}`,
         ),
       ),
+      "## Documentation",
+      bulletList([
+        link("Self-hosting walkthrough", SELFHOST_DOCS_URL),
+        link("CLI reference", CLI_REFERENCE_URL),
+      ]),
       faqSection("FAQ", CLI_FAQS),
     ]);
   },

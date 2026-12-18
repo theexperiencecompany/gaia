@@ -27,7 +27,7 @@
       "heading": "Why GAIA is proactive",
       "paragraphs": [
         "Most assistants wait for a prompt. GAIA runs workflows on its own: on a schedule, or when something happens in a connected tool such as a new Gmail message, a calendar event, a GitHub issue, a Slack message or a Linear ticket.",
-        "A workflow can triage overnight email into a summary waiting for you at 8am, or turn every email that asks you for something into a todo. GAIA can also send a morning briefing with the few things that need your decision and the list it is planning to handle itself. Anything outward-facing waits for your approval first."
+        "A workflow can triage overnight email into a summary waiting for you at 8am, or turn every email that asks you for something into a todo. GAIA can also send a morning briefing with the few things that need your decision and the list it is planning to handle itself. What needs your approval is up to you: the default mode lets an intent judge run aligned calls and pauses the rest, and settings let you change the mode or set per-tool rules."
       ]
     },
     {
@@ -48,7 +48,7 @@
     "heading": "What GAIA does not do",
     "items": [
       "It is an assistant, not a strategic partner or a manager of people: it handles operational work and waits for your decision on judgment calls.",
-      "Self-hosted GAIA does not include voice or browser automation, and it cannot run a local model; it calls a hosted model through your own API key.",
+      "Self-hosted GAIA does not include voice or browser automation. Its chat model can run on a local Ollama server with no hosted-model key for that model, though memory embeddings still default to a hosted OpenAI endpoint.",
       "It is source-available, not OSI open source. Personal and other noncommercial self-hosting is free; for-profit self-hosting needs an enterprise license."
     ]
   },
@@ -59,10 +59,10 @@
     },
     {
       "question": "How is GAIA different from ChatGPT?",
-      "answer": "ChatGPT waits for you to ask. GAIA watches your inbox, calendar and tools, and acts before you ask: drafting replies, scheduling meetings and closing tasks on its own, with your OK before anything goes out. It also connects across your tools and remembers ongoing context."
+      "answer": "ChatGPT waits for you to ask. GAIA watches your inbox, calendar and tools, and acts before you ask: drafting replies, scheduling meetings and closing tasks on its own. Approval is yours to set: the default mode lets an intent judge run aligned calls and pauses the rest, and settings let you change that."
     },
     {
-      "question": "Is GAIA free?",
+      "question": "What does GAIA cost?",
       "answer": "Hosted GAIA is a paid Pro plan billed monthly or yearly, with Enterprise for teams; there is no free hosted plan. The code is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal and other noncommercial use. Running it inside a business needs an enterprise license."
     },
     {
