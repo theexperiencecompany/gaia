@@ -1375,6 +1375,7 @@ class TestTheDeskGateReadsTheEmailVerdict:
             "relevant",
             "bulk",
             "deadline_or_person",
+            "account_notice",
         ]
         assert {q["type"] for q in sent["questions"].values()} == {"noul"}
         assert sent["state"] == {
@@ -1520,6 +1521,7 @@ class TestTheDeskGateAtNight:
             "relevant",
             "bulk",
             "deadline_or_person",
+            "account_notice",
             "urgent",
         ]
         assert sent["questions"]["urgent"] == Q3_URGENT_QUESTION

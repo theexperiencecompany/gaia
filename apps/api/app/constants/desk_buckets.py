@@ -33,6 +33,7 @@ class Judgment(StrEnum):
     RELEVANT = "relevant"
     BULK = "bulk"
     NAMES_DEADLINE_OR_PERSON = "deadline_or_person"
+    ACCOUNT_NOTICE = "account_notice"
 
 
 class NoulQuestion(NamedTuple):
@@ -116,6 +117,15 @@ JUDGMENT_QUESTIONS: Final[Mapping[Judgment, NoulQuestion]] = MappingProxyType(
             "It names a deadline the user must meet, or a person who is waiting on the user.",
             "It names neither: no date the user must act by and nobody waiting on them, as in "
             "a security alert, a sign-in or usage notice, a billing or system notice.",
+        ),
+        Judgment.ACCOUNT_NOTICE: NoulQuestion(
+            "Is this email an automated notice of routine activity on the user's own account?",
+            "An automated notice of routine activity on the user's own account: a sign-in or a "
+            "new device, a login check (was this you?), a verification or confirmation step, a "
+            "changed setting, policy, terms or plan, an app installed, connected or registered.",
+            "Anything else: a problem the user must deal with (a failed payment, a declined card, "
+            "a blocked or suspicious sign-in, a suspended account, a service cut off), a bill or "
+            "invoice to pay, a message from a person, a newsletter or promotion.",
         ),
         Judgment.BULK: NoulQuestion(
             "Is this email bulk mail?",
