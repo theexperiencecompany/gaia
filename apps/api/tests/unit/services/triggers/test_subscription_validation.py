@@ -136,6 +136,14 @@ class TestMechanicalRepair:
             "'42' coerced to an integer for 'row_number'"
         ]
 
+    @pytest.mark.parametrize("value", [10**400, "9" * 400])
+    def test_an_integer_beyond_float_range_is_refused(self, value: int | str) -> None:
+        outcome = validate_conditions(
+            SHEETS, [_condition("row_number", ConditionOperator.EQUALS, value)]
+        )
+
+        assert not outcome.ok
+
     def test_a_number_is_rendered_as_text_for_a_string_field(self) -> None:
         outcome = validate_conditions(GMAIL, [_condition("subject", ConditionOperator.EQUALS, 42)])
 

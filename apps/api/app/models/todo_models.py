@@ -636,6 +636,30 @@ class InboxDeskState(BaseModel):
     asked: dict[InboxDeskAsk, IsoDay] = Field(default_factory=dict)
 
 
+class TrackedTodoHead(BaseModel):
+    """A tracked todo's index fields, read without its note bodies.
+
+    updated_at is the row's revision: every write to the todo moves it, so it says
+    when the bodies changed.
+    """
+
+    id: str
+    title: str
+    labels: list[str]
+    due_date: datetime | None
+    due_date_timezone: ValidTimezone | None
+    priority: Priority
+    project_id: str | None
+    completed: bool
+    completed_at: datetime | None
+    scheduled_at: datetime | None
+    recurrence: str | None
+    expires_at: datetime | None
+    references: DistinctIds
+    created_at: datetime
+    updated_at: datetime | None
+
+
 class TodoDocument(UserScopedDocument):
     """A todo as stored in Postgres, its subtasks and watches read from their child tables.
 

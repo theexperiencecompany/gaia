@@ -46,6 +46,10 @@ _SKIP_JUDGMENTS = (
 )
 
 
+# Judgments asked after the eval was recorded; an answer without them reads as the table before.
+_LATER_JUDGMENTS = frozenset({Judgment.NAMES_DEADLINE_OR_PERSON, Judgment.ACCOUNT_NOTICE})
+
+
 @dataclass(frozen=True, slots=True)
 class ThreadFacts:
     """What code knows about the email's thread, read off Gmail before JEV is asked."""
@@ -73,8 +77,8 @@ def desk_bucket(answers: Mapping[Judgment, float], *, conversation: bool) -> Des
 
     conversation is reply; a reported issue or an official notice is act (_act_or_fyi); a
     person asking a relevant ask is reply; bulk mail reporting nothing is junk, or fyi when it
-    is relevant; once every skip judgment is settled, the rest is fyi, or junk when nobody
-    wrote it and it is irrelevant.
+    is relevant; an unsettled account notice is fyi; once every skip judgment is settled, the rest
+    is fyi, or junk when nobody wrote it and it is irrelevant.
     """
     if conversation:
         return DeskBucket.REPLY
@@ -90,7 +94,7 @@ def desk_bucket(answers: Mapping[Judgment, float], *, conversation: bool) -> Des
     if _bulk_noise(bands):
         return DeskBucket.FYI if bands[Judgment.RELEVANT] is Band.YES else DeskBucket.JUNK
     if any(bands[judgment] is Band.UNSURE for judgment in _SKIP_JUDGMENTS):
-        return None
+        return DeskBucket.FYI if _account_notice(bands) else None
     nobody = bands[Judgment.IS_PERSON] is Band.NO
     return DeskBucket.JUNK if nobody and bands[Judgment.RELEVANT] is Band.NO else DeskBucket.FYI
 
@@ -110,6 +114,19 @@ def _act_or_fyi(bands: Mapping[Judgment, Band]) -> DeskBucket | None:
     if Band.UNSURE in asks:
         return None
     return DeskBucket.FYI
+
+
+def _account_notice(bands: Mapping[Judgment, Band]) -> bool:
+    """Say whether it is a routine notice about the user's own account: a sign-in, a setting, an install.
+
+    Settled as an account notice that no person sent, naming no deadline and nobody waiting: unsure
+    whether it asks something, it is a briefing line. A settled issue was judged above.
+    """
+    return (
+        bands.get(Judgment.ACCOUNT_NOTICE) is Band.YES
+        and bands[Judgment.IS_PERSON] is Band.NO
+        and bands.get(Judgment.NAMES_DEADLINE_OR_PERSON) is Band.NO
+    )
 
 
 def _bulk_noise(bands: Mapping[Judgment, Band]) -> bool:
@@ -188,13 +205,13 @@ def read_verdict(
 ) -> EmailVerdict:
     """Return the verdict JEV's answers give; raise ValueError for an answer missing or malformed.
 
-    The deadline judgment is read only when answered: an answer recorded before it was asked
-    (the regraded eval) has none, and the decision table reads its absence as the old act.
+    The judgments added after the eval was recorded are read only when answered: a recorded
+    answer has none, and the decision table reads each one's absence as the table before it.
     """
     answers = {
         judgment: body.noul(judgment.value)
         for judgment in Judgment
-        if judgment is not Judgment.NAMES_DEADLINE_OR_PERSON or judgment.value in body.answers
+        if judgment not in _LATER_JUDGMENTS or judgment.value in body.answers
     }
     return EmailVerdict(
         answers=answers,
