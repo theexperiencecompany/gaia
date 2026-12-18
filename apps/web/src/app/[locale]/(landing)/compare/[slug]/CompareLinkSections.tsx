@@ -1,4 +1,5 @@
 import type { getTranslations } from "next-intl/server";
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import { LinkCard } from "@/components/seo/LinkCard";
 import { SiteLink } from "@/components/seo/SiteLink";
 import {
@@ -58,8 +59,15 @@ export function CompareRelatedSections({
                 href={`/compare/${comp.slug}`}
                 className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
               >
-                <h3 className="mb-1 text-base font-medium text-white group-hover:text-accent">
-                  {t("comparisons.gaia_vs", { name: comp.name })}
+                <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-white group-hover:text-accent">
+                  <BrandIcon
+                    name={comp.name}
+                    domain={comp.domain}
+                    slug={comp.slug}
+                    size={18}
+                    decorative
+                  />
+                  <span>{t("comparisons.gaia_vs", { name: comp.name })}</span>
                 </h3>
                 <p className="text-xs text-zinc-400">{comp.tagline}</p>
               </SiteLink>

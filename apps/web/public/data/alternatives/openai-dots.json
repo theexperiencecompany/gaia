@@ -1,6 +1,6 @@
 {
   "category": "ai-assistant",
-  "domain": "",
+  "domain": "openai.com",
   "faqs": [
     {
       "answer": "Dots is a persistent agent on OpenAI's cloud: it learns your preferences and keeps working between chats. GAIA is the open alternative with memory, Deep tools, and self-hosting.",

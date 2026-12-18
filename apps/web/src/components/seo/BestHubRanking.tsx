@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import ComparisonTable from "@/components/seo/ComparisonTable";
 import type { BestHubConfigProps, BestHubRankedProps } from "./BestHubSections";
 
@@ -49,13 +50,29 @@ export function BestHubTable({
         rows={[
           {
             rank: "1",
-            assistant: "GAIA (our pick)",
+            assistant: (
+              <span className="flex items-center gap-2">
+                <BrandIcon name="GAIA" slug="gaia" size={20} decorative />
+                <span>GAIA (our pick)</span>
+              </span>
+            ),
             bestFor: config.gaiaBestFor,
             take: config.gaiaTake,
           },
           ...ranked.map((pick, index) => ({
             rank: String(index + 2),
-            assistant: pick.data.name,
+            assistant: (
+              <span className="flex items-center gap-2">
+                <BrandIcon
+                  name={pick.data.name}
+                  domain={pick.data.domain}
+                  slug={pick.data.slug}
+                  size={20}
+                  decorative
+                />
+                <span>{pick.data.name}</span>
+              </span>
+            ),
             bestFor: config.bestFor[pick.data.slug] ?? pick.data.tagline,
             take: config.shortVersion[pick.data.slug] ?? pick.data.tagline,
           })),

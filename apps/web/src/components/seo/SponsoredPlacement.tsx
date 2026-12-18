@@ -1,5 +1,6 @@
 import { SparklesIcon } from "@icons";
 import { cn } from "@/lib/utils";
+import { BrandIcon } from "./BrandIcon";
 
 export interface SponsoredPlacementData {
   readonly label: string;
@@ -31,10 +32,14 @@ export function SponsoredPlacement({
           className,
         )}
       >
-        <span>
-          {rank !== undefined && (
-            <span className="mr-2 text-zinc-500">{rank}.</span>
-          )}
+        <span className="inline-flex items-center gap-2">
+          {rank !== undefined && <span className="text-zinc-500">{rank}.</span>}
+          <BrandIcon
+            name={placement.name}
+            domain={placement.href}
+            size={16}
+            decorative
+          />
           <a
             href={placement.href}
             target="_blank"

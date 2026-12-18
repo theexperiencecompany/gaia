@@ -25,11 +25,12 @@ describe("VersusLogos", () => {
   it("serves the tools Google's favicon service 404s on from our own icons", () => {
     expect(toolLogoSrc("height.app")).toBe("/images/icons/height.png");
     expect(toolLogoSrc("ticktick.com")).toBe("/images/icons/ticktick.png");
+    expect(toolLogoSrc("notion.so")).toBe("/images/icons/notion.webp");
   });
 
-  it("asks Google's favicon service for every other tool", () => {
-    expect(toolLogoSrc("notion.so")).toBe(
-      "https://www.google.com/s2/favicons?domain=notion.so&sz=128",
+  it("asks Google's favicon service for tools with no local icon", () => {
+    expect(toolLogoSrc("example-tool.test")).toBe(
+      "https://www.google.com/s2/favicons?domain=example-tool.test&sz=128",
     );
   });
 });

@@ -2,6 +2,7 @@ import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import ComparisonTable from "@/components/seo/ComparisonTable";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
@@ -9,6 +10,7 @@ import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { VersusLogos } from "@/components/seo/VersusLogos";
 import { getTranslatedAlternative } from "@/features/alternatives/data/getTranslatedAlternative";
 import {
   comparisonCategoryGroups,
@@ -171,6 +173,14 @@ export default async function ComparisonPage({ params }: PageProps) {
 
         {/* Hero */}
         <header className="mb-16">
+          <div className="mb-5">
+            <VersusLogos
+              name={data.name}
+              domain={data.domain}
+              loading="eager"
+              size="lg"
+            />
+          </div>
           <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
             {t("comparisons.gaia_vs", { name: data.name })}
           </h1>
@@ -203,13 +213,29 @@ export default async function ComparisonPage({ params }: PageProps) {
               },
               {
                 key: "gaia",
-                label: t("comparisons.gaia_column"),
+                label: (
+                  <span className="inline-flex items-center gap-2">
+                    <BrandIcon name="GAIA" slug="gaia" size={18} decorative />
+                    <span>{t("comparisons.gaia_column")}</span>
+                  </span>
+                ),
                 headerClassName: "text-accent",
                 cellClassName: "text-emerald-400",
               },
               {
                 key: "competitor",
-                label: data.name,
+                label: (
+                  <span className="inline-flex items-center gap-2">
+                    <BrandIcon
+                      name={data.name}
+                      domain={data.domain}
+                      slug={data.slug}
+                      size={18}
+                      decorative
+                    />
+                    <span>{data.name}</span>
+                  </span>
+                ),
                 headerClassName: "text-zinc-400",
                 cellClassName: "text-zinc-400",
               },
@@ -268,8 +294,15 @@ export default async function ComparisonPage({ params }: PageProps) {
         {/* Connect CTA: only rendered when the marketplace page exists */}
         {marketplacePath && (
           <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-            <h2 className="mb-3 text-2xl font-semibold text-white">
-              Connect {data.name} to GAIA
+            <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
+              <BrandIcon
+                name={data.name}
+                domain={data.domain}
+                slug={data.slug}
+                size={22}
+                decorative
+              />
+              <span>Connect {data.name} to GAIA</span>
             </h2>
             <p className="mb-6 leading-relaxed text-zinc-400">
               Use {data.name} with your AI assistant: connect it in under two

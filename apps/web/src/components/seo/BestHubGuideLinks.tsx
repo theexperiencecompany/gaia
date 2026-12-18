@@ -1,13 +1,14 @@
 import Link from "next/link";
-
 import {
   CATEGORY_ORDER,
   COMPARISON_CATEGORIES,
 } from "@/features/comparisons/data/categories";
+import { BrandIcon } from "./BrandIcon";
 
 interface LinkedGuide {
   readonly slug: string;
   readonly name: string;
+  readonly domain?: string;
   readonly tagline?: string;
 }
 
@@ -63,13 +64,22 @@ function GuideGroups({
         <ul key={group.category} className="contents">
           {group.guides.map((guide) => (
             <li key={guide.slug} className="break-inside-avoid">
-              <Link
-                href={href(guide.slug)}
-                aria-label={ariaLabel(guide)}
-                className="hover:text-zinc-200 hover:underline hover:underline-offset-2"
-              >
-                {text(guide)}
-              </Link>
+              <span className="inline-flex items-center gap-1.5">
+                <BrandIcon
+                  name={guide.name}
+                  domain={guide.domain}
+                  slug={guide.slug}
+                  size={16}
+                  decorative
+                />
+                <Link
+                  href={href(guide.slug)}
+                  aria-label={ariaLabel(guide)}
+                  className="hover:text-zinc-200 hover:underline hover:underline-offset-2"
+                >
+                  {text(guide)}
+                </Link>
+              </span>
             </li>
           ))}
         </ul>
