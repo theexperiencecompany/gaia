@@ -438,7 +438,6 @@ score:Security=96
 /de/learn/zero-shot-learning	content/keyword-stuffing/keyword-stuffing	shot
 /es/alternative-to/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /es/alternative-to/bee	content/keyword-stuffing/keyword-stuffing	bee
-/es/alternative-to/chatgpt	content/keyword-stuffing/keyword-stuffing	chatgpt
 /es/alternative-to/chatgpt-atlas	content/keyword-stuffing/keyword-stuffing	atlas
 /es/alternative-to/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /es/alternative-to/coda	content/keyword-stuffing/keyword-stuffing	coda
@@ -985,7 +984,6 @@ score:Security=96
 /fr/automate/with/zoom	content/keyword-stuffing/keyword-stuffing	zoom
 /fr/automate/with/zoom	content/word-count/word-count
 /fr/automate/zoom-clickup	content/keyword-stuffing/keyword-stuffing	ches
-/fr/automate/zoom-drive	content/keyword-stuffing/keyword-stuffing	drive
 /fr/automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	microsoft
 /fr/compare/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /fr/compare/category/email	content/keyword-stuffing/keyword-stuffing	email
@@ -1177,7 +1175,6 @@ score:Security=96
 /pt-br/alternative-to/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /pt-br/alternative-to/bear	content/keyword-stuffing/keyword-stuffing	bear
 /pt-br/alternative-to/bee	content/keyword-stuffing/keyword-stuffing	bee
-/pt-br/alternative-to/chatgpt	content/keyword-stuffing/keyword-stuffing	chatgpt
 /pt-br/alternative-to/chatgpt-atlas	content/keyword-stuffing/keyword-stuffing	atlas
 /pt-br/alternative-to/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /pt-br/alternative-to/coda	content/keyword-stuffing/keyword-stuffing	coda
@@ -1199,7 +1196,6 @@ score:Security=96
 /pt-br/alternative-to/omi	content/keyword-stuffing/keyword-stuffing	omi
 /pt-br/alternative-to/openclaw	content/keyword-stuffing/keyword-stuffing	openclaw
 /pt-br/alternative-to/perplexity	content/keyword-stuffing/keyword-stuffing	perplexity
-/pt-br/alternative-to/reclaim	content/keyword-stuffing/keyword-stuffing	reclaim
 /pt-br/alternative-to/roam-research	content/keyword-stuffing/keyword-stuffing	roam
 /pt-br/alternative-to/siri	content/keyword-stuffing/keyword-stuffing	siri
 /pt-br/alternative-to/ticktick	content/keyword-stuffing/keyword-stuffing	tarefas

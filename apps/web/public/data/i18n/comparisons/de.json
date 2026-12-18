@@ -11776,7 +11776,7 @@
       },
       {
         "question": "Kann ich DaMail selbst hosten?",
-        "answer": "Ja. DaMail ist für Selbst-Hosting gebaut. Führen Sie das curl-Installationsskript aus, das Docker Compose mit PostgreSQL einrichtet, und öffnen Sie localhost:8787, um das Admin-Konto anzulegen. Es steht unter MIT-Lizenz."
+        "answer": "Ja. DaMail ist für Selbst-Hosting gebaut. Führen Sie das curl-Installationsskript aus, das Docker Compose mit PostgreSQL einrichtet, und öffnen Sie die Weboberfläche, um das Admin-Konto anzulegen. Es steht unter MIT-Lizenz."
       },
       {
         "question": "Versendet DaMail E-Mails von allein?",
@@ -12271,7 +12271,7 @@
       "persönlicher KI-Assistent",
       "KI-Assistent für E-Mail und Kalender"
     ],
-    "intro": "Jan ist eine beliebte Open-Source-Möglichkeit, KI auf dem eigenen Rechner auszuführen. Sie laden Modelle von HuggingFace oder verbinden Anbieter wie OpenAI und Anthropic, chatten damit, fügen MCP-Server hinzu und stellen eine lokale API auf localhost:1337 bereit. Dazu gibt es einen Terminal-Agenten und eine Cowork-Vorschau für autonome Aufgaben. GAIA ist ein anderes Produkt. Es ist kein Ort zum Ausführen von Modellen, sondern ein persönlicher Assistent, der Ihr Gmail täglich durchgeht, Kalenderänderungen erledigt, Aufgaben verfolgt und Workflows startet, wenn in einer verbundenen App etwas passiert. Wer privat mit lokalen Modellen chatten will, ist mit Jan gut bedient. Wer Posteingang, Kalender und Aufgaben abgenommen haben möchte, ist bei GAIA richtig.",
+    "intro": "Jan ist eine beliebte Open-Source-Möglichkeit, KI auf dem eigenen Rechner auszuführen. Sie laden Modelle von HuggingFace oder verbinden Anbieter wie OpenAI und Anthropic, chatten damit, fügen MCP-Server hinzu und stellen eine lokale API auf dem eigenen Rechner bereit. Dazu gibt es einen Terminal-Agenten und eine Cowork-Vorschau für autonome Aufgaben. GAIA ist ein anderes Produkt. Es ist kein Ort zum Ausführen von Modellen, sondern ein persönlicher Assistent, der Ihr Gmail täglich durchgeht, Kalenderänderungen erledigt, Aufgaben verfolgt und Workflows startet, wenn in einer verbundenen App etwas passiert. Wer privat mit lokalen Modellen chatten will, ist mit Jan gut bedient. Wer Posteingang, Kalender und Aufgaben abgenommen haben möchte, ist bei GAIA richtig.",
     "rows": [
       {
         "feature": "Grundansatz",
@@ -12555,9 +12555,9 @@
   "nextcloud-assistant": {
     "name": "Nextcloud Assistant",
     "tagline": "Lokaler KI-Assistent in der Collaboration-Plattform Nextcloud Hub",
-    "description": "Nextcloud Assistant ist der KI-Assistent in Nextcloud Hub: Er fasst zusammen, formuliert um, beantwortet Fragen zu Ihren Dateien und kann in Nextcloud Kalender und Talk handeln. GAIA ist ein eigenständiger Assistent für Gmail, Outlook, Google Kalender und Ihre anderen Tools.",
+    "description": "Nextcloud Assistant ist der KI-Assistent im Hub: Er fasst zusammen, formuliert um, beantwortet Fragen zu Ihren Dateien und kann in dessen Kalender und Talk handeln. GAIA ist ein eigenständiger Assistent für Gmail, Outlook, Google Kalender und Ihre anderen Tools.",
     "metaTitle": "Nextcloud Assistant Alternative: KI für Gmail und Kalender",
-    "metaDescription": "Nextcloud Assistant bringt private KI in Nextcloud Hub. GAIA arbeitet in Gmail, Outlook und Google Kalender, ohne Daten zu verschieben. Lizenz und Kosten.",
+    "metaDescription": "Nextcloud Assistant bringt private KI in den Hub. GAIA arbeitet in Gmail, Outlook und Google Kalender, ohne Daten zu verschieben. Lizenz und Kosten.",
     "keywords": [
       "Nextcloud Assistant Alternative",
       "Nextcloud Assistant vs GAIA",
@@ -12568,27 +12568,27 @@
       "persönlicher KI-Assistent",
       "KI-Assistent für E-Mail und Kalender"
     ],
-    "intro": "Nextcloud Assistant ist die KI-Schicht von Nextcloud Hub, der selbst hostbaren Plattform für Dateien, Chat, Kalender, Kontakte und Office-Dokumente. Er fasst E-Mail-Diskussionen zusammen, formuliert Texte um, transkribiert Audio, beantwortet Fragen zu Ihren Dateien über Context Chat und kann mit seinen Agency-Funktionen Termine in Nextcloud Kalender anlegen, Nachrichten in Nextcloud Talk lesen und senden und wiederkehrende Prompts wie ein Morgenbriefing ausführen. Er unterstützt lokale Sprachmodelle, sodass Daten auf Ihrem eigenen Server bleiben können. GAIA ist ein eigenständiger Assistent, der keinen Umzug von Dateien oder Kalender auf eine neue Plattform verlangt: Er verbindet sich mit Gmail, Outlook, Google Kalender und weiteren Tools, die Sie schon nutzen, sortiert Ihr Gmail täglich und erledigt Kalenderänderungen und Aufgaben. Wenn Ihr Team schon in Nextcloud arbeitet, ist dessen Assistant die naheliegende Wahl. Wenn Posteingang und Kalender bei Google oder Microsoft liegen, ist es GAIA.",
+    "intro": "Nextcloud Assistant ist die KI-Schicht von Nextcloud Hub, der selbst hostbaren Plattform für Dateien, Chat, Kalender, Kontakte und Office-Dokumente. Er fasst E-Mail-Diskussionen zusammen, formuliert Texte um, transkribiert Audio, beantwortet Fragen zu Ihren Dateien über Context Chat und kann mit seinen Agency-Funktionen Termine im Kalender anlegen, Nachrichten in Talk lesen und senden und wiederkehrende Prompts wie ein Morgenbriefing ausführen. Er unterstützt lokale Sprachmodelle, sodass Daten auf Ihrem eigenen Server bleiben können. GAIA ist ein eigenständiger Assistent, der keinen Umzug von Dateien oder Kalender auf eine neue Plattform verlangt: Er verbindet sich mit Gmail, Outlook, Google Kalender und weiteren Tools, die Sie schon nutzen, sortiert Ihr Gmail täglich und erledigt Kalenderänderungen und Aufgaben. Wenn Ihr Team schon dort arbeitet, ist dessen Assistant die naheliegende Wahl. Wenn Posteingang und Kalender bei Google oder Microsoft liegen, ist es GAIA.",
     "rows": [
       {
         "feature": "Grundansatz",
         "gaia": "Proaktiver Assistent, der in Ihren echten Tools arbeitet und Workflows selbstständig ausführt, nach Zeitplan oder wenn in einer verbundenen App etwas passiert",
-        "competitor": "KI-Assistent, der in ganz Nextcloud Hub integriert ist: Zusammenfassen, Umformulieren, Übersetzen, Chat, Context Chat über Ihre Dateien und Agency-Funktionen, die in Nextcloud handeln"
+        "competitor": "KI-Assistent, der in den gesamten Hub integriert ist: Zusammenfassen, Umformulieren, Übersetzen, Chat, Context Chat über Ihre Dateien und Agency-Funktionen, die in der Plattform handeln"
       },
       {
         "feature": "E-Mail und Posteingang",
         "gaia": "Mit verbundenem Gmail sortiert der Posteingangs-Desk täglich jede neue E-Mail in Antworten (Aufgabe plus Entwurf), Handeln (Aufgabe zum Stichtag), Info oder Junk. Er versendet nie Mails; Entwürfe warten in Gmail",
-        "competitor": "Die Assistant-Seite nennt das Zusammenfassen von E-Mail-Diskussionen in Nextcloud; Gmail wird dort Stand 2026-12-19 nicht genannt, ein täglicher Posteingangs-Desk ist nicht beschrieben"
+        "competitor": "Die Assistant-Seite nennt das Zusammenfassen von E-Mail-Diskussionen in der Plattform; Gmail wird dort Stand 2026-12-19 nicht genannt, ein täglicher Posteingangs-Desk ist nicht beschrieben"
       },
       {
         "feature": "Kalender",
         "gaia": "Erstellt, verschiebt und prüft Termine in Google Kalender und Outlook per einfacher Anfrage; ein geplanter Workflow kann überlappende Meetings auflisten und Verschiebungen vorschlagen, Sie bestätigen",
-        "competitor": "Die Agency-Funktionen können Termine in Nextcloud Kalender anlegen; Google Kalender und Outlook werden auf der Assistant-Seite Stand 2026-12-19 nicht genannt"
+        "competitor": "Die Agency-Funktionen können Termine im Kalender anlegen; Google Kalender und Outlook werden auf der Assistant-Seite Stand 2026-12-19 nicht genannt"
       },
       {
         "feature": "Aufgaben und Tagesbriefing",
         "gaia": "Verfolgte Aufgaben plus Todoist, Linear, Asana, ClickUp, Trello und Google Tasks; ein Morgenbriefing zeigt, was Ihre Entscheidung braucht, was GAIA erledigt und den Tageskalender",
-        "competitor": "Kann Aufgaben im Voraus planen und wiederkehrende Prompts wie ein Morgenbriefing ausführen; Meetings buchen, Kollegen anschreiben und Dateien signieren innerhalb von Nextcloud"
+        "competitor": "Kann Aufgaben im Voraus planen und wiederkehrende Prompts wie ein Morgenbriefing ausführen; Meetings buchen, Kollegen anschreiben und Dateien signieren innerhalb der Plattform"
       },
       {
         "feature": "Gedächtnis",
@@ -12598,22 +12598,22 @@
       {
         "feature": "Integrationen",
         "gaia": "37 Integrationen, darunter Gmail, Outlook, Google Kalender, Slack, Notion, GitHub, Linear und Jira, sowie jeder MCP-Server",
-        "competitor": "Arbeitet über Nextcloud-Apps wie Files, Talk, Kalender und Mail, dazu lokale Modell-Apps (llm2, Whisper-Spracherkennung, Bildgenerierung, OCR) und eine OpenAI- oder LocalAI-Integration"
+        "competitor": "Arbeitet über die Apps der Plattform wie Files, Talk, Kalender und Mail, dazu lokale Modell-Apps (llm2, Whisper-Spracherkennung, Bildgenerierung, OCR) und eine OpenAI- oder LocalAI-Integration"
       },
       {
         "feature": "Wo es läuft und Self-Hosting",
         "gaia": "Gehostete Web- und Desktop-Apps (macOS, Windows, Linux) mit Chat über WhatsApp, Telegram und iMessage. Self-Hosting mit Docker (8 GB RAM, 2+ Kerne) mit OpenAI, OpenRouter, Gemini, jedem OpenAI-kompatiblen Gateway oder lokalem Ollama",
-        "competitor": "Läuft auf Ihrem eigenen Nextcloud-Server mit lokalen Modellen; Clients für Windows, macOS, Linux, Android und iOS. Lokale Modelle brauchen die passenden Nextcloud-KI-Apps und geeignete Hardware"
+        "competitor": "Läuft auf Ihrem eigenen Server mit lokalen Modellen; Clients für Windows, macOS, Linux, Android und iOS. Lokale Modelle brauchen die passenden KI-Apps und geeignete Hardware"
       },
       {
         "feature": "Lizenz",
         "gaia": "Quelloffen einsehbar unter der Lizenz PolyForm Noncommercial; Self-Hosting ist nur für private und andere nicht-kommerzielle Nutzung kostenlos, ein Unternehmen braucht eine Enterprise-Lizenz",
-        "competitor": "Die Assistant-App steht unter AGPL-3.0-or-later und der Nextcloud-Server unter AGPL v3; Nextcloud beschreibt den Assistant als Open Source"
+        "competitor": "Die Assistant-App steht unter AGPL-3.0-or-later und der Server unter AGPL v3; der Hersteller beschreibt den Assistant als Open Source"
       },
       {
         "feature": "Preise",
         "gaia": "Gehostet: ein Pro-Tarif für ${{PRO_MONTHLY_PRICE}}/Monat (monatlich oder jährlich abgerechnet) plus Enterprise für Teams; kein kostenloser gehosteter Tarif. Self-Hosting unter PolyForm Noncommercial ist für nicht-kommerzielle Nutzung kostenlos, zuzüglich Ihrer Modellkosten",
-        "competitor": "Die Assistant-Seite sagt Get a quote; Nextcloud Enterprise beginnt bei 100 Nutzern ab 71,29 EUR pro Nutzer und Jahr (nextcloud.com/pricing, 2026-12-19), ob der Assistant je Tarif enthalten ist, steht nicht dort"
+        "competitor": "Die Assistant-Seite sagt Get a quote; Enterprise beginnt bei 100 Nutzern ab 71,29 EUR pro Nutzer und Jahr (nextcloud.com/pricing, 2026-12-19), ob der Assistant je Tarif enthalten ist, steht nicht dort"
       }
     ],
     "gaiaAdvantages": [
@@ -12623,23 +12623,23 @@
       "Quelloffen einsehbar (PolyForm Noncommercial) und per Docker selbst hostbar mit OpenAI, OpenRouter, Gemini oder lokalem Ollama"
     ],
     "competitorAdvantages": [
-      "Läuft auf Ihrem eigenen Nextcloud-Server mit lokalen Modellen, sodass Dokumente und Chats auf Infrastruktur bleiben können, die Sie kontrollieren",
+      "Läuft auf Ihrem eigenen Server mit lokalen Modellen, sodass Dokumente und Chats auf Infrastruktur bleiben können, die Sie kontrollieren",
       "Verbindet Dateien, Talk-Chat, Kalender und Dokumente auf einer Plattform, mit Context Chat, das aus Ihren Dateien antwortet und auf einen Ordner oder eine Datei begrenzt werden kann",
-      "AGPL-Open-Source mit großem Ökosystem und Enterprise-Support für Organisationen, die Nextcloud schon betreiben"
+      "AGPL-Open-Source mit großem Ökosystem und Enterprise-Support für Organisationen, die die Plattform schon betreiben"
     ],
     "verdict": "Wählen Sie Nextcloud Assistant, wenn Ihre Organisation Nextcloud schon betreibt und private KI über Dateien, Chat und Kalender auf dem eigenen Server will. Wählen Sie GAIA, wenn Ihr Posteingang und Kalender in Gmail, Outlook und Google Kalender liegen und ein Assistent Mails sortieren, Kalenderänderungen erledigen, Aufgaben verfolgen und Workflows ausführen soll, ohne dass Ihre Daten auf eine neue Plattform ziehen. Selbst gehostetes GAIA kann auch lokale Ollama-Modelle nutzen.",
     "faqs": [
       {
         "question": "Ist Nextcloud Assistant ein persönlicher KI-Assistent?",
-        "answer": "Er ist der KI-Assistent in Nextcloud Hub und arbeitet daher mit dem, was in Nextcloud liegt: Dateien, Talk-Chats, Nextcloud Kalender und Dokumente. Er kann zusammenfassen, umformulieren, transkribieren und mit Agency-Funktionen dort handeln. GAIA ist ein eigenständiger persönlicher Assistent, der sich mit Gmail, Outlook, Google Kalender und über 30 weiteren Apps verbindet."
+        "answer": "Er ist der KI-Assistent in Nextcloud Hub und arbeitet daher mit dem, was dort liegt: Dateien, Talk-Chats, Kalender und Dokumente. Er kann zusammenfassen, umformulieren, transkribieren und mit Agency-Funktionen dort handeln. GAIA ist ein eigenständiger persönlicher Assistent, der sich mit Gmail, Outlook, Google Kalender und über 30 weiteren Apps verbindet."
       },
       {
         "question": "Kann Nextcloud Assistant mein Gmail sortieren?",
-        "answer": "Die Assistant-Seite, gelesen am 2026-12-19, nennt das Zusammenfassen von E-Mail-Diskussionen in Nextcloud und führt Nextcloud Kalender und Talk für Aktionen an; Gmail nennt sie nicht, und ein täglicher Posteingangs-Desk ist nicht beschrieben. Der Posteingangs-Desk von GAIA sortiert neue Gmail-Mails täglich in Antworten, Handeln, Info oder Junk und legt Entwürfe in Gmail ab; er versendet nie Mails."
+        "answer": "Die Assistant-Seite, gelesen am 2026-12-19, nennt das Zusammenfassen von E-Mail-Diskussionen in Nextcloud und führt Kalender und Talk für Aktionen an; Gmail nennt sie nicht, und ein täglicher Posteingangs-Desk ist nicht beschrieben. Der Posteingangs-Desk von GAIA sortiert neue Gmail-Mails täglich in Antworten, Handeln, Info oder Junk und legt Entwürfe in Gmail ab; er versendet nie Mails."
       },
       {
         "question": "Ist Nextcloud Assistant selbst gehostet, und kann ich GAIA selbst hosten?",
-        "answer": "Ja, beides. Nextcloud Assistant läuft auf Ihrem eigenen Nextcloud-Server und unterstützt lokale Modelle über Nextcloud-KI-Apps. GAIA läuft selbst gehostet mit Docker auf 8 GB RAM und 2+ Kernen, mit OpenAI, OpenRouter, Gemini, jedem OpenAI-kompatiblen Gateway oder lokalem Ollama; Sprache und Browser-Automatisierung gibt es beim Self-Hosting nicht."
+        "answer": "Ja, beides. Nextcloud Assistant läuft auf Ihrem eigenen Server und unterstützt lokale Modelle über KI-Apps. GAIA läuft selbst gehostet mit Docker auf 8 GB RAM und 2+ Kernen, mit OpenAI, OpenRouter, Gemini, jedem OpenAI-kompatiblen Gateway oder lokalem Ollama; Sprache und Browser-Automatisierung gibt es beim Self-Hosting nicht."
       },
       {
         "question": "Ist Nextcloud Open Source, und GAIA?",
@@ -14152,7 +14152,7 @@
   "meta-ai": {
     "name": "Meta AI",
     "tagline": "Metas kostenloser Assistent in WhatsApp, Instagram, Messenger und Facebook",
-    "description": "Meta AI ist der in Metas Apps eingebaute Assistent, im Alltag kostenlos. GAIA ist ein proaktiver Assistent, der in Ihrem E-Mail-Postfach, Kalender und Ihren Aufgaben arbeitet, Workflows selbst startet, ein editierbares Gedächtnis führt und sich für nicht-kommerzielle Nutzung selbst hosten lässt.",
+    "description": "Der Assistent steckt in den Apps von Meta und ist im Alltag kostenlos. GAIA ist ein proaktiver Assistent, der in Ihrem E-Mail-Postfach, Kalender und Ihren Aufgaben arbeitet, Workflows selbst startet, ein editierbares Gedächtnis führt und sich für nicht-kommerzielle Nutzung selbst hosten lässt.",
     "metaTitle": "Meta AI Alternative: Assistent für Ihr Postfach",
     "metaDescription": "Meta AI ist in WhatsApp und Instagram kostenlos. GAIA handelt selbstständig in Gmail, Kalender und Aufgaben. Ein ehrlicher Vergleich von Funktionen und Preisen.",
     "keywords": [
@@ -14164,27 +14164,27 @@
       "selbst gehosteter KI-Assistent",
       "Meta AI Alternative Produktivität"
     ],
-    "intro": "Bei der Reichweite ist Meta AI kaum zu schlagen. Es steckt in WhatsApp, Instagram, Messenger und Facebook, ist im Alltag kostenlos, und die bezahlten Meta-One-Pläne bringen mehr Bild- und Videogenerierung. Wer schnell eine Antwort, ein Bild oder ein Video in Apps will, die ohnehin den ganzen Tag offen sind, hat hier eine starke Standardwahl. GAIA erledigt eine andere Aufgabe. Es verbindet sich mit Ihrem Gmail oder Outlook, dem Kalender, den Aufgaben und mehr als 30 weiteren Tools, geht jeden Tag neue E-Mails durch, legt Antwortentwürfe zum selbst Absenden bereit, startet Workflows, wenn in einer verbundenen App etwas passiert, und merkt sich Ihre Vorlieben in einem Gedächtnis, das Sie ansehen, bearbeiten und löschen können. GAIA ist kostenpflichtig und in allem kleiner als Meta, nur nicht in der Tiefe, mit der es in Ihre eigene Arbeit eingreift.",
+    "intro": "Bei der Reichweite ist Meta AI kaum zu schlagen. Es steckt in WhatsApp, Instagram, Messenger und Facebook, ist im Alltag kostenlos, und die bezahlten Pläne bringen mehr Bild- und Videogenerierung. Wer schnell eine Antwort, ein Bild oder ein Video in Apps will, die ohnehin den ganzen Tag offen sind, hat hier eine starke Standardwahl. GAIA erledigt eine andere Aufgabe. Es verbindet sich mit Ihrem Gmail oder Outlook, dem Kalender, den Aufgaben und mehr als 30 weiteren Tools, geht jeden Tag neue E-Mails durch, legt Antwortentwürfe zum selbst Absenden bereit, startet Workflows, wenn in einer verbundenen App etwas passiert, und merkt sich Ihre Vorlieben in einem Gedächtnis, das Sie ansehen, bearbeiten und löschen können. GAIA ist kostenpflichtig und in allem kleiner als der Konzern dahinter, nur nicht in der Tiefe, mit der es in Ihre eigene Arbeit eingreift.",
     "rows": [
       {
         "feature": "Grundansatz",
         "gaia": "Proaktiver Assistent, der in Ihren echten Tools arbeitet und Workflows nach Zeitplan oder bei Ereignissen in einer verbundenen App ausführt",
-        "competitor": "Allgemeiner Assistent in Facebook, Instagram, Messenger und WhatsApp mit Desktop-Seite auf meta.ai, für Fragen, Planung, Texte sowie Bild- und Videoerstellung"
+        "competitor": "Allgemeiner Assistent in Facebook, Instagram, Messenger und WhatsApp mit Desktop-Seite, für Fragen, Planung, Texte sowie Bild- und Videoerstellung"
       },
       {
         "feature": "E-Mail",
         "gaia": "Mit verbundenem Gmail sortiert der Posteingangs-Desk jede neue Mail in Antworten, Handeln, Info oder Spam, legt Aufgaben an und lässt Entwürfe in Gmail liegen. Er sendet nie selbst",
-        "competitor": "Die von uns geprüften Meta-Seiten beschreiben keine Arbeit mit einem Gmail- oder Outlook-Postfach"
+        "competitor": "Die von uns geprüften Seiten beschreiben keine Arbeit mit einem Gmail- oder Outlook-Postfach"
       },
       {
         "feature": "Kalender",
         "gaia": "Erstellt, verschiebt und prüft Termine in Google Kalender und Outlook per einfacher Anfrage. Ein geplanter Workflow kann überlappende Meetings finden und vorschlagen, welches zu verschieben ist; Sie bestätigen",
-        "competitor": "Die von uns geprüften Meta-Seiten beschreiben keine Kalenderbearbeitung"
+        "competitor": "Die von uns geprüften Seiten beschreiben keine Kalenderbearbeitung"
       },
       {
         "feature": "Workflows und Trigger",
         "gaia": "Läuft nach Zeitplan oder wenn eine neue Gmail-Nachricht, ein Termin, ein GitHub-Issue, eine Slack-Nachricht oder ein Linear-Ticket eintrifft",
-        "competitor": "In den geprüften Meta-AI-Seiten nicht beschrieben. Meta bietet separat einen Business Agent für Kundenantworten von Unternehmen"
+        "competitor": "In den geprüften Seiten nicht beschrieben. Separat gibt es einen Business Agent für Kundenantworten von Unternehmen"
       },
       {
         "feature": "Gedächtnis",
@@ -14199,7 +14199,7 @@
       {
         "feature": "Bilder und Video",
         "gaia": "Bildgenerierung und Artefakte. Keine Videogenerierung",
-        "competitor": "Erstellen und Bearbeiten von Bildern und Videos mit Metas Muse-Modellen, mit höheren Limits in den bezahlten Meta-One-Plänen"
+        "competitor": "Erstellen und Bearbeiten von Bildern und Videos mit den Muse-Modellen, mit höheren Limits in den bezahlten Plänen"
       },
       {
         "feature": "Integrationen",
@@ -14209,12 +14209,12 @@
       {
         "feature": "Selbst hosten",
         "gaia": "Quelloffen einsehbar unter der PolyForm-Noncommercial-Lizenz. Selbst hosten ist nur für private und andere nicht-kommerzielle Nutzung kostenlos; Unternehmen brauchen eine Enterprise-Lizenz",
-        "competitor": "Nicht möglich. Meta AI läuft auf Metas Servern"
+        "competitor": "Nicht möglich. Es läuft auf den Servern des Anbieters"
       },
       {
         "feature": "Preis",
         "gaia": "Ein bezahlter Pro-Plan für ${{PRO_MONTHLY_PRICE}}/Monat, dazu Enterprise für Teams. Kein kostenloser gehosteter Plan und keine kostenlose Testphase",
-        "competitor": "Im Alltag kostenlos. Meta One Core kostet 7,99 $/Monat, Premium 19,99 $/Monat für mehr Mediengenerierung (Meta, Sept. 2026)"
+        "competitor": "Im Alltag kostenlos. Der Tarif Core kostet 7,99 $/Monat, Premium 19,99 $/Monat für mehr Mediengenerierung (Meta, Sept. 2026)"
       }
     ],
     "gaiaAdvantages": [
@@ -14237,15 +14237,15 @@
       },
       {
         "question": "Ist Meta AI kostenlos und was kostet GAIA?",
-        "answer": "Laut Meta bleibt Meta AI im Alltag kostenlos, mit Meta One Core für 7,99 $/Monat und Premium für 19,99 $/Monat für mehr Mediengenerierung. GAIA hat keinen kostenlosen gehosteten Plan: Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat. Selbst hosten ist nur für private und andere nicht-kommerzielle Nutzung kostenlos, die Modellkosten tragen Sie selbst."
+        "answer": "Laut Meta bleibt der Assistent im Alltag kostenlos, mit Core für 7,99 $/Monat und Premium für 19,99 $/Monat für mehr Mediengenerierung. GAIA hat keinen kostenlosen gehosteten Plan: Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat. Selbst hosten ist nur für private und andere nicht-kommerzielle Nutzung kostenlos, die Modellkosten tragen Sie selbst."
       },
       {
         "question": "Kann ich Meta AI selbst hosten?",
-        "answer": "Nein. Meta AI läuft in Metas Apps und auf meta.ai. GAIA lässt sich mit Docker selbst hosten (8 GB RAM, 2 oder mehr Kerne, 20 GB Speicher), für private und andere nicht-kommerzielle Nutzung. Ein Unternehmen, das es betreibt, braucht eine Enterprise-Lizenz."
+        "answer": "Nein. Meta AI läuft in den eigenen Apps des Konzerns und auf dessen Website. GAIA lässt sich mit Docker selbst hosten (8 GB RAM, 2 oder mehr Kerne, 20 GB Speicher), für private und andere nicht-kommerzielle Nutzung. Ein Unternehmen, das es betreibt, braucht eine Enterprise-Lizenz."
       },
       {
         "question": "Merkt sich Meta AI Dinge über mich und kann ich das bearbeiten?",
-        "answer": "Meta AI personalisiert in Metas Apps, das Bearbeiten einzelner Erinnerungen wird in den geprüften Seiten aber nicht beschrieben. GAIA führt ein Langzeitgedächtnis für Vorlieben, Personen und Pläne und lässt Sie jede Erinnerung ansehen, bearbeiten und löschen."
+        "answer": "Meta AI personalisiert innerhalb der Apps, das Bearbeiten einzelner Erinnerungen wird in den geprüften Seiten aber nicht beschrieben. GAIA führt ein Langzeitgedächtnis für Vorlieben, Personen und Pläne und lässt Sie jede Erinnerung ansehen, bearbeiten und löschen."
       },
       {
         "question": "Was ist aus Manus geworden, jetzt wo es zu Meta gehört?",
@@ -14256,7 +14256,7 @@
   "alexa-plus": {
     "name": "Amazon Alexa+",
     "tagline": "Amazons Alexa mit generativer KI für Echo-Geräte, Alexa.com und die Alexa-App",
-    "description": "Alexa+ ist Amazons KI-Assistent für zu Hause: Sprache auf Echo- und Fire-TV-Geräten, mit Prime kostenlos. GAIA ist ein proaktiver Assistent für Ihre Arbeit: Er erledigt Gmail, Kalender und Aufgaben selbstständig, startet Workflows, führt ein editierbares Gedächtnis und lässt sich für nicht-kommerzielle Nutzung selbst hosten.",
+    "description": "Amazons KI-Assistent für zu Hause: Sprache auf Echo- und Fire-TV-Geräten, mit Prime kostenlos. GAIA ist ein proaktiver Assistent für Ihre Arbeit: Er erledigt Gmail, Kalender und Aufgaben selbstständig, startet Workflows, führt ein editierbares Gedächtnis und lässt sich für nicht-kommerzielle Nutzung selbst hosten.",
     "metaTitle": "Alexa+ vs GAIA: Zuhause oder Arbeit als Fokus",
     "metaDescription": "Alexa+ ist mit Prime kostenlos und für Echo und das Zuhause gebaut. GAIA arbeitet in Gmail, Kalender und Aufgaben. Ein ehrlicher Vergleich der beiden.",
     "keywords": [
@@ -14268,7 +14268,7 @@
       "proaktiver KI-Assistent",
       "selbst gehosteter KI-Assistent"
     ],
-    "intro": "Alexa+ ist der am besten platzierte Assistent im Haushalt. Mit Amazon Prime ist er in den USA kostenlos, läuft auf Echo- und Fire-TV-Geräten sowie auf Alexa.com und in der Alexa-App, behält den Kontext über Gespräche hinweg und kann Essen bestellen, Tische reservieren, eine Fahrt buchen oder eine Reparatur im Haus planen. Wer einen Sprachassistenten für die Küche will, der auch Smart-Home-Routinen steuert, findet kaum etwas Besseres. GAIA ist kein smarter Lautsprecher. Es ist ein Arbeitsassistent, der sich mit Ihrem Gmail oder Outlook, dem Kalender, den Aufgaben und mehr als 30 weiteren Tools verbindet, jeden Tag neue E-Mails durchgeht, Antworten zum selbst Absenden vorbereitet, Workflows startet, wenn in einer verbundenen App etwas passiert, und Sie ansehen, bearbeiten und löschen lässt, was es sich merkt. Sie sprechen mit ihm in den Web- und Desktop-Apps oder schreiben ihm über WhatsApp, Telegram und iMessage. Es hat keine Handy-App und keine Lautsprecher und kostet Geld.",
+    "intro": "Alexa+ ist der am besten platzierte Assistent im Haushalt. Mit Amazon Prime ist er in den USA kostenlos, läuft auf Echo- und Fire-TV-Geräten sowie auf Alexa.com und in der eigenen App, behält den Kontext über Gespräche hinweg und kann Essen bestellen, Tische reservieren, eine Fahrt buchen oder eine Reparatur im Haus planen. Wer einen Sprachassistenten für die Küche will, der auch Smart-Home-Routinen steuert, findet kaum etwas Besseres. GAIA ist kein smarter Lautsprecher. Es ist ein Arbeitsassistent, der sich mit Ihrem Gmail oder Outlook, dem Kalender, den Aufgaben und mehr als 30 weiteren Tools verbindet, jeden Tag neue E-Mails durchgeht, Antworten zum selbst Absenden vorbereitet, Workflows startet, wenn in einer verbundenen App etwas passiert, und Sie ansehen, bearbeiten und löschen lässt, was es sich merkt. Sie sprechen mit ihm in den Web- und Desktop-Apps oder schreiben ihm über WhatsApp, Telegram und iMessage. Es hat keine Handy-App und keine Lautsprecher und kostet Geld.",
     "rows": [
       {
         "feature": "Grundansatz",
@@ -14278,12 +14278,12 @@
       {
         "feature": "Wo es läuft",
         "gaia": "Web-App, Desktop-App für macOS, Windows und Linux, Chat über WhatsApp, Telegram und iMessage sowie Discord- und Slack-Bots. Keine Handy-App, kein smarter Lautsprecher",
-        "competitor": "Echo, Fire TV und Tablets, Alexa.com und die Alexa-App. Amazons Ankündigung gilt für Kunden in den USA"
+        "competitor": "Echo, Fire TV und Tablets, Alexa.com und die eigene App. Amazons Ankündigung gilt für Kunden in den USA"
       },
       {
         "feature": "E-Mail",
         "gaia": "Mit verbundenem Gmail sortiert der Posteingangs-Desk jede neue Mail in Antworten, Handeln, Info oder Spam, legt Aufgaben mit Frist an und lässt Entwürfe in Gmail liegen. Er sendet nie selbst",
-        "competitor": "Amazons Seite beschreibt, einen Stundenplan per E-Mail an Alexa+ zu schicken, damit er im Familienkalender landet. Posteingangs-Sortierung oder Antwortentwürfe werden nicht beschrieben"
+        "competitor": "Amazons Seite beschreibt, einen Stundenplan per E-Mail an den Assistenten zu schicken, damit er im Familienkalender landet. Posteingangs-Sortierung oder Antwortentwürfe werden nicht beschrieben"
       },
       {
         "feature": "Kalender",
@@ -14308,12 +14308,12 @@
       {
         "feature": "Sprache",
         "gaia": "Gesprochene Unterhaltung in Web- und Desktop-App sowie ein Wake Word am Desktop, Hey GAIA, das auf Ihrem Gerät erkannt wird",
-        "competitor": "Sprache ist das Kernerlebnis auf Echo und anderen Alexa-Geräten"
+        "competitor": "Sprache ist das Kernerlebnis auf Echo und anderen Geräten"
       },
       {
         "feature": "Selbst hosten",
         "gaia": "Quelloffen einsehbar unter der PolyForm-Noncommercial-Lizenz. Selbst hosten ist nur für private und andere nicht-kommerzielle Nutzung kostenlos. Sprache und Browser-Automatisierung sind beim Selbst-Hosting nicht verfügbar",
-        "competitor": "Nicht möglich. Alexa+ läuft in Amazons Cloud"
+        "competitor": "Nicht möglich. Er läuft in Amazons Cloud"
       },
       {
         "feature": "Preis",
@@ -14333,7 +14333,7 @@
       "Sprache zuerst auf Echo, Fire TV und Tablets, dazu Smart-Home- und Ring-Anbindung, die GAIA nicht hat",
       "Einkäufe, Reservierungen, Fahrten und Hausdienste, gestützt auf Amazons Katalog und Partner"
     ],
-    "verdict": "Wählen Sie Alexa+, wenn Sie einen Sprachassistenten für den Haushalt wollen, besonders wenn Sie schon Prime zahlen und Echo-Geräte besitzen. Wählen Sie GAIA, wenn Sie einen Assistenten für Posteingang, Kalender und Aufgaben wollen, der im Hintergrund arbeitet und vor heiklen Aktionen nachfragt. Die Überschneidung ist gering, und viele nutzen Alexa+ zu Hause und GAIA bei der Arbeit.",
+    "verdict": "Wählen Sie Alexa+, wenn Sie einen Sprachassistenten für den Haushalt wollen, besonders wenn Sie schon Prime zahlen und Echo-Geräte besitzen. Wählen Sie GAIA, wenn Sie einen Assistenten für Posteingang, Kalender und Aufgaben wollen, der im Hintergrund arbeitet und vor heiklen Aktionen nachfragt. Die Überschneidung ist gering, und viele nutzen den Assistenten zu Hause und GAIA bei der Arbeit.",
     "faqs": [
       {
         "question": "Ist Alexa+ besser als GAIA für die Verwaltung meines Posteingangs?",
@@ -14341,11 +14341,11 @@
       },
       {
         "question": "Ist Alexa+ kostenlos und was kostet GAIA?",
-        "answer": "Alexa+ ist für Prime-Mitglieder in den USA kostenlos und kostet ohne Prime 19,99 $/Monat, mit einem begrenzten kostenlosen Chat auf Alexa.com und in der Alexa-App. GAIA hat keinen kostenlosen gehosteten Plan: Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat. Selbst hosten ist nur für private und andere nicht-kommerzielle Nutzung kostenlos, die Modellkosten tragen Sie selbst."
+        "answer": "Alexa+ ist für Prime-Mitglieder in den USA kostenlos und kostet ohne Prime 19,99 $/Monat, mit einem begrenzten kostenlosen Chat auf Alexa.com und in der App. GAIA hat keinen kostenlosen gehosteten Plan: Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat. Selbst hosten ist nur für private und andere nicht-kommerzielle Nutzung kostenlos, die Modellkosten tragen Sie selbst."
       },
       {
         "question": "Kann ich Alexa+ selbst hosten?",
-        "answer": "Nein. Alexa+ läuft in Amazons Cloud und auf Alexa-Geräten. GAIA lässt sich mit Docker selbst hosten (8 GB RAM, 2 oder mehr Kerne, 20 GB Speicher), für private und andere nicht-kommerzielle Nutzung. Sprache und Browser-Automatisierung gibt es in einer selbst gehosteten Installation nicht."
+        "answer": "Nein. Alexa+ läuft in Amazons Cloud und auf den eigenen Geräten. GAIA lässt sich mit Docker selbst hosten (8 GB RAM, 2 oder mehr Kerne, 20 GB Speicher), für private und andere nicht-kommerzielle Nutzung. Sprache und Browser-Automatisierung gibt es in einer selbst gehosteten Installation nicht."
       },
       {
         "question": "Läuft GAIA auf einem smarten Lautsprecher wie Alexa+?",

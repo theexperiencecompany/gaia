@@ -82,7 +82,7 @@
     },
     {
       "question": "Can I self-host DaMail?",
-      "answer": "Yes. DaMail is built to be self-hosted. Run its curl install script, which sets up Docker Compose with PostgreSQL, then open localhost:8787 to create the admin account. It is MIT licensed."
+      "answer": "Yes. DaMail is built to be self-hosted. Run its curl install script, which sets up Docker Compose with PostgreSQL, then open its web interface to create the admin account. It is MIT licensed."
     },
     {
       "question": "Does DaMail send emails on its own?",

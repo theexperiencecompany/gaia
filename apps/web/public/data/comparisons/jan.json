@@ -16,7 +16,7 @@
     "personal AI assistant",
     "AI assistant for email and calendar"
   ],
-  "intro": "Jan is a well-liked open-source way to run AI on your own machine. You download models from HuggingFace, or connect providers such as OpenAI and Anthropic, chat with them, add MCP servers and expose a local API on localhost:1337. It also has a terminal agent and a Cowork preview for autonomous tasks. GAIA is a different kind of product. It is not a place to run models; it is a personal assistant that goes through your Gmail every day, deals with calendar changes, tracks todos and runs workflows when something happens in a connected app. If you want a private, open-source way to chat with local models, Jan is a strong pick. If you want your inbox, calendar and todos handled for you, GAIA is built for that.",
+  "intro": "Jan is a well-liked open-source way to run AI on your own machine. You download models from HuggingFace, or connect providers such as OpenAI and Anthropic, chat with them, add MCP servers and expose a local API on your own machine. It also has a terminal agent and a Cowork preview for autonomous tasks. GAIA is a different kind of product. It is not a place to run models; it is a personal assistant that goes through your Gmail every day, deals with calendar changes, tracks todos and runs workflows when something happens in a connected app. If you want a private, open-source way to chat with local models, Jan is a strong pick. If you want your inbox, calendar and todos handled for you, GAIA is built for that.",
   "rows": [
     {
       "feature": "Core approach",
