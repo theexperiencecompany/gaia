@@ -28,6 +28,8 @@ SCOUT_LISTING_CHARS: Final[int] = 12_000
 #: What $since reaches back to, and what $in_7_days reaches ahead to.
 SCOUT_SINCE: Final = timedelta(days=1)
 SCOUT_AHEAD: Final = timedelta(days=7)
+#: A learn samples nothing, so one tool list always learns the same calls.
+SCOUT_LEARN_TEMPERATURE: Final[float] = 0.0
 #: What a learn's model call is metered and logged as (the agent learn's name, so usage history joins).
 SCOUT_LEARN_LABEL: Final[str] = "brief_scout"
 #: Wall clock one scout gets, learn or replay, before it is skipped so the next scout still runs.
