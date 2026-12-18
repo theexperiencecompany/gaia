@@ -409,8 +409,8 @@ export function generateWebSiteSchema(): WithContext<WebSite> {
 
 /** When the content a page shows was published and last changed; the sitemap lastmod reads the same date. */
 export interface ContentDates {
-  readonly published: string;
-  readonly modified: string;
+  readonly published?: string;
+  readonly modified?: string;
 }
 
 /** WebPage JSON-LD; dates only when the content has them, never the render time. */
@@ -428,10 +428,8 @@ export function generateWebPageSchema(
     description,
     url,
     author: organizationRef,
-    ...(dates && {
-      datePublished: dates.published,
-      dateModified: dates.modified,
-    }),
+    ...(dates?.published && { datePublished: dates.published }),
+    ...(dates?.modified && { dateModified: dates.modified }),
     isPartOf: websiteRef,
   };
 

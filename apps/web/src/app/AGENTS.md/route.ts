@@ -31,7 +31,7 @@ function buildBody(): string {
     "## Machine-readable content",
     bulletList([
       `${link("llms.txt", `${BASE_URL}/llms.txt`)}: index of every public page with a one-line summary.`,
-      `Markdown variants: append \`.md\` to a page URL. The homepage is ${link("index.md", `${BASE_URL}/${HOMEPAGE_MARKDOWN_SEGMENT}.md`)}; per-page variants exist for ${familyPatterns}. Other pages have no variant and return 404.`,
+      `Markdown variants: append \`.md\` to any public page URL listed in llms.txt. The homepage is ${link("index.md", `${BASE_URL}/${HOMEPAGE_MARKDOWN_SEGMENT}.md`)}; family pages are ${familyPatterns}, plus \`${BASE_URL}/features/<slug>.md\` and root guides such as \`${BASE_URL}/ai-assistant.md\`. Each variant is noindex and names its HTML page as canonical.`,
       `${link("Sitemap", `${BASE_URL}/sitemap.xml`)}: every indexable URL, in every locale.`,
       `Feeds: ${link("site feed", `${BASE_URL}/feed`)} and ${link("blog RSS", `${BASE_URL}/blog/rss.xml`)}.`,
     ]),

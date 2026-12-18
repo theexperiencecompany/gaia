@@ -13,6 +13,7 @@ import { getAllAlternatives } from "@/features/alternatives/data/alternativesDat
 import { getAllComparisons } from "@/features/comparisons/data/comparisonsData";
 import { getAllGlossaryTerms } from "@/features/glossary/data/glossaryData";
 import { getAllCombos } from "@/features/integrations/data/combosData";
+import { FEATURES } from "@/features/landing/data/featuresData";
 import { getAllPersonas } from "@/features/personas/data/personasData";
 import { MARKETING_PAGES } from "@/lib/marketingPages";
 import { link, oneLine } from "@/lib/pageMarkdown/markdown";
@@ -96,12 +97,21 @@ async function buildBody(): Promise<string> {
     }),
   );
 
+  const features = FEATURES.map(
+    (feature): LlmsEntry => ({
+      name: feature.metaTitle,
+      url: `${BASE_URL}/features/${feature.slug}`,
+      notes: feature.tagline,
+    }),
+  );
+
   return [
     `# ${siteConfig.short_name}`,
     "",
     `> ${siteConfig.description}`,
     "",
     ...section("Main pages", STATIC_PAGES),
+    ...section("Features", features),
     ...section("Learn: AI glossary", learn),
     ...section("Compare: GAIA vs alternatives", compare),
     ...section("Switch to GAIA", alternativeTo),

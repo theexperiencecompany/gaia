@@ -5,7 +5,7 @@
   "toolB": "Google Calendar",
   "toolBSlug": "google-calendar",
   "tagline": "Keep your team informed of calendar events in Slack and reduce meeting no-shows automatically",
-  "metaTitle": "Slack Google Calendar Status: Sync Meetings to Your Status",
+  "metaTitle": "Sync Google Calendar to Slack Status: Apps That Do It",
   "metaDescription": "Set your Slack status from Google Calendar meetings and post daily schedules to team channels. GAIA also books meetings from Slack. See the setup steps.",
   "keywords": [
     "Slack Google Calendar integration",
@@ -15,7 +15,7 @@
     "connect Slack and Google Calendar",
     "calendar to Slack sync"
   ],
-  "intro": "Calendar events and Slack conversations are deeply connected in practice but completely disconnected in software. A meeting gets added to Google Calendar, but nobody in the workspace knows about it unless someone manually announces it. A discussion concludes with a decision to schedule a meeting, but that requires leaving the chat and opening the calendar. Status information about who's in a meeting versus available sits in the calendar but doesn't appear in Slack.\n\nGAIA connects the two so they reinforce each other. Upcoming meetings can be announced in the right channels automatically. Statuses can reflect your current calendar state—in a meeting, heads-down block, or out of office—without manual updates. Meetings can be scheduled from a conversation by simply asking GAIA to find a time that works.\n\nFor distributed teams where chat is the operational heartbeat, having calendar context surfaced automatically means fewer missed meetings, better coordination around availability, and a status that's actually accurate.",
+  "intro": "Calendar events and Slack conversations are deeply connected in practice but completely disconnected in software. A meeting gets added to Google Calendar, but nobody in the workspace knows about it unless someone manually announces it. A discussion concludes with a decision to schedule a meeting, but that requires leaving the chat and opening the calendar. Status information about who's in a meeting versus available sits in the calendar but doesn't appear in Slack.\n\nGAIA connects the two so they reinforce each other. Upcoming meetings can be announced in the right channels automatically. Statuses can reflect your current calendar state\u2014in a meeting, heads-down block, or out of office\u2014without manual updates. Meetings can be scheduled from a conversation by simply asking GAIA to find a time that works.\n\nFor distributed teams where chat is the operational heartbeat, having calendar context surfaced automatically means fewer missed meetings, better coordination around availability, and a status that's actually accurate.",
   "useCases": [
     {
       "title": "Post daily meeting schedules to team channels",

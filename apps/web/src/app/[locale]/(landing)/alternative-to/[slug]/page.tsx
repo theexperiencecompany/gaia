@@ -432,6 +432,7 @@ export default async function AlternativePage({ params }: PageProps) {
         url: `${siteConfig.url}/alternative-to/${slug}`,
       },
     ],
+    data.updated ? { modified: data.updated } : undefined,
   );
 
   const breadcrumbSchema = generateBreadcrumbSchema([

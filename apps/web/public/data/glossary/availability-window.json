@@ -1,7 +1,7 @@
 {
   "slug": "availability-window",
   "term": "Availability Window",
-  "metaTitle": "Availability Window: Meaning and How to Set Yours",
+  "metaTitle": "Availability Window: What It Means and How to Set Yours",
   "metaDescription": "An availability window is when you are open to meetings. Learn how to define yours, whether to vary it by meeting type, and how GAIA offers times that fit.",
   "definition": "An availability window is a defined period during which someone is open to scheduling meetings or calls, based on their calendar, preferences, and work patterns, used to determine valid meeting times without exposing full calendar details.",
   "extendedDescription": "Scheduling meetings traditionally requires either exposing your full calendar or manually coordinating availability through back-and-forth emails. Availability windows provide a middle ground: you define the times you are generally available, and scheduling tools use these windows to offer valid meeting slots without revealing your complete schedule. Smart availability windows account for time zones, travel time between meetings, focus block protection, energy patterns, and the type of meeting being scheduled.",
@@ -28,7 +28,7 @@
     },
     {
       "question": "Can I set different availability for different types of meetings?",
-      "answer": "Yes. GAIA allows you to configure different availability windows for different meeting categories — for example, only scheduling external calls in the morning, protecting afternoons for focused work, and limiting recurring meetings to specific days."
+      "answer": "Yes. GAIA allows you to configure different availability windows for different meeting categories \u2014 for example, only scheduling external calls in the morning, protecting afternoons for focused work, and limiting recurring meetings to specific days."
     }
   ],
   "relatedComparisons": [

@@ -1,0 +1,101 @@
+{
+  "slug": "ai-assistant",
+  "metaTitle": "AI Assistant That Acts Before You Ask: What to Expect",
+  "metaDescription": "What an AI assistant should handle, how GAIA runs email, calendar, todos and workflows on its own, and where its limits are today.",
+  "keywords": [
+    "ai assistant",
+    "best ai assistant",
+    "personal ai assistant",
+    "ai assistant app",
+    "proactive ai assistant",
+    "ai assistant for work",
+    "ai assistant for pc",
+    "ai assistant that acts on its own"
+  ],
+  "breadcrumbName": "AI Assistant",
+  "heading": "An AI assistant that does the work, not just answers",
+  "answer": "An AI assistant helps you handle digital work like email, calendar, todos and workflows. GAIA goes further by running workflows on its own, remembering your context and acting across your tools before you ask.",
+  "sections": [
+    {
+      "heading": "What an AI assistant can do",
+      "paragraphs": [
+        "An AI assistant understands requests in plain language and then acts on them: it answers questions, drafts and sends email, schedules meetings, tracks tasks and runs multi-step workflows inside the apps you already use. Siri, Alexa, Google Assistant, ChatGPT and GAIA are all AI assistants; what separates them is how much real work each one can do on your behalf.",
+        "GAIA connects to Gmail or Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist and more. From chat, the web app or the desktop app you can ask it to draft a reply, find a time that works, turn an email into a task or plan a project."
+      ]
+    },
+    {
+      "heading": "Why GAIA is proactive",
+      "paragraphs": [
+        "Most assistants wait for a prompt. GAIA runs workflows on its own: on a schedule, or when something happens in a connected tool such as a new Gmail message, a calendar event, a GitHub issue, a Slack message or a Linear ticket.",
+        "A workflow can triage overnight email into a summary waiting for you at 8am, or turn every email that asks you for something into a todo. GAIA can also send a morning briefing with the few things that need your decision and the list it is planning to handle itself. Anything outward-facing waits for your approval first."
+      ]
+    },
+    {
+      "heading": "It remembers context",
+      "paragraphs": [
+        "GAIA keeps a long-term memory of your preferences, the people you work with and your plans across chats. You can view, edit or delete each memory. That context is what lets an assistant draft in your voice and connect a task to the project and person it belongs to."
+      ]
+    },
+    {
+      "heading": "Where you can use it",
+      "paragraphs": [
+        "GAIA works on the web, in the desktop app for macOS, Windows and Linux, and from WhatsApp, Telegram and iMessage. The chat apps are part of the hosted service, so you can send a message from your phone without installing anything else.",
+        "The code is source-available under the PolyForm Noncommercial license. You can read it and self-host GAIA for personal and other noncommercial use; running it inside a business needs an enterprise license. Hosted GAIA is a paid Pro plan billed monthly or yearly, with Enterprise for teams."
+      ]
+    }
+  ],
+  "limits": {
+    "heading": "What GAIA does not do",
+    "items": [
+      "It is an assistant, not a strategic partner or a manager of people: it handles operational work and waits for your decision on judgment calls.",
+      "Self-hosted GAIA does not include voice or browser automation, and it cannot run a local model; it calls a hosted model through your own API key.",
+      "It is source-available, not OSI open source. Personal and other noncommercial self-hosting is free; for-profit self-hosting needs an enterprise license."
+    ]
+  },
+  "faqs": [
+    {
+      "question": "What is an AI assistant?",
+      "answer": "An AI assistant is software that understands plain language and then acts on it: it answers questions, drafts and sends email, schedules meetings, tracks tasks and runs multi-step workflows inside your apps. Siri, Alexa, Google Assistant, ChatGPT and GAIA are all AI assistants; what separates them is how much real work each one does for you."
+    },
+    {
+      "question": "How is GAIA different from ChatGPT?",
+      "answer": "ChatGPT waits for you to ask. GAIA watches your inbox, calendar and tools, and acts before you ask: drafting replies, scheduling meetings and closing tasks on its own, with your OK before anything goes out. It also connects across your tools and remembers ongoing context."
+    },
+    {
+      "question": "Is GAIA free?",
+      "answer": "Hosted GAIA is a paid Pro plan billed monthly or yearly, with Enterprise for teams; there is no free hosted plan. The code is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal and other noncommercial use. Running it inside a business needs an enterprise license."
+    },
+    {
+      "question": "Which apps does GAIA work with?",
+      "answer": "GAIA connects to Gmail or Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist and many more through integrations and MCP servers. You use it on the web, in the desktop app for macOS, Windows and Linux, and on WhatsApp, Telegram and iMessage."
+    }
+  ],
+  "related": [
+    {
+      "href": "/ai-assistant-like-jarvis",
+      "label": "An AI assistant like Jarvis",
+      "description": "What a real-life Jarvis can do today, on your computer and across your tools."
+    },
+    {
+      "href": "/learn/ai-assistant",
+      "label": "What is an AI assistant?",
+      "description": "Plain-English definition, the main types, and how assistants compare with ChatGPT."
+    },
+    {
+      "href": "/ai-assistant-with-memory",
+      "label": "An AI assistant with memory",
+      "description": "What GAIA remembers about you, and how to view, edit or delete it."
+    },
+    {
+      "href": "/best-ai-assistant",
+      "label": "Best AI assistant",
+      "description": "The top AI assistants ranked by how much real work they take off your plate."
+    },
+    {
+      "href": "/ai-assistant-whatsapp-telegram-imessage",
+      "label": "Chat with GAIA on WhatsApp, Telegram or iMessage",
+      "description": "How GAIA works in your chat apps and how to link each one."
+    }
+  ],
+  "updated": "2026-12-18"
+}

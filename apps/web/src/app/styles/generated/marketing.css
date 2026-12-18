@@ -311,6 +311,7 @@
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/landing/constants/data.ts";
+@source "../../../features/landing/data/cliContent.ts";
 @source "../../../features/landing/data/featuresAtAGlance.ts";
 @source "../../../features/landing/data/featuresData.ts";
 @source "../../../features/landing/data/personaFaqs.ts";
@@ -403,7 +404,6 @@
 @source "../../[locale]/(landing)/agency-owners/AgencyClient.tsx";
 @source "../../[locale]/(landing)/bots/page.tsx";
 @source "../../[locale]/(landing)/brand/page.tsx";
-@source "../../[locale]/(landing)/cli/cliContent.ts";
 @source "../../[locale]/(landing)/cli/InstallPageClient.tsx";
 @source "../../[locale]/(landing)/cli/page.tsx";
 @source "../../[locale]/(landing)/contact/page.tsx";

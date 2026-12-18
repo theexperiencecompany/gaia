@@ -1,8 +1,8 @@
 {
   "slug": "cognitive-architecture",
   "term": "Cognitive Architecture",
-  "metaTitle": "Cognitive Architecture: How AI Agents Think and Remember",
-  "metaDescription": "Cognitive architecture defines how an AI agent perceives, remembers, reasons, and acts. See why it matters and how to inspect or change GAIA's.",
+  "metaTitle": "What Is Cognitive Architecture in AI? How Agents Think",
+  "metaDescription": "Cognitive architecture defines how an AI agent perceives, remembers, reasons and acts. See why it matters and how GAIA's architecture is built.",
   "definition": "Cognitive architecture in AI is the structural framework that defines how an intelligent agent perceives its environment, processes information, stores and retrieves knowledge, makes decisions, and executes actions.",
   "extendedDescription": "Just as cognitive architecture in psychology describes the fundamental mental structures underlying human intelligence, AI cognitive architecture describes the computational structures underlying agent intelligence. A well-designed cognitive architecture specifies the perception module (how the agent reads inputs), working memory (what information is active at any time), long-term memory (how knowledge is stored and retrieved), the reasoning module (how decisions are made), the action module (how the agent acts on the world), and the learning module (how the agent improves from experience). LangGraph provides a graph-based cognitive architecture for structuring these components in AI agents.",
   "keywords": [
@@ -24,7 +24,7 @@
   "faqs": [
     {
       "question": "Why does cognitive architecture matter for AI agents?",
-      "answer": "Without a structured cognitive architecture, AI agents are difficult to reason about, extend, or debug. A clear architecture separates concerns — perception, memory, reasoning, action — making it easier to improve individual components and understand system behavior. GAIA's LangGraph architecture provides this structure."
+      "answer": "Without a structured cognitive architecture, AI agents are difficult to reason about, extend, or debug. A clear architecture separates concerns \u2014 perception, memory, reasoning, action \u2014 making it easier to improve individual components and understand system behavior. GAIA's LangGraph architecture provides this structure."
     },
     {
       "question": "Is GAIA's cognitive architecture customizable?",

@@ -13,14 +13,14 @@ import InlineCode from "@/components/ui/InlineCode";
 import { SITE_URL } from "@/config/site";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import NumberedSteps from "@/features/landing/components/shared/NumberedSteps";
-import { copyText } from "@/lib/clipboard";
-import { siteConfig } from "@/lib/seo";
 import {
   CLI_FAQS,
   CLI_REFERENCE_URL,
   SELFHOST_DOCS_URL,
   SELFHOST_REQUIREMENTS,
-} from "./cliContent";
+} from "@/features/landing/data/cliContent";
+import { copyText } from "@/lib/clipboard";
+import { siteConfig } from "@/lib/seo";
 
 function CodeBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);

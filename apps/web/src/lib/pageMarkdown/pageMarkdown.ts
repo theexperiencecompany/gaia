@@ -5,8 +5,9 @@ import { MARKETING_PAGES } from "@/lib/marketingPages";
 import { siteConfig } from "@/lib/seo";
 import messages from "@/messages/en.json";
 
-import { renderFamilyPage } from "./families";
+import { renderFamilyPage, renderGuideMarkdown } from "./families";
 import { document, faqSection, link, oneLine } from "./markdown";
+import { renderStaticPage } from "./staticPages";
 
 /** The path segment that names the homepage's variant: `/index.md`, the conventional probe for a site's markdown. */
 export const HOMEPAGE_MARKDOWN_SEGMENT = "index";
@@ -37,8 +38,16 @@ function renderHomepage(): string {
 export async function getPageMarkdown(
   segments: readonly string[],
 ): Promise<PageMarkdown | undefined> {
-  if (segments.length === 1 && segments[0] === HOMEPAGE_MARKDOWN_SEGMENT) {
-    return { canonicalUrl: siteConfig.url, body: renderHomepage() };
+  if (segments.length === 1) {
+    const [segment] = segments;
+    if (segment === HOMEPAGE_MARKDOWN_SEGMENT) {
+      return { canonicalUrl: siteConfig.url, body: renderHomepage() };
+    }
+    const body =
+      (await renderGuideMarkdown(segment)) ?? (await renderStaticPage(segment));
+    return body === undefined
+      ? undefined
+      : { canonicalUrl: `${siteConfig.url}/${segment}`, body };
   }
   if (segments.length !== 2) return undefined;
   const [family, slug] = segments;

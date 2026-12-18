@@ -41,6 +41,8 @@ export interface AlternativeData {
     gaia: string;
     competitor: string;
   }>;
+  /** ISO date the page copy last changed; emitted as WebPage dateModified. */
+  updated?: string;
 }
 
 const FEATURE = "alternatives";

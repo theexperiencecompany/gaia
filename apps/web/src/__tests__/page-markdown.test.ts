@@ -4,13 +4,19 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { GET as getAgentsMd } from "@/app/AGENTS.md/route";
+import { GET as getLlms } from "@/app/llms.txt/route";
 import { GET as getMarkdown } from "@/app/md/[...path]/route";
 import { getAlternative } from "@/features/alternatives/data/alternativesData";
 import { getComparison } from "@/features/comparisons/data/comparisonsData";
 import { getGlossaryTerm } from "@/features/glossary/data/glossaryData";
+import { getGuide } from "@/features/guides/data/guidesData";
 import { getCombo } from "@/features/integrations/data/combosData";
+import { FEATURES } from "@/features/landing/data/featuresData";
+import { getPersona } from "@/features/personas/data/personasData";
 import { getBlogPost } from "@/lib/blog";
-import { homepageFAQs } from "@/lib/faq";
+import { getAllFAQs, homepageFAQs } from "@/lib/faq";
+import { MARKETING_PAGES } from "@/lib/marketingPages";
+import { pricingFAQs } from "@/lib/page-faqs";
 import { siteConfig } from "@/lib/seo";
 
 const BASE_URL = siteConfig.url;
@@ -127,14 +133,101 @@ describe("GET /<path>.md", () => {
     expect(body).toContain(post.content.trim().split("\n\n")[0]);
   });
 
+  it("renders a root guide from its data, including the answer first", async () => {
+    const data = await getGuide("ai-assistant-like-jarvis");
+    const body = await expectMarkdownFor(
+      "ai-assistant-like-jarvis",
+      `${BASE_URL}/ai-assistant-like-jarvis`,
+    );
+    expect(body.startsWith(`# ${data.heading}\n`)).toBe(true);
+    expect(body).toContain(data.answer);
+    expect(body).toContain(`## ${data.sections[0].heading}`);
+    expect(body).toContain(data.sections[0].paragraphs[0]);
+    expect(body).toContain(`### ${data.faqs[0].question}`);
+    expect(body).toContain(`](${BASE_URL}/best-ai-assistant)`);
+  });
+
+  it("renders the ai-assistant guide at the site root", async () => {
+    const data = await getGuide("ai-assistant");
+    const body = await expectMarkdownFor(
+      "ai-assistant",
+      `${BASE_URL}/ai-assistant`,
+    );
+    expect(body.startsWith(`# ${data.heading}\n`)).toBe(true);
+    expect(body).toContain(data.answer);
+    expect(body).toContain(`## ${data.limits?.heading}`);
+  });
+
+  it("renders a persona page from its data", async () => {
+    const data = await getPersona("startup-founders");
+    if (!data) throw new Error("fixture persona missing");
+    const body = await expectMarkdownFor(
+      "for/startup-founders",
+      `${BASE_URL}/for/startup-founders`,
+    );
+    expect(body.startsWith(`# ${data.title}\n`)).toBe(true);
+    expect(body).toContain(data.intro);
+    expect(body).toContain(`- ${data.painPoints[0]}`);
+    expect(body).toContain(`### ${data.howGaiaHelps[0].title}`);
+  });
+
+  it("renders a feature page from its data", async () => {
+    const feature = FEATURES[0];
+    const body = await expectMarkdownFor(
+      `features/${feature.slug}`,
+      `${BASE_URL}/features/${feature.slug}`,
+    );
+    expect(body.startsWith(`# ${feature.headline}\n`)).toBe(true);
+    expect(body).toContain(`### ${feature.benefits[0].title}`);
+  });
+
+  it("renders static marketing pages from the data and FAQ copy they share with the HTML page", async () => {
+    const pricing = await expectMarkdownFor("pricing", `${BASE_URL}/pricing`);
+    expect(pricing).toContain(
+      `# ${MARKETING_PAGES.find((p) => p.path === "/pricing")?.title}`,
+    );
+    expect(pricing).toContain(`### ${pricingFAQs[0].question}`);
+    const faq = await expectMarkdownFor("faq", `${BASE_URL}/faq`);
+    expect(faq).toContain(`### ${getAllFAQs()[0].question}`);
+    const best = await expectMarkdownFor(
+      "best-ai-assistant",
+      `${BASE_URL}/best-ai-assistant`,
+    );
+    expect(best).toContain("## GAIA (our pick)");
+  });
+
+  it("renders a hub page listing its children", async () => {
+    const body = await expectMarkdownFor("learn", `${BASE_URL}/learn`);
+    const term = await getGlossaryTerm("ai-agent");
+    if (!term) throw new Error("fixture term missing");
+    expect(body).toContain(
+      `- [${term.metaTitle}](${BASE_URL}/learn/${term.slug}): ${term.metaDescription}`,
+    );
+  });
+
+  it("has a markdown variant for every public page listed in llms.txt", async () => {
+    const body = await (await getLlms()).text();
+    const paths = [...body.matchAll(/\]\((https:\/\/heygaia\.io[^)]*)\)/g)]
+      .map((match) => new URL(match[1]).pathname)
+      .filter((pathname) => pathname !== "/");
+    expect(paths.length).toBeGreaterThan(500);
+    const missing: string[] = [];
+    for (const pathname of paths) {
+      const response = await fetchMarkdown(
+        pathname === "/" ? "index" : pathname.slice(1),
+      );
+      if (response.status !== 200)
+        missing.push(`${pathname}: ${response.status}`);
+    }
+    expect(missing).toEqual([]);
+  });
+
   it.each([
-    ["a page family with no markdown variant", "pricing"],
-    ["a persona page, whose English HTML is bespoke", "for/startup-founders"],
+    ["an unknown page", "not-a-real-page"],
     ["an unknown slug", "compare/not-a-real-tool"],
     ["a consolidated victim that 308s", "compare/sunsama"],
     ["a path that escapes the data directory", "compare/../glossary/ai-agent"],
     ["a nested path under a family", "compare/chatgpt/extra"],
-    ["a family hub", "compare"],
   ])("404s for %s", async (_label, pagePath) => {
     const response = await fetchMarkdown(pagePath);
     expect(response.status).toBe(404);

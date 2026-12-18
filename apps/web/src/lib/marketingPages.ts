@@ -186,6 +186,13 @@ export const MARKETING_PAGES: readonly MarketingPage[] = [
     category: "Resources",
   },
   {
+    path: "/ai-assistant",
+    title: "AI assistant",
+    description:
+      "What an AI assistant should handle, what GAIA does on its own, and where its limits are today.",
+    category: "Resources",
+  },
+  {
     path: "/faq",
     title: "FAQ",
     description: "Frequently asked questions about GAIA.",
