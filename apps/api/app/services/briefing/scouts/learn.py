@@ -32,7 +32,6 @@ from app.constants.llm import ModelUse, ReasoningLevel
 from app.constants.scouts import (
     SCOUT_ARG_CARD_CHARS,
     SCOUT_LEARN_LABEL,
-    SCOUT_LEARN_VOTES,
     SCOUT_LISTING_CHARS,
     SCOUT_MAX_FAN_OUT,
     SCOUT_MAX_LEARN_CALLS,
@@ -412,42 +411,6 @@ async def _decide(run: _Run, prompt: str) -> LearnAnswer:
     )
 
 
-async def _agreed(run: _Run, prompt: str) -> LearnAnswer:
-    """Ask the learn SCOUT_LEARN_VOTES times at once and keep the answer the runs share."""
-    return most_agreed(
-        await asyncio.gather(*(_decide(run, prompt) for _ in range(SCOUT_LEARN_VOTES)))
-    )
-
-
-def _call_keys(answer: LearnAnswer) -> frozenset[str]:
-    """Name each call an answer picks by what it runs, never by the name the model gave it."""
-    lookups = {lookup.name: (lookup.tool, lookup.args) for lookup in answer.lookups}
-    return frozenset(
-        json.dumps(
-            [call.question, call.tool, call.args, lookups.get(call.each or "")], sort_keys=True
-        )
-        for call in answer.calls
-    )
-
-
-def most_agreed(answers: Sequence[LearnAnswer]) -> LearnAnswer:
-    """Return the answer the others agree with most: the one most like every other, first on a tie.
-
-    A hosted model answers one prompt differently run to run even at temperature 0, so the learn
-    asks SCOUT_LEARN_VOTES times and keeps the answer the runs share (utility when most pick nothing).
-    """
-    keys = [_call_keys(answer) for answer in answers]
-
-    def agreement(index: int) -> float:
-        return sum(
-            len(keys[index] & other) / len(keys[index] | other) if keys[index] | other else 1.0
-            for position, other in enumerate(keys)
-            if position != index
-        )
-
-    return answers[max(range(len(answers)), key=lambda i: (agreement(i), -i))]
-
-
 async def learn_scout(
     user: PlaybookUser,
     user_id: str,
@@ -461,7 +424,7 @@ async def learn_scout(
     run = _Run(user, user_id, integration, tools.read_only, CallContext(integration.account, now))
     listing = await _listing(run)
     answer, dropped = _checked(
-        await _agreed(run, learn_prompt(integration, shown, listing, preferences)), shown
+        await _decide(run, learn_prompt(integration, shown, listing, preferences)), shown
     )
     # A model that says utility and still picks calls picked them: the calls decide (Manufact, Dec 19).
     if not answer.calls:
