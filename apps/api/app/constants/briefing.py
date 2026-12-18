@@ -71,6 +71,11 @@ URGENT_STATE: Final = re.compile(
     r"awaiting|needs?.?(action|response|review)|open",
     re.IGNORECASE,
 )
+#: An app's state that says the thing is fine: an alert not firing, a deploy that succeeded.
+HEALTHY_STATE: Final = re.compile(
+    r"not.?firing|resolved|healthy|\bok\b|succeeded|success|passing|inactive|ready|closed|done|completed",
+    re.IGNORECASE,
+)
 #: A word of a title, for telling one thing from another across apps.
 TITLE_WORD: Final = re.compile(r"[a-z0-9]+")
 #: Past its first day overdue, a daily brief shows an overdue item at most once in this many days.
