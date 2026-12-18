@@ -33,6 +33,7 @@ from app.services.browser.store import load_record, save_record
 from app.services.delivery import unwatched
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil.notify import pending_handoff_asks
+from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
@@ -280,7 +281,9 @@ async def test_a_background_runs_reply_ask_has_no_link_a_reply_answers_it(
     assert card.live_view_url is None
     assert shown.told == []
     queued = (await pending_handoff_asks(_USER))[card.handoff_id]
-    assert queued.link is None
+    assert queued.link == TellLink(
+        purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("c1")
+    )
 
 
 def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
@@ -441,7 +444,9 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
 
     assert shown.told == []
     [queued] = (await pending_handoff_asks(_USER)).values()
-    assert queued.link is None
+    assert queued.link == TellLink(
+        purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("c1")
+    )
     looked_up.assert_awaited_with("c1")
 
 

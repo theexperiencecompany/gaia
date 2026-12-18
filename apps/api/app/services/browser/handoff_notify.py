@@ -19,6 +19,7 @@ from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.conversation.tell_queue import tell_user
 from app.services.hil.notify import PendingHandoffAsk, queue_handoff_ask
+from app.utils.artifact_utils import FILE_LINKS
 
 
 class AskedIn(StrEnum):
@@ -57,11 +58,15 @@ async def tell_handoff_pending(
     )
     links = _links(handoff)
     if asked_in is AskedIn.UNWATCHED:
+        # Answered in GAIA: with no live page to take over, the conversation is the way in.
+        chat = TellLink(
+            purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page(conversation_id)
+        )
         await queue_handoff_ask(
             user_id,
             handoff.handoff_id,
             PendingHandoffAsk(
-                conversation_id=conversation_id, ask=ask, link=links[0] if links else None
+                conversation_id=conversation_id, ask=ask, link=links[0] if links else chat
             ),
         )
         return
