@@ -44,6 +44,13 @@ def upgrade() -> None:
             ["user_id"], ["users.id"], name=op.f("brief_app_preferences_user_id_fkey"), ondelete="CASCADE"
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("brief_app_preferences_pkey")),
+        comment="A rule the user set in chat for how the brief reads one of their apps.",
+    )
+    op.create_index(
+        "ix_brief_app_preferences_integration_id",
+        "brief_app_preferences",
+        ["integration_id"],
+        unique=False,
     )
     op.create_index(
         "ix_brief_app_preferences_user_id", "brief_app_preferences", ["user_id"], unique=False
@@ -51,5 +58,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index("ix_brief_app_preferences_integration_id", table_name="brief_app_preferences")
     op.drop_index("ix_brief_app_preferences_user_id", table_name="brief_app_preferences")
     op.drop_table("brief_app_preferences")
