@@ -693,7 +693,10 @@ class TrackedTodoService:
             raise LookupError(f"Reopened todos {list(todo_ids)} belong to no user {user_id}")
         now = datetime.now(UTC)
         for doc in await todo_repository.find_by_ids(user_id, list(todo_ids)):
-            if doc.completed or doc.scheduled_at is not None:
+            if doc.completed:
+                continue
+            if doc.scheduled_at is not None:
+                await TrackedTodoService.schedule_execution(doc.id, doc.scheduled_at)
                 continue
             step = reopened_next_step(doc, hours.timezone, now)
             armed = await todo_repository.update_if_scheduled_at(
