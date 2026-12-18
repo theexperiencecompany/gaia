@@ -5,7 +5,8 @@ import type { ImageProps } from "next/image";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { BrandIcon, resolveBrandIconSrc } from "@/components/seo/BrandIcon";
+import { BrandIcon } from "@/components/seo/BrandIcon";
+import { resolveBrandIconSrc } from "@/components/seo/brandIconSrc";
 import { BRAND_LOGO_PATHS } from "@/config/brandLogos";
 
 vi.mock("next/image", () => ({

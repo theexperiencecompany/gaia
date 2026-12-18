@@ -107,6 +107,7 @@
 @source "../../../components/navigation/NavbarMenu.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
 @source "../../../components/seo/BrandIcon.tsx";
+@source "../../../components/seo/brandIconSrc.ts";
 @source "../../../components/seo/FAQAccordion.tsx";
 @source "../../../components/seo/JsonLd.tsx";
 @source "../../../components/seo/PageBreadcrumbs.tsx";
