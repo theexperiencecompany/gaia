@@ -600,6 +600,7 @@ unfixable = [
 # not a debugging leftover. The lint rules and the llm-stub both run as CLIs, and
 # wake-word training is a standalone ML pipeline outside the app entirely.
 "tools/**/*.py" = ["T20"]
+"verification/**/*.py" = ["T20"]  # the model checks run as a CLI; their verdicts and traces are printed output
 "libs/wake-word/**/*.py" = ["T20"]  # standalone ML pipeline outside the app; prints are its output
 "**/migrations/**/*.py" = ["INP001", "N999", "ANN"]  # migration runners are not namespace packages and skip annotations
 "**/__init__.py" = ["F401"]  # re-export modules intentionally re-export imported names
