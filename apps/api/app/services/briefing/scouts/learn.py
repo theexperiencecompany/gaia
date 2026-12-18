@@ -32,6 +32,7 @@ from app.constants.llm import ModelUse, ReasoningLevel
 from app.constants.scouts import (
     SCOUT_ARG_CARD_CHARS,
     SCOUT_LEARN_LABEL,
+    SCOUT_LEARN_TEMPERATURE,
     SCOUT_LISTING_CHARS,
     SCOUT_MAX_FAN_OUT,
     SCOUT_MAX_LEARN_CALLS,
@@ -185,7 +186,7 @@ def learn_prompt(
     command = command_tool(tools)
     return SCOUT_LEARN_PROMPT.format(
         app=integration.name,
-        tools="\n".join(tool_card(tool) for tool in tools.values()),
+        tools="\n".join(tool_card(tools[name]) for name in sorted(tools)),
         listing=SCOUT_LISTING.format(tool=command, listing=listing)
         if command is not None and listing
         else "",
@@ -407,7 +408,10 @@ async def _decide(run: _Run, prompt: str) -> LearnAnswer:
         prompt,
         label=SCOUT_LEARN_LABEL,
         config=metered_config(run.user_id),
-        options=StructuredCallOptions(use=ModelUse.HELPER, reasoning=ReasoningLevel.LIGHT),
+        # Same tool list, same answer: no reasoning (which drops the temperature) and no sampling.
+        options=StructuredCallOptions(
+            use=ModelUse.HELPER, reasoning=ReasoningLevel.OFF, temperature=SCOUT_LEARN_TEMPERATURE
+        ),
     )
 
 
