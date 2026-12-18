@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
 
 from app.models.user_models import AuthenticatedUser
 from app.services.todos.open_state import next_occurrence
@@ -40,6 +41,32 @@ LOAD_USER = "app.utils.auth_utils.load_user_context"
 
 
 class TestComputeNextRun:
+    @pytest.mark.regression
+    @time_machine.travel(datetime(2026, 11, 1, 6, 10, tzinfo=UTC), tick=False)
+    def test_a_daily_run_in_the_repeated_dst_hour_is_after_now(self):
+        anchor = datetime(2026, 10, 31, 5, 30, tzinfo=UTC)
+
+        next_run = next_occurrence("daily", "America/New_York", anchor=anchor)
+
+        assert next_run == datetime(2026, 11, 1, 6, 30, tzinfo=UTC)
+
+    @pytest.mark.parametrize(
+        ("now", "expected"),
+        [
+            (datetime(2026, 11, 1, 5, 30, tzinfo=UTC), datetime(2026, 11, 2, 6, 30, tzinfo=UTC)),
+            (datetime(2026, 11, 1, 6, 0, tzinfo=UTC), datetime(2026, 11, 1, 6, 30, tzinfo=UTC)),
+            (datetime(2026, 11, 1, 6, 30, tzinfo=UTC), datetime(2026, 11, 2, 6, 30, tzinfo=UTC)),
+        ],
+        ids=["at the first pass", "between the passes", "at the second pass"],
+    )
+    def test_the_repeated_dst_hour_is_decided_at_its_boundaries(self, now, expected):
+        anchor = datetime(2026, 10, 31, 5, 30, tzinfo=UTC)
+
+        with time_machine.travel(now, tick=False):
+            next_run = next_occurrence("daily", "America/New_York", anchor=anchor)
+
+        assert next_run == expected
+
     def test_offset_form_tz_does_not_crash_and_is_correct(self):
         """Regression: a stored +05:30 offset must resolve 9 AM IST to 03:30 UTC, not silently fall back to UTC."""
         next_run = next_occurrence("0 9 * * *", "+05:30")
