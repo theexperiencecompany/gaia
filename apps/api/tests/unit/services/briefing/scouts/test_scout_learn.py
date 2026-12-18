@@ -417,3 +417,53 @@ async def test_a_utility_answer_that_still_picks_calls_is_learned_by_its_calls(a
 
     assert learned.recipe is not None and learned.recipe.watch is not None
     assert [s.external_id for s in learned.signals] == ["d1"]
+
+
+async def test_a_command_named_as_a_tool_runs_through_the_servers_one_command_tool(
+    apps: Apps,
+) -> None:
+    """Dec 19 live: PostHog's learn named alerts-list as a tool; only exec-read exists."""
+    apps.answers["exec_read"] = (
+        '{"results": [{"id": "a1", "name": "Signups dropped", "state": "firing"}]}'
+    )
+    apps.decided = LearnAnswer(
+        utility=False,
+        lookups=[],
+        calls=[_call("alerts", "alert-list", {"limit": 5}, LearnQuestion.BROKEN)],
+    )
+    posthog = ScoutIntegration(integration_id="posthog", name="PostHog")
+
+    learned = await learn_scout(ADA, "u1", posthog, _tools(exec_read))
+
+    assert learned.recipe is not None and learned.recipe.watch is not None
+    assert learned.recipe.watch.calls[0].steps[0].args == {
+        "command": 'call --json alert-list {"limit": 5}',
+        "context": "alerts",
+    }
+    assert [s.title for s in learned.signals] == ["Signups dropped"]
+
+
+async def test_a_fanned_out_call_runs_over_the_list_that_holds_the_field_it_reads(
+    apps: Apps,
+) -> None:
+    """Dec 19 live: Manufact groups servers by organization; the longest list held no serverId."""
+    apps.decided = LearnAnswer(
+        utility=False,
+        lookups=[LearnLookup(name="servers", tool="list_inboxes", args={})],
+        calls=[_call("threads", "list_threads", {"inbox_id": "$each.serverId"}, each="servers")],
+    )
+    apps.answers["list_inboxes"] = {
+        "organizations": [
+            {"id": "o1", "servers": [{"serverId": "s1"}]},
+            {"id": "o2", "servers": []},
+            {"id": "o3", "servers": []},
+        ]
+    }
+    apps.fanned["list_threads"] = [{"threads": [{"id": "i1", "title": "Error rate up"}]}]
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(list_inboxes, list_threads))
+
+    assert learned.recipe is not None and learned.recipe.watch is not None
+    each = learned.recipe.watch.calls[0].steps[1]
+    assert isinstance(each, ForEachStep)
+    assert each.for_each == "$steps.servers.organizations.0.servers"
