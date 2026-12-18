@@ -22785,7 +22785,9 @@
         "enum": [
           "connect_failed",
           "read_failed",
-          "no_read_tools"
+          "no_read_tools",
+          "not_shared",
+          "down"
         ],
         "title": "ReadIssue",
         "type": "string"
@@ -22796,7 +22798,9 @@
           "signed_out",
           "connect_failed",
           "read_failed",
-          "no_read_tools"
+          "no_read_tools",
+          "not_shared",
+          "down"
         ],
         "title": "ReadReason",
         "type": "string"
@@ -32013,13 +32017,20 @@
             "title": "App",
             "type": "string"
           },
+          "down_days": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Down Days",
+            "type": "integer"
+          },
           "reason": {
             "$ref": "#/components/schemas/ReadReason"
           }
         },
         "required": [
           "app",
-          "reason"
+          "reason",
+          "down_days"
         ],
         "title": "UnreadSource",
         "type": "object"

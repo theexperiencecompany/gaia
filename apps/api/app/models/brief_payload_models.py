@@ -162,6 +162,8 @@ class UnreadSource(BaseModel):
 
     app: str
     reason: Annotated[ReadReason, BeforeValidator(_read_reason)]
+    #: Briefs in a row a down app has not answered, this one included; 0 for any other reason.
+    down_days: int = Field(default=0, ge=0)
 
 
 class BriefingTallies(BaseModel):

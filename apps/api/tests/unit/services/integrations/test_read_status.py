@@ -10,11 +10,9 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations import read_status
 from app.services.integrations.read_status import (
-    UnreadIntegration,
     read_reason,
     record_first_read,
     record_read,
-    unread_integrations,
 )
 
 USER_ID = make_user_id()
@@ -114,21 +112,3 @@ class TestRecordRead:
         await record_read(USER_ID, "notion", None)
 
         announced.assert_not_awaited()
-
-
-async def test_the_unread_integrations_are_named_with_their_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    records = [
-        _record("notion", IntegrationStatus.CONNECTED, ReadIssue.READ_FAILED),
-        _record("github", IntegrationStatus.EXPIRED),
-        _record("linear", IntegrationStatus.CONNECTED),
-    ]
-    listed = AsyncMock(return_value=records)
-    monkeypatch.setattr(user_integration_repository, "list_for_user", listed)
-
-    assert await unread_integrations(USER_ID) == [
-        UnreadIntegration("github", "GitHub", ReadReason.SIGNED_OUT),
-        UnreadIntegration("notion", "Notion", ReadReason.READ_FAILED),
-    ]
-    listed.assert_awaited_once_with(USER_ID)

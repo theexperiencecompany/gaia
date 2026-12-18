@@ -22,6 +22,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
 from app.models.scout_models import (
+    AppState,
     RefreshedScouts,
     RememberedSignal,
     ScoutOutcome,
@@ -29,7 +30,6 @@ from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.models.user_models import UserDocument
-from app.services.briefing.scouts.learning import LearnSlot
 from app.services.briefing.scouts.memory import remember
 from app.services.briefing.scouts.metrics import record_scout_turn
 from app.services.briefing.scouts.redis_client import scouts_redis
@@ -39,28 +39,36 @@ from app.services.integrations.read_status import record_first_read, record_read
 from app.services.user_activity.status import activity_status_of
 from shared.py.wide_events import log
 
-#: Outcomes whose rows are an app's first read: its backlog, never news.
+#: Outcomes whose rows are an app's first read after a learn: never said to be new.
 _FIRST_READS = frozenset({ScoutOutcome.LEARNED, ScoutOutcome.ADOPTED})
-#: Outcomes that read the app: each stamps its first read, so a later baseline read is news.
-_READ_OUTCOMES = frozenset({*_FIRST_READS, ScoutOutcome.REPLAYED, ScoutOutcome.BASELINE})
-#: Skips whose cause another writer owns on the integration's record: the sign-in's status, or
-#: a record naming no integration at all.
-_NOT_A_READ = frozenset({ScoutSkipReason.SIGNED_OUT, ScoutSkipReason.UNKNOWN_INTEGRATION})
+#: Outcomes that read the app.
+_READ_OUTCOMES = frozenset({*_FIRST_READS, ScoutOutcome.REPLAYED})
+#: The issue each unread state leaves on the integration's record; a sign-in's status is the
+#: record's own, written where sign-ins die.
+_ISSUES = {
+    AppState.NOT_SHARED: ReadIssue.NOT_SHARED,
+    AppState.BROKEN: ReadIssue.READ_FAILED,
+    AppState.DOWN: ReadIssue.DOWN,
+}
+#: Skips that say nothing about whether the app can be read: this brief simply did not try.
+_NOT_TRIED = frozenset(
+    {
+        ScoutSkipReason.SIGNED_OUT,
+        ScoutSkipReason.UNKNOWN_INTEGRATION,
+        ScoutSkipReason.OUT_OF_TIME,
+    }
+)
 
 
 async def _recorded(user_id: str, result: ScoutResult) -> ScoutResult:
     """Record on the integration whether this brief read it, and why not."""
-    if result.skip_reason in _NOT_A_READ:
+    if result.skip_reason in _NOT_TRIED:
         return result
-    if result.outcome is ScoutOutcome.SKIPPED:
-        issue = (
-            ReadIssue.NO_READ_TOOLS
-            if result.skip_reason is ScoutSkipReason.NO_READ_ONLY_TOOLS
-            else ReadIssue.READ_FAILED
-        )
-        await record_read(user_id, result.integration_id, issue)
-        return result
-    await record_read(user_id, result.integration_id, None)
+    if result.skip_reason is ScoutSkipReason.NO_READ_ONLY_TOOLS:
+        issue: ReadIssue | None = ReadIssue.NO_READ_TOOLS
+    else:
+        issue = _ISSUES.get(result.state)
+    await record_read(user_id, result.integration_id, issue)
     return result
 
 
@@ -80,13 +88,12 @@ async def run_scouts(user: UserDocument) -> list[ScoutResult]:
         log.set_ns("scouts", skipped=skipped.value)
         return []
     slots = asyncio.Semaphore(SCOUT_CONCURRENCY)
-    learn = LearnSlot()
     cap_at = asyncio.get_running_loop().time() + SCOUT_TIME_CAP.total_seconds()
 
     async def turn(integration: ScoutIntegration) -> ScoutResult:
         # The turn's own timeout starts once it holds a slot; the brief's cap runs throughout.
         async with slots:
-            return await scout_turn(user, integration, cap_at, learn)
+            return await scout_turn(user, integration, cap_at)
 
     turns = await asyncio.gather(*(turn(i) for i in await scout_integrations(user.id)))
     results = list(await asyncio.gather(*(_recorded(user.id, r) for r in turns)))
@@ -96,7 +103,7 @@ async def run_scouts(user: UserDocument) -> list[ScoutResult]:
         "scouts",
         outcomes={r.integration_id: r.outcome.value for r in results},
         skip_reasons={r.integration_id: r.skip_reason.value for r in results if r.skip_reason},
-        baseline_for={r.integration_id: r.missed.value for r in results if r.missed},
+        states={r.integration_id: r.state.value for r in results},
         signal_count=sum(len(r.signals) for r in results),
     )
     return results
@@ -106,7 +113,7 @@ async def run_scouts(user: UserDocument) -> list[ScoutResult]:
 async def _remembered(
     user_id: str, results: list[ScoutResult], seen: datetime
 ) -> list[RememberedSignal]:
-    """Remember every signal and stamp each app's first read together; a first read's rows are its backlog.
+    """Remember every signal and stamp each app's first read; rows a learn first read are never said new.
 
     Stamped here, where the rows are remembered, so a read at connect time never uses it up.
     """
@@ -118,8 +125,8 @@ async def _remembered(
         if result.outcome not in _READ_OUTCOMES:
             continue
         stamped = await record_first_read(user_id, result.integration_id)
-        # A learn or adoption reads a backlog whatever the stamp held; a baseline read only its first time.
-        if result.outcome in _FIRST_READS or (result.outcome is ScoutOutcome.BASELINE and stamped):
+        # A learn's rows, and a replay's that is the app's first read ever, were open before GAIA looked.
+        if result.outcome in _FIRST_READS or stamped:
             first_reads.add(result.integration_id)
     return [
         r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
@@ -171,7 +178,7 @@ async def scout_signals(user: UserDocument, now: datetime) -> ScoutSignals:
 async def learn_connected_integration(
     user: UserDocument, integration_id: str
 ) -> ScoutResult | None:
-    """Scout an integration the user just connected; None when no scout watches it."""
+    """Learn an integration the user just connected or reconnected; None when no scout watches it."""
     if await _scouts_skipped(user.id) is not None:
         return None
     integration = next(
@@ -180,4 +187,4 @@ async def learn_connected_integration(
     )
     if integration is None:
         return None
-    return await _recorded(user.id, await run_scout(user, integration, LearnSlot()))
+    return await _recorded(user.id, await run_scout(user, integration, relearn=True))

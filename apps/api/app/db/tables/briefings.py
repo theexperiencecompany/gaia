@@ -268,23 +268,6 @@ class ScoutRecipeRow(Base):
     )
 
 
-class ScoutRecipeFailureRow(Base):
-    """A user whose replay of a recipe failed since it was learned."""
-
-    __tablename__ = "scout_recipe_failures"
-
-    recipe_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("scout_recipes.id", ondelete="CASCADE"), nullable=False
-    )
-    user_id: Mapped[str] = user_id_column()
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (
-        PrimaryKeyConstraint("recipe_id", "user_id"),
-        Index("ix_scout_recipe_failures_user_id", "user_id"),
-    )
-
-
 class ScoutRow(Base):
     """What GAIA learned to watch in one of a user's integrations for the brief."""
 
@@ -301,9 +284,9 @@ class ScoutRow(Base):
         Text, ForeignKey("scout_recipes.id", ondelete="SET NULL")
     )
     learned_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
-    failed_learns: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    next_learn_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    failed_replays: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    down_since: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="When its app first did not answer, in the run it has not answered"
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

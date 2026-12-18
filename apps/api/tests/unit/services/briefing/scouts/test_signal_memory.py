@@ -282,7 +282,9 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         ),
     ]
     monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=results))
-    monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=True))
+    # Linear was read by earlier briefs; Slack's learn is new.
+    first_read = AsyncMock(side_effect=lambda _u, integration_id: integration_id == "slack")
+    monkeypatch.setattr(scout_service, "record_first_read", first_read)
     monkeypatch.setattr(
         scout_service,
         "remember",
@@ -404,7 +406,7 @@ class TestWhatChangedSinceTheLastBrief:
     [
         (ScoutOutcome.REPLAYED, True, True),
         (ScoutOutcome.REPLAYED, False, False),
-        (ScoutOutcome.BASELINE, True, False),
+        (ScoutOutcome.LEARNED, True, False),
     ],
     ids=["complete-replay", "page-may-hold-more", "first-read"],
 )
@@ -462,3 +464,32 @@ async def test_a_gone_row_with_no_state_on_record_was_last_seen_open(
     assert found.title == "ENG-8"
     assert found.detail is not None
     assert "(last seen open)" in found.detail
+
+
+@pytest.mark.regression
+@pytest.mark.usefixtures("fake_redis")
+async def test_an_apps_first_read_ever_is_never_news_even_by_replay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Dec 16: Manufact's first stamped read was 50 old rows; a connect-time learn leaves the replay first."""
+    results = [
+        ScoutResult(
+            integration_id="manufact",
+            app="Manufact",
+            outcome=ScoutOutcome.REPLAYED,
+            signals=[_signal("dep-6", app="Manufact")],
+        )
+    ]
+    monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=results))
+    monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        scout_service,
+        "remember",
+        AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+    )
+
+    signals = await scout_service.scout_signals(
+        UserDocument(email="user@example.com", id=USER_ID), NOW
+    )
+
+    assert [r.baseline for r in signals.remembered] == [True]

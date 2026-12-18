@@ -16767,13 +16767,13 @@ export interface components {
          * @description Why GAIA could not read a signed-in integration the last time it tried; stored on its record.
          * @enum {string}
          */
-        ReadIssue: "connect_failed" | "read_failed" | "no_read_tools";
+        ReadIssue: "connect_failed" | "read_failed" | "no_read_tools" | "not_shared" | "down";
         /**
          * ReadReason
          * @description Why GAIA cannot read an integration now: a dead sign-in, or the record's read issue.
          * @enum {string}
          */
-        ReadReason: "signed_out" | "connect_failed" | "read_failed" | "no_read_tools";
+        ReadReason: "signed_out" | "connect_failed" | "read_failed" | "no_read_tools" | "not_shared" | "down";
         /**
          * RecentlyCompletedBucket
          * @description The todos completed today; the summary card never offers to expand it.
@@ -20668,6 +20668,11 @@ export interface components {
         UnreadSource: {
             /** App */
             app: string;
+            /**
+             * Down Days
+             * @default 0
+             */
+            down_days: number;
             reason: components["schemas"]["ReadReason"];
         };
         /**

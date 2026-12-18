@@ -75,18 +75,6 @@ SIGNAL_MEMORY_RETENTION: Final = timedelta(days=90)
 #: How recently an app must say an item was created for a brief to call its first sighting new.
 SIGNAL_NEW_WITHIN: Final = timedelta(days=1)
 
-#: A baseline read's tool, by the verbs its name carries, best first: what is new for the
-#: user, then a plain list, then a search, then a lookup. A name with none ranks last.
-BASELINE_VERB_RANKS: Final[tuple[frozenset[str], ...]] = (
-    frozenset({"recent", "notifications", "inbox", "unread", "assigned"}),
-    frozenset({"list", "all"}),
-    frozenset({"search", "find", "query"}),
-    frozenset({"get", "fetch", "read", "retrieve"}),
-)
-#: The step a baseline read replays its one call as.
-BASELINE_STEP_ID: Final[str] = "baseline"
-#: How much of a baseline call's text answer (an MCP tool's failure) the skip keeps as its reason.
-BASELINE_TEXT_ANSWER_CHARS: Final[int] = 200
 #: Keys the reader maps an item's fields by when no recipe names them; the first one held is read.
 #: The id keys' order is what keeps an item's id the same across relearns.
 READER_ID_KEYS: Final[tuple[str, ...]] = ("id", "uuid", "key", "identifier", "number", "slug")
@@ -143,16 +131,8 @@ READER_UPDATED_KEYS: Final[tuple[str, ...]] = (
     "updated",
 )
 
-#: Wait before the next learn after the 1st, 2nd and 3rd-or-later failed learn in a row.
-SCOUT_RELEARN_BACKOFF: Final[tuple[timedelta, ...]] = (
-    timedelta(days=1),
-    timedelta(days=3),
-    timedelta(days=7),
-)
-
-#: Briefs in a row a working scout's app may fail to answer before the scout learns again:
-#: an outage or rate limit passes, while calls the app now refuses for good never will.
-SCOUT_REPLAY_FAILURES_BEFORE_RELEARN: Final[int] = 3
+#: Briefs in a row an app may not answer before the brief asks the user, once, to check it.
+SCOUT_DOWN_DAYS_BEFORE_ASK: Final[int] = 3
 
 #: The ARQ task a newly connected integration enqueues so the next brief already scouts it.
 LEARN_SCOUT_TASK: Final[str] = "learn_scout"
