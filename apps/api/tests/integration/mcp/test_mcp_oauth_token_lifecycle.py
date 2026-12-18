@@ -21,9 +21,10 @@ import pytest
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
 from app.models.mcp_config import MCPConfig, OAuthDiscovery
+from app.services.mcp import mcp_token_store
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
-from app.services.mcp.mcp_token_store import GrantFate, MCPTokenStore
+from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.token_management import try_refresh_token
 
 INTEGRATION_ID = "cimd-integration"
@@ -142,12 +143,12 @@ class _InMemoryTokenStore(MCPTokenStore):
 
     async def forget_rejected_grant(
         self, integration_id: str, refresh_token: str, client_id: str | None = None
-    ) -> GrantFate:
+    ) -> mcp_token_store.GrantFate:
         if refresh_token != self._refresh_token:
-            return GrantFate.REPLACED
+            return mcp_token_store.GrantFate.REPLACED
         self._access_token = None
         self._refresh_token = None
-        return GrantFate.FORGOTTEN
+        return mcp_token_store.GrantFate.FORGOTTEN
 
 
 @pytest.fixture

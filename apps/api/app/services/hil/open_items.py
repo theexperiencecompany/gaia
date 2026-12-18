@@ -36,6 +36,7 @@ from app.services.hil.answer_check import (
     SaidTurn,
     choice_refusal,
     load_said_turn,
+    offers_choice,
     reason_refusal,
     words_refusal,
 )
@@ -196,7 +197,7 @@ async def chat_question_answered(
     offering = [
         question
         for question in asked
-        if choice is None or choice_refusal(_question_item(question), choice) is None
+        if choice is None or offers_choice(_question_item(question), choice)
     ]
     if len(offering) != 1:
         return None

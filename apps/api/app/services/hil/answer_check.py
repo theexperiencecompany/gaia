@@ -189,10 +189,13 @@ def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str |
             return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
 
 
+def offers_choice(item: OpenItem, choice: str) -> bool:
+    """Whether the item offers that option; a question with no options offers none."""
+    return _plain(choice) in {_plain(c) for c in item.choices}
+
+
 def choice_refusal(item: OpenItem, choice: str | None) -> str | None:
-    if not item.choices or (
-        choice is not None and _plain(choice) in {_plain(c) for c in item.choices}
-    ):
+    if not item.choices or (choice is not None and offers_choice(item, choice)):
         return None
     offered = " or ".join(f"“{c}”" for c in item.choices)
     return f"That isn't recorded: “{item.summary}” offered {offered}; pass the one they chose in choice."
