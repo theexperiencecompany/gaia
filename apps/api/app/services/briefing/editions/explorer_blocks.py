@@ -8,7 +8,7 @@ The day's calendar is the edition's own block, placed after the first group of i
 from datetime import date, time
 from typing import Literal, TypedDict
 
-from app.constants.briefing import EDITION_ROWS_SHOWN
+from app.constants.briefing import EDITION_ROWS_SHOWN, BriefOutcome
 from app.constants.integrations import GOOGLE_CALENDAR_INTEGRATION_ID
 from app.models.brief_composition_models import (
     BriefBlock,
@@ -142,10 +142,17 @@ ExplorerBlock = (
 )
 
 
+def _outcome_word(outcome: BriefOutcome | None) -> str | None:
+    """Print an outcome as its own word; plain news with no word of its own prints none."""
+    if outcome is None or outcome is BriefOutcome.CHANGED:
+        return None
+    return outcome.value.capitalize()
+
+
 def _item(item: BriefingItem) -> ExplorerItem:
     return {
         "verb": item.action.value.capitalize() if item.action is not None else None,
-        "outcome": item.outcome.value.capitalize() if item.outcome is not None else None,
+        "outcome": _outcome_word(item.outcome),
         "title": item.text,
         "detail": item.detail,
         "logo": logo_key(item.source),

@@ -209,6 +209,7 @@ async def _read(
             due_before=span.end,
             open_own=reads.open_own,
             user_done=reads.completed.since(since).user if spec.recaps_week else [],
+            goal_terms=tuple(term for goal in standing.goals for term in goal.terms),
         ),
     )
     briefs = await briefing_repository.list_recent(user.id, limit=RECENT_BRIEFS_RECALLED)

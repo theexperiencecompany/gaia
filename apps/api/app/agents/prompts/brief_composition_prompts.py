@@ -97,7 +97,8 @@ open; never lead with it when anything new needs the user.
   "Items"). Most important group first, most important item first within it.
   state is what every item of the group is: needs_you (each carries an action), done (each
   finished: approved, landed, drafted, booked, sent, finished), in_progress (each started and
-  still running) or worth_knowing (each moved or arrived and needs nothing: outcome changed). Split items of different states into their own groups; code
+  still running) or worth_knowing (each moved or arrived and needs nothing: its own word, new, paid, merged,
+  closed or recovered, and changed only when none fits). Split items of different states into their own groups; code
   checks every item against its group's state.
   Every heading is checked against its group's state and the items under it, so each must be
   true of every one:
