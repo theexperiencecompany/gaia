@@ -22,7 +22,6 @@ from app.models.scout_models import (
     ScoutStatus,
     ScoutWatch,
 )
-from shared.py.ids import new_object_id
 
 _START = datetime(2026, 10, 20, 7, 0, tzinfo=UTC)
 _DAY = timedelta(days=1)
@@ -82,9 +81,7 @@ class TestScouts:
             "fp-1",
             status=ScoutStatus.WATCHING,
             recipe_id=recipe.id,
-            failed_learns=2,
-            next_learn_at=_START + _DAY,
-            failed_replays=1,
+            down_since=_START + _DAY,
         )
 
         await scouts.replace(scout)
@@ -97,10 +94,10 @@ class TestScouts:
         await scouts.create(_scout("fp-1"))
         await scouts.create(_scout("fp-1", user_id=SOMEONE_ELSE))
 
-        await scouts.replace(_scout("fp-2", failed_learns=3))
+        await scouts.replace(_scout("fp-2", status=ScoutStatus.BROKEN))
 
         [owned] = await scouts.list_for_user(OWNER)
-        assert (owned.tool_fingerprint, owned.failed_learns) == ("fp-2", 3)
+        assert (owned.tool_fingerprint, owned.status) == ("fp-2", ScoutStatus.BROKEN)
         assert [s.tool_fingerprint for s in await scouts.list_for_user(SOMEONE_ELSE)] == ["fp-1"]
 
     async def test_a_relearn_replaces_the_one_scout_per_integration(self, scouts):
@@ -160,20 +157,13 @@ class TestScoutRecipes:
         assert stored == _recipe().model_copy(update={"id": stored.id, "watch": _WATCH})
         assert await recipes.get(stored.id) == stored
 
-    async def test_a_relearn_replaces_the_recipe_in_place_and_clears_its_failures(
-        self, recipes, pg_engine: AsyncEngine
-    ):
+    async def test_a_relearn_replaces_the_recipe_in_place(self, recipes, pg_engine: AsyncEngine):
         first = await recipes.store(_recipe().model_copy(update={"watch": _WATCH}))
-        await recipes.add_failed_user(first.id, U1)
 
         again = await recipes.store(_recipe().model_copy(update={"learned_at": _START + _DAY}))
 
         assert again.id == first.id
-        assert (again.learned_at, again.watch, again.failed_user_ids) == (
-            _START + _DAY,
-            None,
-            set(),
-        )
+        assert (again.learned_at, again.watch) == (_START + _DAY, None)
         async with pg_engine.connect() as connection:
             count = await connection.scalar(text("SELECT count(*) FROM scout_recipes"))
         assert count == 1
@@ -184,14 +174,6 @@ class TestScoutRecipes:
         assert (await recipes.store(_recipe())).id == first.id
         assert (await recipes.store(_recipe(user_id=OWNER))).id != first.id
 
-    async def test_a_recipe_stored_with_failed_users_keeps_them(self, recipes):
-        recipe = _recipe().model_copy(update={"failed_user_ids": {U1, U2}})
-
-        stored = await recipes.store(recipe)
-
-        assert stored.failed_user_ids == {U1, U2}
-        assert (await recipes.get(stored.id)).failed_user_ids == {U1, U2}
-
     async def test_a_recipe_that_cannot_be_read_back_after_storing_is_an_error(
         self, recipes, monkeypatch
     ):
@@ -199,20 +181,6 @@ class TestScoutRecipes:
 
         with pytest.raises(RepositoryError, match=r"scout recipe \w{24} vanished mid-store"):
             await recipes.store(_recipe())
-
-    async def test_each_failing_user_counts_once(self, recipes):
-        recipe = await recipes.store(_recipe())
-
-        await recipes.add_failed_user(recipe.id, U1)
-        await recipes.add_failed_user(recipe.id, U1)
-        counted = await recipes.add_failed_user(recipe.id, U2)
-
-        assert counted is not None and counted.failed_user_ids == {U1, U2}
-        other = await recipes.store(_recipe(fingerprint="fp-2"))
-        assert (await recipes.get(other.id)).failed_user_ids == set()
-
-    async def test_failing_a_recipe_that_is_gone_returns_none(self, recipes):
-        assert await recipes.add_failed_user(new_object_id(), U1) is None
 
 
 class TestScoutsOnARecipe:
