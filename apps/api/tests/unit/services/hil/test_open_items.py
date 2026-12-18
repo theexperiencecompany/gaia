@@ -47,6 +47,7 @@ QUESTIONS = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
 CHAT = "tg-conv"
 Q1 = stable_object_id("q1")
+Q2 = stable_object_id("q2")
 
 
 def _asked(approval_id: str) -> ApprovalRequested:
@@ -765,6 +766,16 @@ class TestAChatQuestionAnsweredByTheHandOff:
     ) -> None:
         said = replace(_said("yes, delete both"), at=datetime.now(UTC) - timedelta(minutes=30))
         assert await self._read(seams, said, [_chat_question()]) is None
+
+    @pytest.mark.regression
+    async def test_a_picked_option_names_the_question_that_offered_it_not_a_free_form_one(
+        self, seams: Seams
+    ) -> None:
+        picked = _chat_question().model_copy(update={"choices": ["Work", "Personal"]})
+        free_form = _chat_question().model_copy(update={"id": Q2, "subject_name": "Which city?"})
+        said = _said("the work one", Notice(id="n0", text="Unrelated.", origin="question"))
+
+        assert await self._read(seams, said, [picked, free_form], "the work one", "Work") is picked
 
     async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
         seams.asked.return_value = [_chat_question()]
