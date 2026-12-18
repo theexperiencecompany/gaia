@@ -384,6 +384,18 @@ class TestAGroupHoldsWhatItsStateSays:
                 "block 1 (items), item 5 has action review, which a done group does not hold; "
                 "move it to a needs_you group",
             ),
+            (
+                "done",
+                _placed(4, outcome="changed", title="Lisbon flights moved"),
+                "block 1 (items), item 4 has outcome changed, which a done group does not "
+                "hold; move it to a worth_knowing group",
+            ),
+            (
+                "worth_knowing",
+                _placed(2, outcome="booked", title="Offsite venues"),
+                "block 1 (items), item 2 has outcome booked, which a worth_knowing group does "
+                "not hold; move it to a done group",
+            ),
         ],
     )
     def test_an_item_its_groups_state_does_not_hold_is_named_with_where_it_belongs(
@@ -399,6 +411,7 @@ class TestAGroupHoldsWhatItsStateSays:
             ("needs_you", _placed(1, action="reply", title="Acme invoice")),
             ("done", _placed(2, outcome="booked", title="Offsite venues")),
             ("in_progress", _placed(3, outcome="started", title="Board deck numbers")),
+            ("worth_knowing", _placed(4, outcome="changed", title="Lisbon flights moved")),
         ],
     )
     def test_an_item_its_groups_state_holds_is_no_problem(
@@ -454,6 +467,36 @@ class TestEachBlockHasItsShape:
             )
             == []
         )
+
+    @pytest.mark.parametrize(
+        ("item", "problem"),
+        [
+            (
+                _placed(5, action="review", title="Review GitHub and Linear permissions"),
+                "block 1 (items), item 5: the edition prints review before the title, so the "
+                "title must not open with it again",
+            ),
+            (
+                _placed(2, outcome="booked", title="booked: the offsite venues"),
+                "block 1 (items), item 2: the edition prints booked before the title, so the "
+                "title must not open with it again",
+            ),
+        ],
+    )
+    def test_a_title_opening_with_the_word_printed_before_it_is_sent_back(
+        self, item: dict[str, object], problem: str
+    ) -> None:
+        """Live brief, Dec 16: the edition printed "Review Review GitHub and Linear permissions"."""
+        state = "needs_you" if item["action"] else "done"
+        group = {"kind": "items", "state": state, "heading": "Account checks", "items": [item]}
+
+        assert problem in _problems(group)
+
+    def test_a_title_whose_first_word_only_starts_like_its_action_holds(self) -> None:
+        item = _placed(5, action="review", title="Reviewers asked for the checkout bug")
+        group = {"kind": "items", "state": "needs_you", "heading": "Code", "items": [item]}
+
+        assert _problems(group) == []
 
     def test_an_item_the_composition_left_untitled_is_named(self) -> None:
         untitled: dict[str, object] = {

@@ -16,7 +16,6 @@ from app.constants.briefing import (
     MAX_BRIEF_CHARTS,
     MAX_LINE_SERIES,
     MIN_TREND_POINTS,
-    BriefOutcome,
 )
 from app.models.brief_composition_models import (
     BriefBlockKind,
@@ -31,13 +30,15 @@ from app.models.brief_composition_models import (
     ComposedQuote,
     placed_items,
 )
-from app.models.brief_item_models import GroupState
+from app.models.brief_item_models import GroupState, side_state
 from app.models.brief_pool_models import DataSeries, SeriesShape
 from app.services.briefing.candidates.subjects import same_text_key
 from app.services.briefing.fact_pool.groups import pool_groups
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.slots import SlotValues, slot_problems
 
+#: What may trail an item title's first word: "Review:" still opens with "review".
+_FIRST_WORD_PUNCTUATION = ":;,.-"
 #: The strings each kind of block writes.
 WRITTEN_FIELDS: dict[BriefBlockKind, tuple[str, ...]] = {
     "lead": (),
@@ -58,6 +59,12 @@ def _missing(where: str, name: str, text: str | None) -> list[str]:
     return [] if (text or "").strip() else [says.NO_TEXT.format(where=where, name=name)]
 
 
+def _opens_with(title: str, word: str) -> bool:
+    """Whether the title's first word is the word, whatever its case or trailing punctuation."""
+    first = title.split(maxsplit=1)[0] if title.strip() else ""
+    return first.strip(_FIRST_WORD_PUNCTUATION).casefold() == word
+
+
 def _item_problems(where: str, item: ComposedItem, pool: FactPool, *, leads: bool) -> list[str]:
     at = says.ITEM_AT.format(where=where, id=item.id)
     candidate = pool.items.get(item.id)
@@ -66,6 +73,8 @@ def _item_problems(where: str, item: ComposedItem, pool: FactPool, *, leads: boo
     problems = _missing(at, "title", item.title)
     if (item.action is None) == (item.outcome is None):
         problems.append(says.ACTION_OR_OUTCOME.format(at=at))
+    elif _opens_with(item.title, side := (item.action or item.outcome)):
+        problems.append(says.TITLE_REPEATS_SIDE.format(at=at, side=side))
     if candidate.outcome is not None and item.outcome is None:
         problems.append(says.LINE_GIVES_OUTCOME.format(at=at, outcome=candidate.outcome.value))
     if candidate.action is not None and item.action is None:
@@ -150,26 +159,12 @@ def _lead_problems(where: str, index: int, block: ComposedLead, pool: FactPool) 
     return problems
 
 
-# The outcomes each group state holds; a needs_you group holds actions instead.
-_STATE_OUTCOMES: dict[GroupState, frozenset[BriefOutcome]] = {
-    GroupState.DONE: frozenset(BriefOutcome) - {BriefOutcome.STARTED, BriefOutcome.FAILED},
-    GroupState.IN_PROGRESS: frozenset({BriefOutcome.STARTED}),
-}
-
-
-def _state_of(item: ComposedItem) -> GroupState | None:
-    """Return the group state an item's action or outcome belongs in; None when none holds it."""
-    if item.action is not None:
-        return GroupState.NEEDS_YOU
-    return next((s for s, held in _STATE_OUTCOMES.items() if item.outcome in held), None)
-
-
 def _state_problems(where: str, block: ComposedItems) -> list[str]:
     """Name each item the group's declared state does not hold, and the state that does."""
     problems: list[str] = []
     for item in block.items:
         side = item.action or item.outcome
-        belongs = _state_of(item)
+        belongs = side_state(item.action, item.outcome)
         if side is None or belongs is block.state:
             continue
         said = says.ITEM_SIDE.format(side="action" if item.action else "outcome", value=side.value)

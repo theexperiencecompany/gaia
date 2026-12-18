@@ -193,6 +193,9 @@ FREQUENCY_CLAIMS: Final[tuple[str, ...]] = (
 # Voice attempts per brief, each mend shown what it wrote and what broke the facts; past the
 # last the brief is not sent and the team is alerted (briefing.checked_call).
 MAX_VOICE_ATTEMPTS: Final[int] = 3
+#: Sentences one line of the brief's message may hold: a bullet is a sentence or two, never a
+#: paragraph (the first line may hold its greeting besides).
+MESSAGE_LINE_MAX_SENTENCES: Final[int] = 2
 
 # The user's own todos due today or overdue the daily brief weighs as candidates.
 DUE_TODO_CANDIDATES_LIMIT: Final[int] = 20

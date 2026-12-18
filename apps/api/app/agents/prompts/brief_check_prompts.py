@@ -49,6 +49,9 @@ LEAD_IS_BACKLOG = (
     "lead with something that needs them today, or with nothing"
 )
 
+TITLE_REPEATS_SIDE = (
+    "{at}: the edition prints {side} before the title, so the title must not open with it again"
+)
 ITEM_IN_WRONG_GROUP = "{at} has {said}, which {group} group does not hold; {home}"
 ITEM_SIDE = "{side} {value}"
 #: A group state with its article, as "which a done group does not hold" says it.
