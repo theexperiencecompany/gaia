@@ -13,7 +13,7 @@ failure injection; these functions take a Path and touch no network or DB.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 import os
 from pathlib import Path
 from typing import Literal, Unpack
@@ -43,6 +43,7 @@ ID_A = "6a70ad010000000000000001"
 ID_B = "6a70ad020000000000000002"
 SAME_SECOND_A = "6a70ad554e0de79bddbe0001"
 SAME_SECOND_B = "6a70ad554e0de79bddbe0002"
+LATER = datetime(2026, 2, 1, tzinfo=UTC)
 
 
 def task(
@@ -57,10 +58,12 @@ def task(
 ) -> GaiaTaskProjection:
     return {
         "id": doc_id,
-        "canvas": canvas,
-        "activity": activity,
-        "observations": observations,
-        "log": log,
+        "bodies": {
+            "canvas": canvas,
+            "activity": activity,
+            "observations": observations,
+            "log": log,
+        },
         "meta": {
             **todo_projection_meta(title, **fields),
             "references": [],
@@ -200,7 +203,9 @@ def test_the_task_folder_is_read_only_so_sed_i_cannot_replace_a_body(tmp_path: P
 def test_a_read_only_folder_is_still_rewritten_when_the_body_changes(tmp_path: Path) -> None:
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE)
 
-    written = materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha", canvas="# v2\n")], GUIDE)
+    written = materialize_gaia_tasks(
+        tmp_path, [task(ID_A, "Alpha", canvas="# v2\n", updated_at=LATER)], GUIDE
+    )
 
     folder = tmp_path / gtv.GAIA_TASKS_DIRNAME / "alpha-00000001"
     assert written == 1
@@ -368,12 +373,12 @@ def test_re_running_a_sync_with_unchanged_tasks_rewrites_nothing(tmp_path: Path)
 def test_editing_only_one_body_still_rewrites_the_folder(
     tmp_path: Path, field: Literal["canvas", "activity", "observations", "log"], value: str
 ) -> None:
-    # The folder name is unchanged by a body edit, so the hash gate is the only
-    # thing that can notice — if it hashes the wrong fields the agent reads its
-    # own stale notes back forever.
+    # The folder name is unchanged by a body edit, so updated_at is the only thing
+    # that can notice; Postgres moves it on every write to the todo.
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE)
-    edited = task(ID_A, "Alpha")
-    edited[field] = value
+    edited = task(ID_A, "Alpha", updated_at=LATER)
+    assert edited["bodies"] is not None
+    edited["bodies"][field] = value
 
     written = materialize_gaia_tasks(tmp_path, [edited], GUIDE)
 
@@ -432,16 +437,31 @@ def test_a_task_that_fails_mid_write_is_not_stamped_as_synced(
     assert (tmp_path / gtv.GAIA_TASKS_DIRNAME / "alpha-00000001" / "log.md").exists()
 
 
-def test_the_signature_reflects_the_log_and_the_meta_and_not_just_the_canvas(
+def test_the_signature_follows_the_meta_never_the_bodies(
     tmp_path: Path,
 ) -> None:
     base = task(ID_A, "Alpha", canvas="C", log="L")
 
-    assert per_doc_signature(base) != per_doc_signature(task(ID_A, "Alpha", canvas="C", log="L2"))
-    assert per_doc_signature(base) != per_doc_signature(
-        task(ID_A, "Alpha", canvas="C", log="L", completed=True)
-    )
-    assert per_doc_signature(base) == per_doc_signature(task(ID_A, "Alpha", canvas="C", log="L"))
+    assert per_doc_signature(base) != per_doc_signature(task(ID_A, "Alpha", updated_at=LATER))
+    assert per_doc_signature(base) != per_doc_signature(task(ID_A, "Alpha", completed=True))
+    assert per_doc_signature(base) == per_doc_signature(task(ID_A, "Alpha", canvas="C2", log="L2"))
+
+
+def test_a_stale_folder_without_its_bodies_fails_loudly(tmp_path: Path) -> None:
+    unloaded = task(ID_A, "Alpha")
+    unloaded["bodies"] = None
+
+    with pytest.raises(ValueError, match="bodies were not loaded"):
+        materialize_gaia_tasks(tmp_path, [unloaded], GUIDE)
+
+
+def test_only_a_task_written_since_or_whose_folder_is_gone_is_stale(tmp_path: Path) -> None:
+    materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha"), task(ID_B, "Beta")], GUIDE)
+    remove_tree(tmp_path / gtv.GAIA_TASKS_DIRNAME / "beta-00000002")
+    current = [task(ID_A, "Alpha"), task(ID_B, "Beta"), task(SAME_SECOND_A, "Gamma")]
+
+    assert gtv.stale_task_ids(tmp_path, current) == [ID_B, SAME_SECOND_A]
+    assert gtv.stale_task_ids(tmp_path, [task(ID_A, "Alpha", updated_at=LATER)]) == [ID_A]
 
 
 # ── hostile titles: user-supplied, straight into a path ──────────────
