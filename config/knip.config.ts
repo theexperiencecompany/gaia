@@ -511,6 +511,13 @@ const config: KnipConfig = {
       ignoreDependencies: ["react", "react-dom"],
     },
 
+    // ── TLA-ts models ────────────────────────────────────────────────
+    "verification/typescript": {
+      // The tla CLI loads each model by glob and calls its exported actions and invariants.
+      entry: ["**/*.tla.ts"],
+      includeEntryExports: false,
+    },
+
     // ── Wake-word Library ────────────────────────────────────────────
     "libs/wake-word": {
       entry: ["src/index.ts"],
