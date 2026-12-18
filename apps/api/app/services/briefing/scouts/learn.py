@@ -11,6 +11,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+import json
 import re
 
 from langchain_core.tools import BaseTool
@@ -75,6 +76,8 @@ _AUTHOR_ARGS = frozenset(
 _AUTHOR_QUERY = re.compile(r"(?<![-\w])(?:from|author|creator|sender|by):\s*(?:@me\b|\$account\.)")
 _ME_VALUES = frozenset({"me", "@me", "self", "current_user", "currentuser()"})
 _UNKNOWN_MODEL = "unknown"
+#: $each.<field> in a fanned-out call's args.
+_EACH_FIELD = re.compile(r"\$each\.([A-Za-z0-9_.-]+)")
 #: Keys an unreadable answer's shape names in a dropped call's reason.
 _SHAPE_KEYS = 8
 
@@ -238,7 +241,16 @@ class _Lookup:
     answer: object
 
 
-async def _lookup(run: _Run, lookup: LearnLookup) -> _Lookup | str:
+def _each_fields(lookup: str, calls: Sequence[LearnedCall]) -> frozenset[str]:
+    """Return the fields of one listed record that the calls fanning out over a lookup read."""
+    found: set[str] = set()
+    for call in calls:
+        if call.each == lookup:
+            found |= {m.group(1).split(".")[0] for m in _EACH_FIELD.finditer(json.dumps(call.args))}
+    return frozenset(found)
+
+
+async def _lookup(run: _Run, lookup: LearnLookup, fields: frozenset[str]) -> _Lookup | str:
     """Test-run a lookup and return where its records are; else why it cannot be used."""
     step = ToolStep(id=lookup.name, tool=lookup.tool, args=dict(lookup.args))
     try:
@@ -246,7 +258,7 @@ async def _lookup(run: _Run, lookup: LearnLookup) -> _Lookup | str:
     except AppError as exc:
         return f"lookup failed: {_why(exc)}"
     answer = answer_of(values.get(lookup.name))
-    listed = list_path(answer)
+    listed = list_path(answer, fields)
     if listed is None:
         return "the lookup listed nothing to run over"
     path = f"$steps.{lookup.name}.{listed[1]}" if listed[1] else f"$steps.{lookup.name}"
@@ -322,10 +334,52 @@ async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> 
     return _Tried(recipe, signals, answers)
 
 
+def _command_args(
+    tool: BaseTool, command: str, args: Mapping[str, JsonValue], why: str
+) -> dict[str, JsonValue]:
+    """Return a command-style call: its one command, and each other required note saying why."""
+    line = f"call --json {command} {json.dumps(dict(args))}"
+    notes = required_args(tool) - {_COMMAND_ARG}
+    return {_COMMAND_ARG: line, **dict.fromkeys(sorted(notes), why)}
+
+
+def _through_command(answer: LearnAnswer, command: str, tool: BaseTool) -> LearnAnswer:
+    """Run every call that names a command of the server as a tool through its one command tool.
+
+    PostHog's learn named its commands (alerts-list) as tools, though only exec-read exists (Dec 19).
+    """
+    lookups = [
+        lookup
+        if lookup.tool == command
+        else lookup.model_copy(
+            update={
+                "tool": command,
+                "args": _command_args(tool, lookup.tool, lookup.args, lookup.name),
+            }
+        )
+        for lookup in answer.lookups
+    ]
+    calls = [
+        call
+        if call.tool == command
+        else call.model_copy(
+            update={"tool": command, "args": _command_args(tool, call.tool, call.args, call.kind)}
+        )
+        for call in answer.calls
+    ]
+    return answer.model_copy(update={"lookups": lookups, "calls": calls})
+
+
 def _checked(
     answer: LearnAnswer, tools: Mapping[str, BaseTool]
 ) -> tuple[LearnAnswer, dict[str, str]]:
-    """Drop what cannot run (unknown tools, bad names) and what reads the user's own output."""
+    """Drop what cannot run (unknown tools, bad names) and what reads the user's own output.
+
+    On a command-style server a call naming one of its commands as a tool runs through its one tool.
+    """
+    command = command_tool(tools)
+    if command is not None:
+        answer = _through_command(answer, command, tools[command])
     dropped: dict[str, str] = {}
     lookups = []
     for lookup in answer.lookups[:SCOUT_MAX_LEARN_LOOKUPS]:
@@ -381,7 +435,12 @@ async def learn_scout(
             learned_at=now,
         )
         return Learned(signals=[], recipe=verdict, dropped=dropped)
-    tried_lookups = await asyncio.gather(*(_lookup(run, lookup) for lookup in answer.lookups))
+    tried_lookups = await asyncio.gather(
+        *(
+            _lookup(run, lookup, _each_fields(lookup.name, answer.calls))
+            for lookup in answer.lookups
+        )
+    )
     lookups: dict[str, _Lookup] = {}
     for lookup, tried in zip(answer.lookups, tried_lookups, strict=True):
         if isinstance(tried, str):
