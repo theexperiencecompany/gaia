@@ -8,10 +8,9 @@ disposable.
 
 Distinct from conversation_service._delete_checkpoint_threads, which deletes
 everything containing the conversation id because the conversation itself is
-going away. A live reset must be conservative: only the threads this
-conversation demonstrably owns (anchored suffix, never a substring), and never
-one with pending writes on its head — that is an in-flight run whose rows would
-vanish underneath it.
+going away. A live reset must be conservative: only the two threads this
+conversation owns by name, and never one with pending writes on its head — that
+is an in-flight run whose rows would vanish underneath it.
 """
 
 from typing import NamedTuple
@@ -32,8 +31,8 @@ async def reset_conversation_threads(
 ) -> ThreadReset | None:
     """Delete the checkpoint threads this conversation owns; None when there is no checkpointer pool.
 
-    Owned: the comms thread, the executor's, and any <integration>_executor_<conv> thread
-    the removed handoff tool left. Spawn threads are left to checkpoint retention.
+    Owned: the comms thread and the executor's, looked up by key. Spawn threads are left
+    to checkpoint retention.
     keep_conversation_thread spares the comms thread. Raises on a checkpointer failure.
     """
     manager = await get_checkpointer_manager()
@@ -42,15 +41,11 @@ async def reset_conversation_threads(
         return None
     checkpointer = manager.get_checkpointer()
 
-    # Compared with `right()` not LIKE: the ids are full of underscores that LIKE
-    # would need escaped.
     executor_thread = f"{EXECUTOR_THREAD_PREFIX}{conversation_id}"
-    suffix = f"_{executor_thread}"
     async with pool.connection() as conn, conn.cursor() as cur:
         await cur.execute(
-            "SELECT DISTINCT thread_id FROM checkpoints "
-            "WHERE thread_id IN (%s, %s) OR right(thread_id, %s) = %s",
-            (conversation_id, executor_thread, len(suffix), suffix),
+            "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id IN (%s, %s)",
+            (conversation_id, executor_thread),
         )
         thread_ids = [
             row[0]
