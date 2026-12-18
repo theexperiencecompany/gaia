@@ -49,6 +49,7 @@
       "answer": "It is another name for an AI assistant: software that handles tasks for a person the way a human virtual assistant would, such as managing an inbox, booking meetings or keeping a to-do list. Voice assistants like Siri and Alexa are one kind; productivity assistants like GAIA focus on email, calendar and tasks."
     }
   ],
+  "relatedGuide": "ai-assistant",
   "relatedComparisons": [
     "chatgpt",
     "claude",

@@ -148,9 +148,17 @@ const alternativeTo = markdownFamily<AlternativeData>({
     ]),
 });
 
-const learn = markdownFamily<GlossaryTerm>({
+interface GlossaryTermWithGuide extends GlossaryTerm {
+  readonly guide?: GuideData;
+}
+
+const learn = markdownFamily<GlossaryTermWithGuide>({
   slugs: getAllGlossaryTermSlugs,
-  load: getGlossaryTerm,
+  load: async (slug) => {
+    const term = await getGlossaryTerm(slug);
+    if (!term?.relatedGuide) return term;
+    return { ...term, guide: await getGuide(term.relatedGuide) };
+  },
   render: (data) =>
     document([
       `# ${data.term}`,
@@ -159,6 +167,11 @@ const learn = markdownFamily<GlossaryTerm>({
       data.extendedDescription,
       `## ${t("glossary.how_gaia_uses")} ${data.term}`,
       data.howGaiaUsesIt,
+      ...(data.guide && data.relatedGuide
+        ? [
+            `${link(data.guide.heading, absoluteUrl(`/${data.relatedGuide}`))}: ${oneLine(data.guide.metaDescription)}`,
+          ]
+        : []),
       faqSection(t("common.faq"), data.faqs),
     ]),
 });

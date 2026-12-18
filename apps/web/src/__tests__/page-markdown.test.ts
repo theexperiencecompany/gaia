@@ -161,6 +161,15 @@ describe("GET /<path>.md", () => {
     expect(body).toContain(`## How GAIA Uses ${data.term}`);
   });
 
+  it("links a glossary term to the guide that targets the same query", async () => {
+    const guide = await getGuide("ai-assistant");
+    const body = await expectMarkdownFor(
+      "learn/ai-assistant",
+      `${BASE_URL}/learn/ai-assistant`,
+    );
+    expect(body).toContain(`[${guide.heading}](${BASE_URL}/ai-assistant)`);
+  });
+
   it("renders an automation combo from its data", async () => {
     const data = await getCombo("gmail-slack");
     if (!data) throw new Error("fixture combo missing");
