@@ -26,6 +26,7 @@ from app.models.scout_models import (
     Signal,
 )
 from app.models.user_models import UserDocument
+from app.services.briefing.preferences import learn_rules, rules_of
 from app.services.briefing.scouts.failure import failure_state
 from app.services.briefing.scouts.learn import learn_scout
 from app.services.briefing.scouts.recipes import adopt, store_learned
@@ -78,7 +79,8 @@ async def learn(
 
     private stores the recipe as the user's own: a relearn after their replay broke.
     """
-    learned = await learn_scout(playbook_user(user), user.id, integration, tools)
+    rules = learn_rules(await rules_of(user.id), integration.integration_id)
+    learned = await learn_scout(playbook_user(user), user.id, integration, tools, rules)
     now = datetime.now(UTC)
     if learned.recipe is None:
         await scouts_repository.replace(

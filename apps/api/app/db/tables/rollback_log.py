@@ -65,6 +65,7 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "briefing_state_shuffle_bags": "user_id",
     "pending_brief_items": "id",
     "scout_recipes": "id",
+    "brief_app_preferences": "id",
     "scouts": "id",
     "signal_memory": "id",
     "email_verdicts": "message_id",

@@ -185,6 +185,11 @@ changed, or a sign-in memory rules out stays in needs you, and says why.
 {profile}
 {fence}
 
+## The reader's own rules for their apps (follow them over your own judgement)
+{fence}
+{app_rules}
+{fence}
+
 ## What each app's rows answer
 A row found by its scout says which question its call answers: what needs the user, what is
 broken or at risk, what changed in their things or things they follow, a number that matters, or
@@ -270,6 +275,8 @@ at 9:30 AM · 11. [GAIA] in progress: Restock order for the linen line | outcome
 Why: the spike and its cause are one story, so the cause leads and the chart shows its size.
 A standup never leads, and a heading names what its items are about."""
 
+#: The rules line when the reader set none for their apps.
+NO_APP_RULES = "(none set)"
 #: What the composer is told of the reader when memory holds no note on them.
 NO_PROFILE = "(memory holds no note on them: judge each sign-in by its own words)"
 

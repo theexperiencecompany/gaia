@@ -10,6 +10,7 @@ from app.agents.prompts.brief_composition_prompts import (
     COMPOSITION_EXAMPLES,
     COMPOSITION_PROMPT,
     DAILY_FRAME,
+    NO_APP_RULES,
     NO_PROFILE,
     WEEKLY_FRAME,
 )
@@ -118,3 +119,15 @@ def test_who_the_reader_is_sits_fenced_and_a_reader_memory_knows_nothing_of_says
     assert "lives in Surat" in with_profile
     assert "lives in Surat" not in unfenced(with_profile)
     assert NO_PROFILE in without
+
+
+def test_the_readers_own_rules_for_their_apps_reach_the_composer_fenced() -> None:
+    """Founder (Dec 19): "stop showing X" said in chat must hold in every brief."""
+    ruled = replace(_CONTEXT, app_rules=["Slack: only DMs"])
+    prompt = composition_prompt(
+        FactPool(items={}, series=[], quotes=[], goals=[], context=ruled), DAILY_FRAME, ""
+    )
+
+    assert "- Slack: only DMs" in prompt
+    assert "Slack: only DMs" not in unfenced(prompt)
+    assert NO_APP_RULES in composition_prompt(_pool(), DAILY_FRAME, "")

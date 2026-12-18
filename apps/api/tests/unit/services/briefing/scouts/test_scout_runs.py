@@ -249,7 +249,7 @@ def scouts(
     monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> Iterator[Scouts]:
     s = Scouts()
-    s.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+    s.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
         signals=[_signal(integration, "learned-1")],
         recipe=_recipe(integration, fingerprint=tools.fingerprint),
     )
@@ -292,6 +292,8 @@ def scouts(
     monkeypatch.setattr(scout_recipes_repository, "find_shared", s.find_shared)
     monkeypatch.setattr(scout_recipes_repository, "get", s.get_recipe)
     monkeypatch.setattr(turn, "learn_scout", s.learn)
+    monkeypatch.setattr(turn, "rules_of", AsyncMock(return_value=[]))
+    monkeypatch.setattr(service, "rules_of", AsyncMock(return_value=[]))
     monkeypatch.setattr(replay, "watch", s.watch)
     monkeypatch.setattr(service, "activity_status_of", activity)
     monkeypatch.setattr(service, "is_paid", paid)
@@ -323,7 +325,7 @@ class TestReplayOrLearn:
         scouts.learn.assert_not_awaited()
 
     async def test_a_learn_that_finds_utility_says_so(self, scouts: Scouts) -> None:
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[],
             recipe=_recipe(integration, owner=None, watch=None),
         )
@@ -815,7 +817,7 @@ class TestSharedRecipes:
     async def test_a_learn_whose_calls_carry_none_of_the_users_data_is_shared(
         self, scouts: Scouts
     ) -> None:
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[], recipe=_recipe(integration, owner=None)
         )
 
@@ -836,6 +838,7 @@ class TestSharedRecipes:
             )
         ]
         monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
+        monkeypatch.setattr(service, "rules_of", AsyncMock(return_value=[]))
         monkeypatch.setattr(service, "record_first_read", AsyncMock(return_value=True))
         monkeypatch.setattr(
             service,
@@ -854,7 +857,7 @@ class TestWhatEachScoutIsHanded:
     ) -> None:
         await service.run_scouts(USER)
 
-        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools())
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), [])
 
     async def test_a_user_with_no_profile_learns_as_nobody_in_utc(self, scouts: Scouts) -> None:
         bare = UserDocument(id=USER_ID, email="a@b.c", name=None, timezone=None)

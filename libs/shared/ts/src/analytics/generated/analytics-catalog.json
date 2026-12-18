@@ -79,7 +79,8 @@
               "notifications",
               "preferences",
               "custom_instructions",
-              "voice"
+              "voice",
+              "brief_app_rules"
             ],
             "title": "Area",
             "type": "string"
