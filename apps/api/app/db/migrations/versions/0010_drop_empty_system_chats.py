@@ -1,7 +1,7 @@
 """Delete the system conversations GAIA created and never wrote to, now that each opens with its first entry.
 
-Revision ID: 0009_drop_empty_system_chats
-Revises: 0008_todo_done_ends_schedule
+Revision ID: 0010_drop_empty_system_chats
+Revises: 0009_todo_done_ends_schedule
 Create Date: 2026-12-16
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0009_drop_empty_system_chats"
-down_revision: str | Sequence[str] | None = "0008_todo_done_ends_schedule"
+revision: str = "0010_drop_empty_system_chats"
+down_revision: str | Sequence[str] | None = "0009_todo_done_ends_schedule"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
