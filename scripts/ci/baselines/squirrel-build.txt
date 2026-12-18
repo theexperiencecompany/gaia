@@ -49,7 +49,6 @@ score:Security=96
 /alternative-to/linear	content/keyword-stuffing/keyword-stuffing	linear
 /alternative-to/missive	content/keyword-stuffing/keyword-stuffing	email
 /alternative-to/motion	content/keyword-stuffing/keyword-stuffing	calendar
-/alternative-to/motion	content/keyword-stuffing/keyword-stuffing	motion
 /alternative-to/n8n	content/keyword-stuffing/keyword-stuffing	automation
 /alternative-to/notion	content/keyword-stuffing/keyword-stuffing	notion
 /alternative-to/notion-ai	content/keyword-stuffing/keyword-stuffing	notion
@@ -281,7 +280,6 @@ score:Security=96
 /de/alternative-to/jira	content/keyword-stuffing/keyword-stuffing	jira
 /de/alternative-to/lindy-ai	content/keyword-stuffing/keyword-stuffing	lindy
 /de/alternative-to/linear	content/keyword-stuffing/keyword-stuffing	linear
-/de/alternative-to/motion	content/keyword-stuffing/keyword-stuffing	motion
 /de/alternative-to/notion	content/keyword-stuffing/keyword-stuffing	notion
 /de/alternative-to/notion-ai	content/keyword-stuffing/keyword-stuffing	notion
 /de/alternative-to/omi	content/keyword-stuffing/keyword-stuffing	omi
@@ -458,7 +456,6 @@ score:Security=96
 /es/alternative-to/jira	content/keyword-stuffing/keyword-stuffing	jira
 /es/alternative-to/lindy-ai	content/keyword-stuffing/keyword-stuffing	lindy
 /es/alternative-to/linear	content/keyword-stuffing/keyword-stuffing	linear
-/es/alternative-to/missive	content/keyword-stuffing/keyword-stuffing	email
 /es/alternative-to/notion-ai	content/keyword-stuffing/keyword-stuffing	notion
 /es/alternative-to/omi	content/keyword-stuffing/keyword-stuffing	omi
 /es/alternative-to/openclaw	content/keyword-stuffing/keyword-stuffing	openclaw
