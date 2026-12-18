@@ -15,12 +15,9 @@ from langchain_core.tools import BaseTool, tool
 import pytest
 import time_machine
 
-from app.agents.llm.client import StructuredCallOptions
-from app.constants.llm import ReasoningLevel
 from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
 from app.models.scout_models import LearnQuestion
 from app.services.briefing.scouts import learn
-from app.services.briefing.scouts.args import CallContext
 from app.services.briefing.scouts.learn import (
     LearnAnswer,
     LearnedCall,
@@ -498,19 +495,38 @@ def test_the_same_tools_in_any_order_give_the_same_prompt(apps: Apps) -> None:
     assert learn_prompt(TWITTER, forward, None, []) == learn_prompt(TWITTER, backward, None, [])
 
 
-async def test_the_learn_samples_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Reasoning drops the temperature, so the learn runs with neither: one tool list, one answer."""
-    seen: dict[str, object] = {}
+def test_the_answer_most_runs_share_is_kept_whatever_each_run_named_its_calls() -> None:
+    """Dec 19: three learns of PostHog gave a recipe once and a utility twice; the learn kept whichever came."""
+    mentions = LearnAnswer(
+        utility=False, lookups=[], calls=[_call("mentions", "recent_search", {"q": "@me"})]
+    )
+    renamed = LearnAnswer(
+        utility=False, lookups=[], calls=[_call("at_me", "recent_search", {"q": "@me"})]
+    )
+    utility = LearnAnswer(utility=True, lookups=[], calls=[])
 
-    async def structured(schema: object, prompt: str, **kwargs: object) -> LearnAnswer:
-        seen.update(kwargs)
-        return LearnAnswer(utility=True, lookups=[], calls=[])
+    assert learn.most_agreed([utility, mentions, renamed]) is mentions
+    assert learn.most_agreed([utility, utility, mentions]) is utility
 
-    monkeypatch.setattr(learn, "ainvoke_structured", structured)
-    run = learn._Run(ADA, "u1", TWITTER, {}, CallContext({}, _NOW))
 
-    await learn._decide(run, "prompt")
+async def test_the_learn_asks_three_times_and_keeps_the_shared_answer(
+    apps: Apps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = iter(
+        [
+            LearnAnswer(utility=True, lookups=[], calls=[]),
+            LearnAnswer(utility=False, lookups=[], calls=[_call("dms", "get_dm_events", {})]),
+            LearnAnswer(utility=False, lookups=[], calls=[_call("my_dms", "get_dm_events", {})]),
+        ]
+    )
 
-    options = seen["options"]
-    assert isinstance(options, StructuredCallOptions)
-    assert (options.reasoning, options.temperature) == (ReasoningLevel.OFF, 0.0)
+    async def decide(_run: object, _prompt: str) -> LearnAnswer:
+        return next(answers)
+
+    monkeypatch.setattr(learn, "_decide", decide)
+    apps.answers["get_dm_events"] = [{"id": "d1", "text": "hi"}]
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+    assert learned.recipe is not None and learned.recipe.watch is not None
+    assert [s.external_id for s in learned.signals] == ["d1"]
