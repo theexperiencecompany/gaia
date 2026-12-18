@@ -76,10 +76,14 @@ export const CONFIG: BestHubConfig = {
     "Monitors email, calendar, and tasks across your tools and acts before you ask.",
   pickBody:
     "GAIA is a proactive personal AI assistant. It runs workflows on a schedule or when something happens in your tools, and works inside Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Todoist, Linear and more. It remembers your preferences across every conversation, and you can reach it from the web, the desktop app or WhatsApp, Telegram and iMessage. Its code is source-available under the PolyForm Noncommercial license, so you can read exactly how your data is handled.",
-  pickCompareHref: "/compare/chatgpt",
-  pickCompareLabel: "See GAIA vs ChatGPT head-to-head",
-  pickAlternativeHref: "/alternative-to/chatgpt",
-  pickAlternativeLabel: "Best ChatGPT alternative guide",
+  pickLinks: [
+    { href: "/compare/chatgpt", label: "See GAIA vs ChatGPT head-to-head" },
+    {
+      href: "/alternative-to/chatgpt",
+      label: "Best ChatGPT alternative guide",
+    },
+    { href: "/ai-assistant", label: "What GAIA does as an AI assistant" },
+  ],
   rankedSlugs: RANKED_SLUGS,
   bestFor: {
     chatgpt: "On-demand answers, drafts, and code",

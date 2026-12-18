@@ -1,0 +1,96 @@
+{
+  "slug": "ai-desktop-assistant",
+  "metaTitle": "AI Desktop Assistant for Mac, Windows and Linux",
+  "metaDescription": "An AI desktop assistant one shortcut away on Mac, Windows and Linux: voice, screenshots, clipboard and your email, calendar and tasks. What GAIA does.",
+  "keywords": [
+    "ai desktop assistant",
+    "ai assistant for pc",
+    "ai assistant for mac",
+    "ai assistant for windows",
+    "ai assistant for linux",
+    "desktop ai assistant app",
+    "cross platform ai assistant",
+    "ai assistant app"
+  ],
+  "breadcrumbName": "AI Desktop Assistant",
+  "heading": "An AI desktop assistant one shortcut away",
+  "answer": "An AI desktop assistant lives on your computer and works with what is on your screen. GAIA's app runs on macOS, Windows and Linux: press Cmd or Ctrl+Shift+G, or say 'Hey GAIA', and it works across your email, calendar and tasks.",
+  "sections": [
+    {
+      "heading": "Always one shortcut away",
+      "paragraphs": [
+        "Press Cmd or Ctrl+Shift+G anywhere to open the assistant popup over whatever you are doing, or start hands-free with the 'Hey GAIA' wake word. The wake word is detected on your device, so no audio leaves the machine until you start talking to GAIA."
+      ]
+    },
+    {
+      "heading": "What it can do on your computer",
+      "paragraphs": [
+        "From a desktop conversation GAIA can:"
+      ],
+      "bullets": [
+        "Take a screenshot of the screen you are on and tell you what it sees",
+        "Read and write your clipboard",
+        "Open a link in your default browser",
+        "Open an app by name and list your open windows (macOS only, for now)",
+        "Run a browser task in a cloud browser to fill in a form or look something up"
+      ]
+    },
+    {
+      "heading": "The same assistant everywhere",
+      "paragraphs": [
+        "The desktop app is the same GAIA as the web app, with the same chats, memory and connected apps: Gmail or Outlook, Google Calendar, Slack, Notion, Linear, Todoist and more. Voice mode is a real spoken conversation. The app signs in to GAIA Cloud or to a self-hosted GAIA server."
+      ]
+    }
+  ],
+  "limits": {
+    "heading": "What the desktop app does not do",
+    "items": [
+      "It cannot move your mouse or type into other apps; its computer actions are the ones listed above.",
+      "It does not watch your screen continuously. It takes a screenshot when a conversation needs one.",
+      "It needs an internet connection. There is no offline mode.",
+      "Voice and browser tasks are part of GAIA Cloud and not available on a self-hosted server."
+    ]
+  },
+  "faqs": [
+    {
+      "question": "Is there an AI assistant app for Windows?",
+      "answer": "Yes. GAIA's desktop app runs on Windows with the same popup, wake word and voice mode as on macOS and Linux."
+    },
+    {
+      "question": "Can an AI desktop assistant see my screen?",
+      "answer": "GAIA takes a screenshot of the screen you are on when you ask, and tells you what it sees. It does not watch continuously."
+    },
+    {
+      "question": "Does the desktop app work with a self-hosted GAIA?",
+      "answer": "Yes. Enter your server's address at sign-in instead of signing in to GAIA Cloud."
+    }
+  ],
+  "related": [
+    {
+      "href": "/download",
+      "label": "Download GAIA",
+      "description": "The desktop app for macOS, Windows and Linux."
+    },
+    {
+      "href": "/ai-assistant-that-uses-your-computer",
+      "label": "An AI assistant that uses your computer",
+      "description": "Exactly which desktop actions GAIA can take."
+    },
+    {
+      "href": "/ai-assistant-that-can-see-your-screen",
+      "label": "An AI assistant that can see your screen",
+      "description": "Screenshots, what GAIA reads from them, and privacy."
+    },
+    {
+      "href": "/ai-assistant-like-jarvis",
+      "label": "AI assistant like Jarvis",
+      "description": "Voice, wake word and an assistant that acts first."
+    },
+    {
+      "href": "/ai-assistant-whatsapp-telegram-imessage",
+      "label": "AI assistant on WhatsApp, Telegram and iMessage",
+      "description": "Your assistant in the chat apps you already use."
+    }
+  ],
+  "updated": "2026-12-18"
+}

@@ -11,18 +11,15 @@ export function BestHubPick({ config }: BestHubConfigProps) {
         {config.pickBody}
       </p>
       <div className="flex flex-wrap gap-4 text-sm">
-        <Link
-          href={canonicalHref(config.pickCompareHref)}
-          className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
-        >
-          {config.pickCompareLabel}
-        </Link>
-        <Link
-          href={canonicalHref(config.pickAlternativeHref)}
-          className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
-        >
-          {config.pickAlternativeLabel}
-        </Link>
+        {config.pickLinks.map((link) => (
+          <Link
+            key={link.href}
+            href={canonicalHref(link.href)}
+            className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+          >
+            {link.label}
+          </Link>
+        ))}
       </div>
     </section>
   );

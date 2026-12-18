@@ -15,6 +15,7 @@
   ],
   "category": "ai-concepts",
   "howGaiaUsesIt": "GAIA does not run local LLMs and cannot be pointed at a local model server such as Ollama or LM Studio. It runs on hosted models from supported providers, and a self-hosted install also needs an API key for one of them (OpenAI or Google Gemini). Self-hosting with Docker keeps GAIA's databases and services, including your email, task, and calendar data, on your own infrastructure, but each model request is still sent to the provider you choose. If everything must stay on your machine, use a local tool such as Ollama or LM Studio directly.",
+  "relatedGuide": "self-hosted-ai-assistant",
   "relatedTerms": [
     "self-hosting",
     "data-sovereignty",

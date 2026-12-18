@@ -14,6 +14,7 @@
   ],
   "category": "development",
   "howGaiaUsesIt": "GAIA is source-available (PolyForm Noncommercial), with the entire codebase available on GitHub. This includes the AI agents, backend API, web frontend, desktop app, mobile app, and all integrations.",
+  "relatedGuide": "self-hosted-ai-assistant",
   "relatedTerms": [
     "self-hosting",
     "model-context-protocol",
