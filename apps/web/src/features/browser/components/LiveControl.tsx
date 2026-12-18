@@ -74,7 +74,7 @@ function ControlPill({
       transition={FADE}
     >
       {driving ? (
-        <Spinner size="sm" color="current" className="shrink-0 text-accent" />
+        <Spinner size="sm" color="accent" className="shrink-0" />
       ) : (
         <CursorInWindowIcon className="size-5 shrink-0 text-warning" />
       )}
