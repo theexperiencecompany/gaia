@@ -14,7 +14,6 @@ vi.mock("@/features/landing/components/sections/FinalSection", () => ({
   default: () => null,
 }));
 vi.mock("@/hooks/ui/usePlatformDetection", () => ({
-  GITHUB_RELEASES_BASE: "https://github.com/theexperiencecompany/gaia/releases",
   usePlatformDetection: () => ({
     detectedDesktop: null,
     isDesktopReleaseLoading: false,

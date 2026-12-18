@@ -224,7 +224,6 @@ score:Security=96
 /automate/zoom-drive	content/keyword-stuffing/keyword-stuffing	drive
 /automate/zoom-figma	content/keyword-stuffing/keyword-stuffing	figma
 /automate/zoom-figma	content/keyword-stuffing/keyword-stuffing	zoom
-/automate/zoom-notion	content/keyword-stuffing/keyword-stuffing	notion
 /automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	microsoft
 /best-ai-email-assistant	content/keyword-stuffing/keyword-stuffing	email
 /blog	a11y/duplicate-id-aria/duplicate-id-aria	"react-aria-*" (not found)
@@ -427,7 +426,6 @@ score:Security=96
 /de/learn/named-entity-recognition	content/keyword-stuffing/keyword-stuffing	ner
 /de/learn/natural-language-processing	content/keyword-stuffing/keyword-stuffing	nlp
 /de/learn/no-code	content/keyword-stuffing/keyword-stuffing	code
-/de/learn/spam-filter	content/keyword-stuffing/keyword-stuffing	spam
 /de/learn/supervisor-agent	content/keyword-stuffing/keyword-stuffing	supervisor
 /de/learn/task-automation	content/keyword-stuffing/keyword-stuffing	aufgaben
 /de/learn/token	content/keyword-stuffing/keyword-stuffing	tokens
@@ -551,7 +549,6 @@ score:Security=96
 /es/automate/google-calendar-clickup	content/keyword-stuffing/keyword-stuffing	calendar
 /es/automate/google-calendar-clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /es/automate/google-calendar-clickup	content/keyword-stuffing/keyword-stuffing	google
-/es/automate/google-calendar-drive	content/keyword-stuffing/keyword-stuffing	drive
 /es/automate/google-calendar-drive	content/keyword-stuffing/keyword-stuffing	google
 /es/automate/google-calendar-figma	content/keyword-stuffing/keyword-stuffing	calendar
 /es/automate/google-calendar-figma	content/keyword-stuffing/keyword-stuffing	dise
@@ -1036,9 +1033,7 @@ score:Security=96
 /fr/learn/gdpr	content/keyword-stuffing/keyword-stuffing	donn
 /fr/learn/gemini-assistant	content/keyword-stuffing/keyword-stuffing	assistant
 /fr/learn/graph-based-memory	content/keyword-stuffing/keyword-stuffing	moire
-/fr/learn/inference	content/keyword-stuffing/keyword-stuffing	inf
 /fr/learn/inference	content/keyword-stuffing/keyword-stuffing	mod
-/fr/learn/llm	content/keyword-stuffing/keyword-stuffing	llm
 /fr/learn/local-llm	content/keyword-stuffing/keyword-stuffing	mod
 /fr/learn/low-code	content/keyword-stuffing/keyword-stuffing	code
 /fr/learn/meeting-fatigue	content/keyword-stuffing/keyword-stuffing	meeting
@@ -1490,8 +1485,12 @@ score:Security=96
 /use-cases/inbox-triage	content/keyword-stuffing/keyword-stuffing	action
 /use-cases/lecture-notes-summarizer	content/keyword-stuffing/keyword-stuffing	notes
 /use-cases/lecture-notes-summarizer	content/word-count/word-count
+# growth approved by aryanranderiya on 2026-12-19: production workflow copy re-created on 2026-12-15 (steps plus three related meeting workflows), not code
+/use-cases/meeting-briefing	content/keyword-stuffing/keyword-stuffing	meeting
 /use-cases/meeting-notes-summary	content/keyword-stuffing/keyword-stuffing	action
 /use-cases/meeting-notes-summary	content/word-count/word-count
+# growth approved by aryanranderiya on 2026-12-19: production workflow copy re-created on 2026-12-15 (steps plus three related meeting workflows), not code
+/use-cases/meeting-prep	content/keyword-stuffing/keyword-stuffing	meeting
 /use-cases/meeting-prep	content/word-count/word-count
 /use-cases/meeting-reminder	content/word-count/word-count
 /use-cases/monthly-subscription-audit	content/word-count/word-count

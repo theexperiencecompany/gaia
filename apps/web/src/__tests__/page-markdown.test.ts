@@ -9,6 +9,7 @@ import { GET as getLlmsFull } from "@/app/llms-full.txt/route";
 import { GET as getMarkdown } from "@/app/md/[...path]/route";
 import { getAlternative } from "@/features/alternatives/data/alternativesData";
 import { getComparison } from "@/features/comparisons/data/comparisonsData";
+import { GITHUB_RELEASES_BASE } from "@/features/download/constants";
 import { getGlossaryTerm } from "@/features/glossary/data/glossaryData";
 import { getGuide } from "@/features/guides/data/guidesData";
 import { getCombo } from "@/features/integrations/data/combosData";
@@ -17,6 +18,7 @@ import {
   SELFHOST_DOCS_URL,
 } from "@/features/landing/data/cliContent";
 import { FEATURES } from "@/features/landing/data/featuresData";
+import { FEATURED_PERSONAS } from "@/features/personas/data/featuredPersonas";
 import { getPersona } from "@/features/personas/data/personasData";
 import { getBlogPost } from "@/lib/blog";
 import { getAllFAQs, homepageFAQs } from "@/lib/faq";
@@ -249,16 +251,27 @@ describe("GET /<path>.md", () => {
   });
 
   it("renders a persona page from its data", async () => {
-    const data = await getPersona("startup-founders");
+    const data = await getPersona("students");
     if (!data) throw new Error("fixture persona missing");
     const body = await expectMarkdownFor(
-      "for/startup-founders",
-      `${BASE_URL}/for/startup-founders`,
+      "for/students",
+      `${BASE_URL}/for/students`,
     );
     expect(body.startsWith(`# ${data.title}\n`)).toBe(true);
     expect(body).toContain(data.intro);
     expect(body).toContain(`- ${data.painPoints[0]}`);
     expect(body).toContain(`### ${data.howGaiaHelps[0].title}`);
+  });
+
+  it("renders a featured role from the copy its bespoke page shows", async () => {
+    const featured = FEATURED_PERSONAS["startup-founders"];
+    const body = await expectMarkdownFor(
+      "for/startup-founders",
+      `${BASE_URL}/for/startup-founders`,
+    );
+    expect(body.startsWith(`# ${featured.breadcrumbName}\n`)).toBe(true);
+    expect(body).toContain(featured.schemaDescription);
+    expect(body).toContain(`### ${featured.faqs[0].question}`);
   });
 
   it("renders a feature page from its data", async () => {
@@ -281,6 +294,11 @@ describe("GET /<path>.md", () => {
       "| Pro | monthly | $30 | Unlimited workflows; Every integration |",
     );
     expect(pricing).not.toContain("| Free |");
+    const download = await expectMarkdownFor(
+      "download",
+      `${BASE_URL}/download`,
+    );
+    expect(download).toContain(`](${GITHUB_RELEASES_BASE})`);
     const faq = await expectMarkdownFor("faq", `${BASE_URL}/faq`);
     expect(faq).toContain(`### ${getAllFAQs()[0].question}`);
     const best = await expectMarkdownFor(
@@ -288,6 +306,8 @@ describe("GET /<path>.md", () => {
       `${BASE_URL}/best-ai-assistant`,
     );
     expect(best).toContain("## GAIA (our pick)");
+    expect(best).toMatch(/^\| 1 \| GAIA \(our pick\) \|/m);
+    expect(best).toMatch(/^\| 2 \| /m);
     const marketplace = await expectMarkdownFor(
       "marketplace",
       `${BASE_URL}/marketplace`,

@@ -17,6 +17,7 @@ import {
   CONTACT_CHANNELS,
   CONTACT_SOCIALS,
 } from "@/features/contact/data/contactChannels";
+import { GITHUB_RELEASES_BASE } from "@/features/download/constants";
 import { getAllGlossaryTerms } from "@/features/glossary/data/glossaryData";
 import { getAllCombos } from "@/features/integrations/data/combosData";
 import { marketplaceDirectoryPages } from "@/features/integrations/lib/marketplaceDirectoryPages";
@@ -137,14 +138,11 @@ function workflowLine(workflow: {
 
 async function renderBestHub(config: BestHubConfig): Promise<string> {
   const { ranked } = await loadBestHubData(config);
-  const comparisons = ranked.flatMap((pick) => {
-    const entry = {
-      title: pick.data.name,
-      url: `${siteConfig.url}${pick.compareHref}`,
-      description: pick.data.metaDescription,
-    };
-    return [entry];
-  });
+  const comparisons = ranked.map((pick) => ({
+    title: pick.data.name,
+    url: `${siteConfig.url}${pick.compareHref}`,
+    description: pick.data.metaDescription,
+  }));
   const alternatives = ranked.flatMap((pick) =>
     pick.alternativeHref
       ? [
@@ -165,12 +163,16 @@ async function renderBestHub(config: BestHubConfig): Promise<string> {
       `**Best for:** ${oneLine(config.gaiaBestFor)}. ${oneLine(config.gaiaTake)}`,
       `## ${fillCurrentYear(config.tableTitle)}`,
       table(
-        ["Assistant", "Best for", "Short version"],
-        ranked.map((pick) => [
-          pick.data.name,
-          config.bestFor[pick.data.slug] ?? "",
-          config.shortVersion[pick.data.slug] ?? "",
-        ]),
+        ["#", "Assistant", "Best for", "Short version"],
+        [
+          ["1", "GAIA (our pick)", config.gaiaBestFor, config.gaiaTake],
+          ...ranked.map((pick, index) => [
+            String(index + 2),
+            pick.data.name,
+            config.bestFor[pick.data.slug] ?? "",
+            config.shortVersion[pick.data.slug] ?? "",
+          ]),
+        ],
       ),
       faqSection("FAQ", config.faqs),
       heading(comparisons, config.comparisonsTitle),
@@ -243,7 +245,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       description,
       "## Where to use GAIA",
       bulletList([
-        "Desktop app for macOS (Intel and Apple Silicon), Windows and Linux",
+        `Desktop app for macOS (Intel and Apple Silicon), Windows and Linux: ${link("download the latest release", GITHUB_RELEASES_BASE)}`,
         `Web app: ${siteConfig.url}`,
         `Self-host with the GAIA CLI: ${siteConfig.url}/cli`,
       ]),
