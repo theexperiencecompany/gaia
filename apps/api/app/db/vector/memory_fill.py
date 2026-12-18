@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 import uuid
 
-from sqlalchemy import String, select
+from sqlalchemy import String, exists, select
 from sqlalchemy.sql import Select
 
 from app.constants.log_tags import LogTag
@@ -75,7 +75,9 @@ async def present_ids(query: PresentQuery, model: str, ids: list[str]) -> set[st
         return set((await session.execute(query(model, ids))).scalars())
 
 
-async def _memory_pages(user_id: str | None) -> AsyncIterator[list[Item]]:
+async def _memory_pages(
+    user_id: str | None, missing_under: str | None
+) -> AsyncIterator[list[Item]]:
     after: uuid.UUID | None = None
     while True:
         query = (
@@ -86,6 +88,13 @@ async def _memory_pages(user_id: str | None) -> AsyncIterator[list[Item]]:
         )
         if user_id:
             query = query.where(MemoryRecord.user_id == user_id)
+        if missing_under is not None:
+            query = query.where(
+                ~exists().where(
+                    MemoryEmbedding.memory_id == MemoryRecord.id,
+                    MemoryEmbedding.model == missing_under,
+                )
+            )
         if after is not None:
             query = query.where(MemoryRecord.id > after)
         async with memory_session() as session:
@@ -99,7 +108,9 @@ async def _memory_pages(user_id: str | None) -> AsyncIterator[list[Item]]:
         ]
 
 
-async def _episode_pages(user_id: str | None) -> AsyncIterator[list[Item]]:
+async def _episode_pages(
+    user_id: str | None, missing_under: str | None
+) -> AsyncIterator[list[Item]]:
     after: uuid.UUID | None = None
     while True:
         query = (
@@ -112,6 +123,13 @@ async def _episode_pages(user_id: str | None) -> AsyncIterator[list[Item]]:
         )
         if user_id:
             query = query.where(MemoryEpisode.user_id == user_id)
+        if missing_under is not None:
+            query = query.where(
+                ~exists().where(
+                    MemoryEpisodeEmbedding.episode_id == MemoryEpisode.id,
+                    MemoryEpisodeEmbedding.model == missing_under,
+                )
+            )
         if after is not None:
             query = query.where(MemoryEpisode.id > after)
         async with memory_session() as session:
@@ -145,14 +163,16 @@ def _episode_writer(model: str) -> Writer:
     return write
 
 
-def memory_source(model: str, user_id: str | None) -> Source:
+def memory_source(model: str, user_id: str | None, *, only_missing: bool = False) -> Source:
     """Build the source of the live memories of user_id (everyone when None)."""
-    return Source(MEMORIES, _memory_pages(user_id), memories_present, _memory_writer(model))
+    pages = _memory_pages(user_id, model if only_missing else None)
+    return Source(MEMORIES, pages, memories_present, _memory_writer(model))
 
 
-def episode_source(model: str, user_id: str | None) -> Source:
+def episode_source(model: str, user_id: str | None, *, only_missing: bool = False) -> Source:
     """Build the source of the episode summaries of user_id (everyone when None)."""
-    return Source(EPISODES, _episode_pages(user_id), episodes_present, _episode_writer(model))
+    pages = _episode_pages(user_id, model if only_missing else None)
+    return Source(EPISODES, pages, episodes_present, _episode_writer(model))
 
 
 async def fill_source(source: Source, *, model: str, dry_run: bool) -> Tally:
@@ -182,10 +202,18 @@ async def fill_source(source: Source, *, model: str, dry_run: bool) -> Tally:
     return tally
 
 
-async def fill_memory_vectors(*, apply: bool, user_id: str | None = None) -> dict[str, Tally]:
-    """Fill the missing memory and episode vectors of the active model; without apply only count."""
+async def fill_memory_vectors(
+    *, apply: bool, user_id: str | None = None, only_missing: bool = False
+) -> dict[str, Tally]:
+    """Fill the missing memory and episode vectors of the active model; without apply only count.
+
+    only_missing reads just the rows that lack a vector, so the tallies count those alone.
+    """
     model = active_model().name
+    sources = (
+        memory_source(model, user_id, only_missing=only_missing),
+        episode_source(model, user_id, only_missing=only_missing),
+    )
     return {
-        source.name: await fill_source(source, model=model, dry_run=not apply)
-        for source in (memory_source(model, user_id), episode_source(model, user_id))
+        source.name: await fill_source(source, model=model, dry_run=not apply) for source in sources
     }
