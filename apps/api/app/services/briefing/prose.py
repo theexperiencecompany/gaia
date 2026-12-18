@@ -21,6 +21,7 @@ from app.constants.briefing import (
     BRIEF_VOICE_LABEL,
     FREQUENCY_CLAIMS,
     MAX_VOICE_ATTEMPTS,
+    MESSAGE_LINE_MAX_SENTENCES,
 )
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefVoice
@@ -218,6 +219,28 @@ class Voiced:
     draft: BriefVoice
 
 
+# A sentence ends at . ! or ? (a closing quote or bracket may follow) before the next one's capital.
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])[\"”’)]?\s+(?=[A-Z\[“\"‘(])")
+_BULLET = re.compile(r"^\s*[-•*]\s+")
+
+
+def _paragraph_problems(message: str) -> list[str]:
+    """Name each line of the message holding more sentences than a bullet does; the greeting aside."""
+    problems: list[str] = []
+    lines = [line for line in message.splitlines() if line.strip()]
+    for number, line in enumerate(lines, start=1):
+        sentences = len(_SENTENCE_BREAK.split(_BULLET.sub("", line).strip()))
+        greeted = number == 1 and not _BULLET.match(line)
+        said = sentences - 1 if greeted else sentences
+        if said > MESSAGE_LINE_MAX_SENTENCES:
+            problems.append(
+                f"the message's line {number} holds {said} sentences"
+                f"{' after the greeting' if greeted else ''}; write one bullet per point, "
+                "a sentence or two each"
+            )
+    return problems
+
+
 def _unread_problems(message: str, unread: list[str]) -> list[str]:
     return [
         f"the message never names {app}, which this brief could not read; say so in your own words"
@@ -236,7 +259,9 @@ async def written_brief(user_id: str, prompt: str, writing: Writing) -> Voiced:
     async def held(voice: BriefVoice) -> Voiced | Rejected[BriefVoice]:
         checked = _held_to_facts(voice, writing)
         if isinstance(checked, BriefVoice):
-            problems = _unread_problems(checked.message, writing.unread)
+            problems = _paragraph_problems(checked.message) + _unread_problems(
+                checked.message, writing.unread
+            )
             if not problems:
                 return Voiced(voice, checked)
         else:

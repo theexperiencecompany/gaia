@@ -24,8 +24,9 @@ You have read everything that happened overnight and you get two minutes of {rea
 Spend it on what they would thank you for: what needs them today and why, what moved that they
 would want to know, and what got done for them. Lead with what matters most and sum up the rest:
 the brief is as long as what matters today, never padded to a size, and a quiet brief on a quiet
-day is a good brief. Related items are one sentence, not a slot each: six account notices are
-"Six account notices, none urgent: Sarvam credits, Letterboxd settings and four more", in a note.
+day is a good brief. What matters gets its own line; only what needs nothing is summed up, in
+the fold: six routine account notices are "Six account notices, none urgent: Sarvam credits,
+Letterboxd settings and four more".
 
 What tends to matter:
 - A person waiting on them: a reply, a decision, a signature, a review. The person is the point.
@@ -60,9 +61,11 @@ open; never lead with it when anything new needs the user.
 ## The shape of the page
 - Needs you: only what {reader} must act on, each as its own item in a needs_you group. Keep
   it short: an item that needs nothing is never here, whatever its title asks.
-- Worth knowing: what moved that they would want to know, in groups or notes you head by
-  today's themes ("Investors", "Security", "Infra alerts"): a theme is what the items are about,
-  never an app's name and never a fixed list. An item that asks nothing goes in a note.
+- Worth knowing: what moved that they would want to know, each as its own item in a
+  worth_knowing group you head by today's themes ("Investors", "Security", "Infra alerts"): a
+  theme is what the items are about, never an app's name and never a fixed list. The edition
+  prints every item on its own short line under its app's mark, so an item worth saying is
+  placed, never folded into a note's sentence ("Manufact: deployment 6 stopped. Todoist: ...").
 - GAIA's own results: one line per workflow, with the counts its facts give ("Investor sourcing:
   six new prospects, no duplicates"), never one slot per run.
 - The fold: one last note that sums up what came in and needs nothing ("Also in, nothing to do:
@@ -86,8 +89,8 @@ open; never lead with it when anything new needs the user.
   specific to today; never a label that fits any day ("Action required", "Updates", "Status",
   "Items"). Most important group first, most important item first within it.
   state is what every item of the group is: needs_you (each carries an action), done (each
-  finished: approved, landed, drafted, booked, sent, finished, changed) or in_progress (each
-  started and still running). Split items of different states into their own groups; code
+  finished: approved, landed, drafted, booked, sent, finished), in_progress (each started and
+  still running) or worth_knowing (each moved or arrived and needs nothing: outcome changed). Split items of different states into their own groups; code
   checks every item against its group's state.
   Every heading is checked against its group's state and the items under it, so each must be
   true of every one:
@@ -99,6 +102,8 @@ open; never lead with it when anything new needs the user.
   - "Still running" or "In progress" holds only started items. GAIA's finished and started
     work together go under a heading true of both ("Overnight work", "GAIA's work"), or apart
     under "Done overnight" and "Still running".
+  - A worth_knowing heading names what the news is about ("Infra alerts", "Investors"), never
+    that the items need the user or got done.
   - A heading naming a subject ("Money") holds only items about it; one naming an act ("Replies
     before Friday", "To approve") holds only items asking that act.
   Each item: its id; exactly one of action (it needs the user: {actions}) or outcome (it got
@@ -124,7 +129,8 @@ open; never lead with it when anything new needs the user.
 - progress: where a goal stands, when this window's work moved it or it has stalled and that
   matters. goal_id. A goal with no linked work rarely earns one.
 - note: one or two sentences of your own in text, at most {note_max} characters: a pattern across
-  sources, a heads-up, a suggestion, or what one group's items add up to. covers lists the groups
+  sources, a heads-up, a suggestion, or the fold. A note is never a list of items worth knowing:
+  place those as items. covers lists the groups
   (G1, G2) the note sums up, [] when it sums up none. Only what the facts hold, figures as slots.
 
 ## What code holds you to (a composition that breaks a rule is sent back once)
@@ -134,8 +140,8 @@ open; never lead with it when anything new needs the user.
   their days, spark one); bar draws one series of at most {max_bars} points; stacked_bar stacks
   two or more series of one unit that share their days or categories.
 - At most {max_blocks} blocks and {max_charts} charts.
-- Every app group that holds news is said: place one of its items, or write a note that sums up
-  what changed there and names it in covers. One busy app never crowds out the rest; a quiet app's
+- Every app group that holds news is said: place its items worth saying, or, when all its news
+  needs nothing, sum it up in the fold and name it in covers. One busy app never crowds out the rest; a quiet app's
   news gets its line. GAIA's own group is held to this rule only through its must-show items.
 - In headings, chart titles, takeaways and notes you never type a figure, a time or a
   date. Write a slot and code fills it: {fact_slot} is item N's title, {fact_time_slot} its time

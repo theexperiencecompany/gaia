@@ -66,7 +66,8 @@ class ComposedItems(BaseModel):
     kind: Literal["items"]
     state: GroupState = Field(
         description="needs_you: every item has an action; done: every item finished; "
-        "in_progress: every item started and still running"
+        "in_progress: every item started and still running; "
+        "worth_knowing: every item moved or arrived and needs nothing"
     )
     heading: str
     items: list[ComposedItem] = Field(min_length=1, max_length=MAX_ITEMS_PER_BLOCK)

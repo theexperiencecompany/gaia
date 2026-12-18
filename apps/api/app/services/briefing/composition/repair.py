@@ -8,7 +8,6 @@ chart cap. Everything the user reads is the model's: what code cannot fix goes b
 from app.constants.briefing import (
     MAX_BRIEF_CHARTS,
     MAX_ITEMS_PER_BLOCK,
-    BriefOutcome,
 )
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_composition_models import (
@@ -18,7 +17,7 @@ from app.models.brief_composition_models import (
     ComposedItems,
     ComposedLead,
 )
-from app.models.brief_item_models import GroupState
+from app.models.brief_item_models import GroupState, side_state
 from app.services.briefing.candidates.subjects import same_text_key
 from app.services.briefing.fact_pool.pool import FactPool
 
@@ -34,14 +33,7 @@ def _sided(item: ComposedItem, candidate: BriefCandidate) -> ComposedItem:
 
 def _shared_state(items: list[ComposedItem]) -> GroupState | None:
     """Return the one state every item's action or outcome puts it in; None when they differ."""
-    states = {
-        GroupState.NEEDS_YOU
-        if i.action is not None
-        else GroupState.IN_PROGRESS
-        if i.outcome is BriefOutcome.STARTED
-        else GroupState.DONE
-        for i in items
-    }
+    states = {side_state(i.action, i.outcome) for i in items}
     return states.pop() if len(states) == 1 else None
 
 
