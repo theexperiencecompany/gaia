@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { SponsoredPlacementData } from "@/components/seo/SponsoredPlacement";
 import { fillCurrentYear } from "@/lib/feature-data";
 import { generatePageMetadata } from "@/lib/seo";
 
@@ -35,6 +36,8 @@ export interface BestHubConfig {
   readonly faqs: Array<{ question: string; answer: string }>;
   readonly comparisonsTitle: string;
   readonly alternativesTitle: string;
+  /** Paid placement, rendered after the ranked picks and kept out of the ranking. */
+  readonly sponsoredPlacement?: SponsoredPlacementData;
 }
 
 export function generateBestHubMetadata(

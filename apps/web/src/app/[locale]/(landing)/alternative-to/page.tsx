@@ -80,7 +80,7 @@ function AlternativeCard({
       href={`/alternative-to/${alt.slug}`}
       className="group flex flex-col gap-3 rounded-3xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
     >
-      <VersusLogos name={alt.name} domain={alt.domain} loading={loading} />
+      <VersusLogos name={alt.name} slug={alt.slug} loading={loading} />
       <h3 className="text-lg font-medium text-white transition-colors group-hover:text-accent">
         {alt.name}
       </h3>

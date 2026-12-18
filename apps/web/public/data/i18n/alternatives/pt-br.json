@@ -887,7 +887,11 @@
         "question": "Qual alternativa ao Motion agenda as tarefas automaticamente na agenda?",
         "answer": "O Reclaim.ai é a mais próxima: ele encontra tempo para tarefas e hábitos no Google Agenda ou no Outlook e os move quando sua agenda muda. O GAIA planeja seu dia quando você pede e cria os blocos que você indicar, mas não reorganiza as tarefas continuamente por conta própria."
       }
-    ]
+    ],
+    "sponsoredPlacement": {
+      "label": "Patrocinado",
+      "description": " é um assistente de trabalho com IA com seu próprio endereço @town.com. Ele organiza a caixa de entrada, coordena a agenda e cuida dos acompanhamentos; por padrão nada é enviado sem sua aprovação."
+    }
   },
   "reclaim": {
     "name": "Reclaim.ai",

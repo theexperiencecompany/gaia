@@ -7,6 +7,7 @@
  * SEO content out of handler.mjs.
  */
 
+import type { SponsoredPlacementData } from "@/components/seo/SponsoredPlacement";
 import {
   getAllFeatureEntries,
   getFeatureEntry,
@@ -43,6 +44,7 @@ export interface AlternativeData {
   }>;
   /** ISO date the page copy last changed; emitted as WebPage dateModified. */
   updated?: string;
+  sponsoredPlacement?: SponsoredPlacementData;
 }
 
 const FEATURE = "alternatives";

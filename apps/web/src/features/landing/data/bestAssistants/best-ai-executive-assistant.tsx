@@ -153,4 +153,10 @@ export const CONFIG: BestHubConfig = {
   ],
   comparisonsTitle: "Compare GAIA with each app",
   alternativesTitle: "Alternative guides",
+  sponsoredPlacement: {
+    label: "Sponsored",
+    name: "Town",
+    slug: "town",
+    href: "https://town.com",
+  },
 };
