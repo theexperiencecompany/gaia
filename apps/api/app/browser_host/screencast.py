@@ -190,13 +190,12 @@ async def _serve_stream(
 
 async def _send_pointer(client_ws: WebSocket, session: HostSession) -> None:
     """Send each move of the agent's pointer after the view opened, so a late viewer is not shown a stale one."""
-    sent = session.pointer
+    stale = session.pointer
     while True:
         # Taken before the read, so a move between the read and the wait still wakes this.
         moved = session.pointer_moved
         pointer = session.pointer
-        if pointer is not None and pointer != sent:
-            sent = pointer
+        if pointer is not None and pointer is not stale:
             await client_ws.send_text(
                 json.dumps(
                     {"type": "cursor", "x": pointer.x, "y": pointer.y, "clicks": pointer.clicks}

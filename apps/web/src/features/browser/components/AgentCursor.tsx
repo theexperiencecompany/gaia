@@ -3,7 +3,7 @@
 import { Cursor01Icon } from "@icons";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LiveCursor } from "../hooks/useLiveBrowser";
 
 /** The cursor fades out once GAIA has not pointed anywhere for this long. */
@@ -21,10 +21,18 @@ const GLIDE =
  */
 export function AgentCursor({ cursor }: { cursor: LiveCursor | null }) {
   const [idle, setIdle] = useState(false);
+  // The click being pulsed: the host's count only grows, and a move repeats it unchanged.
+  const [pulsedClick, setPulsedClick] = useState<number | null>(null);
+  const seenClicks = useRef(0);
   useEffect(() => {
     if (!cursor) return undefined;
     setIdle(false);
-    const timer = setTimeout(() => setIdle(true), CURSOR_IDLE_MS);
+    if (cursor.clicks > seenClicks.current) setPulsedClick(cursor.clicks);
+    seenClicks.current = cursor.clicks;
+    const timer = setTimeout(() => {
+      setIdle(true);
+      setPulsedClick(null);
+    }, CURSOR_IDLE_MS);
     return () => clearTimeout(timer);
   }, [cursor]);
 
@@ -42,9 +50,9 @@ export function AgentCursor({ cursor }: { cursor: LiveCursor | null }) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          {cursor.clicks > 0 && (
+          {pulsedClick !== null && (
             <m.span
-              key={cursor.clicks}
+              key={pulsedClick}
               data-testid="agent-cursor-click"
               className="absolute -top-3 -left-3 size-6 rounded-full bg-accent/40 ring-2 ring-accent"
               initial={{ scale: 0.4, opacity: 1 }}
