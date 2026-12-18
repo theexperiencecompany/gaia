@@ -2130,6 +2130,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             # split_writes: PostHog's default mode lists one exec tool its server declares
             # not read-only, so nothing reads it; split, exec-read is declared read-only.
             server_url="https://mcp.posthog.com/mcp?split_writes=true",
+            server_url_aliases=["https://mcp.posthog.com/mcp"],
             requires_auth=True,
         ),
         result_auth_error_codes=("INVALID_API_KEY",),
@@ -2252,7 +2253,12 @@ def get_integration_by_server_url(server_url: str) -> OAuthIntegration | None:
         (
             i
             for i in known_integrations()
-            if i.mcp_config and normalize_server_url(i.mcp_config.server_url) == normalized
+            if i.mcp_config
+            and normalized
+            in {
+                normalize_server_url(url)
+                for url in (i.mcp_config.server_url, *i.mcp_config.server_url_aliases)
+            }
         ),
         None,
     )

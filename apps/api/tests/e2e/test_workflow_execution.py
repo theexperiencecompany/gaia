@@ -419,6 +419,18 @@ class TestWorkflowExecution:
                 "app.agents.core.graph_builder.build_graph.get_retrieve_tools_function",
                 return_value=_fake_retrieve_tools,
             ),
+            # Routing is under test, not the spawned run: left real, the spawn ran only when an
+            # earlier test had started its providers, then took the executor's scripted reply.
+            patch(
+                "app.agents.core.subagents.spawn_agent.get_catalog_store",
+                new_callable=AsyncMock,
+                return_value=InMemoryStore(),
+            ),
+            patch(
+                "app.agents.middleware.subagent.delegate",
+                new_callable=AsyncMock,
+                return_value="Inbox summarized.",
+            ) as delegated,
             patch(
                 "app.agents.core.graph_builder.build_graph.get_checkpointer_manager",
                 new_callable=AsyncMock,
@@ -459,6 +471,8 @@ class TestWorkflowExecution:
             "spawn_subagent must be bound via the real SubagentMiddleware, but "
             f"reject_unbound_tools rejected it: {spawn_results[0].text!r}"
         )
+        assert "Inbox summarized." in spawn_results[0].text
+        assert delegated.await_args.args[0].task == "summarize the inbox"
 
 
 class _StoredRuns:

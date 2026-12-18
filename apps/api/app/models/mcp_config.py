@@ -4,7 +4,7 @@ from typing import Any, Literal, TypedDict
 
 import httpx
 from mcp.shared.auth import OAuthMetadata, OAuthToken, ProtectedResourceMetadata
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 # Auth kinds a probe can report. The extra ``unknown`` (vs MCPConfig.auth_type)
 # is what probing reports when the server could not be reached at all.
@@ -163,6 +163,8 @@ class MCPConfig(BaseModel):
     """Configuration for MCP (Model Context Protocol) integration."""
 
     server_url: str
+    #: Other URLs users paste for this same server; each resolves to this integration.
+    server_url_aliases: list[str] = Field(default_factory=list)
     # Canonical dedup key (helpers.dedup_server_url_key): scheme/host lowercased, fragment
     # dropped, trailing slash stripped, while server_url keeps the exact path (servers differ
     # on /mcp vs /mcp/). Unique per creator (partial index, custom source only); absent on legacy docs until backfilled.
