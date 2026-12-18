@@ -17,7 +17,9 @@ from sqlalchemy import (
     ColumnElement,
     SQLColumnExpression,
     Update,
+    and_,
     delete,
+    exists,
     func,
     insert,
     literal,
@@ -28,6 +30,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
+from sqlalchemy.orm import aliased
 
 from app.constants.cache import TODO_CACHE_PREFIX
 from app.constants.todos import (
@@ -53,6 +56,7 @@ from app.db.repositories.todo_sql import (
     Todo,
     Watch,
     about,
+    child_object,
     children_json,
     count_where,
     counts_by,
@@ -73,6 +77,7 @@ from app.db.repositories.todo_sql import (
     watching,
 )
 from app.db.tables.productivity import TodoRow
+from app.db.tables.vectors import CanvasEmbedding, TodoEmbedding
 from app.db.unit_of_work import unit_of_work
 from app.models.brief_pool_models import ThreadActivity
 from app.models.scheduler_models import DeactivationReason
@@ -88,10 +93,12 @@ from app.models.todo_models import (
     TodoSearchParams,
     TodoStats,
     TodoUpdate,
+    TrackedTodoHead,
 )
 from app.models.trigger_gate_models import GateSkipRecord, TriggerGate
 from app.models.trigger_subscription_models import (
     SubscriptionAction,
+    TodoWatch,
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
@@ -99,6 +106,9 @@ from app.models.trigger_subscription_models import (
 _SUBTASKS = "subtasks"
 _REFERENCES = "references"
 _WATCHES = "trigger_subscriptions"
+_TODO_ID = "todo_id"
+_HEAD_COLUMNS = tuple(name for name in TrackedTodoHead.model_fields if name != _REFERENCES)
+_WATCH_OBJECT = child_object(Watch, tuple(TriggerSubscription.model_fields)).label("watch")
 _EXTERNAL_REF = "external_ref"
 _INBOX_DESK = "inbox_desk"
 _TOTAL = "total"
@@ -578,15 +588,24 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         # pragma: no mutate end
         return {str(row[Todo.__table__.c.parent_todo_id]): int(row[open_count]) for row in rows}
 
-    async def list_active_gaia_tracked_since(
+    async def list_tracked_heads_since(
         self, user_id: str, *, completed_since: datetime
-    ) -> list[TodoDocument]:
-        """Tracked todos open or completed since completed_since — the VFS set for /workspace/gaia-tasks/."""
-        return await self._find(
-            Todo.user_id == user_id,
-            labelled(GAIA_TRACKED_LABEL),
-            open_or_completed_since(completed_since),
+    ) -> list[TrackedTodoHead]:
+        """Tracked todos open or completed since completed_since, without their note bodies."""
+        rows = await self._rows(
+            select(
+                *(self._column(name) for name in _HEAD_COLUMNS),
+                referenced_ids(_REFERENCES),
+            ).where(
+                Todo.user_id == user_id,
+                labelled(GAIA_TRACKED_LABEL),
+                open_or_completed_since(completed_since),
+            )
         )
+        return [
+            TrackedTodoHead.model_validate({**row, _REFERENCES: row[_REFERENCES] or []})
+            for row in rows
+        ]
 
     async def list_active_user_todos_since(
         self, user_id: str, *, completed_since: datetime
@@ -685,28 +704,89 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             limit=limit,
         )
 
-    async def list_tracked_for_legacy_migration(
-        self, *, limit: int, after_id: str | None = None
+    async def page_tracked_changed_since(
+        self, since: datetime, *, limit: int, after_id: str | None = None
     ) -> list[TodoDocument]:
-        """All tracked todos — active or completed — in id order.
-
-        The legacy canvas to activity migration scan: completed todos can also carry legacy
-        sections, and migration is idempotent, so the sweep pages this with the last id as cursor.
-        """
+        """Tracked todos, active or completed, written at or after since, in id order."""
         after = () if after_id is None else (Todo.id > after_id,)
         # pragma: no mutate start — ascending is any direction but -1
-        return await self._find(labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit)
+        return await self._find(
+            labelled(GAIA_TRACKED_LABEL),
+            Todo.updated_at >= since,
+            *after,
+            sort=[("id", 1)],
+            limit=limit,
+        )
         # pragma: no mutate end
 
-    async def find_active_by_composio_trigger(self, composio_trigger_id: str) -> list[TodoDocument]:
-        """Every user's incomplete todos actively subscribed to composio_trigger_id (per-resource dispatch)."""
-        return await self._find(
-            Todo.completed.is_(False),
-            watching(
-                Watch.composio_trigger_ids.contains([composio_trigger_id]),
-                Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
-            ),
+    async def page_lacking_vectors(
+        self, after_id: str | None, *, limit: int, user_id: str | None, model: str
+    ) -> list[TodoDocument]:
+        """One id-ordered page of todos with no todo vector under model, or tracked with no canvas one."""
+        lacks_todo_vector = ~exists().where(
+            TodoEmbedding.todo_id == Todo.id, TodoEmbedding.model == model
         )
+        lacks_canvas_vector = and_(
+            Todo.vfs_path.is_not(None),
+            ~exists().where(CanvasEmbedding.todo_id == Todo.id, CanvasEmbedding.model == model),
+        )
+        # pragma: no mutate start — ascending is any direction but -1
+        return await self._find(
+            or_(lacks_todo_vector, lacks_canvas_vector),
+            *(() if user_id is None else (Todo.user_id == user_id,)),
+            *(() if after_id is None else (Todo.id > after_id,)),
+            sort=[("id", 1)],
+            limit=limit,
+        )
+        # pragma: no mutate end
+
+    async def find_active_watches(
+        self, trigger_name: str, *, user_id: str | None, composio_trigger_id: str | None
+    ) -> list[TodoWatch]:
+        """Every active trigger_name watch on an incomplete todo, read without the todos.
+
+        Found by the user's account (Gmail registers no Composio instance) and by the Composio
+        instance on the event, which spans users: every todo holding an active watch on that
+        instance, whatever its trigger, so its account-level watch is reached too. A watch found
+        both ways is returned once.
+        """
+        owners: list[ColumnElement[bool]] = []
+        if user_id is not None:
+            owners.append(Todo.user_id == user_id)
+        if composio_trigger_id is not None:
+            sibling = aliased(Watch)
+            owners.append(
+                exists().where(
+                    sibling.todo_id == Todo.id,
+                    sibling.composio_trigger_ids.contains([composio_trigger_id]),
+                    sibling.status == TriggerSubscriptionStatus.ACTIVE.value,
+                )
+            )
+        watches: dict[tuple[str, str], TodoWatch] = {}
+        for owner in owners:
+            rows = await self._rows(
+                select(Watch.todo_id.label(_TODO_ID), _WATCH_OBJECT)
+                .join(Todo)
+                .where(
+                    owner,
+                    Watch.trigger_name == trigger_name,
+                    Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
+                    Todo.completed.is_(False),
+                )
+            )
+            for row in rows:
+                watch = TodoWatch(
+                    str(row[_TODO_ID]),
+                    TriggerSubscription.model_validate(row[_WATCH_OBJECT.name]),
+                )
+                watches[watch.todo_id, watch.subscription.id] = watch
+        return list(watches.values())
+
+    async def find_open_by_ids(self, todo_ids: list[str]) -> list[TodoDocument]:
+        """Return the incomplete todos among todo_ids, of any user (order not preserved)."""
+        if not todo_ids:
+            return []
+        return await self._find(Todo.id.in_(todo_ids), Todo.completed.is_(False))
 
     async def find_active_by_user_and_trigger(
         self, user_id: str, trigger_name: str
