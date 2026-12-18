@@ -94,9 +94,10 @@ BASELINE_VERB_RANKS: Final[tuple[frozenset[str], ...]] = (
 BASELINE_STEP_ID: Final[str] = "baseline"
 #: How much of a baseline call's text answer (an MCP tool's failure) the skip keeps as its reason.
 BASELINE_TEXT_ANSWER_CHARS: Final[int] = 200
-#: Keys a baseline read names each item's fields by; the first one the first item holds is read.
-BASELINE_ID_KEYS: Final[tuple[str, ...]] = ("id", "uuid", "key", "identifier", "number", "slug")
-BASELINE_TITLE_KEYS: Final[tuple[str, ...]] = (
+#: Keys the reader maps an item's fields by when no recipe names them; the first one held is read.
+#: The id keys' order is what keeps an item's id the same across relearns.
+READER_ID_KEYS: Final[tuple[str, ...]] = ("id", "uuid", "key", "identifier", "number", "slug")
+READER_TITLE_KEYS: Final[tuple[str, ...]] = (
     "title",
     "name",
     "subject",
@@ -107,7 +108,7 @@ BASELINE_TITLE_KEYS: Final[tuple[str, ...]] = (
     "message",
     "description",
 )
-BASELINE_URL_KEYS: Final[tuple[str, ...]] = (
+READER_URL_KEYS: Final[tuple[str, ...]] = (
     "url",
     "html_url",
     "web_url",
@@ -115,14 +116,33 @@ BASELINE_URL_KEYS: Final[tuple[str, ...]] = (
     "permalink",
     "link",
 )
-BASELINE_STATE_KEYS: Final[tuple[str, ...]] = ("state", "status")
-BASELINE_CREATED_KEYS: Final[tuple[str, ...]] = (
+READER_STATE_KEYS: Final[tuple[str, ...]] = ("state", "status")
+READER_DUE_KEYS: Final[tuple[str, ...]] = (
+    "due_at",
+    "dueAt",
+    "due_date",
+    "dueDate",
+    "due_on",
+    "due",
+    "deadline",
+)
+READER_PEOPLE_KEYS: Final[tuple[str, ...]] = (
+    "assignees",
+    "assignee",
+    "requested_reviewers",
+    "author",
+    "from",
+    "sender",
+    "owner",
+    "user",
+)
+READER_CREATED_KEYS: Final[tuple[str, ...]] = (
     "created_at",
     "createdAt",
     "created_time",
     "created",
 )
-BASELINE_UPDATED_KEYS: Final[tuple[str, ...]] = (
+READER_UPDATED_KEYS: Final[tuple[str, ...]] = (
     "updated_at",
     "updatedAt",
     "last_edited_time",

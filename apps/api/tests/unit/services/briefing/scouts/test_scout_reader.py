@@ -8,7 +8,13 @@ from tests.helpers import captured_wide_event
 
 from app.constants.scouts import SCOUT_SIGNAL_CEILING
 from app.models.scout_models import PeopleRole, SignalFields, SignalImportance, SignalSource
-from app.services.briefing.scouts.extract import extract_signals
+from app.services.briefing.scouts.reader import (
+    answer_of,
+    auto_source,
+    figures_of,
+    read_records,
+    text_records,
+)
 from app.services.briefing.scouts.tools import ScoutIntegration
 from app.services.workflow.playbook.evaluator import PlaceholderError
 
@@ -38,7 +44,7 @@ class TestReadingItems:
     def test_each_item_becomes_a_signal_with_its_learned_fields(self) -> None:
         values = {"reviews": {"items": [_pr(7, state="open", author="ana", due="2026-10-30")]}}
 
-        [signal] = extract_signals(GITHUB, [SOURCE], values)
+        [signal] = read_records(GITHUB, [SOURCE], values)
 
         assert signal.model_dump(exclude={"due_at"}) == {
             "integration_id": "github",
@@ -55,6 +61,7 @@ class TestReadingItems:
             "state": "open",
             "amount": None,
             "amount_unit": None,
+            "figures": {},
             "due_label": None,
             "text": None,
             "author": None,
@@ -77,7 +84,7 @@ class TestReadingItems:
         ]
         mine = replace(GITHUB, handles=frozenset({"aryan-randeriya", "aryan@heygaia.io"}))
 
-        [signal] = extract_signals(mine, [source], {"reviews": {"items": [pr]}})
+        [signal] = read_records(mine, [source], {"reviews": {"items": [pr]}})
 
         assert signal.people == ["Aryan Randeriya", "Sam Lee", "ARYAN@HEYGAIA.IO"]
         assert signal.people_you == ["Aryan Randeriya", "ARYAN@HEYGAIA.IO"]
@@ -94,7 +101,7 @@ class TestReadingItems:
         ]
         mine = replace(GITHUB, handles=frozenset({"aryan-randeriya", "aryan@heygaia.io"}))
 
-        [signal] = extract_signals(mine, [source], {"reviews": {"items": [pr]}})
+        [signal] = read_records(mine, [source], {"reviews": {"items": [pr]}})
 
         assert signal.people_you == []
 
@@ -105,7 +112,7 @@ class TestReadingItems:
         pr = _pr(7, state="open", author="ana", due="2026-10-30")
         pr["assignees"] = [{"name": "Aryan Randeriya", "login": "Aryan-Randeriya"}, 7]
 
-        [signal] = extract_signals(GITHUB, [source], {"reviews": {"items": [pr]}})
+        [signal] = read_records(GITHUB, [source], {"reviews": {"items": [pr]}})
 
         assert (signal.people, signal.people_you) == (["Aryan Randeriya"], [])
 
@@ -131,7 +138,7 @@ class TestReadingItems:
             last_comment={"body": "Can you rebase?", "user": {"login": "ana"}},
         )
 
-        [signal] = extract_signals(GITHUB, [source], {"reviews": {"items": [item]}})
+        [signal] = read_records(GITHUB, [source], {"reviews": {"items": [item]}})
 
         assert (signal.people, signal.people_role, signal.text, signal.author) == (
             ["sam"],
@@ -152,7 +159,7 @@ class TestReadingItems:
         )
         values = {"reviews": {"items": [_pr(1, total=raw, body="Can you look today?")]}}
 
-        [signal] = extract_signals(GITHUB, [source], values)
+        [signal] = read_records(GITHUB, [source], values)
 
         assert (signal.amount, signal.amount_unit, signal.text) == (
             read,
@@ -166,7 +173,7 @@ class TestReadingItems:
         source = SOURCE.model_copy(update={"due_label": "next follow-up scheduled"})
         values = {"reviews": {"items": [_pr(1, due="2026-10-30"), _pr(2)]}}
 
-        dated, undated = extract_signals(GITHUB, [source], values)
+        dated, undated = read_records(GITHUB, [source], values)
 
         assert (dated.due_label, undated.due_label) == ("next follow-up scheduled", None)
 
@@ -178,7 +185,7 @@ class TestReadingItems:
             }
         )
 
-        [signal] = extract_signals(GITHUB, [source], {"reviews": {"items": [_pr(1)]}})
+        [signal] = read_records(GITHUB, [source], {"reviews": {"items": [_pr(1)]}})
 
         assert (signal.amount, signal.amount_unit) == (None, None)
 
@@ -190,7 +197,7 @@ class TestReadingItems:
             }
         )
 
-        [signal] = extract_signals(
+        [signal] = read_records(
             GITHUB, [source], {"reviews": {"items": [_pr(1, total="", body="")]}}
         )
 
@@ -212,7 +219,7 @@ class TestReadingItems:
             }
         }
 
-        [signal] = extract_signals(GITHUB, [dated], values)
+        [signal] = read_records(GITHUB, [dated], values)
 
         assert (signal.created_at, signal.updated_at) == (
             datetime(2025, 6, 18, 9, 0, tzinfo=UTC),
@@ -220,7 +227,7 @@ class TestReadingItems:
         )
 
     def test_an_undated_source_carries_no_creation_time(self) -> None:
-        [signal] = extract_signals(GITHUB, [SOURCE], {"reviews": {"items": [_pr(1)]}})
+        [signal] = read_records(GITHUB, [SOURCE], {"reviews": {"items": [_pr(1)]}})
 
         assert (signal.created_at, signal.updated_at) == (None, None)
 
@@ -228,7 +235,7 @@ class TestReadingItems:
         """Replay reset importance to due-date; the judge decides it now."""
         values = {"reviews": {"items": [_pr(1, due="2026-10-20"), _pr(2, due="2026-10-30")]}}
 
-        signals = extract_signals(GITHUB, [SOURCE], values)
+        signals = read_records(GITHUB, [SOURCE], values)
 
         assert [s.importance for s in signals] == [SignalImportance.NORMAL] * 2
 
@@ -239,7 +246,7 @@ class TestReadingItems:
         )
         values = {"reviews": {"items": [_pr(1, flags={"checked": False})]}}
 
-        [signal] = extract_signals(GITHUB, [source], values)
+        [signal] = read_records(GITHUB, [source], values)
 
         assert signal.state == "checked: false"
 
@@ -249,7 +256,7 @@ class TestReadingItems:
         )
         values = {"reviews": {"items": [_pr(1, a={"flags": {"checked": True}})]}}
 
-        [signal] = extract_signals(GITHUB, [source], values)
+        [signal] = read_records(GITHUB, [source], values)
 
         assert signal.state == "checked: true"
 
@@ -263,7 +270,7 @@ class TestReadingItems:
             }
         }
 
-        first, second = extract_signals(GITHUB, [SOURCE], values)
+        first, second = read_records(GITHUB, [SOURCE], values)
 
         assert (first.people, second.people) == (["Bo"], ["Cy"])
 
@@ -278,14 +285,14 @@ class TestReadingItems:
             }
         }
 
-        first, second = extract_signals(GITHUB, [SOURCE], values)
+        first, second = read_records(GITHUB, [SOURCE], values)
 
         assert (first.people, second.people) == (["Sankalp", "ana"], ["Bo"])
 
     def test_optional_fields_left_empty_read_as_absent(self) -> None:
         values = {"reviews": {"items": [_pr(7, due="", author=["ana", "bo"])]}}
 
-        [signal] = extract_signals(GITHUB, [SOURCE], values)
+        [signal] = read_records(GITHUB, [SOURCE], values)
 
         assert (signal.due_at, signal.people, signal.state) == (None, ["ana", "bo"], None)
 
@@ -301,20 +308,20 @@ class TestReadingItems:
             }
         }
 
-        assert [s.external_id for s in extract_signals(GITHUB, [SOURCE], values)] == ["7"]
+        assert [s.external_id for s in read_records(GITHUB, [SOURCE], values)] == ["7"]
 
     def test_a_result_of_only_archived_items_is_a_quiet_day(self) -> None:
         values = {"reviews": {"items": [_pr(110, repository={"archived": True})]}}
 
-        assert extract_signals(GITHUB, [SOURCE], values) == []
+        assert read_records(GITHUB, [SOURCE], values) == []
 
     def test_an_empty_list_is_a_quiet_day(self) -> None:
-        assert extract_signals(GITHUB, [SOURCE], {"reviews": {"items": []}}) == []
+        assert read_records(GITHUB, [SOURCE], {"reviews": {"items": []}}) == []
 
     def test_a_runaway_list_stops_at_the_safety_ceiling(self) -> None:
         values = {"reviews": {"items": [_pr(n) for n in range(SCOUT_SIGNAL_CEILING + 5)]}}
 
-        assert len(extract_signals(GITHUB, [SOURCE], values)) == SCOUT_SIGNAL_CEILING
+        assert len(read_records(GITHUB, [SOURCE], values)) == SCOUT_SIGNAL_CEILING
 
 
 class TestOneMalformedItem:
@@ -323,7 +330,7 @@ class TestOneMalformedItem:
         values = {"reviews": {"items": [_pr(1), _pr(2, title=""), {"title": "no id"}, _pr(3)]}}
 
         async with captured_wide_event() as event:
-            signals = extract_signals(GITHUB, [SOURCE], values)
+            signals = read_records(GITHUB, [SOURCE], values)
 
         assert [s.external_id for s in signals] == ["1", "3"]
         assert event["warnings"] == [
@@ -367,7 +374,7 @@ class TestOneMalformedItem:
         values = {"reviews": {"items": [_pr(1, **extra)]}}
 
         async with captured_wide_event() as event:
-            [signal] = extract_signals(GITHUB, [SOURCE], values)
+            [signal] = read_records(GITHUB, [SOURCE], values)
 
         assert (signal.external_id, signal.title, getattr(signal, field)) == ("1", "PR 1", empty)
         [warning] = event["warnings"]
@@ -394,7 +401,7 @@ class TestOneMalformedItem:
         )
 
         async with captured_wide_event() as event:
-            [signal] = extract_signals(GITHUB, [source], {"reviews": {"items": [_pr(1, **extra)]}})
+            [signal] = read_records(GITHUB, [source], {"reviews": {"items": [_pr(1, **extra)]}})
 
         assert (signal.external_id, getattr(signal, field), signal.amount_unit) == ("1", None, None)
         [warning] = event["warnings"]
@@ -402,7 +409,7 @@ class TestOneMalformedItem:
 
     async def test_a_cleanly_read_result_logs_nothing(self) -> None:
         async with captured_wide_event() as event:
-            extract_signals(GITHUB, [SOURCE], {"reviews": {"items": [_pr(1, author="ana")]}})
+            read_records(GITHUB, [SOURCE], {"reviews": {"items": [_pr(1, author="ana")]}})
 
         assert "warnings" not in event
 
@@ -454,13 +461,13 @@ class TestAMovedShape:
         self, values: dict[str, object], message: str
     ) -> None:
         with pytest.raises(PlaceholderError) as raised:
-            extract_signals(GITHUB, [SOURCE], values)
+            read_records(GITHUB, [SOURCE], values)
 
         assert raised.value.message == message
 
     def test_a_moved_shape_says_why_and_how_to_recover(self) -> None:
         with pytest.raises(PlaceholderError) as raised:
-            extract_signals(GITHUB, [SOURCE], {"reviews": {"items": "x"}})
+            read_records(GITHUB, [SOURCE], {"reviews": {"items": "x"}})
 
         assert (raised.value.why, raised.value.fix) == (
             "the app's result no longer has the shape the scout froze",
@@ -474,6 +481,259 @@ def test_an_item_carries_the_thread_its_learned_path_names() -> None:
     )
     values = {"reviews": {"items": [_pr(7, repo={"id": 4410})]}}
 
-    [signal] = extract_signals(GITHUB, [source], values)
+    [signal] = read_records(GITHUB, [source], values)
 
     assert signal.thread == "4410"
+
+
+class TestMappingAnAnswerByItsKeys:
+    def test_the_longest_list_of_objects_is_read_by_the_keys_its_first_item_holds(self) -> None:
+        """Composio wraps a list in data; a short side list must not win over the items."""
+        answer = {
+            "data": {
+                "labels": [{"id": "l1", "name": "bug"}],
+                "issues": [
+                    {
+                        "id": "ENG-1",
+                        "title": "Fix login",
+                        "url": "https://linear.app/eng/1",
+                        "state": "open",
+                        "created_at": "2026-12-12T10:00:00Z",
+                        "updatedAt": "2026-12-13T10:00:00Z",
+                    },
+                    {"id": "ENG-2", "title": "Ship brief"},
+                ],
+                "count": 2,
+            },
+            "successful": True,
+        }
+
+        assert auto_source(answer, "baseline", "issues") == SignalSource(
+            step_id="baseline",
+            kind="issues",
+            items_path="data.issues",
+            fields=SignalFields(
+                external_id="id",
+                title="title",
+                url="url",
+                state="state",
+                created_at="created_at",
+                updated_at="updatedAt",
+            ),
+        )
+
+    def test_a_title_that_is_no_plain_text_is_passed_over_for_the_next_key(self) -> None:
+        """Notion's title is a rich-text list; its name-like key is read instead."""
+        answer = [{"id": "p1", "title": [{"plain_text": "Roadmap"}], "name": "Roadmap"}]
+
+        source = auto_source(answer, "baseline", "pages")
+
+        assert source is not None
+        assert (source.items_path, source.fields.title) == ("", "name")
+
+    def test_a_key_with_a_dot_is_never_a_path_and_does_not_stop_the_search(self) -> None:
+        """A dotted key would read as a nested path; the lists after it are still looked at."""
+        answer = {
+            "v1.items": [{"id": "1", "title": "a"}, {"id": "2", "title": "b"}],
+            "items": [{"id": "3", "title": "c"}],
+        }
+
+        source = auto_source(answer, "baseline", "items")
+
+        assert source is not None and source.items_path == "items"
+
+    def test_a_shorter_list_of_readable_items_beats_a_longer_one_of_none(self) -> None:
+        """Review: two metadata rows outranked the one notification and the app read as empty."""
+        answer = {
+            "metadata": [{"value": 1}, {"value": 2}],
+            "notifications": [{"id": "n1", "title": "urgent"}],
+        }
+
+        source = auto_source(answer, "baseline", "notifications")
+
+        assert source is not None and source.items_path == "notifications"
+
+    def test_lists_are_ranked_by_the_items_that_read_not_by_their_rows(self) -> None:
+        """Review: a list with one readable row and two bare ones outranked two readable issues."""
+        answer = {
+            "metadata": [{"id": "m1", "title": "meta"}, {"value": 1}, {"value": 2}],
+            "issues": [{"id": "i1", "title": "one"}, {"id": "i2", "title": "two"}],
+        }
+
+        source = auto_source(answer, "baseline", "issues")
+
+        assert source is not None and source.items_path == "issues"
+
+    def test_an_item_with_an_id_but_no_title_is_not_counted_as_readable(self) -> None:
+        answer = {
+            "people": [{"id": "1", "title": "a"}, {"id": "2"}, {"id": "3"}],
+            "issues": [{"id": "i1", "title": "one"}, {"id": "i2", "title": "two"}],
+        }
+
+        source = auto_source(answer, "baseline", "issues")
+
+        assert source is not None and source.items_path == "issues"
+
+    def test_a_list_under_an_empty_key_is_never_chosen(self) -> None:
+        """Review: an empty key gave the path "" and the extractor read the whole answer instead."""
+        answer = {"": [{"id": "x", "title": "meta"}], "items": [{"id": "i", "title": "task"}]}
+
+        source = auto_source(answer, "baseline", "items")
+
+        assert source is not None and source.items_path == "items"
+
+    @pytest.mark.parametrize(
+        "items",
+        [[{}, {"id": "i1", "title": "one"}], [{"id": "i1", "title": "one"}, {}]],
+        ids=["blank-first", "blank-last"],
+    )
+    def test_a_blank_row_never_hides_the_readable_ones_beside_it(
+        self, items: list[dict[str, str]]
+    ) -> None:
+        """Review: a blank first row rejected the whole list and the app read as empty."""
+        source = auto_source({"items": items}, "baseline", "items")
+
+        assert source is not None
+        assert (source.items_path, source.fields.external_id, source.fields.title) == (
+            "items",
+            "id",
+            "title",
+        )
+
+    def test_of_two_lists_as_long_the_first_is_read(self) -> None:
+        answer = {"open": [{"id": "1", "title": "a"}], "closed": [{"id": "2", "title": "b"}]}
+
+        source = auto_source(answer, "baseline", "items")
+
+        assert source is not None and source.items_path == "open"
+
+    def test_an_empty_id_is_passed_over_for_the_next_id_key(self) -> None:
+        source = auto_source([{"id": "", "key": "K-1", "title": "a"}], "baseline", "items")
+
+        assert source is not None and source.fields.external_id == "key"
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            "plain text",
+            [{"title": "no id"}],
+            [{"id": "1"}],
+            [],
+        ],
+        ids=["text", "no-id", "no-title", "empty"],
+    )
+    def test_an_answer_with_no_item_to_read_reads_as_nothing(self, answer: object) -> None:
+        assert auto_source(answer, "baseline", "items") is None
+
+
+class TestReadingText:
+    def test_a_block_of_key_value_lines_is_one_record(self) -> None:
+        text = "ID: em_1\nSubject: Bounced invoice\nDue date: 2026-12-20\n\nID: em_2\nSubject: Hi"
+
+        assert text_records(text) == [
+            {"id": "em_1", "subject": "Bounced invoice", "due_date": "2026-12-20"},
+            {"id": "em_2", "subject": "Hi"},
+        ]
+
+    def test_a_line_of_pipe_pairs_is_one_record_each(self) -> None:
+        text = (
+            "ID: 1 | Title: Deploy failed | Status: error\nID: 2 | Title: Deploy ok | Status: ready"
+        )
+
+        assert text_records(text) == [
+            {"id": "1", "title": "Deploy failed", "status": "error"},
+            {"id": "2", "title": "Deploy ok", "status": "ready"},
+        ]
+
+    def test_a_bullet_is_a_record_titled_by_its_text(self) -> None:
+        assert text_records("Open items:\n- Sign the agreement\n* Review the delivery") == [
+            {"title": "Sign the agreement"},
+            {"title": "Review the delivery"},
+        ]
+
+    def test_records_with_no_id_take_their_title_as_id(self) -> None:
+        assert answer_of("- Sign the agreement\n- Review it") == [
+            {"title": "Sign the agreement", "id": "Sign the agreement"},
+            {"title": "Review it", "id": "Review it"},
+        ]
+
+    @pytest.mark.parametrize(
+        "text",
+        ["MCP tool error: upstream timed out", "Nothing to show today.", ""],
+        ids=["error", "sentence", "empty"],
+    )
+    def test_text_with_no_titled_record_stays_text(self, text: str) -> None:
+        """An MCP tool's failure reaches a replay as text; it must never read as an empty app."""
+        assert answer_of(text) == text
+
+    def test_a_json_document_followed_by_a_note_is_read_as_the_document(self) -> None:
+        """Manicule's structured content reaches GAIA as JSON with notes after the separator."""
+        answer = '{"items": [{"id": "d1", "title": "Review delivery"}]}\n\nInput adjusted: orgId'
+
+        assert answer_of(answer) == {"items": [{"id": "d1", "title": "Review delivery"}]}
+
+    def test_records_read_from_text_carry_their_mapped_fields(self) -> None:
+        text = "ID: em_1\nSubject: Bounced invoice\nStatus: bounced"
+        source = auto_source(answer_of(text), "inbox", "received emails")
+        assert source is not None
+
+        [signal] = read_records(GITHUB, [source], {"inbox": text})
+
+        assert (signal.external_id, signal.title, signal.state) == (
+            "em_1",
+            "Bounced invoice",
+            "bounced",
+        )
+
+
+class TestFigures:
+    @pytest.mark.parametrize(
+        ("value", "figures"),
+        [
+            (12, {"used": 12.0}),
+            ("12.5", {"used": 12.5}),
+            ("12 / 50", {"used": 12.0, "used_percent": 24.0}),
+            ("34%", {"used_percent": 34.0}),
+            ("12 / 0", {"used": 12.0}),
+            ("twelve", {}),
+            (True, {}),
+            (None, {}),
+        ],
+    )
+    def test_a_value_reads_as_its_figures(self, value: object, figures: dict[str, float]) -> None:
+        assert figures_of("used", value) == figures
+
+    def test_an_answer_of_only_figures_is_one_account_record_named_by_its_step(self) -> None:
+        """Firecrawl's credit usage holds no list: its figures are the account's own."""
+        answer = {"data": {"remaining_credits": 480, "plan_credits": "500"}, "successful": True}
+        source = auto_source(answer, "credits", "credit usage")
+        assert source is not None and source.account
+
+        [signal] = read_records(GITHUB, [source], {"credits": answer})
+
+        assert (signal.external_id, signal.title, signal.figures) == (
+            "credits",
+            "credit usage",
+            {"data.remaining_credits": 480.0, "data.plan_credits": 500.0},
+        )
+
+    def test_an_items_labelled_figures_are_read_by_their_paths(self) -> None:
+        source = SOURCE.model_copy(
+            update={"fields": SOURCE.fields.model_copy(update={"figures": {"errors": "stats.err"}})}
+        )
+        values = {"reviews": {"items": [_pr(7, stats={"err": "3 / 12"})]}}
+
+        [signal] = read_records(GITHUB, [source], values)
+
+        assert signal.figures == {"errors": 3.0, "errors_percent": 25.0}
+
+    def test_an_answer_with_neither_items_nor_figures_maps_to_nothing(self) -> None:
+        assert auto_source({"ok": "yes", "count": None}, "s", "k") is None
+
+    def test_due_dates_and_people_are_mapped_by_their_keys(self) -> None:
+        answer = [{"id": "T-1", "name": "Pay invoice", "dueDate": "2026-12-20", "assignee": "ana"}]
+
+        source = auto_source(answer, "tasks", "tasks")
+
+        assert source is not None
+        assert (source.fields.due_at, source.fields.people) == ("dueDate", "assignee")

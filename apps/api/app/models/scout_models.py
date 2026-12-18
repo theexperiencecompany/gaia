@@ -67,6 +67,8 @@ class Signal(BaseModel):
     amount: float | None = None
     #: What the amount counts, as the app's values read ("USD", "USD cents", "points").
     amount_unit: str | None = None
+    #: Labelled figures the item or the account holds (credits_left, error_rate_percent).
+    figures: dict[str, float] = Field(default_factory=dict)
     #: What due_at is to the user when it is no plain deadline ("next follow-up scheduled").
     due_label: str | None = None
     #: The item's own words (a message, a comment), verbatim; None when it has none.
@@ -101,6 +103,8 @@ class SignalFields(BaseModel):
     updated_at: str | None = None
     #: The path to the channel, conversation or thread the item belongs to.
     thread: str | None = None
+    #: Each figure's label and its path: "credits_left": "data.remaining".
+    figures: dict[str, str] = Field(default_factory=dict)
 
 
 class SignalSource(BaseModel):
@@ -121,6 +125,8 @@ class SignalSource(BaseModel):
         default=None,
         description="What each item's due date is to the user when it is no plain deadline",
     )
+    #: The answer is one account-wide record (usage, balance): its figures, named by the step.
+    account: bool = False
 
 
 class LearnedSignal(BaseModel):
