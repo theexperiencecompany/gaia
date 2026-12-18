@@ -61,9 +61,10 @@ from app.services.delivery.chat_channel import (
 from app.services.hil.notify import (
     PendingHandoffAsk,
     clear_ask_batch_mark,
-    clear_handoff_asks,
-    pending_handoff_asks,
+    restore_handoff_asks,
+    take_handoff_asks,
 )
+from app.utils.artifact_utils import FILE_LINKS
 from app.utils.integration_links import integration_connect_path
 from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
@@ -124,7 +125,14 @@ def _question_ask(wait: WaitDocument, *, chat_replies: bool) -> _Ask:
         question=wait.subject_name,
         answered=AskedWhere.REPLY_HERE if chat_replies else AskedWhere.IN_GAIA,
     )
-    return _Ask(fact, None, (wait,), (), wait.subject_id)
+    link = (
+        None
+        if chat_replies
+        else TellLink(
+            purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page(wait.subject_id)
+        )
+    )
+    return _Ask(fact, link, (wait,), (), wait.subject_id)
 
 
 def _handoff_ask(
@@ -209,13 +217,18 @@ async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
 async def _attempt(user_id: str, batch_id: str) -> _Plan:
     """Take the queued asks, hand them to tell_user and record them told; return what was done."""
     taken = await wait_repository.claim_announcements(user_id, batch_id)
-    plan = await _plan(user_id, taken)
-    await _hand_over(user_id, plan)
+    handoffs = await take_handoff_asks(user_id)
     try:
-        await _record_told(user_id, batch_id, plan, taken)
-    except Exception as failure:
-        raise _HandoverUnrecorded(str(failure)) from failure
-    await clear_handoff_asks(user_id, plan.handoff_ids)
+        plan = await _plan(user_id, taken, await _still_waiting(handoffs))
+        await _hand_over(user_id, plan)
+        try:
+            await _record_told(user_id, batch_id, plan, taken)
+        except Exception as failure:
+            raise _HandoverUnrecorded(str(failure)) from failure
+    except Exception:
+        # Back in the queue for the retry, whose Tell has the same id and so tells once.
+        await restore_handoff_asks(user_id, handoffs)
+        raise
     return plan
 
 
@@ -265,11 +278,12 @@ def _conversation_of(asks: list[_Ask]) -> str:
     raise LookupError("an ask batch whose asks name no conversation")
 
 
-async def _plan(user_id: str, taken: list[WaitDocument]) -> _Plan:
+async def _plan(
+    user_id: str, taken: list[WaitDocument], handoffs: dict[str, PendingHandoffAsk]
+) -> _Plan:
     """Decide what each taken ask becomes: a fact of the message, or an item the brief carries."""
     target = await resolve_proactive_target(user_id)
     chat = target if isinstance(target, ChatChannel) else None
-    handoffs = await _still_waiting(user_id, await pending_handoff_asks(user_id))
     integration_waits = await wait_repository.find_open(
         user_id, WaitCondition.INTEGRATION_CONNECTED
     )
@@ -346,18 +360,14 @@ async def _record_told(user_id: str, batch_id: str, plan: _Plan, taken: list[Wai
 
 
 async def _still_waiting(
-    user_id: str, handoffs: dict[str, PendingHandoffAsk]
+    handoffs: dict[str, PendingHandoffAsk],
 ) -> dict[str, PendingHandoffAsk]:
-    """Return the queued browser steps the user still has to take; drop the ones they finished or stopped."""
+    """Return the taken browser steps the user still has to take; drop the ones they finished or stopped."""
     waiting: dict[str, PendingHandoffAsk] = {}
-    finished: list[str] = []
     for handoff_id, handoff in handoffs.items():
         record = await load_record(handoff.conversation_id)
         if record and record.handoff and record.handoff.handoff_id == handoff_id:
             waiting[handoff_id] = handoff
-        else:
-            finished.append(handoff_id)
-    await clear_handoff_asks(user_id, finished)
     return waiting
 
 

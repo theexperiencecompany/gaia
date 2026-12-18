@@ -34,12 +34,12 @@ from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.hil.notify import (
     PendingHandoffAsk,
-    clear_handoff_asks,
     notify_approval_pending,
     notify_question_pending,
-    pending_handoff_asks,
     queue_handoff_ask,
+    restore_handoff_asks,
     schedule_ask_batch,
+    take_handoff_asks,
 )
 from app.services.hil.utils import GatedApproval, GatedCall
 from tests.factories import stable_object_id
@@ -262,14 +262,16 @@ async def test_a_browser_ask_is_kept_for_the_batch_until_it_is_told(
     await queue_handoff_ask(USER_ID, "h1", ask)
     await queue_handoff_ask(USER_ID, "h1", ask)
 
-    assert await pending_handoff_asks(USER_ID) == {"h1": ask}
-    assert await pending_handoff_asks("someone-else") == {}
     assert await fake_redis.ttl(f"{ASK_HANDOFFS_KEY_PREFIX}{USER_ID}") == ASK_HANDOFFS_TTL_SECONDS
     [job] = await arq_queue.queued_jobs()
     assert job.args == (USER_ID,)
+    assert await take_handoff_asks("someone-else") == {}
 
-    await clear_handoff_asks(USER_ID, ["h1"])
-    assert await pending_handoff_asks(USER_ID) == {}
+    # Taking removes them, so a second batch finds none; restoring puts them back for the retry.
+    assert await take_handoff_asks(USER_ID) == {"h1": ask}
+    assert await take_handoff_asks(USER_ID) == {}
+    await restore_handoff_asks(USER_ID, {"h1": ask})
+    assert await take_handoff_asks(USER_ID) == {"h1": ask}
 
 
 async def test_a_job_that_cannot_be_queued_leaves_no_mark_that_would_silence_the_user(

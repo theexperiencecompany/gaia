@@ -32,7 +32,7 @@ from app.services.browser.registry import get_handoff_entry
 from app.services.browser.store import load_record, save_record
 from app.services.delivery import unwatched
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.hil.notify import pending_handoff_asks
+from app.services.hil.notify import take_handoff_asks
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
@@ -255,7 +255,7 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
     assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
     # Not told at once: a background run's step is queued for the user's ask batch, with its link.
     assert shown.told == []
-    queued = (await pending_handoff_asks(_USER))[card.handoff_id]
+    queued = (await take_handoff_asks(_USER))[card.handoff_id]
     assert queued.conversation_id == "c1"
     assert queued.ask == BrowserAsk(
         step="Solve the CAPTCHA",
@@ -280,7 +280,7 @@ async def test_a_background_runs_reply_ask_has_no_link_a_reply_answers_it(
     [card] = shown.cards
     assert card.live_view_url is None
     assert shown.told == []
-    queued = (await pending_handoff_asks(_USER))[card.handoff_id]
+    queued = (await take_handoff_asks(_USER))[card.handoff_id]
     assert queued.link == TellLink(
         purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("c1")
     )
@@ -409,7 +409,7 @@ async def test_a_background_runs_step_is_queued_for_the_ask_batch_not_told_on_it
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
 
     assert shown.told == []
-    [queued] = (await pending_handoff_asks(_USER)).values()
+    [queued] = (await take_handoff_asks(_USER)).values()
     assert queued.conversation_id == "c1"
 
 
@@ -443,7 +443,7 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
 
     assert shown.told == []
-    [queued] = (await pending_handoff_asks(_USER)).values()
+    [queued] = (await take_handoff_asks(_USER)).values()
     assert queued.link == TellLink(
         purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("c1")
     )

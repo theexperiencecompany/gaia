@@ -458,20 +458,27 @@ class TestIrreversibleApprovalNeedsAnAsk:
         await drain_background_tasks()
         return str(spawned_runs[-1]["task"])
 
-    async def test_the_last_message_handed_over_is_the_one_read_for_an_answer(
+    async def test_the_newest_handled_message_holding_the_answer_closes_its_question(
         self, fake_redis: AsyncRedisCommands, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        read = AsyncMock(return_value=None)
+        """Message 8 adds a request; the words that answer the question sit in message 7."""
+        asked = _question("Which calendar?")
+        read = AsyncMock(side_effect=lambda _u, _c, seq, *_rest: asked if seq == 7 else None)
         monkeypatch.setattr(executor_tool, "chat_question_answered", read)
+        closed = AsyncMock()
+        monkeypatch.setattr(executor_tool, "close_question", closed)
         await call_executor_with(
             config=await turn_config(user_request="work please"),
             task="book it",
-            for_messages=[3, 5],
-            answer_words="work please",
+            for_messages=[7, 8],
+            answer_words="work",
             choice="Work",
         )
 
-        read.assert_awaited_once_with("user-1", CONVERSATION_ID, 5, "work please", "Work")
+        assert [call.args for call in read.await_args_list] == [
+            ("user-1", CONVERSATION_ID, seq, "work", "Work") for seq in (8, 7)
+        ]
+        closed.assert_awaited_once_with(asked, "reply")
 
     @pytest.mark.parametrize(
         ("for_messages", "answer_words"), [([], "yes"), ([3], None)], ids=["no-message", "no-words"]

@@ -15,6 +15,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
+from app.constants.notifications import LinkPurpose
 from app.constants.waits import WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -26,7 +27,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     notification_id,
 )
-from app.models.tell_models import HeldResults, Tell
+from app.models.tell_models import AskedWhere, HeldResults, QuestionAsk, Tell, TellLink
 from app.models.user_models import UserDocument
 from app.models.workflow_models import WorkflowDocument
 from app.services.briefing import wind_down
@@ -34,6 +35,7 @@ from app.services.briefing.clock import resolve_clock
 from app.services.briefing.formats import opening_line
 from app.services.briefing.lookback import compute_winback_state
 from app.services.conversation.tell_queue import tell_user
+from app.utils.artifact_utils import FILE_LINKS
 from shared.py.wide_events import log
 
 
@@ -149,14 +151,40 @@ async def release_held_items(user_id: str, *, source_ids: Collection[str] | None
     ]
     if not held:
         return
-    await tell_user(
-        Tell(
-            id=notification_id(user_id, "held_release", ",".join(sorted(doc.id for doc in held))),
-            user_id=user_id,
-            facts=(HeldResults(results=tuple(f"{doc.source_title}: {doc.text}" for doc in held)),),
-            source=NotificationSourceEnum.BACKGROUND_JOB,
+    results = [doc for doc in held if doc.ask_wait_id is None]
+    questions = [doc for doc in held if doc.ask_wait_id is not None]
+    if results:
+        await tell_user(
+            Tell(
+                id=notification_id(
+                    user_id, "held_release", ",".join(sorted(doc.id for doc in results))
+                ),
+                user_id=user_id,
+                facts=(
+                    HeldResults(
+                        results=tuple(f"{doc.source_title}: {doc.text}" for doc in results)
+                    ),
+                ),
+                source=NotificationSourceEnum.BACKGROUND_JOB,
+            )
         )
-    )
+    for doc in questions:
+        # A held question is answered where its run asked it, so its chat rides as the way in.
+        await tell_user(
+            Tell(
+                id=notification_id(user_id, "held_question", doc.id),
+                user_id=user_id,
+                conversation_id=doc.conversation_id,
+                facts=(QuestionAsk(question=doc.text, answered=AskedWhere.IN_GAIA),),
+                links=(
+                    TellLink(
+                        purpose=LinkPurpose.OPEN_CHAT,
+                        url=FILE_LINKS.conversation_page(doc.conversation_id),
+                    ),
+                ),
+                source=NotificationSourceEnum.BACKGROUND_JOB,
+            )
+        )
     released = await pending_brief_items_repository.consume(user_id, [doc.id for doc in held])
     log.info("briefing.held_items_released", user_id=user_id, released=released)
 
