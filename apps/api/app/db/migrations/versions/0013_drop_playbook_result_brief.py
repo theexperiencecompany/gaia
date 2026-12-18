@@ -1,7 +1,7 @@
 """Drop the playbook result brief: a replayed run's write-up follows the workflow's own instructions.
 
-Revision ID: 0009_drop_playbook_result_brief
-Revises: 0008_query_indexes
+Revision ID: 0013_drop_playbook_result_brief
+Revises: 0012_workflow_delivery_channel
 Create Date: 2026-12-17
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0009_drop_playbook_result_brief"
-down_revision: str | Sequence[str] | None = "0008_query_indexes"
+revision: str = "0013_drop_playbook_result_brief"
+down_revision: str | Sequence[str] | None = "0012_workflow_delivery_channel"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
