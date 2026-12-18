@@ -18,6 +18,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
+from app.constants.notifications import LinkPurpose
 from app.constants.waits import WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -33,10 +34,11 @@ from app.models.briefing_state_models import (
     BriefingWindDown,
 )
 from app.models.notification.notification_models import notification_id
-from app.models.tell_models import HeldResults
+from app.models.tell_models import AskedWhere, HeldResults, QuestionAsk, TellLink
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.services.briefing import held
+from app.utils.artifact_utils import FILE_LINKS
 
 _NOW = datetime(2026, 10, 14, 8, tzinfo=UTC)
 
@@ -284,6 +286,38 @@ class TestReleaseHeldItems:
         )
         seams.consume.assert_awaited_once_with(
             seams.user.id, ["f998fe06afa0cfbe73e0449d", "33112ee14ee469c3eb52fe90"]
+        )
+
+    async def test_a_held_question_is_released_as_its_own_ask_with_its_chat_as_the_way_in(
+        self, seams: _Seams, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        question = PendingBriefItemDocument(
+            id="f998fe06afa0cfbe73e0449d",
+            user_id=seams.user.id,
+            source=BriefItemSource.ASK,
+            todo_id="todo-1",
+            source_title="Passport",
+            conversation_id="todo-chat",
+            ask_wait_id="wait-1",
+            text="Which photo should I use?",
+        )
+        monkeypatch.setattr(
+            pending_brief_items_repository, "list_for_user", AsyncMock(return_value=[question])
+        )
+
+        await held.release_held_items(seams.user.id)
+
+        request = seams.notify.await_args.args[0]
+        assert request.facts == (
+            QuestionAsk(question="Which photo should I use?", answered=AskedWhere.IN_GAIA),
+        )
+        assert request.links == (
+            TellLink(purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("todo-chat")),
+        )
+        assert request.conversation_id == "todo-chat"
+        assert (request.user_id, request.id) == (
+            seams.user.id,
+            notification_id(seams.user.id, "held_question", question.id),
         )
 
 

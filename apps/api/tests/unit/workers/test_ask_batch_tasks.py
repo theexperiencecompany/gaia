@@ -36,6 +36,7 @@ from app.models.tell_models import (
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
+from app.utils.artifact_utils import FILE_LINKS
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from tests.factories import stable_object_id
@@ -102,6 +103,8 @@ class World:
     announced: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     finished_handoffs: set[str] = field(default_factory=set)
+    #: The browser steps a batch took out of the queue, which their live records still describe.
+    taken_handoffs: dict[str, PendingHandoffAsk] = field(default_factory=dict)
     released: list[str] = field(default_factory=list)
     batch_id: str = "batch-1"
     open_waits: list[WaitDocument] = field(default_factory=list)
@@ -138,7 +141,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         state.claimed.clear()
 
     async def record_of(conversation_id: str) -> SimpleNamespace | None:
-        for handoff_id, handoff in state.handoffs.items():
+        for handoff_id, handoff in {**state.handoffs, **state.taken_handoffs}.items():
             if (
                 handoff.conversation_id == conversation_id
                 and handoff_id not in state.finished_handoffs
@@ -172,14 +175,14 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         assert user_id == USER
         return f"run-chat-of-{owner_id}"
 
-    async def handoffs(user_id: str) -> dict[str, PendingHandoffAsk]:
+    async def take_handoffs(user_id: str) -> dict[str, PendingHandoffAsk]:
         assert user_id == USER
-        return dict(state.handoffs)
+        state.taken_handoffs, state.handoffs = dict(state.handoffs), {}
+        return dict(state.taken_handoffs)
 
-    async def clear_handoffs(user_id: str, handoff_ids: list[str]) -> None:
+    async def restore_handoffs(user_id: str, asks: dict[str, PendingHandoffAsk]) -> None:
         assert user_id == USER
-        for handoff_id in handoff_ids:
-            state.handoffs.pop(handoff_id, None)
+        state.handoffs.update(asks)
 
     async def reaches(user_id: str) -> ChatChannel | InApp:
         assert user_id == USER
@@ -198,8 +201,8 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         patch(f"{MODULE}.conversation_repository.find_todo_conversation_id", new=todo_chat),
         patch(f"{MODULE}.conversation_repository.find_workflow_conversation_id", new=todo_chat),
         patch(f"{MODULE}.workflow_repository.get_for_user", new=get_workflow),
-        patch(f"{MODULE}.pending_handoff_asks", new=handoffs),
-        patch(f"{MODULE}.clear_handoff_asks", new=clear_handoffs),
+        patch(f"{MODULE}.take_handoff_asks", new=take_handoffs),
+        patch(f"{MODULE}.restore_handoff_asks", new=restore_handoffs),
         patch(f"{MODULE}.brief_carries_today", new=state.carries),
         patch(f"{MODULE}.hold_for_brief", new=state.hold),
         patch(f"{MODULE}.resolve_proactive_target", new=reaches),
@@ -266,7 +269,13 @@ async def test_with_no_chat_app_the_questions_are_answered_in_gaia_and_nothing_i
 
     tell = _tell(world)
     assert tell.facts == (QuestionAsk(question="Question 1?", answered=AskedWhere.IN_GAIA),)
-    assert tell.links == ()
+    # Answered in GAIA, so the chat it was asked in rides as the button to answer it.
+    assert tell.links == (
+        TellLink(
+            purpose=LinkPurpose.OPEN_CHAT,
+            url=FILE_LINKS.conversation_page(world.asks[0].subject_id),
+        ),
+    )
     assert [c.channel_type for c in tell.channels] == [NotificationChannel.INAPP]
     world.address.assert_not_awaited()
 
@@ -412,6 +421,19 @@ async def test_a_browser_step_that_ended_before_the_batch_is_not_told(world: Wor
 
     world.told.assert_not_awaited()
     assert world.handoffs == {}
+
+
+async def test_a_batch_that_fails_puts_the_browser_steps_it_took_back_for_the_retry(
+    world: World,
+) -> None:
+    """A second batch reading the steps while the first held them told each twice."""
+    world.handoffs = {"h1": _step("Solve the captcha", "chat-9")}
+    world.told.side_effect = ConnectionError("queue down")
+
+    with pytest.raises(Retry):
+        await deliver_ask_batch(CTX, USER)
+
+    assert list(world.handoffs) == ["h1"]
 
 
 async def test_three_runs_hitting_the_same_signed_out_integration_are_one_sign_in_fact(

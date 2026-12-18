@@ -44,6 +44,7 @@ from app.db.redis import redis_cache
 from app.models.agent_config import StepTurnRef, get_user_id
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.ownership_models import ExecutorIntent
+from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.work_log import (
     approvals_awaited_by,
@@ -219,10 +220,8 @@ async def call_executor(
     # is a new request and the question stays open.
     said = base_configurable.get("user_request") or ""
     question = (
-        await chat_question_answered(
-            user_id, conversation_id, for_messages[-1], answer_words, choice
-        )
-        if for_messages and answer_words
+        await _question_answered_by(user_id, conversation_id, for_messages, answer_words, choice)
+        if answer_words
         else None
     )
     # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
@@ -263,6 +262,24 @@ async def call_executor(
         if question is not None:
             await close_question(question, "reply")
     return dispatched
+
+
+async def _question_answered_by(
+    user_id: str,
+    conversation_id: str,
+    for_messages: list[int],
+    answer_words: str,
+    choice: str | None,
+) -> WaitDocument | None:
+    """Return the open question the answer words close, read from the newest handled message that holds them."""
+    for seq in reversed(for_messages):
+        if (
+            question := await chat_question_answered(
+                user_id, conversation_id, seq, answer_words, choice
+            )
+        ) is not None:
+            return question
+    return None
 
 
 # Naming a message that is not open (NotOpenError) is the model's to correct: a result, not a raise.

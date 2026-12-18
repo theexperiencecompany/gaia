@@ -101,25 +101,40 @@ async def queue_for_ask_batch(*waits: WaitDocument) -> None:
 
 async def queue_handoff_ask(user_id: str, handoff_id: str, ask: PendingHandoffAsk) -> None:
     """Queue a browser step a background run waits on for the user's next ask batch."""
-    key = f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}"
-    await redis_cache.client.hset(key, mapping={handoff_id: ask.model_dump_json()})
-    await redis_cache.client.expire(key, ASK_HANDOFFS_TTL_SECONDS)
+    await queue_handoff_ask_entry(user_id, handoff_id, ask)
     await schedule_ask_batch(user_id)
 
 
-async def pending_handoff_asks(user_id: str) -> dict[str, PendingHandoffAsk]:
-    """Return the user's queued browser asks by handoff id."""
-    raw = await redis_cache.client.hgetall(f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}")
+async def queue_handoff_ask_entry(user_id: str, handoff_id: str, ask: PendingHandoffAsk) -> None:
+    """Store one browser ask in the user's queue without scheduling a batch."""
+    key = f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}"
+    await redis_cache.client.hset(key, mapping={handoff_id: ask.model_dump_json()})
+    await redis_cache.client.expire(key, ASK_HANDOFFS_TTL_SECONDS)
+
+
+async def take_handoff_asks(user_id: str) -> dict[str, PendingHandoffAsk]:
+    """Remove and return the user's queued browser asks in one step, so only one batch ever holds a step."""
+    key = f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}"
+    # pragma: no mutate start — MULTI atomicity is Redis's; a single-connection fake cannot interleave
+    async with redis_cache.client.pipeline(transaction=True) as pipe:
+        # pragma: no mutate end
+        pipe.hgetall(key)
+        pipe.delete(key)
+        raw, _ = await pipe.execute()
+    return _parse_handoff_asks(raw)
+
+
+async def restore_handoff_asks(user_id: str, asks: dict[str, PendingHandoffAsk]) -> None:
+    """Queue browser asks a failed batch took back, for the next batch to take."""
+    for handoff_id, ask in asks.items():
+        await queue_handoff_ask_entry(user_id, handoff_id, ask)
+
+
+def _parse_handoff_asks(raw: dict[str, str]) -> dict[str, PendingHandoffAsk]:
     return {
         handoff_id: PendingHandoffAsk.model_validate_json(value)
         for handoff_id, value in raw.items()
     }
-
-
-async def clear_handoff_asks(user_id: str, handoff_ids: list[str]) -> None:
-    """Drop browser asks the batch has told or folded into the question about them."""
-    if handoff_ids:
-        await redis_cache.client.hdel(f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}", *handoff_ids)
 
 
 async def schedule_ask_batch(user_id: str) -> None:
