@@ -4,10 +4,11 @@ Every access is by the business file_id (UNIQUE) scoped to the owning user; the 
 (ObjectId) is incidental but surfaces as id because the update endpoint still returns it.
 """
 
-from sqlalchemy import or_, update as sql_update
+from sqlalchemy import exists, or_, update as sql_update
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.content import FileRow
+from app.db.tables.vectors import DocumentEmbedding
 from app.models.files_models import FileDocument, FileUpdate
 
 
@@ -30,6 +31,23 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
         if not file_ids:
             return []
         return await self._find(FileRow.file_id.in_(file_ids), FileRow.user_id == user_id)
+
+    async def page_lacking_vectors(
+        self, after_id: str | None, *, limit: int, user_id: str | None, model: str
+    ) -> list[FileDocument]:
+        """One file_id-ordered page of files with a summary and no document vector under model."""
+        # pragma: no mutate start — ascending is any direction but -1
+        return await self._find(
+            or_(FileRow.page_wise_summary.is_not(None), FileRow.description.is_not(None)),
+            ~exists().where(
+                DocumentEmbedding.file_id == FileRow.file_id, DocumentEmbedding.model == model
+            ),
+            *(() if user_id is None else (FileRow.user_id == user_id,)),
+            *(() if after_id is None else (FileRow.file_id > after_id,)),
+            sort=[("file_id", 1)],
+            limit=limit,
+        )
+        # pragma: no mutate end
 
     async def find_for_conversation(self, conversation_id: str, user_id: str) -> list[FileDocument]:
         """Return every file the user uploaded in this conversation."""

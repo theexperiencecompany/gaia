@@ -88,7 +88,7 @@ async def repair_notes(
 ) -> TodoDocument | None:
     """Replace note bodies as a system repair of their shape; None when the revision moved.
 
-    updated_at stays put (dormancy and recency read it), and nothing is re-embedded:
+    activity_at stays put (dormancy and recency read it), and nothing is re-embedded:
     a repair only moves text between the bodies and adds empty headings.
     """
     repaired = await todo_repository.replace_note_fields(
