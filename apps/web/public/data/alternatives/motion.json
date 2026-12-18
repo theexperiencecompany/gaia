@@ -122,9 +122,7 @@
   "sponsoredPlacement": {
     "label": "Sponsored",
     "name": "Town",
-    "tagline": "An AI work assistant with its own @town.com email address",
-    "description": "Town gives every user a named Townie with its own @town.com address that learns your contacts, projects and writing voice from your sent mail. It sorts the inbox, coordinates the calendar and handles follow-ups, with scheduled or event-triggered routines, and by default nothing sends without your approval. It connects Gmail or Outlook, your calendar, Slack, Notion, HubSpot and more. There is a free tier, and paid plans start at $15/month.",
-    "href": "https://town.com",
-    "ctaLabel": "Visit town.com"
+    "description": " is an AI work assistant with its own @town.com address. It sorts the inbox, coordinates the calendar and handles follow-ups, with approval before anything sends by default.",
+    "href": "https://town.com"
   }
 }

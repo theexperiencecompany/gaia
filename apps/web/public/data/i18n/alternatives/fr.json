@@ -891,10 +891,8 @@
     "sponsoredPlacement": {
       "label": "Sponsorisé",
       "name": "Town",
-      "tagline": "Un assistant de travail IA avec sa propre adresse e-mail @town.com",
-      "description": "Town offre à chaque utilisateur un Townie nommé, doté de sa propre adresse @town.com, qui apprend vos contacts, vos projets et votre style d'écriture à partir de vos e-mails envoyés. Il trie la boîte de réception, coordonne l'agenda et gère les relances, avec des routines planifiées ou déclenchées par un événement, et par défaut rien n'est envoyé sans votre validation. Il se connecte à Gmail ou Outlook, votre agenda, Slack, Notion, HubSpot et plus encore. Il existe une offre gratuite et les formules payantes commencent à 15 $/mois.",
-      "href": "https://town.com",
-      "ctaLabel": "Visiter town.com"
+      "description": " est un assistant de travail IA avec sa propre adresse @town.com. Il trie la boîte de réception, coordonne l'agenda et gère les relances ; par défaut, rien n'est envoyé sans votre validation.",
+      "href": "https://town.com"
     }
   },
   "reclaim": {

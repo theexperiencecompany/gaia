@@ -145,6 +145,12 @@ function AlternativeArticle({
           text={data.whyPeopleLook}
           className="text-lg leading-relaxed text-zinc-300"
         />
+        {data.sponsoredPlacement && (
+          <SponsoredPlacement
+            placement={data.sponsoredPlacement}
+            className="mt-4 text-lg text-zinc-300"
+          />
+        )}
       </section>
 
       {/* Pain points */}
@@ -261,13 +267,6 @@ function AlternativeArticle({
           ))}
         </ol>
       </section>
-
-      {data.sponsoredPlacement && (
-        <SponsoredPlacement
-          placement={data.sponsoredPlacement}
-          className="mb-16"
-        />
-      )}
 
       {/* FAQ */}
       <section className="mb-16">

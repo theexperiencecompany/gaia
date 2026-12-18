@@ -1,4 +1,4 @@
-/** Sponsored placements are disclosed, tagged as paid links, and rendered on the two paid articles. */
+/** Sponsored placements are disclosed, tagged as paid links, and rendered inline on the two paid articles. */
 
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
@@ -17,21 +17,20 @@ import { readMessages } from "./helpers/nextIntlServer";
 const PLACEMENT = {
   label: "Sponsored",
   name: "Town",
-  tagline: "An AI work assistant with its own @town.com email address",
-  description: "Town gives every user a named Townie.",
+  description: " is an AI work assistant with its own @town.com address.",
   href: "https://town.com",
-  ctaLabel: "Visit town.com",
 };
 
 describe("sponsored placements", () => {
-  it("labels the card and tags the outbound link as sponsored", () => {
+  it("renders an inline mention and tags the outbound link as sponsored", () => {
     const html = renderToStaticMarkup(
       <SponsoredPlacement placement={PLACEMENT} />,
     );
 
-    expect(html).toContain('aria-label="Sponsored"');
-    expect(html).toContain(">Sponsored</p>");
+    expect(html).toContain(">Sponsored:</span>");
     expect(html).toContain("Town");
+    expect(html).toContain("is an AI work assistant");
+    expect(html).not.toContain("<aside");
     expect(html).toMatch(
       /<a[^>]*href="https:\/\/town\.com"[^>]*rel="sponsored noopener noreferrer"/,
     );
@@ -56,7 +55,7 @@ describe("sponsored placements", () => {
     }
   });
 
-  it("ships on the AI executive assistant hub after the ranked picks", async () => {
+  it("ships inside the AI executive assistant runners-up list", async () => {
     const page = BestAiExecutiveAssistantPage() as ReactElement<{
       readonly config: BestHubConfig;
     }>;
@@ -67,13 +66,16 @@ describe("sponsored placements", () => {
         {await BestAssistantHub({ config: page.props.config })}
       </NextIntlClientProvider>,
     );
-    const placementAt = html.indexOf('aria-label="Sponsored"');
-    const runnersUpAt = html.indexOf("The 7 runners-up, in order");
-    const faqAt = html.indexOf("Common questions");
+    const listStart = html.indexOf(
+      '<ol class="mb-10 space-y-2 text-zinc-400">',
+    );
+    const listEnd = html.indexOf("</ol>", listStart);
+    const list = html.slice(listStart, listEnd);
 
-    expect(placementAt).toBeGreaterThan(runnersUpAt);
-    expect(placementAt).toBeLessThan(faqAt);
-    expect(html).toContain('href="https://town.com"');
-    expect(html).toContain('rel="sponsored noopener noreferrer"');
+    expect(list).toContain("9.");
+    expect(list).toContain(">Town</a>");
+    expect(list).toContain("Sponsored");
+    expect(list).toContain('href="https://town.com"');
+    expect(list).toContain('rel="sponsored noopener noreferrer"');
   });
 });

@@ -152,11 +152,7 @@ const CONFIG: BestHubConfig = {
   sponsoredPlacement: {
     label: "Sponsored",
     name: "Town",
-    tagline: "An AI executive assistant with its own @town.com email address",
-    description:
-      "Town gives every user a named Townie with its own @town.com address. Connect Gmail or Outlook, your calendar and your work tools, and it sorts the inbox, finds times across several calendars, drafts replies in your voice and builds meeting briefs for your executive. Routines run on a schedule or when something happens, and nothing sends without your approval by default. Town is SOC 2 Type 2 compliant, has a free tier, and paid plans start at $15/month.",
     href: "https://town.com",
-    ctaLabel: "Visit town.com",
   },
 };
 

@@ -891,10 +891,8 @@
     "sponsoredPlacement": {
       "label": "Patrocinado",
       "name": "Town",
-      "tagline": "Um assistente de trabalho com IA com seu próprio endereço de e-mail @town.com",
-      "description": "O Town dá a cada usuário um Townie com nome próprio e seu próprio endereço @town.com, que aprende seus contatos, projetos e estilo de escrita com os e-mails enviados. Ele organiza a caixa de entrada, coordena a agenda e cuida dos acompanhamentos, com rotinas agendadas ou acionadas por eventos, e por padrão nada é enviado sem sua aprovação. Conecta-se ao Gmail ou Outlook, à sua agenda, ao Slack, ao Notion, ao HubSpot e mais. Há um plano gratuito e os planos pagos começam em US$ 15/mês.",
-      "href": "https://town.com",
-      "ctaLabel": "Visitar town.com"
+      "description": " é um assistente de trabalho com IA com seu próprio endereço @town.com. Ele organiza a caixa de entrada, coordena a agenda e cuida dos acompanhamentos; por padrão nada é enviado sem sua aprovação.",
+      "href": "https://town.com"
     }
   },
   "reclaim": {

@@ -891,10 +891,8 @@
     "sponsoredPlacement": {
       "label": "광고",
       "name": "Town",
-      "tagline": "@town.com 이메일 주소를 갖춘 AI 업무 어시스턴트",
-      "description": "Town은 사용자마다 이름이 있는 Townie와 전용 @town.com 주소를 제공하며, 보낸 메일에서 연락처와 프로젝트, 글쓰기 스타일을 학습합니다. 받은편지함 정리, 일정 조율, 후속 조치를 처리하고 정해진 시간이나 이벤트에 따라 실행되는 루틴을 지원합니다. 기본적으로 승인 없이는 아무것도 전송하지 않습니다. Gmail 또는 Outlook, 캘린더, Slack, Notion, HubSpot 등과 연결됩니다. 무료 등급이 있으며 유료 요금제는 월 15달러부터 시작합니다.",
-      "href": "https://town.com",
-      "ctaLabel": "town.com 방문"
+      "description": "은 @town.com 전용 주소를 갖춘 AI 업무 어시스턴트입니다. 받은편지함 정리, 일정 조율, 후속 조치를 처리하며 기본적으로 승인 없이는 아무것도 전송하지 않습니다.",
+      "href": "https://town.com"
     }
   },
   "reclaim": {
