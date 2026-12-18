@@ -747,3 +747,40 @@ def test_a_task_titled_by_its_content_is_read() -> None:
     source = auto_source(answer, "tasks", "tasks")
 
     assert source is not None and source.fields.title == "content"
+
+
+class TestReadingProse:
+    """Dec 19 live learn: Granola and Adspo answer in prose, so neither read anything."""
+
+    def test_each_heading_is_one_record_with_its_section_as_text(self) -> None:
+        text = (
+            "## Weekly sync with Rick\nAction: send the deck by Friday.\n\n"
+            "## Pricing call\nRick asked for annual billing."
+        )
+
+        assert answer_of(text) == [
+            {
+                "title": "Weekly sync with Rick",
+                "text": "Action: send the deck by Friday.",
+                "id": "Weekly sync with Rick",
+            },
+            {
+                "title": "Pricing call",
+                "text": "Rick asked for annual billing.",
+                "id": "Pricing call",
+            },
+        ]
+
+    def test_paragraphs_are_one_record_each_titled_by_their_first_line(self) -> None:
+        text = "Nike ran 4 new ads.\nTwo are video.\n\nAllbirds paused its campaign."
+
+        records = answer_of(text)
+
+        assert isinstance(records, list)
+        assert [r["title"] for r in records] == [
+            "Nike ran 4 new ads.",
+            "Allbirds paused its campaign.",
+        ]
+
+    def test_one_paragraph_is_no_list_of_things_and_stays_text(self) -> None:
+        assert answer_of("No meetings found for this range.") == "No meetings found for this range."
