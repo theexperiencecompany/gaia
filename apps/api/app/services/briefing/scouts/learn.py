@@ -63,8 +63,9 @@ from shared.py.wide_events import log
 
 #: A command-style server's one read tool takes this, and only this.
 _COMMAND_ARG = "command"
-#: What a command-style server lists its commands with.
+#: What a command-style server lists its commands with, and why the listing is called.
 _LIST_COMMAND = "tools"
+_LISTING_REASON = "list what GAIA can read for the user's daily brief"
 #: A step id the learn writes: short, lowercase, so a step id never carries a name or an id.
 _STEP_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 #: Arguments that pick who wrote an item, and query text that does the same.
@@ -74,6 +75,8 @@ _AUTHOR_ARGS = frozenset(
 _AUTHOR_QUERY = re.compile(r"(?<![-\w])(?:from|author|creator|sender|by):\s*(?:@me\b|\$account\.)")
 _ME_VALUES = frozenset({"me", "@me", "self", "current_user", "currentuser()"})
 _UNKNOWN_MODEL = "unknown"
+#: Keys an unreadable answer's shape names in a dropped call's reason.
+_SHAPE_KEYS = 8
 
 
 class LearnLookup(BaseModel):
@@ -133,8 +136,14 @@ def tool_card(tool: BaseTool) -> str:
 
 def command_tool(tools: Mapping[str, BaseTool]) -> str | None:
     """Return a command-style server's one read tool (PostHog's exec-read); None for any other app."""
-    commands = [name for name, tool in tools.items() if required_args(tool) == {_COMMAND_ARG}]
+    commands = [name for name, tool in tools.items() if _COMMAND_ARG in required_args(tool)]
     return commands[0] if len(tools) == 1 and commands else None
+
+
+def _listing_args(tool: BaseTool) -> dict[str, object]:
+    """Return the listing call's args: its command, and each other required note saying why."""
+    notes = required_args(tool) - {_COMMAND_ARG}
+    return {_COMMAND_ARG: _LIST_COMMAND, **dict.fromkeys(sorted(notes), _LISTING_REASON)}
 
 
 def reads_own_output(call: LearnedCall) -> bool:
@@ -212,7 +221,7 @@ async def _listing(run: _Run) -> str | None:
     command = command_tool(run.tools)
     if command is None:
         return None
-    step = ToolStep(id="listing", tool=command, args={_COMMAND_ARG: _LIST_COMMAND})
+    step = ToolStep(id="listing", tool=command, args=_listing_args(run.tools[command]))
     try:
         values = await _run_steps(run, [step])
     except AppError as exc:
@@ -272,6 +281,17 @@ def _why(error: AppError) -> str:
     return f"{error.message}: {error.why}" if error.why else error.message
 
 
+def _shape(answer: object) -> str:
+    """Say an unreadable answer's shape, never its values: its keys, or what kind of value it is."""
+    if isinstance(answer, Mapping):
+        return "keys: " + ", ".join(str(key) for key in list(answer)[:_SHAPE_KEYS])
+    if isinstance(answer, list) and answer and isinstance(answer[0], Mapping):
+        return "a list of objects with keys: " + ", ".join(
+            str(k) for k in list(answer[0])[:_SHAPE_KEYS]
+        )
+    return f"a {type(answer).__name__}"
+
+
 def _has_rows(answer: object) -> bool:
     """Whether an answer holds any row at all, however deep: an answer with none is a quiet day."""
     if isinstance(answer, list):
@@ -298,7 +318,7 @@ async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> 
     except (AppError, PlaceholderError) as exc:
         return f"failed: {_why(exc)}"
     if source is None and any((isinstance(a, str) and a.strip()) or _has_rows(a) for a in answers):
-        return "its answer holds no record GAIA can read"
+        return f"its answer holds no record GAIA can read ({_shape(answers[0])})"
     return _Tried(recipe, signals, answers)
 
 
@@ -351,7 +371,8 @@ async def learn_scout(
     answer, dropped = _checked(
         await _decide(run, learn_prompt(integration, shown, listing, preferences)), shown
     )
-    if answer.utility or not answer.calls:
+    # A model that says utility and still picks calls picked them: the calls decide (Manufact, Dec 19).
+    if not answer.calls:
         log.info("briefing.scout_utility", integration_id=integration.integration_id)
         verdict = ScoutRecipeDocument(
             integration_id=integration.integration_id,

@@ -62,9 +62,9 @@ def list_threads(inbox_id: str, status: Literal["open", "closed"] = "open") -> s
 
 
 @tool
-def exec_read(command: str) -> str:
+def exec_read(command: str, context: str) -> str:
     """Run a read command."""
-    return command
+    return command + context
 
 
 def _tools(*tools: BaseTool) -> ScoutTools:
@@ -237,7 +237,7 @@ class TestTheChecks:
 
         learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
 
-        assert learned.dropped == {"dms": "its answer holds no record GAIA can read"}
+        assert learned.dropped == {"dms": "its answer holds no record GAIA can read (keys: events)"}
 
     async def test_a_call_that_answers_empty_is_kept_and_read_by_its_keys_later(
         self, apps: Apps
@@ -374,13 +374,16 @@ class TestThePrompt:
         assert "- only DMs" in prompt
 
     async def test_a_command_style_server_is_learned_from_its_own_listing(self, apps: Apps) -> None:
-        """PostHog's exec-read runs every read as a command; its listing is what there is to pick."""
+        """PostHog's exec-read runs every read as a command and also requires a context note (Dec 19 live)."""
         apps.answers["exec_read"] = "inbox-reports-list: list inbox reports"
         posthog = ScoutIntegration(integration_id="posthog", name="PostHog")
 
         await learn_scout(ADA, "u1", posthog, _tools(exec_read))
 
-        assert _played_args(apps, "exec_read") == {"command": "tools"}
+        assert _played_args(apps, "exec_read") == {
+            "command": "tools",
+            "context": "list what GAIA can read for the user's daily brief",
+        }
         assert "inbox-reports-list: list inbox reports" in apps.prompts[0]
 
 
@@ -403,3 +406,14 @@ async def test_a_dropped_call_says_what_the_app_answered(apps: Apps) -> None:
     learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
 
     assert learned.dropped == {"dms": "failed: stopped: 401 invalid token"}
+
+
+async def test_a_utility_answer_that_still_picks_calls_is_learned_by_its_calls(apps: Apps) -> None:
+    """Dec 19 live: Manufact came back utility at low effort although its own servers answer."""
+    apps.decided = LearnAnswer(utility=True, lookups=[], calls=[_call("dms", "get_dm_events", {})])
+    apps.answers["get_dm_events"] = [{"id": "d1", "text": "hi"}]
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+    assert learned.recipe is not None and learned.recipe.watch is not None
+    assert [s.external_id for s in learned.signals] == ["d1"]
