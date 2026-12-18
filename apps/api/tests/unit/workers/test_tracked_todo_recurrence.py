@@ -41,7 +41,6 @@ LOAD_USER = "app.utils.auth_utils.load_user_context"
 
 
 class TestComputeNextRun:
-    @pytest.mark.regression
     @time_machine.travel(datetime(2026, 11, 1, 6, 10, tzinfo=UTC), tick=False)
     def test_a_daily_run_in_the_repeated_dst_hour_is_after_now(self):
         anchor = datetime(2026, 10, 31, 5, 30, tzinfo=UTC)

@@ -2139,7 +2139,6 @@ class TestReopeningGivesTheTodoItsScheduleBack:
         assert step.scheduled_at > datetime.now(UTC)
         rearm.queue.assert_awaited_once_with(TODO_ID, step.scheduled_at)
 
-    @pytest.mark.regression
     async def test_a_todo_the_reopen_already_scheduled_is_queued_at_its_time(self, rearm):
         kept = datetime.now(UTC) + timedelta(hours=3)
         rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc(scheduled_at=kept)])
