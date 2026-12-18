@@ -122,6 +122,8 @@ READER_URL_KEYS: Final[tuple[str, ...]] = (
     "link",
 )
 READER_STATE_KEYS: Final[tuple[str, ...]] = ("state", "status")
+#: Longest title a prose unit's first line gives its record; the whole unit is its text.
+PROSE_TITLE_CHARS: Final[int] = 120
 READER_DUE_KEYS: Final[tuple[str, ...]] = (
     "due_at",
     "dueAt",

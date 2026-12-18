@@ -22,6 +22,7 @@ from app.constants.scouts import (
     ARCHIVED_KEY,
     PERSON_ID_KEYS,
     PERSON_NAME_KEYS,
+    PROSE_TITLE_CHARS,
     READER_CREATED_KEYS,
     READER_DUE_KEYS,
     READER_ID_KEYS,
@@ -49,6 +50,10 @@ _DATETIME = TypeAdapter(datetime)
 _KEY_VALUE = re.compile(r"^\s*(?P<key>[A-Za-z][A-Za-z0-9 _.-]{0,40}?)\s*:\s+(?P<value>\S.*)$")
 _BULLET = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+(?P<text>\S.*)$")
 _PIPE = " | "
+#: A markdown heading starts one prose unit (a meeting, a brand); a blank line ends a paragraph.
+_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>\S.*)$")
+_PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
+_MIN_PROSE_UNITS = 2
 _KEY_WORD = re.compile(r"[A-Za-z0-9]+")
 #: "12 / 50" (a count of a limit) and "34%" in text are figures.
 _RATIO = re.compile(r"^\s*(?P<part>-?\d+(?:\.\d+)?)\s*/\s*(?P<whole>\d+(?:\.\d+)?)\s*$")
@@ -106,6 +111,29 @@ def text_records(text: str) -> list[dict[str, object]]:
     return records
 
 
+def prose_records(text: str) -> list[dict[str, object]]:
+    """Read prose as one record per unit: each heading's section, else each paragraph.
+
+    A single paragraph is no list of things (an error, a sentence) and reads as no record.
+    """
+    sections: list[dict[str, object]] = []
+    for line in text.splitlines():
+        heading = _HEADING.match(line)
+        if heading is not None:
+            sections.append({"title": heading.group("title").strip(), "text": ""})
+        elif sections and line.strip():
+            sections[-1]["text"] = f"{sections[-1]['text']} {line.strip()}".strip()
+    if sections:
+        return sections
+    paragraphs = [p.strip() for p in _PARAGRAPH_BREAK.split(text) if p.strip()]
+    if len(paragraphs) < _MIN_PROSE_UNITS:
+        return []
+    return [
+        {"title": p.splitlines()[0][:PROSE_TITLE_CHARS], "text": " ".join(p.split())}
+        for p in paragraphs
+    ]
+
+
 def answer_of(value: object) -> object:
     """Return a call's answer as data: a JSON document as itself, readable text as its records.
 
@@ -117,6 +145,8 @@ def answer_of(value: object) -> object:
     if not isinstance(parsed, str):
         return parsed
     records = text_records(value)
+    if not any(_readable_keys(r) for r in records):
+        records = prose_records(value)
     return _with_ids(records) if any(_readable_keys(r) for r in records) else value
 
 
