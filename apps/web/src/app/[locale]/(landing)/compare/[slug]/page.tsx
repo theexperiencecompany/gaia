@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { BrandIcon } from "@/components/seo/BrandIcon";
-import ComparisonTable from "@/components/seo/ComparisonTable";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
+import { GaiaVsTable } from "@/components/seo/GaiaVsTable";
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
@@ -203,43 +203,10 @@ export default async function ComparisonPage({ params }: PageProps) {
           <h2 className="mb-6 text-3xl font-semibold text-white">
             {t("comparisons.feature_comparison")}
           </h2>
-          <ComparisonTable
-            ariaLabel={`GAIA vs ${data.name} feature comparison`}
-            columns={[
-              {
-                key: "feature",
-                label: t("comparisons.feature_column"),
-                headerClassName: "text-zinc-500",
-                cellClassName: "font-medium text-zinc-300",
-              },
-              {
-                key: "gaia",
-                label: (
-                  <span className="inline-flex items-center gap-2">
-                    <BrandIcon name="GAIA" slug="gaia" size={18} decorative />
-                    <span>{t("comparisons.gaia_column")}</span>
-                  </span>
-                ),
-                headerClassName: "text-accent",
-                cellClassName: "text-emerald-400",
-              },
-              {
-                key: "competitor",
-                label: (
-                  <span className="inline-flex items-center gap-2">
-                    <BrandIcon
-                      name={data.name}
-                      slug={data.slug}
-                      size={18}
-                      decorative
-                    />
-                    <span>{data.name}</span>
-                  </span>
-                ),
-                headerClassName: "text-zinc-400",
-                cellClassName: "text-zinc-400",
-              },
-            ]}
+          <GaiaVsTable
+            competitor={{ name: data.name, slug: data.slug }}
+            featureLabel={t("comparisons.feature_column")}
+            gaiaLabel={t("comparisons.gaia_column")}
             rows={data.rows}
           />
         </section>
