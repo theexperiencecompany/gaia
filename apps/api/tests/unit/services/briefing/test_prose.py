@@ -167,6 +167,26 @@ class TestAVoiceThatBreaksItsFacts:
         )
         assert voiced.written == bullets
 
+    async def test_a_later_line_of_three_sentences_is_sent_back_with_no_greeting_spared(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        long_bullet = _voice(
+            message="Good morning, Aryan.\n[Reply to Dan](fact:1) today. Dan is waiting. "
+            "It matters."
+        )
+        asked = AsyncMock(side_effect=[long_bullet, _voice()])
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
+
+        problem = (
+            "the message's line 2 holds 3 sentences; write one bullet per point, a sentence or "
+            "two each"
+        )
+        assert asked.await_args_list[1].args[1] == (
+            f"PROMPT\n\n{voice_correction_note([problem], long_bullet.model_dump_json(indent=2))}"
+        )
+
     async def test_a_bullet_of_two_sentences_and_a_greeting_line_stand(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

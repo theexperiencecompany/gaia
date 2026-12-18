@@ -80,8 +80,8 @@ def _text_problems(
 
 def _opens_with(title: str, word: str) -> bool:
     """Whether the title's first word is the word, whatever its case or trailing punctuation."""
-    first = title.split(maxsplit=1)[0] if title.strip() else ""
-    return first.strip(_FIRST_WORD_PUNCTUATION).casefold() == word
+    words = title.split()
+    return bool(words) and words[0].strip(_FIRST_WORD_PUNCTUATION).casefold() == word
 
 
 def _item_problems(
