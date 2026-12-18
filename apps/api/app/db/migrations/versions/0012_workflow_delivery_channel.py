@@ -5,8 +5,8 @@ whatsapp") overrode the workflow's delivery setting, so a brief workflow sent to
 The setting now owns it: delivery_channel holds the app, only a 'now' workflow sends anywhere, and
 the rows whose prompt names exactly one personal chat app as where results go are moved onto it.
 
-Revision ID: 0011_workflow_delivery_channel
-Revises: 0010_drop_orphan_todo_workflows
+Revision ID: 0012_workflow_delivery_channel
+Revises: 0011_drop_orphan_todo_workflows
 Create Date: 2026-12-16
 """
 
@@ -15,8 +15,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0011_workflow_delivery_channel"
-down_revision: str | Sequence[str] | None = "0010_drop_orphan_todo_workflows"
+revision: str = "0012_workflow_delivery_channel"
+down_revision: str | Sequence[str] | None = "0011_drop_orphan_todo_workflows"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
