@@ -99,3 +99,9 @@ REPLY_STOPPED_MONTH: Final = (
 REPLY_STOPPED_REQUEST: Final = (
     "That was too big to finish in one go, so I stopped partway. Try a smaller piece of it."
 )
+
+# What the user reads when GAIA's writer is down and an ask must still reach them: the run's own words.
+ASK_FALLBACK_QUESTION: Final = "I need your answer on this: {question}"
+ASK_FALLBACK_APPROVAL: Final = "I need your OK for this: {action}"
+ASK_FALLBACK_BROWSER: Final = "I need you to take this step in the browser: {step}"
+ASK_FALLBACK_HEADER: Final = "GAIA needs you"
