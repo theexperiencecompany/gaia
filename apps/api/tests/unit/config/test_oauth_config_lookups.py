@@ -35,7 +35,6 @@ class TestGetIntegrationByServerUrl:
         assert integration is not None
         assert integration.id == "deepwiki"
 
-    @pytest.mark.regression
     def test_the_plain_posthog_url_finds_the_split_mode_integration(self) -> None:
         integration = get_integration_by_server_url("https://mcp.posthog.com/mcp")
 
