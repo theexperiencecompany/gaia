@@ -398,6 +398,7 @@ class TestWhatChangedSinceTheLastBrief:
         assert remembered.previous == SignalChanges(title="Old name")
 
 
+@pytest.mark.usefixtures("fake_redis")
 @pytest.mark.parametrize(
     ("outcome", "complete", "marked"),
     [
