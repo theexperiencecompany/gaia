@@ -737,3 +737,12 @@ class TestFigures:
 
         assert source is not None
         assert (source.fields.due_at, source.fields.people) == ("dueDate", "assignee")
+
+
+def test_a_task_titled_by_its_content_is_read() -> None:
+    """Dec 19 live learn: Todoist's tasks hold their words in content, so none read."""
+    answer = {"data": {"items": [{"id": "t1", "content": "Submit the YC application"}]}}
+
+    source = auto_source(answer, "tasks", "tasks")
+
+    assert source is not None and source.fields.title == "content"

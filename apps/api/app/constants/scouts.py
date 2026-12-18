@@ -105,6 +105,8 @@ READER_TITLE_KEYS: Final[tuple[str, ...]] = (
     "name",
     "subject",
     "summary",
+    # Todoist names a task's words content.
+    "content",
     "display_name",
     "displayName",
     "text",
