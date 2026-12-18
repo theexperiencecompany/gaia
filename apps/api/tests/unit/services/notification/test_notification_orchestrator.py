@@ -817,3 +817,39 @@ class TestRouting:
             )._route(request)
 
         assert (channels, routed) == (["inapp"], InApp())
+
+
+class TestNotifyHeld:
+    """Whether a send held the message for quiet hours is what this call's own sends did, never a stored claim."""
+
+    @pytest.mark.parametrize(
+        ("claimed", "status", "held"),
+        [
+            (["telegram"], NotificationStatus.PENDING, True),
+            (["telegram"], NotificationStatus.DELIVERED, False),
+            # A retry that claimed nothing found an unfinished claim, not a scheduled delivery.
+            ([], NotificationStatus.PENDING, False),
+        ],
+        ids=["held-by-this-send", "delivered", "unfinished-claim-left-by-an-earlier-attempt"],
+    )
+    async def test_a_send_is_held_only_when_one_of_its_own_channels_held_it(
+        self, claimed: list[str], status: NotificationStatus, held: bool
+    ) -> None:
+        request = _make_request(channels=[ChannelConfig(channel_type=NotificationChannel.TELEGRAM)])
+        orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
+        orchestrator.channel_adapters[NotificationChannel.TELEGRAM] = MagicMock()
+        outcomes = [
+            ChannelDeliveryStatus(channel_type=NotificationChannel.TELEGRAM, status=status)
+            for _ in claimed
+        ]
+        with (
+            patch.object(orchestrator, "_route", AsyncMock(return_value=(["telegram"], None))),
+            patch.object(orchestrator, "_claim", AsyncMock(return_value=claimed)),
+            patch.object(orchestrator, "_deliver_via_channel", AsyncMock(side_effect=outcomes)),
+            patch.object(
+                orchestrator, "_record_outcomes", AsyncMock(return_value=_make_record(request))
+            ),
+        ):
+            notified = await orchestrator.notify(request)
+
+        assert notified.held is held

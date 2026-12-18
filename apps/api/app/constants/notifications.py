@@ -143,8 +143,9 @@ LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.LIVE_BROWSER: "Open the browser",
 }
 
-TELL_JOB_PREFIX = "tell:"
 TELL_MAX_TRIES = 5
+# One more pickup than the job retries: a shutdown that cancels the last write must still reach the alert.
+TELL_WORKER_MAX_TRIES = TELL_MAX_TRIES + 1
 TELL_RETRY_DELAY = timedelta(seconds=15)
 
 # In-app route a notification action redirects to. Shared so the memory-backfill

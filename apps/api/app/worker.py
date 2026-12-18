@@ -18,8 +18,8 @@ from app.constants.email import (
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.constants.notifications import (
     DEFERRED_CHAT_MESSAGE_TASK,
-    TELL_MAX_TRIES,
     TELL_TASK,
+    TELL_WORKER_MAX_TRIES,
 )
 from app.constants.onboarding import INTELLIGENCE_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
@@ -209,8 +209,8 @@ _finish_tracked_todo_run = func(
     name=TODO_RUN_FINISH_TASK,
     max_tries=TODO_RUN_FINISH_MAX_TRIES,
 )
-# Named from the constant tell_user enqueues by; tell_user_job bounds its own tries.
-_tell_user = func(arq_task(tell_user_job), name=TELL_TASK, max_tries=TELL_MAX_TRIES)
+# tell_user_job bounds its own write tries; the worker allows the one extra pickup a cancelled last write takes.
+_tell_user = func(arq_task(tell_user_job), name=TELL_TASK, max_tries=TELL_WORKER_MAX_TRIES)
 # Named from the constant post_to_platform_chat schedules quiet-hours deliveries by.
 _deliver_deferred_chat_message = func(
     arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK

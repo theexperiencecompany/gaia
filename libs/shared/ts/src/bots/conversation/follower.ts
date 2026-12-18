@@ -524,8 +524,15 @@ export class ConversationFollower {
     links: readonly NoticeLink[],
   ): Promise<boolean> {
     if (links.length === 0) return this.sendLines(lines);
-    const last = lines.at(-1) ?? "";
-    await this.sendLines(lines.slice(0, -1));
+    const { platform } = this.options;
+    // A card carries one chunk: the earlier chunks go as plain bubbles so none is clamped.
+    const chunks = chunkResponse(
+      lines.at(-1) ?? "",
+      platform,
+      PLATFORM_MARKDOWN[platform],
+    );
+    const last = chunks.pop();
+    await this.sendLines([...lines.slice(0, -1), ...chunks]);
     await this.deliverCard({
       blocks: last ? [{ kind: "text", markdown: last }] : [],
       actions: links.map(({ label, url }) => ({ kind: "link", label, url })),

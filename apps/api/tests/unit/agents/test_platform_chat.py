@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+import pickle
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -108,6 +109,19 @@ async def test_its_links_ride_on_the_notice_as_buttons_outside_the_text() -> Non
     posted = await _post(links=(link,))
 
     assert (posted.notice.text, posted.notice.links) == (TEXT, (link,))
+
+
+def test_a_deferred_message_queued_before_links_existed_unpickles_with_no_links() -> None:
+    queued = platform_chat.ProactiveMessage(
+        notice_id="n-1", text=TEXT, origin="test", message_class=ProactiveMessageClass.ROUTINE
+    )
+    state = queued.__getstate__()
+    state["__dict__"] = {k: v for k, v in state["__dict__"].items() if k != "links"}
+    restored = platform_chat.ProactiveMessage.__new__(platform_chat.ProactiveMessage)
+    restored.__setstate__(state)
+
+    assert restored.links == ()
+    assert pickle.loads(pickle.dumps(queued)) == queued
 
 
 async def test_nothing_to_send_is_skipped_and_logs_nothing() -> None:

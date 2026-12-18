@@ -1,5 +1,6 @@
 """What GAIA tells a user on its own reaches them only as the model wrote it, or not at all."""
 
+from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from arq import Retry
@@ -20,6 +21,7 @@ from app.constants.notifications import (
     NotificationKind,
     ProactiveMessageClass,
 )
+from app.db.repositories.notifications import notification_repository
 from app.models.conversation_log_models import UserMessage
 from app.models.hil_models import ApprovalDetail
 from app.models.notification.details_models import ApprovalNotification
@@ -27,6 +29,7 @@ from app.models.notification.notification_models import (
     ActionStyle,
     ChannelConfig,
     ChannelDeliveryStatus,
+    NotificationContent,
     NotificationRecord,
     NotificationRequest,
     NotificationSourceEnum,
@@ -89,7 +92,9 @@ WRITTEN = WrittenTell(
 ROUTED: tuple[DeliveryChannelType, ...] = (CHANNEL_TYPE_PUSH, NotificationChannel.TELEGRAM)
 
 
-def _notified(request: NotificationRequest, *statuses: NotificationStatus) -> Notified:
+def _notified(
+    request: NotificationRequest, *statuses: NotificationStatus, held: bool = False
+) -> Notified:
     """Return what notify answers: one status per channel the request was routed to."""
     return Notified(
         record=NotificationRecord(
@@ -103,27 +108,43 @@ def _notified(request: NotificationRequest, *statuses: NotificationStatus) -> No
             original_request=request,
         ),
         target=None,
+        held=held,
     )
 
 
-#: What delivery did with each sent tell in a test; a test that cares replaces it.
-DELIVERED = (NotificationStatus.DELIVERED,)
+@dataclass
+class Delivery:
+    """What delivery did with each sent tell in a test: a channel status each, and whether the send held it."""
+
+    statuses: tuple[NotificationStatus, ...] = (NotificationStatus.DELIVERED,)
+    held: bool = False
 
 
 @pytest.fixture
-def delivery() -> list[tuple[NotificationStatus, ...]]:
-    return [DELIVERED]
+def delivery(request: pytest.FixtureRequest) -> Delivery:
+    """Return the tell's delivery: the default, or the case a test parametrizes indirectly."""
+    return getattr(request, "param", Delivery())
+
+
+@pytest.fixture
+def stored(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Stub the notification an earlier attempt stored: none, until a test sets its return value."""
+    lookup = AsyncMock(return_value=None)
+    monkeypatch.setattr(notification_repository, "get_for_user", lookup)
+    return lookup
 
 
 @pytest.fixture
 def sent(
-    monkeypatch: pytest.MonkeyPatch, delivery: list[tuple[NotificationStatus, ...]]
+    monkeypatch: pytest.MonkeyPatch,
+    delivery: Delivery,
+    stored: AsyncMock,
 ) -> list[NotificationRequest]:
     delivered: list[NotificationRequest] = []
 
     async def notify(request: NotificationRequest) -> Notified:
         delivered.append(request)
-        return _notified(request, *delivery[0])
+        return _notified(request, *delivery.statuses, held=delivery.held)
 
     monkeypatch.setattr(notification_service, "notify", notify)
     return delivered
@@ -134,30 +155,42 @@ def _tells(outcome: TellOutcome) -> float:
 
 
 @pytest.mark.parametrize(
-    ("statuses", "counted"),
+    ("delivery", "counted"),
     [
-        ((NotificationStatus.FAILED, NotificationStatus.DELIVERED), TellOutcome.SENT),
-        ((NotificationStatus.FAILED, NotificationStatus.PENDING), TellOutcome.HELD),
-        ((NotificationStatus.FAILED, NotificationStatus.FAILED), TellOutcome.FAILED),
+        (
+            Delivery((NotificationStatus.FAILED, NotificationStatus.DELIVERED)),
+            TellOutcome.SENT,
+        ),
+        (
+            Delivery((NotificationStatus.FAILED, NotificationStatus.PENDING), held=True),
+            TellOutcome.HELD,
+        ),
+        (Delivery((NotificationStatus.FAILED, NotificationStatus.FAILED)), TellOutcome.FAILED),
+        # A claim an earlier attempt left unfinished reads PENDING but was never scheduled.
+        (Delivery((NotificationStatus.FAILED, NotificationStatus.PENDING)), TellOutcome.FAILED),
     ],
-    ids=["one-channel-reached-them", "held-for-quiet-hours", "refused-everywhere"],
+    indirect=["delivery"],
+    ids=[
+        "one-channel-reached-them",
+        "held-for-quiet-hours",
+        "refused-everywhere",
+        "unfinished-claim-is-not-a-hold",
+    ],
 )
 async def test_a_tell_is_counted_by_what_delivery_did_not_by_the_call_returning(
     conversation_runtime: Runtime,
     sent: list[NotificationRequest],
-    delivery: list[tuple[NotificationStatus, ...]],
+    delivery: Delivery,
     monkeypatch: pytest.MonkeyPatch,
-    statuses: tuple[NotificationStatus, ...],
     counted: TellOutcome,
 ) -> None:
     """A Telegram post that failed once counted as sent, so no alert fired for a tell nobody got."""
-    delivery[0] = statuses
     monkeypatch.setattr(tell, "ainvoke_structured", AsyncMock(return_value=WRITTEN))
     logged = MagicMock()
     monkeypatch.setattr(tell, "log", logged)
     before = {outcome: _tells(outcome) for outcome in TellOutcome}
 
-    await tell.write_and_send(TELL)
+    assert await tell.write_and_send(TELL) is counted
 
     assert {outcome: _tells(outcome) - before[outcome] for outcome in TellOutcome} == {
         outcome: float(outcome is counted) for outcome in TellOutcome
@@ -228,6 +261,53 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
     ]
     assert "user: turn 1\nuser: turn 2" in prompt
     assert prompt.endswith(f"user: turn {RECENT_TURNS_LOOKBACK_SEQS}")
+
+
+@pytest.mark.parametrize(
+    ("delivery", "returned"),
+    [
+        (Delivery((NotificationStatus.PENDING,), held=True), "held:tell-1"),
+        (Delivery((NotificationStatus.FAILED,)), "failed:tell-1"),
+    ],
+    indirect=["delivery"],
+    ids=["held-for-quiet-hours", "refused-everywhere"],
+)
+async def test_the_job_returns_how_delivery_ended_and_never_retries_a_refusal(
+    conversation_runtime: Runtime,
+    sent: list[NotificationRequest],
+    delivery: Delivery,
+    monkeypatch: pytest.MonkeyPatch,
+    returned: str,
+) -> None:
+    monkeypatch.setattr(tell, "ainvoke_structured", AsyncMock(return_value=WRITTEN))
+
+    assert await tell_user_job({"job_try": 1}, TELL) == returned
+    assert len(sent) == 1
+
+
+async def test_a_retry_resumes_the_stored_notification_without_writing_it_again(
+    conversation_runtime: Runtime,
+    sent: list[NotificationRequest],
+    stored: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Delivery committed but the broadcast failed: the retry must not need the model to recover."""
+    first = NotificationRequest(
+        id=TELL.id,
+        user_id=USER_ID,
+        source=TELL.source,
+        content=NotificationContent(title="Written once", body="Written once"),
+        details=TELL.details,
+    )
+    stored.return_value = _notified(first, NotificationStatus.DELIVERED).record
+    writer = AsyncMock(side_effect=TimeoutError("provider down"))
+    monkeypatch.setattr(tell, "ainvoke_structured", writer)
+
+    assert await tell_user_job({"job_try": 2}, TELL) == "sent:tell-1"
+
+    stored.assert_awaited_once_with(TELL.id, USER_ID)
+    assert sent == [first]
+    writer.assert_not_awaited()
 
 
 async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted(

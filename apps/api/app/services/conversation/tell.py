@@ -1,8 +1,7 @@
 """The one way GAIA tells a user something on its own: code hands over facts, the comms voice writes it.
 
-tell_user queues the write; the job writes the message from the facts and the
-conversation they come from, then sends it through the one notify pipeline. The
-writer never sees a URL: each link rides on the notification as a button, which every
+The tell_user job writes the message from the facts and the conversation they come
+from, then sends it through the one notify pipeline. The writer never sees a URL: each link rides on the notification as a button, which every
 surface attaches to the message. A write that fails is retried with backoff for a few
 minutes. If it never succeeds the user gets nothing and the team is alerted: no
 message is ever worded by code.
@@ -10,12 +9,8 @@ message is ever worded by code.
 
 from app.agents.llm.client import ainvoke_structured, metered_config
 from app.agents.prompts.comms_prompts import tell_prompt
-from app.constants.notifications import (
-    LINK_BUTTON_LABELS,
-    TELL_JOB_PREFIX,
-    TELL_TASK,
-    LinkPurpose,
-)
+from app.constants.notifications import LINK_BUTTON_LABELS, TELL_TASK, LinkPurpose
+from app.db.repositories.notifications import notification_repository
 from app.models.message_models import CHAT_TURNS
 from app.models.notification.notification_models import (
     ActionConfig,
@@ -24,7 +19,6 @@ from app.models.notification.notification_models import (
     NotificationAction,
     NotificationContent,
     NotificationRequest,
-    NotificationStatus,
     RedirectConfig,
 )
 from app.models.tell_models import Tell, TellLink, WrittenTell
@@ -32,52 +26,30 @@ from app.services.conversation.metrics import TellOutcome, count_tell
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.turns_before import turns_before
 from app.services.notification_service import notification_service
-from app.utils.redis_utils import RedisPoolManager
-from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log
-
-
-async def tell_user(tell: Tell) -> None:
-    """Queue the write of the message; keyed by the tell, so a replayed producer tells once."""
-    await enqueue_worker_job(
-        await RedisPoolManager.get_pool(), TELL_TASK, tell, _job_id=f"{TELL_JOB_PREFIX}{tell.id}"
-    )
 
 
 class TellNotDelivered(Exception):
     """Every channel a written tell was routed to refused it."""
 
 
-async def write_and_send(tell: Tell) -> None:
+async def write_and_send(tell: Tell) -> TellOutcome:
     """Write the message from the facts and send it with its links as buttons; raise when the write fails.
 
-    Counted by what delivery did: reached the user, held for quiet hours, or refused everywhere.
+    A retry resumes the notification an earlier attempt stored instead of writing it again.
+    Counted and returned by what delivery did: reached the user, held for quiet hours, or
+    refused everywhere (terminal: a retry cannot help, each channel already claimed the id).
     """
-    written = await _write(tell)
-    notified = await notification_service.notify(
-        NotificationRequest(
-            id=tell.id,
-            user_id=tell.user_id,
-            source=tell.source,
-            channels=list(tell.channels),
-            content=NotificationContent(
-                title=written.title,
-                body=written.message,
-                actions=[_button(link) for link in tell.links] or None,
-            ),
-            details=tell.details,
-            message=written.message,
-            message_class=tell.message_class,
-        )
-    )
+    notified = await notification_service.notify(await _request(tell))
     channels = notified.record.channels
     if any(channel.reached_user for channel in channels):
         count_tell(TellOutcome.SENT)
-    elif any(channel.status is NotificationStatus.PENDING for channel in channels):
+        return TellOutcome.SENT
+    if notified.held:
         count_tell(TellOutcome.HELD)
-    else:
-        # A retry cannot help: each channel already claimed this notification id.
-        report_tell_failed(tell, TellNotDelivered(", ".join(c.channel_type for c in channels)))
+        return TellOutcome.HELD
+    report_tell_failed(tell, TellNotDelivered(", ".join(c.channel_type for c in channels)))
+    return TellOutcome.FAILED
 
 
 def report_tell_failed(tell: Tell, cause: BaseException) -> None:
@@ -91,6 +63,28 @@ def report_tell_failed(tell: Tell, cause: BaseException) -> None:
         facts=[fact.kind for fact in tell.facts],
         error=str(cause),
         error_type=type(cause).__name__,
+    )
+
+
+async def _request(tell: Tell) -> NotificationRequest:
+    """Return the notification an earlier attempt stored, else one written now."""
+    stored = await notification_repository.get_for_user(tell.id, tell.user_id)
+    if stored is not None:
+        return stored.original_request
+    written = await _write(tell)
+    return NotificationRequest(
+        id=tell.id,
+        user_id=tell.user_id,
+        source=tell.source,
+        channels=list(tell.channels),
+        content=NotificationContent(
+            title=written.title,
+            body=written.message,
+            actions=[_button(link) for link in tell.links] or None,
+        ),
+        details=tell.details,
+        message=written.message,
+        message_class=tell.message_class,
     )
 
 
