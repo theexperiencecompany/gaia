@@ -4,8 +4,8 @@ A todo's "Generate workflow" creates one with source_todo_id, and the foreign ke
 its todo. Before Postgres nothing did: the move nulled the references to deleted todos, which left
 103 "Todo: ..." workflows that no todo reaches showing as never-run manual workflows.
 
-Revision ID: 0010_drop_orphan_todo_workflows
-Revises: 0009_drop_empty_system_chats
+Revision ID: 0011_drop_orphan_todo_workflows
+Revises: 0010_drop_empty_system_chats
 Create Date: 2026-12-16
 """
 
@@ -13,8 +13,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0010_drop_orphan_todo_workflows"
-down_revision: str | Sequence[str] | None = "0009_drop_empty_system_chats"
+revision: str = "0011_drop_orphan_todo_workflows"
+down_revision: str | Sequence[str] | None = "0010_drop_empty_system_chats"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
