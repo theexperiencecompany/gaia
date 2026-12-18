@@ -54,6 +54,10 @@ _PIPE = " | "
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>\S.*)$")
 _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 _MIN_PROSE_UNITS = 2
+#: A markup tag's name, its attributes; tags inside an element's body are dropped from its text.
+_OPEN_TAG = re.compile(r"<([A-Za-z][\w-]*)[\s>]")
+_ATTRIBUTE = re.compile(r'([\w-]+)="([^"]*)"')
+_TAGS = re.compile(r"<[^>]+>")
 _KEY_WORD = re.compile(r"[A-Za-z0-9]+")
 #: "12 / 50" (a count of a limit) and "34%" in text are figures.
 _RATIO = re.compile(r"^\s*(?P<part>-?\d+(?:\.\d+)?)\s*/\s*(?P<whole>\d+(?:\.\d+)?)\s*$")
@@ -111,11 +115,39 @@ def text_records(text: str) -> list[dict[str, object]]:
     return records
 
 
+def _tag_records(text: str) -> list[dict[str, object]]:
+    """Read markup units (Granola's <meeting title="..."> elements) as one record each.
+
+    The tag that repeats most and names its units (a title, a name, or text of its own) is the unit.
+    """
+    by_tag: dict[str, list[dict[str, object]]] = {}
+    for tag in dict.fromkeys(_OPEN_TAG.findall(text)):
+        element_of = re.compile(
+            rf"<{re.escape(tag)}(?P<attrs>(?:\s+[\w-]+=\"[^\"]*\")*)\s*>(?P<body>.*?)</{re.escape(tag)}>",
+            re.S,
+        )
+        for element in element_of.finditer(text):
+            record: dict[str, object] = {
+                _key(k): v for k, v in _ATTRIBUTE.findall(element.group("attrs") or "")
+            }
+            inner = " ".join(_TAGS.sub(" ", element.group("body")).split())
+            if inner:
+                record["text"] = inner
+            if "title" not in record and "name" not in record and inner:
+                record["title"] = inner[:PROSE_TITLE_CHARS]
+            if _readable_keys(record):
+                by_tag.setdefault(tag, []).append(record)
+    return max(by_tag.values(), key=len, default=[])
+
+
 def prose_records(text: str) -> list[dict[str, object]]:
-    """Read prose as one record per unit: each heading's section, else each paragraph.
+    """Read prose as one record per unit: each markup element, else each heading's section, else each paragraph.
 
     A single paragraph is no list of things (an error, a sentence) and reads as no record.
     """
+    tagged = _tag_records(text)
+    if tagged:
+        return tagged
     sections: list[dict[str, object]] = []
     for line in text.splitlines():
         heading = _HEADING.match(line)

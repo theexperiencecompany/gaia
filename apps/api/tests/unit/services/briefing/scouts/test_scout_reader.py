@@ -783,3 +783,19 @@ class TestReadingProse:
 
     def test_one_paragraph_is_no_list_of_things_and_stays_text(self) -> None:
         assert answer_of("No meetings found for this range.") == "No meetings found for this range."
+
+
+def test_markup_units_are_one_record_each_by_their_attributes() -> None:
+    """Dec 19 live learn: Granola wraps each meeting in a tag; its wrapper and pagination read as records."""
+    text = (
+        '<pagination has_more="false"></pagination>'
+        '<meetings_data user="me">'
+        '<meeting id="m1" title="Weekly sync"><notes>Send the deck</notes></meeting>'
+        '<meeting id="m2" title="Pricing call">Annual billing</meeting>'
+        "</meetings_data>"
+    )
+
+    assert answer_of(text) == [
+        {"id": "m1", "title": "Weekly sync", "text": "Send the deck"},
+        {"id": "m2", "title": "Pricing call", "text": "Annual billing"},
+    ]
