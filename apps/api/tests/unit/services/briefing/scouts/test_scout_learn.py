@@ -237,7 +237,7 @@ class TestTheChecks:
 
         learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
 
-        assert learned.dropped == {"dms": "its answer holds no record GAIA can read"}
+        assert learned.dropped == {"dms": "its answer holds no record GAIA can read (keys: events)"}
 
     async def test_a_call_that_answers_empty_is_kept_and_read_by_its_keys_later(
         self, apps: Apps

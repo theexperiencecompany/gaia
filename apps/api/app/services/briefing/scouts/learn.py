@@ -75,6 +75,8 @@ _AUTHOR_ARGS = frozenset(
 _AUTHOR_QUERY = re.compile(r"(?<![-\w])(?:from|author|creator|sender|by):\s*(?:@me\b|\$account\.)")
 _ME_VALUES = frozenset({"me", "@me", "self", "current_user", "currentuser()"})
 _UNKNOWN_MODEL = "unknown"
+#: Keys an unreadable answer's shape names in a dropped call's reason.
+_SHAPE_KEYS = 8
 
 
 class LearnLookup(BaseModel):
@@ -279,6 +281,17 @@ def _why(error: AppError) -> str:
     return f"{error.message}: {error.why}" if error.why else error.message
 
 
+def _shape(answer: object) -> str:
+    """Say an unreadable answer's shape, never its values: its keys, or what kind of value it is."""
+    if isinstance(answer, Mapping):
+        return "keys: " + ", ".join(str(key) for key in list(answer)[:_SHAPE_KEYS])
+    if isinstance(answer, list) and answer and isinstance(answer[0], Mapping):
+        return "a list of objects with keys: " + ", ".join(
+            str(k) for k in list(answer[0])[:_SHAPE_KEYS]
+        )
+    return f"a {type(answer).__name__}"
+
+
 def _has_rows(answer: object) -> bool:
     """Whether an answer holds any row at all, however deep: an answer with none is a quiet day."""
     if isinstance(answer, list):
@@ -305,7 +318,7 @@ async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> 
     except (AppError, PlaceholderError) as exc:
         return f"failed: {_why(exc)}"
     if source is None and any((isinstance(a, str) and a.strip()) or _has_rows(a) for a in answers):
-        return "its answer holds no record GAIA can read"
+        return f"its answer holds no record GAIA can read ({_shape(answers[0])})"
     return _Tried(recipe, signals, answers)
 
 
