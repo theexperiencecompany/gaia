@@ -1,7 +1,8 @@
 """Scouts learn by the five questions: drop every recipe learned the old way, and name the utility verdict.
 
-Every app relearns at its next brief prep (one model call each); signal memory is kept, so nothing
-the brief already showed comes back as news.
+Every app relearns at its next brief prep (one model call each) except the ones found to have
+nothing to watch, which stay utilities; signal memory is kept, so nothing the brief already showed
+comes back as news.
 
 Revision ID: 0015_scout_questions
 Revises: 0008_query_indexes, 0008_signal_memory_changes (re-point to the newest head before merging)
@@ -34,9 +35,13 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.execute("DELETE FROM scouts")
+    # An app found to have nothing to watch keeps that verdict as a utility, so a utility whose host
+    # is down (Context7) is never named unread while it waits to be learned again.
+    op.execute("DELETE FROM scouts WHERE status <> 'nothing_to_watch'")
+    op.execute("UPDATE scouts SET recipe_id = NULL")
     op.execute("DELETE FROM scout_recipes")
     op.drop_constraint(op.f("scouts_status_check"), "scouts", type_="check")
+    op.execute("UPDATE scouts SET status = 'utility'")
     op.create_check_constraint(
         op.f("scouts_status_check"),
         "scouts",
@@ -46,9 +51,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM scouts")
+    op.execute("DELETE FROM scouts WHERE status <> 'utility'")
     op.execute("DELETE FROM scout_recipes")
     op.drop_constraint(op.f("scouts_status_check"), "scouts", type_="check")
+    op.execute("UPDATE scouts SET status = 'nothing_to_watch'")
     op.create_check_constraint(
         op.f("scouts_status_check"),
         "scouts",
