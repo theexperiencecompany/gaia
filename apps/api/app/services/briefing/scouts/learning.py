@@ -1,4 +1,4 @@
-"""Start a scout's learn on a brief: one per brief, on the day's budget, backing off after a failure.
+"""Start a scout's learn on a brief: one per brief, backing off after a failure.
 
 A learn that fails waits out a backoff and never discards a working scout: it keeps the recipe
 it replays meanwhile. These limits only pace learning: an app with no learn this brief is still
@@ -20,7 +20,6 @@ from app.models.scout_models import (
 from app.models.user_models import UserDocument
 from app.services.briefing.scouts.learn import learn_scout
 from app.services.briefing.scouts.recipes import Relearn, store_learned
-from app.services.briefing.scouts.spend import start_learn
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
 from app.services.workflow.playbook.evaluator import PlaybookUser
@@ -113,12 +112,9 @@ async def learn_on_brief(
     """
     if not slot.take():
         return skipped(integration, ScoutSkipReason.LEARN_DEFERRED)
-    spend = await start_learn(user.id)
-    if spend is None:
-        return skipped(integration, ScoutSkipReason.BUDGET)
     now = datetime.now(UTC)
     try:
-        learned = await learn_scout(playbook_user(user), user.id, integration, tools, spend)
+        learned = await learn_scout(playbook_user(user), user.id, integration, tools)
     except MCP_SIGNED_OUT_ERRORS:
         raise
     except Exception as exc:
@@ -136,7 +132,7 @@ async def learn_on_brief(
         await _record_failed_learn(user.id, tools, stale, now)
         if not learned.signals:
             # Neither a recipe nor a found item: the learn read nothing the brief can use.
-            return _learn_failed(integration, learned.freeze_problem)
+            return _learn_failed(integration, learned.problem)
         watch = None
     else:
         recipe = learned.recipe
@@ -144,13 +140,12 @@ async def learn_on_brief(
             recipe = recipe.model_copy(update={"user_id": user.id})
         await store_learned(user.id, recipe)
         watch = recipe.watch
-    nothing = learned.recipe is not None and watch is None
+    utility = learned.recipe is not None and watch is None
     return ScoutResult(
         integration_id=integration.integration_id,
         app=integration.name,
-        outcome=ScoutOutcome.NOTHING_TO_WATCH if nothing else ScoutOutcome.LEARNED,
+        outcome=ScoutOutcome.UTILITY if utility else ScoutOutcome.LEARNED,
         signals=learned.signals,
-        criteria=watch.criteria if watch is not None else None,
     )
 
 

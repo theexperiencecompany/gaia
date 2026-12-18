@@ -1,30 +1,36 @@
-"""Brief scouts: what a scout learned to watch, the signals it found, and what the brief remembers.
+"""Brief scouts: the calls a scout learned for an app, the records it reads, and what the brief remembers.
 
-A scout answers one question per connected integration: what needs the user's attention
-now or soon, read from the integration's current state. Its first (learn) run is a
-read-only agent; the calls that run made are frozen as a playbook the daily brief replays
-with no model, and each frozen result is read into signals by the paths the learn run named.
+A scout reads one connected integration by five questions: what needs the user, what is broken
+or at risk, what changed in their things or things they follow, the numbers that matter, and
+what is coming up. One model call learns which of the app's read-only calls answer them for this
+user; the brief replays those calls with no model and reads each answer into records.
 """
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, NamedTuple, Protocol
+from typing import NamedTuple, Protocol
 
 from pydantic import (
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
-    JsonValue,
-    StringConstraints,
     model_validator,
 )
 
-from app.constants.scouts import SCOUT_CRITERION_MAX_CHARS
 from app.models.brief_item_models import ItemState
 from app.models.document_models import StoredDocument, UserScopedDocument
 from app.models.field_types import Int32, NonBlankStr
-from app.models.playbook_models import MAX_FOR_EACH_ITEMS, ForEachStep, PlaybookBody, ToolStep
+from app.models.playbook_models import ForEachStep, ToolStep
+
+
+class LearnQuestion(StrEnum):
+    """The five questions a scout's calls answer about an app, in the order they matter."""
+
+    NEEDS_ME = "needs_me"
+    BROKEN = "broken"
+    CHANGED = "changed"
+    NUMBERS = "numbers"
+    COMING_UP = "coming_up"
 
 
 class SignalImportance(StrEnum):
@@ -80,6 +86,8 @@ class Signal(BaseModel):
     updated_at: datetime | None = None
     #: The conversation, channel or thread the item belongs to, when the app has one.
     thread: str | None = None
+    #: Which of the five questions the call that read it answers; None for a read by no question.
+    question: LearnQuestion | None = None
 
 
 class SignalFields(BaseModel):
@@ -129,124 +137,43 @@ class SignalSource(BaseModel):
     account: bool = False
 
 
-class LearnedSignal(BaseModel):
-    """A signal as the learn run reports it, before the app name is stamped on."""
+class ScoutStatus(StrEnum):
+    """Whether a scout replays its calls, reads an app that answers none of the questions, or waits to learn again."""
 
-    external_id: str = Field(min_length=1)
-    kind: str
-    title: str = Field(min_length=1)
-    why: str
-    importance: SignalImportance
-    due_at: datetime | None = None
-    people: list[str] = Field(default_factory=list)
-    people_role: PeopleRole | None = None
-    url: str | None = None
-    state: str | None = None
-    amount: float | None = None
-    amount_unit: str | None = None
-    due_label: str | None = None
-    text: str | None = None
-    author: str | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    WATCHING = "watching"
+    #: No call answers any of the five questions for this user (search, docs, public data).
+    UTILITY = "utility"
+    LEARN_FAILED = "learn_failed"
 
 
-class ScoutStep(BaseModel):
-    """One call the learn run made and wants repeated, as its report writes it."""
+class RecipeCall(BaseModel):
+    """One call a scout replays for one question: its steps (a lookup first when it fans out) and how to read it.
 
-    id: str = Field(default="", description="Name later steps and sources read this step by")
-    tool: str = Field(min_length=1, description="Exact name of the tool this step calls")
-    args: dict[str, JsonValue] = Field(
-        default_factory=dict, description="The arguments the call ran with"
-    )
-    for_each: str | None = Field(
-        default=None, description="A $steps path to a list; the call repeats once per element"
-    )
-    max_items: int | None = Field(
-        default=None, ge=1, le=MAX_FOR_EACH_ITEMS, description="Most elements a for_each runs"
-    )
-
-    def to_step(self) -> ToolStep | ForEachStep:
-        """Return the executed step this call replays as."""
-        if self.for_each is None:
-            return ToolStep(id=self.id, tool=self.tool, args=self.args)
-        if self.max_items is None:
-            raise ValueError(
-                f"step {self.id or self.tool}: for_each needs max_items, at most "
-                f"{MAX_FOR_EACH_ITEMS}, so the replay's cost is known before it runs"
-            )
-        return ForEachStep(
-            id=self.id,
-            tool=self.tool,
-            args=self.args,
-            for_each=self.for_each,
-            max_items=self.max_items,
-        )
-
-
-def _one_line(value: object) -> object:
-    """Collapse a criterion to one line of plain text, cut at the cap."""
-    if not isinstance(value, str):
-        return value
-    return " ".join(value.split())[:SCOUT_CRITERION_MAX_CHARS]
-
-
-#: One criterion: written by a learn run from the app's own data, so never trusted as free text.
-Criterion = Annotated[
-    str,
-    BeforeValidator(_one_line),
-    StringConstraints(min_length=1, max_length=SCOUT_CRITERION_MAX_CHARS),
-]
-
-
-class ScoutCriteria(BaseModel):
-    """How a scout tells which of its app's items matter, as three capped one-line fields.
-
-    Every read re-validates them, so a stored criterion can never grow past its cap or
-    break onto a new line inside the brief's prompt.
+    source is None when the call answered empty at learn: its answer is mapped by its keys
+    each replay until it holds something.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    needs_you: Criterion = Field(description="Which items need this user")
-    important: Criterion = Field(description="Which of those are important")
-    leave_out: Criterion = Field(description="What to leave out")
+    question: LearnQuestion
+    kind: str = Field(min_length=1, description="What each record is, in a few words")
+    steps: list[ToolStep | ForEachStep] = Field(min_length=1)
+    source: SignalSource | None = None
 
-    def line(self) -> str:
-        """Return the criteria as the one line the brief's selection reads."""
-        return (
-            f"needs you: {self.needs_you}; important: {self.important}; leave out: {self.leave_out}"
-        )
+    @property
+    def step_id(self) -> str:
+        """The id of the step whose answer holds the records: always the last one."""
+        return self.steps[-1].label
 
-
-class ScoutReport(BaseModel):
-    """The learn run's final answer: what it watches, how to repeat it, what it found today."""
-
-    watching: str = Field(description="One line: what in this app can need the user")
-    criteria: ScoutCriteria | None = Field(
-        default=None,
-        description="How to tell which items need this user and which are important",
-    )
-    nothing_to_watch: bool = False
-    steps: list[ScoutStep] = Field(default_factory=list)
-    sources: list[SignalSource] = Field(default_factory=list)
-    signals: list[LearnedSignal] = Field(default_factory=list)
-
-
-class ScoutStatus(StrEnum):
-    """Whether a scout replays a frozen watch, found nothing to watch, or waits to learn again."""
-
-    WATCHING = "watching"
-    NOTHING_TO_WATCH = "nothing_to_watch"
-    LEARN_FAILED = "learn_failed"
+    @property
+    def fans_out(self) -> bool:
+        return isinstance(self.steps[-1], ForEachStep)
 
 
 class ScoutWatch(BaseModel):
-    """A learned watch: the calls a scout replays, where their results hold items, and how to judge them."""
+    """A learned watch: the calls a scout replays, each answering one of the five questions."""
 
-    playbook: PlaybookBody
-    sources: list[SignalSource] = Field(default_factory=list)
-    criteria: ScoutCriteria
+    calls: list[RecipeCall] = Field(min_length=1)
 
 
 class ScoutRecipeDocument(StoredDocument):
@@ -307,7 +234,8 @@ class ScoutOutcome(StrEnum):
     LEARNED = "learned"
     #: Took a recipe another user's learn made, with no model call; replayed as its baseline.
     ADOPTED = "adopted"
-    NOTHING_TO_WATCH = "nothing_to_watch"
+    #: The app answers none of the five questions for this user: never read, never named.
+    UTILITY = "utility"
     #: Read by its baseline call: no recipe yet, or the recipe could not read it this time.
     BASELINE = "baseline"
     SKIPPED = "skipped"
@@ -317,7 +245,6 @@ class ScoutSkipReason(StrEnum):
     """Why a scout contributed nothing to this brief."""
 
     FAILED = "failed"
-    BUDGET = "budget"
     #: The brief already started its one learn; this scout learns on a later brief.
     LEARN_DEFERRED = "learn_deferred"
     #: Learning failed recently; the scout waits out its backoff before learning again.
@@ -348,8 +275,6 @@ class ScoutResult(BaseModel):
     app: str
     outcome: ScoutOutcome
     signals: list[Signal] = Field(default_factory=list)
-    #: A frozen scout's criteria, which the brief's selection judge reads its replayed rows by.
-    criteria: ScoutCriteria | None = None
     skip_reason: ScoutSkipReason | None = None
     #: Why the recipe did not read the app on a BASELINE turn, which its baseline call read instead.
     missed: ScoutSkipReason | None = None

@@ -68,6 +68,7 @@ class TestReadingItems:
             "created_at": None,
             "updated_at": None,
             "thread": None,
+            "question": None,
         }
         assert signal.due_at == datetime(2026, 10, 30, tzinfo=UTC)
 

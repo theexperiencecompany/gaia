@@ -504,3 +504,17 @@ def auto_source(answer: object, step_id: str, kind: str) -> SignalSource | None:
             fields=SignalFields(external_id=step_id, title=step_id, figures=figures),
         )
     return None
+
+
+def list_path(answer: object, path: str = "") -> tuple[int, str] | None:
+    """Return the longest non-empty list of objects in an answer, as (length, path); None when it has none."""
+    found: list[tuple[int, str]] = []
+    if isinstance(answer, list) and answer and all(isinstance(i, Mapping) for i in answer):
+        found.append((len(answer), path))
+    if isinstance(answer, Mapping):
+        for key, child in answer.items():
+            if isinstance(key, str) and key and "." not in key:
+                deeper = list_path(child, f"{path}.{key}" if path else key)
+                if deeper is not None:
+                    found.append(deeper)
+    return max(found, key=lambda f: f[0], default=None)

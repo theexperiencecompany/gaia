@@ -21,7 +21,6 @@ from app.constants.integrations import ReadReason
 from app.models.brief_composition_models import BriefBlock
 from app.models.brief_item_models import ItemState
 from app.models.calendar_models import CalendarResponse
-from app.models.scout_models import ScoutSkipReason
 
 
 # ``mood`` keys the hero treatment (gradient + typographic emphasis) client-side.
@@ -131,9 +130,27 @@ class BriefingEvent(BaseModel):
     guests: int = 0
 
 
+#: The scout skip reasons briefs stored before ReadReason; each was a failed read but a sign-in.
+_STORED_SKIP_REASONS = frozenset(
+    {
+        "failed",
+        "budget",
+        "learn_deferred",
+        "backoff",
+        "learn_failed",
+        "source_failed",
+        "no_read_only_tools",
+        "unknown_integration",
+        "out_of_time",
+        "free_plan",
+        "dormant",
+    }
+)
+
+
 def _read_reason(value: object) -> object:
     """Read a brief stored before ReadReason: its scout skip reasons were all a failed read but a sign-in."""
-    if isinstance(value, str) and value not in set(ReadReason) and value in set(ScoutSkipReason):
+    if isinstance(value, str) and value in _STORED_SKIP_REASONS:
         return ReadReason.READ_FAILED
     return value
 

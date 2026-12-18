@@ -1,36 +1,26 @@
-"""Whether a scout's replay read everything its watch covers, so a row it no longer returns is gone.
+"""Whether a scout call's replay read everything it watches, so a row it no longer returns is gone.
 
-A read is complete only when nothing could have cut it short: every source step returned fewer
-items than any page size it asked for, no source repeats over a list (a capped fan-out), and the
-extraction stayed under the signal ceiling. A read that cannot be proven complete marks nothing gone.
+A call's read is complete only when nothing could have cut it short: it returned fewer items than
+any page size it asked for, it does not repeat over a lookup (a capped fan-out), and its records
+stayed under the signal ceiling. A read that cannot be proven complete marks nothing gone.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
 from app.constants.scouts import SCOUT_PAGE_SIZE_ARGS, SCOUT_SIGNAL_CEILING
-from app.models.playbook_models import ForEachStep, PlaybookBody
-from app.models.scout_models import SignalSource
-from app.services.briefing.scouts.reader import source_items
+from app.models.scout_models import RecipeCall
+from app.services.briefing.scouts.reader import answer_of, source_items
 
 
-def read_is_complete(
-    playbook: PlaybookBody,
-    sources: Sequence[SignalSource],
-    values: Mapping[str, object],
-    extracted: int,
-) -> bool:
-    """Say whether the replay's results hold every item its sources watch."""
-    if extracted >= SCOUT_SIGNAL_CEILING:
+def call_is_complete(call: RecipeCall, values: Mapping[str, object], extracted: int) -> bool:
+    """Say whether the call's answer holds every item it watches."""
+    if extracted >= SCOUT_SIGNAL_CEILING or call.fans_out or call.source is None:
         return False
-    steps = {step.label: step for step in playbook.steps}
-    for source in sources:
-        step = steps.get(source.step_id)
-        if step is None or isinstance(step, ForEachStep):
-            return False
-        returned = len(source_items(source, values))
-        if any(_fills(step.args.get(name), returned) for name in SCOUT_PAGE_SIZE_ARGS):
-            return False
-    return True
+    if call.source.account:
+        return True
+    returned = len(source_items(call.source, {call.step_id: answer_of(values.get(call.step_id))}))
+    step = call.steps[-1]
+    return not any(_fills(step.args.get(name), returned) for name in SCOUT_PAGE_SIZE_ARGS)
 
 
 def _fills(page_size: object, returned: int) -> bool:

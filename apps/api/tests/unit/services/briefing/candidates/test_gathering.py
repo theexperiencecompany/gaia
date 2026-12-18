@@ -130,7 +130,6 @@ def _scouts(*remembered: RememberedSignal) -> ScoutSignals:
     return ScoutSignals(
         results=[ScoutResult(integration_id="gmail", app="Gmail", outcome=ScoutOutcome.REPLAYED)],
         remembered=list(remembered),
-        criteria={},
     )
 
 
@@ -442,7 +441,6 @@ class TestWhereGaiaCanAct:
                 ),
             ],
             remembered=[RememberedSignal(signal=notion), RememberedSignal(signal=linear)],
-            criteria={},
         )
         work = TrackedWork(
             blocked=[
@@ -819,7 +817,6 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_give
             ),
         ],
         remembered=[],
-        criteria={},
     )
     records = [
         UnreadIntegration("posthog", "PostHog", ReadReason.NO_READ_TOOLS),
@@ -852,7 +849,6 @@ async def test_a_sign_in_this_run_found_dead_outranks_the_older_read_issue_on_re
             )
         ],
         remembered=[],
-        criteria={},
     )
     records = [UnreadIntegration("linear", "Linear", ReadReason.READ_FAILED)]
     monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
@@ -884,7 +880,6 @@ async def test_a_sign_in_this_run_found_dead_is_named_before_its_record_says_so(
             ),
         ],
         remembered=[],
-        criteria={},
     )
     records = [UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT)]
     monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))

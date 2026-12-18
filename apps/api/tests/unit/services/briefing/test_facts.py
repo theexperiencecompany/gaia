@@ -89,7 +89,6 @@ def _facts(chosen: Chosen, sources: FactSources, *uncharted: DataSeries) -> Fact
         quotes=[],
         goals=[],
         context=_CONTEXT,
-        criteria={},
     )
     return build_facts(chosen, sources, pool_values(pool), _CLOCK)
 

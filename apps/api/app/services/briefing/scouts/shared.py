@@ -2,17 +2,18 @@
 
 A watch is shared only when it is shape-only: nothing in its steps was read from the learner's
 own data. No step arg is a literal that looks like an entity id (a channel, conversation, thread
-or user id, a uuid, an email), none equals a value an earlier call of the learn run returned
-under an id or person-name key, however the app wrapped its result, and none is the learner's own
-identity. No step id carries a person's name either. Placeholders ($steps, $item, $user) and plain
-words ("me", "open") are anyone's. A watch that cannot be made shape-only stays its learner's.
+or user id, a uuid, an email), none equals a value a call of the learn returned under an id or
+person-name key, however the app wrapped its result, and none is the learner's own identity: their
+GAIA email and name, or any identity value of their account on the app. No step id carries a
+person's name either. Placeholders ($steps, $item, $user, $account, $since) and plain words ("me",
+"open") are anyone's. A watch that cannot be made shape-only stays its learner's.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 import re
 
 from app.models.playbook_models import ForEachStep, ToolStep, is_ask_slot, is_time_slot
-from app.services.briefing.scouts.freeze import LearnCall
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 
@@ -37,6 +38,19 @@ _TOKEN = re.compile(r"[^\s:,;/=()\"'?&]+")
 _MIN_MENTION = 3
 _WORD = re.compile(r"[A-Za-z0-9]{3,}")
 _NO_PLACEHOLDER = "\x00"
+#: $account.<key> and the scout's moments are anyone's: code fills them per user, per brief.
+_SCOUT_PLACEHOLDER = re.compile(
+    r"\$(?:account\.[A-Za-z0-9_]+|each\.[A-Za-z0-9_.-]+|since|now|in_7_days)(?:_(?:date|unix|ms))?"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class LearnCall:
+    """One call a learn ran: the tool, the args it ran with and its answer."""
+
+    tool_name: str
+    args: Mapping[str, object]
+    result: object
 
 
 def _literals(value: object) -> Iterator[str]:
@@ -44,11 +58,10 @@ def _literals(value: object) -> Iterator[str]:
     if is_ask_slot(value) or is_time_slot(value):
         return
     if isinstance(value, str):
-        yield from (
-            piece.strip()
-            for piece in PLACEHOLDER_TOKEN.sub(_NO_PLACEHOLDER, value).split(_NO_PLACEHOLDER)
-            if piece.strip()
+        unplaced = _SCOUT_PLACEHOLDER.sub(
+            _NO_PLACEHOLDER, PLACEHOLDER_TOKEN.sub(_NO_PLACEHOLDER, value)
         )
+        yield from (piece.strip() for piece in unplaced.split(_NO_PLACEHOLDER) if piece.strip())
     elif isinstance(value, bool):
         return
     elif isinstance(value, int | float):
@@ -121,17 +134,22 @@ def _names_a_person(steps: Sequence[ToolStep | ForEachStep], names: set[str]) ->
     )
 
 
-def _identity(user: PlaybookUser) -> set[str]:
-    """Return what names the learner: their email and its local part, their name and each word of it."""
+def _identity(user: PlaybookUser, account: Mapping[str, str]) -> set[str]:
+    """Return what names the learner: GAIA email and name, and every identity of their app account."""
     values = {user.email, user.email.split("@")[0], user.name, *user.name.split()}
+    for value in account.values():
+        values |= {value, value.split("@")[0]}
     return {value.casefold() for value in values if value}
 
 
 def is_shared(
-    steps: Sequence[ToolStep | ForEachStep], calls: Sequence[LearnCall], user: PlaybookUser
+    steps: Sequence[ToolStep | ForEachStep],
+    calls: Sequence[LearnCall],
+    user: PlaybookUser,
+    account: Mapping[str, str],
 ) -> bool:
     """Whether the steps are shape-only: the one rule for a recipe being every user's."""
     ids, names = _returned(calls)
-    identity = _identity(user)
+    identity = _identity(user, account)
     names |= identity
     return not (_carries(steps, ids | names) or _names_a_person(steps, names))

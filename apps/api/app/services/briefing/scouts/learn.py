@@ -1,189 +1,332 @@
-"""A scout's learn run: a cheap read-only agent finds what needs the user, then its calls freeze.
+"""Learn which of an app's read-only calls answer the brief's five questions for this user: one model call.
 
-The run is bounded by steps and wall clock, books its real spend into the day's
-scout tally, and runs read-only: the HIL gate refuses any tool not classified read-only, and
-any call that needs the user's approval, since nobody watches the run to give it. Its
-report names the calls that answered, where their results hold items, and the criteria
-replayed items are judged by; the calls are checked by the playbook validator against
-the run's own record, then replayed once with no model so a freeze is known to work.
+The model sees every read-only tool as a card (name, description, arguments), the user's account
+on the app and their own wishes for it, and picks calls per question, a lookup first when a call
+needs an id the user owns. Code then rejects a call that reads the user's own output, test-runs
+every call once and keeps the ones that answer; the records they read are today's. A learn that
+picks nothing is a utility verdict: the app holds nothing of the user's own.
 """
 
 import asyncio
-from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from uuid import uuid4
+import re
 
-from langchain_core.messages import HumanMessage
 from langchain_core.tools import BaseTool
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from app.agents.llm.client import init_llm
+from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
 from app.agents.llm.lane import one_shot_lane
-from app.agents.middleware.factory import AccountingOptions
-from app.agents.prompts.scout_prompts import SCOUT_LEARN_PROMPT
-from app.constants.llm import ModelUse
-from app.constants.scouts import (
-    SCOUT_AGENT_NAME,
-    SCOUT_CRITERION_MAX_CHARS,
-    SCOUT_LEARN_RECURSION_LIMIT,
-    SCOUT_LEARN_TIMEOUT,
-    SCOUT_RESULT_BRIEF,
-    SCOUT_SIGNAL_CEILING,
+from app.agents.prompts.scout_prompts import (
+    SCOUT_LEARN_PROMPT,
+    SCOUT_LISTING,
+    SCOUT_NO_ACCOUNT,
+    SCOUT_NO_ACCOUNT_KEYS,
+    SCOUT_PREFERENCES,
 )
-from app.models.agent_config import AgentConfigurable
-from app.models.playbook_models import PlaybookBody, ask_slots
-from app.models.scout_models import ScoutRecipeDocument, ScoutReport, ScoutWatch, Signal
-from app.services.briefing.scouts.freeze import LearnCall, freeze_sources, learn_calls
-from app.services.briefing.scouts.reader import is_the_user, page_url
-from app.services.briefing.scouts.sample import sampled_tools
-from app.services.briefing.scouts.shared import is_shared
-from app.services.briefing.scouts.spend import ScoutSpend
+from app.agents.tools.execute.schema_notation import render_args_budgeted
+from app.agents.tools.execute.tool_info import args_schema_of
+from app.constants.llm import ModelUse, ReasoningLevel
+from app.constants.scouts import (
+    SCOUT_ARG_CARD_CHARS,
+    SCOUT_LEARN_LABEL,
+    SCOUT_LISTING_CHARS,
+    SCOUT_MAX_FAN_OUT,
+    SCOUT_MAX_LEARN_CALLS,
+    SCOUT_MAX_LEARN_LOOKUPS,
+    SCOUT_TOOL_CARD_CHARS,
+)
+from app.models.playbook_models import ForEachStep, ToolStep
+from app.models.scout_models import (
+    LearnQuestion,
+    RecipeCall,
+    ScoutRecipeDocument,
+    ScoutWatch,
+    Signal,
+)
+from app.services.briefing.scouts.args import CallContext, account_values, each_as_item
+from app.services.briefing.scouts.reader import answer_of, list_path
+from app.services.briefing.scouts.shared import LearnCall, is_shared
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools, bound_tools
-from app.services.briefing.scouts.watch import FrozenWatch, read_only_space, watch
-from app.services.workflow.playbook.evaluator import PlaybookUser
-from app.services.workflow.playbook.parser import typed_args, validate_playbook
-from app.services.workflow.playbook.tool_graph import run_tool_graph
+from app.services.briefing.scouts.watch import (
+    call_answers,
+    call_source,
+    filled_playbook,
+    read_call,
+    replay_scout_calls,
+)
+from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
+from app.services.workflow.playbook.parser import required_args
 from app.utils.errors import AppError
-from app.utils.markdown_utils import model_from_reply
-from app.utils.timezone import Timezone
 from shared.py.wide_events import log
+
+#: A command-style server's one read tool takes this, and only this.
+_COMMAND_ARG = "command"
+#: What a command-style server lists its commands with.
+_LIST_COMMAND = "tools"
+#: A step id the learn writes: short, lowercase, so a step id never carries a name or an id.
+_STEP_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
+#: Arguments that pick who wrote an item, and query text that does the same.
+_AUTHOR_ARGS = frozenset(
+    {"from", "author", "author_id", "creator", "creator_id", "sender", "created_by", "posted_by"}
+)
+_AUTHOR_QUERY = re.compile(r"(?<![-\w])(?:from|author|creator|sender|by):\s*(?:@me\b|\$account\.)")
+_ME_VALUES = frozenset({"me", "@me", "self", "current_user", "currentuser()"})
+_UNKNOWN_MODEL = "unknown"
+
+
+class LearnLookup(BaseModel):
+    """A call that lists what the user owns (inboxes, repos, servers), run before the calls fanning out over it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(description="Short lowercase name later calls give as 'each'")
+    tool: str
+    args: dict[str, JsonValue]
+
+
+class LearnedCall(BaseModel):
+    """One call picked for one question."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: LearnQuestion
+    name: str = Field(description="Short lowercase name, e.g. assigned_issues")
+    tool: str
+    args: dict[str, JsonValue]
+    each: str | None = Field(description="The lookup this call runs once per record of, or null")
+    kind: str = Field(description="What each record is to the user, in a few words")
+
+
+class LearnAnswer(BaseModel):
+    """The learn's answer: utility, or the lookups and calls that answer the questions."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    utility: bool = Field(description="True when no tool reads the user's own account")
+    lookups: list[LearnLookup]
+    calls: list[LearnedCall]
 
 
 @dataclass(frozen=True, slots=True)
 class Learned:
-    """What a learn run found today, and the recipe it froze (None when nothing would freeze)."""
+    """What a learn found today, and the recipe it keeps; recipe None when no call answered.
 
-    #: A frozen recipe's replayed rows, the shape every later replay reads; else what the model reported.
-    signals: list[Signal]
-    #: Shared (no user_id) when its calls carry nothing of the learner's own data.
-    recipe: ScoutRecipeDocument | None
-    freeze_problem: str | None = None
-
-
-async def _run_agent(
-    user_id: str,
-    integration: ScoutIntegration,
-    tools: dict[str, BaseTool],
-    prompt: str,
-    spend: ScoutSpend,
-) -> tuple[str, list[LearnCall]]:
-    """Run the read-only agent; return its final text and the calls it made.
-
-    It runs on the provider-switchable model under the helper lane's keys, as every agent
-    graph does, so a failing provider falls back to the lane's next one.
+    A recipe with no watch is a utility verdict, kept for this user only.
     """
-    lane = one_shot_lane(ModelUse.HELPER)
-    configurable: AgentConfigurable = {
-        "stream_id": f"scout_{uuid4().hex}",
-        "user_id": user_id,
-        "conversation_id": f"scout-{integration.integration_id}-{user_id}-{uuid4().hex[:6]}",
-        "execution_mode": "background",
-        "lane": lane.to_configurable(),
-        "read_only": True,
-        **lane.binding_keys(),
-    }
-    async with asyncio.timeout(SCOUT_LEARN_TIMEOUT.total_seconds()):
-        messages = await run_tool_graph(
-            init_llm(),
-            tools,
-            [HumanMessage(content=prompt)],
-            agent_name=SCOUT_AGENT_NAME,
-            configurable=configurable,
-            accounting=AccountingOptions(recursion_limit=SCOUT_LEARN_RECURSION_LIMIT, ledger=spend),
-        )
-    return messages[-1].text, learn_calls(messages)
+
+    signals: list[Signal]
+    recipe: ScoutRecipeDocument | None
+    problem: str | None = None
+    dropped: dict[str, str] = field(default_factory=dict)
 
 
-def _parse_report(text: str, integration: ScoutIntegration) -> ScoutReport:
-    parsed = model_from_reply(text, ScoutReport)
-    if isinstance(parsed, ScoutReport):
-        return parsed
-    raise AppError(
-        message=f"the {integration.integration_id} scout wrote no valid report",
-        why=f"its final message ({len(text)} chars) held no ScoutReport: {'; '.join(parsed)}",
-        fix="the scout learns again after its backoff",
+def tool_card(tool: BaseTool) -> str:
+    """Return a tool as the learn shows it: name, description, then one line per argument."""
+    description = " ".join((tool.description or "").split())[:SCOUT_TOOL_CARD_CHARS]
+    args = render_args_budgeted(args_schema_of(tool), SCOUT_ARG_CARD_CHARS * 8)
+    return f"- {tool.name}: {description}\n" + "\n".join(
+        f"    {line}" for line in args.splitlines()
     )
 
 
-def _body(report: ScoutReport) -> PlaybookBody | None:
-    if not report.steps:
-        return None
-    return PlaybookBody(
-        description=report.watching,
-        steps=[step.to_step() for step in report.steps],
-        result_brief=SCOUT_RESULT_BRIEF,
+def command_tool(tools: Mapping[str, BaseTool]) -> str | None:
+    """Return a command-style server's one read tool (PostHog's exec-read); None for any other app."""
+    commands = [name for name, tool in tools.items() if required_args(tool) == {_COMMAND_ARG}]
+    return commands[0] if len(tools) == 1 and commands else None
+
+
+def reads_own_output(call: LearnedCall) -> bool:
+    """Whether a call filters to items the user wrote: their own posts are never news to them.
+
+    A call about what is broken may filter to the user's own work (failing checks on their PRs).
+    """
+    if call.question is LearnQuestion.BROKEN:
+        return False
+    for key, value in call.args.items():
+        text = value if isinstance(value, str) else ""
+        if key in _AUTHOR_ARGS and (text.startswith("$account.") or text.casefold() in _ME_VALUES):
+            return True
+        if _AUTHOR_QUERY.search(text):
+            return True
+    return False
+
+
+def _account_block(account: Mapping[str, str]) -> tuple[str, str]:
+    values = account_values(account)
+    if not values:
+        return SCOUT_NO_ACCOUNT, SCOUT_NO_ACCOUNT_KEYS
+    lines = "\n".join(f"- $account.{key}: {value}" for key, value in sorted(values.items()))
+    keys = ", ".join(f"$account.{key}" for key in sorted(values))
+    return lines, keys
+
+
+def learn_prompt(
+    integration: ScoutIntegration,
+    tools: Mapping[str, BaseTool],
+    listing: str | None,
+    preferences: Sequence[str],
+) -> str:
+    """Return the learn's prompt: the tool cards, the account, the user's wishes and the rules."""
+    account, keys = _account_block(integration.account)
+    command = command_tool(tools)
+    return SCOUT_LEARN_PROMPT.format(
+        app=integration.name,
+        tools="\n".join(tool_card(tool) for tool in tools.values()),
+        listing=SCOUT_LISTING.format(tool=command, listing=listing)
+        if command is not None and listing
+        else "",
+        account=account,
+        account_keys=keys,
+        preferences=SCOUT_PREFERENCES.format(preferences="\n".join(f"- {p}" for p in preferences))
+        if preferences
+        else "",
+        max_calls=SCOUT_MAX_LEARN_CALLS,
+        max_lookups=SCOUT_MAX_LEARN_LOOKUPS,
+        fan_out=SCOUT_MAX_FAN_OUT,
+        model=one_shot_lane(ModelUse.HELPER).model or _UNKNOWN_MODEL,
     )
 
 
 @dataclass(frozen=True, slots=True)
-class _Freeze:
-    """A learn run's report and the record its calls are checked against."""
+class _Run:
+    """What every test run of one learn shares."""
 
-    report: ScoutReport
-    body: PlaybookBody
+    user: PlaybookUser
+    user_id: str
+    integration: ScoutIntegration
     tools: dict[str, BaseTool]
-    calls: list[LearnCall]
+    context: CallContext
 
 
-def _report_problem(freeze: _Freeze) -> str | None:
-    """Return why the report itself cannot freeze, before its calls are validated."""
-    if ask_slots(freeze.body.steps):
-        return "a scout replays with no model, so its calls cannot carry an $ask slot"
-    step_ids = {step.id for step in freeze.body.steps}
-    unread = [s.step_id for s in freeze.report.sources if s.step_id not in step_ids]
-    if unread:
-        return f"sources read steps that were not frozen: {', '.join(unread)}"
-    return None
-
-
-def _typed(freeze: _Freeze) -> _Freeze:
-    """Read every call's and step's text args the way their tool reads them."""
-
-    def typed(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
-        tool = freeze.tools.get(tool_name)
-        return typed_args(args, tool) if tool is not None else dict(args)
-
-    steps = [s.model_copy(update={"args": typed(s.tool, s.args)}) for s in freeze.body.steps]
-    calls = [replace(c, args=typed(c.tool_name, c.args)) for c in freeze.calls]
-    return replace(freeze, body=freeze.body.model_copy(update={"steps": steps}), calls=calls)
-
-
-async def _frozen_replay(
-    user: PlaybookUser, user_id: str, integration: ScoutIntegration, freeze: _Freeze
-) -> list[Signal] | str:
-    """Replay the report's calls with no model and return its signals, or why they cannot freeze."""
-    problem = _report_problem(freeze)
-    if problem is not None:
-        return problem
-    space = read_only_space(freeze.tools)
-    # The steps are checked against the scout's tools first: a step naming a tool the
-    # scout was never given has no recorded call to match either.
-    validation = await validate_playbook(freeze.body, space=space)
-    if validation.valid:
-        sources = freeze_sources(freeze.body.steps, freeze.calls)
-        if isinstance(sources, str):
-            return sources
-        validation = await validate_playbook(freeze.body, sources, space=space, empty_is_data=True)
-    if not validation.valid:
-        return "; ".join(f"{issue.where}: {issue.problem}" for issue in validation.issues)
-    try:
-        watched = await watch(
-            user,
-            user_id,
-            FrozenWatch(integration, freeze.body, freeze.report.sources),
-            freeze.tools,
-        )
-        return watched.signals
-    except AppError as exc:
-        return f"the frozen calls did not replay: {exc}"
-
-
-def _not_frozen(integration: ScoutIntegration, signals: list[Signal], problem: str) -> Learned:
-    """Report what the model found when its calls would not freeze, and why not."""
-    log.warning(
-        "briefing.scout_not_frozen", integration_id=integration.integration_id, problem=problem
+async def _run_steps(run: _Run, steps: list[ToolStep | ForEachStep]) -> Mapping[str, object]:
+    playbook = filled_playbook(
+        RecipeCall(question=LearnQuestion.NEEDS_ME, kind="test run", steps=steps), run.context
     )
-    return Learned(signals=signals, recipe=None, freeze_problem=problem)
+    return await replay_scout_calls(run.user, run.user_id, run.integration, playbook, run.tools)
+
+
+async def _listing(run: _Run) -> str | None:
+    """Run a command-style server's own listing; None for any other app, or when it does not answer."""
+    command = command_tool(run.tools)
+    if command is None:
+        return None
+    step = ToolStep(id="listing", tool=command, args={_COMMAND_ARG: _LIST_COMMAND})
+    try:
+        values = await _run_steps(run, [step])
+    except AppError as exc:
+        log.warning("briefing.scout_listing_failed", tool=command, reason=str(exc))
+        return None
+    answer = values.get("listing")
+    return str(answer)[:SCOUT_LISTING_CHARS] if answer is not None else None
+
+
+@dataclass(frozen=True, slots=True)
+class _Lookup:
+    step: ToolStep
+    for_each: str
+    answer: object
+
+
+async def _lookup(run: _Run, lookup: LearnLookup) -> _Lookup | str:
+    """Test-run a lookup and return where its records are; else why it cannot be used."""
+    step = ToolStep(id=lookup.name, tool=lookup.tool, args=dict(lookup.args))
+    try:
+        values = await _run_steps(run, [step])
+    except AppError as exc:
+        return f"lookup failed: {exc}"
+    answer = answer_of(values.get(lookup.name))
+    listed = list_path(answer)
+    if listed is None:
+        return "the lookup listed nothing to run over"
+    path = f"$steps.{lookup.name}.{listed[1]}" if listed[1] else f"$steps.{lookup.name}"
+    return _Lookup(step=step, for_each=path, answer=answer)
+
+
+def _steps(call: LearnedCall, lookups: Mapping[str, _Lookup]) -> list[ToolStep | ForEachStep] | str:
+    if call.each is None:
+        return [ToolStep(id=call.name, tool=call.tool, args=dict(call.args))]
+    lookup = lookups.get(call.each)
+    if lookup is None:
+        return f"its lookup {call.each!r} did not run"
+    each = ForEachStep(
+        id=call.name,
+        tool=call.tool,
+        args=each_as_item(call.args),
+        for_each=lookup.for_each,
+        max_items=SCOUT_MAX_FAN_OUT,
+    )
+    return [lookup.step, each]
+
+
+@dataclass(frozen=True, slots=True)
+class _Tried:
+    call: RecipeCall
+    signals: list[Signal]
+    answers: list[object]
+
+
+def _has_rows(answer: object) -> bool:
+    """Whether an answer holds any row at all, however deep: an answer with none is a quiet day."""
+    if isinstance(answer, list):
+        return bool(answer)
+    if isinstance(answer, Mapping):
+        return any(_has_rows(value) for value in answer.values())
+    return False
+
+
+async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> _Tried | str:
+    """Test-run one call; return its records, or why it is dropped."""
+    steps = _steps(call, lookups)
+    if isinstance(steps, str):
+        return steps
+    recipe = RecipeCall(question=call.question, kind=call.kind, steps=steps)
+    try:
+        values = await _run_steps(run, steps)
+        answers = call_answers(recipe, values)
+        source = call_source(recipe, answers)
+        recipe = recipe.model_copy(update={"source": source})
+        signals = read_call(run.integration, recipe, values)
+    except (AppError, PlaceholderError) as exc:
+        return f"failed: {exc}"
+    if source is None and any((isinstance(a, str) and a.strip()) or _has_rows(a) for a in answers):
+        return "its answer holds no record GAIA can read"
+    return _Tried(recipe, signals, answers)
+
+
+def _checked(
+    answer: LearnAnswer, tools: Mapping[str, BaseTool]
+) -> tuple[LearnAnswer, dict[str, str]]:
+    """Drop what cannot run (unknown tools, bad names) and what reads the user's own output."""
+    dropped: dict[str, str] = {}
+    lookups = []
+    for lookup in answer.lookups[:SCOUT_MAX_LEARN_LOOKUPS]:
+        if lookup.tool not in tools or not _STEP_ID.match(lookup.name):
+            dropped[lookup.name] = "no such tool, or a name that is not a short lowercase word"
+        else:
+            lookups.append(lookup)
+    calls = []
+    names = {lookup.name for lookup in lookups}
+    for call in answer.calls[:SCOUT_MAX_LEARN_CALLS]:
+        if call.tool not in tools or not _STEP_ID.match(call.name) or call.name in names:
+            dropped[call.name] = "no such tool, or a name that is not a short lowercase word"
+        elif reads_own_output(call):
+            dropped[call.name] = "it reads the user's own output"
+        else:
+            names.add(call.name)
+            calls.append(call)
+    return answer.model_copy(update={"lookups": lookups, "calls": calls}), dropped
+
+
+async def _decide(run: _Run, prompt: str) -> LearnAnswer:
+    return await ainvoke_structured(
+        LearnAnswer,
+        prompt,
+        label=SCOUT_LEARN_LABEL,
+        config=metered_config(run.user_id),
+        options=StructuredCallOptions(use=ModelUse.HELPER, reasoning=ReasoningLevel.LIGHT),
+    )
 
 
 async def learn_scout(
@@ -191,52 +334,63 @@ async def learn_scout(
     user_id: str,
     integration: ScoutIntegration,
     tools: ScoutTools,
-    spend: ScoutSpend,
+    preferences: Sequence[str] = (),
 ) -> Learned:
-    """Run the learn agent for one integration on the day's scout spend; raise when it could not report."""
-    bound = await bound_tools(tools)
+    """Learn the app's calls for the five questions: one model call, then each call test-run once."""
     now = datetime.now(UTC)
-    prompt = SCOUT_LEARN_PROMPT.format(
-        app=integration.name,
-        today=Timezone.parse_strict(user.timezone).localize(now).date().isoformat(),
-        timezone=user.timezone,
-        criterion_chars=SCOUT_CRITERION_MAX_CHARS,
+    shown = await bound_tools(tools)
+    run = _Run(user, user_id, integration, tools.read_only, CallContext(integration.account, now))
+    listing = await _listing(run)
+    answer, dropped = _checked(
+        await _decide(run, learn_prompt(integration, shown, listing, preferences)), shown
     )
-    text, calls = await _run_agent(user_id, integration, sampled_tools(bound), prompt, spend)
-    report = _parse_report(text, integration)
-    signals = [
-        Signal(
-            integration_id=integration.integration_id,
-            app=integration.name,
-            people_you=[p for p in s.people if is_the_user(p, integration.handles)],
-            url=page_url(s.url),
-            **s.model_dump(exclude={"url"}),
-        )
-        for s in report.signals[:SCOUT_SIGNAL_CEILING]
-    ]
-    if report.nothing_to_watch:
-        nothing = ScoutRecipeDocument(
+    if answer.utility or not answer.calls:
+        log.info("briefing.scout_utility", integration_id=integration.integration_id)
+        verdict = ScoutRecipeDocument(
             integration_id=integration.integration_id,
             tool_fingerprint=tools.fingerprint,
+            user_id=user_id,
             learned_at=now,
         )
-        return Learned(signals=[], recipe=nothing)
-    body = _body(report)
-    if body is None:
-        return _not_frozen(integration, signals, "the report froze no calls")
-    if report.criteria is None:
-        problem = "the report froze calls but gave no criteria to judge their items by"
-        return _not_frozen(integration, signals, problem)
-    freeze = _typed(_Freeze(report, body, bound, calls))
-    replayed = await _frozen_replay(user, user_id, integration, freeze)
-    if isinstance(replayed, str):
-        return _not_frozen(integration, signals, replayed)
-    shared = is_shared(freeze.body.steps, freeze.calls, user)
+        return Learned(signals=[], recipe=verdict, dropped=dropped)
+    tried_lookups = await asyncio.gather(*(_lookup(run, lookup) for lookup in answer.lookups))
+    lookups: dict[str, _Lookup] = {}
+    for lookup, tried in zip(answer.lookups, tried_lookups, strict=True):
+        if isinstance(tried, str):
+            dropped[lookup.name] = tried
+        else:
+            lookups[lookup.name] = tried
+    tried_calls = await asyncio.gather(*(_try(run, call, lookups) for call in answer.calls))
+    kept: list[_Tried] = []
+    for call, outcome in zip(answer.calls, tried_calls, strict=True):
+        if isinstance(outcome, str):
+            dropped[call.name] = outcome
+        else:
+            kept.append(outcome)
+    if dropped:
+        log.warning(
+            "briefing.scout_calls_dropped",
+            integration_id=integration.integration_id,
+            dropped=dropped,
+        )
+    if not kept:
+        return Learned(
+            signals=[], recipe=None, problem="no call the model picked answered", dropped=dropped
+        )
+    steps = [step for tried in kept for step in tried.call.steps]
+    learn_calls = [
+        LearnCall(tool_name=lookup.step.tool, args=lookup.step.args, result=lookup.answer)
+        for lookup in lookups.values()
+    ] + [
+        LearnCall(tool_name=t.call.steps[-1].tool, args=t.call.steps[-1].args, result=t.answers)
+        for t in kept
+    ]
+    shared = is_shared(steps, learn_calls, user, integration.account)
     recipe = ScoutRecipeDocument(
         integration_id=integration.integration_id,
         tool_fingerprint=tools.fingerprint,
         user_id=None if shared else user_id,
-        watch=ScoutWatch(playbook=freeze.body, sources=report.sources, criteria=report.criteria),
+        watch=ScoutWatch(calls=[t.call for t in kept]),
         learned_at=now,
     )
-    return Learned(signals=replayed, recipe=recipe)
+    return Learned(signals=[s for t in kept for s in t.signals], recipe=recipe, dropped=dropped)

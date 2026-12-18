@@ -1,0 +1,57 @@
+"""Scouts learn by the five questions: drop every recipe learned the old way, and name the utility verdict.
+
+Every app relearns at its next brief prep (one model call each); signal memory is kept, so nothing
+the brief already showed comes back as news.
+
+Revision ID: 0009_scout_questions
+Revises: 0008_signal_memory_changes
+Create Date: 2026-12-19
+"""
+
+from collections.abc import Sequence
+
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+_OLD_COMMENT = "The learned ScoutWatch (playbook, sources, criteria), replaced whole on every learn"
+_NEW_COMMENT = "The learned ScoutWatch (its calls, one per question), replaced whole on every learn"
+
+
+def _comment(new: str, old: str) -> None:
+    op.alter_column(
+        "scout_recipes",
+        "watch",
+        existing_type=postgresql.JSONB(),
+        existing_nullable=True,
+        comment=new,
+        existing_comment=old,
+    )
+
+revision: str = "0009_scout_questions"
+down_revision: str | Sequence[str] | None = "0008_signal_memory_changes"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    op.execute("DELETE FROM scouts")
+    op.execute("DELETE FROM scout_recipes")
+    op.drop_constraint(op.f("scouts_status_check"), "scouts", type_="check")
+    op.create_check_constraint(
+        op.f("scouts_status_check"),
+        "scouts",
+        "status IN ('learn_failed', 'utility', 'watching')",
+    )
+    _comment(_NEW_COMMENT, _OLD_COMMENT)
+
+
+def downgrade() -> None:
+    op.execute("DELETE FROM scouts")
+    op.execute("DELETE FROM scout_recipes")
+    op.drop_constraint(op.f("scouts_status_check"), "scouts", type_="check")
+    op.create_check_constraint(
+        op.f("scouts_status_check"),
+        "scouts",
+        "status IN ('learn_failed', 'nothing_to_watch', 'watching')",
+    )
+    _comment(_OLD_COMMENT, _NEW_COMMENT)

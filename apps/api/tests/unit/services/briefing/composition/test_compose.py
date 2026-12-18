@@ -100,7 +100,6 @@ POOL = FactPool(
     quotes=[],
     goals=[],
     context=_CONTEXT,
-    criteria={"Gmail": "a person waiting on a reply"},
 )
 _GOOD = BriefComposition.model_validate(
     {
@@ -234,9 +233,7 @@ class TestOneCall:
         assert model.await_count == 1
         assert model.await_args.args[0] is BriefComposition
 
-    async def test_the_prompt_holds_the_whole_pool_the_criteria_and_the_day(
-        self, model: AsyncMock
-    ) -> None:
+    async def test_the_prompt_holds_the_whole_pool_and_the_day(self, model: AsyncMock) -> None:
         await compose_brief(USER, POOL, DAILY)
 
         prompt = _prompt(model)
@@ -247,7 +244,6 @@ class TestOneCall:
         ) in prompt
         assert "2. [GAIA] done: Board deck numbers | GAIA can act on it" in prompt
         assert "calendar_meeting_hours | Meeting hours, in hours" in prompt
-        assert "- Gmail: a person waiting on a reply" in prompt
         assert (
             "Wed Nov 11, 2026, Asia/Kolkata.\nCalendar today: 1 event(s), every one listed below."
         ) in prompt
@@ -305,7 +301,6 @@ class TestOneCall:
             quotes=[],
             goals=[],
             context=_CONTEXT,
-            criteria={},
         )
 
         composed = await compose_brief(USER, only_event, DAILY)
@@ -757,7 +752,6 @@ class TestWhatSlotsRender:
             quotes=[],
             goals=[],
             context=_CONTEXT,
-            criteria={},
         )
 
         facts = pool_values(pool).facts
@@ -779,7 +773,6 @@ class TestWhatSlotsRender:
             quotes=[],
             goals=[GoalState(id="g1", statement="300 users", done=0, open=1, linked=[linked])],
             context=_CONTEXT,
-            criteria={},
         )
 
         facts = pool_values(pool).facts
@@ -803,7 +796,6 @@ class TestWhatSlotsRender:
             quotes=[],
             goals=[],
             context=_CONTEXT,
-            criteria={},
         )
 
         facts = pool_values(pool).facts
@@ -905,7 +897,6 @@ class TestTheCallItself:
             quotes=[],
             goals=[],
             context=_CONTEXT,
-            criteria={},
         )
 
         composed = await compose_brief(USER, only_event, DAILY)
