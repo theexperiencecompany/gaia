@@ -467,3 +467,21 @@ async def test_a_fanned_out_call_runs_over_the_list_that_holds_the_field_it_read
     each = learned.recipe.watch.calls[0].steps[1]
     assert isinstance(each, ForEachStep)
     assert each.for_each == "$steps.servers.organizations.0.servers"
+
+
+async def test_a_lookup_whose_records_lack_the_field_named_still_runs_over_its_list(
+    apps: Apps,
+) -> None:
+    """Dec 19 live: Manicule's learn read $each.brandId where the brands list said id."""
+    apps.decided = LearnAnswer(
+        utility=False,
+        lookups=[LearnLookup(name="brands", tool="list_inboxes", args={})],
+        calls=[_call("threads", "list_threads", {"inbox_id": "$each.brandId"}, each="brands")],
+    )
+    apps.answers["list_inboxes"] = {"brands": [{"id": "b1", "name": "GAIA"}]}
+    apps.fanned["list_threads"] = [[]]
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(list_inboxes, list_threads))
+
+    assert "brands" not in learned.dropped
+    assert learned.recipe is not None and learned.recipe.watch is not None

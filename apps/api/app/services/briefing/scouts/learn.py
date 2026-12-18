@@ -258,7 +258,8 @@ async def _lookup(run: _Run, lookup: LearnLookup, fields: frozenset[str]) -> _Lo
     except AppError as exc:
         return f"lookup failed: {_why(exc)}"
     answer = answer_of(values.get(lookup.name))
-    listed = list_path(answer, fields)
+    # The fields a model names may not match the app's keys exactly: then the longest list is it.
+    listed = list_path(answer, fields) or list_path(answer)
     if listed is None:
         return "the lookup listed nothing to run over"
     path = f"$steps.{lookup.name}.{listed[1]}" if listed[1] else f"$steps.{lookup.name}"
