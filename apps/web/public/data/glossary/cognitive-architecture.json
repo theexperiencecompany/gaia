@@ -1,8 +1,8 @@
 {
   "slug": "cognitive-architecture",
   "term": "Cognitive Architecture",
-  "metaTitle": "What Is Cognitive Architecture in AI? How Agents Think",
-  "metaDescription": "Cognitive architecture defines how an AI agent perceives, remembers, reasons and acts. See why it matters and how GAIA's architecture is built.",
+  "metaTitle": "Cognitive Architecture in AI: 5 Modules Explained",
+  "metaDescription": "Cognitive architecture is how an AI agent perceives, remembers, reasons and acts: five modules, perception to action. Why it matters and how GAIA's is built.",
   "definition": "Cognitive architecture in AI is the structural framework that defines how an intelligent agent perceives its environment, processes information, stores and retrieves knowledge, makes decisions, and executes actions.",
   "extendedDescription": "Just as cognitive architecture in psychology describes the fundamental mental structures underlying human intelligence, AI cognitive architecture describes the computational structures underlying agent intelligence. A well-designed cognitive architecture specifies the perception module (how the agent reads inputs), working memory (what information is active at any time), long-term memory (how knowledge is stored and retrieved), the reasoning module (how decisions are made), the action module (how the agent acts on the world), and the learning module (how the agent improves from experience). LangGraph provides a graph-based cognitive architecture for structuring these components in AI agents.",
   "keywords": [

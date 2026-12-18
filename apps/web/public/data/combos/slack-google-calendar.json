@@ -5,8 +5,8 @@
   "toolB": "Google Calendar",
   "toolBSlug": "google-calendar",
   "tagline": "Keep your team informed of calendar events in Slack and reduce meeting no-shows automatically",
-  "metaTitle": "Sync Google Calendar to Slack Status: Apps That Do It",
-  "metaDescription": "Set your Slack status from Google Calendar meetings and post daily schedules to team channels. GAIA also books meetings from Slack. See the setup steps.",
+  "metaTitle": "Sync Slack Status With Google Calendar: Setup Steps",
+  "metaDescription": "Set your Slack status from Google Calendar meetings automatically and post a daily schedule to a channel. GAIA can also book meetings from Slack. See the steps.",
   "keywords": [
     "Slack Google Calendar integration",
     "Slack calendar automation",
