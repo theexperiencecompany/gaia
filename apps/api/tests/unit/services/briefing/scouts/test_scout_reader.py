@@ -799,3 +799,13 @@ def test_markup_units_are_one_record_each_by_their_attributes() -> None:
         {"id": "m1", "title": "Weekly sync", "text": "Send the deck"},
         {"id": "m2", "title": "Pricing call", "text": "Annual billing"},
     ]
+
+
+def test_a_lone_wrapper_holding_a_message_is_no_record() -> None:
+    """Dec 19 live learn: Granola said "no accessible meetings" inside its wrapper; it read as a meeting."""
+    text = (
+        '<meetings_data user="me">This account has no accessible meetings in the searched scope.'
+        "</meetings_data>"
+    )
+
+    assert answer_of(text) == text
