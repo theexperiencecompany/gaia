@@ -43,8 +43,8 @@
         "competitor": "Los flujos se ejecutan de forma reactiva según los disparadores que configures (webhooks, programaciones, eventos de aplicaciones); la plataforma no supervisa tu flujo de trabajo ni realiza acciones no solicitadas fuera de los flujos definidos."
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Completamente de código abierto bajo una licencia permisiva: puedes autoalojar con Docker, inspeccionar cada línea de código y modificarlo para adaptarlo a tus necesidades.",
+        "feature": "Código disponible",
+        "gaia": "De código disponible bajo la licencia PolyForm Noncommercial: puedes autoalojar con Docker, inspeccionar cada línea de código y modificarlo para uso no comercial.",
         "competitor": "Totalmente de código abierto (MIT / Apache 2.0) con una gran comunidad de más de 440 conectores de aplicaciones; el 60% de los componentes son contribuciones de la comunidad y están disponibles en npm."
       },
       {
@@ -89,7 +89,7 @@
     "faqs": [
       {
         "question": "¿Se pueden usar GAIA y Activepieces juntos?",
-        "answer": "Sí. Como ambos son de código abierto y se pueden alojar por cuenta propia, pueden complementarse muy bien. Activepieces destaca en automatizaciones deterministas basadas en reglas a través de sus más de 440 conectores de aplicaciones; por ejemplo, sincronizar registros de CRM, enviar notificaciones por Slack o actualizar hojas de cálculo cuando se envía un formulario. GAIA se encarga del aspecto proactivo y contextual de tu flujo de trabajo: monitorea tu bandeja de entrada, redacta respuestas, crea tareas priorizadas e inicia acciones sin un disparador predefinido. Los equipos pueden usar Activepieces para flujos de datos estructurados y GAIA como la capa inteligente que gestiona la comunicación y la toma de decisiones."
+        "answer": "Sí. Activepieces es de código abierto y GAIA es de código disponible (PolyForm Noncommercial); como ambos se pueden alojar por cuenta propia, pueden complementarse muy bien. Activepieces destaca en automatizaciones deterministas basadas en reglas a través de sus más de 440 conectores de aplicaciones; por ejemplo, sincronizar registros de CRM, enviar notificaciones por Slack o actualizar hojas de cálculo cuando se envía un formulario. GAIA se encarga del aspecto proactivo y contextual de tu flujo de trabajo: monitorea tu bandeja de entrada, redacta respuestas, crea tareas priorizadas e inicia acciones sin un disparador predefinido. Los equipos pueden usar Activepieces para flujos de datos estructurados y GAIA como la capa inteligente que gestiona la comunicación y la toma de decisiones."
       },
       {
         "question": "¿En qué se diferencia la automatización de GAIA de los flujos de Activepieces?",
@@ -168,8 +168,8 @@
         "competitor": "Más de 100 integraciones nativas, además de la API de Airtable para conectores personalizados; mercado de aplicaciones con extensiones preinstaladas"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autohospedable vía Docker: tus datos permanecen en tu propia infraestructura",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autohospedable vía Docker: tus datos permanecen en tu propia infraestructura",
         "competitor": "Plataforma SaaS propietaria y de código cerrado; sin opción de autohospedaje"
       },
       {
@@ -187,7 +187,7 @@
       "Crea de forma proactiva registros y tareas a partir de correos de clientes y mensajes de Slack sin necesidad de introducir datos manualmente en una base de datos",
       "Gestiona la capa de comunicación no estructurada —correo electrónico, Slack, notas de reuniones— que alimenta las bases de datos de Airtable y actualmente requiere transcripción humana",
       "Orquestación entre herramientas impulsada por IA que supera con creces al motor de automatizaciones por reglas de Airtable",
-      "Código abierto y opción de autohospedaje para plena propiedad de los datos y sin dependencia del proveedor",
+      "Código disponible y opción de autohospedaje para plena propiedad de los datos y sin dependencia del proveedor",
       "GAIA Pro por ${{PRO_MONTHLY_PRICE}}/mes por persona, con gestión de tareas con IA, integración con Gmail y sincronización de calendario sin límite de registros",
       "La memoria basada en grafos crea comprensión contextual entre herramientas en lugar de requerir configuración manual de relaciones"
     ],
@@ -211,7 +211,7 @@
         "answer": "Para equipos, sí: GAIA no cobra por usuario. Airtable limita su plan gratuito a 1.000 registros y 5 editores, y el plan Pro que desbloquea automatización significativa cuesta 20 USD/usuario/mes. Para un equipo de cinco, Airtable Pro cuesta 100 USD al mes. El plan Pro de GAIA cuesta {{PRO_MONTHLY_PRICE}} USD al mes para cualquier tamaño de equipo, y el autohospedaje es gratuito para uso no comercial."
       },
       {
-        "question": "¿GAIA es de código abierto, a diferencia de Airtable?",
+        "question": "¿GAIA es de código disponible, a diferencia de Airtable?",
         "answer": "Sí. El código de GAIA es source-available (PolyForm Noncommercial) en GitHub y puedes alojarlo en tu propia infraestructura gratis para uso no comercial. Airtable es una plataforma SaaS propietaria que no permite autoalojamiento. Para los equipos con requisitos de residencia de datos o aquellos que necesitan inspeccionar y personalizar el sistema en el que confían, el modelo source-available de GAIA es una ventaja significativa."
       },
       {
@@ -236,7 +236,7 @@
       },
       {
         "question": "¿Cuál es la mejor alternativa de código abierto a Airtable?",
-        "answer": "Para reemplazar Airtable enfocado en bases de datos, herramientas como NocoDB y Baserow ofrecen alternativas de código abierto al modelo de base de datos relacional. Para equipos que buscan un asistente de IA que reduzca el trabajo manual de mantener las bases de datos actualizadas —leyendo correos, creando registros y automatizando flujos de trabajo—, GAIA es la mejor opción de código abierto. Ambas categorías resuelven problemas diferentes y pueden complementarse: una base de datos de código abierto para registros estructurados y GAIA como la capa de IA que los alimenta."
+        "answer": "Para reemplazar Airtable enfocado en bases de datos, herramientas como NocoDB y Baserow ofrecen alternativas de código abierto al modelo de base de datos relacional. Para equipos que buscan un asistente de IA que reduzca el trabajo manual de mantener las bases de datos actualizadas —leyendo correos, creando registros y automatizando flujos de trabajo—, GAIA es la mejor opción de código disponible. Ambas categorías resuelven problemas diferentes y pueden complementarse: una base de datos de código abierto para registros estructurados y GAIA como la capa de IA que los alimenta."
       },
       {
         "question": "¿Qué plataformas soporta GAIA en comparación con Airtable?",
@@ -247,7 +247,7 @@
         "answer": "Los equipos de marketing suelen utilizar Airtable como calendario de contenidos o para el seguimiento de campañas. GAIA puede funcionar como una capa de entrada que alimenta estas bases: leyendo correos electrónicos de los interesados, creando tareas de contenido a partir de conversaciones en Slack, programando reuniones de revisión en el calendario y alertando al equipo cuando se acercan los plazos. La combinación de la base de datos estructurada de Airtable y la gestión proactiva de la comunicación de GAIA reduce la coordinación manual que normalmente requieren las operaciones de contenidos."
       },
       {
-        "question": "¿GAIA es de código abierto y autoalojable, a diferencia de Airtable?",
+        "question": "¿GAIA es de código disponible y autoalojable, a diferencia de Airtable?",
         "answer": "Sí. El código de GAIA es source-available (PolyForm Noncommercial) en GitHub y puede autoalojarse en tu propia infraestructura mediante Docker, gratis para uso no comercial. Airtable es propietario y no ofrece opción de autoalojamiento. Las empresas que gestionan datos sensibles de clientes, que operan en sectores regulados o que desean tener el control total sobre las herramientas y los datos que soportan sus flujos de trabajo pueden autoalojar GAIA con una licencia Enterprise (contacta con el equipo de GAIA), una ventaja significativa."
       },
       {
@@ -326,8 +326,8 @@
         "competitor": "Reactivo: agrega y muestra tareas que existen en otras partes; requiere una sesión de planificación manual para organizar y asignar tiempos"
       },
       {
-        "feature": "Código abierto y autohospedaje",
-        "gaia": "Completamente de código abierto — autohospedable con Docker, total control sobre tus datos, sin uso de datos para entrenamiento de modelos",
+        "feature": "Código disponible y autohospedaje",
+        "gaia": "Código disponible — autohospedable con Docker, total control sobre tus datos, sin uso de datos para entrenamiento de modelos",
         "competitor": "SaaS de código cerrado; sin opción de autohospedaje; sin plan gratuito — solo prueba de 7 días"
       },
       {
@@ -423,8 +423,8 @@
         "competitor": "Se integra con Google Calendar, Outlook, complemento de Gmail, Slack, WhatsApp y Zapier para mayor conectividad"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autohospedable para un control completo de los datos y la privacidad",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autohospedable para un control completo de los datos y la privacidad",
         "competitor": "Plataforma propietaria de código cerrado"
       },
       {
@@ -438,7 +438,7 @@
       "Numerosas integraciones profundamente orquestadas, gestionadas por un solo agente de IA en vez de complementos desconectados",
       "Automatización de flujos de trabajo en lenguaje natural y varios pasos con las herramientas que ya utilizas",
       "Memoria persistente basada en grafos que conecta tareas, reuniones, correos y proyectos para mantener el contexto",
-      "Código abierto y autohospedable para equipos y usuarios con requisitos de privacidad de datos",
+      "Código disponible y autohospedable para equipos y usuarios con requisitos de privacidad de datos",
       "Actúa de forma autónoma antes de que lo solicites, en lugar de esperar a que abras la app y la actives"
     ],
     "competitorAdvantages": [
@@ -526,7 +526,7 @@
         "competitor": "Funciona con Siri, Atajos y aplicaciones de Apple; integración mínima con servicios externos; no hay conexiones directas con herramientas profesionales como Slack, Jira o GitHub"
       },
       {
-        "feature": "Código abierto",
+        "feature": "Código disponible",
         "gaia": "Código source-available y autoalojable vía Docker — propiedad total de los datos, gratis para uso no comercial cuando se aloja uno mismo",
         "competitor": "Aplicación propietaria de Apple; no hay código abierto; los datos se sincronizan a través de iCloud y están sujetos a las políticas de privacidad de Apple"
       },
@@ -541,7 +541,7 @@
       "Prepara proactivamente resúmenes de reuniones desde Google Calendar y muestra alertas prioritarias sin necesidad de intervención",
       "Funciona en cualquier plataforma, incluyendo Windows, Android y Linux — no se requiere el ecosistema de Apple para su funcionamiento completo",
       "Numerosas integraciones MCP conectan la gestión de tareas con correo, calendario, Slack, GitHub, Jira y Todoist en un solo flujo de trabajo orquestado",
-      "Código abierto y autoalojable — control total de los datos y acceso multiplataforma sin depender de la infraestructura de Apple"
+      "Código disponible y autoalojable — control total de los datos y acceso multiplataforma sin depender de la infraestructura de Apple"
     ],
     "competitorAdvantages": [
       "Completamente gratis, sin necesidad de suscripción — ya está instalada en cada iPhone, iPad y Mac, sin configuración adicional",
@@ -627,8 +627,8 @@
         "competitor": "Más de 270 integraciones de aplicaciones, incluyendo Slack, Google Workspace, Microsoft 365, Salesforce, Zoom y GitHub"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autoalojable vía Docker: tus datos nunca salen de tu infraestructura",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autoalojable vía Docker: tus datos nunca salen de tu infraestructura",
         "competitor": "Plataforma SaaS propietaria y cerrada; sin opción de autoalojamiento"
       },
       {
@@ -642,7 +642,7 @@
       "Crea tareas y redacta respuestas directamente desde tu bandeja de entrada, eliminando la entrada manual de datos",
       "Flujos de trabajo multi-paso en lenguaje natural que cubren toda tu pila de herramientas, no solo una plataforma",
       "Memoria basada en grafo que proporciona contexto persistente y cruzado entre herramientas que se vuelve más inteligente con el tiempo",
-      "Código abierto y autoalojable: propiedad total de los datos sin precio por usuario cuando se aloja por cuenta propia"
+      "Código disponible y autoalojable: propiedad total de los datos sin precio por usuario cuando se aloja por cuenta propia"
     ],
     "competitorAdvantages": [
       "Diseñado específicamente para la colaboración de equipos con vistas de proyectos maduras (cronogramas, tableros, portafolios, carga de trabajo)",
@@ -729,8 +729,8 @@
         "competitor": "Solo extensión del navegador Chrome; las automatizaciones requieren una instancia de Chrome en ejecución, lo que limita el uso a escritorio y evita ejecución en móvil o modo headless"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Completamente de código abierto y autohospedable con Docker: eres dueño total de tus datos y puedes desplegarlo en tu propia infraestructura",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autohospedable con Docker: eres dueño total de tus datos y puedes desplegarlo en tu propia infraestructura",
         "competitor": "Plataforma SaaS cerrada y propietaria sin opción de autoalojamiento"
       },
       {
@@ -743,7 +743,7 @@
       "Las integraciones nativas por API son fiables y rápidas — no se ven afectadas si los sitios web cambian sus diseños o bloquean la automatización de navegador",
       "Supervisa proactivamente tu bandeja de entrada, calendario y herramientas conectadas, y actúa en tu nombre sin requerir un disparador o una pestaña de navegador abierta",
       "Funciona en web, escritorio, móvil, CLI y bots — no está limitado a una ventana de Chrome, lo que lo hace útil en cualquier dispositivo y contexto",
-      "Es de código abierto y se puede autohospedar para garantizar la plena propiedad de los datos, sin precios por usuario para uso personal ni límites de créditos de uso si es autohospedado",
+      "Es de código disponible y se puede autohospedar para garantizar la plena propiedad de los datos, sin precios por usuario para uso personal ni límites de créditos de uso si es autohospedado",
       "La memoria persistente basada en grafos construye un modelo conectado de tus tareas, reuniones, correos y contactos a lo largo del tiempo, lo que permite acciones proactivas y contextualizadas."
     ],
     "competitorAdvantages": [
@@ -778,7 +778,7 @@
       "Alternativa a Basecamp",
       "Productividad con IA vs colaboración en equipo",
       "Funciones de IA en Basecamp",
-      "Alternativa de Basecamp de código abierto",
+      "Alternativa de Basecamp de código disponible",
       "Gestión de proyectos con IA autohospedada",
       "Precios de Basecamp vs GAIA",
       "IA que reemplaza actualizaciones manuales de proyectos",
@@ -825,7 +825,7 @@
         "competitor": "Envío programado de preguntas automáticas; notificaciones de asignación de tareas y menciones en mensajes; no hay monitoreo proactivo de contexto externo"
       },
       {
-        "feature": "Código abierto",
+        "feature": "Código disponible",
         "gaia": "Source-available y autohospedable mediante Docker — propiedad total de los datos, gratis para uso no comercial cuando se autohospeda",
         "competitor": "Plataforma SaaS propietaria y de código cerrado; sin opción de autohospedaje disponible"
       },
@@ -886,7 +886,7 @@
       "alternativa source-available a bear",
       "reemplazo de bear notes"
     ],
-    "intro": "Bear ha cultivado una base de seguidores devotos entre escritores, investigadores y usuarios avanzados de Apple, que valoran su combinación de diseño elegante y edición markdown avanzada. Su sistema de etiquetas anidadas es realmente ingenioso: puedes organizar miles de notas usando hashtags, sin necesidad de jerarquías de carpetas, y su tipografía y experiencia en el editor están entre las más cuidadas de cualquier aplicación de notas. Para quienes están inmersos en el ecosistema Apple, Bear parece hecha a su medida, porque lo está.\n\nPero esa concentración en la escritura bella, sólo en dispositivos Apple, también es su mayor limitación. No existe un sitio web oficial, ni cliente para Windows, ni versión de Android. Si sales del ecosistema Apple, aunque sea solo un momento, tus notas quedan inaccesibles. Además, la app es esencialmente pasiva: Bear almacena lo que escribes, pero no tiene conexión con tu correo, calendario, tareas o el resto de tu vida digital. Cada nota debe capturarse manualmente.\n\nGAIA plantea una filosofía diferente. Más que crear un entorno perfecto para escribir, GAIA funciona como una capa de IA sobre todo tu flujo de trabajo. Lee tu bandeja de entrada de Gmail y resalta la información relevante. Se conecta a tu Google Calendar y prepara informes antes de cada reunión. Se integra con Todoist, Linear, GitHub, Slack, Notion y otras 45 herramientas, permitiéndote crear, actualizar y recuperar contenido de todas ellas desde una sola interfaz. Las notas y el conocimiento son solo una parte del conjunto; también lo es la acción: GAIA crea tareas a partir de correos, redacta respuestas, activa automatizaciones y mantiene una memoria basada en grafos de tus proyectos, personas y decisiones con el tiempo.\n\nPara quienes buscan solo un entorno puro de escritura en Apple, Bear es excelente. Pero para profesionales que necesitan que su sistema de notas se conecte con el resto de sus herramientas —y desean un asistente de IA que mantenga la información fluyendo de forma proactiva en lugar de esperar a que el usuario abra una app— GAIA ofrece un enfoque mucho más amplio y automatizado. Además, es de código abierto y autoalojable, lo que garantiza que tus datos estén siempre bajo tu control, en cualquier plataforma que elijas.",
+    "intro": "Bear ha cultivado una base de seguidores devotos entre escritores, investigadores y usuarios avanzados de Apple, que valoran su combinación de diseño elegante y edición markdown avanzada. Su sistema de etiquetas anidadas es realmente ingenioso: puedes organizar miles de notas usando hashtags, sin necesidad de jerarquías de carpetas, y su tipografía y experiencia en el editor están entre las más cuidadas de cualquier aplicación de notas. Para quienes están inmersos en el ecosistema Apple, Bear parece hecha a su medida, porque lo está.\n\nPero esa concentración en la escritura bella, sólo en dispositivos Apple, también es su mayor limitación. No existe un sitio web oficial, ni cliente para Windows, ni versión de Android. Si sales del ecosistema Apple, aunque sea solo un momento, tus notas quedan inaccesibles. Además, la app es esencialmente pasiva: Bear almacena lo que escribes, pero no tiene conexión con tu correo, calendario, tareas o el resto de tu vida digital. Cada nota debe capturarse manualmente.\n\nGAIA plantea una filosofía diferente. Más que crear un entorno perfecto para escribir, GAIA funciona como una capa de IA sobre todo tu flujo de trabajo. Lee tu bandeja de entrada de Gmail y resalta la información relevante. Se conecta a tu Google Calendar y prepara informes antes de cada reunión. Se integra con Todoist, Linear, GitHub, Slack, Notion y otras 45 herramientas, permitiéndote crear, actualizar y recuperar contenido de todas ellas desde una sola interfaz. Las notas y el conocimiento son solo una parte del conjunto; también lo es la acción: GAIA crea tareas a partir de correos, redacta respuestas, activa automatizaciones y mantiene una memoria basada en grafos de tus proyectos, personas y decisiones con el tiempo.\n\nPara quienes buscan solo un entorno puro de escritura en Apple, Bear es excelente. Pero para profesionales que necesitan que su sistema de notas se conecte con el resto de sus herramientas —y desean un asistente de IA que mantenga la información fluyendo de forma proactiva en lugar de esperar a que el usuario abra una app— GAIA ofrece un enfoque mucho más amplio y automatizado. Además, es de código disponible y autoalojable, lo que garantiza que tus datos estén siempre bajo tu control, en cualquier plataforma que elijas.",
     "rows": [
       {
         "feature": "Enfoque principal",
@@ -934,8 +934,8 @@
         "competitor": "Sistema de hashtags anidados para organizar notas de manera flexible sin carpetas, con búsqueda potente"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autohospedable mediante Docker: tus datos permanecen en tu propia infraestructura",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autohospedable mediante Docker: tus datos permanecen en tu propia infraestructura",
         "competitor": "Aplicación propietaria y cerrada; notas almacenadas en iCloud o localmente"
       },
       {
@@ -954,7 +954,7 @@
       "Captura proactivamente notas, tareas y pendientes desde tu correo y calendario de forma automática",
       "Numerosas integraciones conectan tu base de conocimiento con las herramientas donde realmente trabajas",
       "Memoria impulsada por IA que crea enlaces contextuales entre tus notas, tareas, reuniones y personas",
-      "Código abierto y autohospedable — propiedad total de tus datos y sin dependencia de proveedores",
+      "Código disponible y autohospedable — propiedad total de tus datos y sin dependencia de proveedores",
       "Gestiona todo tu flujo de trabajo, no solo el entorno de escritura"
     ],
     "competitorAdvantages": [
@@ -995,14 +995,14 @@
     "keywords": [
       "GAIA vs Cal.com",
       "Alternativa a Cal.com",
-      "programación de código abierto vs asistente de IA",
+      "programación de código disponible vs asistente de IA",
       "gestión de calendario con IA vs herramienta de reservas",
       "comparativa de precios de Cal.com",
       "IA que gestiona todo tu calendario",
       "asistente de programación proactivo con IA",
       "alternativa autohospedada a Cal.com",
       "IA vs alternativa a Calendly",
-      "asistente inteligente de calendario de código abierto",
+      "asistente inteligente de calendario de código disponible",
       "Cal.com vs herramienta de productividad con IA",
       "programación automatizada de reuniones con IA",
       "alternativa a Cal.com reddit",
@@ -1043,7 +1043,7 @@
         "competitor": "Diseñado específicamente para reservas entrantes: eventos ilimitados, turnos rotativos, asignación de equipos, ventanas de disponibilidad, tiempos de espera y confirmaciones de reserva."
       },
       {
-        "feature": "Código abierto",
+        "feature": "Código disponible",
         "gaia": "Source-available y autoalojable a través de Docker: propiedad completa de tus datos, gratis para uso no comercial cuando lo autoalojas",
         "competitor": "Totalmente de código abierto (GitHub) y autoalojable; mantenimiento activo con una sólida comunidad; niveles alojados disponibles con funciones comerciales"
       },
@@ -1082,7 +1082,7 @@
         "answer": "Sí. Cal.com gestiona las reservas entrantes: el enlace compartible, las reglas de disponibilidad y las confirmaciones automáticas. GAIA gestiona la inteligencia en torno a esas reservas: detecta solicitudes de programación en correos que no han pasado por Cal.com, prepara resúmenes antes de las reuniones reservadas, crea tareas de seguimiento después de las llamadas y muestra contexto relevante de correos y otras herramientas para cada reunión de tu calendario. Estas dos herramientas abordan capas diferentes del flujo de trabajo de programación y se complementan muy bien."
       },
       {
-        "question": "¿GAIA es de código abierto como Cal.com?",
+        "question": "¿GAIA es de código disponible como Cal.com?",
         "answer": "Sí. GAIA es source-available (PolyForm Noncommercial) y puede autoalojarse mediante Docker, igual que Cal.com. Ambos proyectos te ofrecen total propiedad de tus datos y te permiten gestionar tu propia infraestructura; en el caso de GAIA, gratis para uso no comercial, y las organizaciones con fines de lucro pueden autoalojar GAIA con una licencia Enterprise (contacta con el equipo de GAIA). El plan Pro alojado de GAIA cuesta ${{PRO_MONTHLY_PRICE}}/mes por persona y el plan Teams alojado de Cal.com cuesta $15/usuario/mes — ambos ofrecen precios transparentes."
       },
       {
@@ -1104,7 +1104,7 @@
       "Asistente de calendario con IA",
       "Automatización de agenda con IA",
       "Asistente proactivo con IA",
-      "Alternativa de código abierto a Calendly",
+      "Alternativa de código disponible a Calendly",
       "Gestión de calendario con IA",
       "Alternativa a Calendly reddit",
       "Alternativa a Calendly {{CURRENT_YEAR}}",
@@ -1154,7 +1154,7 @@
         "competitor": "Se integra con los calendarios de Google, Outlook y Office 365; conecta con Zoom, Salesforce, HubSpot, Stripe, Zapier y otros para acciones posteriores a la reserva"
       },
       {
-        "feature": "Código abierto",
+        "feature": "Código disponible",
         "gaia": "Totalmente source-available y autoalojable vía Docker: controla completamente tus datos y despliega en tu propia infraestructura",
         "competitor": "SaaS propietario de código cerrado; sin opción de autoalojamiento"
       },
@@ -1169,7 +1169,7 @@
       "Automatización completa con Gmail: organiza tu bandeja de entrada, redacta respuestas y convierte correos en tareas sin intervención manual",
       "Flujos de trabajo de seguimiento de reuniones en lenguaje natural que envían resúmenes, asignan tareas y actualizan herramientas conectadas automáticamente después de cada reunión",
       "Memoria persistente basada en grafos que vincula reuniones con asistentes, correos electrónicos, tareas y contexto histórico, para que cada resumen se beneficie de todo tu historial laboral",
-      "Código abierto y autoalojable: total control de tus datos sin tarifas por usuario cuando lo despliegas en tu infraestructura"
+      "Código disponible y autoalojable: total control de tus datos sin tarifas por usuario cuando lo despliegas en tu infraestructura"
     ],
     "competitorAdvantages": [
       "Páginas de reservas diseñadas específicamente evitan el vaivén de agendar para invitados externos, un caso de uso que GAIA no cubre",
@@ -1255,8 +1255,8 @@
         "competitor": "Reactivo: sugiere conexiones y recomendaciones mientras trabajas en la app; no monitorea contextos externos ni actúa por ti"
       },
       {
-        "feature": "Código abierto y autoalojamiento",
-        "gaia": "Completamente de código abierto: aloja tú mismo con Docker, ten el control total de tus datos, sin uso de datos para entrenar modelos",
+        "feature": "Código disponible y autoalojamiento",
+        "gaia": "Código disponible: aloja tú mismo con Docker, ten el control total de tus datos, sin uso de datos para entrenar modelos",
         "competitor": "Empresa europea con fuertes compromisos de privacidad; SaaS de código cerrado; sin opción de autoalojamiento; plan básico gratuito disponible"
       },
       {
@@ -1296,21 +1296,21 @@
   "chatgpt-enterprise": {
     "name": "ChatGPT Enterprise",
     "tagline": "La plataforma de IA empresarial de OpenAI con SSO, controles de administrador y GPT-4",
-    "description": "ChatGPT Enterprise ofrece a las organizaciones una versión segura y gestionada de ChatGPT con controles de administrador, SSO, límites de uso más altos y garantías de privacidad de datos. GAIA va más allá de la IA conversacional para gestionar de forma proactiva los flujos de trabajo, correo electrónico, calendario e integraciones con numerosas herramientas mediante acciones autónomas — y es completamente de código abierto, permitiendo autoservicio en instalación.",
+    "description": "ChatGPT Enterprise ofrece a las organizaciones una versión segura y gestionada de ChatGPT con controles de administrador, SSO, límites de uso más altos y garantías de privacidad de datos. GAIA va más allá de la IA conversacional para gestionar de forma proactiva los flujos de trabajo, correo electrónico, calendario e integraciones con numerosas herramientas mediante acciones autónomas — y es de código disponible, permitiendo autoservicio en instalación.",
     "metaTitle": "Alternativa a ChatGPT Enterprise: GAIA vs ChatGPT Enterprise",
     "metaDescription": "ChatGPT Enterprise responde preguntas, pero no gestiona tu flujo de trabajo. GAIA es la alternativa abierta que actúa sola, con autoalojamiento.",
     "keywords": [
       "alternativa a ChatGPT Enterprise",
       "GAIA vs ChatGPT Enterprise",
       "mejor alternativa a ChatGPT Enterprise",
-      "alternativa de código abierto a ChatGPT Enterprise",
+      "alternativa de código disponible a ChatGPT Enterprise",
       "asistente de IA empresarial alternativo",
       "alternativa autoalojada a ChatGPT",
       "reemplazo de ChatGPT Enterprise {{CURRENT_YEAR}}",
       "alternativa a ChatGPT Enterprise reddit",
       "ChatGPT Enterprise vs GAIA",
       "IA proactiva vs IA reactiva empresarial",
-      "plataforma de IA empresarial de código abierto",
+      "plataforma de IA empresarial de código disponible",
       "automatización de flujos de trabajo de IA para empresas"
     ],
     "intro": "ChatGPT Enterprise representa la respuesta de OpenAI para las organizaciones que desean el poder de GPT-4 con seguridad empresarial, cumplimiento normativo y gestión de equipos. Elimina los límites de uso, añade cumplimiento SOC 2, proporciona paneles de administración para el control de equipos y garantiza que los datos de las conversaciones no se utilicen para el entrenamiento del modelo. Para organizaciones que ya usaban ChatGPT en equipos pero necesitaban la aprobación legal, de TI y de seguridad, Enterprise lo hizo posible a gran escala. La calidad del modelo lingüístico es realmente de vanguardia y la variedad de tareas en las que puede ayudar — desde redacción hasta análisis y revisión de código — es extensa.\n\nSin embargo, ChatGPT Enterprise sigue siendo fundamentalmente una IA conversacional. Lo activas con una indicación y responde. La inteligencia permanece en la ventana de chat mientras tu flujo de trabajo real ocurre en Gmail, Slack, Notion, GitHub, Linear y muchas otras herramientas. Enterprise no lee tu bandeja de entrada, no programa bloques de trabajo en tu calendario, no crea tareas a partir de notas de reuniones, no monitoriza tu herramienta de gestión de proyectos para detectar bloqueos ni toma acciones autónomas en tu nombre sin una instrucción explícita. Cada interacción es reactiva: útil, pero pasiva. Tu equipo aún tiene que gestionar cada herramienta manualmente y proporcionar contexto a ChatGPT cada vez que necesita asistencia.\n\nGAIA está construida sobre una arquitectura fundamentalmente diferente. En lugar de esperar a que le pidan algo, GAIA monitoriza activamente las herramientas de tu flujo de trabajo y toma la iniciativa. Lee tus correos electrónicos y resalta acciones antes de que abras tu bandeja de entrada, prepara informes de reuniones a partir del calendario y los hilos de correo relevantes, crea y distribuye tareas en Todoist, Linear, Jira y Asana, y ejecuta automatizaciones de varios pasos desencadenadas por eventos reales en tu entorno. GAIA trabaja con numerosas herramientas mediante MCP, por lo que las acciones abarcan todo tu entorno en lugar de permanecer dentro de una interfaz de chat. Cuando un cliente envía un correo con un cambio de fecha límite, GAIA lo detecta, actualiza la tarea pertinente y te avisa, sin que necesites abrir otra pestaña.\n\nLa privacidad de los datos también es diferente en un aspecto importante. ChatGPT Enterprise procesa los datos en los servidores de OpenAI con sólidos controles de cumplimiento — SOC 2, sin entrenamiento con tus datos, visibilidad para administradores — lo que representa seguridad empresarial de primer nivel. Las organizaciones con fines de lucro pueden autoalojar GAIA por completo en su propia infraestructura con una licencia Enterprise (contacta con el equipo de GAIA), y las instituciones públicas y organizaciones sin fines de lucro bajo la licencia no comercial; así sus datos nunca salen de su entorno. Para organizaciones en sectores regulados, gubernamentales, sanitarios o con estrictos requisitos de residencia de datos, ejecutar GAIA totalmente on-premises es un paso cualitativamente superior respecto a cualquier plataforma de IA alojada. El código de GAIA es source-available, lo que permite que tu equipo de seguridad audite cada línea. El modelo y la plataforma de ChatGPT Enterprise son propietarios y no ofrecen acceso al código fuente.",
@@ -1356,7 +1356,7 @@
         "competitor": "Cumple con SOC 2; los datos de las conversaciones no se usan para entrenar el modelo; procesado en los servidores de OpenAI con sólidos controles empresariales"
       },
       {
-        "feature": "Código abierto",
+        "feature": "Código disponible",
         "gaia": "Completamente source-available: puedes inspeccionar, modificar, ampliar y alojar tú mismo todo el código sin cajas negras",
         "competitor": "Modelo y plataforma propietarios y de código cerrado; sin acceso al código fuente para auditoría de seguridad o personalización"
       },
@@ -1404,8 +1404,8 @@
         "answer": "Para la máxima privacidad de los datos, sí. GAIA puede ser completamente autoalojada en tu propia infraestructura, lo que significa que tu correo electrónico, tareas y datos de flujo de trabajo nunca salen de tu entorno. ChatGPT Enterprise procesa los datos en los servidores de OpenAI con cumplimiento SOC 2 y un compromiso de no usar los datos para entrenamiento — privacidad de nivel empresarial sólida para la mayoría de las organizaciones, pero no es equivalente a un autoalojamiento total para industrias reguladas con estrictos requisitos de residencia de datos."
       },
       {
-        "question": "¿GAIA es de código abierto a diferencia de ChatGPT Enterprise?",
-        "answer": "Sí. GAIA es completamente de código abierto en GitHub. Puedes inspeccionar todo el código fuente, personalizarlo para tu organización, ampliarlo con nuevas integraciones y desplegarlo en tu propia infraestructura. ChatGPT Enterprise está basado en modelos propietarios de OpenAI y no permite acceso al código fuente. Para los equipos de seguridad que requieren auditoría a nivel de código, el modelo source-available de GAIA representa una clara ventaja."
+        "question": "¿GAIA es de código disponible a diferencia de ChatGPT Enterprise?",
+        "answer": "Sí. GAIA es de código disponible en GitHub. Puedes inspeccionar todo el código fuente, personalizarlo para tu organización, ampliarlo con nuevas integraciones y desplegarlo en tu propia infraestructura. ChatGPT Enterprise está basado en modelos propietarios de OpenAI y no permite acceso al código fuente. Para los equipos de seguridad que requieren auditoría a nivel de código, el modelo source-available de GAIA representa una clara ventaja."
       },
       {
         "question": "¿Cuánto cuesta GAIA en comparación con ChatGPT Enterprise?",
@@ -1445,7 +1445,7 @@
       },
       {
         "question": "¿Se puede personalizar GAIA para una empresa, a diferencia de ChatGPT Enterprise?",
-        "answer": "Sí — el código abierto de GAIA hace que sea completamente personalizable. Los equipos de ingeniería pueden añadir nuevas integraciones MCP para herramientas internas propietarias, modificar la configuración y el comportamiento del agente, ampliar el sistema de memoria y crear flujos de trabajo personalizados adaptados a los procesos específicos de su organización. ChatGPT Enterprise es un servicio gestionado: puedes configurar GPTs personalizados y prompts de sistema, pero no puedes modificar el modelo ni la plataforma subyacente. El modelo de código abierto de GAIA ofrece a las empresas un nivel de flexibilidad en personalización que ChatGPT Enterprise, intencionadamente, no permite."
+        "answer": "Sí — el código disponible de GAIA hace que sea completamente personalizable. Los equipos de ingeniería pueden añadir nuevas integraciones MCP para herramientas internas propietarias, modificar la configuración y el comportamiento del agente, ampliar el sistema de memoria y crear flujos de trabajo personalizados adaptados a los procesos específicos de su organización. ChatGPT Enterprise es un servicio gestionado: puedes configurar GPTs personalizados y prompts de sistema, pero no puedes modificar el modelo ni la plataforma subyacente. El modelo de código disponible de GAIA ofrece a las empresas un nivel de flexibilidad en personalización que ChatGPT Enterprise, intencionadamente, no permite."
       },
       {
         "question": "¿Qué plataformas admite GAIA para implementaciones empresariales?",
@@ -1468,7 +1468,7 @@
       "alternativa a ChatGPT Teams reddit",
       "alternativa a ChatGPT Teams {{CURRENT_YEAR}}",
       "mejor reemplazo de ChatGPT Teams",
-      "alternativa de código abierto a ChatGPT Teams",
+      "alternativa de código disponible a ChatGPT Teams",
       "ChatGPT Teams vs GAIA"
     ],
     "intro": "ChatGPT ha redefinido lo que la gente espera de la IA. Escribe, analiza, programa y conversa con una calidad impresionante. Pero, en esencia, ChatGPT es un compañero de conversación: espera tu mensaje y responde en una ventana de chat. GAIA es un sistema operativo de productividad proactivo. Supervisa tu vida digital, toma decisiones autónomas y organiza tus herramientas sin esperar a que se lo pidas.",
@@ -1509,8 +1509,8 @@
         "competitor": "Sin automatización de flujos de trabajo; interfaz sólo conversacional"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Completamente de código abierto, autoalojable, nunca entrena con tus datos",
+        "feature": "Código disponible",
+        "gaia": "Código disponible, autoalojable, nunca entrena con tus datos",
         "competitor": "Propietario; los datos se utilizan para mejorar el modelo por defecto"
       }
     ],
@@ -1519,7 +1519,7 @@
       "Numerosas integraciones de herramientas con acciones reales",
       "Gestión de correo electrónico con triaje automático y redacción de respuestas",
       "Ejecución autónoma de tareas y automatización de flujos de trabajo",
-      "Código abierto con autoalojamiento para privacidad"
+      "Código disponible con autoalojamiento para privacidad"
     ],
     "competitorAdvantages": [
       "Superior en escritura creativa y generación de contenido",
@@ -1559,7 +1559,7 @@
       "alternativa a ChatGPT reddit",
       "alternativa a ChatGPT {{CURRENT_YEAR}}",
       "mejor reemplazo de ChatGPT",
-      "alternativa de código abierto a ChatGPT",
+      "alternativa de código disponible a ChatGPT",
       "ChatGPT vs GAIA"
     ],
     "intro": "ChatGPT es el chatbot de IA más reconocido del mundo, creado para la conversación bajo demanda: hazle una pregunta, obtén una respuesta. Se ha expandido a la programación de recordatorios, la conexión con Gmail y Google Calendar para usuarios de pago, y la navegación web, pero sigue siendo fundamentalmente reactivo. GAIA está construido sobre una premisa completamente diferente: monitoriza continuamente tu vida digital y actúa en tu nombre antes de que pienses en pedirlo. Donde ChatGPT espera una indicación, GAIA clasifica tu bandeja de entrada, prepara tus resúmenes de reuniones y ejecuta flujos de trabajo de varios pasos automáticamente. La distinción no es la capacidad, sino la postura — ChatGPT es una herramienta potente que utilizas; GAIA es un asistente que trabaja para ti.",
@@ -1605,8 +1605,8 @@
         "competitor": "Se conecta a Gmail y Google Calendar en planes de pago; admite complementos GPT de terceros y herramientas MCP, pero la profundidad de la integración y el alcance de la automatización varían ampliamente"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto — autoalójate con Docker, sé propietario de tus datos por completo y nunca tengas tu información utilizada para el entrenamiento de modelos",
+        "feature": "Código disponible",
+        "gaia": "Código disponible — autoalójate con Docker, sé propietario de tus datos por completo y nunca tengas tu información utilizada para el entrenamiento de modelos",
         "competitor": "Plataforma propietaria de código cerrado; sin opción de autoalojamiento"
       },
       {
@@ -1620,7 +1620,7 @@
       "Automatización completa de Gmail, incluida la clasificación por urgencia, el etiquetado automático y los flujos de trabajo de bandeja de entrada cero",
       "La memoria basada en grafos modela las relaciones entre tareas, personas, reuniones y proyectos para una comprensión contextual profunda",
       "Automatización de flujos de trabajo de varios pasos con desencadenadores en lenguaje natural y ejecución inter-servicios a través de numerosas integraciones",
-      "Código abierto y autoalojable — propiedad total de los datos, sin entrenamiento en tus datos, y desplegable en tu propia infraestructura"
+      "Código disponible y autoalojable — propiedad total de los datos, sin entrenamiento en tus datos, y desplegable en tu propia infraestructura"
     ],
     "competitorAdvantages": [
       "Razonamiento general, codificación y escritura de formato largo de primer nivel, impulsado por GPT-5 — mucho más amplio que cualquier herramienta de un solo propósito",
@@ -1661,7 +1661,7 @@
       "Alternativa a Claude reddit",
       "Alternativa a Claude {{CURRENT_YEAR}}",
       "Mejor reemplazo de Claude",
-      "Alternativa de código abierto a Claude",
+      "Alternativa de código disponible a Claude",
       "Claude vs GAIA"
     ],
     "intro": "Claude de Anthropic es uno de los modelos de IA conversacional más capaces disponibles. Destaca en razonamiento, análisis, codificación y conversación reflexiva. Pero al igual que ChatGPT, Claude es fundamentalmente reactivo: espera tus indicaciones y responde dentro de una ventana de conversación. GAIA adopta un enfoque diferente como sistema operativo de productividad proactivo que gestiona continuamente tu flujo de trabajo digital.",
@@ -1702,8 +1702,8 @@
         "competitor": "Sin capacidades de automatización de flujos de trabajo"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autoalojable",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autoalojable",
         "competitor": "API y aplicaciones propietarias de código cerrado"
       }
     ],
@@ -1712,7 +1712,7 @@
       "Numerosas integraciones nativas con acciones reales de herramientas",
       "Ejecución autónoma de tareas en tu vida digital",
       "Memoria persistente basada en grafos que aprende con el tiempo",
-      "Código abierto con autoalojamiento para control de datos"
+      "Código disponible con autoalojamiento para control de datos"
     ],
     "competitorAdvantages": [
       "Capacidades de razonamiento y análisis superiores",
@@ -1748,7 +1748,7 @@
       "Alternativa a ClickUp reddit",
       "Alternativa a ClickUp {{CURRENT_YEAR}}",
       "Mejor reemplazo de ClickUp",
-      "Alternativa de código abierto a ClickUp",
+      "Alternativa de código disponible a ClickUp",
       "ClickUp vs GAIA"
     ],
     "intro": "ClickUp ha creado una de las plataformas de gestión de proyectos más densas en funciones disponibles. Combina tareas, documentos, objetivos, pizarras, paneles y seguimiento del tiempo en un solo producto. Incluso tiene su propio asistente de IA para escribir y resumir. Pero ClickUp sigue siendo una herramienta que gestionas. Creas tareas, actualizas estados y mueves cosas a través de flujos de trabajo manualmente. GAIA invierte este modelo: en lugar de que tú gestiones una herramienta, un asistente de IA gestiona tu trabajo por ti.",
@@ -1789,8 +1789,8 @@
         "competitor": "Gestión completa de equipos: vistas de carga de trabajo, objetivos, seguimiento del tiempo, gestión de recursos"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autoalojable",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autoalojable",
         "competitor": "Plataforma SaaS propietaria en la nube"
       }
     ],
@@ -1799,7 +1799,7 @@
       "Gestión proactiva del correo electrónico que se integra en la ejecución de tareas",
       "Orquestación inter-servicios en lugar de centralizar todo en una sola aplicación",
       "Creación de flujos de trabajo en lenguaje natural sin configuración manual",
-      "Código abierto con autoalojamiento para control total de datos"
+      "Código disponible con autoalojamiento para control total de datos"
     ],
     "competitorAdvantages": [
       "Gestión de proyectos integral con todos los tipos de vista (lista, tablero, gantt, línea de tiempo, calendario)",
@@ -1837,7 +1837,7 @@
       "Clockify vs GAIA",
       "Clockify para productividad",
       "Alternativa de IA a Clockify",
-      "Alternativa de código abierto a Clockify",
+      "Alternativa de código disponible a Clockify",
       "Reemplazo de Clockify {{CURRENT_YEAR}}"
     ],
     "intro": "Clockify se ganó su enorme base de usuarios al ser genuinamente gratuito — usuarios ilimitados, proyectos ilimitados y sin necesidad de tarjeta de crédito. Para equipos pequeños y autónomos que necesitan rastrear horas facturables sin pagar por asiento, llena un vacío que las herramientas más caras dejan abierto. Sus vistas de hojas de tiempo, informes de proyectos y capacidades básicas de facturación lo convierten en una opción práctica para necesidades sencillas de seguimiento del tiempo.\n\nPero Clockify, como la mayoría de los rastreadores de tiempo, es fundamentalmente reactivo. Registra lo que tú le dices que registre. No lee tu bandeja de entrada para obtener elementos de acción, no programa automáticamente tareas en torno a tus reuniones, no monitoriza tu actividad de GitHub o Jira para comprender el estado del proyecto, ni automatiza el trabajo de seguimiento que consume tanto tiempo de un trabajador del conocimiento. Cada entrada es manual, y la inteligencia en tu flujo de trabajo permanece encerrada dentro de tu propia cabeza.\n\nGAIA aborda el problema de forma diferente. Es un asistente de IA proactivo que se conecta a las herramientas que tu equipo ya utiliza — Gmail, Slack, Google Calendar, GitHub, Linear, Notion — y gestiona activamente el trabajo que fluye a través de ellas. Crea tareas a partir de correos electrónicos, prepara resúmenes de reuniones, te notifica sobre bloqueos antes de que escalen y ejecuta flujos de trabajo de varios pasos sin intervención manual. GAIA alojado es un plan de pago, pero puedes autoalojarlo gratis para uso no comercial. A diferencia de Clockify, no solo rastrea tu trabajo — te ayuda a hacerlo.",
@@ -1883,8 +1883,8 @@
         "competitor": "Informes detallados de horas facturables y proyectos con opciones de exportación"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autoalojable",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autoalojable",
         "competitor": "Plataforma propietaria de código cerrado"
       },
       {
@@ -1921,7 +1921,7 @@
         "answer": "GAIA se conecta a las herramientas de productividad y comunicación donde se origina tu trabajo — Gmail, Slack, GitHub, Linear, Notion, y numerosas —. Puede ayudar a reducir la necesidad de entrada manual de tiempo automatizando el flujo de trabajo que Clockify utiliza para rastrear."
       },
       {
-        "question": "¿GAIA es de código abierto?",
+        "question": "¿GAIA es de código disponible?",
         "answer": "Sí. El código de GAIA es source-available (PolyForm Noncommercial) en GitHub. Puedes autoalojarlo gratis para uso no comercial con control total sobre tus datos y tu infraestructura. Clockify es un producto SaaS propietario sin opción de autoalojamiento."
       },
       {
@@ -1943,7 +1943,7 @@
       "Asistente de programación con IA",
       "Optimizador de tiempo de enfoque",
       "Asistente de IA proactivo",
-      "Alternativa de código abierto a Clockwise",
+      "Alternativa de código disponible a Clockwise",
       "Herramienta de productividad con IA"
     ],
     "intro": "Clockwise ha creado un producto convincente para un problema específico: ayudar a los equipos a proteger su tiempo de enfoque reorganizando inteligentemente los calendarios y encontrando ventanas de reunión óptimas. Con la confianza de más de 40.000 organizaciones, incluidas Uber, Netflix y Atlassian, realiza la optimización del calendario de manera excepcional. Pero la optimización del calendario es una parte del rompecabezas de la productividad. Clockwise no toca tu bandeja de entrada, no crea tareas a partir de correos electrónicos, no automatiza flujos de trabajo entre herramientas y no tiene una aplicación móvil. GAIA adopta una posición fundamentalmente más amplia: es un asistente de IA proactivo que monitoriza tu correo electrónico y calendario, actúa en tu nombre a través de numerosas herramientas conectadas y mantiene una memoria persistente de tus proyectos y las personas involucradas, sin esperar a que se lo pidas.",
@@ -1984,8 +1984,8 @@
         "competitor": "Sin aplicación móvil nativa — no puede gestionar horarios, marcar eventos como flexibles ni usar el asistente de IA desde un teléfono o tableta"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autoalojable a través de Docker — tus datos nunca abandonan tu infraestructura",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autoalojable a través de Docker — tus datos nunca abandonan tu infraestructura",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autoalojamiento"
       },
       {
@@ -1999,7 +1999,7 @@
       "La IA lee proactivamente tu bandeja de entrada y crea tareas o redacta respuestas sin esperar a que se le indique",
       "Automatizaciones de varios pasos en lenguaje natural que abarcan tu pila de herramientas completa",
       "Aplicaciones móviles, de escritorio, CLI y de bots completas — Clockwise no tiene aplicación móvil alguna",
-      "Código abierto y autoalojable — propiedad total de los datos sin precios por asiento cuando se autoalojan",
+      "Código disponible y autoalojable — propiedad total de los datos sin precios por asiento cuando se autoalojan",
       "La memoria persistente basada en grafos conecta tareas, reuniones y personas para una comprensión contextual profunda"
     ],
     "competitorAdvantages": [
@@ -2007,7 +2007,7 @@
       "Protección dedicada del tiempo de enfoque y análisis de carga de reuniones creados específicamente para la adopción por equipos",
       "Historial establecido con más de 40.000 organizaciones, incluidas grandes empresas"
     ],
-    "verdict": "Elige Clockwise si tu punto de dolor principal es la fragmentación del calendario del equipo — proteger el tiempo de enfoque, resolver conflictos de programación entre grandes grupos y obtener visibilidad de la carga de reuniones. Es altamente especializado y efectivo para ese problema específico. Elige GAIA si necesitas un asistente de IA que vaya más allá del calendario: leer tu correo electrónico, crear tareas automáticamente, automatizar flujos de trabajo de varios pasos, admitirte en dispositivos móviles y mantener una memoria persistente en todo tu flujo de trabajo digital — todo desde una plataforma de código abierto que puedes autoalojar.",
+    "verdict": "Elige Clockwise si tu punto de dolor principal es la fragmentación del calendario del equipo — proteger el tiempo de enfoque, resolver conflictos de programación entre grandes grupos y obtener visibilidad de la carga de reuniones. Es altamente especializado y efectivo para ese problema específico. Elige GAIA si necesitas un asistente de IA que vaya más allá del calendario: leer tu correo electrónico, crear tareas automáticamente, automatizar flujos de trabajo de varios pasos, admitirte en dispositivos móviles y mantener una memoria persistente en todo tu flujo de trabajo digital — todo desde una plataforma de código disponible que puedes autoalojar.",
     "faqs": [
       {
         "question": "¿Puede GAIA reemplazar a Clockwise para la gestión del calendario?",
@@ -2036,7 +2036,7 @@
       "Coda vs GAIA",
       "Alternativa a Coda.io",
       "Alternativa de IA a Coda",
-      "Alternativa de código abierto a Coda",
+      "Alternativa de código disponible a Coda",
       "Reemplazo de Coda",
       "Alternativa de documento de Coda"
     ],
@@ -2088,8 +2088,8 @@
         "competitor": "Curva de aprendizaje significativa; la potencia total requiere el dominio del lenguaje de fórmulas de Coda, tablas, vistas y sistema de Packs, lo que puede llevar semanas dominarlo para casos de uso complejos"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autoalojable a través de Docker — los datos permanecen en tu propia infraestructura",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autoalojable a través de Docker — los datos permanecen en tu propia infraestructura",
         "competitor": "Plataforma SaaS propietaria de código cerrado; sin opción de autoalojamiento"
       },
       {
@@ -2107,7 +2107,7 @@
       "No se necesita experiencia en configuración — describe los flujos de trabajo en lenguaje natural y GAIA los ejecuta",
       "Lee proactivamente el correo electrónico y el calendario para crear tareas y obtener información sin entrada manual",
       "Numerosas integraciones orquestadas por IA en lugar de requerir configuración de Pack por integración",
-      "Código abierto y autoalojable — propiedad total de los datos sin precios por asiento cuando se autoalojan",
+      "Código disponible y autoalojable — propiedad total de los datos sin precios por asiento cuando se autoalojan",
       "La memoria basada en grafos conecta el contexto de correo electrónico, reuniones y herramientas automáticamente",
       "Menor barrera para la automatización sofisticada — no se requiere lenguaje de fórmulas ni creador de flujos de trabajo"
     ],
@@ -2153,7 +2153,7 @@
       "Confluence vs GAIA",
       "Alternativa a Atlassian Confluence",
       "Alternativa de IA a Confluence",
-      "Alternativa de código abierto a Confluence",
+      "Alternativa de código disponible a Confluence",
       "Reemplazo de Confluence",
       "Alternativa a Confluence para equipos pequeños"
     ],
@@ -2205,8 +2205,8 @@
         "competitor": "Coedición en tiempo real, comentarios en línea y control de versiones de páginas y espacios de equipo estructurados para documentación colaborativa"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto y autoalojable a través de Docker — los datos permanecen en tu propia infraestructura",
+        "feature": "Código disponible",
+        "gaia": "Código disponible y autoalojable a través de Docker — los datos permanecen en tu propia infraestructura",
         "competitor": "Opciones de SaaS en la nube y Data Center (autogestionado); el autoalojamiento de Data Center requiere una licencia de pago"
       },
       {
@@ -2260,22 +2260,22 @@
   "copilot": {
     "name": "Microsoft Copilot",
     "tagline": "IA integrada en la suite Microsoft 365",
-    "description": "Microsoft Copilot es un asistente de IA profundamente integrado en el ecosistema de Microsoft 365 — Word, Excel, PowerPoint, Outlook y Teams. GAIA adopta un enfoque multiplataforma y de código abierto que funciona a través de Gmail, Google Calendar, Slack, Notion, GitHub y numerosas herramientas — independientemente de tu pila existente.",
+    "description": "Microsoft Copilot es un asistente de IA profundamente integrado en el ecosistema de Microsoft 365 — Word, Excel, PowerPoint, Outlook y Teams. GAIA adopta un enfoque multiplataforma y de código disponible que funciona a través de Gmail, Google Calendar, Slack, Notion, GitHub y numerosas herramientas — independientemente de tu pila existente.",
     "metaTitle": "Alternativa a Microsoft Copilot con IA: GAIA vs Copilot",
     "metaDescription": "Microsoft Copilot depende de Microsoft 365 y es reactivo. GAIA es la alternativa con código disponible que funciona con Gmail, Slack y Notion.",
     "keywords": [
       "GAIA vs Copilot",
       "Alternativa a Microsoft Copilot",
-      "Asistente de IA de código abierto",
+      "Asistente de IA de código disponible",
       "Comparación de Microsoft 365 Copilot",
       "Asistente de productividad con IA",
       "Alternativa a Microsoft Copilot reddit",
       "Alternativa a Microsoft Copilot {{CURRENT_YEAR}}",
       "Mejor reemplazo de Microsoft Copilot",
-      "Alternativa de código abierto a Microsoft Copilot",
+      "Alternativa de código disponible a Microsoft Copilot",
       "Microsoft Copilot vs GAIA"
     ],
-    "intro": "Microsoft Copilot es una potente capa de IA integrada directamente en Microsoft 365, que ofrece asistencia profunda dentro de Outlook, Word, Excel, PowerPoint y Teams. Para las organizaciones que ya están completamente comprometidas con la pila de Microsoft, ofrece un valor genuino. Sin embargo, las capacidades de Copilot están limitadas por licencias costosas de Microsoft 365 y funcionan exclusivamente con cuentas alojadas en Microsoft — no se admiten herramientas como Gmail, Google Calendar, Slack y otras herramientas que no son de Microsoft. GAIA adopta el enfoque opuesto: un asistente de IA multiplataforma y de código abierto que conecta toda tu vida digital — correo electrónico, calendario, tareas, flujos de trabajo y numerosas integraciones — independientemente de las herramientas que ya utilices.",
+    "intro": "Microsoft Copilot es una potente capa de IA integrada directamente en Microsoft 365, que ofrece asistencia profunda dentro de Outlook, Word, Excel, PowerPoint y Teams. Para las organizaciones que ya están completamente comprometidas con la pila de Microsoft, ofrece un valor genuino. Sin embargo, las capacidades de Copilot están limitadas por licencias costosas de Microsoft 365 y funcionan exclusivamente con cuentas alojadas en Microsoft — no se admiten herramientas como Gmail, Google Calendar, Slack y otras herramientas que no son de Microsoft. GAIA adopta el enfoque opuesto: un asistente de IA multiplataforma y de código disponible que conecta toda tu vida digital — correo electrónico, calendario, tareas, flujos de trabajo y numerosas integraciones — independientemente de las herramientas que ya utilices.",
     "rows": [
       {
         "feature": "Enfoque principal",
@@ -2313,8 +2313,8 @@
         "competitor": "Integración profunda con aplicaciones de Microsoft 365 y SharePoint; conectores de terceros disponibles a través de Copilot Studio a costo y complejidad adicionales"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto — inspecciona el código, contribuye y autoalójate con Docker para una transparencia total",
+        "feature": "Código disponible",
+        "gaia": "Código disponible — inspecciona el código, contribuye y autoalójate con Docker para una transparencia total",
         "competitor": "Plataforma propietaria de código cerrado; sin opción de inspeccionar, modificar o autoalojar"
       },
       {
@@ -2331,7 +2331,7 @@
     "gaiaAdvantages": [
       "Funciona con Gmail, Google Calendar, Slack y numerosas herramientas no de Microsoft — sin dependencia del ecosistema",
       "Monitoriza proactivamente tu vida digital y actúa antes de que lo pidas, en lugar de esperar indicaciones",
-      "Código abierto y autoalojable — control total de los datos sin dependencia del proveedor",
+      "Código disponible y autoalojable — control total de los datos sin dependencia del proveedor",
       "La memoria persistente basada en grafos conecta tareas, proyectos, reuniones y personas a través de las herramientas",
       "Precio plano y predecible, sin pila de licencias subyacentes obligatoria"
     ],
@@ -2340,7 +2340,7 @@
       "Certificaciones de cumplimiento de nivel empresarial que incluyen GDPR, HIPAA, ISO 27001 e ISO 42001",
       "Respaldado por la infraestructura y la red de soporte global de Microsoft"
     ],
-    "verdict": "Elige Microsoft Copilot si tu organización está completamente estandarizada en Microsoft 365, depende en gran medida de Word, Excel y Teams, y tus requisitos de TI exigen certificaciones de cumplimiento empresarial respaldadas por un gran proveedor. Elige GAIA si utilizas Gmail, Google Calendar, Slack, Notion o cualquier combinación de herramientas fuera del ecosistema de Microsoft, deseas un asistente de IA que actúe de forma proactiva en lugar de reactiva, o necesitas control total de los datos a través del autoalojamiento de código abierto a una fracción del costo.",
+    "verdict": "Elige Microsoft Copilot si tu organización está completamente estandarizada en Microsoft 365, depende en gran medida de Word, Excel y Teams, y tus requisitos de TI exigen certificaciones de cumplimiento empresarial respaldadas por un gran proveedor. Elige GAIA si utilizas Gmail, Google Calendar, Slack, Notion o cualquier combinación de herramientas fuera del ecosistema de Microsoft, deseas un asistente de IA que actúe de forma proactiva en lugar de reactiva, o necesitas control total de los datos a través del autoalojamiento de código disponible a una fracción del costo.",
     "faqs": [
       {
         "question": "¿Microsoft Copilot funciona con Gmail o Google Calendar?",
@@ -2352,11 +2352,11 @@
       },
       {
         "question": "¿Puedo autoalojar Microsoft Copilot para mantener mis datos privados?",
-        "answer": "No. Microsoft Copilot es un servicio propietario, solo en la nube, sin opción de autoalojamiento. Todos los datos se procesan en la infraestructura de Microsoft. Si bien Microsoft afirma que las indicaciones y respuestas no se utilizan para entrenar sus modelos fundamentales, tus datos permanecen en sus servidores en la nube. GAIA es totalmente de código abierto y se puede autoalojar con Docker, lo que significa que tus datos nunca abandonan tus propios servidores."
+        "answer": "No. Microsoft Copilot es un servicio propietario, solo en la nube, sin opción de autoalojamiento. Todos los datos se procesan en la infraestructura de Microsoft. Si bien Microsoft afirma que las indicaciones y respuestas no se utilizan para entrenar sus modelos fundamentales, tus datos permanecen en sus servidores en la nube. GAIA es de código disponible y se puede autoalojar con Docker, lo que significa que tus datos nunca abandonan tus propios servidores."
       },
       {
         "question": "¿Cuál es la principal diferencia entre GAIA y Microsoft Copilot?",
-        "answer": "La principal diferencia es la filosofía del ecosistema. Microsoft Copilot es una capa de IA profundamente integrada dentro de la suite de Microsoft 365 — destaca dentro de Outlook, Word, Excel y Teams, pero no puede funcionar con herramientas fuera de ese ecosistema. GAIA es un asistente de IA multiplataforma y de código abierto que funciona a través de Gmail, Google Calendar, Slack, Notion, GitHub y numerosas herramientas. GAIA también adopta una postura proactiva — monitorizando tu vida digital y actuando antes de que lo pidas — mientras que Copilot es principalmente reactivo, respondiendo a indicaciones dentro de aplicaciones individuales de Microsoft."
+        "answer": "La principal diferencia es la filosofía del ecosistema. Microsoft Copilot es una capa de IA profundamente integrada dentro de la suite de Microsoft 365 — destaca dentro de Outlook, Word, Excel y Teams, pero no puede funcionar con herramientas fuera de ese ecosistema. GAIA es un asistente de IA multiplataforma y de código disponible que funciona a través de Gmail, Google Calendar, Slack, Notion, GitHub y numerosas herramientas. GAIA también adopta una postura proactiva — monitorizando tu vida digital y actuando antes de que lo pidas — mientras que Copilot es principalmente reactivo, respondiendo a indicaciones dentro de aplicaciones individuales de Microsoft."
       }
     ]
   },
@@ -2372,7 +2372,7 @@
       "Asistente de IA vs aplicación de toma de notas",
       "Comparación de aplicaciones Craft",
       "IA proactiva vs editor de documentos",
-      "Alternativa de código abierto a Craft",
+      "Alternativa de código disponible a Craft",
       "IA que gestiona correo electrónico y notas",
       "Precios de Craft docs vs GAIA",
       "Tomador de notas de IA multiplataforma",
@@ -2413,7 +2413,7 @@
         "competitor": "Sistema de tareas incorporado integrado con documentos y visibilidad del calendario; las tareas se crean manualmente dentro del editor de Craft"
       },
       {
-        "feature": "Código abierto",
+        "feature": "Código disponible",
         "gaia": "Source-available y autoalojable a través de Docker — propiedad total de los datos, gratis para uso no comercial cuando se autoaloja",
         "competitor": "Aplicación propietaria de código cerrado; sin opción de autoalojamiento; los datos se almacenan en los servidores de Craft"
       },
@@ -2523,8 +2523,8 @@
         "competitor": "Editor de escritorio para macOS, Windows y Linux; los agentes en segundo plano se ejecutan en VM en la nube; sin interfaz móvil o de bot"
       },
       {
-        "feature": "Código abierto",
-        "gaia": "Totalmente de código abierto — inspecciona el código, contribuye y autoalójate con Docker para un control total de los datos",
+        "feature": "Código disponible",
+        "gaia": "Código disponible — inspecciona el código, contribuye y autoalójate con Docker para un control total de los datos",
         "competitor": "Editor de código propietario de código cerrado; el código fuente no está disponible públicamente"
       },
       {
@@ -2537,7 +2537,7 @@
       "Gestiona el flujo de trabajo completo del desarrollador fuera del editor — correo electrónico, calendario, notificaciones de GitHub, tickets de Linear y preparación de stand-ups en un solo lugar",
       "La memoria persistente basada en grafos vincula el trabajo de código con tareas, reuniones y comunicaciones para una comprensión contextual profunda",
       "Las automatizaciones de flujos de trabajo en lenguaje natural abarcan correo electrónico, calendario, tareas y mensajería — sin necesidad de unir manualmente entre herramientas",
-      "Código abierto y autoalojable — control total de los datos sin suscripción obligatoria a la nube",
+      "Código disponible y autoalojable — control total de los datos sin suscripción obligatoria a la nube",
       "Numerosas integraciones a través de MCP cubren toda la cadena de herramientas del desarrollador, desde la bandeja de entrada hasta el despliegue"
     ],
     "competitorAdvantages": [
@@ -2575,10 +2575,10 @@
       "Alternativa de IA DeepSeek",
       "Alternativa de IA a DeepSeek",
       "Reemplazo de DeepSeek {{CURRENT_YEAR}}",
-      "Alternativa de código abierto a DeepSeek",
+      "Alternativa de código disponible a DeepSeek",
       "Alternativa de productividad DeepSeek"
     ],
-    "intro": "DeepSeek capturó la atención del mundo de la IA con modelos que rivalizaban con el rendimiento de IA de frontera a una fracción del costo de entrenamiento, al tiempo que liberaba sus pesos abiertamente para la comunidad de investigación y desarrolladores. DeepSeek-R1 en particular demostró sólidas capacidades de razonamiento y codificación que lo hicieron competitivo con modelos de código cerrado de OpenAI y Anthropic. Su nivel API gratuito lo hizo accesible para desarrolladores que deseaban IA de alta calidad sin el costo de las API premium. Para desarrolladores, investigadores y usuarios técnicos que desean un modelo de peso abierto capaz sobre el que construir o experimentar, DeepSeek representó un avance genuino.\n\nLo que DeepSeek proporciona es inteligencia bruta: un modelo que puede razonar, codificar y analizar cuando se le indica. Lo que no proporciona es conectividad operativa a tu flujo de trabajo. DeepSeek no conoce tu calendario, no puede clasificar tu bandeja de entrada, no crea tareas en tu herramienta de gestión de proyectos y no monitoriza tu entorno digital para obtener información sobre lo que necesita tu atención. Como todos los modelos de lenguaje grandes desplegados como chatbots, es una herramienta reactiva — responde a indicaciones y proporciona resultados, pero no actúa sobre el mundo.\n\nGAIA cierra la brecha entre la inteligencia de IA y la ejecución en el mundo real. GAIA es la capa que conecta el razonamiento de IA con tus herramientas reales: lee tu Gmail y clasifica los mensajes urgentes antes de que lo pidas. Crea tareas en Todoist o Linear a partir del contenido del correo electrónico o los resultados de las reuniones. Gestiona tu Google Calendar — programando, reprogramando y generando documentos de resumen para las próximas reuniones. Ejecuta flujos de trabajo de varios pasos que abarcan Gmail, Slack, GitHub, Notion y Linear, desencadenados por instrucciones en lenguaje natural.\n\nLa pregunta no es qué modelo es más capaz en un benchmark — es lo que la IA hace con su inteligencia. DeepSeek es un modelo fundamental capaz sobre el que los desarrolladores pueden construir. GAIA es un sistema de productividad completo que ya tiene esas conexiones incorporadas, desplegable hoy y de código abierto para que puedas inspeccionar, extender y autoalojarlo. Para profesionales que desean una IA que gestione su trabajo diario en lugar de simplemente responder preguntas, GAIA representa la capa operativa que el acceso al modelo bruto no puede reemplazar.",
+    "intro": "DeepSeek capturó la atención del mundo de la IA con modelos que rivalizaban con el rendimiento de IA de frontera a una fracción del costo de entrenamiento, al tiempo que liberaba sus pesos abiertamente para la comunidad de investigación y desarrolladores. DeepSeek-R1 en particular demostró sólidas capacidades de razonamiento y codificación que lo hicieron competitivo con modelos de código cerrado de OpenAI y Anthropic. Su nivel API gratuito lo hizo accesible para desarrolladores que deseaban IA de alta calidad sin el costo de las API premium. Para desarrolladores, investigadores y usuarios técnicos que desean un modelo de peso abierto capaz sobre el que construir o experimentar, DeepSeek representó un avance genuino.\n\nLo que DeepSeek proporciona es inteligencia bruta: un modelo que puede razonar, codificar y analizar cuando se le indica. Lo que no proporciona es conectividad operativa a tu flujo de trabajo. DeepSeek no conoce tu calendario, no puede clasificar tu bandeja de entrada, no crea tareas en tu herramienta de gestión de proyectos y no monitoriza tu entorno digital para obtener información sobre lo que necesita tu atención. Como todos los modelos de lenguaje grandes desplegados como chatbots, es una herramienta reactiva — responde a indicaciones y proporciona resultados, pero no actúa sobre el mundo.\n\nGAIA cierra la brecha entre la inteligencia de IA y la ejecución en el mundo real. GAIA es la capa que conecta el razonamiento de IA con tus herramientas reales: lee tu Gmail y clasifica los mensajes urgentes antes de que lo pidas. Crea tareas en Todoist o Linear a partir del contenido del correo electrónico o los resultados de las reuniones. Gestiona tu Google Calendar — programando, reprogramando y generando documentos de resumen para las próximas reuniones. Ejecuta flujos de trabajo de varios pasos que abarcan Gmail, Slack, GitHub, Notion y Linear, desencadenados por instrucciones en lenguaje natural.\n\nLa pregunta no es qué modelo es más capaz en un benchmark — es lo que la IA hace con su inteligencia. DeepSeek es un modelo fundamental capaz sobre el que los desarrolladores pueden construir. GAIA es un sistema de productividad completo que ya tiene esas conexiones incorporadas, desplegable hoy y de código disponible para que puedas inspeccionar, extender y autoalojarlo. Para profesionales que desean una IA que gestione su trabajo diario en lugar de simplemente responder preguntas, GAIA representa la capa operativa que el acceso al modelo bruto no puede reemplazar.",
     "rows": [
       {
         "feature": "Enfoque principal",
@@ -2616,8 +2616,8 @@
         "competitor": "Acceso API para desarrolladores; sin integraciones preconstruidas con herramientas de productividad"
       },
       {
-        "feature": "Modelo de código abierto",
-        "gaia": "Aplicación totalmente de código abierto y autoalojable; utiliza modelos líderes de IA internamente; la arquitectura de la aplicación es inspeccionable",
+        "feature": "Modelo de código disponible",
+        "gaia": "Aplicación de código disponible y autoalojable; utiliza modelos líderes de IA internamente; la arquitectura de la aplicación es inspeccionable",
         "competitor": "Modelo de peso abierto — los pesos se publican públicamente; la arquitectura del modelo es inspeccionable"
       },
       {
@@ -2627,7 +2627,7 @@
       },
       {
         "feature": "Experiencia del desarrollador",
-        "gaia": "Plataforma de código abierto con extensión a través de MCP y API; numerosas integraciones preconstruidas",
+        "gaia": "Plataforma de código disponible con extensión a través de MCP y API; numerosas integraciones preconstruidas",
         "competitor": "Potente API centrada en el desarrollador con precios competitivos; amigable para el desarrollador para crear aplicaciones impulsadas por IA"
       },
       {
@@ -2641,7 +2641,7 @@
       "Numerosas integraciones preconstruidas bidireccionales con las herramientas que los profesionales realmente usan",
       "La automatización de flujos de trabajo convierte las perspectivas de IA en acciones reales a través de tu pila de herramientas completa",
       "Autoalojable con cero preocupaciones de soberanía de datos — tus datos permanecen en tu infraestructura",
-      "Aplicación completa de código abierto, no solo pesos abiertos — inspecciona y extiende todo el sistema",
+      "Aplicación completa de código disponible, no solo pesos abiertos — inspecciona y extiende todo el sistema",
       "Plataforma de productividad unificada que conecta tareas, correo electrónico, calendario y reuniones en una capa de IA"
     ],
     "competitorAdvantages": [
@@ -2665,10 +2665,10 @@
       },
       {
         "question": "¿Cómo se compara la automatización de la productividad de GAIA con lo que puedo construir con la API de DeepSeek?",
-        "answer": "Construir un sistema de automatización de la productividad con la API de DeepSeek requiere un trabajo de ingeniería significativo: construir integraciones, manejar autenticación, diseñar desencadenadores de flujos de trabajo y gestionar la persistencia de datos. GAIA proporciona todo esto preconstruido, de código abierto y desplegable hoy mismo — con numerosas integraciones ya conectadas."
+        "answer": "Construir un sistema de automatización de la productividad con la API de DeepSeek requiere un trabajo de ingeniería significativo: construir integraciones, manejar autenticación, diseñar desencadenadores de flujos de trabajo y gestionar la persistencia de datos. GAIA proporciona todo esto preconstruido, de código disponible y desplegable hoy mismo — con numerosas integraciones ya conectadas."
       },
       {
-        "question": "¿Es GAIA de código abierto como DeepSeek?",
+        "question": "¿Es GAIA de código disponible como DeepSeek?",
         "answer": "Sí. El código de GAIA es source-available (PolyForm Noncommercial) en GitHub y puede autoalojarse en tu propia infraestructura gratis para uso no comercial, lo que te proporciona propiedad total de los datos y la capacidad de personalizar el sistema para tus necesidades específicas. DeepSeek es un modelo de peso abierto, no una aplicación completa."
       }
     ]
@@ -2689,7 +2689,7 @@
       "Alternativa de productividad de Discord",
       "Reemplazo de Discord {{CURRENT_YEAR}}",
       "Chat de equipo con automatización de IA",
-      "Alternativa de código abierto a Discord"
+      "Alternativa de código disponible a Discord"
     ],
     "intro": "Discord comenzó como una plataforma para comunidades de juegos y evolucionó hasta convertirse en una de las herramientas de comunicación de equipos más populares para comunidades de desarrolladores, startups y ecosistemas de creadores en línea. Su combinación de canales de texto persistentes, salas de voz, bots y organización de servidores lo convirtió en una alternativa atractiva a Slack para muchas comunidades. La introducción de Clyde AI añadió capacidades de IA conversacional dentro de los servidores de Discord, lo que permite a los usuarios hacer preguntas y obtener respuestas en línea en su flujo de trabajo de chat.\n\nPara comunidades de desarrolladores, proyectos de código abierto y ecosistemas de creadores, Discord funciona bien como centro de comunicación. Pero la comunicación y la productividad no son lo mismo. Los canales de Discord se llenan de discusiones, decisiones, solicitudes de funciones e informes de errores — pero ninguno de ese contenido se convierte automáticamente en un ticket de Jira, una tarea de Todoist o una incidencia de Linear. La información valiosa compartida en una llamada de voz se evapora sin dejar rastro. Los elementos de acción acordados en un hilo requieren que alguien los rastree manualmente en otro lugar.\n\nGAIA aborda la brecha entre la comunicación y la ejecución. Conecta las conversaciones que tu equipo tiene — ya sea en Discord, Slack, correo electrónico o reuniones — con las tareas y flujos de trabajo reales que deben realizarse. Cuando se informa de un error en un canal, GAIA puede crear el ticket de GitHub o Jira correspondiente. Cuando se toma una decisión sobre una característica, GAIA puede actualizar la página de Notion y crear la tarea de Linear. Cuando llega un correo electrónico con una solicitud importante, GAIA lo clasifica y crea la acción apropiada.\n\nPara los equipos que utilizan Discord para la comunicación comunitaria o de equipo, GAIA proporciona la capa de automatización de la productividad que Discord no ofrece. En lugar de reemplazar Discord como plataforma de comunicación, GAIA la complementa asegurando que la comunicación conduzca a la acción — gestionando las tareas, los flujos de trabajo de correo electrónico, la coordinación del calendario y la automatización inter-servicios que convierten las discusiones del equipo en trabajo enviado. Con numerosas integraciones, GAIA opera como el tejido conectivo entre las conversaciones de Discord y el conjunto de herramientas más amplio donde realmente se realiza el trabajo.",
     "rows": [
@@ -2739,8 +2739,8 @@
         "competitor": "Canales de voz persistentes con video, pantalla compartida y canales de Stage para transmisiones a gran audiencia"
       },
       {
-        "feature": "Código abierto / autoalojamiento",
-        "gaia": "Totalmente de código abierto y autoalojable — propiedad total de los datos",
+        "feature": "Código disponible / autoalojamiento",
+        "gaia": "Código disponible y autoalojable — propiedad total de los datos",
         "competitor": "Plataforma propietaria de código cerrado"
       },
       {
@@ -2754,7 +2754,7 @@
       "Gestiona el flujo de trabajo completo de productividad — correo electrónico, calendario y tareas — que Discord no aborda",
       "Numerosas integraciones conectan los resultados de la comunicación con la ejecución a través de todas las herramientas de trabajo",
       "El triaje proactivo de correo electrónico garantiza que las comunicaciones fuera de Discord se procesen correctamente",
-      "Código abierto y autoalojable para comunidades con requisitos de soberanía de datos",
+      "Código disponible y autoalojable para comunidades con requisitos de soberanía de datos",
       "La automatización de flujos de trabajo convierte los desencadenadores de conversación en acciones inter-servicios"
     ],
     "competitorAdvantages": [
@@ -10767,7 +10767,7 @@
   "instinct": {
     "name": "Instinct",
     "tagline": "Pasa un recado por texto",
-    "description": "Instinct lleva viajes y recados por texto y llamada. GAIA sigue ese hábito y suma código abierto, numerosas integraciones y autoalojamiento.",
+    "description": "Instinct lleva viajes y recados por texto y llamada. GAIA sigue ese hábito y suma código disponible, numerosas integraciones y autoalojamiento.",
     "metaTitle": "GAIA vs Instinct: SO de IA abierto vs agente de texto",
     "metaDescription": "Compara GAIA e Instinct para ayuda por texto. Instinct hace recados por texto y llamada; GAIA suma código fuente disponible, más herramientas y autoalojamiento.",
     "keywords": [
@@ -10776,7 +10776,7 @@
       "Comparativa de Instinct SMS",
       "Opinión de Instinct IA"
     ],
-    "intro": "Instinct clavó una cosa: pasar un recado por texto o llamada. Lo contactas por WhatsApp, iMessage o correo, y trabaja en tus apps y dispositivos conectados. GAIA respeta ese hábito y también te recibe en WhatsApp y Telegram. La diferencia es el control. GAIA es de código abierto y autoalojable, con numerosas integraciones y memoria en todas tus herramientas, así el recado conecta con el resto de tu trabajo en un sistema que puedes revisar.",
+    "intro": "Instinct clavó una cosa: pasar un recado por texto o llamada. Lo contactas por WhatsApp, iMessage o correo, y trabaja en tus apps y dispositivos conectados. GAIA respeta ese hábito y también te recibe en WhatsApp y Telegram. La diferencia es el control. GAIA es de código disponible y autoalojable, con numerosas integraciones y memoria en todas tus herramientas, así el recado conecta con el resto de tu trabajo en un sistema que puedes revisar.",
     "rows": [
       {
         "competitor": "Gestiona viajes y recados con mensajes de texto",
@@ -10823,7 +10823,7 @@
     "verdict": "Elige Instinct si todo lo que necesitas es lanzar un viaje o un recado por texto. Elige GAIA si quieres el mismo hábito de escribir en un sistema abierto y autoalojable con más integraciones.",
     "faqs": [
       {
-        "answer": "Sí. GAIA funciona en WhatsApp y Telegram además de la web, así que le escribes tareas igual. La diferencia es código abierto, numerosas integraciones y memoria en cada herramienta que conectas.",
+        "answer": "Sí. GAIA funciona en WhatsApp y Telegram además de la web, así que le escribes tareas igual. La diferencia es de código disponible, numerosas integraciones y memoria en cada herramienta que conectas.",
         "question": "¿Puedo escribirle a GAIA como le escribo a Instinct?"
       },
       {
@@ -10835,7 +10835,7 @@
   "openai-dots": {
     "name": "OpenAI Dots",
     "tagline": "Agentes siempre activos en la nube de OpenAI",
-    "description": "OpenAI Dots es un agente persistente que trabaja en ChatGPT, Slack y Teams. GAIA es el asistente de código abierto que puedes revisar y autoalojar.",
+    "description": "OpenAI Dots es un agente persistente que trabaja en ChatGPT, Slack y Teams. GAIA es el asistente de código disponible que puedes revisar y autoalojar.",
     "metaTitle": "GAIA vs OpenAI Dots: IA abierta vs cerrada",
     "metaDescription": "Compara GAIA y OpenAI Dots. Dots es un agente persistente en la nube de OpenAI y GAIA es la alternativa abierta y autoalojable.",
     "keywords": [
@@ -10843,7 +10843,7 @@
       "OpenAI Dots vs GAIA",
       "Comparativa de OpenAI Dots"
     ],
-    "intro": "Dots es el agente siempre activo de OpenAI: aprende tus preferencias y metas, trabaja en su propia computadora en la nube y conecta miles de apps por ChatGPT, Slack y Teams. Esa persistencia es real, y vive dentro de la nube cerrada de OpenAI. GAIA toma otro camino. Es de código abierto y autoalojable, así que su memoria y su hoja de ruta siguen bajo tu control. Se conecta a las herramientas donde vives y funciona desde web, móvil, WhatsApp y Telegram.",
+    "intro": "Dots es el agente siempre activo de OpenAI: aprende tus preferencias y metas, trabaja en su propia computadora en la nube y conecta miles de apps por ChatGPT, Slack y Teams. Esa persistencia es real, y vive dentro de la nube cerrada de OpenAI. GAIA toma otro camino. Es de código disponible y autoalojable, así que su memoria y su hoja de ruta siguen bajo tu control. Se conecta a las herramientas donde vives y funciona desde web, móvil, WhatsApp y Telegram.",
     "rows": [
       {
         "competitor": "Agente persistente dentro de ChatGPT, Slack y Teams",
@@ -10880,21 +10880,21 @@
       "Memoria persistente en grafos en cada tarea",
       "Numerosas integraciones de correo, calendario, tareas y chat",
       "Conducta proactiva que actúa antes de que preguntes",
-      "Código abierto y autoalojable con Docker",
+      "Código disponible y autoalojable con Docker",
       "Funciona en WhatsApp y Telegram, no en un solo chat"
     ],
     "competitorAdvantages": [
       "Agente siempre activo que sigue trabajando tras el chat",
       "Con respaldo de OpenAI, así que mejora cuando mejoran sus modelos"
     ],
-    "verdict": "Elige OpenAI Dots para un agente siempre activo dentro de ChatGPT, Slack y Teams. Elige GAIA cuando quieras código abierto, autoalojamiento y memoria bajo tu control.",
+    "verdict": "Elige OpenAI Dots para un agente siempre activo dentro de ChatGPT, Slack y Teams. Elige GAIA cuando quieras código disponible, autoalojamiento y memoria bajo tu control.",
     "faqs": [
       {
-        "answer": "Dots es un agente persistente con su propia computadora en la nube: aprende tus preferencias, guarda tus metas y sigue trabajando entre chats. GAIA es la alternativa abierta: código abierto, autoalojable, con memoria y herramientas bajo tu control.",
+        "answer": "Dots es un agente persistente con su propia computadora en la nube: aprende tus preferencias, guarda tus metas y sigue trabajando entre chats. GAIA es la alternativa abierta: código disponible, autoalojable, con memoria y herramientas bajo tu control.",
         "question": "¿Qué diferencia a Dots de un asistente completo?"
       },
       {
-        "answer": "En 2026 la superficie sigue evolucionando. GAIA es de código abierto y autoalojable, así que su hoja de ruta es pública y tus datos siguen bajo tu control de todos modos.",
+        "answer": "En 2026 la superficie sigue evolucionando. GAIA es de código disponible y autoalojable, así que su hoja de ruta es pública y tus datos siguen bajo tu control de todos modos.",
         "question": "¿OpenAI Dots sigue cambiando?"
       }
     ]
@@ -10911,7 +10911,7 @@
       "Comparativa de Dot",
       "Cierre de Dot IA"
     ],
-    "intro": "Dot fue encantador mientras duró: un compañero en tu iPhone que recordaba tus chats. Luego llegó octubre de 2025 y desapareció. Ese es el riesgo de una app cerrada con un solo dueño. GAIA conserva lo que la gente amaba, una memoria que crece con el tiempo, y elimina el riesgo. Es de código abierto, así que no puede cerrarte la puerta, y pone la memoria a trabajar en tu correo, tu calendario y tus tareas en vez de limitarse a recordar.",
+    "intro": "Dot fue encantador mientras duró: un compañero en tu iPhone que recordaba tus chats. Luego llegó octubre de 2025 y desapareció. Ese es el riesgo de una app cerrada con un solo dueño. GAIA conserva lo que la gente amaba, una memoria que crece con el tiempo, y elimina el riesgo. Es de código disponible, así que no puede cerrarte la puerta, y pone la memoria a trabajar en tu correo, tu calendario y tus tareas en vez de limitarse a recordar.",
     "rows": [
       {
         "competitor": "App cerrada de compañía para iOS, cerrada en octubre de 2025",
@@ -10948,7 +10948,7 @@
       "Producto vivo con desarrollo activo, no una app cerrada",
       "Memoria que abarca conversaciones y tus herramientas conectadas",
       "Convierte la memoria en acción: redacta, agenda y crea tareas",
-      "Código abierto y autoalojable con Docker",
+      "Código disponible y autoalojable con Docker",
       "Numerosas integraciones en un solo plan"
     ],
     "competitorAdvantages": [
@@ -11094,7 +11094,7 @@
     "verdict": "Elige OMI si quieres un registro abierto y ponible de tus conversaciones. Elige GAIA si quieres software abierto que convierte contexto en trabajo terminado.",
     "faqs": [
       {
-        "answer": "Sí. Ambos son totalmente de código abierto. GAIA es autoalojable con Docker y OMI publica su código para inspección y autoalojamiento.",
+        "answer": "No exactamente. OMI es de código abierto y GAIA es de código disponible (PolyForm Noncommercial). GAIA es autoalojable con Docker, gratis para uso no comercial, y OMI publica su código para inspección y autoalojamiento.",
         "question": "¿GAIA y OMI son de código abierto?"
       },
       {

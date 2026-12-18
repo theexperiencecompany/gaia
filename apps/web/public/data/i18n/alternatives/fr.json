@@ -3652,9 +3652,9 @@
   },
   "instinct": {
     "name": "Instinct",
-    "tagline": "Des courses par texto, sans le code ouvert.",
+    "tagline": "Des courses par texto, sans code source disponible.",
     "metaTitle": "Meilleure alternative à Instinct : IA SMS ouverte",
-    "metaDescription": "Une alternative à Instinct que vous pouvez vérifier ? GAIA répond sur WhatsApp et Telegram, avec du code ouvert, de nombreux outils et l’auto-hébergement.",
+    "metaDescription": "Une alternative à Instinct que vous pouvez vérifier ? GAIA répond sur WhatsApp et Telegram, code source disponible, nombreux outils et auto-hébergement.",
     "keywords": [
       "alternative instinct",
       "alternative instinct ia",
@@ -3670,7 +3670,7 @@
       "Produit fermé sans option auto-hébergée ni feuille de route publique",
       "Préférences et historique restent dans un système que vous ne pouvez ni voir ni auto-héberger"
     ],
-    "whyPeopleLook": "Instinct prouve que texter une course bat ouvrir une appli. Mais les utilisateurs dépassent le canal fermé : le contexte reste dans un produit que vous ne pouvez ni voir ni auto-héberger. Chercher une alternative à Instinct, c'est vouloir la même habitude du texto avec du code ouvert, plus d'intégrations et une mémoire que vous contrôlez.",
+    "whyPeopleLook": "Instinct prouve que texter une course bat ouvrir une appli. Mais les utilisateurs dépassent le canal fermé : le contexte reste dans un produit que vous ne pouvez ni voir ni auto-héberger. Chercher une alternative à Instinct, c'est vouloir la même habitude du texto avec un code source disponible, plus d'intégrations et une mémoire que vous contrôlez.",
     "gaiaReplaces": [
       "Demandes de voyage et courses que vous textez à Instinct",
       "Copie des détails de réservation dans votre calendrier à la main",
@@ -3755,9 +3755,9 @@
       "Lié à ChatGPT, Slack et Teams, avec le texto encore à venir",
       "Votre agent tourne sur les serveurs d'OpenAI, donc votre contexte reste sur leur infra",
       "Fermé et encore en évolution, donc les capacités bougent",
-      "Pas de code ouvert ni d'option auto-hébergée pour le travail privé ou réglé"
+      "Pas de code source disponible ni d'option auto-hébergée pour le travail privé ou réglé"
     ],
-    "whyPeopleLook": "Dots prouve que l'aide toujours active sert. Les utilisateurs cherchent une alternative quand ils veulent la même persistance avec du code ouvert : un assistant qui se souvient, se relie aux outils et tourne sur une infra qu'ils contrôlent.",
+    "whyPeopleLook": "Dots prouve que l'aide toujours active sert. Les utilisateurs cherchent une alternative quand ils veulent la même persistance avec un code source disponible : un assistant qui se souvient, se relie aux outils et tourne sur une infra qu'ils contrôlent.",
     "gaiaReplaces": [
       "Tâches toujours actives à faire tourner sur une infra que vous contrôlez",
       "Travail qui traverse e-mails plus calendrier plus tâches",

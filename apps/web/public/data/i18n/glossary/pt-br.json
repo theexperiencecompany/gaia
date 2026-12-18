@@ -454,13 +454,13 @@
     "definition": "IA source-available refere-se a softwares de inteligência artificial cujo código-fonte é publicamente disponível, permitindo que qualquer pessoa inspecione, modifique, distribua e contribua com o projeto.",
     "extendedDescription": "A IA source-available é importante por diversos motivos. A transparência permite que os usuários verifiquem o que o software faz com seus dados. A contribuição da comunidade acelera o desenvolvimento e a correção de bugs. A capacidade de auto-hospedagem garante controle total dos dados. A independência de fornecedores evita o lock-in. E a possibilidade de inspecionar o funcionamento da IA gera confiança. No universo dos assistentes de IA, o source-available é especialmente valioso porque esses sistemas lidam com dados pessoais e empresariais sensíveis. Os usuários precisam poder verificar que seus e-mails, eventos de calendário e comunicações são tratados com segurança.",
     "keywords": [
-      "IA de código aberto",
-      "assistente de IA de código aberto",
+      "IA de código disponível",
+      "assistente de IA de código disponível",
       "IA transparente",
       "IA comunitária",
       "código-fonte de IA"
     ],
-    "howGaiaUsesIt": "A GAIA é totalmente de código aberto, com todo o código disponível no GitHub. Isso inclui os agentes de IA, API backend, frontend web, aplicativo para desktop, aplicativo móvel e todas as integrações. Qualquer pessoa pode inspecionar como a GAIA processa dados, contribuir com novas funcionalidades, criar integrações personalizadas e hospedar a plataforma por conta própria. O caráter source-available da GAIA garante que você nunca precisa confiar seus dados pessoais a uma caixa-preta. A comunidade contribui ativamente com integrações, correções de bugs e melhorias de recursos.",
+    "howGaiaUsesIt": "A GAIA é de código disponível, com todo o código disponível no GitHub. Isso inclui os agentes de IA, API backend, frontend web, aplicativo para desktop, aplicativo móvel e todas as integrações. Qualquer pessoa pode inspecionar como a GAIA processa dados, contribuir com novas funcionalidades, criar integrações personalizadas e hospedar a plataforma por conta própria. O caráter source-available da GAIA garante que você nunca precisa confiar seus dados pessoais a uma caixa-preta. A comunidade contribui ativamente com integrações, correções de bugs e melhorias de recursos.",
     "faqs": [
       {
         "question": "Dá para usar a GAIA de graça? Ela é source-available?",
@@ -1783,7 +1783,7 @@
     "faqs": [
       {
         "question": "GAIA é uma plataforma low-code ou no-code?",
-        "answer": "GAIA é uma plataforma de automação por linguagem natural que vai além do low-code e do no-code. Você descreve o que deseja em português simples e a GAIA constrói e executa a automação. Sem construtor visual, sem telas de configuração, sem necessidade de código. Para desenvolvedores, o código aberto da GAIA garante total personalização."
+        "answer": "GAIA é uma plataforma de automação por linguagem natural que vai além do low-code e do no-code. Você descreve o que deseja em português simples e a GAIA constrói e executa a automação. Sem construtor visual, sem telas de configuração, sem necessidade de código. Para desenvolvedores, o código disponível da GAIA garante total personalização."
       },
       {
         "question": "Como a GAIA se compara a ferramentas low-code como o n8n?",
@@ -2853,7 +2853,7 @@
       "soberania de dados com auto-hospedagem",
       "soberania de dados GAIA"
     ],
-    "howGaiaUsesIt": "A arquitetura de código aberto e auto-hospedável do GAIA aborda diretamente a soberania de dados. Quando você hospeda o GAIA por conta própria, todos os seus e-mails, tarefas, compromissos de calendário e interações com IA permanecem na sua infraestrutura. O GAIA nunca envia seus dados para a Anthropic ou para os servidores do próprio GAIA — ele apenas se comunica com o provedor de LLM que você configurar, usando sua própria chave de API.",
+    "howGaiaUsesIt": "A arquitetura de código disponível e auto-hospedável do GAIA aborda diretamente a soberania de dados. Quando você hospeda o GAIA por conta própria, todos os seus e-mails, tarefas, compromissos de calendário e interações com IA permanecem na sua infraestrutura. O GAIA nunca envia seus dados para a Anthropic ou para os servidores do próprio GAIA — ele apenas se comunica com o provedor de LLM que você configurar, usando sua própria chave de API.",
     "faqs": [
       {
         "question": "O GAIA utiliza meus dados para treinar modelos de IA?",
@@ -4272,7 +4272,7 @@
     "faqs": [
       {
         "question": "A GAIA armazena minhas senhas?",
-        "answer": "Não. A GAIA utiliza OAuth para todas as integrações, o que significa que recebe tokens de acesso em vez das suas senhas. Suas senhas permanecem em suas contas e no gerenciador de senhas. A arquitetura de código aberto da GAIA permite que você verifique esse comportamento diretamente."
+        "answer": "Não. A GAIA utiliza OAuth para todas as integrações, o que significa que recebe tokens de acesso em vez das suas senhas. Suas senhas permanecem em suas contas e no gerenciador de senhas. A arquitetura de código disponível da GAIA permite que você verifique esse comportamento diretamente."
       },
       {
         "question": "Qual gerenciador de senhas é recomendado para usuários da GAIA?",

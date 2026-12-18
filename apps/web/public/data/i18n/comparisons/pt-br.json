@@ -43,7 +43,7 @@
         "competitor": "Os fluxos são executados de forma reativa com base nos gatilhos que você configurar (webhooks, agendas, eventos de aplicativos); a plataforma não monitora seu fluxo de trabalho nem toma ações não solicitadas fora dos fluxos definidos"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Totalmente source-available sob uma licença permissiva — hospede você mesmo com Docker, inspecione cada linha de código e modifique conforme suas necessidades",
         "competitor": "Totalmente open source (MIT / Apache 2.0) com uma grande comunidade de mais de 440 conectores de aplicativos; 60% dos componentes são contribuídos pela comunidade e estão disponíveis no npm"
       },
@@ -168,7 +168,7 @@
         "competitor": "Mais de 100 integrações nativas, além da API do Airtable para conectores personalizados; marketplace de aplicativos com extensões pré-construídas"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Totalmente source-available e com opção de auto-hospedagem via Docker — seus dados permanecem na sua própria infraestrutura",
         "competitor": "Plataforma SaaS proprietária e fechada; sem opção de auto-hospedagem"
       },
@@ -187,7 +187,7 @@
       "Cria registros e tarefas proativamente a partir de e-mails de clientes e mensagens do Slack sem exigir entrada manual de dados em um banco de dados",
       "Gerencia a camada de comunicação não estruturada — e-mail, Slack, notas de reunião — que alimenta bancos de dados Airtable e atualmente exige transcrição manual",
       "Orquestração entre ferramentas movida por IA que vai muito além do mecanismo de automação baseado em regras do Airtable",
-      "Código aberto e auto-hospedável para total controle dos dados e sem dependência de fornecedor",
+      "Código disponível e auto-hospedável para total controle dos dados e sem dependência de fornecedor",
       "GAIA Pro a US$ {{PRO_MONTHLY_PRICE}}/mês por pessoa, com automação de e-mail, agenda e tarefas por IA incluída",
       "Memória baseada em grafos constrói entendimento contextual entre ferramentas em vez de exigir configuração manual dos relacionamentos"
     ],
@@ -326,7 +326,7 @@
         "competitor": "Reativo — agrega e exibe tarefas originadas em outros lugares; requer sessão de planejamento manual para organizar e reservar horários"
       },
       {
-        "feature": "Código aberto & auto-hospedagem",
+        "feature": "Código disponível & auto-hospedagem",
         "gaia": "Totalmente source-available — hospede em Docker, tenha total controle dos seus dados, sem uso para treinamento de modelos",
         "competitor": "SaaS de código fechado; sem opção de auto-hospedagem; sem plano gratuito — apenas teste de 7 dias"
       },
@@ -423,7 +423,7 @@
         "competitor": "Integra-se ao Google Agenda, Outlook, add-on do Gmail, Slack, WhatsApp e Zapier para maior conectividade"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Totalmente source-available e com hospedagem própria para total controle dos dados e privacidade",
         "competitor": "Plataforma proprietária de código fechado"
       },
@@ -526,7 +526,7 @@
         "competitor": "Funciona com Siri, Atalhos e aplicativos da Apple; integrações limitadas com terceiros; sem conexões diretas com ferramentas profissionais como Slack, Jira ou GitHub"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Source-available e auto-hospedável via Docker — total controle dos dados, gratuito para uso não comercial quando auto-hospedado",
         "competitor": "Aplicativo proprietário da Apple; não possui código aberto; dados sincronizados via iCloud e sujeitos às políticas de privacidade da Apple"
       },
@@ -541,7 +541,7 @@
       "Prepara de forma proativa resumos de reuniões a partir do Google Agenda e exibe alertas de prioridade sem precisar ser solicitado",
       "Funciona em todas as plataformas, incluindo Windows, Android e Linux — sem necessidade de estar no ecossistema Apple para funcionalidade completa",
       "Diversas integrações MCP conectam gestão de tarefas com e-mail, agenda, Slack, GitHub, Jira e Todoist em um fluxo de trabalho unificado",
-      "Código aberto e auto-hospedável — total controle dos dados e acesso multiplataforma sem depender da infraestrutura da Apple"
+      "Código disponível e auto-hospedável — total controle dos dados e acesso multiplataforma sem depender da infraestrutura da Apple"
     ],
     "competitorAdvantages": [
       "Totalmente gratuito, sem necessidade de assinatura — já vem instalado em todo iPhone, iPad e Mac, sem nenhuma configuração necessária",
@@ -627,7 +627,7 @@
         "competitor": "Mais de 270 integrações de aplicativos, incluindo Slack, Google Workspace, Microsoft 365, Salesforce, Zoom e GitHub"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Totalmente source-available e com auto-hospedagem via Docker — seus dados nunca saem da sua infraestrutura",
         "competitor": "Plataforma SaaS proprietária, de código fechado; sem opção de auto-hospedagem"
       },
@@ -729,7 +729,7 @@
         "competitor": "Apenas extensão para Chrome; automações exigem o Chrome em execução, limitando o uso ao desktop e impedindo execução mobile ou sem interface gráfica"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Totalmente source-available e autohospedável com Docker — você tem total controle dos seus dados e pode implantar em sua própria infraestrutura",
         "competitor": "Plataforma SaaS proprietária de código fechado, sem opção de autohospedagem"
       },
@@ -825,7 +825,7 @@
         "competitor": "Perguntas automáticas de check-in enviadas em horários programados; notificações de atribuição de tarefas e menções em mensagens; sem monitoramento proativo de contexto externo"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Source-available e com auto-hospedagem via Docker — total controle dos dados, gratuito para uso não comercial quando auto-hospedado",
         "competitor": "Plataforma SaaS proprietária e de código fechado; sem opção de auto-hospedagem disponível"
       },
@@ -934,7 +934,7 @@
         "competitor": "Sistema de hashtags aninhadas para organização flexível das notas sem pastas, com busca poderosa"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Totalmente source-available e auto-hospedado via Docker — seus dados permanecem na sua própria infraestrutura",
         "competitor": "Aplicativo proprietário e de código fechado; notas armazenadas no iCloud ou localmente"
       },
@@ -954,7 +954,7 @@
       "Capta proativamente notas, tarefas e ações diretamente do seu e-mail e calendário automaticamente",
       "Diversas integrações conectam sua base de conhecimento às ferramentas onde o trabalho realmente acontece",
       "Memória impulsionada por IA cria conexões contextuais entre suas notas, tarefas, reuniões e pessoas",
-      "Código aberto e auto-hospedável — total controle dos dados, sem dependência de fornecedores",
+      "Código disponível e auto-hospedável — total controle dos dados, sem dependência de fornecedores",
       "Gerencia todo o seu fluxo de trabalho, não só o ambiente de escrita"
     ],
     "competitorAdvantages": [
@@ -1043,7 +1043,7 @@
         "competitor": "Desenvolvido especificamente para reservas recebidas — tipos ilimitados de eventos, agendamento round-robin, roteamento de equipes, janelas de disponibilidade, tempos de intervalo e confirmações de reserva"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Source-available e pode ser hospedado por você via Docker — total controle dos dados, gratuito para uso não comercial quando auto-hospedado",
         "competitor": "Totalmente open source (GitHub) e auto-hospedável; manutenção ativa com forte comunidade; opções de hospedagem disponíveis com recursos comerciais"
       },
@@ -1154,7 +1154,7 @@
         "competitor": "Integra com agendas do Google, Outlook e Office 365; conecta com Zoom, Salesforce, HubSpot, Stripe, Zapier e outros para ações pós-agendamento"
       },
       {
-        "feature": "Código aberto",
+        "feature": "Código disponível",
         "gaia": "Totalmente source-available e autohospedável via Docker — tenha controle total dos seus dados e faça o deploy na sua própria infraestrutura",
         "competitor": "SaaS proprietário e de código fechado; sem opção de autohospedagem"
       },
@@ -1255,7 +1255,7 @@
         "competitor": "Reativo — sugere conexões e ideias enquanto você utiliza o app; não monitora contextos externos nem age em seu nome"
       },
       {
-        "feature": "Código aberto e auto-hospedagem",
+        "feature": "Código disponível e auto-hospedagem",
         "gaia": "Totalmente source-available — faça auto-hospedagem com Docker, tenha controle total dos seus dados, sem uso de informações para treinamento de modelos",
         "competitor": "Empresa europeia com forte compromisso com privacidade; SaaS de código fechado; não permite auto-hospedagem; plano básico gratuito disponível"
       },
@@ -1303,17 +1303,17 @@
       "Alternativa ao ChatGPT Enterprise",
       "GAIA vs ChatGPT Enterprise",
       "melhor alternativa ao ChatGPT Enterprise",
-      "alternativa de código aberto ao ChatGPT Enterprise",
+      "alternativa de código disponível ao ChatGPT Enterprise",
       "alternativa de assistente de IA empresarial",
       "alternativa de ChatGPT auto-hospedada",
       "substituição do ChatGPT Enterprise {{CURRENT_YEAR}}",
       "alternativa ao ChatGPT Enterprise reddit",
       "ChatGPT Enterprise vs GAIA",
       "IA proativa vs IA reativa empresarial",
-      "plataforma de IA empresarial de código aberto",
+      "plataforma de IA empresarial de código disponível",
       "automação de fluxo de trabalho de IA para empresas"
     ],
-    "intro": "O ChatGPT Enterprise representa a resposta da OpenAI para organizações que desejam o poder do GPT-4 com segurança de nível empresarial, conformidade e gerenciamento de equipe. Ele remove limites de uso, adiciona conformidade SOC 2, oferece painéis de administração para supervisão da equipe e garante que os dados de conversação não sejam usados para treinamento de modelos.\n\nMas o ChatGPT Enterprise permanece fundamentalmente uma IA conversacional. Você o solicita, ele responde. A inteligência permanece dentro da janela de chat, enquanto seu fluxo de trabalho real acontece no Gmail, Slack, Notion, GitHub, Linear e uma dúzia de outras ferramentas.\n\nO GAIA é construído em torno de uma arquitetura fundamentalmente diferente. Em vez de esperar para ser solicitado, o GAIA monitora ativamente as ferramentas em seu fluxo de trabalho e toma a iniciativa. Ele lê seu e-mail e apresenta itens de ação antes que você abra sua caixa de entrada, prepara resumos de reuniões a partir de seu calendário e threads de e-mail relevantes, cria e roteia tarefas entre Todoist, Linear, Jira e Asana, e executa automações multi-etapas acionadas por eventos reais em toda a sua pilha.\n\nA história da privacidade dos dados também é diferente de uma forma importante. O ChatGPT Enterprise processa dados nos servidores da OpenAI com fortes controles de conformidade — SOC 2, sem treinamento em seus dados, visibilidade de administrador — o que é uma segurança sólida de nível empresarial. O GAIA pode ser totalmente auto-hospedado em sua própria infraestrutura, o que significa que seus dados nunca saem de seu ambiente. Para organizações em setores regulamentados, governo, saúde ou aqueles com requisitos rigorosos de residência de dados, a capacidade de executar o GAIA inteiramente on-premises é um passo qualitativo além do que qualquer plataforma de IA hospedada pode oferecer. A base de código do GAIA é totalmente de código aberto, o que significa que sua equipe de segurança pode auditar cada linha. O modelo e a plataforma do ChatGPT Enterprise são proprietários, sem acesso ao código-fonte.",
+    "intro": "O ChatGPT Enterprise representa a resposta da OpenAI para organizações que desejam o poder do GPT-4 com segurança de nível empresarial, conformidade e gerenciamento de equipe. Ele remove limites de uso, adiciona conformidade SOC 2, oferece painéis de administração para supervisão da equipe e garante que os dados de conversação não sejam usados para treinamento de modelos.\n\nMas o ChatGPT Enterprise permanece fundamentalmente uma IA conversacional. Você o solicita, ele responde. A inteligência permanece dentro da janela de chat, enquanto seu fluxo de trabalho real acontece no Gmail, Slack, Notion, GitHub, Linear e uma dúzia de outras ferramentas.\n\nO GAIA é construído em torno de uma arquitetura fundamentalmente diferente. Em vez de esperar para ser solicitado, o GAIA monitora ativamente as ferramentas em seu fluxo de trabalho e toma a iniciativa. Ele lê seu e-mail e apresenta itens de ação antes que você abra sua caixa de entrada, prepara resumos de reuniões a partir de seu calendário e threads de e-mail relevantes, cria e roteia tarefas entre Todoist, Linear, Jira e Asana, e executa automações multi-etapas acionadas por eventos reais em toda a sua pilha.\n\nA história da privacidade dos dados também é diferente de uma forma importante. O ChatGPT Enterprise processa dados nos servidores da OpenAI com fortes controles de conformidade — SOC 2, sem treinamento em seus dados, visibilidade de administrador — o que é uma segurança sólida de nível empresarial. O GAIA pode ser totalmente auto-hospedado em sua própria infraestrutura, o que significa que seus dados nunca saem de seu ambiente. Para organizações em setores regulamentados, governo, saúde ou aqueles com requisitos rigorosos de residência de dados, a capacidade de executar o GAIA inteiramente on-premises é um passo qualitativo além do que qualquer plataforma de IA hospedada pode oferecer. A base de código do GAIA é de código disponível, o que significa que sua equipe de segurança pode auditar cada linha. O modelo e a plataforma do ChatGPT Enterprise são proprietários, sem acesso ao código-fonte.",
     "rows": [
       {
         "feature": "Abordagem central",
@@ -1352,12 +1352,12 @@
       },
       {
         "feature": "Privacidade de dados",
-        "gaia": "Auto-hospedável em sua própria infraestrutura — os dados nunca saem de seu ambiente; totalmente de código aberto para auditoria de segurança",
+        "gaia": "Auto-hospedável em sua própria infraestrutura — os dados nunca saem de seu ambiente; de código disponível para auditoria de segurança",
         "competitor": "Em conformidade com SOC 2; dados de conversação não usados para treinamento de modelos; processados nos servidores da OpenAI com fortes controles empresariais"
       },
       {
-        "feature": "Código aberto",
-        "gaia": "Totalmente de código aberto — inspecione, modifique, estenda e auto-hospede toda a base de código sem caixas pretas",
+        "feature": "Código disponível",
+        "gaia": "Código disponível — inspecione, modifique, estenda e auto-hospede toda a base de código sem caixas pretas",
         "competitor": "Modelo e plataforma proprietários de código fechado; sem acesso ao código-fonte para auditoria de segurança ou personalização"
       },
       {
@@ -1380,7 +1380,7 @@
       "Ação autônoma proativa — monitora continuamente e-mail, calendário e ferramentas e age sem esperar ser solicitado",
       "Diversas integrações profundas de ferramentas com ações reais (enviar e-mails, criar tarefas, atualizar eventos de calendário) em vez de assistência apenas por chat",
       "Totalmente auto-hospedável em sua própria infraestrutura para máxima privacidade de dados — os dados nunca saem de seu ambiente",
-      "Totalmente de código aberto — transparência completa, auditabilidade e personalização sem caixas pretas proprietárias",
+      "Código disponível — transparência completa, auditabilidade e personalização sem caixas pretas proprietárias",
       "Custo menor: US$ {{PRO_MONTHLY_PRICE}}/mês por pessoa, em comparação com preços empresariais por assento",
       "Memória persistente baseada em grafo constrói compreensão contextual em suas ferramentas ao longo do tempo sem solicitação manual"
     ],
@@ -10767,7 +10767,7 @@
   "instinct": {
     "name": "Instinct",
     "tagline": "Passe um recado por texto",
-    "description": "Instinct cuida de viagens e recados por texto e chamada. GAIA segue esse hábito e soma código aberto, diversas integrações e auto-hospedagem.",
+    "description": "Instinct cuida de viagens e recados por texto e chamada. GAIA segue esse hábito e soma código disponível, diversas integrações e auto-hospedagem.",
     "metaTitle": "GAIA vs Instinct: SO de IA aberto vs agente de texto",
     "metaDescription": "Compare GAIA e Instinct para ajuda por texto. Instinct faz recados por texto e chamada; GAIA soma código-fonte disponível, mais ferramentas e auto-hospedagem.",
     "keywords": [
@@ -10823,7 +10823,7 @@
     "verdict": "Escolha Instinct se tudo que você precisa é lançar uma viagem ou recado por texto. Escolha GAIA se quer o mesmo hábito de escrever num sistema aberto e auto-hospedável com mais integrações.",
     "faqs": [
       {
-        "answer": "Sim. GAIA funciona em WhatsApp e Telegram além da web, então você escreve tarefas igual. A diferença é código aberto, diversas integrações e memória em cada ferramenta que você conecta.",
+        "answer": "Sim. GAIA funciona em WhatsApp e Telegram além da web, então você escreve tarefas igual. A diferença é de código disponível, diversas integrações e memória em cada ferramenta que você conecta.",
         "question": "Posso escrever para GAIA como escrevo para Instinct?"
       },
       {
@@ -10887,7 +10887,7 @@
       "Agente sempre ativo que segue trabalhando após o chat",
       "Com OpenAI por trás, então melhora quando os modelos melhoram"
     ],
-    "verdict": "Escolha OpenAI Dots para um agente sempre ativo dentro de ChatGPT, Slack e Teams. Escolha GAIA quando quiser código aberto, auto-hospedagem e memória sob seu controle.",
+    "verdict": "Escolha OpenAI Dots para um agente sempre ativo dentro de ChatGPT, Slack e Teams. Escolha GAIA quando quiser código disponível, auto-hospedagem e memória sob seu controle.",
     "faqs": [
       {
         "answer": "Dots é um agente persistente com computador próprio na nuvem: aprende suas preferências, guarda suas metas e segue trabalhando entre chats. GAIA é a alternativa aberta: source-available, auto-hospedável, com memória e ferramentas sob seu controle.",

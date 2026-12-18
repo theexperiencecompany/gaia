@@ -328,7 +328,7 @@
       },
       {
         "question": "¿Mis datos están seguros en el grafo de conocimiento de GAIA?",
-        "answer": "Sí. GAIA es de código abierto y puede instalarse por cuenta propia, lo que significa que puedes ejecutarlo en tu propia infraestructura con control total sobre los datos. Tu grafo de conocimiento es privado y nunca se utiliza para entrenar modelos de IA."
+        "answer": "Sí. GAIA es de código disponible y puede instalarse por cuenta propia, lo que significa que puedes ejecutarlo en tu propia infraestructura con control total sobre los datos. Tu grafo de conocimiento es privado y nunca se utiliza para entrenar modelos de IA."
       }
     ]
   },
@@ -454,16 +454,16 @@
     "definition": "La IA de código abierto se refiere a software de inteligencia artificial cuyo código fuente está disponible públicamente, permitiendo que cualquier persona inspeccione, modifique, distribuya y contribuya al proyecto.",
     "extendedDescription": "La IA de código abierto es importante por varias razones. La transparencia permite a los usuarios verificar qué hace el software con sus datos. La contribución de la comunidad acelera el desarrollo y la corrección de errores. La capacidad de autoalojamiento brinda control total de los datos. La independencia del proveedor evita el bloqueo. Y la inspección abierta del comportamiento de la IA genera confianza. En el campo de los asistentes de IA, el código abierto es especialmente valioso porque estos sistemas manejan datos personales y empresariales sensibles. Los usuarios deben poder verificar que sus correos, eventos de calendario y comunicaciones se gestionan de forma segura.",
     "keywords": [
-      "IA de código abierto",
-      "asistente de IA de código abierto",
+      "IA de código disponible",
+      "asistente de IA de código disponible",
       "IA transparente",
       "IA comunitaria",
       "código fuente de IA"
     ],
-    "howGaiaUsesIt": "GAIA es completamente de código abierto, con todo el repositorio disponible en GitHub. Esto incluye los agentes de IA, la API backend, el frontend web, la aplicación de escritorio, la aplicación móvil y todas las integraciones. Cualquiera puede inspeccionar cómo GAIA procesa los datos, aportar nuevas funciones, crear integraciones personalizadas y autohospedar la plataforma. El carácter abierto de GAIA significa que nunca tendrás que confiar tus datos personales a una caja negra. La comunidad contribuye activamente con integraciones, correcciones de errores y mejoras de funciones.",
+    "howGaiaUsesIt": "GAIA es de código disponible, con todo el repositorio disponible en GitHub. Esto incluye los agentes de IA, la API backend, el frontend web, la aplicación de escritorio, la aplicación móvil y todas las integraciones. Cualquiera puede inspeccionar cómo GAIA procesa los datos, aportar nuevas funciones, crear integraciones personalizadas y autohospedar la plataforma. El carácter abierto de GAIA significa que nunca tendrás que confiar tus datos personales a una caja negra. La comunidad contribuye activamente con integraciones, correcciones de errores y mejoras de funciones.",
     "faqs": [
       {
-        "question": "¿Puedo usar GAIA gratis? ¿Es de código abierto?",
+        "question": "¿Puedo usar GAIA gratis? ¿Es de código disponible?",
         "answer": "En parte. Todo el código de GAIA está disponible en GitHub bajo la licencia PolyForm Noncommercial (source-available, no open source en el sentido de la OSI). Puedes autohospedarlo gratis para uso no comercial, sin limitaciones de funciones (más tus propios costos de API de modelos). La versión alojada es un plan de pago de ${{PRO_MONTHLY_PRICE}}/mes con infraestructura gestionada."
       },
       {
@@ -1432,11 +1432,11 @@
       "alineación de valores en IA",
       "alineación GAIA"
     ],
-    "howGaiaUsesIt": "Los principios de alineación están integrados en el diseño de GAIA. GAIA implementa controles de intervención humana para acciones sensibles, es transparente sobre lo que hace y por qué, permite corregir y anular fácilmente sus decisiones, limita las acciones autónomas solo a las que has autorizado explícitamente y comunica claramente cualquier incertidumbre. GAIA es código abierto, por lo que su comportamiento es completamente auditable en lugar de ser una caja negra, lo cual en sí mismo es una propiedad de alineación.",
+    "howGaiaUsesIt": "Los principios de alineación están integrados en el diseño de GAIA. GAIA implementa controles de intervención humana para acciones sensibles, es transparente sobre lo que hace y por qué, permite corregir y anular fácilmente sus decisiones, limita las acciones autónomas solo a las que has autorizado explícitamente y comunica claramente cualquier incertidumbre. GAIA es de código disponible, por lo que su comportamiento es completamente auditable en lugar de ser una caja negra, lo cual en sí mismo es una propiedad de alineación.",
     "faqs": [
       {
         "question": "¿GAIA está alineada con mis objetivos?",
-        "answer": "GAIA está diseñada en torno a tus objetivos de productividad, con mecanismos explícitos de alineación: puedes configurar qué acciones requieren aprobación, GAIA explica su razonamiento, puedes anular cualquier decisión y todo su funcionamiento es de código abierto y auditable. La alineación es una consideración constante del diseño, no una solución única."
+        "answer": "GAIA está diseñada en torno a tus objetivos de productividad, con mecanismos explícitos de alineación: puedes configurar qué acciones requieren aprobación, GAIA explica su razonamiento, puedes anular cualquier decisión y todo su funcionamiento es de código disponible y auditable. La alineación es una consideración constante del diseño, no una solución única."
       },
       {
         "question": "¿Por qué importa la alineación de IA en un asistente de productividad?",
@@ -1834,7 +1834,7 @@
     "faqs": [
       {
         "question": "¿GAIA es una herramienta low-code o no-code?",
-        "answer": "GAIA es una plataforma de automatización por lenguaje natural que va más allá de low-code y no-code. Describes lo que necesitas en un lenguaje sencillo y GAIA crea y ejecuta la automatización. Sin generador visual, sin pantallas de configuración, sin necesidad de programar. Para los desarrolladores, el código abierto de GAIA permite una personalización total."
+        "answer": "GAIA es una plataforma de automatización por lenguaje natural que va más allá de low-code y no-code. Describes lo que necesitas en un lenguaje sencillo y GAIA crea y ejecuta la automatización. Sin generador visual, sin pantallas de configuración, sin necesidad de programar. Para los desarrolladores, el código disponible de GAIA permite una personalización total."
       },
       {
         "question": "¿Cómo se compara GAIA con herramientas low-code como n8n?",
@@ -2916,7 +2916,7 @@
       "soberanía de los datos autoalojados",
       "soberanía de los datos GAIA"
     ],
-    "howGaiaUsesIt": "La arquitectura de código abierto y autoalojable de GAIA aborda directamente la soberanía de los datos. Cuando alojas GAIA tú mismo, todos tus correos electrónicos, tareas, eventos del calendario e interacciones con IA permanecen en tu propia infraestructura. GAIA nunca envía tus datos a Anthropic ni a los servidores de GAIA; solo se comunica con el proveedor de LLM que configures, utilizando tu propia clave de API.",
+    "howGaiaUsesIt": "La arquitectura de código disponible y autoalojable de GAIA aborda directamente la soberanía de los datos. Cuando alojas GAIA tú mismo, todos tus correos electrónicos, tareas, eventos del calendario e interacciones con IA permanecen en tu propia infraestructura. GAIA nunca envía tus datos a Anthropic ni a los servidores de GAIA; solo se comunica con el proveedor de LLM que configures, utilizando tu propia clave de API.",
     "faqs": [
       {
         "question": "¿GAIA utiliza mis datos para entrenar modelos de IA?",
@@ -2942,7 +2942,7 @@
       "regulación de privacidad de datos",
       "GAIA GDPR"
     ],
-    "howGaiaUsesIt": "La arquitectura de GAIA respalda el cumplimiento del GDPR mediante la minimización de datos (procesa solo lo necesario), la eliminación de datos controlada por el usuario, la portabilidad de los datos (exporta tus datos en cualquier momento) y opciones de autoalojamiento que mantienen los datos personales dentro de tu jurisdicción. El código abierto de GAIA permite una inspección total de las prácticas de manejo de datos.",
+    "howGaiaUsesIt": "La arquitectura de GAIA respalda el cumplimiento del GDPR mediante la minimización de datos (procesa solo lo necesario), la eliminación de datos controlada por el usuario, la portabilidad de los datos (exporta tus datos en cualquier momento) y opciones de autoalojamiento que mantienen los datos personales dentro de tu jurisdicción. El código disponible de GAIA permite una inspección total de las prácticas de manejo de datos.",
     "faqs": [
       {
         "question": "¿GAIA cumple con el GDPR?",
@@ -3857,7 +3857,7 @@
       },
       {
         "question": "¿Es personalizable la arquitectura cognitiva de GAIA?",
-        "answer": "Sí. Como GAIA es de código abierto, su arquitectura cognitiva es completamente inspeccionable y personalizable. Puedes modificar cómo se comportan componentes específicos, añadir nuevos sistemas de memoria o cambiar el flujo de razonamiento para tipos de tareas concretas."
+        "answer": "Sí. Como GAIA es de código disponible, su arquitectura cognitiva es completamente inspeccionable y personalizable. Puedes modificar cómo se comportan componentes específicos, añadir nuevos sistemas de memoria o cambiar el flujo de razonamiento para tipos de tareas concretas."
       }
     ]
   },
@@ -4349,7 +4349,7 @@
     "faqs": [
       {
         "question": "¿GAIA almacena mis contraseñas?",
-        "answer": "No. GAIA utiliza OAuth para todas las integraciones, por lo que recibe tokens de acceso en vez de tus contraseñas. Tus contraseñas permanecen en tus cuentas y en tu gestor de contraseñas. La arquitectura de GAIA es de código abierto, lo que te permite verificar este comportamiento directamente."
+        "answer": "No. GAIA utiliza OAuth para todas las integraciones, por lo que recibe tokens de acceso en vez de tus contraseñas. Tus contraseñas permanecen en tus cuentas y en tu gestor de contraseñas. La arquitectura de GAIA es de código disponible, lo que te permite verificar este comportamiento directamente."
       },
       {
         "question": "¿Qué gestor de contraseñas se recomienda para los usuarios de GAIA?",
@@ -4988,7 +4988,7 @@
       "spear street instinct",
       "lista de espera instinct"
     ],
-    "howGaiaUsesIt": "GAIA te encuentra en los mismos lugares: funciona en WhatsApp y Telegram, no solo en la web. La diferencia es el control. GAIA es de código abierto y autoalojable con numerosas integraciones, así que un viaje que reserva conecta con tu agenda, tu bandeja y tus tareas en un sistema que puedes revisar.",
+    "howGaiaUsesIt": "GAIA te encuentra en los mismos lugares: funciona en WhatsApp y Telegram, no solo en la web. La diferencia es el control. GAIA es de código disponible y autoalojable con numerosas integraciones, así que un viaje que reserva conecta con tu agenda, tu bandeja y tus tareas en un sistema que puedes revisar.",
     "faqs": [
       {
         "question": "¿Qué hace Instinct?",
@@ -5021,7 +5021,7 @@
       },
       {
         "question": "¿En qué se diferencia Dots de un asistente de IA completo?",
-        "answer": "Ambos recuerdan y actúan. La diferencia es el control: Dots corre cerrado en la nube de OpenAI, y GAIA es de código abierto y autoalojable con memoria bajo tu control."
+        "answer": "Ambos recuerdan y actúan. La diferencia es el control: Dots corre cerrado en la nube de OpenAI, y GAIA es de código disponible y autoalojable con memoria bajo tu control."
       }
     ]
   },
@@ -5046,7 +5046,7 @@
       },
       {
         "question": "¿A dónde van los ex usuarios de Dot?",
-        "answer": "Busca un asistente con memoria real entre charlas y herramientas. GAIA es de código abierto, recuerda cómo trabajas y se conecta a tu correo y calendario."
+        "answer": "Busca un asistente con memoria real entre charlas y herramientas. GAIA es de código disponible, recuerda cómo trabajas y se conecta a tu correo y calendario."
       }
     ]
   },
@@ -5088,7 +5088,7 @@
       "omi wearable",
       "colgante ia abierto"
     ],
-    "howGaiaUsesIt": "GAIA respeta la ética abierta y la comparte: GAIA es de código abierto y autoalojable con Docker. Donde OMI se detiene en recordar, GAIA sigue hasta actuar, y vuelve el contexto capturado en correos redactados, tareas creadas y eventos programados en numerosas integraciones.",
+    "howGaiaUsesIt": "GAIA respeta la ética abierta y la comparte: GAIA es de código disponible y autoalojable con Docker. Donde OMI se detiene en recordar, GAIA sigue hasta actuar, y vuelve el contexto capturado en correos redactados, tareas creadas y eventos programados en numerosas integraciones.",
     "faqs": [
       {
         "question": "¿Cuánto cuesta OMI?",
@@ -5155,7 +5155,7 @@
     "metaTitle": "¿Qué era ChatGPT Atlas? Qué pasó y qué lo reemplaza",
     "metaDescription": "ChatGPT Atlas fue un producto de IA que ya cerró. Descubre qué pasó, qué hacía y a qué asistentes se cambian sus antiguos usuarios, GAIA incluido.",
     "definition": "ChatGPT Atlas fue un producto de IA que cerró en agosto de 2026. Sus ex usuarios que buscan un asistente más profundo suelen llegar a herramientas abiertas como GAIA.",
-    "extendedDescription": "Atlas tuvo su momento y luego se fue. El cierre de agosto de 2026 dejó usuarios con hábitos construidos sobre un producto que ya no abre.\n\nLos cierres siguen un patrón: exporta lo que puedas, encuentra el equivalente vivo más cercano y reconstruye el flujo. Los usuarios que se recuperan antes eligen herramientas que nadie les puede quitar.\n\nEse último punto favorece el código abierto. Un asistente autoalojado sigue funcionando sin importar la hoja de ruta de una empresa, que es justo la garantía que los usuarios de Atlas aprendieron a querer.",
+    "extendedDescription": "Atlas tuvo su momento y luego se fue. El cierre de agosto de 2026 dejó usuarios con hábitos construidos sobre un producto que ya no abre.\n\nLos cierres siguen un patrón: exporta lo que puedas, encuentra el equivalente vivo más cercano y reconstruye el flujo. Los usuarios que se recuperan antes eligen herramientas que nadie les puede quitar.\n\nEse último punto favorece el código disponible y el autoalojamiento. Un asistente autoalojado sigue funcionando sin importar la hoja de ruta de una empresa, que es justo la garantía que los usuarios de Atlas aprendieron a querer.",
     "keywords": [
       "chatgpt atlas",
       "qué era chatgpt atlas",
@@ -5171,7 +5171,7 @@
       },
       {
         "question": "¿Qué reemplaza a ChatGPT Atlas?",
-        "answer": "GAIA es de código abierto y autoalojable, así que ningún cierre te la puede quitar. Cubre correo, calendario, tareas y memoria en numerosas herramientas."
+        "answer": "GAIA es de código disponible y autoalojable, así que ningún cierre te la puede quitar. Cubre correo, calendario, tareas y memoria en numerosas herramientas."
       }
     ]
   },

@@ -10768,9 +10768,9 @@
   "instinct": {
     "name": "Instinct",
     "tagline": "Confiez une course par texto",
-    "description": "Instinct gère voyages et courses par texto et appel. GAIA suit cette habitude et ajoute du code ouvert, de nombreuses intégrations et l'auto-hébergement.",
+    "description": "Instinct gère voyages et courses par texto et appel. GAIA suit cette habitude et ajoute un code source disponible, de nombreuses intégrations et l'auto-hébergement.",
     "metaTitle": "GAIA vs Instinct : OS IA ouvert vs agent texto",
-    "metaDescription": "Instinct fait vos courses par texto et appel. GAIA ajoute du code ouvert, de nombreux outils et l’auto-hébergement. Comparez ces deux assistants.",
+    "metaDescription": "Instinct fait vos courses par texto et appel. GAIA ajoute un code source disponible, de nombreux outils et l’auto-hébergement. Comparez ces deux assistants.",
     "keywords": [
       "GAIA vs Instinct",
       "Instinct vs GAIA",
@@ -10824,7 +10824,7 @@
     "verdict": "Choisissez Instinct si tout votre besoin tient dans un voyage ou une course confiés par texto. Choisissez GAIA si vous voulez la même habitude du texto dans un système ouvert et auto-hébergeable avec plus d'intégrations.",
     "faqs": [
       {
-        "answer": "Oui. GAIA marche dans WhatsApp et Telegram comme sur le web, donc vous lui écrivez pareil. La différence, c'est du code ouvert, de nombreuses intégrations et une mémoire sur chaque outil lié.",
+        "answer": "Oui. GAIA marche dans WhatsApp et Telegram comme sur le web, donc vous lui écrivez pareil. La différence, c'est un code source disponible, de nombreuses intégrations et une mémoire sur chaque outil lié.",
         "question": "Puis-je écrire à GAIA comme j'écris à Instinct ?"
       },
       {
@@ -10888,7 +10888,7 @@
       "Agent toujours actif qui continue après la fin du chat",
       "Soutenu par OpenAI, donc il progresse avec leurs modèles"
     ],
-    "verdict": "Choisissez OpenAI Dots pour un agent toujours actif dans ChatGPT, Slack et Teams. Choisissez GAIA quand vous voulez du code ouvert, de l'auto-hébergement et une mémoire sous votre contrôle.",
+    "verdict": "Choisissez OpenAI Dots pour un agent toujours actif dans ChatGPT, Slack et Teams. Choisissez GAIA quand vous voulez un code source disponible, de l'auto-hébergement et une mémoire sous votre contrôle.",
     "faqs": [
       {
         "answer": "Dots est un agent persistant avec son propre ordinateur dans le cloud : il apprend vos préférences, garde vos buts et continue entre les chats. GAIA est l'alternative ouverte : source-available, auto-hébergeable, avec mémoire et outils sous votre contrôle.",

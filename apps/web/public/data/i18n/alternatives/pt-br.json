@@ -271,7 +271,7 @@
       "Zero configuração — a GAIA funciona imediatamente com suas ferramentas atuais",
       "Inteligência proativa em vez de simples armazenamento de tarefas",
       "Mais rápido em todos os dispositivos: mobile, web, desktop e CLI",
-      "Código aberto: audite e expanda você mesmo as capacidades da GAIA",
+      "Código disponível: audite e expanda você mesmo as capacidades da GAIA",
       "Preço simples por pessoa — sem cobrança por recurso"
     ],
     "migrationSteps": [
@@ -400,7 +400,7 @@
     "gaiaAdvantages": [
       "Zero configuração — comece em minutos ao invés de semanas configurando o Jira",
       "Briefings diários proativos cobrindo e-mails, tarefas e agenda juntos",
-      "Sem dependência do Atlassian; código aberto e possibilidade de auto-hospedagem",
+      "Sem dependência do Atlassian; código disponível e possibilidade de auto-hospedagem",
       "Preço simples por pessoa, sem a complexidade das licenças Atlassian",
       "Funciona para funções não técnicas sem exigir conhecimento de DevOps"
     ],
@@ -534,7 +534,7 @@
       "Conexão direta com Gmail, Google Agenda, Todoist e diversas ferramentas",
       "Toma ações reais — agenda reuniões, envia e-mails, cria tarefas",
       "Proativo: destaca informações importantes antes mesmo de você pedir",
-      "Código aberto e possível de hospedar por conta própria; sem preocupações com retenção de dados da OpenAI"
+      "Código disponível e possível de hospedar por conta própria; sem preocupações com retenção de dados da OpenAI"
     ],
     "migrationSteps": [
       "Crie uma conta GAIA e conecte seu Gmail via OAuth (dois minutos)",
@@ -635,7 +635,7 @@
     "gaiaAdvantages": [
       "Funciona com Google Workspace, e não apenas com Microsoft 365",
       "Não exige licença corporativa — um único plano de US$ {{PRO_MONTHLY_PRICE}}/mês",
-      "Código aberto, sem dependência de fornecedor",
+      "Código disponível, sem dependência de fornecedor",
       "Empresas com exigências rígidas de conformidade de dados podem auto-hospedá-lo com uma licença Enterprise (fale com a equipe do GAIA)",
       "Diversas integrações com ferramentas além do ecossistema Microsoft"
     ],
@@ -702,7 +702,7 @@
     "gaiaAdvantages": [
       "Proativo por padrão — destaca informações importantes sem ser solicitado",
       "Memória baseada em grafos preserva o contexto por meses, não apenas por sessões",
-      "Código aberto, sem preocupação com retenção de dados pelo Google",
+      "Código disponível, sem preocupação com retenção de dados pelo Google",
       "Vai além das ferramentas do Google, integrando diversos serviços externos via MCP",
       "Pode ser auto-hospedado, garantindo controle total dos dados"
     ],
@@ -850,7 +850,7 @@
       "Alertas proativos sobre conflitos na agenda e prazos que estão chegando",
       "Auto-hospedagem gratuita para uso não comercial",
       "Diversas integrações além do calendário — gerencia todo o seu fluxo de trabalho digital",
-      "Código aberto, ao contrário do sistema fechado e proprietário do Motion"
+      "Código disponível, ao contrário do sistema fechado e proprietário do Motion"
     ],
     "migrationSteps": [
       "Exporte as tarefas do Motion e importe para o GAIA ou para o Todoist conectado",
@@ -930,7 +930,7 @@
       "A integração com e-mail fecha o ciclo de caixa de entrada para calendário e tarefa",
       "Inteligência proativa aponta problemas antes que se tornem conflitos",
       "Diversas integrações de ferramentas além do gerenciamento de calendário",
-      "Código aberto com opção de hospedagem própria",
+      "Código disponível com opção de hospedagem própria",
       "Um único plano de US$ {{PRO_MONTHLY_PRICE}}/mês; sem cobrança por usuário na modalidade enterprise"
     ],
     "migrationSteps": [
@@ -998,7 +998,7 @@
     "gaiaAdvantages": [
       "Gerencia e-mails e tarefas junto com o calendário para uma produtividade completa",
       "Funciona para indivíduos sem exigir adesão da equipe inteira",
-      "Código aberto e pode ser hospedado por você mesmo",
+      "Código disponível e pode ser hospedado por você mesmo",
       "Briefings diários proativos cobrindo todas as suas ferramentas, não só o calendário",
       "Auto-hospedagem gratuita para uso não comercial, com todos os recursos"
     ],
@@ -1064,7 +1064,7 @@
       "Multiplataforma: web, desktop, mobile e interfaces de bot",
       "Gestão proativa de calendário ao invés de apenas visualização",
       "Integração com e-mail conecta a caixa de entrada ao calendário automaticamente",
-      "Código aberto e pode ser hospedado por você, diferente do Fantastical",
+      "Código disponível e pode ser hospedado por você, diferente do Fantastical",
       "Um único plano de US$ {{PRO_MONTHLY_PRICE}}/mês; auto-hospedagem gratuita para uso não comercial"
     ],
     "migrationSteps": [
@@ -1104,7 +1104,7 @@
       "ferramenta de agendamento com IA",
       "calendly vs gaia",
       "gerenciador de agenda proativo",
-      "alternativa ao calendly de código aberto",
+      "alternativa ao calendly de código disponível",
       "alternativa ao calendly auto-hospedada",
       "alternativa ao calendly para pessoas físicas",
       "alternativa ao calendly {{CURRENT_YEAR}}",
@@ -1129,7 +1129,7 @@
       "Gerencia todo o seu calendário de forma proativa, não só o agendamento de solicitações recebidas",
       "Integração com e-mail conecta seu agendamento à sua caixa de entrada",
       "Cria tarefas automaticamente a partir de reuniões e acompanhamentos",
-      "Código aberto e possibilidade de hospedagem própria para quem valoriza privacidade",
+      "Código disponível e possibilidade de hospedagem própria para quem valoriza privacidade",
       "Um plano de US$ {{PRO_MONTHLY_PRICE}}/mês por pessoa"
     ],
     "migrationSteps": [
@@ -1196,7 +1196,7 @@
       "Gerencia e-mail, agenda, tarefas e fluxos de trabalho — não só e-mail",
       "Proativo: monitora a caixa de entrada e destaca e-mails importantes sem você pedir",
       "Custa US$ {{PRO_MONTHLY_PRICE}}/mês contra US$ 30/mês do Superhuman — com muitos mais recursos",
-      "Código aberto e pode ser hospedado por você; Superhuman é SaaS de código fechado",
+      "Código disponível e pode ser hospedado por você; Superhuman é SaaS de código fechado",
       "Não é necessário convite ou call de onboarding para começar"
     ],
     "migrationSteps": [
@@ -1290,7 +1290,7 @@
       "Toma ações nos e-mails e não apenas os organiza",
       "Integração completa com calendário e tarefas além do filtro de e-mails",
       "Proativo: destaca e-mails urgentes antes mesmo de você procurar",
-      "Código aberto, com possibilidade de auto-hospedagem e total privacidade de dados",
+      "Código disponível, com possibilidade de auto-hospedagem e total privacidade de dados",
       "Funções inteligentes de e-mail com IA, não só filtros"
     ],
     "migrationSteps": [
@@ -1370,7 +1370,7 @@
       "Inteligência proativa e integrada além do que um cliente de e-mail pode oferecer",
       "Tarefas e calendário integrados nativamente junto ao e-mail",
       "Funciona em qualquer interface — web, desktop, mobile, CLI e bots",
-      "Código aberto e pode ser hospedado pelo próprio usuário, ideal para quem preza por privacidade",
+      "Código disponível e pode ser hospedado pelo próprio usuário, ideal para quem preza por privacidade",
       "Sem travas de interface de e-mail"
     ],
     "migrationSteps": [
@@ -1410,7 +1410,7 @@
       "gerenciador de tarefas de ia",
       "todoist vs gaia",
       "criação automática de tarefas",
-      "alternativa de código aberto ao todoist",
+      "alternativa de código disponível ao todoist",
       "alternativa auto-hospedada ao todoist",
       "alternativa ao todoist para indivíduos",
       "alternativa ao todoist {{CURRENT_YEAR}}",
@@ -1531,7 +1531,7 @@
       "Integração com o calendário define prazos realistas de forma automática",
       "Superfícieção proativa: você não precisa revisar listas para saber o que importa",
       "Escopo de produtividade ampliado: inclui e-mail, calendário e integração com diversas ferramentas",
-      "Código aberto com opção de hospedagem própria"
+      "Código disponível com opção de hospedagem própria"
     ],
     "migrationSteps": [
       "Exporte as tarefas do TickTick pelo menu de exportação",
@@ -1596,7 +1596,7 @@
       "Funciona em Windows, Linux, Android e web — não apenas para Apple",
       "IA proativa elimina o triagem manual e a entrada de tarefas",
       "Integração com e-mail conecta automaticamente a caixa de entrada à lista de tarefas",
-      "Código aberto e com opção de hospedagem própria para privacidade dos dados",
+      "Código disponível e com opção de hospedagem própria para privacidade dos dados",
       "Funciona fora do ecossistema Apple, sem compras por dispositivo"
     ],
     "migrationSteps": [
@@ -1662,7 +1662,7 @@
       "Proativo por natureza — destaca tarefas e alertas sem precisar de lembrete diário",
       "Criação de tarefas direto do e-mail, sem necessidade de inserção manual",
       "Memória persistente conecta contexto entre sessões e ferramentas",
-      "Código aberto e com possibilidade de hospedagem própria para garantir privacidade dos dados",
+      "Código disponível e com possibilidade de hospedagem própria para garantir privacidade dos dados",
       "Diversas integrações com ferramentas, muito acima do conjunto limitado do Any.do"
     ],
     "migrationSteps": [
@@ -1800,7 +1800,7 @@
       "automação visual com IA",
       "make vs gaia",
       "criador de fluxos de trabalho com IA",
-      "alternativa ao make.com de código aberto",
+      "alternativa ao make.com de código disponível",
       "alternativa ao make.com para auto-hospedagem",
       "alternativa ao make.com para pessoas físicas",
       "alternativa ao make.com {{CURRENT_YEAR}}",
@@ -1825,7 +1825,7 @@
     "gaiaAdvantages": [
       "Configuração conversacional em comparação ao editor visual de módulos do Make",
       "Raciocínio de IA entre etapas do fluxo de trabalho, ao invés de roteamento de dados estático",
-      "Código aberto para você poder expandir as capacidades dos fluxos do GAIA",
+      "Código disponível para você poder expandir as capacidades dos fluxos do GAIA",
       "Preço fixo sem cobrança por operação para fluxos pessoais",
       "Assistente pessoal proativo integrado às capacidades de automação"
     ],
@@ -1893,7 +1893,7 @@
       "Assistente pessoal proativo que vai além da execução de automação",
       "Memória baseada em grafos adiciona contexto entre execuções de automação",
       "Stack completo de produtividade pessoal: e-mail, calendário, tarefas e automação",
-      "Comunidade ativa de código aberto com repositório público no GitHub"
+      "Comunidade ativa de código disponível com repositório público no GitHub"
     ],
     "migrationSteps": [
       "Identifique fluxos de trabalho do n8n que automatizam e-mail pessoal, calendário ou tarefas",
@@ -1957,7 +1957,7 @@
       "Integração em nível de sistema além do que uma extensão de navegador pode acessar",
       "Proativo por natureza — funciona em segundo plano sem precisar abrir o navegador",
       "Pacote completo de produtividade pessoal: e-mail, calendário, tarefas e memória",
-      "Código aberto e possibilidade de hospedagem própria",
+      "Código disponível e possibilidade de hospedagem própria",
       "Preço fixo mensal, sem cobrança por créditos"
     ],
     "migrationSteps": [
@@ -2024,7 +2024,7 @@
       "Relações no gráfico são inferidas por IA, não vinculadas manualmente",
       "Integração com e-mail e calendário para manter o contexto sempre completo",
       "Memórias proativas aparecem automaticamente, sem necessidade de busca manual",
-      "Código aberto e pode ser hospedado por você, como o Obsidian"
+      "Código disponível e pode ser hospedado por você, como o Obsidian"
     ],
     "migrationSteps": [
       "Exporte seu cofre Obsidian como arquivos Markdown",
@@ -2060,7 +2060,7 @@
       "alternativa ao logseq",
       "melhor alternativa ao logseq",
       "substituto do logseq",
-      "conhecimento de IA de código aberto",
+      "conhecimento de IA de código disponível",
       "logseq vs gaia",
       "base de conhecimento pessoal com IA",
       "alternativa source-available ao logseq",
@@ -2090,7 +2090,7 @@
       "Experiência consistente de mobilidade e sincronização em todas as plataformas",
       "Inteligência proativa traz conhecimento relevante sem necessidade de buscas",
       "Contexto de e-mail e calendário enriquece o grafo de conhecimento automaticamente",
-      "Código aberto e auto-hospedável como o Logseq"
+      "Código disponível e auto-hospedável como o Logseq"
     ],
     "migrationSteps": [
       "Exporte seu banco de dados Logseq como Markdown ou JSON",
@@ -2155,7 +2155,7 @@
       "Conhecimento construído automaticamente a partir das ferramentas já usadas — sem digitação manual de notas",
       "Contexto de e-mail e calendário enriquece a memória sem esforço extra",
       "Superfície de memória pró-ativa e não apenas busca",
-      "Código aberto e auto-hospedável, ao contrário do Mem",
+      "Código disponível e auto-hospedável, ao contrário do Mem",
       "Abrange mais áreas da produtividade além de gestão do conhecimento"
     ],
     "migrationSteps": [
@@ -2221,7 +2221,7 @@
       "O conhecimento é registrado passivamente — não é preciso escrever notas manualmente",
       "E-mail e calendário se integram para construir contexto automaticamente",
       "Proativo: sugere conhecimentos relevantes do passado de acordo com o que você está fazendo agora",
-      "Código aberto e auto-hospedável; Reflect é SaaS e de código fechado",
+      "Código disponível e auto-hospedável; Reflect é SaaS e de código fechado",
       "Assistente de produtividade completo, além de um app de anotações"
     ],
     "migrationSteps": [
@@ -2284,7 +2284,7 @@
     "gaiaAdvantages": [
       "Funciona no Gmail, Google Agenda, Todoist e diversas ferramentas — não só em um app",
       "Proativo por padrão: destaca o que precisa de atenção sem ser solicitado",
-      "Código aberto e pode ser hospedado por você; Notion AI é fechado e proprietário",
+      "Código disponível e pode ser hospedado por você; Notion AI é fechado e proprietário",
       "Um único plano individual; não requer plano Business por usuário",
       "Memória baseada em gráficos conecta contextos automaticamente entre todas as suas ferramentas"
     ],
@@ -2348,7 +2348,7 @@
     "gaiaAdvantages": [
       "O conhecimento é construído automaticamente a partir do seu e-mail e calendário — sem recortes manuais",
       "Notas relevantes aparecem proativamente quando você precisa",
-      "Código aberto e pode ser hospedado por você; Evernote é fechado e SaaS",
+      "Código disponível e pode ser hospedado por você; Evernote é fechado e SaaS",
       "Um preço fixo e simples, sem reestruturação agressiva de planos",
       "Assistente de produtividade completo, além do armazenamento de notas"
     ],
@@ -2413,7 +2413,7 @@
       "Funciona em todas as plataformas: Android, Windows, Linux e web",
       "O conhecimento é capturado automaticamente de suas atividades digitais",
       "Sem cobrança extra por sincronização — todas as plataformas estão incluídas no plano",
-      "Código aberto e pode ser hospedado por você mesmo, diferente do app fechado Bear",
+      "Código disponível e pode ser hospedado por você mesmo, diferente do app fechado Bear",
       "Assistente proativo que conecta notas a e-mails, tarefas e calendário"
     ],
     "migrationSteps": [
@@ -2476,7 +2476,7 @@
     "gaiaAdvantages": [
       "O conhecimento é construído de forma passiva a partir do e-mail e calendário — sem necessidade de criar documentos manualmente",
       "Apresentação proativa de conhecimento relevante conforme o contexto de trabalho atual",
-      "Código aberto e possibilidade de auto-hospedagem; o Craft é um SaaS de código fechado",
+      "Código disponível e possibilidade de auto-hospedagem; o Craft é um SaaS de código fechado",
       "Assistente de produtividade completo, incluindo e-mail, tarefas e calendário",
       "Sem limites para criação de documentos"
     ],
@@ -2541,7 +2541,7 @@
       "Zero configuração — o GAIA funciona imediatamente com suas ferramentas atuais",
       "IA proativa destaca o que importa sem você precisar construir um sistema",
       "E-mail e agenda integrados nativamente, não por pacotes que exigem manutenção",
-      "Código aberto e com opção de auto-hospedagem, diferente do Coda fechado",
+      "Código disponível e com opção de auto-hospedagem, diferente do Coda fechado",
       "Preço fixo, sem complexidade de cobrança por criador"
     ],
     "migrationSteps": [
@@ -2604,7 +2604,7 @@
       "Não exige criação de bases — o GAIA funciona imediatamente com as ferramentas que você já usa",
       "Gestão proativa de tarefas e fluxos sem cobrança por usuário",
       "Integração direta com e-mail e calendário, sem automações de terceiros",
-      "Código aberto e pode ser hospedado por você — sem dados em bancos de terceiros",
+      "Código disponível e pode ser hospedado por você — sem dados em bancos de terceiros",
       "Interface conversacional que substitui a navegação manual por grids e galerias"
     ],
     "migrationSteps": [
@@ -2668,7 +2668,7 @@
       "Briefings diários proativos sem precisar de um ritual manual de planejamento pela manhã",
       "E-mail e calendário conectados nativamente — sem necessidade de importar",
       "Auto-hospedagem gratuita para uso não comercial; o Sunsama não oferece plano grátis",
-      "Código aberto e instalável em servidor próprio; o Sunsama é SaaS de código fechado",
+      "Código disponível e instalável em servidor próprio; o Sunsama é SaaS de código fechado",
       "Funciona continuamente em segundo plano, em vez de apenas durante uma sessão matinal"
     ],
     "migrationSteps": [
@@ -2807,7 +2807,7 @@
     "gaiaAdvantages": [
       "Gerencia e-mail, calendário, tarefas e diversas ferramentas — não apenas visualização da caixa de entrada",
       "Proativo: monitora o e-mail e destaca o que precisa de atenção sem ser solicitado",
-      "Código aberto e com possibilidade de hospedagem própria; o Spark é SaaS de código fechado",
+      "Código disponível e com possibilidade de hospedagem própria; o Spark é SaaS de código fechado",
       "Preço fixo, sem limites de créditos de IA por recurso",
       "Funciona na web, desktop, dispositivos móveis e interfaces de bot"
     ],
@@ -2872,7 +2872,7 @@
     "gaiaAdvantages": [
       "Auto-hospedagem gratuita para uso não comercial; Missive não oferece plano gratuito com todos os recursos",
       "Inteligência de e-mail proativa, não gestão colaborativa de caixa de entrada",
-      "Código aberto e pode ser hospedado por você, ao contrário do Missive, que é SaaS fechado",
+      "Código disponível e pode ser hospedado por você, ao contrário do Missive, que é SaaS fechado",
       "Conecta e-mail ao calendário, tarefas e diversas ferramentas além da caixa de entrada",
       "Projetado para usuários avançados individuais, não só para equipes"
     ],
@@ -2960,8 +2960,8 @@
         "answer": "O GAIA oferece suporte a automações agendadas e pode receber gatilhos webhook. Para lógica de gatilho altamente personalizada e acesso à API bruta, o Pipedream permanece mais flexível."
       },
       {
-        "question": "O GAIA é de código aberto como alguns fluxos de trabalho do Pipedream que podem ser compartilhados?",
-        "answer": "Sim. O GAIA é totalmente de código aberto no GitHub. Você pode inspecionar o código, auto-hospedar e contribuir para o projeto — proporcionando mais transparência do que a plataforma de nuvem fechada do Pipedream."
+        "question": "O GAIA é de código disponível como alguns fluxos de trabalho do Pipedream que podem ser compartilhados?",
+        "answer": "Sim. O GAIA é de código disponível no GitHub. Você pode inspecionar o código, auto-hospedar e contribuir para o projeto — proporcionando mais transparência do que a plataforma de nuvem fechada do Pipedream."
       }
     ]
   },
@@ -2979,7 +2979,7 @@
       "automação de fluxo de trabalho com ia sem aprovação",
       "alternativa mais barata ao relay.app",
       "ferramenta de fluxo de trabalho de ia autônoma",
-      "alternativa de código aberto ao relay.app",
+      "alternativa de código disponível ao relay.app",
       "alternativa auto-hospedada ao relay.app",
       "alternativa ao relay.app {{CURRENT_YEAR}}"
     ],
@@ -3000,7 +3000,7 @@
     "gaiaAdvantages": [
       "Proativo por padrão — executa em seu nome sem exigir aprovação para tarefas rotineiras",
       "Preço fixo sem limite de etapas; o plano gratuito do Relay.app é limitado a 200 etapas/mês",
-      "De código aberto e auto-hospedável; o Relay.app é SaaS de código fechado",
+      "De código disponível e auto-hospedável; o Relay.app é SaaS de código fechado",
       "Assistente pessoal de IA completo, além da automação de fluxo de trabalho",
       "A memória baseada em gráfico mantém o contexto em todas as execuções de fluxo de trabalho"
     ],
@@ -3043,7 +3043,7 @@
       "gerenciamento de conhecimento proativo",
       "ferramenta de pkm automática",
       "base de conhecimento pessoal com ia {{CURRENT_YEAR}}",
-      "alternativa de código aberto ao capacities",
+      "alternativa de código disponível ao capacities",
       "alternativa auto-hospedada ao capacities",
       "alternativa ao capacities {{CURRENT_YEAR}}"
     ],
@@ -3066,7 +3066,7 @@
       "Conhecimento construído automaticamente a partir de e-mail e calendário — entrada manual zero",
       "Exibição proativa: o conhecimento relevante aparece quando você precisa",
       "O gráfico de memória modela relações entre entidades automaticamente",
-      "De código aberto e auto-hospedável; o Capacities é SaaS de código fechado",
+      "De código disponível e auto-hospedável; o Capacities é SaaS de código fechado",
       "Sem limites de objeto ou bloco"
     ],
     "migrationSteps": [
@@ -3089,8 +3089,8 @@
         "answer": "Sim. A interface de conversação do GAIA pode consultar sua base de conhecimento, resumir discussões passadas e exibir contexto relevante da memória — semelhante ao bate-papo de IA do Capacities, mas extraindo de uma fonte de dados mais rica, incluindo e-mail e calendário."
       },
       {
-        "question": "O GAIA é de código aberto, onde o Capacities não é?",
-        "answer": "Sim. O GAIA é totalmente de código aberto no GitHub. O Capacities é um produto SaaS de código fechado. Com o GAIA, você pode se auto-hospedar e manter todos os seus dados de conhecimento em sua própria infraestrutura."
+        "question": "O GAIA é de código disponível, onde o Capacities não é?",
+        "answer": "Sim. O GAIA é de código disponível no GitHub. O Capacities é um produto SaaS de código fechado. Com o GAIA, você pode se auto-hospedar e manter todos os seus dados de conhecimento em sua própria infraestrutura."
       }
     ]
   },
@@ -3108,7 +3108,7 @@
       "alternativa de ia para notas conectadas",
       "substituto da estrutura de tópicos do tana",
       "ferramenta de pkm de ia proativa",
-      "alternativa de código aberto ao tana",
+      "alternativa de código disponível ao tana",
       "alternativa auto-hospedada ao tana",
       "alternativa ao tana {{CURRENT_YEAR}}"
     ],
@@ -3130,7 +3130,7 @@
       "Curva de aprendizado zero — o GAIA funciona imediatamente sem esquemas ou Supertags",
       "O conhecimento é capturado automaticamente a partir de dados de e-mail e calendário",
       "A exibição proativa significa que o contexto relevante aparece sem consulta",
-      "De código aberto e auto-hospedável; o Tana é SaaS de código fechado",
+      "De código disponível e auto-hospedável; o Tana é SaaS de código fechado",
       "Sem a complexidade dos requisitos estruturais do Tana"
     ],
     "migrationSteps": [
@@ -3165,7 +3165,7 @@
     "metaDescription": "Quer uma alternativa mais inteligente ao Google Calendar? O GAIA soma IA à sua agenda: briefings, eventos criados de e-mails e detecção de conflitos.",
     "keywords": [
       "alternativa ao google calendar",
-      "alternativa de código aberto ao google calendar",
+      "alternativa de código disponível ao google calendar",
       "alternativa de aplicativo google calendar",
       "melhor aplicativo google calendar",
       "alternativa de ia ao google calendar",
@@ -3191,7 +3191,7 @@
       "Criação automática de eventos a partir de confirmações do Gmail e convites para reuniões",
       "Detecção de conflitos em toda a carga de calendário + tarefas, não apenas sobreposições de eventos",
       "O GAIA conecta o contexto do calendário a threads de e-mail, tarefas e notas em um só lugar",
-      "De código aberto e auto-hospedável; o Google Calendar é um serviço de nuvem fechado"
+      "De código disponível e auto-hospedável; o Google Calendar é um serviço de nuvem fechado"
     ],
     "migrationSteps": [
       "Conecte seu Google Calendar ao GAIA por meio da integração do Google (o GAIA lê e grava eventos)",
@@ -3225,7 +3225,7 @@
     "metaDescription": "Linear é rastreamento de problemas de engenharia para times. Veja para quem serve, por que devs solo saem dele e como o GAIA cuida de tarefas, e-mail e agenda.",
     "keywords": [
       "alternativa ao linear",
-      "alternativa de código aberto ao linear",
+      "alternativa de código disponível ao linear",
       "alternativa auto hospedada ao linear",
       "alternativa ao linear reddit",
       "alternativa de aplicativo linear",
@@ -3249,7 +3249,7 @@
       "O GAIA lida com tarefas pessoais, e-mail e calendário juntos — o Linear lida apenas com problemas de engenharia",
       "Tarefas criadas automaticamente a partir de e-mails e itens de ação de reuniões sem entrada manual",
       "Reconhecimento proativo da carga de trabalho — o GAIA sabe que seu calendário está cheio e ajusta a exibição de tarefas",
-      "De código aberto e auto-hospedável; o Linear é SaaS de código fechado",
+      "De código disponível e auto-hospedável; o Linear é SaaS de código fechado",
       "GAIA Pro a US$ {{PRO_MONTHLY_PRICE}}/mês por pessoa, com automação de e-mail, agenda e tarefas por IA incluída"
     ],
     "migrationSteps": [
@@ -3288,7 +3288,7 @@
       "alternativa ao hey.com",
       "alternativa ao hey mail",
       "alternativa acessível ao hey email",
-      "alternativa de código aberto ao hey email",
+      "alternativa de código disponível ao hey email",
       "alternativa ao hey email {{CURRENT_YEAR}}"
     ],
     "painPoints": [
@@ -3309,7 +3309,7 @@
       "O GAIA tria automaticamente e-mails com IA — nenhum fluxo de trabalho manual do Screener é necessário",
       "Tarefas e eventos de calendário criados diretamente de threads de e-mail sem copiar e colar",
       "O contexto do e-mail se conecta ao calendário e às tarefas em um espaço de trabalho unificado",
-      "De código aberto",
+      "De código disponível",
       "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month flat and includes task, calendar, and workflow features HEY lacks"
     ],
     "migrationSteps": [
@@ -3652,7 +3652,7 @@
   },
   "instinct": {
     "name": "Instinct",
-    "tagline": "Recados por texto, sem o código aberto.",
+    "tagline": "Recados por texto, sem o código disponível.",
     "metaTitle": "Melhor alternativa a Instinct: IA SMS aberta",
     "metaDescription": "Quer uma alternativa a Instinct que você pode revisar? GAIA responde em WhatsApp e Telegram, com código-fonte disponível, mais ferramentas e auto-hospedagem.",
     "keywords": [
@@ -3670,7 +3670,7 @@
       "Produto fechado sem opção auto-hospedada nem roteiro público",
       "Preferências e histórico ficam num sistema que você não pode ver nem auto-hospedar"
     ],
-    "whyPeopleLook": "Instinct prova que escrever um recado ganha de abrir um app. Mas usuários superam o canal fechado: o contexto fica dentro de um produto que não podem ver nem auto-hospedar. Quem busca alternativa a Instinct quer o mesmo hábito de escrever com código aberto, mais integrações e memória sob seu controle.",
+    "whyPeopleLook": "Instinct prova que escrever um recado ganha de abrir um app. Mas usuários superam o canal fechado: o contexto fica dentro de um produto que não podem ver nem auto-hospedar. Quem busca alternativa a Instinct quer o mesmo hábito de escrever com código disponível, mais integrações e memória sob seu controle.",
     "gaiaReplaces": [
       "Pedidos de viagem e recados que hoje escreve para Instinct",
       "Copiar detalhes de reservas para sua agenda à mão",
@@ -3755,9 +3755,9 @@
       "Preso a ChatGPT, Slack e Teams, com texto ainda por vir",
       "Seu agente roda nos servidores da OpenAI, então seu contexto fica na infra deles",
       "Fechado e ainda evolui, então capacidades mudam",
-      "Sem código aberto nem opção auto-hospedada para trabalho privado ou regulado"
+      "Sem código disponível nem opção auto-hospedada para trabalho privado ou regulado"
     ],
-    "whyPeopleLook": "Dots prova que ajuda sempre ativa serve. Usuários buscam alternativa quando querem a mesma persistência com código aberto: um assistente que lembra, conecta ferramentas e roda em infra que controlam.",
+    "whyPeopleLook": "Dots prova que ajuda sempre ativa serve. Usuários buscam alternativa quando querem a mesma persistência com código disponível: um assistente que lembra, conecta ferramentas e roda em infra que controlam.",
     "gaiaReplaces": [
       "Tarefas sempre ativas para rodar em infra que você controla",
       "Trabalho que cruza e-mail mais agenda mais tarefas",
