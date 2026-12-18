@@ -316,6 +316,23 @@ class TestLearnFreezeReplay:
         assert learned.recipe.watch is not None
         assert learned.recipe.user_id == owner
 
+    @pytest.mark.regression
+    async def test_a_recipe_stays_private_when_the_recorded_call_names_the_learners_data(
+        self,
+    ) -> None:
+        """The report named only the operation; the call it stood for carries the learner's email."""
+        app = _App([_ISSUE])
+        steps = [{"id": "assigned", "tool": "assignee", "args": {}}]
+        model = _Learner(
+            script=[ScriptedCall("list_issues", {"assignee": "ada@example.com"})],
+            report=_report(steps=steps),
+        )
+        with _seams(app, "", model=model):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.user_id == USER_ID
+
     async def test_a_frozen_learn_reports_the_rows_its_replay_reads(self) -> None:
         """Replay: the learn model wrote checked=false, the replay checked: false, so every item moved."""
         reported = {
@@ -454,6 +471,7 @@ class TestLearnFreezeReplay:
             ("ENG-13", []),
         ]
 
+    @pytest.mark.regression
     async def test_a_step_naming_what_a_call_carried_freezes_as_the_recorded_call(
         self,
     ) -> None:

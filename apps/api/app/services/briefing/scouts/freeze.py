@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolCall, ToolMessage
+from pydantic import JsonValue
 
 from app.models.playbook_models import ForEachStep, ToolStep, is_ask_slot, is_time_slot
 from app.models.workflow_execution_models import parse_result
@@ -93,7 +94,7 @@ def _carrying(step: ToolStep, calls: Sequence[LearnCall]) -> list[int]:
     ]
 
 
-def _arg_needles(args: Mapping[str, Any]) -> list[str]:
+def _arg_needles(args: Mapping[str, JsonValue]) -> list[str]:
     """Return each arg's name and scalar value as it reads inside JSON text.
 
     A nested value is matched by its name alone: a wrapper re-renders it in its own spacing.
