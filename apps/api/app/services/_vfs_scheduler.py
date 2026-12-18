@@ -57,6 +57,9 @@ class HashedSyncSpec(Generic[ProjectionT]):
     guide_md: str
     catalog_marker_path_fn: Callable[[Path], Path]
     log_name: str
+    # Fills in what fetch_fn left out (large bodies), for the docs whose files are stale;
+    # an area whose fetch already carries everything leaves it None.
+    complete_fn: Callable[[str, list[ProjectionT]], Awaitable[list[ProjectionT]]] | None = None
 
 
 async def run_hashed_sync(user_id: str, spec: HashedSyncSpec[ProjectionT]) -> int:
@@ -78,6 +81,8 @@ async def run_hashed_sync(user_id: str, spec: HashedSyncSpec[ProjectionT]) -> in
         # read or write is a network round trip (3.4s of loop time in 17min, prod).
         if await asyncio.to_thread(read_marker, marker_path) == expected:
             return 0
+        if spec.complete_fn is not None:
+            docs = await spec.complete_fn(user_id, docs)
         written = await asyncio.to_thread(spec.materialize_fn, u_root, docs, spec.guide_md)
         await asyncio.to_thread(write_marker, marker_path, expected)
         log.set(vfs_sync={"name": spec.log_name, "written": written, "total": len(docs)})
