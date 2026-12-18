@@ -1,7 +1,7 @@
 """The rules a user sets in chat for how the brief reads each app ("stop showing X", "only DMs").
 
-Revision ID: 0011_brief_app_preferences
-Revises: 0010_scout_app_states
+Revision ID: 0017_brief_app_preferences
+Revises: 0016_scout_app_states
 Create Date: 2026-12-19
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0011_brief_app_preferences"
-down_revision: str | Sequence[str] | None = "0010_scout_app_states"
+revision: str = "0017_brief_app_preferences"
+down_revision: str | Sequence[str] | None = "0016_scout_app_states"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
