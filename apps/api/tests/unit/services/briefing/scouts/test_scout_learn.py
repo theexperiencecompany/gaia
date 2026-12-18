@@ -15,9 +15,12 @@ from langchain_core.tools import BaseTool, tool
 import pytest
 import time_machine
 
+from app.agents.llm.client import StructuredCallOptions
+from app.constants.llm import ReasoningLevel
 from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
 from app.models.scout_models import LearnQuestion
 from app.services.briefing.scouts import learn
+from app.services.briefing.scouts.args import CallContext
 from app.services.briefing.scouts.learn import (
     LearnAnswer,
     LearnedCall,
@@ -485,3 +488,29 @@ async def test_a_lookup_whose_records_lack_the_field_named_still_runs_over_its_l
 
     assert "brands" not in learned.dropped
     assert learned.recipe is not None and learned.recipe.watch is not None
+
+
+def test_the_same_tools_in_any_order_give_the_same_prompt(apps: Apps) -> None:
+    """Dec 19 live: verdicts varied run to run; an MCP may list its tools in any order."""
+    forward = {"get_dm_events": get_dm_events, "recent_search": recent_search}
+    backward = {"recent_search": recent_search, "get_dm_events": get_dm_events}
+
+    assert learn_prompt(TWITTER, forward, None, []) == learn_prompt(TWITTER, backward, None, [])
+
+
+async def test_the_learn_samples_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reasoning drops the temperature, so the learn runs with neither: one tool list, one answer."""
+    seen: dict[str, object] = {}
+
+    async def structured(schema: object, prompt: str, **kwargs: object) -> LearnAnswer:
+        seen.update(kwargs)
+        return LearnAnswer(utility=True, lookups=[], calls=[])
+
+    monkeypatch.setattr(learn, "ainvoke_structured", structured)
+    run = learn._Run(ADA, "u1", TWITTER, {}, CallContext({}, _NOW))
+
+    await learn._decide(run, "prompt")
+
+    options = seen["options"]
+    assert isinstance(options, StructuredCallOptions)
+    assert (options.reasoning, options.temperature) == (ReasoningLevel.OFF, 0.0)

@@ -12,7 +12,7 @@ from app.agents.prompts.brief_fact_prompts import (
     REASSIGNED,
     RETITLED,
 )
-from app.constants.briefing import TITLE_WORD, URGENT_STATE
+from app.constants.briefing import HEALTHY_STATE, TITLE_WORD, URGENT_STATE
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, OutsideRef
 from app.models.brief_item_models import ItemState
 from app.models.scout_models import (
@@ -111,6 +111,22 @@ def _rank(
     )
 
 
+#: The questions whose records wait on the user; the rest (changed, numbers, coming up) are news.
+_ASKS = frozenset({LearnQuestion.NEEDS_ME, LearnQuestion.BROKEN})
+
+
+def _item_state(signal: Signal) -> ItemState:
+    """Read a record as waiting on the user only when its question asks and its own state agrees.
+
+    A PostHog alert read by a "what is broken" call but showing not_firing is fine: worth knowing at
+    most, never a retry (Dec 18 replay). A record read by no question keeps the old reading.
+    """
+    healthy = signal.state is not None and HEALTHY_STATE.search(signal.state) is not None
+    if signal.question is None:
+        return ItemState.YOU
+    return ItemState.YOU if signal.question in _ASKS and not healthy else ItemState.NOTE
+
+
 def _merge_key(signal: Signal) -> str:
     """Name one thing the same in every app: its link, else its title in plain lowercase words."""
     return signal.url or " ".join(TITLE_WORD.findall(signal.title.casefold()))
@@ -140,7 +156,7 @@ def app_signal_candidates(
             origin=CandidateOrigin.APP_SIGNAL,
             source=item.signal.integration_id,
             app=item.signal.app,
-            state=ItemState.YOU,
+            state=_item_state(item.signal),
             title=item.signal.title,
             detail=_detail(item, clock),
             people=list(item.signal.people),

@@ -482,6 +482,20 @@ class TestEveryGroupWithNewsIsSaid:
         ]
     )
 
+    async def test_a_group_whose_news_needs_nothing_may_be_left_out_with_no_recap(
+        self, model: AsyncMock
+    ) -> None:
+        """Dec 18 replay: the rule forced "Also in, nothing to do: ..." listing ten apps."""
+        quiet = self.LINEAR.model_copy(update={"state": ItemState.NOTE})
+        model.side_effect = [_GOOD]
+
+        composed = await compose_brief(
+            USER, replace(self.POOL, items={**self.POOL.items, 3: quiet}), DAILY
+        )
+
+        assert model.await_count == 1
+        assert composed.written == _GOOD
+
     async def test_a_composition_that_leaves_a_group_unsaid_is_rewritten_with_its_facts(
         self, model: AsyncMock
     ) -> None:

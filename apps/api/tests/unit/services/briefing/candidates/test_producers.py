@@ -37,6 +37,7 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_candidate_models import CandidateOrigin, HeldResult, OutsideRef
+from app.models.brief_item_models import ItemState
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent
 from app.models.calendar_models import CalendarResponse
@@ -1228,3 +1229,25 @@ def test_each_record_says_which_question_it_answers() -> None:
     [found] = app_signal_candidates([_record("a", question=LearnQuestion.BROKEN)], CLOCK)
 
     assert "answers: what is broken or at risk" in found.detail
+
+
+@pytest.mark.parametrize(
+    ("question", "state", "item_state"),
+    [
+        (LearnQuestion.BROKEN, "not_firing", ItemState.NOTE),
+        (LearnQuestion.BROKEN, "firing", ItemState.YOU),
+        (LearnQuestion.NEEDS_ME, "open", ItemState.YOU),
+        (LearnQuestion.CHANGED, "open", ItemState.NOTE),
+        (LearnQuestion.NUMBERS, None, ItemState.NOTE),
+        (None, "open", ItemState.YOU),
+    ],
+)
+def test_a_record_waits_on_the_user_only_when_its_question_asks_and_its_state_agrees(
+    question: LearnQuestion | None, state: str | None, item_state: ItemState
+) -> None:
+    """Dec 18 replay: five PostHog alerts showing not_firing read as "retry"."""
+    [found] = app_signal_candidates(
+        [_record("a1", "PostHog", question=question, state=state)], CLOCK
+    )
+
+    assert found.state is item_state
