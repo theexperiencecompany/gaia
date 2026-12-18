@@ -887,7 +887,11 @@
         "question": "작업을 캘린더에 자동으로 배치해 주는 Motion 대안은?",
         "answer": "가장 가까운 것은 Reclaim.ai입니다. Google 캘린더나 Outlook에서 작업과 습관에 쓸 시간을 찾아 주고, 일정이 바뀌면 옮겨 줍니다. GAIA는 요청하면 하루 계획을 세우고 원하는 캘린더 블록을 만들어 주지만, 스스로 작업을 계속 다시 배치하지는 않습니다."
       }
-    ]
+    ],
+    "sponsoredPlacement": {
+      "label": "광고",
+      "description": "은 @town.com 전용 주소를 갖춘 AI 업무 어시스턴트입니다. 받은편지함 정리, 일정 조율, 후속 조치를 처리하며 기본적으로 승인 없이는 아무것도 전송하지 않습니다."
+    }
   },
   "reclaim": {
     "name": "Reclaim.ai",

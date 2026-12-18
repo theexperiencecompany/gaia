@@ -2,6 +2,7 @@ import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import ComparisonTable from "@/components/seo/ComparisonTable";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
@@ -10,6 +11,8 @@ import { LinkCard } from "@/components/seo/LinkCard";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { SponsoredPlacement } from "@/components/seo/SponsoredPlacement";
+import { VersusLogos } from "@/components/seo/VersusLogos";
 import { getAllAlternativeSlugs } from "@/features/alternatives/data/alternativesData";
 import {
   getTranslatedAlternative,
@@ -35,6 +38,7 @@ import {
   generateWebPageSchema,
   siteConfig,
 } from "@/lib/seo";
+import { AlternativeRelatedLinks } from "./AlternativeRelatedLinks";
 
 interface PageProps {
   readonly params: Promise<{
@@ -133,6 +137,14 @@ function AlternativeArticle({
 
       {/* Hero */}
       <header className="mb-16">
+        <div className="mb-5">
+          <VersusLogos
+            name={data.name}
+            slug={data.slug}
+            loading="eager"
+            size="lg"
+          />
+        </div>
         <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
           {t("alternatives.best_alternative_year", { name: data.name })}
         </h1>
@@ -145,6 +157,12 @@ function AlternativeArticle({
           text={data.whyPeopleLook}
           className="text-lg leading-relaxed text-zinc-300"
         />
+        {data.sponsoredPlacement && (
+          <SponsoredPlacement
+            placement={data.sponsoredPlacement}
+            className="mt-4 text-lg text-zinc-300"
+          />
+        )}
       </section>
 
       {/* Pain points */}
@@ -208,13 +226,28 @@ function AlternativeArticle({
               },
               {
                 key: "gaia",
-                label: t("alternatives.gaia_column"),
+                label: (
+                  <span className="inline-flex items-center gap-2">
+                    <BrandIcon name="GAIA" slug="gaia" size={18} decorative />
+                    <span>{t("alternatives.gaia_column")}</span>
+                  </span>
+                ),
                 headerClassName: "text-accent",
                 cellClassName: "text-emerald-400",
               },
               {
                 key: "competitor",
-                label: data.name,
+                label: (
+                  <span className="inline-flex items-center gap-2">
+                    <BrandIcon
+                      name={data.name}
+                      slug={data.slug}
+                      size={18}
+                      decorative
+                    />
+                    <span>{data.name}</span>
+                  </span>
+                ),
                 headerClassName: "text-zinc-400",
                 cellClassName: "text-zinc-400",
               },
@@ -273,8 +306,9 @@ function AlternativeArticle({
       {/* Connect CTA: only rendered when the marketplace page exists */}
       {marketplacePath && (
         <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-          <h2 className="mb-3 text-2xl font-semibold text-white">
-            Connect {data.name} to GAIA
+          <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
+            <BrandIcon name={data.name} slug={data.slug} size={22} decorative />
+            <span>Connect {data.name} to GAIA</span>
           </h2>
           <p className="mb-6 leading-relaxed text-zinc-400">
             Use {data.name} with your AI assistant: connect it in under two
@@ -289,51 +323,11 @@ function AlternativeArticle({
         </section>
       )}
 
-      {/* More Alternatives to Consider */}
-      {relatedAlternatives.length > 0 && (
-        <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
-            {t("alternatives.more_alternatives")}
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {relatedAlternatives.map((alt) => (
-              <SiteLink
-                key={alt.slug}
-                href={`/alternative-to/${alt.slug}`}
-                className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
-              >
-                <h3 className="mb-1 text-base font-medium text-white group-hover:text-accent">
-                  {t("alternatives.best_alternative", { name: alt.name })}
-                </h3>
-                <p className="text-xs text-zinc-400">{alt.tagline}</p>
-              </SiteLink>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* People Also Consider */}
-      {relatedComparisons.length >= 1 && (
-        <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
-            {t("alternatives.people_also_consider")}
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {relatedComparisons.map((comp) => (
-              <SiteLink
-                key={comp.slug}
-                href={`/compare/${comp.slug}`}
-                className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
-              >
-                <h3 className="mb-1 text-base font-medium text-white group-hover:text-accent">
-                  {t("alternatives.gaia_vs_name", { name: comp.name })}
-                </h3>
-                <p className="text-xs text-zinc-400">{comp.tagline}</p>
-              </SiteLink>
-            ))}
-          </div>
-        </section>
-      )}
+      <AlternativeRelatedLinks
+        t={t}
+        relatedAlternatives={relatedAlternatives}
+        relatedComparisons={relatedComparisons}
+      />
 
       <DocsGuidesSection
         heading={t("common.docs_guides")}

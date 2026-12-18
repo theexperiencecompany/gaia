@@ -13,6 +13,7 @@
 @source "../../layout.tsx";
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
+@source "../../../config/brandLogos.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../hooks/useElectron.ts";
@@ -79,6 +80,7 @@
 @source "../../../components/seo/BestHubSections.tsx";
 @source "../../../components/seo/BestHubSiblingLinks.tsx";
 @source "../../../components/seo/BestHubUseCases.tsx";
+@source "../../../components/seo/BrandIcon.tsx";
 @source "../../../components/seo/CategoryHubPage.tsx";
 @source "../../../components/seo/ComboAppIcons.tsx";
 @source "../../../components/seo/ComparisonTable.tsx";
@@ -98,6 +100,7 @@
 @source "../../../components/seo/RelatedAutomationsGrid.tsx";
 @source "../../../components/seo/RelatedComparisonsGrid.tsx";
 @source "../../../components/seo/SiteLink.tsx";
+@source "../../../components/seo/SponsoredPlacement.tsx";
 @source "../../../components/seo/VersusLogos.tsx";
 @source "../../../components/shared/accordionVariants.ts";
 @source "../../../components/shared/buttonVariants.ts";
@@ -249,6 +252,7 @@
 @source "../../../features/landing/data/bestAssistants/best-ai-calendar-assistant.tsx";
 @source "../../../features/landing/data/bestAssistants/best-ai-email-assistant.tsx";
 @source "../../../features/landing/data/bestAssistants/best-ai-executive-assistant.tsx";
+@source "../../[locale]/(landing)/alternative-to/[slug]/AlternativeRelatedLinks.tsx";
 @source "../../[locale]/(landing)/alternative-to/[slug]/page.tsx";
 @source "../../[locale]/(landing)/automate/[combo]/ComboContent.tsx";
 @source "../../[locale]/(landing)/automate/[combo]/ComboHowItWorks.tsx";
