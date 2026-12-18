@@ -424,6 +424,7 @@ def scripted_api(frames: list[ScreenStreamFrame]) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(handle))
 
 
+@pytest.mark.regression
 async def test_a_conversation_the_harness_opens_is_one_the_api_accepts() -> None:
     """Regression: #2232 made source required, and every live-chat eval 422'd on its first call."""
     sent: list[dict[str, object]] = []
