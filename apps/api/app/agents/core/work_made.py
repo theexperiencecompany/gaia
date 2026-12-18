@@ -9,6 +9,8 @@ from collections.abc import Iterator
 import json
 import re
 
+from pydantic import JsonValue, TypeAdapter
+
 from app.agents.core.outcome_review import work_calls
 from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.execute.unwrap import unwrap_execute_call
@@ -17,6 +19,7 @@ from app.models.conversation_log_models import MadeInApp
 from app.override.langgraph_bigtool.utils import State
 from app.services.hil.read_only import writes_to_an_app
 
+_JSON_OBJECT: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 # "id", "draft_id", "threadId": the keys an app names an id by.
 _ID_KEY = re.compile(r"^(?:id|ID)$|_id$|[a-z]Id$")
 _LINK_PREFIXES = ("https://", "http://")
@@ -32,14 +35,14 @@ async def made_in_apps(user_id: str, state: State) -> tuple[MadeInApp, ...]:
         resolved = await resolve_tool(user_id, name)
         if resolved is None or not await writes_to_an_app(resolved):
             continue
-        # The model's arguments are unvalidated; validation holds them to JSON.
         made.append(
-            MadeInApp.model_validate(
-                {
-                    "tool": resolved.name,
-                    "arguments": {key: _bounded(value) for key, value in arguments.items()},
-                    "returned": returned_ids_and_links(result),
-                }
+            MadeInApp(
+                tool=resolved.name,
+                # The model's arguments are unvalidated; validation holds them to JSON.
+                arguments=_JSON_OBJECT.validate_python(
+                    {key: _bounded(value) for key, value in arguments.items()}
+                ),
+                returned=returned_ids_and_links(result),
             )
         )
     return tuple(made)

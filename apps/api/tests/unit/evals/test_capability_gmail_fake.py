@@ -58,3 +58,38 @@ async def test_a_fake_draft_reply_stays_in_the_thread_it_answers() -> None:
         )
 
     assert result["data"]["message"]["threadId"] == "t1"
+
+
+def test_updating_a_draft_that_does_not_exist_fails_and_leaves_the_mailbox_alone() -> None:
+    state = capability._mailbox_state("u-update-missing")
+
+    result = json.loads(
+        capability._op_update_draft(state, {"draft_id": "missing", "subject": "Hi", "body": "b"})
+    )
+
+    assert result == {"error": "draft not found: missing"}
+    assert state.drafts == []
+
+
+def test_updating_a_draft_replaces_it_and_keeps_every_recipient_the_hook_reports() -> None:
+    state = capability._mailbox_state("u-update-existing")
+    created = json.loads(
+        capability._op_create_draft(state, {"recipient_email": "a@x.com", "subject": "Hi"})
+    )
+
+    capability._op_update_draft(
+        state,
+        {
+            "draft_id": created["id"],
+            "recipient_email": "a@x.com",
+            "extra_recipients": ["b@y.com"],
+            "subject": "Hello",
+        },
+    )
+
+    [draft] = state.drafts
+    assert (draft["id"], draft["to"], draft["subject"]) == (
+        created["id"],
+        ["a@x.com", "b@y.com"],
+        "Hello",
+    )

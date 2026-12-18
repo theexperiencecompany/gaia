@@ -2,9 +2,9 @@
 
 import pytest
 
+from app.agents.prompts import comms_prompts
 from app.agents.prompts.comms_prompts import (
     COMMS_AGENT_PROMPT,
-    WHAT_WAS_MADE,
     outcome_delivery_note,
     tell_prompt,
     tracked_todo_delivery_note,
@@ -225,14 +225,17 @@ class TestTellPrompt:
         assert prompt.endswith("Facts (JSON):\n{}\n\nNo buttons.")
 
 
+@pytest.mark.regression
 def test_what_gaia_made_is_shown_by_the_reply_and_the_done_note_alike() -> None:
     """Founder: GAIA drafted a reply and said only that it landed in drafts."""
     done = outcome_delivery_note(OutcomeState.DONE, None)
 
-    assert WHAT_WAS_MADE in COMMS_AGENT_PROMPT
-    assert WHAT_WAS_MADE in done
+    assert comms_prompts.WHAT_WAS_MADE in COMMS_AGENT_PROMPT
+    assert comms_prompts.WHAT_WAS_MADE in done
+    assert "key part" not in comms_prompts.WHAT_WAS_MADE
 
 
+@pytest.mark.regression
 def test_the_tell_writer_states_only_what_its_facts_say() -> None:
     """Founder: with thin facts the writer filled in; it says less instead."""
     prompt = tell_prompt(

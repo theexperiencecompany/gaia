@@ -21,8 +21,8 @@ BANNED_LITERALS_LINE_PREFIX = "- Banned literals"
 
 #: What a reply and a report show of something GAIA made for the user; one wording for both.
 WHAT_WAS_MADE = (
-    "a draft's recipients, subject and its text word for word (only its key part when it is "
-    "long), never its link, since the draft's card carries an Open in Gmail button; an "
+    "a draft's recipients, subject and its text word for word, never its link, since the "
+    "draft's card carries an Open in Gmail button; an "
     "event's title, time and who is invited, a doc's title, a todo's title and due date, "
     "each with the link that opens it"
 )
