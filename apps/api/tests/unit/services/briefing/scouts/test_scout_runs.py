@@ -77,9 +77,9 @@ def _list_issues() -> str:
 
 
 @tool
-def _search_issues(query: str) -> str:
-    """Search the user's issues."""
-    return query
+def _issue_page(page: int) -> str:
+    """Read one page of the user's issues."""
+    return str(page)
 
 
 USER = UserDocument(id=USER_ID, email="ada@example.com", name="Ada", timezone="Asia/Kolkata")

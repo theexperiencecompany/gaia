@@ -83,6 +83,9 @@ BASELINE_VERB_RANKS: Final[tuple[frozenset[str], ...]] = (
     frozenset({"search", "find", "query"}),
     frozenset({"get", "fetch", "read", "retrieve"}),
 )
+#: What a baseline call sends for a required plain-text argument, often a server's "why you are
+#: calling" note: the call is GAIA reading the app for the user's brief.
+BASELINE_CALL_REASON: Final[str] = "Read what is new in this account for the user's daily brief"
 #: The step a baseline read replays its one call as.
 BASELINE_STEP_ID: Final[str] = "baseline"
 #: How much of a baseline call's text answer (an MCP tool's failure) the skip keeps as its reason.
