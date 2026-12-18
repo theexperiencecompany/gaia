@@ -395,7 +395,12 @@ def live_checks(raw: list[dict], workflow_runs: list[dict], gate: MergeGate) -> 
     startup_failure), as its own conclusion.
     """
     superseded = superseded_runs([(run["id"], run["workflow_id"]) for run in workflow_runs])
-    kept = [row for row in raw if run_id_of(row.get("html_url")) not in superseded]
+    kept = [
+        row
+        for row in raw
+        if run_id_of(row.get("html_url")) not in superseded
+        and not rerun_attempt_status(row, raw, workflow_runs)
+    ]
     listed = {run_id_of(row.get("html_url")) for row in kept}
     as_itself = [
         {**run, "app": {"slug": "github-actions"}}
@@ -403,6 +408,27 @@ def live_checks(raw: list[dict], workflow_runs: list[dict], gate: MergeGate) -> 
         if run["id"] not in superseded and (run["status"] != "completed" or run["id"] not in listed)
     ]
     return normalize(kept + as_itself, gate)
+
+
+def rerun_attempt_status(row: dict, raw: list[dict], workflow_runs: list[dict]) -> bool:
+    """Return whether a commit status predates a job of its live run that (re)started after it.
+
+    A re-run keeps the run id and the old attempt's statuses, so a red one would read
+    as the verdict of a job still running; that job's own check reports for it instead.
+    """
+    if (row.get("app") or {}).get("slug") != STATUS_APP:
+        return False
+    run_id = run_id_of(row.get("html_url"))
+    if run_id not in {run["id"] for run in workflow_runs if run["status"] != "completed"}:
+        return False
+    posted = row.get("completed_at") or ""
+    return any(
+        (check.get("app") or {}).get("slug") != STATUS_APP
+        and run_id_of(check.get("html_url")) == run_id
+        and check.get("status") != "completed"
+        and (check.get("started_at") or posted) >= posted
+        for check in raw
+    )
 
 
 def status_checks(statuses: list[dict]) -> list[dict]:

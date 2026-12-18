@@ -2139,6 +2139,35 @@ def test_a_superseded_runs_failed_gate_does_not_stop_the_watch(
     assert "FAIL" not in capsys.readouterr().out
 
 
+def test_a_rerun_jobs_older_attempt_status_does_not_stop_the_watch(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: re-running a red job left its first attempt's red status on the head, and the watch stopped on it."""
+    rerun = dict(
+        PENDING_CHECK,
+        name="ts-build-test",
+        html_url="https://github.com/o/r/actions/runs/99/job/1400",
+        started_at="2026-12-18T23:20:00Z",
+    )
+    fake = SequencedGh(
+        [[rerun], [dict(rerun, status="completed", conclusion="success"), *REQUIRED_GREEN]],
+        run_polls=[[ci_run(99, "in_progress")], [ci_run(99, "completed", "success")]],
+    )
+    fake.statuses = [
+        dict(
+            BIOME_STATUS,
+            context="ci / build / seo",
+            target_url="https://github.com/o/r/actions/runs/99/job/1300",
+            updated_at="2026-12-18T23:16:00Z",
+        )
+    ]
+    wire(fake)
+
+    run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"])
+
+    assert fake.check_polls == 2, capsys.readouterr().out
+
+
 def test_the_newest_run_with_no_job_listed_yet_is_pending(
     wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
