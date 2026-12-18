@@ -133,14 +133,14 @@ def _work_record(request_id: str | None, work: _Work) -> WorkRecord:
     return record
 
 
-def _effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
+def effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
     """Return the tool a call really ran, seen through the execute proxy."""
     return unwrap_execute_call(call["name"], call["args"])
 
 
 def _wakes_later(call: ToolCall) -> bool:
     """Return whether this successful call leaves something that wakes GAIA again."""
-    name, args = _effective_call(call)
+    name, args = effective_call(call)
     if name in OUTCOME_TRACKED_TODO_TOOLS:
         return any(args.get(key) for key in OUTCOME_SCHEDULE_ARGS)
     return False
@@ -148,7 +148,7 @@ def _wakes_later(call: ToolCall) -> bool:
 
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
     """Return whether this call closes a todo or gives it its next check."""
-    return _effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
+    return effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
 
 
 def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
@@ -280,7 +280,7 @@ def _unbacked(
     ):
         return "schedule was declared but no tracked todo was scheduled to wake GAIA"
     if declared is OutcomeState.SUBSCRIBE and not any(
-        _effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
+        effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
     ):
         return "subscribe was declared but no trigger watch was set"
     return None
@@ -305,6 +305,12 @@ def _state_evidence(state: State) -> tuple[list[AnyMessage], list[WorkRecord], l
 def review_state(state: State) -> OutcomeReview:
     """Review the delegation a thread's state is running, or ended on."""
     return review_outcome(*_state_evidence(state))
+
+
+def work_calls(state: State) -> list[tuple[ToolCall, str]]:
+    """Return the delegation's successful work calls, folded ones included, each with its result's text."""
+    delegation, folded, _ = _state_evidence(state)
+    return [(work.call, work.result) for work in _work_done(delegation, folded)]
 
 
 class SavedResult(NamedTuple):
@@ -335,7 +341,7 @@ def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedRes
     for index, work in reversed(list(enumerate(done))):
         call: ToolCall = work.call
         if _identity(call["name"], call["args"]) == wanted:
-            later = frozenset(_effective_call(w.call)[0] for w in done[index + 1 :])
+            later = frozenset(effective_call(w.call)[0] for w in done[index + 1 :])
             return SavedResult(
                 work.result,
                 folded=index < len(folded),

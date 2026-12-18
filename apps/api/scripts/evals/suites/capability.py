@@ -88,12 +88,13 @@ _GMAIL_TOOL_DESCRIPTIONS: dict[str, str] = {
     "GMAIL_FETCH_THREAD": "Fetch every message in one conversation thread by threadId; returns a JSON list.",
     "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID": "Fetch a single message by messageId with its full body.",
     "GMAIL_CREATE_EMAIL_DRAFT": (
-        "Create a draft email (nothing is sent). Args: to (list), subject, body, cc, bcc. "
+        "Create a draft email (nothing is sent). Args: recipient_email, extra_recipients, subject, "
+        "body, cc, bcc. "
         "Returns the draft id."
     ),
     "GMAIL_UPDATE_DRAFT": (
-        "Replace an existing draft's content by draft_id. Args: draft_id, to (list), subject, "
-        "body, cc, bcc. Nothing is sent."
+        "Replace an existing draft's content by draft_id. Args: draft_id, recipient_email, "
+        "extra_recipients, subject, body, cc, bcc. Nothing is sent."
     ),
     "GMAIL_GET_DRAFT": "Fetch one draft by draft_id with its recipients, subject and body.",
     "GMAIL_LIST_DRAFTS": "List the user's drafts with their recipients, subject and body.",
@@ -293,7 +294,9 @@ def _recipients(params: dict[str, object]) -> list[str]:
     if isinstance(to, list):
         return [str(item) for item in to]
     recipient = params.get("recipient_email")
-    return [str(recipient)] if recipient else []
+    extra = params.get("extra_recipients")
+    extras = [str(item) for item in extra if item] if isinstance(extra, list) else []
+    return [*([str(recipient)] if recipient else []), *extras]
 
 
 def _op_fetch_messages(state: _MailboxState, params: dict[str, object]) -> str:
@@ -345,6 +348,8 @@ def _op_create_draft(state: _MailboxState, params: dict[str, object]) -> str:
 
 def _op_update_draft(state: _MailboxState, params: dict[str, object]) -> str:
     draft_id = str(params.get("draft_id") or "")
+    if not any(d["id"] == draft_id for d in state.drafts):
+        return _json_dump({"error": f"draft not found: {draft_id}"})
     state.drafts = [d for d in state.drafts if d["id"] != draft_id]
     state.drafts.append(_draft_record(draft_id, params))
     return _json_dump(_gmail_draft_ids(draft_id, params))
@@ -490,7 +495,7 @@ def _make_gmail_tool(name: str) -> object:
         if name not in _HOOKED_DRAFT_TOOLS:
             return handler(state, dict(kwargs))
         # A draft call runs GAIA's own Composio hooks around the fake, so the agent sees
-        # exactly what production hands it (Gmail's ids plus what the hook adds).
+        # exactly what production hands it (Gmail's ids) and its card streams as it would.
         # Composio passes only what the model set; the loose schema's unset defaults are not arguments.
         given = {key: value for key, value in kwargs.items() if value is not None}
         params = hook_registry.execute_before_hooks(

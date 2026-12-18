@@ -35,7 +35,7 @@ from app.services.browser.live_view import create_live_view_link
 from app.services.browser.store import PendingHandoff, UserStep
 from app.services.conversation.bot_followers import followed_session
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.delivery.unwatched import unwatched_chat, waiting_channels
+from app.services.delivery.unwatched import unwatched_chat
 
 _CATEGORY: dict[HandoffKind, SensitiveCategory] = {
     HandoffKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
@@ -91,11 +91,12 @@ async def _asked_in(
 ) -> tuple[AskedIn, tuple[ChannelConfig, ...]] | None:
     """Return the chat app chat the ask is shown in and where it is sent; None for the web chat, whose card is the ask.
 
-    A background run's ask goes to the phone and the chat app its results go to; a followed
-    chat's to that chat app.
+    A background run's ask is queued for the ask batch (no channels of its own); a followed
+    chat's goes to that chat app.
     """
     if reach is not None:
-        return AskedIn.UNWATCHED, tuple(waiting_channels(reach))
+        # Queued for the ask batch, which sends it with the run's other asks on its own channels.
+        return AskedIn.UNWATCHED, ()
     if owner.source is None or SourceCategory.from_source(owner.source) is not SourceCategory.BOT:
         return None
     session = await followed_session(owner.conversation_id)

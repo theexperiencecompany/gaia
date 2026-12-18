@@ -10,6 +10,7 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.models.agent_config import StepTurnRef
 from app.models.conversation_frame_models import EntryFrame
 from app.models.conversation_log_models import (
+    MadeInApp,
     StopBy,
     StopRequested,
     WorkFinished,
@@ -130,9 +131,13 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
     assert await record_work_carried(CONVERSATION, USER, "t1")
     shown: ToolDataEntry = {"tool_name": "weather", "data": {"city": "Pune"}}
     image = ImageData(url="https://img", prompt="a map")
+    made = MadeInApp(
+        tool="GMAIL_CREATE_EMAIL_DRAFT", arguments={"body": "hi"}, returned={"id": "r"}
+    )
     report = WorkReport(
         text="done it",
         tool_data=[shown],
+        made=[made],
         note="checked",
         nothing_for_user=True,
         image=image,
@@ -146,6 +151,7 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
         task_id="t1",
         outcome=WorkOutcome.DONE,
         report="done it",
+        made=(made,),
         tool_data=(shown,),
         note="checked",
         nothing_for_user=True,

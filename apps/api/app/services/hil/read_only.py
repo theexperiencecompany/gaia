@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions, ainvoke_structured
 from app.agents.llm.lane import one_shot_lane
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import (
     COMPOSIO_TAGS_METADATA_KEY,
     COMPOSIO_WRITE_TAGS,
@@ -134,6 +135,16 @@ async def is_read_only(tool: BaseTool | None) -> bool:
         rationale=verdict.rationale,
     )
     return verdict.read_only
+
+
+async def writes_to_an_app(resolved: ResolvedTool | None) -> bool:
+    """Return whether the tool is a connected app's own tool (Composio or MCP) that writes.
+
+    A name nothing resolves cannot run, so it changes nothing.
+    """
+    return (
+        resolved is not None and resolved.is_integration and not await is_read_only(resolved.tool)
+    )
 
 
 def classifier_fingerprint() -> str:

@@ -25,6 +25,7 @@ from app.constants.notifications import (
     QUIET_HOURS_EXEMPT,
     ProactiveMessageClass,
 )
+from app.models.arq_payload import ArqPayload
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.user_models import AuthenticatedUser
@@ -41,7 +42,7 @@ from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
 
 
-class ProactiveMessage(BaseModel):
+class ProactiveMessage(ArqPayload):
     """One message GAIA sends on its own: the Notice it logs, and the quiet-hours class it obeys.
 
     notice_id keys the Notice, so a retried send logs it once; with image_url the

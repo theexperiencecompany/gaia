@@ -71,7 +71,7 @@ from app.models.mcp_config import (
     OidcTokenResponse,
 )
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
-from app.services.mcp import mcp_client, mcp_oauth, server_routing, tool_naming
+from app.services.mcp import mcp_client, mcp_oauth, mcp_token_store, server_routing, tool_naming
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
 from app.services.mcp.mcp_client import (
@@ -102,7 +102,7 @@ from app.services.mcp.mcp_oauth import (
     build_oauth_auth_url,
     handle_oauth_callback,
 )
-from app.services.mcp.mcp_token_store import GrantFate, MCPTokenStore
+from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.mcp_utils import gaia_tool_names
 from app.services.mcp.oauth_client import OAuthClient, resolve_client_credentials
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
@@ -2047,7 +2047,7 @@ class TestForgetRejectedGrant:
             forgotten = await store.forget_rejected_grant(
                 INTEGRATION_ID, "old_refresh", client_id="old_client"
             )
-        assert forgotten is GrantFate.FORGOTTEN
+        assert forgotten is mcp_token_store.GrantFate.FORGOTTEN
         assert (existing.access_token, existing.refresh_token, existing.token_expires_at) == (
             None,
             None,
@@ -2076,7 +2076,7 @@ class TestForgetRejectedGrant:
             forgotten = await store.forget_rejected_grant(
                 INTEGRATION_ID, "old_refresh", client_id="old_client"
             )
-        assert forgotten is GrantFate.REPLACED
+        assert forgotten is mcp_token_store.GrantFate.REPLACED
         assert existing.refresh_token == new_refresh
         assert json.loads(existing.client_registration) == {"client_id": "new_client"}
         mock_session.commit.assert_not_awaited()
@@ -2115,7 +2115,7 @@ class TestForgetRejectedGrant:
         ctx_fn, mock_session = _fake_db_session(None)
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             forgotten = await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh")
-        assert forgotten is GrantFate.ABSENT
+        assert forgotten is mcp_token_store.GrantFate.ABSENT
         mock_session.commit.assert_not_awaited()
 
     async def test_a_dead_grant_alone_keeps_the_client(self):
@@ -2529,7 +2529,9 @@ class TestTryRefreshToken:
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
         token_store.get_dcr_client = AsyncMock(return_value=None)
-        token_store.forget_rejected_grant = AsyncMock(return_value=GrantFate.REPLACED)
+        token_store.forget_rejected_grant = AsyncMock(
+            return_value=mcp_token_store.GrantFate.REPLACED
+        )
         mock_response = MagicMock(status_code=400)
         mock_response.json.return_value = {"error": "invalid_grant"}
 
@@ -2563,7 +2565,7 @@ class TestTryRefreshToken:
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
         token_store.get_dcr_client = AsyncMock(return_value=None)
-        token_store.forget_rejected_grant = AsyncMock(return_value=GrantFate.ABSENT)
+        token_store.forget_rejected_grant = AsyncMock(return_value=mcp_token_store.GrantFate.ABSENT)
         mock_response = MagicMock(status_code=400)
         mock_response.json.return_value = {"error": "invalid_grant"}
 
