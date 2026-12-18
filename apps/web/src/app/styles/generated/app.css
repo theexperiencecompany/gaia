@@ -492,6 +492,7 @@
 @source "../../../features/browser/components/ConnectBrowserModal.tsx";
 @source "../../../features/browser/components/PlatformGlyph.tsx";
 @source "../../../features/browser/components/platformGlyphs.ts";
+@source "../../../features/browser/components/RecapPage.tsx";
 @source "../../../features/browser/components/SavedLogins.tsx";
 @source "../../../features/browser/hooks/useBrowserLogins.ts";
 @source "../../../features/browser/hooks/useBrowserTasks.ts";
@@ -1247,6 +1248,7 @@
 @source "../../[locale]/(brief)/brief/[id]/page.tsx";
 @source "../../[locale]/(desktop)/desktop-popup/feed/page.tsx";
 @source "../../[locale]/(live)/live/[code]/page.tsx";
+@source "../../[locale]/(live)/recap/[code]/page.tsx";
 @source "../../[locale]/(main)/auth/link-platform/client.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkCard.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkPlatformStates.tsx";

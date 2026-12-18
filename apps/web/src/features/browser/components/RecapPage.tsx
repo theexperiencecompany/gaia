@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { useMemo } from "react";
 import { RecapSlideshow } from "@/components/browser/RecapSlideshow";
+import SearchedImageDialog from "@/features/chat/components/bubbles/bot/SearchedImageDialog";
 import { browserApi } from "../api/browserApi";
 
 const HTTP_NOT_FOUND = 404;
@@ -69,6 +70,7 @@ export function RecapPage({ code }: { code: string }) {
           )}
         </div>
       </main>
+      <SearchedImageDialog />
     </div>
   );
 }
