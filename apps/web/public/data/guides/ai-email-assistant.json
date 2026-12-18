@@ -19,11 +19,11 @@
     {
       "heading": "How GAIA triages your inbox",
       "paragraphs": [
-        "Once Gmail is connected, GAIA's inbox desk goes through every new email each day, ahead of your morning briefing, and puts each one in one of four places. Anything that cannot wait reaches you straight away instead of waiting for the briefing."
+        "Once Gmail is connected, GAIA's inbox desk goes through every new message each day, ahead of your morning briefing, and puts each one in one of four places. Anything that cannot wait reaches you straight away instead of waiting for the briefing."
       ],
       "bullets": [
-        "Reply: someone is waiting on you, so GAIA files a todo and drafts the reply in your voice",
-        "Act: the email asks you to do something, so it becomes a todo due on the email's deadline",
+        "Reply: someone is waiting on you, so it files a todo and drafts the reply in your voice",
+        "Act: the message asks you to do something, so it becomes a todo due on its deadline",
         "FYI: worth knowing but needs nothing, so it becomes a line in your briefing",
         "Junk: newsletters and noise, counted and left out of your way"
       ]
@@ -31,27 +31,27 @@
     {
       "heading": "Replies you approve, not replies sent behind your back",
       "paragraphs": [
-        "The inbox desk never sends mail: drafts wait in Gmail for you. When you ask GAIA to send something, your approval rules decide: by default it goes ahead with actions that match what you asked for and checks with you before anything else, and you can set your own rules per tool in settings."
+        "The inbox desk never sends mail: drafts wait in Gmail for you. When you ask it to send something, your approval rules decide: by default it goes ahead with actions that match what you asked for and checks with you before anything else, and you can set your own rules per tool in settings."
       ]
     },
     {
       "heading": "Follow-ups and the replies you owe",
       "paragraphs": [
-        "Every email that needs a reply or an action becomes a tracked todo, so nothing depends on you rereading old threads. Your morning briefing lists what is waiting on you, and you can ask GAIA at any time what you still owe and to whom."
+        "Every message that needs a reply or an action becomes a tracked todo, so nothing depends on you rereading old threads. Your morning briefing lists what is waiting on you, and you can ask at any time what you still owe and to whom."
       ]
     },
     {
       "heading": "Gmail, Outlook and the rest of your day",
       "paragraphs": [
-        "GAIA works with Gmail and Outlook, and because it also runs your calendar and task apps, an email that asks for a meeting can become a calendar invite and an email that asks for work can become a task in Todoist, Linear or Asana. You can ask about your inbox from the web app, the desktop app or WhatsApp, Telegram and iMessage."
+        "GAIA works with Gmail and Outlook, and because it also runs your calendar and task apps, a meeting request can become an invite and a request for work can become a task in Todoist, Linear or Asana. You can ask about your inbox from the web app, the desktop app or WhatsApp, Telegram and iMessage."
       ]
     }
   ],
   "limits": {
-    "heading": "What GAIA's email assistant does not do",
+    "heading": "What it does not do",
     "items": [
-      "The automatic inbox desk works on Gmail today. With Outlook, GAIA reads, searches and drafts when you ask or when a workflow runs.",
-      "It does not replace your email client: you still read and send mail in Gmail or Outlook.",
+      "The automatic inbox desk works on Gmail today. With Outlook, it reads, searches and drafts when you ask or when a workflow runs.",
+      "It does not replace your mail client: you still read and send in Gmail or Outlook.",
       "It sends nothing you have not allowed. Approval rules are yours to set.",
       "Hosted GAIA is a paid Pro plan; there is no free hosted plan."
     ]
@@ -59,7 +59,7 @@
   "faqs": [
     {
       "question": "What is an AI email assistant?",
-      "answer": "Software that reads your email and does the routine work around it: sorting what matters, drafting replies, pulling out tasks and deadlines, and reminding you about what you owe."
+      "answer": "Software that reads your inbox and does the routine work around it: sorting what matters, drafting replies, pulling out tasks and deadlines, and reminding you about what you owe."
     },
     {
       "question": "Which AI email assistant triages unread mail?",
@@ -71,7 +71,7 @@
     },
     {
       "question": "Does GAIA send email without asking?",
-      "answer": "The inbox desk never sends mail; its replies wait as drafts. When you ask GAIA to send, it follows your approval rules: by default it goes ahead with actions that match your request and checks with you before anything else."
+      "answer": "The inbox desk never sends mail; its replies wait as drafts. When you ask it to send, it follows your approval rules: by default it goes ahead with actions that match your request and checks with you before anything else."
     },
     {
       "question": "Does GAIA work with Outlook?",

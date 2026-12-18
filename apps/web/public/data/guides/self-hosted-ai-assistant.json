@@ -20,7 +20,7 @@
     {
       "heading": "What you get when you host it yourself",
       "paragraphs": [
-        "Self-hosted GAIA runs the same code as GAIA Cloud. It triages email, manages your calendar, keeps todos, remembers your context and runs workflows on a schedule or when something happens in a connected app. There are no plans or usage limits: every account on your server gets every feature.",
+        "The self-hosted version runs the same code as the cloud service. It triages email, manages your calendar, keeps todos, remembers your context and runs workflows on a schedule or when something happens in a connected app. There are no plans or usage limits: every account on your server gets every feature.",
         "Chats, memory, files and settings live in Docker volumes on your machine, and nothing is sent to GAIA's team. You add the AI provider keys yourself in Settings, and GAIA stores them encrypted with your instance's own secret."
       ]
     },
@@ -39,7 +39,7 @@
     {
       "heading": "Chat with it outside the browser",
       "paragraphs": [
-        "Self-hosted GAIA can run its own Telegram, Discord and Slack bots, so you can message your assistant from the apps you already use. The desktop app for macOS, Windows and Linux signs in to your own server address too."
+        "Your own server can run Telegram, Discord and Slack bots, so you can message your assistant from the apps you already use. The desktop app for macOS, Windows and Linux signs in to your own server address too."
       ]
     }
   ],
@@ -84,11 +84,11 @@
     },
     {
       "question": "Can a self-hosted AI assistant run without the cloud?",
-      "answer": "The assistant can. Point GAIA at a local Ollama server and its chat runs on your hardware, and memory search is already local. App integrations still reach those apps' own APIs, which are online services."
+      "answer": "The assistant can. Point it at a local Ollama server and chat runs on your hardware, and memory search is already local. App integrations still reach those apps' own APIs, which are online services."
     },
     {
       "question": "What hardware does a self-hosted AI assistant need?",
-      "answer": "For GAIA: Docker, 8 GB of RAM, 2 or more CPU cores and 20 GB of free disk. Running a large local model through Ollama needs more, depending on the model."
+      "answer": "Docker, 8 GB of RAM, 2 or more CPU cores and 20 GB of free disk. Running a large local model through Ollama needs more, depending on the model."
     },
     {
       "question": "What does self-hosting GAIA cost?",

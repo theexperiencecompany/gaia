@@ -14,12 +14,12 @@
   ],
   "breadcrumbName": "AI Desktop Assistant",
   "heading": "An AI desktop assistant one shortcut away",
-  "answer": "An AI desktop assistant lives on your computer and works with what is on your screen. GAIA's app runs on macOS, Windows and Linux: press Cmd or Ctrl+Shift+G, or say 'Hey GAIA', and it works across your email, calendar and tasks.",
+  "answer": "An AI desktop assistant lives on your computer and works with what is on your screen. GAIA runs on macOS, Windows and Linux: press Cmd or Ctrl+Shift+G, or say 'Hey GAIA', and it works across your email, calendar and tasks.",
   "sections": [
     {
       "heading": "Always one shortcut away",
       "paragraphs": [
-        "Press Cmd or Ctrl+Shift+G anywhere to open the assistant popup over whatever you are doing, or start hands-free with the 'Hey GAIA' wake word. The wake word is detected on your device, so no audio leaves the machine until you start talking to GAIA."
+        "Press Cmd or Ctrl+Shift+G anywhere to open the popup over whatever you are doing, or start hands-free with the 'Hey GAIA' wake word. The wake word is detected on your device, so no audio leaves the machine until you start talking to GAIA."
       ]
     },
     {
@@ -38,7 +38,7 @@
     {
       "heading": "The same assistant everywhere",
       "paragraphs": [
-        "The desktop app is the same GAIA as the web app, with the same chats, memory and connected apps: Gmail or Outlook, Google Calendar, Slack, Notion, Linear, Todoist and more. Voice mode is a real spoken conversation. The app signs in to GAIA Cloud or to a self-hosted GAIA server."
+        "It is the same GAIA as the web app, with the same chats, memory and connected apps: Gmail or Outlook, Google Calendar, Slack, Notion, Linear, Todoist and more. Voice mode is a real spoken conversation. The app signs in to GAIA Cloud or to a self-hosted GAIA server."
       ]
     }
   ],
@@ -54,7 +54,7 @@
   "faqs": [
     {
       "question": "Is there an AI assistant app for Windows?",
-      "answer": "Yes. GAIA's desktop app runs on Windows with the same popup, wake word and voice mode as on macOS and Linux."
+      "answer": "Yes. GAIA runs on Windows with the same popup, wake word and voice mode as on macOS and Linux."
     },
     {
       "question": "Can an AI desktop assistant see my screen?",

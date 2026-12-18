@@ -57,7 +57,6 @@ export function BrandIcon({
       height={size}
       loading={loading}
       decoding="async"
-      unoptimized
       className={cn(BRAND_MARK_SHAPE, "object-contain", className)}
     />
   );

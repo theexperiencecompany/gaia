@@ -14,40 +14,40 @@
   ],
   "breadcrumbName": "AI Calendar Assistant",
   "heading": "An AI calendar assistant that handles the moving parts",
-  "answer": "An AI calendar assistant creates, moves and checks meetings for you from a plain request. GAIA works inside Google Calendar and Outlook, and a scheduled workflow can check your week for clashes and propose which meeting to move.",
+  "answer": "An AI calendar assistant books, moves and checks meetings for you from a plain request. GAIA works inside Google Calendar and Outlook, and a weekly workflow can spot clashes and propose which meeting to move.",
   "sections": [
     {
       "heading": "Scheduling from a sentence",
       "paragraphs": [
-        "Tell GAIA what you want in plain words and it does it in your real calendar: find a time that works, create the event with the right people, move a meeting, add a video link or block focus time. It works with Google Calendar and Outlook, and connects to Calendly, Cal.com, Zoom and Google Meet."
+        "Tell GAIA what you want in plain words and it does it in your real schedule: find a time that works, create the event with the right people, move a meeting, add a video link or block focus time. It works with Google Calendar and Outlook, and connects to Calendly, Cal.com, Zoom and Google Meet."
       ]
     },
     {
       "heading": "Catching double-bookings before the week starts",
       "paragraphs": [
-        "Set up a workflow once, for example every Sunday evening, and GAIA reads the coming week, lists overlapping meetings and proposes which to move based on what you have told it matters. You approve the change and GAIA moves the event and updates the invite."
+        "Set up a workflow once, for example every Sunday evening, and it reads the coming week, lists overlapping meetings and proposes which to move based on what you have told it matters. You approve the change and it moves the event and updates the invite."
       ]
     },
     {
-      "heading": "Your calendar in context",
+      "heading": "Your schedule in context",
       "paragraphs": [
-        "Because GAIA also reads your email and todos, an email asking to meet can become an invite, a meeting's follow-ups can become todos, and your morning briefing shows how full the day is next to what needs your decision. You can ask about your calendar from the web app, the desktop app or WhatsApp, Telegram and iMessage."
+        "Because it also reads your email and todos, a request to meet can become an invite, a meeting's follow-ups can become todos, and your morning briefing shows how full the day is next to what needs your decision. You can ask about your schedule from the web app, the desktop app or WhatsApp, Telegram and iMessage."
       ]
     }
   ],
   "limits": {
-    "heading": "What GAIA's calendar assistant does not do",
+    "heading": "What it does not do",
     "items": [
       "It does not auto-schedule your whole task list into time blocks the way Motion or Reclaim do.",
       "It changes events only where your approval rules allow; by default it checks with you before anything you did not ask for.",
-      "It works with Google Calendar and Outlook. Apple iCloud Calendar is not connected directly.",
+      "It works with Google Calendar and Outlook; Apple iCloud is not connected directly.",
       "Hosted GAIA is a paid Pro plan; there is no free hosted plan."
     ]
   },
   "faqs": [
     {
       "question": "What is an AI calendar assistant?",
-      "answer": "An assistant that manages your calendar from plain requests: finding times, creating and moving events, adding meeting links and reminding you what is coming."
+      "answer": "An assistant that manages your schedule from plain requests: finding times, creating and moving events, adding meeting links and reminding you what is coming."
     },
     {
       "question": "Can an AI assistant fix double-booked meetings?",
@@ -59,7 +59,7 @@
     },
     {
       "question": "How is GAIA different from Motion or Reclaim?",
-      "answer": "Motion and Reclaim plan tasks into your calendar automatically. GAIA is a general assistant: it runs the calendar alongside your email, todos and workflows, so scheduling happens where the request starts."
+      "answer": "Motion and Reclaim plan tasks into your week automatically. It is a general assistant: it runs your meetings alongside your email, todos and workflows, so scheduling happens where the request starts."
     }
   ],
   "related": [
