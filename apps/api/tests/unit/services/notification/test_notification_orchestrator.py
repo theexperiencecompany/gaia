@@ -838,18 +838,17 @@ class TestNotifyHeld:
         request = _make_request(channels=[ChannelConfig(channel_type=NotificationChannel.TELEGRAM)])
         orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
         orchestrator.channel_adapters[NotificationChannel.TELEGRAM] = MagicMock()
+        record = _make_record(request)
         outcomes = [
             ChannelDeliveryStatus(channel_type=NotificationChannel.TELEGRAM, status=status)
             for _ in claimed
         ]
         with (
-            patch.object(orchestrator, "_route", AsyncMock(return_value=(["telegram"], None))),
+            patch.object(orchestrator, "_route", AsyncMock(return_value=(["telegram"], TELEGRAM))),
             patch.object(orchestrator, "_claim", AsyncMock(return_value=claimed)),
             patch.object(orchestrator, "_deliver_via_channel", AsyncMock(side_effect=outcomes)),
-            patch.object(
-                orchestrator, "_record_outcomes", AsyncMock(return_value=_make_record(request))
-            ),
+            patch.object(orchestrator, "_record_outcomes", AsyncMock(return_value=record)),
         ):
             notified = await orchestrator.notify(request)
 
-        assert notified.held is held
+        assert (notified.record, notified.target, notified.held) == (record, TELEGRAM, held)
