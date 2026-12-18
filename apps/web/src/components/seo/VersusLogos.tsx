@@ -6,11 +6,13 @@ import { BrandIcon } from "./BrandIcon";
 export function VersusLogos({
   name,
   domain,
+  slug,
   loading,
   size = "md",
 }: {
   readonly name: string;
   readonly domain: string;
+  readonly slug?: string;
   readonly loading: ImageProps["loading"];
   readonly size?: "md" | "lg";
 }) {
@@ -45,6 +47,7 @@ export function VersusLogos({
         <BrandIcon
           name={name}
           domain={domain}
+          slug={slug}
           size={large ? 44 : 32}
           loading={loading}
         />

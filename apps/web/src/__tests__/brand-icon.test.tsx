@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import type { ImageProps } from "next/image";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { BrandIcon, resolveBrandIconSrc } from "@/components/seo/BrandIcon";
+import { BRAND_LOGO_PATHS } from "@/config/brandLogos";
 
 vi.mock("next/image", () => ({
   default: ({ src, alt, width, height, loading }: ImageProps) => (
@@ -28,6 +31,9 @@ describe("BrandIcon source resolution", () => {
     expect(resolveBrandIconSrc({ domain: "ticktick.com" })).toBe(
       "/images/icons/ticktick.png",
     );
+    expect(
+      resolveBrandIconSrc({ slug: "superhuman", domain: "superhuman.com" }),
+    ).toBe("/images/brands/superhuman.jpg");
   });
 
   it("strips protocol, www and paths before matching or fetching a favicon", () => {
@@ -46,6 +52,26 @@ describe("BrandIcon source resolution", () => {
   it("returns null when there is no slug or domain", () => {
     expect(resolveBrandIconSrc({})).toBeNull();
     expect(resolveBrandIconSrc({ domain: "   " })).toBeNull();
+  });
+});
+
+describe("AEO brand asset coverage", () => {
+  it("has an existing local icon file for every brand in the comparison and alternative data", () => {
+    for (const family of ["comparisons", "alternatives"]) {
+      const dir = path.join(process.cwd(), "public", "data", family);
+      const slugs = JSON.parse(
+        readFileSync(path.join(dir, "_slugs.json"), "utf8"),
+      ) as string[];
+      expect(slugs.length, family).toBeGreaterThan(0);
+      for (const slug of slugs) {
+        const logoPath = BRAND_LOGO_PATHS[slug];
+        expect(logoPath, `${family}/${slug}`).toBeTruthy();
+        expect(
+          existsSync(path.join(process.cwd(), "public", logoPath.slice(1))),
+          `${family}/${slug}`,
+        ).toBe(true);
+      }
+    }
   });
 });
 

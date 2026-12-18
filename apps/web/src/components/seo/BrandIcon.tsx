@@ -1,51 +1,26 @@
 import Image from "next/image";
+import { BRAND_LOGO_PATHS } from "@/config/brandLogos";
 import { getIconPath } from "@/config/toolIconConfig";
 import { cn } from "@/lib/utils";
 
 const FAVICON_SERVICE = "https://www.google.com/s2/favicons";
 const FAVICON_SIZE_PX = 128;
 
-/** Local brand assets, kept for domains Google's favicon service misses or serves poorly. */
-const LOCAL_BRAND_ICONS: Readonly<Record<string, string>> = {
-  "airtable.com": "/images/icons/airtable.svg",
-  "asana.com": "/images/icons/asana.svg",
+/** Local brand assets for callers that only have a domain (e.g. the tilting logo stack). */
+const LOCAL_BRAND_DOMAINS: Readonly<Record<string, string>> = {
   "assistant.google.com": "/images/icons/google.webp",
   "calendar.google.com": "/images/icons/googlecalendar.webp",
   "chat.openai.com": "/images/icons/chatgpt.webp",
   "chatgpt.com": "/images/icons/chatgpt.webp",
-  "clickup.com": "/images/icons/clickup.svg",
-  "context7.com": "/images/icons/context7.png",
   "deepseek.com": "/images/icons/deepseek.png",
-  "docs.google.com": "/images/icons/googledocs.webp",
-  "drive.google.com": "/images/icons/googledrive.webp",
-  "figma.com": "/images/icons/figma.svg",
   "gemini.google.com": "/images/icons/gemini.webp",
-  "github.com": "/images/icons/github.png",
-  "gmail.com": "/images/icons/gmail.webp",
-  "google.com": "/images/icons/google.webp",
   "height.app": "/images/icons/height.png",
-  "hubspot.com": "/images/icons/hubspot.svg",
-  "instagram.com": "/images/icons/instagram.svg",
-  "instacart.com": "/images/icons/instacart.png",
-  "linear.app": "/images/icons/linear.svg",
-  "linkedin.com": "/images/icons/linkedin.svg",
-  "news.ycombinator.com": "/images/icons/hackernews.png",
   "notion.so": "/images/icons/notion.webp",
   "openclaw.ai": "/images/icons/openclaw.svg",
   "perplexity.ai": "/images/icons/perplexity.png",
   "poke.com": "/images/icons/poke.webp",
-  "posthog.com": "/images/icons/posthog.svg",
-  "reddit.com": "/images/icons/reddit.svg",
-  "slack.com": "/images/icons/slack.svg",
   "ticktick.com": "/images/icons/ticktick.png",
-  "todoist.com": "/images/icons/todoist.svg",
-  "trello.com": "/images/icons/trello.svg",
-  "twitter.com": "/images/icons/x.svg",
-  "vercel.com": "/images/icons/vercel.svg",
-  "whatsapp.com": "/images/icons/whatsapp.webp",
-  "x.com": "/images/icons/x.svg",
-  "yelp.com": "/images/icons/yelp.png",
-  "zoom.us": "/images/icons/zoom.svg",
+  "town.com": "/images/brands/town.jpg",
 };
 
 function hostnameOf(domain: string | undefined): string {
@@ -68,8 +43,11 @@ export function resolveBrandIconSrc({
   readonly domain?: string;
 }): string | null {
   const hostname = hostnameOf(domain);
+  const catalogPath = slug ? getIconPath(slug) : null;
   const local =
-    (slug ? getIconPath(slug) : null) ?? LOCAL_BRAND_ICONS[hostname];
+    (slug ? BRAND_LOGO_PATHS[slug] : undefined) ??
+    LOCAL_BRAND_DOMAINS[hostname] ??
+    (catalogPath?.startsWith("/") ? catalogPath : null);
   if (local) return local;
   return hostname
     ? `${FAVICON_SERVICE}?domain=${hostname}&sz=${FAVICON_SIZE_PX}`
@@ -79,7 +57,6 @@ export function resolveBrandIconSrc({
 interface BrandIconProps {
   readonly name: string;
   readonly domain?: string;
-  /** Prefer the local logo catalog by data slug before the domain favicon. */
   readonly slug?: string;
   readonly size?: number;
   readonly loading?: "eager" | "lazy";
@@ -142,10 +119,7 @@ export function BrandIcon({
       loading={loading}
       decoding="async"
       unoptimized
-      className={cn(
-        "shrink-0 rounded-md bg-zinc-200 p-px object-contain",
-        className,
-      )}
+      className={cn("shrink-0 object-contain", className)}
     />
   );
 }

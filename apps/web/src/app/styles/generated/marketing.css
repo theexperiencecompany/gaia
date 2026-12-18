@@ -38,6 +38,7 @@
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
 @source "../../../config/botPlatforms.ts";
+@source "../../../config/brandLogos.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../config/wallpapers.ts";

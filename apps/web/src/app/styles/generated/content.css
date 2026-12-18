@@ -13,6 +13,7 @@
 @source "../../layout.tsx";
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
+@source "../../../config/brandLogos.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../hooks/useElectron.ts";

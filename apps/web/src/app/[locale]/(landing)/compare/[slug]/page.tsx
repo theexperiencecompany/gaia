@@ -177,6 +177,7 @@ export default async function ComparisonPage({ params }: PageProps) {
             <VersusLogos
               name={data.name}
               domain={data.domain}
+              slug={data.slug}
               loading="eager"
               size="lg"
             />

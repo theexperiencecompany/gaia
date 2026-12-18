@@ -139,6 +139,7 @@ function AlternativeArticle({
           <VersusLogos
             name={data.name}
             domain={data.domain}
+            slug={data.slug}
             loading="eager"
             size="lg"
           />
@@ -344,6 +345,7 @@ function AlternativeArticle({
                 <VersusLogos
                   name={alt.name}
                   domain={alt.domain}
+                  slug={alt.slug}
                   loading="lazy"
                 />
                 <h3 className="text-base font-medium text-white group-hover:text-accent">
@@ -372,6 +374,7 @@ function AlternativeArticle({
                 <VersusLogos
                   name={comp.name}
                   domain={comp.domain}
+                  slug={comp.slug}
                   loading="lazy"
                 />
                 <h3 className="text-base font-medium text-white group-hover:text-accent">
