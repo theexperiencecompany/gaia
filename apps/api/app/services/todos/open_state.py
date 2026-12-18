@@ -198,7 +198,11 @@ def next_occurrence(
             elapsed = now_utc.astimezone(tz) - anchor_local
             steps_to_skip = (elapsed // step) + 1
             next_local = anchor_local + step * steps_to_skip
-        return next_local.astimezone(UTC)  # pragma: no mutate — the same instant in any zone
+        # In a repeated DST hour the first pass can be before now while the second is not.
+        passes = (next_local, next_local.replace(fold=1))
+        return min(  # pragma: no mutate — the same instant in any zone
+            moment for moment in (p.astimezone(UTC) for p in passes) if moment > now_utc
+        )
 
     # Cron expression — evaluate in the user's local timezone via the canonical
     # helper (single source of cron-in-zone math + observability).
