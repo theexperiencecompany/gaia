@@ -11,9 +11,8 @@ import re
 
 from pydantic import JsonValue, TypeAdapter
 
-from app.agents.core.outcome_review import work_calls
+from app.agents.core.outcome_review import effective_call, work_calls
 from app.agents.tools.execute.resolver import resolve_tool
-from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.conversation import MADE_ARGUMENT_TEXT_LIMIT, MADE_ARGUMENT_TEXT_TRIMMED
 from app.models.conversation_log_models import MadeInApp
 from app.override.langgraph_bigtool.utils import State
@@ -31,7 +30,7 @@ async def made_in_apps(user_id: str, state: State) -> tuple[MadeInApp, ...]:
     """Return every write the delegation made in a connected app, in the order it ran."""
     made: list[MadeInApp] = []
     for call, result in work_calls(state):
-        name, arguments = unwrap_execute_call(call["name"], call["args"])
+        name, arguments = effective_call(call)
         resolved = await resolve_tool(user_id, name)
         if resolved is None or not await writes_to_an_app(resolved):
             continue
