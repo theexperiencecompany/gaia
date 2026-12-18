@@ -252,7 +252,7 @@ class TestWriters:
 
         source = memory_fill.memory_source(MODEL, "u1")
 
-        pages.assert_called_once_with("u1")
+        pages.assert_called_once_with("u1", None)
         assert (source.name, source.pages) == (memory_fill.MEMORIES, "memory-pages")
         assert source.present_query is memory_fill.memories_present
 
@@ -264,9 +264,20 @@ class TestWriters:
 
         source = memory_fill.episode_source(MODEL, "u1")
 
-        pages.assert_called_once_with("u1")
+        pages.assert_called_once_with("u1", None)
         assert (source.name, source.pages) == (memory_fill.EPISODES, "episode-pages")
         assert source.present_query is memory_fill.episodes_present
+
+    @pytest.mark.parametrize("build", ["memory_source", "episode_source"])
+    def test_a_missing_only_source_pages_only_rows_lacking_the_models_vector(
+        self, build: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        pages = MagicMock()
+        monkeypatch.setattr(memory_fill, f"_{build.split('_')[0]}_pages", pages)
+
+        getattr(memory_fill, build)(MODEL, None, only_missing=True)
+
+        pages.assert_called_once_with(None, MODEL)
 
 
 def _sql(statement: ClauseElement) -> tuple[str, dict[str, object]]:
@@ -326,7 +337,7 @@ class TestPages:
         )
 
         with patched_session(_SESSION, session):
-            pages = await _drain(memory_fill._memory_pages(None))
+            pages = await _drain(memory_fill._memory_pages(None, None))
 
         assert pages == [
             [
@@ -351,7 +362,7 @@ class TestPages:
         session = new_session(rows())
 
         with patched_session(_SESSION, session):
-            await _drain(memory_fill._memory_pages("u1"))
+            await _drain(memory_fill._memory_pages("u1", None))
 
         sql, params = compiled(executed(session)[0])
         assert "AND memories.user_id = %(user_id_1)s ORDER BY" in sql
@@ -370,7 +381,7 @@ class TestPages:
         )
 
         with patched_session(_SESSION, session):
-            pages = await _drain(memory_fill._episode_pages(None))
+            pages = await _drain(memory_fill._episode_pages(None, None))
 
         assert pages == [
             [
@@ -392,11 +403,38 @@ class TestPages:
         )
         assert next_query[1] == {"id_1": third, "param_1": PAGE}
 
+    async def test_memory_pages_can_skip_memories_already_embedded_under_a_model(self) -> None:
+        session = new_session(rows())
+
+        with patched_session(_SESSION, session):
+            await _drain(memory_fill._memory_pages(None, MODEL))
+
+        sql, params = compiled(executed(session)[0])
+        assert (
+            "AND NOT (EXISTS (SELECT * FROM memory_embeddings WHERE memory_embeddings.memory_id"
+            " = memories.id AND memory_embeddings.model = %(model_1)s))"
+        ) in sql
+        assert params["model_1"] == MODEL
+
+    async def test_episode_pages_can_skip_episodes_already_embedded_under_a_model(self) -> None:
+        session = new_session(rows())
+
+        with patched_session(_SESSION, session):
+            await _drain(memory_fill._episode_pages(None, MODEL))
+
+        sql, params = compiled(executed(session)[0])
+        assert (
+            "AND NOT (EXISTS (SELECT * FROM memory_episode_embeddings WHERE "
+            "memory_episode_embeddings.episode_id = memory_episodes.id AND "
+            "memory_episode_embeddings.model = %(model_1)s))"
+        ) in sql
+        assert params["model_1"] == MODEL
+
     async def test_episode_pages_can_be_limited_to_one_user(self) -> None:
         session = new_session(rows())
 
         with patched_session(_SESSION, session):
-            await _drain(memory_fill._episode_pages("u1"))
+            await _drain(memory_fill._episode_pages("u1", None))
 
         sql, params = compiled(executed(session)[0])
         assert "AND memory_episodes.user_id = %(user_id_1)s ORDER BY" in sql
@@ -420,8 +458,8 @@ class TestFillMemoryVectors:
 
         result = await memory_fill.fill_memory_vectors(apply=apply, user_id="u1")
 
-        memory_source.assert_called_once_with(model, "u1")
-        episode_source.assert_called_once_with(model, "u1")
+        memory_source.assert_called_once_with(model, "u1", only_missing=False)
+        episode_source.assert_called_once_with(model, "u1", only_missing=False)
         assert [call.kwargs for call in filled.await_args_list] == [
             {"model": model, "dry_run": not apply}
         ] * 2
