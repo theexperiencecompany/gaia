@@ -137,7 +137,13 @@ def _tag_records(text: str) -> list[dict[str, object]]:
                 record["title"] = inner[:PROSE_TITLE_CHARS]
             if _readable_keys(record):
                 by_tag.setdefault(tag, []).append(record)
-    return max(by_tag.values(), key=len, default=[])
+    # One element with no name of its own is a wrapper or a message ("no accessible meetings"), not a unit.
+    units = [
+        records
+        for records in by_tag.values()
+        if len(records) > 1 or any("title" in r and r.get("text") != r["title"] for r in records)
+    ]
+    return max(units, key=len, default=[])
 
 
 def prose_records(text: str) -> list[dict[str, object]]:
