@@ -767,7 +767,6 @@ class TestAChatQuestionAnsweredByTheHandOff:
         said = replace(_said("yes, delete both"), at=datetime.now(UTC) - timedelta(minutes=30))
         assert await self._read(seams, said, [_chat_question()]) is None
 
-    @pytest.mark.regression
     async def test_a_picked_option_names_the_question_that_offered_it_not_a_free_form_one(
         self, seams: Seams
     ) -> None:
