@@ -37,7 +37,9 @@ Rules:
   objective, reason) is filled with what the call is for, in a few words. Any model name an
   argument asks for is "{model}".
 - An app that holds nothing of the user's own (web search, docs lookup, public data, a feed of
-  news) answers none of the questions: say utility and pick nothing.
+  news) answers none of the questions: say utility and pick nothing. An app with tools that list
+  or read the user's own servers, inboxes, posts, leads, tasks or usage is never a utility, even
+  when its tools ask for a note on why they are called.
 
 Answer with the JSON object your schema describes."""
 
