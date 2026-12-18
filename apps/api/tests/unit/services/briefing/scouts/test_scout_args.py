@@ -48,8 +48,21 @@ def test_placeholders_fill_inside_lists_and_objects() -> None:
 
 def test_a_key_the_account_does_not_hold_cannot_fill() -> None:
     """A shared recipe learned on an account with a login must not run as an empty string."""
-    with pytest.raises(PlaceholderError, match=r"\$account.login is not part of this account"):
+    with pytest.raises(PlaceholderError) as refused:
         fill_args({"q": "$account.login"}, _CONTEXT)
+
+    assert (refused.value.message, refused.value.why, refused.value.fix) == (
+        "$account.login is not part of this account",
+        "the account's identity holds email, handle, id, user_id, username",
+        "relearn the scout for this account",
+    )
+
+
+def test_an_account_with_no_identity_says_it_holds_nothing() -> None:
+    with pytest.raises(PlaceholderError) as refused:
+        fill_args({"q": "$account.handle"}, CallContext({}, _NOW))
+
+    assert refused.value.why == "the account's identity holds nothing"
 
 
 def test_a_fanned_out_calls_each_reads_as_the_runners_item() -> None:
