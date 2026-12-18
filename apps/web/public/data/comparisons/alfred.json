@@ -3,7 +3,7 @@
   "name": "alfred_",
   "domain": "get-alfred.ai",
   "tagline": "Email and calendar connector for the AI app you already use",
-  "description": "alfred_ is an MCP connector that lets Claude, ChatGPT, Gemini, Perplexity or Cursor search, read and act on your email, calendars and files. GAIA is a standalone proactive assistant that triages Gmail each day, manages your calendar and runs workflows across 37 integrations.",
+  "description": "alfred_ is an MCP connector that lets Claude, ChatGPT, Gemini, Perplexity or Cursor search, read and act on your email, calendars and files. GAIA is a standalone proactive assistant that triages Gmail each day, manages your schedule and runs workflows across 37 integrations.",
   "metaTitle": "alfred_ Alternative: Proactive AI Assistant for Email",
   "metaDescription": "alfred_ connects your email and calendar to Claude or ChatGPT. GAIA is its own assistant: it triages Gmail, manages your calendar and runs workflows. Compare.",
   "keywords": [

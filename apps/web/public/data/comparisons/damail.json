@@ -3,7 +3,7 @@
   "name": "DaMail",
   "domain": "damail.app",
   "tagline": "Self-hosted mail hub for every mailbox, built for AI agents",
-  "description": "DaMail is an open-source, self-hosted mail hub that syncs your mailboxes into one place and adds AI triage, automation and MCP access for AI agents. GAIA is a proactive assistant that also runs your calendar, tasks and workflows, hosted or self-hosted.",
+  "description": "DaMail is an open-source, self-hosted mail hub that syncs your mailboxes into one place and adds AI triage, automation and MCP access for AI agents. GAIA is a proactive assistant that also runs your schedule, tasks and workflows, hosted or self-hosted.",
   "metaTitle": "DaMail Alternative: Proactive AI Beyond the Inbox",
   "metaDescription": "DaMail is a self-hosted mail hub with AI triage and MCP access. GAIA adds your calendar, tasks and workflows on top. Compare features, hosting and pricing.",
   "keywords": [

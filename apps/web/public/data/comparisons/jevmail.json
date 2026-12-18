@@ -3,7 +3,7 @@
   "name": "Jevmail",
   "domain": "github.com",
   "tagline": "Open-source, read-only AI triage for Gmail that sorts mail into five trays",
-  "description": "Jevmail is an independent open-source side project that sorts your Gmail into five trays with the Jev decision model. It runs locally and never changes your mail. GAIA is a proactive assistant that also drafts replies, manages your calendar and todos, and runs workflows.",
+  "description": "Jevmail is an independent open-source side project that sorts your Gmail into five trays with the Jev decision model. It runs locally and never changes your mail. GAIA is a proactive assistant that also drafts replies, manages your schedule and todos, and runs workflows.",
   "metaTitle": "Jevmail Alternative: AI Email Triage Plus Calendar",
   "metaDescription": "Jevmail is a read-only, open-source Gmail sorter. GAIA sorts Gmail too, then drafts replies, adds todos and runs your calendar and workflows. Compare the two.",
   "keywords": [

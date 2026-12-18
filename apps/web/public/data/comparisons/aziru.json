@@ -3,7 +3,7 @@
   "name": "Aziru",
   "domain": "aziru.email",
   "tagline": "Open-source AI email triage for Gmail and Outlook that sorts mail into your folders",
-  "description": "Aziru sorts Gmail and Outlook into folders you define, summarizes threads and drafts replies for your review. It is open source under AGPL-3.0 with a hosted plan from $0. GAIA sorts Gmail too, then adds calendar, todos, workflows and chat apps.",
+  "description": "Aziru sorts Gmail and Outlook into folders you define, summarizes threads and drafts replies for your review. It is open source under AGPL-3.0 with a hosted plan from $0. GAIA sorts Gmail too, then adds meetings, todos, workflows and chat apps.",
   "metaTitle": "Aziru Alternative: AI Email Triage With Calendar and Todos",
   "metaDescription": "Aziru sorts Gmail and Outlook into folders and drafts replies. GAIA sorts Gmail daily, then adds todos, calendar and workflows. Compare pricing.",
   "keywords": [
