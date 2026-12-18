@@ -692,6 +692,23 @@ async def test_the_view_shows_where_the_agent_points_and_clicks() -> None:
     await run.finish()
 
 
+@pytest.mark.regression
+async def test_a_move_to_the_same_point_is_sent_again_so_the_idle_cursor_returns() -> None:
+    run = _Run()
+    await run.start()
+
+    await _settle()
+    run.session.move_pointer(120, 340, pressed=False)
+    await _settle()
+    run.session.move_pointer(120, 340, pressed=False)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert len(cursors) == 2
+    run.viewer.leave()
+    await run.finish()
+
+
 async def test_a_viewer_joining_late_is_not_shown_a_stale_pointer() -> None:
     run = _Run()
     run.session.move_pointer(5, 6, pressed=True)
