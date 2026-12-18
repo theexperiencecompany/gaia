@@ -440,6 +440,34 @@ describe("ConversationFollower card delivery", () => {
       expect(calls.filter((c) => c.op === "notice")).toEqual([]);
     });
 
+    it("keep an overlong last bubble whole: the card holds its final chunk, the earlier chunks go as text", async () => {
+      const paragraphs = ["A", "B", "C", "D", "E", "F"].map((c) =>
+        c.repeat(1000),
+      );
+      const { surface: base, calls } = recorder();
+      const cards: Card[] = [];
+      const follower = new ConversationFollower(
+        startAfter(0),
+        EDITING,
+        withCardSurface(base, cards),
+        "c1",
+      );
+      await feed(follower, [
+        screenFrame([]),
+        insertFrame({
+          ...noticeItem("n1", 2, paragraphs.join("\n\n")),
+          links: [LINK],
+        }),
+      ]);
+
+      const [card] = cards;
+      const cardText =
+        card?.blocks[0]?.kind === "text" ? card.blocks[0].markdown : "";
+      expect(cardText.length).toBeLessThanOrEqual(4096);
+      expect(cardText).toContain("F".repeat(1000));
+      expect(noticed(calls).join("")).toContain("A".repeat(1000));
+    });
+
     it("follow the text as the bare URL where the platform has no buttons", async () => {
       const { surface, calls } = recorder();
       const follower = new ConversationFollower(

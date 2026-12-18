@@ -71,6 +71,8 @@ class Notified:
 
     record: NotificationRecord
     target: ProactiveTarget | None
+    # A channel this call sent on held the message for quiet hours.
+    held: bool = False
 
     @property
     def chat_app(self) -> ConversationSource | None:
@@ -195,7 +197,11 @@ class NotificationOrchestrator:
                     "notification": self._serialize_notification(record).model_dump(mode="json"),
                 },
             )
-        return Notified(record=record, target=target)
+        return Notified(
+            record=record,
+            target=target,
+            held=any(outcome.status is NotificationStatus.PENDING for outcome in outcomes),
+        )
 
     async def _settle(self, request: NotificationRequest) -> NotificationRecord:
         """Set the overall status from every channel's outcome so far and return the stored record."""
