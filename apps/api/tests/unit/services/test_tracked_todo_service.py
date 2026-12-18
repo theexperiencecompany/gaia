@@ -2139,14 +2139,15 @@ class TestReopeningGivesTheTodoItsScheduleBack:
         assert step.scheduled_at > datetime.now(UTC)
         rearm.queue.assert_awaited_once_with(TODO_ID, step.scheduled_at)
 
-    async def test_a_todo_the_reopen_already_scheduled_keeps_its_time(self, rearm):
+    @pytest.mark.regression
+    async def test_a_todo_the_reopen_already_scheduled_is_queued_at_its_time(self, rearm):
         kept = datetime.now(UTC) + timedelta(hours=3)
         rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc(scheduled_at=kept)])
 
         await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
 
         rearm.repo.update_if_scheduled_at.assert_not_awaited()
-        rearm.queue.assert_not_awaited()
+        rearm.queue.assert_awaited_once_with(TODO_ID, kept)
 
     async def test_a_todo_scheduled_meanwhile_is_not_queued_twice(self, rearm):
         later = _todo_doc(id=_CHILD_ID)
@@ -2168,9 +2169,18 @@ class TestReopeningGivesTheTodoItsScheduleBack:
         assert queued.args[0] == _CHILD_ID
         rearm.fields.assert_awaited_once()
 
-    async def test_the_todos_already_settled_are_skipped_and_the_rest_rearmed(self, rearm):
+    async def test_a_scheduled_todo_is_queued_as_it_is_and_the_rest_rearmed(self, rearm):
         kept = _todo_doc(scheduled_at=datetime.now(UTC) + timedelta(hours=3))
         rearm.repo.find_by_ids = AsyncMock(return_value=[kept, _todo_doc(id=_CHILD_ID)])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID, _CHILD_ID])
+
+        assert [c.args[0] for c in rearm.queue.await_args_list] == [TODO_ID, _CHILD_ID]
+
+    async def test_a_todo_completed_again_is_skipped_and_the_rest_rearmed(self, rearm):
+        rearm.repo.find_by_ids = AsyncMock(
+            return_value=[_todo_doc(completed=True), _todo_doc(id=_CHILD_ID)]
+        )
 
         await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID, _CHILD_ID])
 
