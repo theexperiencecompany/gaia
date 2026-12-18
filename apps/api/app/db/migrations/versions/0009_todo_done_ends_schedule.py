@@ -1,7 +1,7 @@
 """A completed todo has no next step: end the schedules done todos kept, then refuse any new one.
 
-Revision ID: 0008_todo_done_ends_schedule
-Revises: 0007_open_item_anchors
+Revision ID: 0009_todo_done_ends_schedule
+Revises: 0008_query_indexes
 Create Date: 2026-12-16
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0008_todo_done_ends_schedule"
-down_revision: str | Sequence[str] | None = "0007_open_item_anchors"
+revision: str = "0009_todo_done_ends_schedule"
+down_revision: str | Sequence[str] | None = "0008_query_indexes"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
