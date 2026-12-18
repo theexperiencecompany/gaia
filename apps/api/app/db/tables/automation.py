@@ -180,6 +180,7 @@ class WorkflowRow(Base):
             "trigger_next_run",
         ),
         Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
+        Index("ix_workflows_status_updated_at", "status", "updated_at"),
         Index(
             "ix_workflows_trigger_composio_trigger_ids",
             "trigger_composio_trigger_ids",

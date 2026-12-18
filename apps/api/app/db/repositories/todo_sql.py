@@ -73,6 +73,16 @@ def _child_column(
     return column
 
 
+def child_object(
+    row: type[TodoSubtaskRow] | type[TodoTriggerSubscriptionRow], fields: Sequence[str]
+) -> ColumnElement[object]:
+    """Return one child row as a JSON object of fields, the shape its document model reads."""
+    pairs: list[object] = []
+    for name in fields:
+        pairs.extend((name, _child_column(row, name)))
+    return func.jsonb_build_object(*pairs)
+
+
 def children_json(
     row: type[TodoSubtaskRow] | type[TodoTriggerSubscriptionRow],
     fields: Sequence[str],
@@ -80,11 +90,8 @@ def children_json(
     label: str,
 ) -> ColumnElement[object]:
     """Return the todo's child rows as one ordered JSON array, NULL when it has none."""
-    pairs: list[object] = []
-    for name in fields:
-        pairs.extend((name, _child_column(row, name)))
     return (
-        select(func.jsonb_agg(aggregate_order_by(func.jsonb_build_object(*pairs), *order)))
+        select(func.jsonb_agg(aggregate_order_by(child_object(row, fields), *order)))
         .where(row.todo_id == OUTER_TODO_ID)
         .scalar_subquery()
         .label(label)
