@@ -67,6 +67,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/learn/${term}`,
+    markdown: true,
     keywords: data.keywords,
     locale,
   });

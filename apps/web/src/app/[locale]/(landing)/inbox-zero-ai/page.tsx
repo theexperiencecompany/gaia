@@ -25,6 +25,7 @@ export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
   path: "/inbox-zero-ai",
+  markdown: true,
   keywords: [
     "inbox zero AI",
     "AI email triage",

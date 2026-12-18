@@ -21,6 +21,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Download the official GAIA logo, wordmark, and press kit in PNG and SVG, with the brand guidelines for using them in press, media, and partner materials.",
   path: "/brand",
+  markdown: true,
   keywords: [
     "brand guidelines",
     "press kit",

@@ -25,6 +25,7 @@ export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
   path: "/open-source-ai-assistant",
+  markdown: true,
   keywords: [
     "open source AI assistant",
     "self-hosted AI assistant",

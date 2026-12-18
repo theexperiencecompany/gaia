@@ -36,6 +36,7 @@ export async function generateMetadata({
     title: t("hub_meta_title"),
     description: t("hub_meta_description"),
     path: "/for",
+    markdown: true,
     keywords: [
       "AI assistant for professionals",
       "role-based AI assistant",

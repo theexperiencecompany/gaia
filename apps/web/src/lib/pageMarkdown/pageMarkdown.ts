@@ -7,10 +7,8 @@ import messages from "@/messages/en.json";
 
 import { renderFamilyPage, renderGuideMarkdown } from "./families";
 import { document, faqSection, link, oneLine } from "./markdown";
+import { HOMEPAGE_MARKDOWN_SEGMENT } from "./markdownPath";
 import { renderStaticPage } from "./staticPages";
-
-/** The path segment that names the homepage's variant: `/index.md`, the conventional probe for a site's markdown. */
-export const HOMEPAGE_MARKDOWN_SEGMENT = "index";
 
 export interface PageMarkdown {
   /** The HTML page this markdown represents. */

@@ -265,6 +265,7 @@ export async function generateMetadata({
       title: config.metaTitle,
       description: config.metaDescription,
       path: `/for/${persona}`,
+      markdown: true,
       keywords: config.keywords,
       locale,
     });
@@ -280,6 +281,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/for/${persona}`,
+    markdown: true,
     keywords: data.keywords,
     locale,
   });

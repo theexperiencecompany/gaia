@@ -62,6 +62,8 @@ import {
   SELF_HOST_STEPS,
 } from "@/features/landing/data/openSourceContent";
 import { getAllPersonas } from "@/features/personas/data/personasData";
+import { getPlansServer } from "@/features/pricing/lib/serverPricingApi";
+import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import { SUPPORT_REQUEST_TYPE_LABELS } from "@/features/support/constants/supportConstants";
 import {
   getAllCommunityWorkflowsServer,
@@ -215,9 +217,22 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
   },
   pricing: async () => {
     const { title, description } = copyFor("/pricing");
+    const plans = (await getPlansServer())
+      .filter((plan) => plan.amount > 0)
+      .toSorted((a, b) => a.amount - b.amount);
     return document([
       `# ${title}`,
       description,
+      "## Plans",
+      table(
+        ["Plan", "Billing", "Price", "Includes"],
+        plans.map((plan) => [
+          plan.name,
+          plan.duration,
+          formatWholeOrCents(plan.amount, plan.currency),
+          plan.features.map(oneLine).join("; "),
+        ]),
+      ),
       faqSection("Pricing FAQ", pricingFAQs),
     ]);
   },

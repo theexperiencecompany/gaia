@@ -18,6 +18,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Get the GAIA desktop app for macOS (Intel and Apple Silicon), Windows, and Linux: your AI assistant for email, calendar, and tasks, one shortcut away.",
   path: "/download",
+  markdown: true,
   keywords: [
     "GAIA Download",
     "Desktop App",

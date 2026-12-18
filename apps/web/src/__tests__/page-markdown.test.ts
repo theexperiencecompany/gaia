@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GET as getAgentsMd } from "@/app/AGENTS.md/route";
 import { GET as getLlms } from "@/app/llms.txt/route";
+import { GET as getLlmsFull } from "@/app/llms-full.txt/route";
 import { GET as getMarkdown } from "@/app/md/[...path]/route";
 import { getAlternative } from "@/features/alternatives/data/alternativesData";
 import { getComparison } from "@/features/comparisons/data/comparisonsData";
@@ -53,6 +54,29 @@ vi.mock("@/features/integrations/lib/serverMarketplaceApi", () => ({
       tools: [],
       publishedAt: null,
       creator: null,
+    },
+  ],
+}));
+
+vi.mock("@/features/pricing/lib/serverPricingApi", () => ({
+  getPlansServer: async () => [
+    {
+      id: "pro-monthly",
+      name: "Pro",
+      duration: "monthly",
+      amount: 3000,
+      currency: "USD",
+      features: ["Unlimited workflows", "Every integration"],
+      plan_type: "pro",
+    },
+    {
+      id: "free",
+      name: "Free",
+      duration: "monthly",
+      amount: 0,
+      currency: "USD",
+      features: [],
+      plan_type: "free",
     },
   ],
 }));
@@ -253,6 +277,10 @@ describe("GET /<path>.md", () => {
       `# ${MARKETING_PAGES.find((p) => p.path === "/pricing")?.title}`,
     );
     expect(pricing).toContain(`### ${pricingFAQs[0].question}`);
+    expect(pricing).toContain(
+      "| Pro | monthly | $30 | Unlimited workflows; Every integration |",
+    );
+    expect(pricing).not.toContain("| Free |");
     const faq = await expectMarkdownFor("faq", `${BASE_URL}/faq`);
     expect(faq).toContain(`### ${getAllFAQs()[0].question}`);
     const best = await expectMarkdownFor(
@@ -297,6 +325,23 @@ describe("GET /<path>.md", () => {
     expect(body).toContain(
       `- [${term.metaTitle}](${BASE_URL}/learn/${term.slug}): ${term.metaDescription}`,
     );
+  });
+
+  it("serves every llms.txt page's markdown in one llms-full.txt", async () => {
+    const index = await (await getLlms()).text();
+    const urls = [...index.matchAll(/\]\((https:\/\/heygaia\.io[^)]*)\)/g)].map(
+      (match) => match[1],
+    );
+    const response = await getLlmsFull();
+    expect(response.headers.get("Content-Type")).toContain("text/markdown");
+    const full = await response.text();
+    const sources = new Set(
+      [...full.matchAll(/^Source: (\S+)$/gm)].map((match) => match[1]),
+    );
+    expect(urls.filter((url) => !sources.has(url))).toEqual([]);
+    const guide = await getGuide("ai-assistant");
+    expect(full).toContain(`# ${guide.heading}`);
+    expect(full).toContain(guide.answer);
   });
 
   it("has a markdown variant for every public page listed in llms.txt", async () => {

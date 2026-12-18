@@ -30,6 +30,7 @@ export async function generateMetadata({
     title: t("hub_meta_title"),
     description: t("hub_meta_description"),
     path: "/alternative-to",
+    markdown: true,
     keywords: [
       "notion alternative",
       "chatgpt alternative",

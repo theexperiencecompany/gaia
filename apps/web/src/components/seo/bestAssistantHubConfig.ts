@@ -46,6 +46,7 @@ export function generateBestHubMetadata(
     title: fillCurrentYear(config.pageTitle),
     description: config.pageDescription,
     path: config.pagePath,
+    markdown: true,
     keywords: config.keywords.map(fillCurrentYear),
   });
 }
