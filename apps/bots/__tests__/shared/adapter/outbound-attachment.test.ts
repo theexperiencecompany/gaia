@@ -393,7 +393,8 @@ describe("a photo the platform fetches by its URL", () => {
 
   it("carries its caption rendered like a message, links and bold included", async () => {
     // Regression: a brief's caption reached Telegram as raw [review the invoices](https://…).
-    const caption = "**Two bills** are due: [review the invoices](https://heygaia.link/i)";
+    const caption =
+      "**Two bills** are due: [review the invoices](https://heygaia.link/i)";
     const adapter = setup(API_BASE, TelegramTestAdapter);
     adapter.takesPhotoByUrl = true;
 
