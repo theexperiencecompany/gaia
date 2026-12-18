@@ -5,7 +5,7 @@
   "description": "TLA-ts models of GAIA's stateful TypeScript: each imports the real code and states one rule as an invariant.",
   "type": "module",
   "devDependencies": {
-    "@types/node": "24.13.3",
-    "tla": "0.0.21"
+    "@types/node": "^24.13.3",
+    "tla": "^0.0.21"
   }
 }

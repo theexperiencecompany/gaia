@@ -1405,10 +1405,10 @@ importers:
   verification/typescript:
     devDependencies:
       '@types/node':
-        specifier: 24.13.3
+        specifier: ^24.13.3
         version: 24.13.3
       tla:
-        specifier: 0.0.21
+        specifier: ^0.0.21
         version: 0.0.21
 
 packages:
