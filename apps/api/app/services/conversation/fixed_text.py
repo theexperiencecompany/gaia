@@ -12,10 +12,13 @@ from app.models.tell_models import (
     AccountSignedOut,
     AllowanceNotice,
     AllowanceState,
+    ApprovalAsk,
     BriefFailed,
+    BrowserAsk,
     ExpiryCause,
     MemoriesAdded,
     MemorySource,
+    QuestionAsk,
     RunAfter,
     RunBlock,
     RunNotDone,
@@ -186,3 +189,19 @@ def fixed_message(facts: Sequence[TellFact]) -> WrittenTell | None:
     if len(facts) > 1 and len(dormant) == len(facts):
         return _dormant_list(dormant)
     return _fixed(facts[0]) if len(facts) == 1 else None
+
+
+def fallback_message(facts: Sequence[TellFact]) -> WrittenTell | None:
+    """Return the message that carries the asks' own words when GAIA's writer cannot; None when a fact is no ask."""
+    lines: list[str] = []
+    for fact in facts:
+        match fact:
+            case QuestionAsk(question=question):
+                lines.append(text.ASK_FALLBACK_QUESTION.format(question=question))
+            case ApprovalAsk(action=action):
+                lines.append(text.ASK_FALLBACK_APPROVAL.format(action=action))
+            case BrowserAsk(step=step):
+                lines.append(text.ASK_FALLBACK_BROWSER.format(step=step))
+            case _:
+                return None
+    return WrittenTell(title=text.ASK_FALLBACK_HEADER, message="\n".join(lines)) if lines else None

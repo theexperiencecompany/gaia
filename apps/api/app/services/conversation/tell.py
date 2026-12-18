@@ -10,8 +10,8 @@ few minutes; if it never succeeds the user gets nothing and the team is alerted.
 
 from app.db.repositories.notifications import notification_repository
 from app.models.notification.notification_models import NotificationContent, NotificationRequest
-from app.models.tell_models import Tell
-from app.services.conversation.fixed_text import fixed_message
+from app.models.tell_models import Tell, WrittenTell
+from app.services.conversation.fixed_text import fallback_message, fixed_message
 from app.services.conversation.metrics import TellOutcome, count_tell
 from app.services.conversation.tell_writer import report_tell_failed, write_tell
 from app.services.notification.link_buttons import link_button
@@ -22,14 +22,18 @@ class TellNotDelivered(Exception):
     """Every channel a written tell was routed to refused it."""
 
 
-async def write_and_send(tell: Tell) -> TellOutcome:
+async def write_and_send(tell: Tell, *, fallback: bool = False) -> TellOutcome:
     """Word the message (a fixed event's fixed text, else GAIA's writer) and send it with its links as buttons.
 
     A retry resumes the notification an earlier attempt stored instead of wording it again.
     Raises when the write fails. Counted and returned by what delivery did: reached the user,
     held for quiet hours, or refused everywhere (terminal: each channel already claimed the id).
+    With fallback, the asks go in their own words instead of the writer's.
     """
-    notified = await notification_service.notify(await _request(tell))
+    own_words = fallback_message(tell.facts) if fallback else None
+    if fallback and own_words is None:
+        return TellOutcome.FAILED
+    notified = await notification_service.notify(await _request(tell, own_words))
     channels = notified.record.channels
     if any(channel.reached_user for channel in channels):
         count_tell(TellOutcome.SENT)
@@ -41,12 +45,12 @@ async def write_and_send(tell: Tell) -> TellOutcome:
     return TellOutcome.FAILED
 
 
-async def _request(tell: Tell) -> NotificationRequest:
+async def _request(tell: Tell, own_words: WrittenTell | None) -> NotificationRequest:
     """Return the notification an earlier attempt stored, else one worded now."""
     stored = await notification_repository.get_for_user(tell.id, tell.user_id)
     if stored is not None:
         return stored.original_request
-    written = fixed_message(tell.facts) or await write_tell(tell)
+    written = own_words or fixed_message(tell.facts) or await write_tell(tell)
     return NotificationRequest(
         id=tell.id,
         user_id=tell.user_id,
