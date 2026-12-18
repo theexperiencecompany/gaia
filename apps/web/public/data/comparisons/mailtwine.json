@@ -1,0 +1,99 @@
+{
+  "slug": "mailtwine",
+  "name": "Mailtwine",
+  "domain": "mailtwine.com",
+  "tagline": "AI email assistant for individuals and teams that prioritizes mail and routes requests",
+  "description": "Mailtwine is an AI email assistant in open beta that prioritizes incoming mail, prepares replies for approval, tracks follow-ups and routes team requests. GAIA sorts Gmail too, then adds your calendar, todos, workflows and chat apps. Mailtwine is free during beta.",
+  "metaTitle": "Mailtwine Alternative: AI Email Plus Calendar and Todos",
+  "metaDescription": "Mailtwine is a hosted AI email assistant in open beta, built around team routing. GAIA triages Gmail and also runs calendar, todos and workflows. Compare both.",
+  "keywords": [
+    "Mailtwine alternative",
+    "Mailtwine vs GAIA",
+    "AI email assistant for teams",
+    "AI email triage",
+    "email routing AI",
+    "AI inbox assistant"
+  ],
+  "intro": "Mailtwine is an AI email assistant for individuals and teams, now in open beta. It ranks incoming mail by urgency, customer, SLA, owner and next action, prepares replies with a team approval step, tracks follow-ups and routes threads to the right teammate using rules you write in plain language. It works with Google Workspace, Microsoft 365, Fastmail and IMAP, and its Chrome extension adds suggestions inside your webmail. GAIA is also proactive about email, but it is built around one person's whole workday: Gmail triage, calendar, todos, workflows and chat on WhatsApp, Telegram and iMessage. Mailtwine fits shared-inbox style work; GAIA fits a personal assistant.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "AI email assistant for individuals and teams that prioritizes mail, prepares replies, tracks follow-ups and routes requests to teammates"
+    },
+    {
+      "feature": "Email triage",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day before the morning briefing and sorts it into reply (todo plus drafted reply), act, FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "Ranks mail by urgency, customer, SLA, owner and next action, and drafts replies with a team approval step before sending"
+    },
+    {
+      "feature": "Calendar and tasks",
+      "gaia": "Creates, moves and checks Google Calendar and Outlook events from plain requests, and tracks todos alongside Todoist, Linear, Asana, ClickUp, Trello and Google Tasks",
+      "competitor": "The site describes no calendar or task features"
+    },
+    {
+      "feature": "Automation",
+      "gaia": "Workflows that run on a schedule or on triggers such as a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket",
+      "competitor": "Plain-language routing rules send threads to the right teammate; admins can approve an exact rule version for limited auto-send"
+    },
+    {
+      "feature": "Approval and control",
+      "gaia": "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings",
+      "competitor": "Does not send by default, and changing a rule revokes its auto-send approval"
+    },
+    {
+      "feature": "Integrations and surfaces",
+      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "competitor": "Google Workspace, Outlook.com and Microsoft 365, Fastmail, Helpmonks and any IMAP mailbox, plus a Chrome extension for Gmail, Outlook, Fastmail and Helpmonks and MCP client access over OAuth"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted by GAIA, or self-hosted with Docker (one install command, then gaia up). WhatsApp, iMessage, voice and browser automation are hosted-only",
+      "competitor": "Hosted during beta; self-hosting is planned after beta. Today the managed beta is the only supported way to use it"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "competitor": "Nothing is open source yet; the site says the app will be released under AGPLv3 when beta ends"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "competitor": "$0 during beta with every feature and no plan limits. Launch prices are not listed (mailtwine.com, 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
+    "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
+    "Long-term memory of your preferences, people and plans that you can view, edit and delete",
+    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+  ],
+  "competitorAdvantages": [
+    "Built for teams: routing rules, owners and an approval step before anything is sent",
+    "Works with Google Workspace, Microsoft 365, Fastmail and any IMAP mailbox, not only Gmail",
+    "Every feature is $0 during the open beta, and the site says it plans to publish the app under AGPLv3"
+  ],
+  "verdict": "Pick Mailtwine if you want an AI layer for shared or team email with routing and approvals, and can wait for its post-beta pricing and open-source release. Pick GAIA if you want one assistant for your own day: Gmail triage, drafted replies, todos, calendar changes, workflows and chat apps.",
+  "faqs": [
+    {
+      "question": "Is Mailtwine better than GAIA for inbox triage?",
+      "answer": "For team inboxes it likely is: it ranks mail by customer, SLA and owner and routes threads to teammates. GAIA's daily Gmail sort is built for one person, turning each email into a todo with a drafted reply, a deadline task, a briefing line or a junk count."
+    },
+    {
+      "question": "Can I self-host Mailtwine?",
+      "answer": "Not yet. It is a hosted beta, and its site says self-hosting is planned once the full application is released under AGPLv3 when beta ends. There is no public production repository today."
+    },
+    {
+      "question": "Is Mailtwine free?",
+      "answer": "During the open beta it costs $0 with no plan limits, and the site promises early-bird pricing for beta users at launch without listing amounts. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free only for noncommercial use."
+    },
+    {
+      "question": "Does Mailtwine send emails on its own?",
+      "answer": "Not by default. Replies go through a team approval step, and an admin can approve a specific rule version for limited auto-send. GAIA's inbox desk never sends mail; drafts wait in Gmail."
+    }
+  ],
+  "relatedPersonas": [
+    "customer-success",
+    "operations-managers"
+  ]
+}

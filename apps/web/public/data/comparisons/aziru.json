@@ -1,0 +1,99 @@
+{
+  "slug": "aziru",
+  "name": "Aziru",
+  "domain": "aziru.email",
+  "tagline": "Open-source AI email triage for Gmail and Outlook that sorts mail into your folders",
+  "description": "Aziru sorts Gmail and Outlook into folders you define, summarizes threads and drafts replies for your review. It is open source under AGPL-3.0 with a hosted plan from $0. GAIA sorts Gmail too, then adds calendar, todos, workflows and chat apps.",
+  "metaTitle": "Aziru Alternative: AI Email Triage With Calendar and Todos",
+  "metaDescription": "Aziru sorts Gmail and Outlook into folders and drafts replies. GAIA sorts Gmail daily, then adds todos, calendar and workflows. Compare pricing.",
+  "keywords": [
+    "Aziru alternative",
+    "Aziru vs GAIA",
+    "AI email triage",
+    "AI inbox sorting Gmail Outlook",
+    "open source email triage",
+    "self-hosted email triage"
+  ],
+  "intro": "Aziru is a focused AI email triage tool. You define a folder tree, or let it generate one from your inbox, and it sorts old and new Gmail and Outlook mail into it, summarizes each thread and drafts replies that you review. Teams can assign threads and comment on them. It is open source under AGPL-3.0, with a free workspace and paid plans at $5 and $12 per workspace per month on its pricing page. GAIA overlaps on the sorting step but goes wider: it turns email into todos and drafted replies, manages your calendar and runs workflows across your other tools.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "AI email triage for Gmail and Outlook that sorts mail into folders you define, summarizes threads and drafts replies, through a web app and a Chrome extension"
+    },
+    {
+      "feature": "Email triage",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day before the morning briefing and sorts it into reply (todo plus drafted reply), act, FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "Sorts old and new mail into a folder tree you build, a template, or one it generates from your inbox. Uncertain threads are flagged for review, and spam and promotions are kept out by default"
+    },
+    {
+      "feature": "Calendar and tasks",
+      "gaia": "Creates, moves and checks Google Calendar and Outlook events from plain requests, and tracks todos alongside Todoist, Linear, Asana, ClickUp, Trello and Google Tasks",
+      "competitor": "The site describes no calendar or task features"
+    },
+    {
+      "feature": "Automation",
+      "gaia": "Workflows that run on a schedule or on triggers such as a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket",
+      "competitor": "Team features let you assign a thread to an owner and discuss it in comments. No workflow triggers are described"
+    },
+    {
+      "feature": "Approval and control",
+      "gaia": "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings",
+      "competitor": "Drafts appear for your review and Aziru never sends them for you"
+    },
+    {
+      "feature": "Integrations and surfaces",
+      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "competitor": "Gmail and Outlook through OAuth (the README lists Outlook as beta), a Chrome extension and the web app at app.aziru.email. No chat apps are described"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted by GAIA, or self-hosted with Docker (one install command, then gaia up). WhatsApp, iMessage, voice and browser automation are hosted-only",
+      "competitor": "Hosted subscription, or self-hosted with Docker Compose (web, API, worker, Postgres, Redis). Self-hosting support is community-only"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "competitor": "Open source under AGPL-3.0"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "competitor": "Free workspace with 50 threads sorted a month. Scribe is $5 and Pharaoh is $12 per workspace per month, billed annually, with a 14-day trial. Self-hosting every tier is free (pricing page, 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
+    "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
+    "Long-term memory of your preferences, people and plans that you can view, edit and delete",
+    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+  ],
+  "competitorAdvantages": [
+    "Clear, low pricing: a free workspace and paid plans at $5 and $12 per workspace per month",
+    "Team features such as assigning a thread to an owner and commenting on it",
+    "Open source under AGPL-3.0 with free self-hosting, and a Chrome extension that works inside your inbox"
+  ],
+  "verdict": "Pick Aziru if your main problem is a messy inbox, you want folders you define, and you may want to run it open source or share threads with a team. Pick GAIA if sorting email is only the start and you also want todos, calendar changes, workflows and chat apps handled by one assistant.",
+  "faqs": [
+    {
+      "question": "Is Aziru better than GAIA for inbox triage?",
+      "answer": "If you want to define your own folder tree and cover both Gmail and Outlook, Aziru is built for exactly that, with team assignment on top. GAIA's automatic daily sort is Gmail-only and uses reply, act, FYI and junk, but it turns each email into a todo, a drafted reply or a briefing line."
+    },
+    {
+      "question": "Can I self-host Aziru?",
+      "answer": "Yes. Aziru is open source under AGPL-3.0 and runs with Docker and Docker Compose: web, API, worker, Postgres and Redis. Its site calls self-hosting free and unsupported, with community help on GitHub."
+    },
+    {
+      "question": "How much does Aziru cost?",
+      "answer": "Its pricing page lists a free workspace with 50 threads sorted a month, Scribe at $5 and Pharaoh at $12 per workspace per month billed annually, with a 14-day trial. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free only for noncommercial use."
+    },
+    {
+      "question": "Does Aziru send replies for me?",
+      "answer": "No. Drafts appear for your review and Aziru never sends them. GAIA's inbox desk behaves the same way: drafts wait in Gmail and it never sends mail."
+    }
+  ],
+  "relatedPersonas": [
+    "small-business-owners",
+    "team-leads"
+  ]
+}

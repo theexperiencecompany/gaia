@@ -1,0 +1,109 @@
+{
+  "slug": "alfred",
+  "name": "alfred_",
+  "domain": "get-alfred.ai",
+  "tagline": "Email and calendar connector for the AI app you already use",
+  "description": "alfred_ is an MCP connector that lets Claude, ChatGPT, Gemini, Perplexity or Cursor search, read and act on your email, calendars and files. GAIA is a standalone proactive assistant that triages Gmail each day, manages your calendar and runs workflows across 37 integrations.",
+  "metaTitle": "alfred_ Alternative: Proactive AI Assistant for Email",
+  "metaDescription": "alfred_ connects your email and calendar to Claude or ChatGPT. GAIA is its own assistant: it triages Gmail, manages your calendar and runs workflows. Compare.",
+  "keywords": [
+    "alfred_ alternative",
+    "get-alfred.ai alternative",
+    "GAIA vs alfred_",
+    "alfred AI email assistant alternative",
+    "alfred_ MCP alternative",
+    "AI email assistant for Gmail",
+    "email connector for Claude alternative",
+    "alfred_ pricing",
+    "proactive AI email assistant"
+  ],
+  "intro": "alfred_ describes itself as an MCP connector for the AI app you already use. You connect up to six inboxes (Gmail, Outlook, iCloud, Yahoo or any IMAP account), plus calendars and files from Google Drive, OneDrive or SharePoint, and then ask Claude, ChatGPT, Gemini, Perplexity or Cursor to search, read attachments, find free time or draft a reply. Nothing sends until you say yes. There is no standalone app, setup takes about two minutes and the price is a single low plan. GAIA is a complete assistant instead of a connector. Once Gmail is connected, its inbox desk goes through every new email each day on its own, sorts it into reply, act, FYI or junk, turns replies and deadlines into todos and leaves drafts in Gmail. It manages your calendar, writes a morning briefing, runs workflows when something happens in a connected app, remembers your preferences and people, and works on the web, desktop, WhatsApp, Telegram and iMessage.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Standalone proactive assistant that works inside your real tools: email, calendar, todos and 37 integrations, on a schedule or when something happens",
+      "competitor": "MCP connector for an AI app you already use: you ask in Claude, ChatGPT, Gemini, Perplexity or Cursor and it searches, reads and acts on your email, calendars and files"
+    },
+    {
+      "feature": "Email",
+      "gaia": "Inbox desk goes through every new Gmail message each day and sorts it into reply (todo plus draft), act (todo on the email's deadline), FYI (a line in the briefing) or junk (counted only); with Outlook, GAIA reads, searches and drafts on request",
+      "competitor": "Searches up to six accounts at once (Gmail, Outlook, iCloud, Yahoo or any IMAP inbox), reads attachments such as contracts and invoices, and sends replies from the inbox where the thread lives"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
+      "competitor": "Checks multiple calendars (Google, Outlook, Apple), finds free time, and adds or moves meetings"
+    },
+    {
+      "feature": "Files and attachments",
+      "gaia": "Connects Google Drive, Google Docs, Google Sheets and Dropbox, alongside email and calendar",
+      "competitor": "Pulls original files from past threads or Google Drive, OneDrive and SharePoint and attaches them to new drafts"
+    },
+    {
+      "feature": "Proactive and automated work",
+      "gaia": "Workflows start on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives; urgent mail reaches you straight away",
+      "competitor": "Described as something you use from your chats; scheduled or event-triggered runs are not stated on get-alfred.ai (as of 2026-12-19)"
+    },
+    {
+      "feature": "Where you use it",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux), voice, and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+      "competitor": "Inside Claude, ChatGPT, Gemini, Perplexity and Cursor; there is no standalone app, and Perplexity connectors need a paid Perplexity plan"
+    },
+    {
+      "feature": "Approval and memory",
+      "gaia": "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings; long-term memory you can view, edit and delete",
+      "competitor": "Nothing sends until you say yes, and drafts appear in the chat; email is not used to train models and the service says it is SOC 2 Type II audited"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "competitor": "No self-hosting option is stated on get-alfred.ai (as of 2026-12-19)"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan",
+      "competitor": "One plan: $6.99 a month billed monthly or $59.88 a year ($4.99 a month); no free trial mentioned; you also need an account with the AI app you use it in (as of 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "A complete assistant rather than a connector: it works on its own each day instead of waiting for you to ask in another app",
+    "Turns email into todos with deadlines, a morning briefing and workflows that run when something happens in a connected app",
+    "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app with a wake word",
+    "Long-term memory of your preferences and people that you can view, edit and delete",
+    "Source-available with a self-host option, so personal users can keep data on their own machine"
+  ],
+  "competitorAdvantages": [
+    "Much cheaper: $4.99 a month billed yearly, on top of an AI app you may already pay for",
+    "Works with more mailboxes: Gmail, Outlook, iCloud, Yahoo and any IMAP account, up to six at once",
+    "Lives inside Claude, ChatGPT, Gemini, Perplexity or Cursor, so there is no new app to learn",
+    "Reads attachments and pulls files from Google Drive, OneDrive and SharePoint into drafts, and states a SOC 2 Type II audit"
+  ],
+  "verdict": "Pick alfred_ if you already live in Claude or ChatGPT, use iCloud, Yahoo or IMAP mail, and just want your assistant to search and draft across inboxes for a few dollars a month. Pick GAIA if you want an assistant that works without being asked: sorting Gmail each day into todos and drafts, managing your calendar, briefing you each morning and running workflows across your apps.",
+  "faqs": [
+    {
+      "question": "Is alfred_ better than GAIA for email?",
+      "answer": "alfred_ is better if you want to ask questions across several inboxes, including iCloud, Yahoo and IMAP, from inside Claude or ChatGPT. GAIA is better if you want the inbox handled without asking: its inbox desk sorts each new Gmail message into reply, act, FYI or junk every day and creates todos and drafts. GAIA's automatic inbox desk is Gmail-only; with Outlook it reads, searches and drafts on request."
+    },
+    {
+      "question": "How much does alfred_ cost compared with GAIA?",
+      "answer": "alfred_'s pricing page (checked 2026-12-19) lists one plan at $6.99 a month billed monthly, or $59.88 a year ($4.99 a month), and no free trial. You also need an account with the AI app you use it in, and Perplexity connectors require a paid Perplexity plan. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan, and is a complete assistant on its own, not a connector."
+    },
+    {
+      "question": "Does alfred_ have its own app?",
+      "answer": "No. alfred_'s FAQ says it is a connector for AI apps you already use, such as Claude, ChatGPT, Gemini, Perplexity and Cursor, and has no standalone app. GAIA is a standalone assistant with a web app, a desktop app for macOS, Windows and Linux, and chat on WhatsApp, Telegram and iMessage."
+    },
+    {
+      "question": "Can I self-host alfred_?",
+      "answer": "get-alfred.ai does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use, and a business needs an enterprise license."
+    },
+    {
+      "question": "Does alfred_ send emails without asking?",
+      "answer": "No. alfred_ says nothing sends until you say yes, and drafts appear in the chat first. GAIA's inbox desk also never sends mail: drafts wait in Gmail. For other actions GAIA goes ahead with what matches what you asked and checks with you before anything else."
+    }
+  ],
+  "relatedPersonas": [
+    "executives",
+    "freelancers",
+    "solopreneurs"
+  ]
+}

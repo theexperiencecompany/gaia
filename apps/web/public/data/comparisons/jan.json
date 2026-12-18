@@ -1,0 +1,106 @@
+{
+  "slug": "jan",
+  "name": "Jan",
+  "domain": "jan.ai",
+  "tagline": "Open-source desktop app for running AI models on your own computer",
+  "description": "Jan is an Apache 2.0 open-source desktop app that runs local models or connects to cloud providers, with a local API server, MCP support and a terminal agent. GAIA is a personal assistant that works across your email, calendar and todos on its own.",
+  "metaTitle": "Jan AI Alternative: An Assistant That Does the Work",
+  "metaDescription": "Jan is an open-source app for local AI models. GAIA is an assistant that sorts Gmail, handles your calendar and todos and runs workflows. Compare both.",
+  "keywords": [
+    "Jan AI alternative",
+    "Jan vs GAIA",
+    "Jan.ai alternative",
+    "open source ChatGPT replacement",
+    "local AI assistant",
+    "self-hosted AI assistant",
+    "personal AI assistant",
+    "AI assistant for email and calendar"
+  ],
+  "intro": "Jan is a well-liked open-source way to run AI on your own machine. You download models from HuggingFace, or connect providers such as OpenAI and Anthropic, chat with them, add MCP servers and expose a local API on localhost:1337. It also has a terminal agent and a Cowork preview for autonomous tasks. GAIA is a different kind of product. It is not a place to run models; it is a personal assistant that goes through your Gmail every day, deals with calendar changes, tracks todos and runs workflows when something happens in a connected app. If you want a private, open-source way to chat with local models, Jan is a strong pick. If you want your inbox, calendar and todos handled for you, GAIA is built for that.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "Desktop app for chatting with local or cloud models, with custom assistants, a local API server and MCP; a separate Jan Agent works in the terminal"
+    },
+    {
+      "feature": "Email and inbox",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "Inbox triage is not described on jan.ai as of 2026-12-19"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
+      "competitor": "Jan's docs overview says its agents can manage calendars; the pages read give no detail on which calendars or how"
+    },
+    {
+      "feature": "Tasks and daily briefing",
+      "gaia": "Tracked todos plus Todoist, Linear, Asana, ClickUp, Trello and Google Tasks; a morning briefing shows what needs your decision, what GAIA is handling and the day's calendar",
+      "competitor": "Jan Agent and Cowork (Preview) take tasks such as files, commands and web research; a daily briefing is not described"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Not described as long-term memory of people and plans on the pages read as of 2026-12-19"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server",
+      "competitor": "MCP servers, cloud providers (OpenAI, Anthropic, Mistral, Groq, MiniMax and others) and an OpenAI-compatible local server; docs mention actions via WhatsApp, Discord or Slack"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on WhatsApp, Telegram and iMessage. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
+      "competitor": "Desktop apps for macOS 13.6+, Windows 10+ and Linux, plus Jan Web in the browser. Everything can run locally; no account is needed to start"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "competitor": "Apache 2.0 open source (github.com/janhq/jan)"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "competitor": "No price is stated on jan.ai as of 2026-12-19; cloud models are billed by your own provider accounts"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
+    "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
+    "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
+    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+  ],
+  "competitorAdvantages": [
+    "Open source under Apache 2.0, so you can inspect, audit and modify it",
+    "Runs models fully on your own hardware, with no account needed and offline support",
+    "Simple, polished chat app that lets you switch between local and cloud models without lock-in"
+  ],
+  "verdict": "Choose Jan if you want an open-source app to run models locally, keep chats on your machine and switch freely between local and cloud models. Choose GAIA if you want an assistant that sorts your Gmail, handles calendar changes and todos and runs workflows without you driving each step. GAIA's self-hosted version can also run on local Ollama models if privacy is the reason you looked at Jan.",
+  "faqs": [
+    {
+      "question": "Is Jan a personal assistant like GAIA?",
+      "answer": "Jan is mainly an app for running and chatting with AI models, with a terminal agent and a Cowork preview for tasks like files and web research. Its docs overview says agents can manage calendars, but inbox triage and a daily briefing are not described on jan.ai as of 2026-12-19. GAIA is built around email, calendar, todos and workflows."
+    },
+    {
+      "question": "Is Jan open source and is GAIA?",
+      "answer": "Jan is Apache 2.0 open source per its GitHub README. GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+    },
+    {
+      "question": "Can GAIA run fully locally like Jan?",
+      "answer": "Partly. Self-hosted GAIA runs in Docker and can use local Ollama with no API key, and memory search runs locally. App integrations go through your own Composio project, and voice and browser automation are not available on self-host. Jan can run entirely on your machine."
+    },
+    {
+      "question": "Which is better for email and calendar, Jan or GAIA?",
+      "answer": "GAIA, because that is its main job. With Gmail connected, its inbox desk sorts each new email every day into reply, act, FYI or junk and leaves drafts in Gmail. It creates and moves events in Google Calendar and Outlook. Jan is the better choice for private local chat with open models."
+    },
+    {
+      "question": "How much does Jan cost compared with GAIA?",
+      "answer": "jan.ai states no price on the pages read as of 2026-12-19, and local use needs no account. Cloud models are billed by your own providers. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "indie-hackers",
+    "researchers"
+  ]
+}

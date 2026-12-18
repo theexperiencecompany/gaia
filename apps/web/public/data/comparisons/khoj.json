@@ -1,0 +1,114 @@
+{
+  "slug": "khoj",
+  "name": "Khoj",
+  "domain": "khoj.dev",
+  "tagline": "Self-hostable AI second brain for your notes, documents and the web",
+  "description": "Khoj is an AGPL-3.0, self-hostable personal AI that chats over your documents and the web, runs agents and scheduled research automations, and works in the browser, Obsidian, Emacs and WhatsApp. Its hosted Khoj Cloud shut down on April 15, 2026. GAIA is a proactive assistant for email, calendar and todos.",
+  "metaTitle": "Khoj Alternative: Hosted AI That Acts on Your Inbox",
+  "metaDescription": "Khoj Cloud shut down in April 2026, leaving self-hosting only. GAIA is a hosted or self-hostable assistant that triages Gmail, runs your calendar and workflows.",
+  "keywords": [
+    "Khoj alternative",
+    "Khoj Cloud shut down",
+    "what happened to Khoj",
+    "GAIA vs Khoj",
+    "Khoj vs GAIA",
+    "self-hosted AI second brain",
+    "self-hosted AI assistant",
+    "Khoj automations alternative",
+    "source-available AI assistant"
+  ],
+  "intro": "Khoj is a self-hostable personal AI: it answers from your notes, PDFs, Markdown, Word and Notion files and from the web, lets you build agents, schedules research automations that email you the results, and runs from a browser, Obsidian, Emacs, a desktop app or WhatsApp. It is AGPL-3.0 licensed, and it works with local models or models from OpenAI, Anthropic and Google. One thing changed this year: the Khoj team shut down its hosted service, Khoj Cloud, on April 15, 2026 and shifted its focus to two newer products, Pipali and Open Paper. The open-source project remains, so running Khoj now means self-hosting it. GAIA takes a different approach. Once Gmail is connected, GAIA goes through every new email each day, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and creates and moves events in Google Calendar and Outlook. Khoj is a second brain you search and ask. GAIA is an assistant that keeps working in your inbox and calendar.",
+  "rows": [
+    {
+      "feature": "Status",
+      "gaia": "Hosted service available now, plus a self-hosted option",
+      "competitor": "Khoj Cloud was shut down on April 15, 2026, per the notice at app.khoj.dev; the open-source project can still be self-hosted"
+    },
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "Personal AI second brain: chat over your documents and the web, agents, deep research and scheduled automations"
+    },
+    {
+      "feature": "Inbox triage",
+      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail",
+      "competitor": "Email triage is not described on khoj.dev or in its docs; automations can email you the results of a scheduled query"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can propose which overlapping meetings to move, and you approve",
+      "competitor": "Calendar management is not described on khoj.dev or in its docs"
+    },
+    {
+      "feature": "Automations",
+      "gaia": "Workflows run on a schedule or when something happens in Gmail, Calendar, GitHub, Slack or Linear",
+      "competitor": "Automations run your query at a set time and frequency, such as a custom newsletter or news summary, and email the results; self-hosters configure Resend to send those emails"
+    },
+    {
+      "feature": "Documents and search",
+      "gaia": "Long-term memory of preferences, people and plans across chats that you can view, edit and delete; connects to Google Docs, Drive and Notion",
+      "competitor": "Answers from the internet and your files (PDF, Markdown, Notion, Word, org-mode) with semantic search for finding documents"
+    },
+    {
+      "feature": "Models",
+      "gaia": "OpenAI, OpenRouter, Google Gemini, any OpenAI-compatible gateway or local Ollama when self-hosted",
+      "competitor": "Local or online models including llama3, qwen, gemma, mistral, gpt, claude, gemini and deepseek"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted web app, desktop app for macOS, Windows and Linux, and chat on WhatsApp, Telegram and iMessage; self-host adds Telegram, Discord and Slack bots",
+      "competitor": "Browser, Obsidian, Emacs, desktop, phone and WhatsApp clients, against a server you host yourself"
+    },
+    {
+      "feature": "Licence and self-hosting",
+      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license. Install with `curl -fsSL https://heygaia.io/install.sh | sh` then `gaia up`; needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
+      "competitor": "AGPL-3.0; self-host with Docker Compose or pip; 8 GB RAM and 5 GB disk or more for offline chat, with commercial model API keys optional"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free for noncommercial use, plus your own model costs",
+      "competitor": "No licence fee to self-host, plus your own hosting and model costs; no hosted plan since Khoj Cloud closed (khoj.dev lists no prices as of 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "A hosted option exists today, so there is nothing to deploy and no server to maintain",
+    "Works on your inbox without being asked: every new Gmail message is sorted into reply, act, FYI or junk before your morning briefing",
+    "Creates and moves events in Google Calendar and Outlook, and proposes which overlapping meetings to move",
+    "Triggers workflows when something happens in Gmail, Calendar, GitHub, Slack or Linear, not only on a timer",
+    "Ready-made connections to 37 apps and any MCP server"
+  ],
+  "competitorAdvantages": [
+    "AGPL-3.0 open-source licence with no noncommercial restriction on self-hosting",
+    "Strong personal knowledge search over notes and files, with clients inside Obsidian and Emacs",
+    "Works with local models for fully private use, and with models from OpenAI, Anthropic and Google",
+    "A large community: about 38,500 GitHub stars"
+  ],
+  "verdict": "Pick Khoj if you want to self-host an open-source second brain that searches your notes and documents from Obsidian, Emacs or a browser, and you are happy to run the server yourself now that Khoj Cloud is gone. Pick GAIA if you want an assistant that triages Gmail, manages your calendar and runs workflows across your apps without being prompted, either hosted or self-hosted. Self-hosting GAIA is free only for noncommercial use.",
+  "faqs": [
+    {
+      "question": "What happened to Khoj Cloud?",
+      "answer": "The Khoj team shut down its hosted service, Khoj Cloud, on April 15, 2026. The notice at app.khoj.dev says the team made the difficult decision to shut down the hosted service and is shifting focus to Open Paper and Pipali. Khoj itself stays open source and can still be self-hosted."
+    },
+    {
+      "question": "Can Khoj triage my inbox or manage my calendar?",
+      "answer": "Khoj's site and docs do not describe email triage or calendar management. Its automations run a query on a schedule and email you the results, such as a newsletter or news summary. GAIA's inbox desk sorts each new Gmail message into reply, act, FYI or junk, drafts replies and never sends mail, and it creates and moves events in Google Calendar and Outlook."
+    },
+    {
+      "question": "Is Khoj still free, and what does it cost to run?",
+      "answer": "There is no licence fee to self-host Khoj, but you pay for your own server and any commercial model API keys. Since Khoj Cloud closed, self-hosting is the only way to run it. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting GAIA is free only for personal and other noncommercial use."
+    },
+    {
+      "question": "Is Khoj open source, and is GAIA?",
+      "answer": "Khoj is AGPL-3.0 licensed. GAIA is source-available under the PolyForm Noncommercial license, which is not open source: a business that self-hosts it needs an enterprise license."
+    },
+    {
+      "question": "What is the best Khoj alternative if I do not want to run a server?",
+      "answer": "GAIA has a hosted web app, a desktop app for macOS, Windows and Linux, and chat on WhatsApp, Telegram and iMessage, so nothing needs to be deployed. It is built around acting in your email, calendar and todos rather than searching a personal knowledge base, so it fits best if inbox and calendar work is your goal."
+    }
+  ],
+  "relatedPersonas": [
+    "researchers",
+    "software-developers",
+    "solopreneurs"
+  ]
+}

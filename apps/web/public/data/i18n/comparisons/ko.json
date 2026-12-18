@@ -11694,5 +11694,3087 @@
         "answer": "네. GAIA는 소스 공개형이며 이미 갖고 있는 기기만으로 작동합니다. 호스팅 플랜은 월 ${{PRO_MONTHLY_PRICE}}이고, Docker로 셀프 호스팅하면 비상업적 용도에 한해 무료입니다(모델 API 비용은 별도). Bee의 Frontier는 유료 하드웨어이며, 일부 기능에 필요한 Bee Pro는 체험 기간이 있는 유료 요금제입니다."
       }
     ]
+  },
+  "damail": {
+    "name": "DaMail",
+    "tagline": "모든 메일함을 모으는 셀프 호스팅 메일 허브, AI 에이전트용",
+    "description": "DaMail은 여러 메일함을 한곳에 모으고 AI 분류, 자동화, AI 에이전트용 MCP 접근을 더한 오픈소스 셀프 호스팅 메일 허브입니다. GAIA는 캘린더, 할 일, 워크플로까지 맡는 선제적 어시스턴트로, 호스팅과 셀프 호스팅을 모두 지원합니다.",
+    "metaTitle": "DaMail 대안: 받은편지함을 넘어 일하는 선제적 AI",
+    "metaDescription": "DaMail은 AI 분류와 MCP 접근을 갖춘 셀프 호스팅 메일 허브입니다. GAIA는 캘린더, 할 일, 워크플로까지 맡습니다. 기능, 호스팅, 가격을 비교하세요.",
+    "keywords": [
+      "DaMail 대안",
+      "DaMail vs GAIA",
+      "셀프 호스팅 AI 이메일 어시스턴트",
+      "AI 이메일 분류",
+      "MCP 이메일 서버",
+      "셀프 호스팅 메일 허브"
+    ],
+    "intro": "DaMail은 가진 모든 메일함을 하나의 받은편지함으로 모으고 AI가 분류, 요약, 검색을 하게 해 주는 셀프 호스팅 서비스입니다. 핵심은 에이전트의 안전한 접근입니다. Claude, ChatGPT, Cursor가 범위가 제한된 키로 MCP를 통해 메일에 접근하고, 에이전트가 쓴 내용은 기본적으로 승인을 기다립니다. GAIA는 출발점이 다릅니다. 매일 아침 Gmail을 분류할 뿐 아니라 캘린더와 할 일을 관리하고, 트리거로 워크플로를 실행하며, WhatsApp, Telegram, iMessage로 대화하는 선제적 어시스턴트입니다. 메일 허브 자체를 직접 소유하고 싶다면 DaMail이 맞습니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 워크플로를 실행하는 선제적 어시스턴트",
+        "competitor": "가진 모든 메일함을 한곳에 동기화하고 AI 분류와 자동화를 더한 셀프 호스팅 메일 허브. AI 에이전트용으로 범위를 제한한 MCP와 REST 접근 제공"
+      },
+      {
+        "feature": "이메일 분류",
+        "gaia": "Gmail을 연결하면 GAIA 받은편지함 담당이 매일 아침 브리핑 전에 새 메일을 모두 살펴 답장(할 일과 초안), 처리, 참고, 스팸으로 분류합니다. 메일은 직접 보내지 않고 초안은 Gmail에 남습니다",
+        "competitor": "AI 분석이 메시지마다 카테고리, 우선순위, 답장 필요 여부, 요약을 붙이고 규칙에도 AI 조건을 쓸 수 있습니다. AI는 기본적으로 꺼져 있고 모델은 직접 고릅니다"
+      },
+      {
+        "feature": "캘린더와 할 일",
+        "gaia": "평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, Todoist, Linear, Asana, ClickUp, Trello, Google Tasks와 함께 할 일을 관리합니다",
+        "competitor": "답장 대기 메일과 후속 알림을 추적합니다. README에는 캘린더나 할 일 관리가 없습니다"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓 같은 트리거로 실행되는 워크플로",
+        "competitor": "드라이런이 있는 받은편지함 규칙, Bark, WeCom, DingTalk, Feishu, Telegram, 웹훅 알림, 일간 및 주간 리포트"
+      },
+      {
+        "feature": "승인과 제어",
+        "gaia": "요청에 맞는 작업은 바로 진행하고 그 밖의 작업은 실행 전에 확인합니다. 도구별 규칙은 설정에서 바꿀 수 있습니다",
+        "competitor": "에이전트가 쓴 메일은 기본적으로 임시 보관함에서 승인을 기다립니다. 전송 권한이 있는 키는 취소할 수 있는 지연 후 보낼 수 있습니다"
+      },
+      {
+        "feature": "연동과 채널",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear를 포함한 37개 연동과 모든 MCP 서버. 웹, 데스크톱, WhatsApp, Telegram, iMessage, Discord, Slack",
+        "competitor": "Gmail, Outlook, iCloud, QQ 메일, NetEase 163, 모든 IMAP 서버를 지원하고 MCP 서버, REST API, 웹훅 제공. 웹 앱이며 Telegram은 알림 대상"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "GAIA 호스팅 또는 Docker 셀프 호스팅(설치 명령 한 줄, 이후 gaia up). WhatsApp, iMessage, 음성, 브라우저 자동화는 호스팅 버전에서만 제공됩니다",
+        "competitor": "셀프 호스팅 전용. PostgreSQL이 포함된 Docker 이미지 하나를 curl 스크립트로 설치합니다. README에 호스팅 버전 설명은 없습니다"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개(source-available). 셀프 호스팅은 개인 및 비상업적 용도에서만 무료이며 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "MIT 라이선스"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 하나가 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise가 따로 있으며 무료 호스팅 플랜은 없습니다. 비상업적 셀프 호스팅은 무료이고 모델 비용은 별도입니다",
+        "competitor": "MIT 라이선스로 셀프 호스팅은 무료이며 서버와 모델 사용료만 부담합니다. 호스팅 요금은 나와 있지 않습니다"
+      }
+    ],
+    "gaiaAdvantages": [
+      "받은편지함 하나가 아니라 이메일, 캘린더, 할 일, 채팅 앱을 하나의 어시스턴트로 처리",
+      "선제적: 매일 아침 브리핑 전에 새 Gmail을 분류하고 트리거로 워크플로 실행",
+      "취향, 사람, 계획을 기억하는 장기 메모리를 보고 수정하고 삭제 가능",
+      "호스팅과 셀프 호스팅 모두 가능, PolyForm Noncommercial로 소스 공개"
+    ],
+    "competitorAdvantages": [
+      "Gmail, Outlook, iCloud, QQ 메일, 모든 IMAP 서버 등 많은 메일함을 한곳에 모음",
+      "감사 로그와 서명된 웹훅을 갖추고 MCP와 REST로 범위가 제한된 추적 가능한 접근을 에이전트에 제공",
+      "MIT 라이선스에 처음부터 셀프 호스팅 전제, 호스팅 구독료 없음"
+    ],
+    "verdict": "여러 메일함을 하나의 셀프 호스팅 허브로 모으고 자신의 AI 에이전트가 MCP로 접근하게 하려면 DaMail(MIT 라이선스)이 맞습니다. 캘린더, 할 일, 워크플로, 채팅 앱까지 맡기고 서버 관리 없이 호스팅으로 쓰고 싶다면 GAIA가 맞습니다.",
+    "faqs": [
+      {
+        "question": "이메일 분류는 DaMail과 GAIA 중 어느 쪽이 낫나요?",
+        "answer": "DaMail은 Gmail, Outlook, iCloud, 모든 IMAP 등 더 많은 메일함을 지원하고 모델도 고를 수 있습니다. GAIA의 매일 자동 분류는 Gmail 전용이지만 각 메일을 할 일, 답장 초안, 아침 브리핑의 한 줄로 바꿔 줍니다."
+      },
+      {
+        "question": "DaMail을 셀프 호스팅할 수 있나요?",
+        "answer": "네. DaMail은 셀프 호스팅을 전제로 만들어졌습니다. curl 설치 스크립트가 PostgreSQL이 포함된 Docker Compose를 구성하면 localhost:8787에서 관리자 계정을 만듭니다. 라이선스는 MIT입니다."
+      },
+      {
+        "question": "DaMail이 알아서 이메일을 보내나요?",
+        "answer": "기본적으로는 아닙니다. 에이전트가 쓴 메일은 승인할 때까지 임시 보관함에 있습니다. 전송 권한이 있는 에이전트 키는 취소할 수 있는 짧은 지연 후 보낼 수 있습니다."
+      },
+      {
+        "question": "GAIA도 DaMail처럼 셀프 호스팅할 수 있나요?",
+        "answer": "제한이 있지만 가능합니다. GAIA는 PolyForm Noncommercial 라이선스로 소스를 공개하므로 셀프 호스팅은 개인 및 비상업적 용도에서만 무료입니다. 설치 명령 후 gaia up으로 실행합니다. 음성, 브라우저 자동화, WhatsApp, iMessage는 호스팅 버전에서만 제공됩니다."
+      }
+    ]
+  },
+  "jevmail": {
+    "name": "Jevmail",
+    "tagline": "Gmail을 다섯 개 트레이로 분류하는 오픈소스 읽기 전용 AI 분류",
+    "description": "Jevmail은 Jev 판단 모델로 Gmail을 다섯 개 트레이로 분류하는 독립 오픈소스 개인 프로젝트입니다. 로컬에서 실행되며 메일을 절대 바꾸지 않습니다. GAIA는 답장 초안, 캘린더와 할 일 관리, 워크플로 실행까지 맡는 선제적 어시스턴트입니다.",
+    "metaTitle": "Jevmail 대안: Gmail 분류와 캘린더 관리를 한 번에",
+    "metaDescription": "Jevmail은 읽기 전용 오픈소스 Gmail 분류 앱입니다. GAIA도 Gmail을 분류하고 답장 초안, 할 일 생성, 캘린더와 워크플로 관리까지 해 줍니다. 비교해 보세요.",
+    "keywords": [
+      "Jevmail 대안",
+      "Jevmail vs GAIA",
+      "AI Gmail 분류",
+      "오픈소스 이메일 분류",
+      "AI 받은편지함 어시스턴트"
+    ],
+    "intro": "Jevmail은 최근 Gmail 메시지를 읽어 답장 필요, 업데이트, 프로모션, 영업, 스팸 중 하나로 긴급도와 함께 분류하는 일에 집중한 작은 오픈소스 프로젝트입니다. TypeSafe AI의 빠른 분류 모델 Jev를 쓰고, 내 컴퓨터에서 실행되며 Google에는 읽기 권한만 요청합니다. 작성자는 독립적인 개인 프로젝트라고 설명합니다. GAIA도 매일 Gmail을 분류하는 첫 단계는 같지만 그 뒤로 메일을 할 일과 답장 초안으로 바꾸고, 캘린더를 관리하며, 다른 도구를 넘나드는 워크플로까지 실행합니다. 빠른 읽기 전용 분류기만 필요하다면 Jevmail이 맞습니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 워크플로를 실행하는 선제적 어시스턴트",
+        "competitor": "Gmail을 다섯 개 트레이와 1~5 긴급도로 분류하는 오픈소스 앱. 독립 개발자의 개인 프로젝트"
+      },
+      {
+        "feature": "이메일 분류",
+        "gaia": "Gmail을 연결하면 GAIA 받은편지함 담당이 매일 아침 브리핑 전에 새 메일을 모두 살펴 답장(할 일과 초안), 처리, 참고, 스팸으로 분류합니다. 메일은 직접 보내지 않고 초안은 Gmail에 남습니다",
+        "competitor": "Jev 모델로 각 메시지를 답장 필요, 업데이트, 프로모션, 영업, 스팸으로 나누고 상위 두 확률도 표시합니다. 1,000통을 약 1분, 약 3센트에 분류"
+      },
+      {
+        "feature": "캘린더와 할 일",
+        "gaia": "평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, Todoist, Linear, Asana, ClickUp, Trello, Google Tasks와 함께 할 일을 관리합니다",
+        "competitor": "README에 캘린더나 할 일 기능은 없습니다"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓 같은 트리거로 실행되는 워크플로",
+        "competitor": "워크플로나 트리거는 설명되어 있지 않고, 앱에서 메일을 가져와 분류합니다"
+      },
+      {
+        "feature": "승인과 제어",
+        "gaia": "요청에 맞는 작업은 바로 진행하고 그 밖의 작업은 실행 전에 확인합니다. 도구별 규칙은 설정에서 바꿀 수 있습니다",
+        "competitor": "설계상 읽기 전용입니다. Google에 gmail.readonly 범위만 요청하므로 라벨 지정, 보관, 발송이 불가능합니다"
+      },
+      {
+        "feature": "연동과 채널",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear를 포함한 37개 연동과 모든 MCP 서버. 웹, 데스크톱, WhatsApp, Telegram, iMessage, Discord, Slack",
+        "competitor": "Gmail 전용이며 키보드 단축키가 있는 로컬 Next.js 웹 앱입니다. 채팅 앱은 설명되어 있지 않습니다"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "GAIA 호스팅 또는 Docker 셀프 호스팅(설치 명령 한 줄, 이후 gaia up). WhatsApp, iMessage, 음성, 브라우저 자동화는 호스팅 버전에서만 제공됩니다",
+        "competitor": "로컬 실행. 저장소를 클론하고 Node.js 22.18 이상, pnpm, Google Cloud OAuth 클라이언트, Vercel AI Gateway 키가 필요합니다. 결과는 로컬 SQLite 파일에 저장되고 메시지 텍스트는 Gateway를 거쳐 Jev로 전송됩니다"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개(source-available). 셀프 호스팅은 개인 및 비상업적 용도에서만 무료이며 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "MIT 라이선스"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 하나가 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise가 따로 있으며 무료 호스팅 플랜은 없습니다. 비상업적 셀프 호스팅은 무료이고 모델 비용은 별도입니다",
+        "competitor": "MIT 라이선스로 무료 실행. Jev는 Gateway 무료 구간(5분당 5회 호출)에서 무료이며 유료 크레딧을 쓰면 제한이 풀립니다"
+      }
+    ],
+    "gaiaAdvantages": [
+      "받은편지함 하나가 아니라 이메일, 캘린더, 할 일, 채팅 앱을 하나의 어시스턴트로 처리",
+      "선제적: 매일 아침 브리핑 전에 새 Gmail을 분류하고 트리거로 워크플로 실행",
+      "취향, 사람, 계획을 기억하는 장기 메모리를 보고 수정하고 삭제 가능",
+      "호스팅과 셀프 호스팅 모두 가능, PolyForm Noncommercial로 소스 공개"
+    ],
+    "competitorAdvantages": [
+      "README 기준 1,000통을 약 1분, 약 3센트에 처리하는 빠르고 저렴한 분류",
+      "Google이 강제하는 읽기 전용 범위라서 메일을 바꾸거나 보낼 수 없음",
+      "내 컴퓨터에서 실행되고 MIT 라이선스이며 결과는 로컬 SQLite 파일에 보관"
+    ],
+    "verdict": "작고 읽기 전용이며 로컬에서 도는 Gmail 분류기를 원하고 직접 Google Cloud 프로젝트를 만드는 게 부담스럽지 않은 개발자라면 Jevmail이 맞습니다. 분류에서 답장 초안, 할 일, 캘린더 변경, 워크플로까지 이어지길 원하고 클라우드 키를 직접 설정하고 싶지 않다면 GAIA가 맞습니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 분류는 Jevmail과 GAIA 중 어느 쪽이 나은가요?",
+        "answer": "분류 속도와 비용은 Jevmail이 강합니다. README는 1,000통을 약 1분, 약 3센트라고 밝힙니다. GAIA도 매일 새 Gmail을 분류하고, 각 메일을 초안이 달린 할 일, 마감 있는 작업, 브리핑 한 줄, 스팸 집계로 바꿔 줍니다."
+      },
+      {
+        "question": "Jevmail을 셀프 호스팅할 수 있나요?",
+        "answer": "네. MIT 라이선스 프로젝트이며 클론해서 로컬에서 실행합니다. Node.js 22.18 이상, pnpm, Google Cloud OAuth 클라이언트, Vercel AI Gateway 키를 준비하고 pnpm dev를 실행합니다."
+      },
+      {
+        "question": "Jevmail이 메일을 보내거나 보관할 수 있나요?",
+        "answer": "아니요. gmail.readonly 범위만 요청하므로 Google이 메일함에 대한 모든 변경을 막습니다. 시험해 보기엔 안전하지만 라벨 지정이나 답장 발송은 못 합니다."
+      },
+      {
+        "question": "Jevmail은 회사 제품인가요?",
+        "answer": "README는 TypeSafe AI, Vercel, Google과 무관한 독립 개인 프로젝트라고 설명합니다. 호스팅 서비스나 가격 페이지는 없고 직접 실행합니다. GAIA는 Pro 플랜이 있는 호스팅 제품이며 비상업적 용도라면 셀프 호스팅도 무료입니다."
+      }
+    ]
+  },
+  "aziru": {
+    "name": "Aziru",
+    "tagline": "Gmail과 Outlook을 내 폴더로 분류하는 오픈소스 AI 이메일 분류 도구",
+    "description": "Aziru는 Gmail과 Outlook을 직접 정한 폴더로 분류하고 스레드를 요약하며 검토용 답장 초안을 만듭니다. AGPL-3.0 오픈소스이며 호스팅은 0달러부터입니다. GAIA도 Gmail을 분류하고 캘린더, 할 일, 워크플로, 채팅 앱까지 맡습니다.",
+    "metaTitle": "Aziru 대안: 이메일 분류에 캘린더와 할 일까지 한 번에",
+    "metaDescription": "Aziru는 Gmail과 Outlook을 폴더로 분류하고 답장을 초안으로 씁니다. GAIA는 매일 Gmail을 분류하고 할 일, 캘린더, 워크플로까지 맡습니다. 기능과 가격을 비교하세요.",
+    "keywords": [
+      "Aziru 대안",
+      "Aziru vs GAIA",
+      "AI 이메일 분류",
+      "Gmail Outlook AI 정리",
+      "오픈소스 이메일 분류"
+    ],
+    "intro": "Aziru는 이메일 분류에 집중한 AI 도구입니다. 폴더 구조를 직접 정하거나 받은편지함에서 생성하면 오래된 메일과 새 메일을 Gmail과 Outlook에서 분류하고, 스레드를 요약하며, 검토용 답장 초안을 만듭니다. 팀은 스레드에 담당자를 지정하고 댓글을 남길 수 있습니다. AGPL-3.0 오픈소스이고, 가격 페이지에는 무료 워크스페이스와 워크스페이스당 월 5달러, 12달러의 유료 플랜이 있습니다. GAIA도 분류 단계는 겹치지만 메일을 할 일과 답장 초안으로 바꾸고 캘린더를 관리하며 다른 도구에 걸친 워크플로까지 실행한다는 점에서 범위가 넓습니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 워크플로를 실행하는 선제적 어시스턴트",
+        "competitor": "Gmail과 Outlook용 AI 이메일 분류. 직접 정한 폴더로 분류하고 스레드를 요약하며 답장을 초안으로 작성. 웹 앱과 Chrome 확장 제공"
+      },
+      {
+        "feature": "이메일 분류",
+        "gaia": "Gmail을 연결하면 GAIA 받은편지함 담당이 매일 아침 브리핑 전에 새 메일을 모두 살펴 답장(할 일과 초안), 처리, 참고, 스팸으로 분류합니다. 메일은 직접 보내지 않고 초안은 Gmail에 남습니다",
+        "competitor": "오래된 메일과 새 메일을 직접 만든 폴더 구조, 템플릿, 받은편지함에서 생성한 구조로 분류합니다. 불확실한 스레드는 검토용으로 표시하고 스팸과 프로모션은 기본적으로 제외합니다"
+      },
+      {
+        "feature": "캘린더와 할 일",
+        "gaia": "평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, Todoist, Linear, Asana, ClickUp, Trello, Google Tasks와 함께 할 일을 관리합니다",
+        "competitor": "사이트에 캘린더나 할 일 기능은 없습니다"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓 같은 트리거로 실행되는 워크플로",
+        "competitor": "팀용으로 스레드에 담당자를 지정하고 댓글을 달 수 있습니다. 워크플로 트리거는 설명되어 있지 않습니다"
+      },
+      {
+        "feature": "승인과 제어",
+        "gaia": "요청에 맞는 작업은 바로 진행하고 그 밖의 작업은 실행 전에 확인합니다. 도구별 규칙은 설정에서 바꿀 수 있습니다",
+        "competitor": "초안은 검토용으로 표시되며 Aziru가 대신 보내지 않습니다"
+      },
+      {
+        "feature": "연동과 채널",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear를 포함한 37개 연동과 모든 MCP 서버. 웹, 데스크톱, WhatsApp, Telegram, iMessage, Discord, Slack",
+        "competitor": "Gmail과 Outlook을 OAuth로 연결(README에는 Outlook이 베타), Chrome 확장, app.aziru.email 웹 앱. 채팅 앱은 설명되어 있지 않습니다"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "GAIA 호스팅 또는 Docker 셀프 호스팅(설치 명령 한 줄, 이후 gaia up). WhatsApp, iMessage, 음성, 브라우저 자동화는 호스팅 버전에서만 제공됩니다",
+        "competitor": "호스팅 구독 또는 Docker Compose 셀프 호스팅(웹, API, 워커, Postgres, Redis). 셀프 호스팅 지원은 커뮤니티뿐입니다"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개(source-available). 셀프 호스팅은 개인 및 비상업적 용도에서만 무료이며 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "AGPL-3.0 오픈소스"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 하나가 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise가 따로 있으며 무료 호스팅 플랜은 없습니다. 비상업적 셀프 호스팅은 무료이고 모델 비용은 별도입니다",
+        "competitor": "무료 워크스페이스는 월 50스레드. Scribe는 워크스페이스당 월 5달러, Pharaoh는 12달러이며 연간 결제, 14일 체험 포함. 모든 등급 셀프 호스팅은 무료(가격 페이지, 2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "받은편지함 하나가 아니라 이메일, 캘린더, 할 일, 채팅 앱을 하나의 어시스턴트로 처리",
+      "선제적: 매일 아침 브리핑 전에 새 Gmail을 분류하고 트리거로 워크플로 실행",
+      "취향, 사람, 계획을 기억하는 장기 메모리를 보고 수정하고 삭제 가능",
+      "호스팅과 셀프 호스팅 모두 가능, PolyForm Noncommercial로 소스 공개"
+    ],
+    "competitorAdvantages": [
+      "명확하고 저렴한 가격: 무료 워크스페이스와 워크스페이스당 월 5달러, 12달러 유료 플랜",
+      "스레드 담당자 지정과 댓글 같은 팀 기능",
+      "AGPL-3.0 오픈소스에 무료 셀프 호스팅, 받은편지함 안에서 쓰는 Chrome 확장 제공"
+    ],
+    "verdict": "받은편지함이 어수선한 것이 가장 큰 문제이고 직접 정한 폴더가 필요하며 오픈소스나 팀 스레드 공유가 중요하다면 Aziru가 맞습니다. 분류는 시작일 뿐이고 할 일, 캘린더, 워크플로, 채팅 앱까지 하나의 어시스턴트가 맡아 주길 원한다면 GAIA가 맞습니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 분류는 Aziru와 GAIA 중 어느 쪽이 나은가요?",
+        "answer": "직접 폴더 구조를 정하고 Gmail과 Outlook을 모두 다루려면 팀 지정 기능까지 갖춘 Aziru가 그 용도에 맞습니다. GAIA의 매일 자동 분류는 Gmail 전용이고 답장, 처리, 참고, 스팸으로 나누지만 각 메일을 할 일, 초안, 브리핑 한 줄로 바꿔 줍니다."
+      },
+      {
+        "question": "Aziru를 셀프 호스팅할 수 있나요?",
+        "answer": "네. Aziru는 AGPL-3.0 오픈소스이고 Docker Compose로 실행됩니다(웹, API, 워커, Postgres, Redis). 사이트는 셀프 호스팅이 무료이며 지원은 없고 GitHub 커뮤니티가 돕는다고 밝힙니다."
+      },
+      {
+        "question": "Aziru 가격은 얼마인가요?",
+        "answer": "가격 페이지에는 월 50스레드 무료 워크스페이스, 워크스페이스당 월 5달러의 Scribe, 12달러의 Pharaoh(연간 결제, 14일 체험)가 있습니다. GAIA에는 무료 호스팅 플랜이 없고 Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 셀프 호스팅은 비상업적 용도에서만 무료입니다."
+      },
+      {
+        "question": "Aziru가 대신 답장을 보내나요?",
+        "answer": "아니요. 초안은 검토용으로 표시되며 Aziru는 보내지 않습니다. GAIA의 받은편지함 담당도 같아서 초안은 Gmail에 남고 메일은 보내지 않습니다."
+      }
+    ]
+  },
+  "mailtwine": {
+    "name": "Mailtwine",
+    "tagline": "개인과 팀을 위해 메일 우선순위를 정하고 배분하는 AI 이메일 어시스턴트",
+    "description": "Mailtwine은 받은 메일의 우선순위 정하기, 승인 전제의 답장 준비, 후속 조치 추적, 팀 내 배분을 하는 AI 이메일 어시스턴트로 현재 오픈 베타입니다. GAIA도 Gmail을 분류하고 캘린더, 할 일, 워크플로, 채팅 앱까지 맡습니다. Mailtwine은 베타 기간에 무료입니다.",
+    "metaTitle": "Mailtwine 대안: AI 이메일에 캘린더와 할 일 관리까지",
+    "metaDescription": "Mailtwine은 팀을 위한 호스팅형 AI 이메일 어시스턴트로 현재 오픈 베타입니다. GAIA는 Gmail을 분류하고 캘린더, 할 일, 워크플로도 관리합니다. 두 서비스를 비교하세요.",
+    "keywords": [
+      "Mailtwine 대안",
+      "Mailtwine vs GAIA",
+      "팀용 AI 이메일 어시스턴트",
+      "AI 이메일 분류",
+      "이메일 라우팅 AI"
+    ],
+    "intro": "Mailtwine은 개인과 팀을 위한 AI 이메일 어시스턴트로 현재 오픈 베타입니다. 긴급도, 고객, SLA, 담당자, 다음 조치를 기준으로 메일의 우선순위를 정하고, 팀 승인 단계를 거치는 답장을 준비하며, 후속 조치를 추적하고, 일상 언어로 쓴 규칙으로 적절한 팀원에게 스레드를 배분합니다. Google Workspace, Microsoft 365, Fastmail, IMAP과 함께 동작하고 Chrome 확장이 웹메일 안에서 제안을 보여 줍니다. GAIA도 이메일에 선제적이지만 한 사람의 하루 전체를 중심으로 합니다. Gmail 분류, 캘린더, 할 일, 워크플로, WhatsApp, Telegram, iMessage 대화입니다. 공유 받은편지함 업무에는 Mailtwine, 개인 어시스턴트에는 GAIA가 맞습니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 워크플로를 실행하는 선제적 어시스턴트",
+        "competitor": "개인과 팀을 위한 AI 이메일 어시스턴트. 메일 우선순위 정하기, 답장 준비, 후속 조치 추적, 팀원에게 요청 배분"
+      },
+      {
+        "feature": "이메일 분류",
+        "gaia": "Gmail을 연결하면 GAIA 받은편지함 담당이 매일 아침 브리핑 전에 새 메일을 모두 살펴 답장(할 일과 초안), 처리, 참고, 스팸으로 분류합니다. 메일은 직접 보내지 않고 초안은 Gmail에 남습니다",
+        "competitor": "긴급도, 고객, SLA, 담당자, 다음 조치로 메일을 정렬하고 발송 전 팀 승인 단계를 거치는 답장 초안을 작성합니다"
+      },
+      {
+        "feature": "캘린더와 할 일",
+        "gaia": "평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, Todoist, Linear, Asana, ClickUp, Trello, Google Tasks와 함께 할 일을 관리합니다",
+        "competitor": "사이트에 캘린더나 할 일 기능은 없습니다"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓 같은 트리거로 실행되는 워크플로",
+        "competitor": "일상 언어 라우팅 규칙으로 스레드를 적절한 팀원에게 보내며 관리자는 규칙의 특정 버전을 제한적 자동 발송으로 승인할 수 있습니다"
+      },
+      {
+        "feature": "승인과 제어",
+        "gaia": "요청에 맞는 작업은 바로 진행하고 그 밖의 작업은 실행 전에 확인합니다. 도구별 규칙은 설정에서 바꿀 수 있습니다",
+        "competitor": "기본적으로 보내지 않으며 규칙을 바꾸면 자동 발송 승인이 취소됩니다"
+      },
+      {
+        "feature": "연동과 채널",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear를 포함한 37개 연동과 모든 MCP 서버. 웹, 데스크톱, WhatsApp, Telegram, iMessage, Discord, Slack",
+        "competitor": "Google Workspace, Outlook.com과 Microsoft 365, Fastmail, Helpmonks, 모든 IMAP 메일함 지원. Gmail, Outlook, Fastmail, Helpmonks용 Chrome 확장과 OAuth 기반 MCP 클라이언트 접근 제공"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "GAIA 호스팅 또는 Docker 셀프 호스팅(설치 명령 한 줄, 이후 gaia up). WhatsApp, iMessage, 음성, 브라우저 자동화는 호스팅 버전에서만 제공됩니다",
+        "competitor": "베타 기간에는 호스팅만 제공하며 셀프 호스팅은 베타 이후로 예정되어 있습니다. 현재 지원되는 방법은 관리형 베타뿐입니다"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개(source-available). 셀프 호스팅은 개인 및 비상업적 용도에서만 무료이며 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "아직 오픈소스인 부분은 없으며 사이트는 베타가 끝나면 AGPLv3로 앱을 공개한다고 밝힙니다"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 하나가 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise가 따로 있으며 무료 호스팅 플랜은 없습니다. 비상업적 셀프 호스팅은 무료이고 모델 비용은 별도입니다",
+        "competitor": "베타 기간에는 모든 기능이 0달러이고 플랜 제한이 없습니다. 정식 출시 가격은 나와 있지 않습니다(mailtwine.com, 2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "받은편지함 하나가 아니라 이메일, 캘린더, 할 일, 채팅 앱을 하나의 어시스턴트로 처리",
+      "선제적: 매일 아침 브리핑 전에 새 Gmail을 분류하고 트리거로 워크플로 실행",
+      "취향, 사람, 계획을 기억하는 장기 메모리를 보고 수정하고 삭제 가능",
+      "호스팅과 셀프 호스팅 모두 가능, PolyForm Noncommercial로 소스 공개"
+    ],
+    "competitorAdvantages": [
+      "팀용으로 설계: 라우팅 규칙, 담당자, 발송 전 승인 단계",
+      "Gmail뿐 아니라 Google Workspace, Microsoft 365, Fastmail, 모든 IMAP 메일함과 연동",
+      "오픈 베타 동안 모든 기능이 0달러이며 사이트는 AGPLv3 공개를 예고"
+    ],
+    "verdict": "공유 메일이나 팀 메일에 라우팅과 승인이 있는 AI 계층이 필요하고 베타 이후의 가격과 소스 공개를 기다릴 수 있다면 Mailtwine이 맞습니다. Gmail 분류, 답장 초안, 할 일, 캘린더 변경, 워크플로, 채팅 앱까지 자신의 하루를 하나의 어시스턴트에 맡기고 싶다면 GAIA가 맞습니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 분류는 Mailtwine과 GAIA 중 어느 쪽이 나은가요?",
+        "answer": "팀 받은편지함이라면 Mailtwine이 더 맞을 가능성이 큽니다. 고객, SLA, 담당자로 정렬하고 팀원에게 배분합니다. GAIA의 매일 Gmail 분류는 한 사람용이며 각 메일을 초안이 달린 할 일, 마감 작업, 브리핑 한 줄, 스팸 집계로 바꿉니다."
+      },
+      {
+        "question": "Mailtwine을 셀프 호스팅할 수 있나요?",
+        "answer": "아직은 안 됩니다. 호스팅 베타이며 사이트에 따르면 베타 종료 후 전체 앱이 AGPLv3로 공개될 때 셀프 호스팅이 가능해질 예정입니다. 현재 공개된 프로덕션 저장소는 없습니다."
+      },
+      {
+        "question": "Mailtwine은 무료인가요?",
+        "answer": "오픈 베타 동안은 0달러이며 플랜 제한이 없습니다. 사이트는 출시 때 베타 사용자에게 얼리버드 가격을 약속하지만 금액은 밝히지 않았습니다. GAIA에는 무료 호스팅 플랜이 없고 Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 셀프 호스팅은 비상업적 용도에서만 무료입니다."
+      },
+      {
+        "question": "Mailtwine이 알아서 이메일을 보내나요?",
+        "answer": "기본적으로는 아닙니다. 답장은 팀 승인 단계를 거치고 관리자가 규칙의 특정 버전을 제한적 자동 발송으로 승인할 수 있습니다. GAIA의 받은편지함 담당은 메일을 보내지 않고 초안은 Gmail에 남습니다."
+      }
+    ]
+  },
+  "zapia": {
+    "name": "Zapia",
+    "tagline": "라틴 아메리카에서 만든 일상 AI 어시스턴트, WhatsApp과 모바일, 웹에서 사용",
+    "description": "Zapia는 메시지나 음성 메모로 요청하는 라틴 아메리카 출신의 일상용 AI 어시스턴트입니다. 사기 확인, 채팅 요약, 메일과 캘린더 감시를 합니다. GAIA는 Gmail을 분류하고 워크플로를 실행하며 캘린더와 할 일을 관리하는 업무용 선제적 어시스턴트입니다.",
+    "metaTitle": "Zapia 대안: 업무와 이메일에 강한 선제적 AI 어시스턴트",
+    "metaDescription": "Zapia는 WhatsApp에서 쓰는 일상용 AI 어시스턴트로 세 가지 플랜이 있습니다. GAIA는 이메일, 캘린더, 워크플로를 맡는 업무용 선제적 어시스턴트입니다. 차이를 확인하세요.",
+    "keywords": [
+      "Zapia 대안",
+      "Zapia vs GAIA",
+      "WhatsApp AI 어시스턴트",
+      "AI 개인 비서",
+      "AI 이메일 캘린더 어시스턴트"
+    ],
+    "intro": "Zapia는 라틴 아메리카에서 만든 일상생활용 AI 어시스턴트입니다. 메시지나 음성 메모로 필요한 것을 말하면 청구서 알림, 단체 채팅 요약, 사기 확인, 업체에 보낼 글 작성 같은 일을 처리합니다. Radar 기능은 메일, 캘린더, 채팅을 지켜보며 청구서, 회의 충돌, 수상한 메시지를 알려 줍니다. 스페인어, 포르투갈어, 영어를 지원하고 iOS와 Android 앱, 웹 앱, Connectors를 통한 WhatsApp으로 사용합니다. GAIA는 업무하는 하루에 더 맞춰져 있습니다. 아침 브리핑 전에 Gmail을 답장, 처리, 참고, 스팸으로 분류하고, GitHub, Slack, Linear 같은 도구의 트리거로 워크플로를 실행하며 캘린더와 할 일을 관리합니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 워크플로를 실행하는 선제적 어시스턴트",
+        "competitor": "메시지나 음성 메모로 요청하는 일상생활용 AI 어시스턴트. 청구서, 사기 확인, 채팅 요약, 업체에 보낼 글 작성"
+      },
+      {
+        "feature": "이메일 분류",
+        "gaia": "Gmail을 연결하면 GAIA 받은편지함 담당이 매일 아침 브리핑 전에 새 메일을 모두 살펴 답장(할 일과 초안), 처리, 참고, 스팸으로 분류합니다. 메일은 직접 보내지 않고 초안은 Gmail에 남습니다",
+        "competitor": "Radar가 Gmail과 Outlook을 통해 메일, 캘린더, 채팅을 지켜보며 청구서, 회의 충돌, 수상한 메시지를 다음 단계와 함께 알려 줍니다. 모든 메일을 카테고리로 분류한다는 설명은 사이트에 없습니다"
+      },
+      {
+        "feature": "캘린더와 할 일",
+        "gaia": "평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, Todoist, Linear, Asana, ClickUp, Trello, Google Tasks와 함께 할 일을 관리합니다",
+        "competitor": "Google 캘린더를 연결하고 회의 충돌을 알려 줍니다. 예약 작업은 Free 20개, Pro 50개, Ultra 100개까지"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓 같은 트리거로 실행되는 워크플로",
+        "competitor": "루틴: 내 말로 설명하는 반복 작업"
+      },
+      {
+        "feature": "승인과 제어",
+        "gaia": "요청에 맞는 작업은 바로 진행하고 그 밖의 작업은 실행 전에 확인합니다. 도구별 규칙은 설정에서 바꿀 수 있습니다",
+        "competitor": "앱 연결은 각각 따로 켜며 대화는 기본적으로 모델 학습에 쓰이지 않습니다"
+      },
+      {
+        "feature": "연동과 채널",
+        "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear를 포함한 37개 연동과 모든 MCP 서버. 웹, 데스크톱, WhatsApp, Telegram, iMessage, Discord, Slack",
+        "competitor": "WhatsApp, Gmail, Outlook, Google 캘린더, Google 드라이브, Slack, Notion, Splitwise 지원. iOS와 Android 앱, 웹 앱, Connectors를 통한 WhatsApp"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "GAIA 호스팅 또는 Docker 셀프 호스팅(설치 명령 한 줄, 이후 gaia up). WhatsApp, iMessage, 음성, 브라우저 자동화는 호스팅 버전에서만 제공됩니다",
+        "competitor": "호스팅 서비스이며 iOS와 Android 앱, 웹 앱 제공. 셀프 호스팅은 설명되어 있지 않습니다"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개(source-available). 셀프 호스팅은 개인 및 비상업적 용도에서만 무료이며 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "소스 코드 라이선스는 2026-12-19 기준 zapia.com에 명시되어 있지 않습니다"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 하나가 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise가 따로 있으며 무료 호스팅 플랜은 없습니다. 비상업적 셀프 호스팅은 무료이고 모델 비용은 별도입니다",
+        "competitor": "Free는 0달러(예약 작업 20개), Pro는 월 9.99달러(50개), Ultra는 월 99.99달러(100개). Pro와 Ultra는 1회 7일 무료 체험 포함(zapia.com/planes, 2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "받은편지함 하나가 아니라 이메일, 캘린더, 할 일, 채팅 앱을 하나의 어시스턴트로 처리",
+      "선제적: 매일 아침 브리핑 전에 새 Gmail을 분류하고 트리거로 워크플로 실행",
+      "취향, 사람, 계획을 기억하는 장기 메모리를 보고 수정하고 삭제 가능",
+      "호스팅과 셀프 호스팅 모두 가능, PolyForm Noncommercial로 소스 공개"
+    ],
+    "competitorAdvantages": [
+      "더 낮은 가격과 비용이 없는 플랜: Pro는 월 9.99달러이고 Free에서도 앱을 연결할 수 있음",
+      "iOS와 Android 네이티브 앱과 웹 앱이 있고 Connectors로 WhatsApp도 쓰며 스페인어, 포르투갈어, 영어 지원",
+      "사기 확인, 음성 메모 받아쓰기처럼 GAIA가 내세우지 않는 일상 도움"
+    ],
+    "verdict": "청구서, 사기 확인, 채팅 요약을 위해 스페인어나 포르투갈어로 쓸 수 있는 저렴한 일상 어시스턴트를 휴대폰에서 원한다면 Zapia가 맞습니다. 매일 아침 Gmail을 분류하고 답장을 초안으로 쓰며 메일을 할 일로 바꾸고 캘린더를 관리하고 Slack, GitHub, Linear 등을 넘나드는 워크플로를 실행하는 업무용 어시스턴트가 필요하다면 GAIA가 맞습니다.",
+    "faqs": [
+      {
+        "question": "Zapia가 GAIA보다 낫나요?",
+        "answer": "용도가 다릅니다. Zapia는 사기 확인, 청구서 알림, 채팅 요약을 갖춘 스페인어, 포르투갈어, 영어 일상 어시스턴트입니다. GAIA는 업무용으로, 초안이 붙는 매일의 Gmail 분류, 캘린더 변경, 할 일, 37개 연동에 걸친 트리거 기반 워크플로를 제공합니다."
+      },
+      {
+        "question": "Zapia 가격은 얼마인가요?",
+        "answer": "Zapia 플랜 페이지에는 예약 작업 20개까지의 Free(0달러), 월 9.99달러의 Pro, 월 99.99달러의 Ultra가 있고 유료 플랜에는 1회 7일 체험이 있습니다. GAIA에는 무료 호스팅 플랜이 없고 Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 셀프 호스팅은 비상업적 용도에서만 무료입니다."
+      },
+      {
+        "question": "Zapia는 WhatsApp에서 작동하나요?",
+        "answer": "네. 앱이나 웹의 Connectors 메뉴에서 연결하며 Zapia가 WhatsApp 연락처로 추가되지는 않습니다. iOS와 Android 앱, 웹 앱도 있습니다. GAIA는 호스팅 버전에서 WhatsApp, Telegram, iMessage로 대화합니다."
+      },
+      {
+        "question": "Zapia를 셀프 호스팅할 수 있나요?",
+        "answer": "사이트에 셀프 호스팅 옵션은 설명되어 있지 않고 호스팅 서비스입니다. GAIA는 Docker로 셀프 호스팅할 수 있고 개인 및 비상업적 용도에서는 무료이지만 WhatsApp, iMessage, 음성, 브라우저 자동화는 호스팅 버전에서만 제공됩니다."
+      }
+    ]
+  },
+  "lm-studio": {
+    "name": "LM Studio",
+    "tagline": "오픈 모델을 로컬에서 실행하는 데스크톱 앱, 그리고 Bionic 에이전트",
+    "description": "LM Studio는 오픈 모델을 내 컴퓨터에서 내려받아 실행하고 로컬 API로 제공하는 데스크톱 앱이며, 새 Bionic은 업무와 코드용 에이전트입니다. GAIA는 이메일, 캘린더, 할 일을 스스로 처리하는 개인 어시스턴트입니다.",
+    "metaTitle": "LM Studio 대안: 나 대신 일하는 AI 어시스턴트",
+    "metaDescription": "LM Studio는 오픈 모델을 로컬에서 실행하고 Bionic은 업무와 코드용 에이전트를 더합니다. GAIA는 이메일, 캘린더, 할 일을 스스로 처리합니다. 범위, 라이선스, 가격을 비교하세요.",
+    "keywords": [
+      "LM Studio 대안",
+      "LM Studio vs GAIA",
+      "LM Studio Bionic 대안",
+      "로컬 AI 어시스턴트",
+      "셀프 호스팅 AI 어시스턴트",
+      "LLM 로컬 실행",
+      "개인 AI 어시스턴트",
+      "이메일 캘린더 AI 어시스턴트"
+    ],
+    "intro": "LM Studio는 오픈 모델을 내 컴퓨터에서 실행하는 가장 인기 있는 방법 중 하나입니다. 모델을 내려받아 대화하고, MCP 서버를 연결하고, OpenAI 호환 API로 제공할 수 있으며 내부에서는 llama.cpp와 MLX가 동작합니다. 새 앱 Bionic은 문서, 슬라이드, PDF, 코드를 위한 에이전트를 더합니다. GAIA는 다른 문제를 풉니다. 모델 실행기가 아니라 매일 Gmail을 분류하고, 캘린더 변경을 처리하고, 할 일을 추적하고, 연결된 앱에서 일이 생기면 워크플로를 실행하는 개인 어시스턴트입니다. 모델을 로컬에서 돌려 보고 싶다면 LM Studio가 더 좋은 도구입니다. 이메일, 캘린더, 할 일을 단계마다 지시하지 않고 맡기고 싶다면 GAIA가 그 용도로 만들어졌습니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 일이 생기면 워크플로를 스스로 실행하는 선제적 어시스턴트",
+        "competitor": "오픈 모델을 로컬에서 내려받아 실행(llama.cpp와 MLX)하고 로컬 서버를 제공하는 데스크톱 앱. 별도 에이전트 앱인 Bionic은 업무와 코드를 겨냥"
+      },
+      {
+        "feature": "이메일과 받은편지함",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 답장(할 일과 답장 초안), 처리(마감일의 할 일), 참고, 스팸으로 분류합니다. 메일은 보내지 않으며 초안은 Gmail에 남습니다",
+        "competitor": "2026-12-19 기준 lmstudio.ai에 이메일이나 받은편지함 기능 설명은 없습니다"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook의 일정을 일반 문장 요청으로 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 나열하고 옮길 후보를 제안하면 승인은 사용자가 합니다",
+        "competitor": "2026-12-19 기준 lmstudio.ai에 캘린더 기능 설명은 없습니다"
+      },
+      {
+        "feature": "할 일과 일일 브리핑",
+        "gaia": "GAIA 자체 할 일에 더해 Todoist, Linear, Asana, ClickUp, Trello, Google Tasks 지원. 아침 브리핑에서 결정이 필요한 일, GAIA가 처리 중인 일, 오늘 일정을 보여 줍니다",
+        "competitor": "Bionic은 작업을 프로젝트와 세션으로 정리하고 여러 세션을 병렬로 실행할 수 있음. 할 일 목록이나 일일 브리핑 설명은 없음"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화 간에 장기 기억합니다. 각 기억은 보고, 수정하고, 삭제할 수 있습니다",
+        "competitor": "채팅과 프리셋을 관리. 사람과 계획에 대한 장기 메모리는 lmstudio.ai에 설명이 없음"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버",
+        "competitor": "MCP 서버를 로컬 모델에 연결하고 Codex, Claude Code, OpenClaw와 연동. OpenAI 호환 로컬 API와 Python, TypeScript SDK"
+      },
+      {
+        "feature": "실행 환경과 셀프 호스팅",
+        "gaia": "호스팅형 웹과 데스크톱 앱(macOS, Windows, Linux), WhatsApp, Telegram, iMessage 채팅. Docker(RAM 8GB, 코어 2개 이상)로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다",
+        "competitor": "macOS, Windows, Linux에서 실행. 모델은 내 기기, 데이터 보존이 없는 LM Studio 클라우드, 또는 LM Link로 연결한 다른 기기에서 실행"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형입니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "데스크톱 앱은 Element Labs 이용약관을 따르며 lmstudio.ai는 오픈 소스라고 설명하지 않음. SDK인 lmstudio-js는 GitHub에서 MIT 라이선스"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅은 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}(월간 또는 연간 결제), 팀용 Enterprise가 있습니다. 무료 호스팅 플랜은 없습니다. PolyForm Noncommercial 셀프 호스팅은 비상업 용도에 무료이며 모델 비용은 별도입니다",
+        "competitor": "Bionic Free 플랜은 $0으로 로컬 모델 실행. 클라우드 모델용 Bionic+는 유료 월간 플랜, Pro는 월 $100(lmstudio.ai/pricing, 2026-12-19)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이메일, 캘린더, 할 일을 스스로 처리: 받은편지함 데스크가 매일 Gmail을 분류하고 Gmail에 답장 초안을 남깁니다",
+      "일정에 따라, 또는 Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생길 때 워크플로를 실행",
+      "보고, 수정하고, 삭제할 수 있는 장기 메모리와 결정이 필요한 일을 모은 아침 브리핑",
+      "소스 공개형(PolyForm Noncommercial)이며 Docker 셀프 호스팅으로 OpenAI, OpenRouter, Gemini, 로컬 Ollama 사용 가능"
+    ],
+    "competitorAdvantages": [
+      "llama.cpp와 MLX로 오픈 모델을 전부 내 하드웨어에서 실행하고 앱 안에서 모델을 내려받을 수 있음",
+      "개발자 도구가 탄탄함: lms CLI, Python과 TypeScript SDK, OpenAI 호환 로컬 서버",
+      "Bionic Free 플랜($0)으로 로컬 모델과 오프라인 음성 받아쓰기를 쓸 수 있고, 클라우드 추론은 데이터 보존이 없음"
+    ],
+    "verdict": "오픈 모델을 내 기기에서 실행하고, 시험하고, 로컬 API 위에 만들고 싶다면 LM Studio를 고르세요. Gmail, 캘린더, 할 일을 스스로 처리하면서 초안과 승인은 내 손에 남기는 어시스턴트가 필요하다면 GAIA입니다. 함께 쓸 수도 있습니다. 셀프 호스팅 GAIA는 로컬 Ollama 모델을 쓸 수 있고, LM Studio는 모델을 시험해 보기 좋은 곳입니다.",
+    "faqs": [
+      {
+        "question": "LM Studio는 개인 AI 어시스턴트인가요?",
+        "answer": "LM Studio는 주로 오픈 모델을 로컬에서 실행하는 도구입니다. 새 Bionic 앱은 문서, 슬라이드, PDF, 코딩 같은 업무와 코드용 에이전트입니다. 2026-12-19 기준 lmstudio.ai에는 받은편지함 분류, 캘린더 관리, 일일 브리핑 설명이 없습니다. GAIA는 바로 그 일들을 위해 만들어졌습니다."
+      },
+      {
+        "question": "이메일과 캘린더는 GAIA가 LM Studio보다 낫나요?",
+        "answer": "이메일과 캘린더는 GAIA가 하는 일이므로 그렇습니다. Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 Gmail에 초안을 남깁니다. Google 캘린더와 Outlook에서 일정도 만들고 옮깁니다. 모델을 로컬에서 실행하고 시험하는 데는 LM Studio가 더 낫습니다."
+      },
+      {
+        "question": "GAIA도 LM Studio처럼 로컬 모델로 돌릴 수 있나요?",
+        "answer": "셀프 호스팅 GAIA는 API 키 없이 로컬 Ollama를 쓸 수 있고 OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이도 쓸 수 있습니다. 메모리 검색은 로컬에서 실행됩니다. 호스팅 GAIA는 내 기기에서 모델을 실행하지 않습니다. 셀프 호스팅에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "LM Studio와 GAIA의 가격은 어떻게 다른가요?",
+        "answer": "lmstudio.ai/pricing(2026-12-19 기준)에서 Bionic은 로컬 모델용 Free 플랜 $0, 클라우드 모델용 Bionic+ 유료 월간 플랜, Pro 월 $100입니다. 호스팅 GAIA는 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없습니다. GAIA 셀프 호스팅은 PolyForm Noncommercial 라이선스에 따라 개인 및 기타 비상업 용도에 한해 무료입니다."
+      },
+      {
+        "question": "LM Studio는 오픈 소스인가요?",
+        "answer": "2026-12-19에 확인한 lmstudio.ai 페이지는 데스크톱 앱을 Element Labs 이용약관 아래에 두며 오픈 소스라고 설명하지 않습니다. SDK인 lmstudio-js는 GitHub에서 MIT 라이선스입니다. GAIA는 PolyForm Noncommercial 소스 공개형이며 OSI 오픈 소스 라이선스가 아닙니다."
+      }
+    ]
+  },
+  "jan": {
+    "name": "Jan",
+    "tagline": "내 컴퓨터에서 AI 모델을 실행하는 오픈 소스 데스크톱 앱",
+    "description": "Jan은 Apache 2.0 오픈 소스 데스크톱 앱으로, 로컬 모델 실행과 클라우드 연결, 로컬 API 서버, MCP, 터미널 에이전트를 제공합니다. GAIA는 이메일, 캘린더, 할 일을 스스로 처리하는 개인 어시스턴트입니다.",
+    "metaTitle": "Jan AI 대안: 일을 직접 처리하는 AI 어시스턴트",
+    "metaDescription": "Jan은 로컬 AI 모델을 실행하는 오픈 소스 앱입니다. GAIA는 Gmail을 분류하고 캘린더와 할 일을 처리하며 워크플로를 실행하는 어시스턴트입니다. 두 서비스를 비교해 보세요.",
+    "keywords": [
+      "Jan AI 대안",
+      "Jan vs GAIA",
+      "Jan.ai 대안",
+      "오픈 소스 ChatGPT 대체",
+      "로컬 AI 어시스턴트",
+      "셀프 호스팅 AI 어시스턴트",
+      "개인 AI 어시스턴트",
+      "이메일 캘린더 AI 어시스턴트"
+    ],
+    "intro": "Jan은 내 기기에서 AI를 실행하는 인기 있는 오픈 소스 방법입니다. HuggingFace에서 모델을 내려받거나 OpenAI, Anthropic 같은 제공업체를 연결해 대화하고, MCP 서버를 추가하고, localhost:1337에서 로컬 API를 열 수 있습니다. 터미널 에이전트와 자율 작업용 Cowork 미리보기도 있습니다. GAIA는 다른 종류의 제품입니다. 모델을 실행하는 곳이 아니라 매일 Gmail을 살펴보고, 캘린더 변경을 처리하고, 할 일을 추적하고, 연결된 앱에서 일이 생기면 워크플로를 실행하는 개인 어시스턴트입니다. 로컬 모델과 비공개로 대화하고 싶다면 Jan이 좋은 선택입니다. 받은편지함, 캘린더, 할 일을 맡기고 싶다면 GAIA가 그 용도로 만들어졌습니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 일이 생기면 워크플로를 스스로 실행하는 선제적 어시스턴트",
+        "competitor": "로컬 또는 클라우드 모델과 대화하는 데스크톱 앱. 맞춤 어시스턴트, 로컬 API 서버, MCP를 제공하며 별도의 Jan Agent는 터미널에서 동작"
+      },
+      {
+        "feature": "이메일과 받은편지함",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 답장(할 일과 답장 초안), 처리(마감일의 할 일), 참고, 스팸으로 분류합니다. 메일은 보내지 않으며 초안은 Gmail에 남습니다",
+        "competitor": "2026-12-19 기준 jan.ai에 받은편지함 분류 설명은 없습니다"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook의 일정을 일반 문장 요청으로 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 나열하고 옮길 후보를 제안하면 승인은 사용자가 합니다",
+        "competitor": "Jan 문서 개요는 에이전트가 캘린더를 관리할 수 있다고 하지만, 확인한 페이지에는 어떤 캘린더를 어떻게 다루는지 설명이 없습니다"
+      },
+      {
+        "feature": "할 일과 일일 브리핑",
+        "gaia": "GAIA 자체 할 일에 더해 Todoist, Linear, Asana, ClickUp, Trello, Google Tasks 지원. 아침 브리핑에서 결정이 필요한 일, GAIA가 처리 중인 일, 오늘 일정을 보여 줍니다",
+        "competitor": "Jan Agent와 Cowork(미리보기)는 파일, 명령, 웹 조사 같은 작업을 맡음. 일일 브리핑 설명은 없음"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화 간에 장기 기억합니다. 각 기억은 보고, 수정하고, 삭제할 수 있습니다",
+        "competitor": "2026-12-19 기준 확인한 페이지에 사람과 계획에 대한 장기 메모리 설명은 없음"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버",
+        "competitor": "MCP 서버, 클라우드 제공업체(OpenAI, Anthropic, Mistral, Groq, MiniMax 등), OpenAI 호환 로컬 서버. 문서에 WhatsApp, Discord, Slack을 통한 작업 언급"
+      },
+      {
+        "feature": "실행 환경과 셀프 호스팅",
+        "gaia": "호스팅형 웹과 데스크톱 앱(macOS, Windows, Linux), WhatsApp, Telegram, iMessage 채팅. Docker(RAM 8GB, 코어 2개 이상)로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다",
+        "competitor": "macOS 13.6 이상, Windows 10 이상, Linux 데스크톱 앱과 브라우저용 Jan Web. 모두 로컬에서 실행 가능하며 시작에 계정이 필요 없음"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형입니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Apache 2.0 오픈 소스(github.com/janhq/jan)"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅은 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}(월간 또는 연간 결제), 팀용 Enterprise가 있습니다. 무료 호스팅 플랜은 없습니다. PolyForm Noncommercial 셀프 호스팅은 비상업 용도에 무료이며 모델 비용은 별도입니다",
+        "competitor": "2026-12-19 기준 jan.ai에 가격 표기가 없으며 클라우드 모델은 사용자의 제공업체 계정으로 과금"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이메일, 캘린더, 할 일을 스스로 처리: 받은편지함 데스크가 매일 Gmail을 분류하고 Gmail에 답장 초안을 남깁니다",
+      "일정에 따라, 또는 Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생길 때 워크플로를 실행",
+      "보고, 수정하고, 삭제할 수 있는 장기 메모리와 결정이 필요한 일을 모은 아침 브리핑",
+      "소스 공개형(PolyForm Noncommercial)이며 Docker 셀프 호스팅으로 OpenAI, OpenRouter, Gemini, 로컬 Ollama 사용 가능"
+    ],
+    "competitorAdvantages": [
+      "Apache 2.0 오픈 소스라 직접 살펴보고, 감사하고, 수정할 수 있음",
+      "계정 없이 오프라인에서도 모델을 전부 내 하드웨어에서 실행 가능",
+      "단순하고 완성도 높은 채팅 앱으로 종속 없이 로컬과 클라우드 모델을 오갈 수 있음"
+    ],
+    "verdict": "모델을 로컬에서 실행하고, 대화를 내 기기에 두고, 로컬과 클라우드 모델을 자유롭게 오가는 오픈 소스 앱이 필요하다면 Jan을 고르세요. Gmail 분류, 캘린더와 할 일 처리, 워크플로 실행을 단계마다 지시하지 않고 맡기고 싶다면 GAIA입니다. 프라이버시 때문에 Jan을 보고 있다면 셀프 호스팅 GAIA도 로컬 Ollama 모델을 쓸 수 있습니다.",
+    "faqs": [
+      {
+        "question": "Jan은 GAIA처럼 개인 어시스턴트인가요?",
+        "answer": "Jan은 주로 AI 모델을 실행하고 대화하는 앱이며, 파일과 웹 조사 같은 작업을 위한 터미널 에이전트와 Cowork 미리보기가 있습니다. 문서 개요는 에이전트가 캘린더를 관리할 수 있다고 하지만, 2026-12-19 기준 jan.ai에 받은편지함 분류나 일일 브리핑 설명은 없습니다. GAIA는 이메일, 캘린더, 할 일, 워크플로가 중심입니다."
+      },
+      {
+        "question": "Jan과 GAIA는 오픈 소스인가요?",
+        "answer": "Jan은 GitHub README 기준 Apache 2.0 오픈 소스입니다. GAIA는 PolyForm Noncommercial 소스 공개형이며 OSI 오픈 소스 라이선스가 아닙니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 기업은 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "GAIA도 Jan처럼 완전히 로컬로 실행되나요?",
+        "answer": "일부만 가능합니다. 셀프 호스팅 GAIA는 Docker에서 실행되고 API 키 없이 로컬 Ollama를 쓸 수 있으며 메모리 검색도 로컬에서 실행됩니다. 앱 연동은 사용자의 Composio 프로젝트를 거치고, 셀프 호스팅에서는 음성과 브라우저 자동화를 쓸 수 없습니다. Jan은 전부 내 기기에서 실행할 수 있습니다."
+      },
+      {
+        "question": "이메일과 캘린더에는 Jan과 GAIA 중 무엇이 낫나요?",
+        "answer": "GAIA입니다. 그것이 주된 역할이기 때문입니다. Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 Gmail에 초안을 남깁니다. Google 캘린더와 Outlook에서 일정도 만들고 옮깁니다. 오픈 모델과 로컬에서 비공개로 대화하려면 Jan이 더 낫습니다."
+      },
+      {
+        "question": "Jan과 GAIA의 가격은 어떻게 다른가요?",
+        "answer": "2026-12-19 기준 확인한 jan.ai 페이지에 가격 표기가 없고, 로컬 사용에는 계정이 필요 없습니다. 클라우드 모델은 사용자의 제공업체가 과금합니다. 호스팅 GAIA는 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없습니다. GAIA 셀프 호스팅은 PolyForm Noncommercial에 따라 비상업 용도에 무료입니다."
+      }
+    ]
+  },
+  "dify": {
+    "name": "Dify",
+    "tagline": "AI 에이전트, 워크플로, RAG 앱을 만드는 플랫폼",
+    "description": "Dify는 AI 에이전트, 워크플로, 지식 베이스 앱을 만들고 배포하는 시각적 플랫폼으로 클라우드, 엔터프라이즈, 셀프 호스팅 에디션이 있습니다. GAIA는 만드는 도구가 아니라 Gmail, 캘린더, 할 일을 바로 맡길 수 있는 개인 어시스턴트입니다.",
+    "metaTitle": "Dify 대안: 이메일과 캘린더를 바로 맡기는 AI 어시스턴트",
+    "metaDescription": "Dify는 AI 에이전트와 워크플로를 만드는 플랫폼입니다. GAIA는 Gmail, 캘린더, 할 일을 바로 맡길 수 있는 어시스턴트입니다. 각각의 쓰임새를 라이선스와 가격과 함께 비교합니다.",
+    "keywords": [
+      "Dify 대안",
+      "Dify vs GAIA",
+      "Dify.ai 대안",
+      "셀프 호스팅 AI 어시스턴트",
+      "AI 에이전트 플랫폼 개인 어시스턴트 차이",
+      "LLM 앱 빌더",
+      "개인 AI 어시스턴트",
+      "이메일 캘린더 AI 어시스턴트"
+    ],
+    "intro": "Dify는 AI 앱을 만드는 사람을 위한 플랫폼입니다. 시각적 편집기로 모델, 도구, 데이터를 워크플로와 에이전트로 연결하고, RAG용 지식 파이프라인, 플러그인 마켓플레이스, 웹 앱, API, MCP 도구로 배포하는 옵션을 제공합니다. Dify 클라우드를 쓰거나, Docker로 커뮤니티 에디션을 셀프 호스팅하거나, 엔터프라이즈를 도입할 수 있습니다. GAIA는 만드는 도구가 아닙니다. 매일 Gmail을 살펴보고, 캘린더 변경을 처리하고, 할 일을 추적하고, 연결된 앱에서 일이 생기면 워크플로를 실행하는 완성된 개인 어시스턴트입니다. 나만의 에이전트를 설계하거나 고객에게 AI 기능을 내놓으려면 Dify가 맞습니다. 받은편지함, 캘린더, 할 일에서 이미 일하는 어시스턴트가 필요하다면 GAIA입니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 일이 생기면 워크플로를 스스로 실행하는 선제적 어시스턴트",
+        "competitor": "AI 에이전트, 워크플로, 챗플로, RAG 앱을 만들고 배포하는 플랫폼. 로직은 직접 설계"
+      },
+      {
+        "feature": "이메일과 받은편지함",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 답장(할 일과 답장 초안), 처리(마감일의 할 일), 참고, 스팸으로 분류합니다. 메일은 보내지 않으며 초안은 Gmail에 남습니다",
+        "competitor": "dify.ai에는 완성된 받은편지함 어시스턴트 설명이 없으며 워크플로, 에이전트, 플러그인으로 직접 구성해야 함"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook의 일정을 일반 문장 요청으로 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 나열하고 옮길 후보를 제안하면 승인은 사용자가 합니다",
+        "competitor": "dify.ai에는 완성된 캘린더 어시스턴트 설명이 없으며 캘린더 흐름은 플러그인이나 도구로 직접 구성해야 함"
+      },
+      {
+        "feature": "할 일과 일일 브리핑",
+        "gaia": "GAIA 자체 할 일에 더해 Todoist, Linear, Asana, ClickUp, Trello, Google Tasks 지원. 아침 브리핑에서 결정이 필요한 일, GAIA가 처리 중인 일, 오늘 일정을 보여 줍니다",
+        "competitor": "워크플로는 일정이나 웹훅으로 실행되고 사람이 초안을 검토하도록 멈출 수 있음. 일일 브리핑은 직접 구성"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화 간에 장기 기억합니다. 각 기억은 보고, 수정하고, 삭제할 수 있습니다",
+        "competitor": "챗플로는 메시지 간 맥락을 유지하고 에이전트는 지식 베이스를 쓸 수 있음. 사람과 계획에 대한 내장 메모리 설명은 없음"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버",
+        "competitor": "플러그인 마켓플레이스의 모델 제공업체, 도구, 데이터 소스, MCP 연동과 자체 API 사용 가능. 웹 앱, API, MCP 도구로 배포"
+      },
+      {
+        "feature": "실행 환경과 셀프 호스팅",
+        "gaia": "호스팅형 웹과 데스크톱 앱(macOS, Windows, Linux), WhatsApp, Telegram, iMessage 채팅. Docker(RAM 8GB, 코어 2개 이상)로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다",
+        "competitor": "Dify Cloud(관리형), Dify Enterprise(셀프 호스팅 또는 VPC), Docker로 실행하는 커뮤니티 에디션(CPU 2코어 이상, RAM 4GiB 이상)"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형입니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Dify Open Source License: 조건이 추가된 Apache 2.0(상용 라이선스 없이 멀티 테넌트 서비스 운영이나 프런트엔드 로고 제거 불가). dify.ai는 커뮤니티 에디션을 source-available로 표기"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅은 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}(월간 또는 연간 결제), 팀용 Enterprise가 있습니다. 무료 호스팅 플랜은 없습니다. PolyForm Noncommercial 셀프 호스팅은 비상업 용도에 무료이며 모델 비용은 별도입니다",
+        "competitor": "Cloud Sandbox는 무료, Professional은 워크스페이스당 연 $590, Team은 연 $1590, Enterprise는 맞춤 견적, Community는 무료(dify.ai/pricing, 2026-12-19)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이메일, 캘린더, 할 일을 스스로 처리: 받은편지함 데스크가 매일 Gmail을 분류하고 Gmail에 답장 초안을 남깁니다",
+      "일정에 따라, 또는 Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생길 때 워크플로를 실행",
+      "보고, 수정하고, 삭제할 수 있는 장기 메모리와 결정이 필요한 일을 모은 아침 브리핑",
+      "소스 공개형(PolyForm Noncommercial)이며 Docker 셀프 호스팅으로 OpenAI, OpenRouter, Gemini, 로컬 Ollama 사용 가능"
+    ],
+    "competitorAdvantages": [
+      "에이전트, RAG용 지식 파이프라인, 플러그인 마켓플레이스, 실행 로그를 갖춘 시각적 워크플로 편집기로 AI 앱을 내놓는 팀에 적합",
+      "같은 로직을 웹 앱, API, 임베드, MCP 도구로 배포할 수 있고 Opik, Langfuse, Arize Phoenix로 모니터링 가능",
+      "SSO, 역할 기반 접근 제어, 감사 로그를 갖춘 Enterprise와 체험용 무료 클라우드 Sandbox"
+    ],
+    "verdict": "제품이나 팀을 위해 AI 앱과 에이전트를 만들고 시각적 편집기, RAG, 배포 옵션이 필요하다면 Dify를 고르세요. 내 Gmail, 캘린더, 할 일을 위한 완성된 어시스턴트가 필요하고 받은편지함 데스크, 아침 브리핑, 승인이 이미 갖춰져 있길 원한다면 GAIA입니다. 직접 경쟁 관계는 아니며, Dify로 맞춤 에이전트를 만들면서 개인 업무에는 GAIA를 쓰는 팀도 있을 수 있습니다.",
+    "faqs": [
+      {
+        "question": "Dify는 개인 AI 어시스턴트인가요?",
+        "answer": "아닙니다. Dify는 AI 에이전트, 워크플로, RAG 앱을 만드는 플랫폼이며 예시는 고객 지원 답변, 문서 처리, 지식 베이스 봇입니다. 2026-12-19 기준 dify.ai에는 완성된 이메일이나 캘린더 어시스턴트 설명이 없습니다. GAIA는 그런 일을 위한 완성된 어시스턴트입니다."
+      },
+      {
+        "question": "Dify에서 GAIA 같은 이메일, 캘린더 어시스턴트를 만들 수 있나요?",
+        "answer": "이메일과 캘린더를 다루는 워크플로, 에이전트, 플러그인을 조합할 수 있고 Dify는 일정과 웹훅 트리거, 사람 검토 단계를 지원합니다. 다만 로직은 직접 설계하고 유지해야 합니다. GAIA는 그 동작을 기본으로 제공합니다. Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 분류하고 Gmail에 초안을 남깁니다."
+      },
+      {
+        "question": "Dify와 GAIA는 오픈 소스인가요?",
+        "answer": "Dify는 멀티 테넌트 사용과 로고 제거에 조건을 더한 수정 Apache 2.0 라이선스를 쓰고, dify.ai는 커뮤니티 에디션을 source-available로 표기합니다. GAIA는 PolyForm Noncommercial 소스 공개형이며 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료, 기업은 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "Dify와 GAIA 모두 셀프 호스팅할 수 있나요?",
+        "answer": "둘 다 가능합니다. Dify Community는 Docker Compose로 실행되며 CPU 2코어 이상과 RAM 4GiB 이상이 필요하고, Enterprise는 SSO와 지원을 더합니다. GAIA는 RAM 8GB, 코어 2개 이상의 Docker로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다. 셀프 호스팅 GAIA에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "Dify와 GAIA의 가격은 어떻게 비교되나요?",
+        "answer": "dify.ai/pricing(2026-12-19 기준)에서 Cloud는 무료 Sandbox, 워크스페이스당 연 $590의 Professional, 연 $1590의 Team이 있고 Enterprise는 문의입니다. 호스팅 GAIA는 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없고, 팀용 Enterprise가 있습니다."
+      }
+    ]
+  },
+  "hermes-agent": {
+    "name": "Hermes Agent",
+    "tagline": "Nous Research의 스스로 개선되는 오픈 소스 에이전트",
+    "description": "Hermes Agent는 Nous Research의 MIT 라이선스 에이전트로, 스킬을 배우고 세션을 넘어 기억하며 예약 작업을 실행하고 Telegram, Slack, WhatsApp 등에서 응답합니다. GAIA는 Gmail, 캘린더, 할 일을 중심에 둔 어시스턴트입니다.",
+    "metaTitle": "Hermes Agent 대안: 이메일과 캘린더에 강한 AI",
+    "metaDescription": "Hermes Agent는 스킬을 배우고 여러 플랫폼에서 대화하는 오픈 에이전트입니다. GAIA는 Gmail, 캘린더, 할 일, 아침 브리핑이 중심입니다. 라이선스와 비용을 비교해 보세요.",
+    "keywords": [
+      "Hermes Agent 대안",
+      "Hermes Agent vs GAIA",
+      "Nous Research Hermes Agent",
+      "셀프 호스팅 AI 에이전트",
+      "오픈 소스 AI 에이전트",
+      "개인 AI 어시스턴트",
+      "선제적 AI 어시스턴트",
+      "이메일 캘린더 AI 어시스턴트"
+    ],
+    "intro": "Nous Research의 Hermes Agent는 명령어 하나로 설치해 노트북, 월 5달러 VPS, 클라우드 샌드박스에서 돌릴 수 있는 오픈 소스 에이전트입니다. 영구 메모리를 유지하고, 스스로 스킬을 만들어 개선하며, 자연어로 예약 작업을 실행하고, Telegram, Discord, Slack, WhatsApp, Signal 등 여러 플랫폼에서 응답합니다. 원하는 모델을 지정해 쓸 수 있습니다. GAIA는 도구 상자보다 완성된 제품에 가깝습니다. Gmail용 받은편지함 데스크, Google 캘린더와 Outlook의 일정 작업, 할 일 연동, 아침 브리핑, 승인 모델을 갖추고 있습니다. 직접 다듬을 수 있는 열린 에이전트가 필요하다면 Hermes Agent가 좋은 선택입니다. 이메일, 캘린더, 할 일을 처음부터 맡기고 싶다면 GAIA가 더 잘 맞습니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 일이 생기면 워크플로를 스스로 실행하는 선제적 어시스턴트",
+        "competitor": "학습 루프를 가진 스스로 개선되는 오픈 에이전트. 경험에서 스킬을 만들고 영구 메모리를 유지하며 원하는 모델로 동작"
+      },
+      {
+        "feature": "이메일과 받은편지함",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 답장(할 일과 답장 초안), 처리(마감일의 할 일), 참고, 스팸으로 분류합니다. 메일은 보내지 않으며 초안은 Gmail에 남습니다",
+        "competitor": "문서에서 이메일은 Hermes와 대화하는 채널로 나오며, 2026-12-19 기준 확인한 페이지에 내장 받은편지함 분류 설명은 없음"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook의 일정을 일반 문장 요청으로 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 나열하고 옮길 후보를 제안하면 승인은 사용자가 합니다",
+        "competitor": "2026-12-19 기준 확인한 페이지에 내장 캘린더 어시스턴트 설명은 없으며 도구는 MCP와 스킬로 추가"
+      },
+      {
+        "feature": "할 일과 일일 브리핑",
+        "gaia": "GAIA 자체 할 일에 더해 Todoist, Linear, Asana, ClickUp, Trello, Google Tasks 지원. 아침 브리핑에서 결정이 필요한 일, GAIA가 처리 중인 일, 오늘 일정을 보여 줍니다",
+        "competitor": "보고서, 백업, 브리핑을 자연어로 설정하는 내장 cron 스케줄러와 모든 플랫폼으로의 전달. 할 일 앱 연동 설명은 없음"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화 간에 장기 기억합니다. 각 기억은 보고, 수정하고, 삭제할 수 있습니다",
+        "competitor": "에이전트가 관리하는 메모리와 주기적 알림, LLM 요약이 붙은 검색 가능한 과거 세션, 세션을 넘는 Honcho 사용자 모델링"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버",
+        "competitor": "60개 이상의 내장 도구, MCP, 서브에이전트, 웹 검색과 브라우저 자동화, 음성 모드, Telegram, Discord, Slack, WhatsApp, Signal, Teams, BlueBubbles를 통한 iMessage를 지원하는 메시징 게이트웨이"
+      },
+      {
+        "feature": "실행 환경과 셀프 호스팅",
+        "gaia": "호스팅형 웹과 데스크톱 앱(macOS, Windows, Linux), WhatsApp, Telegram, iMessage 채팅. Docker(RAM 8GB, 코어 2개 이상)로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다",
+        "competitor": "CLI, Hermes Desktop, Hermes Web, Hermes Mobile(iOS와 Android). 노트북, 월 5달러 VPS, Docker, SSH, Modal, Daytona에서 셀프 호스팅 가능하며 플랜에 클라우드 에이전트도 포함"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형입니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "MIT 라이선스 오픈 소스(github.com/NousResearch/hermes-agent)"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅은 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}(월간 또는 연간 결제), 팀용 Enterprise가 있습니다. 무료 호스팅 플랜은 없습니다. PolyForm Noncommercial 셀프 호스팅은 비상업 용도에 무료이며 모델 비용은 별도입니다",
+        "competitor": "Free 플랜은 $0 종량제, Plus 유료 월간 플랜, Super 월 $100, Ultra 월 $200(hermes-agent.nousresearch.com, 2026-12-19)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이메일, 캘린더, 할 일을 스스로 처리: 받은편지함 데스크가 매일 Gmail을 분류하고 Gmail에 답장 초안을 남깁니다",
+      "일정에 따라, 또는 Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생길 때 워크플로를 실행",
+      "보고, 수정하고, 삭제할 수 있는 장기 메모리와 결정이 필요한 일을 모은 아침 브리핑",
+      "소스 공개형(PolyForm Noncommercial)이며 Docker 셀프 호스팅으로 OpenAI, OpenRouter, Gemini, 로컬 Ollama 사용 가능"
+    ],
+    "competitorAdvantages": [
+      "MIT 라이선스 오픈 소스에 모델 독립적이며 월 5달러 VPS, Docker, 서버리스 백엔드에서 실행 가능",
+      "끝낸 작업을 재사용 가능한 스킬로 바꾸는 학습 루프와 과거 세션을 검색하는 메모리",
+      "훨씬 넓은 플랫폼 지원: 게이트웨이가 Telegram, Discord, Slack, WhatsApp, Signal, SMS, Teams, Matrix 등을 나열하고 데스크톱, 웹, 모바일 앱도 있음"
+    ],
+    "verdict": "오픈 소스에 모델 독립적이고, 어디에나 호스팅하며, 스킬과 MCP로 확장하고, 거의 모든 채팅 앱에서 부를 수 있는 에이전트가 필요하다면 Hermes Agent를 고르세요. 중요한 일이 이메일, 캘린더, 할 일이라면 GAIA입니다. 받은편지함 데스크, 캘린더 작업, 아침 브리핑, 승인 규칙이 이미 만들어져 있습니다. 둘 다 쓰는 사람도 있을 것입니다. 실험에는 Hermes, 매일의 받은편지함과 캘린더에는 GAIA입니다.",
+    "faqs": [
+      {
+        "question": "Hermes Agent가 GAIA보다 나은가요?",
+        "answer": "작업에 따라 다릅니다. Hermes Agent는 학습 루프, 다양한 메시징 플랫폼, 60개 이상의 도구를 갖춘 범용 오픈 소스 에이전트입니다. GAIA는 Gmail, 캘린더, 할 일을 중심으로 받은편지함 데스크, 아침 브리핑, 도구별 승인 규칙을 갖췄습니다. 에이전트를 직접 만져 보려면 Hermes, 이메일과 캘린더를 바로 쓰려면 GAIA입니다."
+      },
+      {
+        "question": "Hermes Agent는 이메일을 분류하고 캘린더를 관리하나요?",
+        "answer": "2026-12-19 기준 확인한 페이지는 이메일을 Hermes와 대화하는 채널로, 그리고 예약 작업과 도구 추가용 MCP, 스킬을 설명합니다. 내장 받은편지함 분류나 캘린더 어시스턴트 설명은 없습니다. GAIA의 받은편지함 데스크는 매일 Gmail 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 Google 캘린더와 Outlook에서 일정도 만들고 옮깁니다."
+      },
+      {
+        "question": "Hermes Agent와 GAIA를 셀프 호스팅할 수 있나요?",
+        "answer": "둘 다 가능합니다. Hermes Agent는 Linux, macOS, WSL2, 네이티브 Windows에서 명령어 하나로 설치되며 월 5달러 VPS, Docker, Modal, Daytona에서 실행할 수 있습니다. GAIA는 RAM 8GB, 코어 2개 이상의 Docker로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다. 셀프 호스팅에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "Hermes Agent와 GAIA는 오픈 소스인가요?",
+        "answer": "Hermes Agent는 MIT 라이선스입니다. GAIA는 PolyForm Noncommercial 소스 공개형이며 OSI 오픈 소스 라이선스가 아닙니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 기업은 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "Hermes Agent와 GAIA의 비용은 어떻게 다른가요?",
+        "answer": "hermes-agent.nousresearch.com(2026-12-19 기준) 플랜은 종량제 Free $0, Plus 유료 월간 플랜, Super 월 $100, Ultra 월 $200입니다. 호스팅 GAIA는 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없습니다. GAIA 셀프 호스팅은 PolyForm Noncommercial에 따라 비상업 용도에 무료입니다."
+      }
+    ]
+  },
+  "nextcloud-assistant": {
+    "name": "Nextcloud Assistant",
+    "tagline": "협업 플랫폼 Nextcloud Hub에 내장된 로컬 AI 어시스턴트",
+    "description": "Nextcloud Assistant는 Nextcloud Hub 안의 AI 어시스턴트로, 요약, 다시 쓰기, 파일에 대한 질문 답변을 하고 Nextcloud Calendar와 Talk에서 작업할 수 있습니다. GAIA는 Gmail, Outlook, Google 캘린더 등 기존 도구에서 일하는 독립형 어시스턴트입니다.",
+    "metaTitle": "Nextcloud Assistant 대안: Gmail과 캘린더용 AI",
+    "metaDescription": "Nextcloud Assistant는 Nextcloud Hub에 비공개 AI를 더합니다. GAIA는 데이터를 옮기지 않고 Gmail, Outlook, Google 캘린더에서 일합니다. 범위, 라이선스, 비용을 비교해 보세요.",
+    "keywords": [
+      "Nextcloud Assistant 대안",
+      "Nextcloud Assistant vs GAIA",
+      "Nextcloud AI 대안",
+      "셀프 호스팅 AI 어시스턴트",
+      "비공개 AI 어시스턴트",
+      "로컬 AI 어시스턴트",
+      "개인 AI 어시스턴트",
+      "이메일 캘린더 AI 어시스턴트"
+    ],
+    "intro": "Nextcloud Assistant는 파일, 채팅, 캘린더, 연락처, 오피스 문서를 다루는 셀프 호스팅 플랫폼 Nextcloud Hub의 AI 계층입니다. 이메일 논의를 요약하고, 글을 다시 쓰고, 음성을 받아 적고, Context Chat으로 파일에 대한 질문에 답하며, 에이전시 기능으로 Nextcloud Calendar에 일정을 만들고 Nextcloud Talk 메시지를 읽고 보내고 아침 브리핑 같은 반복 프롬프트를 실행할 수 있습니다. 로컬 언어 모델을 지원해 데이터를 내 서버에 둘 수 있습니다. GAIA는 파일이나 캘린더를 새 플랫폼으로 옮기지 않아도 되는 독립형 어시스턴트입니다. 이미 쓰는 Gmail, Outlook, Google 캘린더 등에 연결해 매일 Gmail을 분류하고 캘린더 변경과 할 일을 처리합니다. 팀이 이미 Nextcloud를 쓴다면 그쪽 Assistant가 자연스러운 선택입니다. 받은편지함과 캘린더가 Google이나 Microsoft에 있다면 GAIA입니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 일이 생기면 워크플로를 스스로 실행하는 선제적 어시스턴트",
+        "competitor": "Nextcloud Hub 전반에 통합된 AI 어시스턴트. 요약, 다시 쓰기, 번역, 채팅, 파일 대상 Context Chat, Nextcloud 안에서 작업하는 에이전시 기능"
+      },
+      {
+        "feature": "이메일과 받은편지함",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 새 메일을 답장(할 일과 답장 초안), 처리(마감일의 할 일), 참고, 스팸으로 분류합니다. 메일은 보내지 않으며 초안은 Gmail에 남습니다",
+        "competitor": "Assistant 페이지는 Nextcloud 안의 이메일 논의 요약을 언급하지만 2026-12-19 기준 Gmail은 거론되지 않고 매일의 받은편지함 데스크 설명도 없음"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook의 일정을 일반 문장 요청으로 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 나열하고 옮길 후보를 제안하면 승인은 사용자가 합니다",
+        "competitor": "에이전시 기능은 Nextcloud Calendar에 일정을 만들 수 있음. 2026-12-19 기준 Assistant 페이지에 Google 캘린더와 Outlook은 거론되지 않음"
+      },
+      {
+        "feature": "할 일과 일일 브리핑",
+        "gaia": "GAIA 자체 할 일에 더해 Todoist, Linear, Asana, ClickUp, Trello, Google Tasks 지원. 아침 브리핑에서 결정이 필요한 일, GAIA가 처리 중인 일, 오늘 일정을 보여 줍니다",
+        "competitor": "작업을 미리 예약하고 아침 브리핑 같은 반복 프롬프트를 실행할 수 있음. Nextcloud 안에서 회의 예약, 동료에게 메시지, 파일 서명 가능"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화 간에 장기 기억합니다. 각 기억은 보고, 수정하고, 삭제할 수 있습니다",
+        "competitor": "채팅은 대화를 기억해 모든 채팅에서 쓸 수 있고, 스킬로 여러 단계 절차를 가르쳐 재사용할 수 있음. Context Chat은 내 파일에서 답변"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버",
+        "competitor": "Files, Talk, Calendar, Mail 같은 Nextcloud 앱과 연동하며 로컬 모델 앱(llm2, Whisper 음성 인식, 이미지 생성, OCR)과 OpenAI, LocalAI 연동도 있음"
+      },
+      {
+        "feature": "실행 환경과 셀프 호스팅",
+        "gaia": "호스팅형 웹과 데스크톱 앱(macOS, Windows, Linux), WhatsApp, Telegram, iMessage 채팅. Docker(RAM 8GB, 코어 2개 이상)로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다",
+        "competitor": "내 Nextcloud 서버에서 로컬 모델로 실행. Windows, macOS, Linux, Android, iOS 클라이언트 제공. 로컬 모델에는 해당 Nextcloud AI 앱과 적절한 하드웨어 필요"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형입니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Assistant 앱은 AGPL-3.0-or-later, Nextcloud 서버는 AGPL v3. Nextcloud는 Assistant를 오픈 소스로 설명"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅은 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}(월간 또는 연간 결제), 팀용 Enterprise가 있습니다. 무료 호스팅 플랜은 없습니다. PolyForm Noncommercial 셀프 호스팅은 비상업 용도에 무료이며 모델 비용은 별도입니다",
+        "competitor": "Assistant 페이지는 Get a quote로 안내. Nextcloud Enterprise는 100명부터 사용자당 연 71.29 EUR(nextcloud.com/pricing, 2026-12-19)이며 플랜별 Assistant 포함 여부는 명시되지 않음"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이메일, 캘린더, 할 일을 스스로 처리: 받은편지함 데스크가 매일 Gmail을 분류하고 Gmail에 답장 초안을 남깁니다",
+      "일정에 따라, 또는 Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생길 때 워크플로를 실행",
+      "보고, 수정하고, 삭제할 수 있는 장기 메모리와 결정이 필요한 일을 모은 아침 브리핑",
+      "소스 공개형(PolyForm Noncommercial)이며 Docker 셀프 호스팅으로 OpenAI, OpenRouter, Gemini, 로컬 Ollama 사용 가능"
+    ],
+    "competitorAdvantages": [
+      "내 Nextcloud 서버에서 로컬 모델로 실행되므로 문서와 채팅을 직접 통제하는 인프라에 둘 수 있음",
+      "파일, Talk 채팅, 캘린더, 문서를 한 플랫폼에서 다루며 Context Chat이 내 파일에서 답하고 범위를 폴더나 파일로 좁힐 수 있음",
+      "방대한 생태계를 가진 AGPL 오픈 소스이며 이미 Nextcloud를 운영하는 조직을 위한 엔터프라이즈 지원 제공"
+    ],
+    "verdict": "조직이 이미 Nextcloud를 운영하며 자체 서버에서 파일, 채팅, 캘린더에 비공개 AI를 쓰고 싶다면 Nextcloud Assistant를 고르세요. 받은편지함과 캘린더가 Gmail, Outlook, Google 캘린더에 있고 데이터를 새 플랫폼으로 옮기지 않은 채 메일 분류, 캘린더 변경, 할 일, 워크플로를 맡기고 싶다면 GAIA입니다. 셀프 호스팅 GAIA는 로컬 Ollama 모델도 쓸 수 있습니다.",
+    "faqs": [
+      {
+        "question": "Nextcloud Assistant는 개인 AI 어시스턴트인가요?",
+        "answer": "Nextcloud Hub 안의 AI 어시스턴트이므로 Nextcloud에 있는 파일, Talk 채팅, Nextcloud Calendar, 문서를 대상으로 합니다. 요약, 다시 쓰기, 받아쓰기를 하고 에이전시 기능으로 그곳에서 작업도 할 수 있습니다. GAIA는 Gmail, Outlook, Google 캘린더 등 30개 이상의 앱에 연결되는 독립형 개인 어시스턴트입니다."
+      },
+      {
+        "question": "Nextcloud Assistant가 내 Gmail을 분류할 수 있나요?",
+        "answer": "2026-12-19에 읽은 Assistant 페이지는 Nextcloud 안의 이메일 논의 요약을 언급하고 작업 대상으로 Nextcloud Calendar와 Talk를 거론합니다. Gmail은 거론되지 않으며 매일의 받은편지함 데스크 설명도 없습니다. GAIA의 받은편지함 데스크는 매일 Gmail 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 Gmail에 초안을 남기며 메일을 보내지는 않습니다."
+      },
+      {
+        "question": "Nextcloud Assistant는 셀프 호스팅인가요? GAIA도 가능한가요?",
+        "answer": "둘 다 가능합니다. Nextcloud Assistant는 내 Nextcloud 서버에서 실행되며 Nextcloud AI 앱으로 로컬 모델을 지원합니다. GAIA는 RAM 8GB, 코어 2개 이상의 Docker로 셀프 호스팅하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama를 쓸 수 있습니다. 셀프 호스팅에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "Nextcloud와 GAIA는 오픈 소스인가요?",
+        "answer": "Nextcloud 서버는 AGPL v3, Assistant 앱은 AGPL-3.0-or-later입니다. GAIA는 PolyForm Noncommercial 소스 공개형이며 OSI 오픈 소스 라이선스가 아닙니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 기업은 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "Nextcloud Assistant와 GAIA의 비용은 어떻게 다른가요?",
+        "answer": "Assistant 페이지는 Get a quote로 안내하며 Nextcloud Enterprise는 2026-12-19 기준 100명부터 사용자당 연 71.29 EUR입니다. 플랜별 Assistant 포함 여부는 명시되지 않았습니다. 호스팅 GAIA는 Pro 플랜 하나로 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없고 팀용 Enterprise가 있습니다. GAIA 셀프 호스팅은 PolyForm Noncommercial에 따라 비상업 용도에 무료입니다."
+      }
+    ]
+  },
+  "open-webui": {
+    "name": "Open WebUI",
+    "tagline": "로컬·클라우드 모델용 셀프 호스팅 AI 인터페이스",
+    "description": "Open WebUI는 Ollama와 OpenAI 호환 모델에 연결하는 셀프 호스팅 채팅 화면으로, 지식 베이스, 도구, MCP, 예약 자동화를 제공합니다. GAIA는 메일, 캘린더, 할 일 안에서 일하고 워크플로를 스스로 실행하는 능동형 어시스턴트입니다.",
+    "metaTitle": "Open WebUI 대안: 받은편지함을 직접 정리하는 AI",
+    "metaDescription": "Open WebUI는 내 모델을 위한 셀프 호스팅 채팅 화면입니다. GAIA는 Gmail 분류, 캘린더 관리, 워크플로 실행을 알아서 하는 셀프 호스팅 가능 어시스턴트입니다.",
+    "keywords": [
+      "Open WebUI 대안",
+      "GAIA vs Open WebUI",
+      "셀프 호스팅 AI 어시스턴트",
+      "셀프 호스팅 AI 메일 분류",
+      "셀프 호스팅 AI 캘린더 관리",
+      "Open WebUI 자동화",
+      "셀프 호스팅 AI 워크플로",
+      "Ollama UI 대안",
+      "소스 공개 AI 어시스턴트"
+    ],
+    "intro": "Open WebUI는 가장 널리 쓰이는 셀프 호스팅 AI 인터페이스 중 하나입니다. 내 컴퓨터에서 실행되고, Ollama와 모든 OpenAI 호환 API에 연결되며, 지식 베이스, 도구, MCP와 OpenAPI 서버, 메모리, 모델과 알림이 쓸 수 있는 캘린더, 프롬프트를 일정이나 웹훅으로 실행하는 자동화를 더해 줍니다. 원하는 모델을 위한 완성도 높은 화면과 큰 커뮤니티를 원한다면 훌륭한 선택입니다. GAIA는 다른 질문에서 출발합니다. 시키지 않아도 어시스턴트가 무엇을 해 줘야 할까요? Gmail을 연결하면 GAIA는 매일 새 메일을 모두 살펴보고, 내가 처리해야 할 메일은 답장 초안이 붙은 할 일로 만들고, 나머지는 아침 브리핑에 모으며, Google 캘린더와 Outlook에서 일정을 만들고 옮깁니다. Open WebUI는 모델을 위한 화면이고, GAIA는 받은편지함, 캘린더, 할 일 안에서 일하는 어시스턴트입니다.",
+    "rows": [
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 무슨 일이 생기면 워크플로를 실행하는 능동형 어시스턴트",
+        "competitor": "Ollama와 OpenAI 호환 API에 연결하는 셀프 호스팅 AI 화면. 도구, 함수, 자동화로 확장"
+      },
+      {
+        "feature": "받은편지함 분류",
+        "gaia": "Gmail을 연결하면 매일 새 메일을 모두 답장(초안이 붙은 할 일), 처리, 참고, 스팸으로 분류. 급한 메일은 바로 알림. 메일을 직접 보내지는 않음",
+        "competitor": "기능 페이지에 이메일 언급이 없으며, 받은편지함 접근은 직접 추가하는 도구나 MCP 서버로 구현해야 함"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "일반 문장 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인. 예약 워크플로가 겹치는 회의 중 옮길 것을 제안하면 사용자가 승인",
+        "competitor": "기능 페이지에 따르면 모델과 알림이 쓸 수 있는 캘린더가 있음. Google이나 Outlook과의 동기화는 설명되어 있지 않음"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 실행",
+        "competitor": "프롬프트를 일정이나 웹훅으로 실행하는 자동화"
+      },
+      {
+        "feature": "도구와 연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버. 셀프 호스팅 시 앱 연동은 본인의 Composio 프로젝트를 통해 연결",
+        "competitor": "도구와 함수, MCP 및 OpenAPI 서버, 모델·도구·함수 커뮤니티 라이브러리"
+      },
+      {
+        "feature": "지식과 메모리",
+        "gaia": "선호, 사람, 계획을 대화 간에 기억하는 장기 메모리. 각 메모리를 확인, 수정, 삭제 가능",
+        "competitor": "문서에 질문할 수 있는 지식 베이스와 사용자에 대해 기억하는 메모리 기능"
+      },
+      {
+        "feature": "모델",
+        "gaia": "OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이, 셀프 호스팅 시 로컬 Ollama",
+        "competitor": "Ollama, OpenAI, Anthropic 또는 호환 모델. 로컬 모델로 완전 오프라인 실행 가능하게 설계"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "호스팅 웹 앱, macOS·Windows·Linux 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅. 셀프 호스팅은 Telegram, Discord, Slack 봇 지원",
+        "competitor": "Docker 또는 pip로 셀프 호스팅, macOS·Windows·Linux 데스크톱 빌드 제공"
+      },
+      {
+        "feature": "라이선스",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스 필요",
+        "competitor": "자체 Open WebUI License. BSD-3와 비슷하지만 Open WebUI 브랜딩 유지 조건이 있음. 30일간 사용자 50명 이하이거나 Open WebUI 엔터프라이즈 요금제가 있으면 적용되지 않음"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "`curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`. Docker, RAM 8GB, 2코어 이상, 디스크 20GB 필요. 셀프 호스팅에서는 음성과 브라우저 자동화 미지원",
+        "competitor": "`pip install open-webui` 또는 Docker 이미지 `ghcr.io/open-webui/open-webui:main`으로 실행. 계정 불필요"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 플랜 없음. 셀프 호스팅은 비상업 용도에 무료이며 모델 사용료는 별도",
+        "competitor": "2026년 12월 19일 기준 openwebui.com에 가격 표시 없음. SSO, 감사 로그, 에어갭 배포를 포함한 Enterprise는 영업팀 문의로 제공"
+      }
+    ],
+    "gaiaAdvantages": [
+      "시키지 않아도 받은편지함을 처리: Gmail 새 메일은 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류",
+      "Google 캘린더와 Outlook에서 일정을 만들고 옮기며, 겹치는 회의 중 옮길 것도 제안",
+      "Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 시작. 타이머나 웹훅에 그치지 않음",
+      "요청 범위를 넘는 작업 전에는 먼저 물어보며, 도구별 승인 규칙 설정 가능",
+      "37개 앱과 모든 MCP 서버에 바로 연결되고, 서버가 필요 없는 호스팅 옵션도 제공"
+    ],
+    "competitorAdvantages": [
+      "매우 큰 커뮤니티: GitHub 스타 약 16만 1천 개와 도구·함수 커뮤니티 라이브러리",
+      "모델 선택의 자유: Ollama로 완전 오프라인 실행하거나 OpenAI 호환 및 Anthropic 모델에 연결",
+      "브랜딩 조건만 있는 BSD 계열 라이선스, SSO·감사 로그·에어갭 배포 같은 엔터프라이즈 옵션",
+      "지식 베이스, 채널, 노트, 역할과 그룹 등 성숙한 셀프 호스팅 기능"
+    ],
+    "verdict": "로컬이나 클라우드 모델을 위한 완성도 높은 확장형 화면, 큰 커뮤니티, 자유로운 도구 연결을 원한다면 Open WebUI를 고르세요. Gmail 분류, 캘린더 관리, 앱 간 워크플로를 시키지 않아도 맡기고 싶다면 GAIA를 고르세요. GAIA도 셀프 호스팅할 수 있지만 무료는 비상업 용도에 한합니다.",
+    "faqs": [
+      {
+        "question": "Open WebUI가 받은편지함을 분류해 주나요?",
+        "answer": "Open WebUI 기능 페이지에는 이메일 언급이 없습니다. 도구, 함수, MCP 서버를 지원하므로 직접 추가할 수는 있지만, 기본 제공되는 받은편지함 분류는 설명되어 있지 않습니다. GAIA의 인박스 데스크는 Gmail을 연결하면 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 만들며 메일을 직접 보내지는 않습니다."
+      },
+      {
+        "question": "Open WebUI와 GAIA 모두 셀프 호스팅할 수 있나요?",
+        "answer": "둘 다 가능합니다. Open WebUI는 pip나 Docker로 실행하며 계정이 필요 없습니다. GAIA는 명령 한 줄과 `gaia up`으로 설치하고, Docker, RAM 8GB, 2코어 이상, 디스크 20GB가 필요하며 OpenAI, OpenRouter, Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama와 함께 쓸 수 있습니다. 셀프 호스팅 GAIA에는 음성과 브라우저 자동화가 없고 WhatsApp과 iMessage는 호스팅 전용입니다."
+      },
+      {
+        "question": "Open WebUI는 오픈소스인가요?",
+        "answer": "자체 Open WebUI License를 사용합니다. BSD 3-Clause와 비슷하지만 Open WebUI 브랜딩을 유지해야 한다는 조건이 있습니다. 30일간 접근자가 50명 이하이거나 Open WebUI 엔터프라이즈 요금제를 보유하면 적용되지 않습니다. GAIA는 PolyForm Noncommercial 라이선스의 소스 공개형이라 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료입니다."
+      },
+      {
+        "question": "Open WebUI에도 GAIA 같은 예약 자동화가 있나요?",
+        "answer": "있습니다. 기능 페이지에 프롬프트를 일정이나 웹훅으로 실행하는 자동화가 나와 있습니다. GAIA 워크플로도 일정에 따라 실행되며, Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓처럼 연결된 앱에서 일이 생길 때도 시작됩니다."
+      },
+      {
+        "question": "로컬 모델로 프라이빗 AI를 쓰려면 어느 쪽이 나은가요?",
+        "answer": "Open WebUI입니다. Ollama로 완전 오프라인 실행하도록 만들어졌고 커뮤니티도 훨씬 큽니다. GAIA도 로컬 Ollama를 쓸 수 있고 메모리 검색도 로컬에서 돌지만, 범용 모델 화면이 아니라 메일, 캘린더, 할 일에서 직접 행동하는 데 초점을 둡니다."
+      }
+    ]
+  },
+  "librechat": {
+    "name": "LibreChat",
+    "tagline": "주요 AI 제공업체를 한곳에서 쓰는 오픈소스 셀프 호스팅 채팅",
+    "description": "LibreChat은 MIT 라이선스의 셀프 호스팅 채팅 플랫폼으로, 여러 AI 제공업체, 에이전트, MCP 도구, 코드 인터프리터를 한 화면에 모읍니다. GAIA는 Gmail을 분류하고 캘린더와 할 일을 관리하며 워크플로를 스스로 실행하는 능동형 어시스턴트입니다.",
+    "metaTitle": "LibreChat 대안: 메일을 직접 처리하는 AI 어시스턴트",
+    "metaDescription": "LibreChat은 여러 AI 모델을 쓰는 셀프 호스팅 채팅 허브입니다. GAIA는 Gmail 분류, 캘린더 관리, 워크플로 실행을 알아서 하며 셀프 호스팅도 가능합니다.",
+    "keywords": [
+      "LibreChat 대안",
+      "GAIA vs LibreChat",
+      "셀프 호스팅 AI 어시스턴트",
+      "셀프 호스팅 AI 메일 분류",
+      "셀프 호스팅 AI 캘린더 관리",
+      "LibreChat 에이전트 MCP",
+      "셀프 호스팅 AI 워크플로",
+      "소스 공개 AI 어시스턴트"
+    ],
+    "intro": "LibreChat은 주요 AI 제공업체를 하나의 셀프 호스팅 화면으로 묶는, 성숙한 MIT 라이선스 채팅 플랫폼입니다. 노코드 에이전트 빌더, MCP 도구, 격리된 코드 인터프리터, 메모리, 웹 검색, RAG API를 통한 파일 채팅, 예약 실행 에이전트, OAuth·SAML·LDAP 기업 로그인을 제공합니다. 팀 전체가 모든 모델을 쓸 수 있는 한곳을 원하고, 너그러운 라이선스와 큰 사용자층을 중시한다면 손꼽히는 선택입니다. GAIA는 다른 일을 맡습니다. Gmail을 연결하면 GAIA는 매일 새 메일을 모두 살펴보고, 내가 처리해야 할 메일은 답장 초안이 붙은 할 일로 만들고, 나머지는 아침 브리핑에 모으며, Google 캘린더와 Outlook에서 일정을 만들고 옮깁니다. LibreChat은 모델과 대화하고 에이전트를 만드는 허브이고, GAIA는 받은편지함, 캘린더, 할 일 안에서 이미 일하고 있는 어시스턴트입니다.",
+    "rows": [
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 무슨 일이 생기면 워크플로를 실행하는 능동형 어시스턴트",
+        "competitor": "여러 AI 제공업체를 통합하는 셀프 호스팅 채팅 플랫폼. 에이전트, MCP 도구, 코드 인터프리터, 아티팩트 제공"
+      },
+      {
+        "feature": "받은편지함 분류",
+        "gaia": "Gmail을 연결하면 매일 새 메일을 모두 답장(초안이 붙은 할 일), 처리, 참고, 스팸으로 분류. 급한 메일은 바로 알림. 메일을 직접 보내지는 않음",
+        "competitor": "librechat.ai에 이메일 기능 설명이 없으며, 받은편지함 접근은 직접 설정하는 MCP 서버나 OpenAPI 액션으로 구현해야 함"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "일반 문장 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인. 예약 워크플로가 겹치는 회의 중 옮길 것을 제안하면 사용자가 승인",
+        "competitor": "캘린더 기능 설명이 없으며, MCP 도구나 직접 추가하는 액션으로 구현하는 방식"
+      },
+      {
+        "feature": "에이전트와 자동화",
+        "gaia": "일정에 따라, 또는 Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 실행",
+        "competitor": "스킬, 서브에이전트, 핸드오프를 갖춘 노코드 에이전트 빌더. Scheduled Chats가 타이머로 에이전트를 시작하고 Agents API로 다른 시스템도 실행 가능"
+      },
+      {
+        "feature": "도구와 연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버. 셀프 호스팅 시 앱 연동은 본인의 Composio 프로젝트를 통해 연결",
+        "competitor": "MCP 서버, OpenAPI 액션, 웹 검색, 격리된 코드 인터프리터, 아티팩트"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화 간에 기억하는 장기 메모리. 각 메모리를 확인, 수정, 삭제 가능",
+        "competitor": "인스턴스에서 켜면 에이전트가 사용자에 대한 기억을 저장, 수정, 삭제할 수 있고 채팅 간 공유 또는 에이전트 하나로 제한 가능"
+      },
+      {
+        "feature": "모델",
+        "gaia": "OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이, 셀프 호스팅 시 로컬 Ollama",
+        "competitor": "Anthropic, OpenAI, Google, AWS Bedrock, Azure, Ollama, DeepSeek 등 로컬·원격 제공업체를 한 화면에서 사용"
+      },
+      {
+        "feature": "사용자와 로그인",
+        "gaia": "셀프 호스팅은 이메일과 비밀번호 로그인, 관리자가 멤버를 초대",
+        "competitor": "OAuth2, SAML, LDAP, 이메일 로그인, 2단계 인증을 지원하는 다중 사용자"
+      },
+      {
+        "feature": "라이선스와 셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스 필요. `curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`으로 설치하고 Docker, RAM 8GB, 2코어 이상, 디스크 20GB 필요",
+        "competitor": "MIT 라이선스. Docker Compose, Helm 차트, devcontainer, Railway와 Sealos 원클릭 배포"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 플랜 없음. 셀프 호스팅은 비상업 용도에 무료이며 모델 사용료는 별도",
+        "competitor": "2026년 12월 19일 기준 librechat.ai 홈페이지에 가격이나 호스팅 플랜 표시 없음. 직접 운영하고 모델 제공업체에 비용 지불"
+      }
+    ],
+    "gaiaAdvantages": [
+      "시키지 않아도 받은편지함을 처리: Gmail 새 메일은 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류",
+      "Google 캘린더와 Outlook에서 일정을 만들고 옮기며, 겹치는 회의 중 옮길 것도 제안",
+      "Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 시작",
+      "MCP나 OpenAPI 설정을 직접 작성하지 않아도 37개 앱에 바로 연결",
+      "웹 앱, 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅을 갖춘 호스팅 옵션으로 서버 불필요"
+    ],
+    "competitorAdvantages": [
+      "비상업 제한이 없는 MIT 라이선스라 기업도 자유롭게 셀프 호스팅 가능",
+      "Anthropic과 OpenAI부터 Bedrock, Azure, Ollama까지 한 화면에서 가장 폭넓은 모델 선택",
+      "OAuth, SAML, LDAP, 2단계 인증, 도구 관리자 승인, 격리된 코드 인터프리터 등 성숙한 팀 기능",
+      "스킬, 서브에이전트, 핸드오프를 갖춘 노코드 에이전트 빌더와 다른 앱용 Agents API"
+    ],
+    "verdict": "너그러운 라이선스의 셀프 호스팅 허브에서 팀이 주요 모델을 모두 쓰고, 에이전트를 만들고, MCP로 도구를 연결하고 싶다면 LibreChat을 고르세요. Gmail 분류, 캘린더 관리, 앱 간 워크플로를 시키지 않아도 맡기고 싶다면 GAIA를 고르세요. GAIA도 셀프 호스팅할 수 있지만 무료는 비상업 용도에 한합니다.",
+    "faqs": [
+      {
+        "question": "LibreChat이 받은편지함을 분류하거나 캘린더를 관리해 주나요?",
+        "answer": "librechat.ai와 문서를 보면 기본 기능으로는 설명되어 있지 않습니다. LibreChat은 MCP 서버와 OpenAPI 액션을 지원하므로 메일이나 캘린더 도구를 직접 연결해 에이전트에서 쓸 수는 있습니다. GAIA는 처음부터 제공합니다. Gmail을 연결하면 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 만들며, Google 캘린더와 Outlook에서 일정을 만들고 옮깁니다."
+      },
+      {
+        "question": "LibreChat은 오픈소스인가요? GAIA는요?",
+        "answer": "LibreChat은 MIT 라이선스입니다. GAIA는 PolyForm Noncommercial 라이선스의 소스 공개형이며 오픈소스가 아닙니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 기업은 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "LibreChat도 워크플로처럼 예약 작업을 실행할 수 있나요?",
+        "answer": "가능합니다. 에이전트 문서에 타이머로 에이전트를 시작하는 Scheduled Chats와, 다른 시스템이 이벤트로 호출할 수 있는 Agents API가 나와 있습니다. GAIA 워크플로도 일정에 따라 실행되며, Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생길 때도 시작됩니다."
+      },
+      {
+        "question": "LibreChat과 GAIA 중 셀프 호스팅이 더 쉬운 쪽은 어디인가요?",
+        "answer": "둘 다 Docker를 씁니다. LibreChat은 Docker Compose, Helm 차트, 원클릭 배포를 제공합니다. GAIA는 명령 한 줄과 `gaia up`으로 설치하고 설정은 브라우저에서 끝나며, RAM 8GB, 2코어 이상, 디스크 20GB가 필요합니다. 셀프 호스팅 GAIA에는 음성과 브라우저 자동화가 없고 WhatsApp과 iMessage는 호스팅 전용입니다."
+      },
+      {
+        "question": "LibreChat에 호스팅 플랜이나 가격이 있나요?",
+        "answer": "2026년 12월 19일 기준 librechat.ai 홈페이지에는 가격도 호스팅 플랜도 없습니다. 데모와 설치 가이드 링크가 있습니다. GAIA 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이고 팀용 Enterprise가 있으며, 무료 호스팅 플랜은 없습니다."
+      }
+    ]
+  },
+  "anythingllm": {
+    "name": "AnythingLLM",
+    "tagline": "내 컴퓨터에서 돌아가는 프라이빗 올인원 AI 앱",
+    "description": "AnythingLLM은 MIT 라이선스의 AI 앱으로, 문서와의 채팅, 에이전트, 로컬·클라우드 모델을 무료 데스크톱 앱, Docker 서버, 유료 클라우드로 쓸 수 있습니다. GAIA는 Gmail을 분류하고 캘린더와 할 일을 관리하며 워크플로를 스스로 실행하는 능동형 어시스턴트입니다.",
+    "metaTitle": "AnythingLLM 대안: 받은편지함을 맡기는 AI 어시스턴트",
+    "metaDescription": "AnythingLLM은 문서 채팅과 에이전트를 위한 프라이빗 AI 앱입니다. GAIA는 Gmail과 캘린더 안에서 알아서 일하며 셀프 호스팅도 지원합니다.",
+    "keywords": [
+      "AnythingLLM 대안",
+      "GAIA vs AnythingLLM",
+      "셀프 호스팅 AI 어시스턴트",
+      "셀프 호스팅 AI 메일 분류",
+      "AnythingLLM Gmail 에이전트",
+      "AnythingLLM 예약 작업",
+      "셀프 호스팅 AI 캘린더 관리",
+      "소스 공개 AI 어시스턴트"
+    ],
+    "intro": "AnythingLLM은 프라이빗 AI 앱을 가장 쉽게 돌릴 수 있는 방법 중 하나입니다. 데스크톱 앱이나 Docker 서버로 설치하고, 출처와 함께 문서와 채팅하며, 로컬·클라우드 모델에 연결하고, MCP를 지원하며, Gmail, Google 캘린더, Outlook 에이전트와 예약 작업을 포함한 에이전트 스킬을 갖췄습니다. 라이선스는 MIT이고 데스크톱 앱은 무료로 내려받을 수 있습니다. 메일과 캘린더 스킬은 자세히 볼 만합니다. 요청할 때나 직접 정한 일정에 따라 동작하며, 문서에 따르면 싱글 유저 모드에서만 쓸 수 있습니다. GAIA는 다른 길을 갑니다. Gmail을 연결하면 GAIA는 시키지 않아도 매일 새 메일을 모두 살펴보고, 내가 처리해야 할 메일은 답장 초안이 붙은 할 일로 만들고, 나머지는 아침 브리핑에 모으며, 연결된 앱에서 무슨 일이 생기면 워크플로를 시작합니다. AnythingLLM은 내가 직접 운영하는 프라이빗 작업 공간이고, GAIA는 내가 자리를 비운 동안에도 받은편지함과 캘린더에서 계속 일하는 어시스턴트입니다.",
+    "rows": [
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 무슨 일이 생기면 워크플로를 실행하는 능동형 어시스턴트",
+        "competitor": "프라이빗 올인원 AI 앱. 문서 채팅, 스킬을 갖춘 에이전트, MCP, 내장 로컬 모델 엔진을 데스크톱, Docker, 클라우드로 제공"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 매일 새 메일을 모두 답장(초안이 붙은 할 일), 처리, 참고, 스팸으로 분류. 급한 메일은 바로 알림. 메일을 직접 보내지는 않음",
+        "competitor": "Gmail Agent 스킬은 메일 검색, 읽기, 초안 작성, 전송, 답장과 스레드 보관·휴지통 이동이 가능. 받은편지함을 바꾸는 작업은 승인 필요. 직접 배포하는 Google Apps Script로 설정하며 싱글 유저 모드 전용"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "일반 문장 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인. 예약 워크플로가 겹치는 회의 중 옮길 것을 제안하면 사용자가 승인",
+        "competitor": "Google Calendar Agent 스킬은 일정 읽기, 생성, 수정과 참석 응답 설정이 가능. 변경에는 승인 필요. Google Apps Script로 설정하며 싱글 유저 모드 전용. Outlook용 에이전트 스킬도 목록에 있음"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 실행",
+        "competitor": "Scheduled Jobs는 선택한 도구로 프롬프트를 일정에 따라 실행. 선택형 스킬이며 싱글 유저 모드 전용. Agent Flows로 맞춤형 다단계 도구 제작"
+      },
+      {
+        "feature": "문서와 지식",
+        "gaia": "선호, 사람, 계획을 대화 간에 기억하는 장기 메모리. 각 메모리를 확인, 수정, 삭제 가능. Google 문서, 드라이브, Notion 연결",
+        "competitor": "PDF, TXT, DOCX 등 문서와 출처 표시 채팅, 웹 스크래핑과 검색 제공"
+      },
+      {
+        "feature": "모델",
+        "gaia": "OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이, 셀프 호스팅 시 로컬 Ollama",
+        "competitor": "로컬 또는 클라우드 LLM. CPU나 GPU에서 모델을 돌리는 내장 로컬 엔진 포함"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira 등 37개 연동과 모든 MCP 서버. 셀프 호스팅 시 앱 연동은 본인의 Composio 프로젝트를 통해 연결",
+        "competitor": "MCP 서버와 맞춤 에이전트 스킬. 내장 스킬에 Gmail, Google 캘린더, Outlook, SQL, 파일 시스템, 문서 생성 등 포함"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "호스팅 웹 앱, macOS·Windows·Linux 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅. 셀프 호스팅은 Telegram, Discord, Slack 봇 지원",
+        "competitor": "데스크톱 앱, 다중 사용자 역할을 갖춘 Docker 셀프 호스팅, 관리형 클라우드, 홈페이지에 소개된 Android 앱"
+      },
+      {
+        "feature": "라이선스와 셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스 필요. `curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`으로 설치하고 Docker, RAM 8GB, 2코어 이상, 디스크 20GB 필요",
+        "competitor": "MIT 라이선스. 데스크톱 다운로드, Docker, 베어메탈, 여러 클라우드 원클릭 배포"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 플랜 없음. 셀프 호스팅은 비상업 용도에 무료이며 모델 사용료는 별도",
+        "competitor": "데스크톱 앱과 Docker 셀프 호스팅은 무료 다운로드. AnythingLLM Cloud는 2026년 12월 19일 기준 Basic 월 $50, Pro 월 $99, Enterprise는 별도 견적, 월 결제"
+      }
+    ],
+    "gaiaAdvantages": [
+      "시키지 않아도 받은편지함을 처리: Gmail 새 메일은 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류",
+      "Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 시작. 타이머에 그치지 않음",
+      "셀프 호스팅 GAIA는 관리자가 초대한 여러 멤버를 지원하지만, AnythingLLM의 메일, 캘린더, 예약 작업 스킬은 싱글 유저 모드 전용",
+      "요청에 맞는 작업은 바로 실행하고 그 밖의 작업은 먼저 확인하며, 도구별 규칙을 설정에서 지정 가능",
+      "호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}로, AnythingLLM Cloud Basic의 월 $50보다 저렴"
+    ],
+    "competitorAdvantages": [
+      "비상업 제한이 없는 MIT 라이선스에 무료 데스크톱 앱과 무료 Docker 셀프 호스팅 제공",
+      "내장 로컬 모델 엔진으로 내 컴퓨터에서 완결되며 계정도 API 키도 필요 없음",
+      "PDF, Word 등을 출처와 함께 다루는 강력한 문서 채팅과 로컬 회의 어시스턴트",
+      "Gmail, Google 캘린더, Outlook 에이전트 스킬이 있고 메일함이나 캘린더를 바꾸는 작업은 승인을 요청"
+    ],
+    "verdict": "문서와 채팅하고 에이전트를 돌리는 프라이빗 로컬 앱을 MIT 라이선스와 무료 데스크톱 다운로드로 쓰고 싶다면 AnythingLLM을 고르세요. 요청하거나 일정에 따라 메일을 읽고 초안을 쓰고 일정을 관리하는 것도 가능합니다. 메일 분류와 캘린더 작업을 앱의 트리거까지 활용해 알아서 돌리고 싶다면 GAIA를 고르세요. GAIA도 셀프 호스팅할 수 있지만 무료는 비상업 용도에 한합니다.",
+    "faqs": [
+      {
+        "question": "AnythingLLM으로 Gmail을 읽고 캘린더를 관리할 수 있나요?",
+        "answer": "에이전트 스킬로 가능합니다. 문서에는 메일 검색, 읽기, 초안 작성, 전송, 답장이 가능한 Gmail Agent와 일정 읽기, 생성, 수정이 가능한 Google Calendar Agent가 나와 있습니다. 메일함이나 캘린더를 바꾸는 작업은 승인이 필요하고, 설정은 직접 배포하는 Google Apps Script로 하며, 둘 다 싱글 유저 모드 전용입니다. GAIA의 인박스 데스크는 시키지 않아도 매일 Gmail 새 메일을 스스로 처리합니다."
+      },
+      {
+        "question": "AnythingLLM은 예약 작업을 실행할 수 있나요?",
+        "answer": "가능합니다. Scheduled Jobs는 선택한 도구로 프롬프트를 일정에 따라 실행하며, 선택형 에이전트 스킬로 평범한 말로 설명해 작업을 만들 수도 있습니다. 문서에 따르면 이 스킬은 싱글 유저 모드에서만 쓸 수 있습니다. GAIA 워크플로도 일정에 따라 실행되며 Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생길 때도 시작됩니다."
+      },
+      {
+        "question": "AnythingLLM은 무료인가요? 호스팅 비용은 얼마인가요?",
+        "answer": "데스크톱 앱은 무료로 내려받을 수 있고 Docker 셀프 호스팅도 무료입니다. AnythingLLM Cloud는 2026년 12월 19일 기준 Basic 월 $50, Pro 월 $99이며 Enterprise는 문의가 필요합니다. GAIA 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이고 무료 호스팅 플랜은 없습니다. GAIA 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료입니다."
+      },
+      {
+        "question": "AnythingLLM은 오픈소스인가요? GAIA는요?",
+        "answer": "AnythingLLM은 MIT 라이선스입니다. GAIA는 PolyForm Noncommercial 라이선스의 소스 공개형이며 오픈소스가 아닙니다. 기업이 셀프 호스팅하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "내 문서와 채팅하려면 어느 쪽이 나은가요?",
+        "answer": "AnythingLLM입니다. 출처 표시가 있는 문서 채팅이 핵심 기능이며 내 컴퓨터에서 완전히 돌릴 수 있습니다. GAIA는 Google 문서, 드라이브, 스프레드시트와 연결되고 메모리 검색도 로컬에서 돌지만, 메일, 캘린더, 할 일에서 직접 행동하도록 만들어졌습니다."
+      }
+    ]
+  },
+  "khoj": {
+    "name": "Khoj",
+    "tagline": "노트, 문서, 웹을 위한 셀프 호스팅 가능한 AI 세컨드 브레인",
+    "description": "Khoj는 AGPL-3.0의 셀프 호스팅 가능한 개인용 AI로, 문서와 웹을 바탕으로 채팅하고 에이전트와 예약 리서치 자동화를 실행하며 브라우저, Obsidian, Emacs, WhatsApp에서 쓸 수 있습니다. 호스팅 서비스 Khoj Cloud는 2026년 4월 15일에 종료됐습니다. GAIA는 메일, 캘린더, 할 일을 위한 능동형 어시스턴트입니다.",
+    "metaTitle": "Khoj 대안: 받은편지함에서 알아서 일하는 호스팅 AI 어시스턴트",
+    "metaDescription": "Khoj Cloud는 2026년 4월 종료되어 셀프 호스팅만 남았습니다. GAIA는 호스팅과 셀프 호스팅을 모두 지원하며 Gmail 분류, 캘린더, 워크플로를 관리합니다.",
+    "keywords": [
+      "Khoj 대안",
+      "Khoj Cloud 종료",
+      "Khoj 어떻게 됐나",
+      "GAIA vs Khoj",
+      "셀프 호스팅 AI 세컨드 브레인",
+      "셀프 호스팅 AI 어시스턴트",
+      "Khoj 자동화 대안",
+      "소스 공개 AI 어시스턴트"
+    ],
+    "intro": "Khoj는 셀프 호스팅할 수 있는 개인용 AI입니다. 노트, PDF, Markdown, Word, Notion 파일과 웹에서 답을 찾고, 에이전트를 만들 수 있으며, 결과를 메일로 보내 주는 리서치 자동화를 예약하고, 브라우저, Obsidian, Emacs, 데스크톱 앱, WhatsApp에서 쓸 수 있습니다. 라이선스는 AGPL-3.0이고 로컬 모델은 물론 OpenAI, Anthropic, Google 모델도 지원합니다. 올해 한 가지가 바뀌었습니다. Khoj 팀이 호스팅 서비스인 Khoj Cloud를 2026년 4월 15일에 종료하고 더 새로운 두 제품인 Pipali와 Open Paper에 집중하기로 했습니다. 오픈소스 프로젝트는 계속되므로 지금 Khoj를 쓰려면 셀프 호스팅이 전제입니다. GAIA는 다른 방식을 택합니다. Gmail을 연결하면 GAIA는 매일 새 메일을 모두 살펴보고, 내가 처리해야 할 메일은 답장 초안이 붙은 할 일로 만들고, 나머지는 아침 브리핑에 모으며, Google 캘린더와 Outlook에서 일정을 만들고 옮깁니다. Khoj는 검색하고 질문하는 세컨드 브레인이고, GAIA는 받은편지함과 캘린더에서 계속 일하는 어시스턴트입니다.",
+    "rows": [
+      {
+        "feature": "제공 상태",
+        "gaia": "호스팅 서비스를 지금 바로 쓸 수 있고 셀프 호스팅도 선택 가능",
+        "competitor": "app.khoj.dev 공지에 따르면 Khoj Cloud는 2026년 4월 15일에 종료. 오픈소스 프로젝트는 계속 셀프 호스팅 가능"
+      },
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 사용하는 도구 안에서 일하며, 일정에 따라 또는 연결된 앱에서 무슨 일이 생기면 워크플로를 실행하는 능동형 어시스턴트",
+        "competitor": "개인용 AI 세컨드 브레인. 문서와 웹 기반 채팅, 에이전트, 딥 리서치, 예약 자동화"
+      },
+      {
+        "feature": "받은편지함 분류",
+        "gaia": "Gmail을 연결하면 매일 새 메일을 모두 답장(초안이 붙은 할 일), 처리, 참고, 스팸으로 분류. 급한 메일은 바로 알림. 메일을 직접 보내지는 않음",
+        "competitor": "khoj.dev와 문서에 메일 분류 설명이 없음. 자동화는 예약 실행한 질의의 결과를 메일로 보낼 수 있음"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "일반 문장 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인. 예약 워크플로가 겹치는 회의 중 옮길 것을 제안하면 사용자가 승인",
+        "competitor": "khoj.dev와 문서에 캘린더 관리 설명이 없음"
+      },
+      {
+        "feature": "자동화",
+        "gaia": "일정에 따라, 또는 Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 실행",
+        "competitor": "정한 시각과 주기에 질의를 실행해 맞춤 뉴스레터나 뉴스 요약 같은 결과를 메일로 전송. 셀프 호스팅에서는 메일 발송을 위해 Resend 설정 필요"
+      },
+      {
+        "feature": "문서와 검색",
+        "gaia": "선호, 사람, 계획을 대화 간에 기억하는 장기 메모리. 각 메모리를 확인, 수정, 삭제 가능. Google 문서, 드라이브, Notion 연결",
+        "competitor": "인터넷과 내 파일(PDF, Markdown, Notion, Word, org-mode)에서 답을 찾고, 의미 기반 검색으로 문서를 찾음"
+      },
+      {
+        "feature": "모델",
+        "gaia": "OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이, 셀프 호스팅 시 로컬 Ollama",
+        "competitor": "llama3, qwen, gemma, mistral, gpt, claude, gemini, deepseek 등 로컬 또는 온라인 모델"
+      },
+      {
+        "feature": "실행 환경",
+        "gaia": "호스팅 웹 앱, macOS·Windows·Linux 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅. 셀프 호스팅은 Telegram, Discord, Slack 봇 지원",
+        "competitor": "브라우저, Obsidian, Emacs, 데스크톱, 휴대폰, WhatsApp 클라이언트가 직접 호스팅하는 서버에 연결"
+      },
+      {
+        "feature": "라이선스와 셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개형. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스 필요. `curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`으로 설치하고 Docker, RAM 8GB, 2코어 이상, 디스크 20GB 필요",
+        "competitor": "AGPL-3.0. Docker Compose 또는 pip로 셀프 호스팅. 오프라인 채팅에는 RAM 8GB 이상과 디스크 5GB 이상이 필요하며 상용 모델 API 키는 선택"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 플랜 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 플랜 없음. 셀프 호스팅은 비상업 용도에 무료이며 모델 사용료는 별도",
+        "competitor": "셀프 호스팅 라이선스 비용은 없지만 서버와 모델 비용은 본인 부담. Khoj Cloud 종료 이후 호스팅 플랜 없음(2026년 12월 19일 기준 khoj.dev에 가격 표시 없음)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "지금 쓸 수 있는 호스팅 옵션이 있어 배포도 서버 관리도 필요 없음",
+      "시키지 않아도 받은편지함을 처리: Gmail 새 메일은 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류",
+      "Google 캘린더와 Outlook에서 일정을 만들고 옮기며, 겹치는 회의 중 옮길 것도 제안",
+      "Gmail, 캘린더, GitHub, Slack, Linear에서 무슨 일이 생길 때 워크플로 시작. 타이머에 그치지 않음",
+      "37개 앱과 모든 MCP 서버에 바로 연결"
+    ],
+    "competitorAdvantages": [
+      "셀프 호스팅에 비상업 제한이 없는 오픈소스 AGPL-3.0 라이선스",
+      "노트와 파일을 대상으로 한 개인 지식 검색이 강하고 Obsidian과 Emacs 안에서 쓰는 클라이언트 제공",
+      "완전한 개인 사용을 위한 로컬 모델과 OpenAI, Anthropic, Google 모델 모두 지원",
+      "큰 커뮤니티: GitHub 스타 약 3만 8500개"
+    ],
+    "verdict": "Obsidian, Emacs, 브라우저에서 노트와 문서를 검색하는 오픈소스 세컨드 브레인을 셀프 호스팅하고 싶고, Khoj Cloud가 사라진 지금 서버를 직접 운영해도 괜찮다면 Khoj를 고르세요. Gmail 분류, 캘린더 관리, 앱 간 워크플로를 시키지 않아도 맡기고 싶다면 호스팅과 셀프 호스팅 모두 가능한 GAIA를 고르세요. GAIA 셀프 호스팅은 비상업 용도에 한해 무료입니다.",
+    "faqs": [
+      {
+        "question": "Khoj Cloud는 어떻게 됐나요?",
+        "answer": "Khoj 팀은 호스팅 서비스인 Khoj Cloud를 2026년 4월 15일에 종료했습니다. app.khoj.dev 공지에는 호스팅 서비스를 종료하는 어려운 결정을 내렸고 Open Paper와 Pipali에 집중한다고 적혀 있습니다. Khoj 자체는 오픈소스로 남아 있으며 셀프 호스팅할 수 있습니다."
+      },
+      {
+        "question": "Khoj가 받은편지함을 분류하거나 캘린더를 관리해 주나요?",
+        "answer": "Khoj 사이트와 문서에는 메일 분류도 캘린더 관리도 설명되어 있지 않습니다. 자동화는 예약 실행한 질의의 결과를 뉴스레터나 뉴스 요약으로 메일에 보내 주는 기능입니다. GAIA의 인박스 데스크는 Gmail 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 만들며 메일을 직접 보내지는 않습니다. Google 캘린더와 Outlook에서는 일정을 만들고 옮깁니다."
+      },
+      {
+        "question": "Khoj는 지금도 무료인가요? 운영 비용은 얼마인가요?",
+        "answer": "Khoj 셀프 호스팅에 라이선스 비용은 없지만 본인 서버 비용과 상용 모델 API 키 비용은 부담해야 합니다. Khoj Cloud 종료 이후에는 셀프 호스팅이 유일한 사용 방법입니다. GAIA 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이고 무료 호스팅 플랜은 없으며, GAIA 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료입니다."
+      },
+      {
+        "question": "Khoj는 오픈소스인가요? GAIA는요?",
+        "answer": "Khoj는 AGPL-3.0 라이선스입니다. GAIA는 PolyForm Noncommercial 라이선스의 소스 공개형이며 오픈소스가 아닙니다. 기업이 셀프 호스팅하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "서버를 운영하고 싶지 않다면 Khoj 대안으로 무엇이 좋나요?",
+        "answer": "GAIA에는 호스팅 웹 앱, macOS·Windows·Linux 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅이 있어 배포할 것이 없습니다. 개인 지식 베이스를 검색하기보다 메일, 캘린더, 할 일에서 직접 행동하도록 만들어졌으므로, 받은편지함과 캘린더 작업이 목적이라면 잘 맞습니다."
+      }
+    ]
+  },
+  "inbox-zero": {
+    "name": "Inbox Zero",
+    "tagline": "Gmail·Outlook용 AI 이메일 어시스턴트",
+    "description": "Inbox Zero는 Gmail과 Outlook 받은편지함을 정리하고 답장을 초안으로 써 주는 AI 이메일 어시스턴트입니다. GAIA는 매일 Gmail을 처리할 뿐 아니라 캘린더, 할 일, 다른 앱을 넘나드는 워크플로까지 실행하는 능동형 어시스턴트입니다.",
+    "metaTitle": "Inbox Zero 대안: 이메일, 캘린더, 할 일까지 AI로",
+    "metaDescription": "Inbox Zero는 Gmail과 Outlook을 AI로 정리합니다. GAIA도 Gmail을 분류한 뒤 캘린더, 할 일, 워크플로까지 맡습니다. 기능과 가격을 비교해 보세요.",
+    "keywords": [
+      "Inbox Zero 대안",
+      "GAIA vs Inbox Zero",
+      "AI 이메일 어시스턴트",
+      "받은편지함 자동 분류 AI",
+      "Inbox Zero 가격",
+      "셀프 호스팅 이메일 어시스턴트",
+      "Gmail AI 어시스턴트"
+    ],
+    "intro": "Inbox Zero는 이메일에 집중한 AI 어시스턴트입니다. 메일을 어떻게 다룰지 평소 말투로 알려 주면, 답장이 필요한 메일에 라벨을 붙이고 임시 보관함에 초안을 넣어 두며, 마케팅 메일과 콜드 메일은 보관 처리합니다. 일괄 수신 거부, 분석, 회의 전 브리핑도 제공합니다. Gmail과 Outlook을 지원하고, 웹, 데스크톱, iPhone 이메일 앱이 있으며, 코드는 GitHub에 공개되어 셀프 호스팅할 수 있습니다. 문제가 받은편지함 자체라면 탄탄한 선택입니다. GAIA도 출발점은 같습니다. Gmail을 연결하면 받은편지함 담당이 매일 새 메일을 모두 살펴 답장과 마감을 할 일로 바꾸고, 나머지는 아침 브리핑에 담습니다. 그다음에도 계속됩니다. 캘린더를 관리하고, 연결된 앱에서 일이 생기면 워크플로를 실행하며, 선호와 사람을 기억하고, 웹, 데스크톱, WhatsApp, Telegram, iMessage에서 대화할 수 있습니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "이메일, 캘린더, 할 일, 37개 연동 서비스 등 실제 도구 안에서 일하는 능동형 개인 어시스턴트. 일정에 따라, 또는 일이 생길 때 실행됩니다",
+        "competitor": "AI 이메일 어시스턴트. 평소 말투로 쓴 규칙으로 받은편지함을 정리하고, 답장을 초안으로 쓰고, 불필요한 메일을 보관하며 웹, 데스크톱, iPhone 전용 이메일 앱을 제공합니다"
+      },
+      {
+        "feature": "받은편지함 분류",
+        "gaia": "받은편지함 담당이 매일 Gmail 새 메일을 모두 살펴 답장(할 일과 초안), 처리(메일 마감일 기준 할 일), 참고(브리핑에 한 줄), 스팸(개수만 집계)으로 분류합니다. 급한 메일은 바로 전달됩니다",
+        "competitor": "답장이 필요한 메일에 To Reply를 붙이고, 나머지는 카테고리별로 정리하며, 마케팅과 콜드 메일은 보관합니다. 일괄 수신 거부, 일괄 보관, 콜드 메일 차단 기능도 있습니다"
+      },
+      {
+        "feature": "답장 초안",
+        "gaia": "답장이 필요한 메일의 초안을 써서 Gmail에 남겨 둡니다. 받은편지함 담당은 메일을 직접 보내지 않습니다",
+        "competitor": "내 말투로 임시 보관함에 답장 초안을 작성하며, 초안, 후속 알림, 글쓰기 스타일 설정이 있습니다"
+      },
+      {
+        "feature": "캘린더와 회의",
+        "gaia": "Google 캘린더와 Outlook 일정을 평소 말로 요청해 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 찾아 옮길 후보를 제안하면 사용자가 승인합니다",
+        "competitor": "회의 전 브리핑은 모든 요금제에서 제공되며, AI 회의록 작성은 Plus 이상에서 추가됩니다"
+      },
+      {
+        "feature": "자동화와 연동",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 생기면 워크플로가 시작됩니다. Notion, Linear, Jira, Asana, HubSpot, Slack, 모든 MCP 서버와 연결됩니다",
+        "competitor": "Slack 연동과 앱 연동은 Plus 이상, Telegram도 지원합니다. 홈페이지에는 MCP를 통한 에이전트 연결도 언급되어 있습니다"
+      },
+      {
+        "feature": "사용 환경",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), 음성, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇",
+        "competitor": "웹, 데스크톱, iPhone 이메일 앱과 Slack 또는 Telegram 채팅"
+      },
+      {
+        "feature": "기억과 맥락",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하며 기억 하나하나를 확인, 수정, 삭제할 수 있습니다",
+        "competitor": "어시스턴트 설정에서 초안, 글쓰기 스타일, 지식을 관리하고 Plus와 Professional은 지식 베이스 용량이 무제한입니다"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "소스 공개(PolyForm Noncommercial). Docker로 셀프 호스팅(RAM 8GB). 무료는 개인 및 기타 비상업 용도에 한하며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "GitHub에서 Docker와 Node.js 24 이상으로 셀프 호스팅 가능. 라이선스는 AGPL-3.0에 추가 조건이 붙으며, 업무 사용자가 5명 이상이면 엔터프라이즈 라이선스가 필요하고 접근 권한을 판매하려면 서면 허가가 필요합니다"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 요금제 하나, 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise. 무료 호스팅 요금제는 없습니다",
+        "competitor": "사용자당 월: Starter $25(연간 결제 시 더 저렴), Plus $35($28), Professional $50($40). 사용자당 이메일 계정 2개 포함, 7일 무료 체험(2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이메일을 넘어 캘린더, 할 일, 브리핑, 워크플로를 한 어시스턴트에 담아 답장과 그 마감이 한곳에 있습니다",
+      "Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생기면 일정에 의존하지 않고 워크플로가 자동 실행됩니다",
+      "WhatsApp, Telegram, iMessage, Discord, Slack, 음성, 호출어를 지원하는 데스크톱 앱 등 이미 쓰는 곳에서 만날 수 있습니다",
+      "확인, 수정, 삭제할 수 있는 장기 기억으로 대화를 넘나들며 사람과 선호를 이해합니다",
+      "소스 공개에 셀프 호스팅 옵션이 있어 개인 사용자는 데이터를 자기 기기에 둘 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "전용 이메일 앱과 더 깊은 받은편지함 도구: 일괄 수신 거부, 일괄 보관, 콜드 메일 차단, 분석",
+      "자동 규칙이 Gmail과 Outlook 모두에서 작동하지만 GAIA의 자동 받은편지함 담당은 Gmail 전용입니다",
+      "더 낮은 시작 가격: Starter는 사용자당 월 $25이고 연간 결제 시 더 저렴하며 코드는 GitHub에서 셀프 호스팅할 수 있습니다",
+      "모든 요금제에 iPhone 이메일 앱이 포함됩니다"
+    ],
+    "verdict": "문제가 받은편지함 자체이고, AI 규칙 중심의 이메일 앱이 필요하거나 Outlook에서도 자동 분류가 필요하다면 Inbox Zero를 고르세요. 이메일이 바쁜 하루의 일부일 뿐이고, 같은 어시스턴트가 메일을 할 일로 바꾸고, 캘린더를 관리하고, 다른 앱을 넘나드는 워크플로를 실행하고, 매일 아침 브리핑까지 해 주길 원한다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "받은편지함 분류는 Inbox Zero가 GAIA보다 나은가요?",
+        "answer": "이메일만 본다면 Inbox Zero의 전용 도구가 더 많습니다. 일괄 수신 거부, 콜드 메일 차단, 분석, 전용 앱이 있고 규칙은 Outlook에서도 작동합니다. GAIA의 받은편지함 담당은 Gmail 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 앞의 둘을 할 일로 만듭니다. 받은편지함만 깔끔하게 하고 싶다면 Inbox Zero, 분류 결과를 할 일, 캘린더, 브리핑으로 이어 가고 싶다면 GAIA가 더 잘 맞습니다."
+      },
+      {
+        "question": "Inbox Zero를 셀프 호스팅할 수 있나요?",
+        "answer": "네. GitHub README에 Docker와 Node.js 24 이상을 쓰는 설치 방법이 나와 있습니다. 라이선스는 AGPL-3.0에 Inbox Zero Inc.의 추가 조건이 붙은 것으로, 업무 사용자가 5명 이상인 조직은 Inbox Zero 엔터프라이즈 요금제가 필요하고 소프트웨어 접근 권한을 판매하려면 서면 허가가 필요합니다. GAIA도 Docker로 셀프 호스팅할 수 있으며, PolyForm Noncommercial로 소스가 공개되어 있고 무료는 개인 및 기타 비상업 용도에 한합니다."
+      },
+      {
+        "question": "GAIA도 Inbox Zero처럼 Outlook에서 쓸 수 있나요?",
+        "answer": "일부 가능합니다. GAIA는 요청하거나 워크플로 안에서 Outlook 메일을 읽고, 검색하고, 초안을 쓰며 Outlook 캘린더 일정도 관리합니다. 매일 자동으로 도는 받은편지함 처리는 Gmail 전용입니다. Inbox Zero는 Gmail과 Outlook 모두 자동 처리한다고 안내합니다."
+      },
+      {
+        "question": "Inbox Zero와 GAIA의 가격은 얼마인가요?",
+        "answer": "Inbox Zero 가격 페이지(2026-12-19 확인)에는 Starter가 사용자당 월 $25(연간 결제 시 더 저렴), Plus가 $35(연간 $28), Professional이 $50(연간 $40)이며 7일 무료 체험이 있습니다. GAIA의 호스팅 Pro 요금제는 월 ${{PRO_MONTHLY_PRICE}}이고 무료 호스팅 요금제는 없습니다. 셀프 호스팅은 개인 및 기타 비상업 용도라면 무료이며 모델 사용료는 별도입니다."
+      },
+      {
+        "question": "GAIA는 묻지 않고 이메일을 보내나요?",
+        "answer": "받은편지함 담당은 메일을 직접 보내지 않으며 초안은 Gmail에서 기다립니다. 그 밖의 작업은 요청한 내용과 맞는 것은 진행하고 나머지는 먼저 확인하며, 설정에서 도구별 규칙도 정할 수 있습니다."
+      }
+    ]
+  },
+  "fyxer": {
+    "name": "Fyxer",
+    "tagline": "고객 대응 팀을 위한 AI 어시스턴트",
+    "description": "Fyxer는 고객 대응 팀을 위한 AI 어시스턴트로 Gmail과 Outlook을 정리하고, 내 말투로 답장을 쓰고, 회의 노트를 작성합니다. GAIA는 한 사람의 하루 전체를 돕는 능동형 어시스턴트로 받은편지함, 캘린더, 할 일, 37개 연동 서비스의 워크플로를 맡습니다.",
+    "metaTitle": "Fyxer 대안: 받은편지함, 캘린더, 할 일을 한곳에",
+    "metaDescription": "Fyxer는 고객 대응 팀의 이메일과 회의 노트를 정리합니다. GAIA는 Gmail을 분류하고 캘린더와 할 일을 관리하며 워크플로도 실행합니다. 가격을 비교해 보세요.",
+    "keywords": [
+      "Fyxer 대안",
+      "GAIA vs Fyxer",
+      "Fyxer 가격",
+      "AI 이메일 어시스턴트",
+      "AI 비서",
+      "받은편지함 정리 AI",
+      "셀프 호스팅 AI 어시스턴트"
+    ],
+    "intro": "Fyxer는 영업, 마케팅, 재무, 에이전시처럼 고객을 직접 상대하는 팀을 위해 만들어졌습니다. Gmail이나 Outlook의 메일에 라벨을 붙여 정리하고, 내 말투로 답장 초안을 쓰고, 회의를 녹음해 요약하며, 팀원마다 전용 어시스턴트를 제공합니다. Spaces 기능은 계정, 고객, 프로젝트별 공유 작업 공간으로, 공유된 메일, 회의, 남은 액션을 팀이 함께 볼 수 있습니다. GAIA는 한 사람의 하루 전체를 겨냥합니다. Gmail을 연결하면 받은편지함 담당이 매일 새 메일을 모두 살펴 답장과 마감을 할 일로 바꾸고, 초안은 Gmail에서 기다립니다. 또 캘린더 일정을 만들고 옮기며, 아침 브리핑을 쓰고, 연결된 앱에서 일이 생기면 워크플로를 실행하고, 선호와 사람을 기억하며, 웹, 데스크톱, WhatsApp, Telegram, iMessage에서 작동합니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "이메일, 캘린더, 할 일, 37개 연동 서비스 등 실제 도구 안에서 일하는 능동형 개인 어시스턴트. 일정에 따라, 또는 일이 생길 때 실행됩니다",
+        "competitor": "고객 대응 팀용 AI 어시스턴트. 메일을 정리하고, 내 말투로 답장을 쓰고, 회의 노트를 자동화하며 계정, 고객, 프로젝트별 공유 Spaces를 제공합니다"
+      },
+      {
+        "feature": "이메일 처리",
+        "gaia": "받은편지함 담당이 매일 Gmail 새 메일을 모두 살펴 답장(할 일과 초안), 처리(메일 마감일 기준 할 일), 참고, 스팸으로 분류합니다. 초안은 Gmail에서 기다리며 메일을 직접 보내지 않습니다",
+        "competitor": "Gmail이나 Outlook 메일에 라벨을 붙여 정리하고 내 말투로 답장을 씁니다. 홈페이지에 이메일 초안 작성 기능이 나와 있습니다"
+      },
+      {
+        "feature": "회의와 캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 평소 말로 요청해 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 찾아 옮길 후보를 제안하면 사용자가 승인합니다",
+        "competitor": "회의를 녹음하는 노트테이커(Zoom 명시)와 일정 조율 어시스턴트. Google 캘린더와 연동됩니다"
+      },
+      {
+        "feature": "팀 기능",
+        "gaia": "팀용 Enterprise 요금제. 셀프 호스팅한 GAIA에서는 관리자가 멤버를 초대할 수 있습니다",
+        "competitor": "팀원마다 전용 어시스턴트. Spaces로 계정이나 프로젝트의 메일, 회의, 남은 액션을 공유하며 유료 요금제에서는 보기 전용 좌석이 무료입니다"
+      },
+      {
+        "feature": "자동화와 연동",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 생기면 워크플로가 시작됩니다. Notion, HubSpot, Jira, Asana, Linear, 모든 MCP 서버와 연결됩니다",
+        "competitor": "Flows(실행당 5 크레딧)와 Slack, Microsoft Teams, Zoom, HubSpot, Claude, ChatGPT. Salesforce와 Asana는 출시 예정으로 표기되어 있습니다"
+      },
+      {
+        "feature": "사용 환경",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), 음성, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇",
+        "competitor": "웹 대시보드, 그리고 Slack과 Microsoft Teams에서 어시스턴트와 채팅할 수 있습니다"
+      },
+      {
+        "feature": "기억과 맥락",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하며 기억 하나하나를 확인, 수정, 삭제할 수 있습니다",
+        "competitor": "어시스턴트가 내 업무 방식을 배우고 쓸수록 나아진다고 안내합니다. 프로필 재구축에는 650 크레딧이 듭니다"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "소스 공개(PolyForm Noncommercial). Docker로 셀프 호스팅(RAM 8GB). 무료는 개인 및 기타 비상업 용도에 한하며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "fyxer.com에는 셀프 호스팅 옵션이 표기되어 있지 않습니다(2026-12-19 기준). 호스팅 서비스에 대해 SOC, HIPAA, ISO 27001, GDPR 배지를 게시합니다"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 요금제 하나, 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise. 무료 호스팅 요금제는 없습니다",
+        "competitor": "무료 요금제(월 400 크레딧). Pro는 1인당 월 $37(연간 결제) 또는 $49(월 결제), Team은 연간 $64 또는 월 $99. 사용량은 크레딧으로 계산하며 7일 체험(2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "한 사람의 하루 전체를 위한 설계로 받은편지함, 캘린더, 할 일, 아침 브리핑을 한 어시스턴트에 담았습니다",
+      "Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생기면 워크플로가 자동 실행됩니다",
+      "WhatsApp, Telegram, iMessage, Discord, Slack, 음성, 호출어를 지원하는 데스크톱 앱에서 이용할 수 있습니다",
+      "호스팅 가격이 고정이라 크레딧을 셀 필요가 없고 Pro 요금제 하나뿐입니다",
+      "소스 공개에 셀프 호스팅 옵션이 있어 개인 사용자는 데이터를 자기 기기에 둘 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "팀 중심 설계: 공유 계정, 고객, 프로젝트용 Spaces와 무료 보기 전용 좌석",
+      "회의 녹음과 노트가 핵심 기능이며 연동 서비스에 Zoom이 표기되어 있습니다",
+      "무료 요금제가 있고, 규제가 있는 팀을 위해 SOC, HIPAA, ISO 27001, GDPR 배지를 게시합니다",
+      "Gmail과 Outlook 모두에서 메일 정리와 초안 작성이 가능합니다"
+    ],
+    "verdict": "고객 대응 팀을 이끌며 공유 Spaces, 회의 녹음과 노트, 무료로 시작할 수 있는 요금제가 필요하다면 Fyxer를 고르세요. 나 자신의 하루를 위한 어시스턴트가 필요하다면 GAIA를 고르세요. Gmail을 할 일로 분류하고, 캘린더를 관리하고, 다른 앱을 넘나드는 워크플로를 실행하며, 이미 쓰는 채팅 앱에서 대화할 수 있습니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 분류는 Fyxer가 GAIA보다 나은가요?",
+        "answer": "둘 다 메일을 정리하고 답장 초안을 씁니다. Fyxer는 Gmail이나 Outlook에 라벨을 붙이고 내 말투로 초안을 쓰며, 그 위에 팀용 Spaces가 있습니다. GAIA의 받은편지함 담당은 Gmail 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 답장과 마감을 할 일로 바꾸며 나머지는 브리핑에 담습니다. 고객 메일을 함께 쓰는 팀이라면 Fyxer가 잘 맞고, 분류 결과를 내 할 일과 캘린더로 이어 가고 싶다면 GAIA가 더 잘 활용합니다."
+      },
+      {
+        "question": "Fyxer에 무료 요금제가 있나요?",
+        "answer": "네. Fyxer 가격 페이지(2026-12-19 확인)에는 월 400 크레딧의 Free 요금제, 1인당 월 $37(연간 결제, 월 결제 $49)의 Pro, 연간 월 $64(월 결제 $99)의 Team이 나와 있습니다. 7일 체험은 Team 수준 요금제로 시작합니다. GAIA에는 무료 호스팅 요금제가 없고, 호스팅 GAIA는 월 ${{PRO_MONTHLY_PRICE}}의 Pro 요금제 하나입니다."
+      },
+      {
+        "question": "Fyxer를 셀프 호스팅할 수 있나요?",
+        "answer": "fyxer.com에는 2026-12-19 기준 셀프 호스팅 옵션이 표기되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있으며, PolyForm Noncommercial로 소스가 공개되어 있고 무료는 개인 및 기타 비상업 용도에 한합니다. 기업이 사용하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "GAIA도 Fyxer처럼 회의 노트를 작성하나요?",
+        "answer": "회의 녹음과 노트는 Fyxer의 핵심 기능입니다. GAIA는 캘린더에 집중해 일정을 만들고 옮기며, 겹치는 회의를 알려 주고, 그날의 일정을 아침 브리핑에 넣어 줍니다. 회의 녹음이 가장 큰 필요라면 Fyxer가 더 적합합니다."
+      },
+      {
+        "question": "Fyxer 크레딧은 실제 비용에 어떤 영향을 주나요?",
+        "answer": "Fyxer는 사용량을 크레딧으로 계산합니다. 메일 한 통 분류는 0.2 크레딧, 채팅 한 번은 20, 회의 1분은 1, Flow 한 번 실행은 5이며 유료 멤버 1인당 월 제공량은 Pro 3,000, Team 6,000입니다. 채팅이나 녹음을 많이 쓰면 소진될 수 있습니다. GAIA의 호스팅 Pro 요금제는 크레딧 계산 없이 단일 가격입니다."
+      }
+    ]
+  },
+  "boomerang": {
+    "name": "Boomerang",
+    "tagline": "Gmail용 예약 발송, 리마인더, 일정 조율",
+    "description": "Boomerang for Gmail은 예약 발송, 리마인더, Inbox Pause, AI 글쓰기 코치, 회의 일정 조율을 Gmail에 더하는 브라우저 확장입니다. GAIA는 Gmail을 할 일과 초안으로 분류하고 캘린더를 관리하며 37개 연동 서비스에서 작업을 자동화하는 능동형 어시스턴트입니다.",
+    "metaTitle": "Boomerang 대안: Gmail AI 분류와 캘린더 관리",
+    "metaDescription": "Boomerang은 Gmail에 예약 발송과 리마인더를 더합니다. GAIA는 받은편지함을 할 일과 초안으로 분류하고 캘린더를 관리하며 워크플로를 실행합니다. 요금제를 비교하세요.",
+    "keywords": [
+      "Boomerang 대안",
+      "Boomerang for Gmail 대안",
+      "GAIA vs Boomerang",
+      "Boomerang Gmail 가격",
+      "Gmail 예약 발송 대안",
+      "Gmail AI 이메일 어시스턴트",
+      "Gmail 리마인더 확장",
+      "Respondable 대안"
+    ],
+    "intro": "Boomerang for Gmail은 Gmail에 없는 기능을 더하는 브라우저 확장입니다. 달력이나 자연스러운 말로 시간을 정하는 예약 발송, 답장이 없을 때의 리마인더, 준비될 때까지 새 메일을 붙잡아 두는 Inbox Pause, 더 분명한 메일을 쓰도록 돕는 AI 코치 Respondable, Meeting Poll과 Bookable Schedule 같은 회의 일정 조율 도구를 갖췄습니다. Gmail과 Google Workspace에서 작동하고 Chrome, Firefox, Safari, Opera, Edge를 지원하며 iOS와 Android 앱도 있습니다. 가격이 저렴하고 몇 가지를 아주 잘합니다. 다만 받은편지함 전체를 대신 분류해 준다는 설명은 없습니다. GAIA는 반대로 접근합니다. Gmail을 연결하면 받은편지함 담당이 매일 새 메일을 모두 살펴 답장, 처리, 참고, 스팸으로 분류하고 답장과 마감을 할 일로 바꾸며, 초안은 Gmail에서 기다립니다. 또한 캘린더를 관리하고, 아침 브리핑을 쓰고, 연결된 앱에서 일이 생기면 워크플로를 실행하며, 웹, 데스크톱, WhatsApp, Telegram, iMessage에서 작동합니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "이메일, 캘린더, 할 일, 37개 연동 서비스 등 실제 도구 안에서 일하는 능동형 개인 어시스턴트. 일정에 따라, 또는 일이 생길 때 실행됩니다",
+        "competitor": "Gmail에 일정 조율과 메일 관리 도구를 더하는 브라우저 확장. 예약 발송, 리마인더, Inbox Pause, Respondable, 회의 일정 조율"
+      },
+      {
+        "feature": "받은편지함 관리",
+        "gaia": "받은편지함 담당이 매일 Gmail 새 메일을 모두 살펴 답장(할 일과 초안), 처리(메일 마감일 기준 할 일), 참고(브리핑에 한 줄), 스팸(개수만 집계)으로 분류합니다. 급한 메일은 바로 전달됩니다",
+        "competitor": "Inbox Pause는 준비될 때까지 새 메일을 붙잡아 두며 근무 시간이나 집중 시간에 맞출 수 있습니다. 리마인더로 보관한 메시지를 정한 시간에 받은편지함으로 되돌릴 수 있습니다"
+      },
+      {
+        "feature": "후속 조치와 타이밍",
+        "gaia": "조치가 필요한 메일을 마감일이 있는 할 일로 바꾸며 예약된 워크플로는 설정한 시간에 실행됩니다",
+        "competitor": "달력 또는 자연스러운 말로 시간을 정하는 예약 발송, 답장이 없을 때 알려 주는 리마인더"
+      },
+      {
+        "feature": "글쓰기 도움",
+        "gaia": "답장이 필요한 메일의 초안을 써서 Gmail에 남겨 둡니다. 받은편지함 담당은 메일을 직접 보내지 않습니다",
+        "competitor": "Respondable이 AI로 더 효과적이고 실행을 이끄는 메일을 실시간으로 쓰도록 돕습니다"
+      },
+      {
+        "feature": "캘린더와 일정 조율",
+        "gaia": "Google 캘린더와 Outlook 일정을 평소 말로 요청해 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 찾아 옮길 후보를 제안하면 사용자가 승인하며 Calendly와 Cal.com도 연결됩니다",
+        "competitor": "Meeting Poll, Bookable Schedule, Share Free/Busy, Suggest Times, Team Scheduling으로 Gmail에서 회의를 잡습니다"
+      },
+      {
+        "feature": "자동화와 연동",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 생기면 워크플로가 시작됩니다. Notion, Linear, Jira, Asana, HubSpot, Slack, 모든 MCP 서버와 연결됩니다",
+        "competitor": "Premium 요금제에서 CRM 연동. 기능은 다른 업무 앱이 아니라 Gmail 안에서 동작합니다"
+      },
+      {
+        "feature": "사용 환경",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), 음성, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇",
+        "competitor": "Chrome, Firefox, Safari, Opera, Edge 확장과 iOS, Android 앱. Gmail과 Google Workspace 메일만 지원합니다"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "소스 공개(PolyForm Noncommercial). Docker로 셀프 호스팅(RAM 8GB). 무료는 개인 및 기타 비상업 용도에 한하며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "boomeranggmail.com에는 셀프 호스팅 옵션이 표기되어 있지 않습니다(2026-12-19 기준). SOC 2 Type 2 인증을 받았다고 밝히고 있습니다"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 요금제 하나, 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise. 무료 호스팅 요금제는 없습니다",
+        "competitor": "Basic은 무료이며 월 메시지 크레딧 10개. Personal $4.98, Pro $14.98, Premium $49.98(월, 연간 결제). Pro 30일 체험(2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "받은편지함 전체를 매일 대신 분류하고 답장과 마감을 할 일로 바꿔, 메일을 하나씩 직접 처리하지 않아도 됩니다",
+      "예약 링크와 설문뿐 아니라 평소 말로 요청해 캘린더를 관리합니다",
+      "Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생기면 워크플로가 자동 실행됩니다",
+      "Gmail을 넘어 Outlook, Slack, Notion, Linear, Jira 등 총 37개 연동 서비스를 지원합니다",
+      "WhatsApp, Telegram, iMessage, Discord, Slack, 음성, 데스크톱 앱에서 이용할 수 있고 개인 용도로 셀프 호스팅도 가능합니다"
+    ],
+    "competitorAdvantages": [
+      "훨씬 낮은 가격: 무료 Basic 요금제와 연간 결제 시 월 $4.98부터 시작하는 유료 요금제",
+      "이미 쓰는 Gmail 안에서 작동하는 완성도 높은 예약 발송, 리마인더, Inbox Pause",
+      "투표, 예약 가능한 일정, 일정 공유, 팀 일정 조율 등 폭넓은 회의 일정 조율 도구",
+      "iOS와 Android 앱이 있고 SOC 2 Type 2 인증을 받았다고 밝히고 있습니다"
+    ],
+    "verdict": "Gmail 중심으로 일하며 예약 발송, 후속 리마인더, Inbox Pause, 예약 링크를 저렴하게 쓰고 싶고 받은편지함을 직접 다뤄도 괜찮다면 Boomerang을 고르세요. 받은편지함을 할 일과 초안으로 분류해 주길 원하고, 캘린더를 맡기고 싶고, 다른 앱을 넘나드는 워크플로가 필요하다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "받은편지함 관리는 Boomerang이 GAIA보다 나은가요?",
+        "answer": "해결하는 문제가 다릅니다. Boomerang은 Gmail 안에서 예약 발송, 리마인더, Inbox Pause, AI 글쓰기 코치 같은 도구를 제공하고, 각 메일을 읽고 판단하는 것은 사용자입니다. GAIA의 받은편지함 담당은 매일 새 메일을 모두 살펴 답장, 처리, 참고, 스팸으로 분류하고 할 일과 초안을 만들어 줍니다. 타이밍과 후속 조치 도구만 필요하다면 Boomerang이 더 저렴하고, 분류 자체를 맡기고 싶다면 GAIA가 더 잘 맞습니다."
+      },
+      {
+        "question": "Boomerang과 GAIA의 가격 차이는 어떤가요?",
+        "answer": "Boomerang 구독 페이지(2026-12-19 확인)에는 월 메시지 크레딧 10개의 무료 Basic, Personal $4.98, Pro $14.98, Premium $49.98(모두 월, 연간 결제)이 나와 있습니다. GAIA의 호스팅 Pro 요금제는 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 요금제는 없습니다. 받은편지함 분류, 캘린더, 할 일, 워크플로가 포함됩니다. GAIA 셀프 호스팅은 개인 및 기타 비상업 용도라면 무료이며 모델 사용료는 별도입니다."
+      },
+      {
+        "question": "Boomerang은 Outlook에서 작동하나요?",
+        "answer": "Boomerang 사이트는 Gmail과 Google Workspace 메일용으로 설명하며 Outlook은 언급하지 않습니다. GAIA는 요청하거나 워크플로 안에서 Outlook 메일을 읽고, 검색하고, 초안을 쓰며 Outlook 캘린더 일정도 관리하지만, 매일 자동으로 도는 받은편지함 처리는 Gmail 전용입니다."
+      },
+      {
+        "question": "Boomerang을 셀프 호스팅할 수 있나요?",
+        "answer": "boomeranggmail.com에는 2026-12-19 기준 셀프 호스팅 옵션이 표기되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있으며, PolyForm Noncommercial로 소스가 공개되어 있고 무료는 개인 및 기타 비상업 용도에 한합니다. 기업이 사용하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "GAIA가 Boomerang의 예약 발송과 리마인더를 대체하나요?",
+        "answer": "예약 발송과 답장이 없을 때의 알림은 Boomerang의 전문 분야입니다. GAIA의 받은편지함 담당은 초안을 Gmail에 남기고 조치가 필요한 메일을 메일 마감일 기준 할 일로 바꾸며, 워크플로는 일정에 따라 실행할 수 있습니다. 예약 발송과 후속 리마인더가 가장 중요하다면 바로 그 목적으로 만들어진 Boomerang이 적합합니다."
+      }
+    ]
+  },
+  "mixmax": {
+    "name": "Mixmax",
+    "tagline": "Gmail 안에서 쓰는 영업 아웃리치",
+    "description": "Mixmax는 영업 아웃리치용 Gmail 확장으로 시퀀스, 자동 후속 메일, 이메일 추적, 회의 링크를 제공합니다. GAIA는 Gmail을 할 일과 초안으로 분류하고 캘린더를 관리하며 37개 연동 서비스에서 워크플로를 실행하는 능동형 개인 어시스턴트입니다.",
+    "metaTitle": "Mixmax 대안: 메일과 일정을 맡기는 AI 어시스턴트",
+    "metaDescription": "Mixmax는 Gmail에서 영업 시퀀스를 보냅니다. GAIA는 받은편지함을 할 일과 초안으로 분류하고 캘린더를 관리하며 앱 간 작업을 자동화합니다. 가격을 비교해 보세요.",
+    "keywords": [
+      "Mixmax 대안",
+      "GAIA vs Mixmax",
+      "Mixmax 가격",
+      "Mixmax 무료 대안",
+      "Gmail 영업 시퀀스 대안",
+      "Gmail AI 이메일 어시스턴트",
+      "Mixmax 대체",
+      "이메일 후속 조치 AI"
+    ],
+    "intro": "Mixmax는 Chrome 확장으로 Gmail 안에서 동작하는 영업 인게이지먼트 도구입니다. 아웃리치를 관계로 바꾼다는 취지로, 일정에 따라 후속 메일을 보내고 답장이 오면 멈추는 시퀀스, 열람 추적, 메일에서 바로 예약할 수 있는 회의 링크, 이메일, 전화, LinkedIn을 섞은 시퀀스를 제공합니다. 메일은 내 Gmail 계정에서 나가고, CRM이 있든 없든 쓸 수 있으며 Claude, ChatGPT와 연결됩니다. 업무가 아웃바운드 영업이라면 분명히 맞는 선택입니다. GAIA는 다른 종류의 도구로, 아웃리치 엔진이 아니라 내 하루를 위한 개인 어시스턴트입니다. Gmail을 연결하면 받은편지함 담당이 매일 새 메일을 모두 살펴 답장, 처리, 참고, 스팸으로 분류하고 답장과 마감을 할 일로 바꾸며 초안을 Gmail에 남깁니다. 또한 캘린더를 관리하고, 아침 브리핑을 쓰고, 연결된 앱에서 일이 생기면 워크플로를 실행합니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "이메일, 캘린더, 할 일, 37개 연동 서비스 등 실제 도구 안에서 일하는 능동형 개인 어시스턴트. 일정에 따라, 또는 일이 생길 때 실행됩니다",
+        "competitor": "Gmail 안의 영업 인게이지먼트 도구. 아웃리치 시퀀스, 자동 후속 메일, 추적, 회의 링크"
+      },
+      {
+        "feature": "대상 사용자",
+        "gaia": "한 사람의 하루 전체. 이메일, 캘린더, 할 일을 한 어시스턴트가 함께 처리합니다",
+        "competitor": "아웃리치를 하는 개인과 모든 규모의 팀. 1인 팀부터 대규모 영업 조직, 스타트업, 에이전시까지"
+      },
+      {
+        "feature": "받은편지함 관리",
+        "gaia": "받은편지함 담당이 매일 Gmail 새 메일을 모두 살펴 답장(할 일과 초안), 처리(메일 마감일 기준 할 일), 참고(브리핑에 한 줄), 스팸(개수만 집계)으로 분류합니다. 급한 메일은 바로 전달됩니다",
+        "competitor": "내가 보내는 메일 중심. 수신자의 열람을 추적하고 답장이 오면 시퀀스를 멈춥니다. 받은편지함 분류는 mixmax.com에 설명되어 있지 않습니다"
+      },
+      {
+        "feature": "후속 조치",
+        "gaia": "조치가 필요한 메일을 마감일이 있는 할 일로 바꾸고 Gmail에 답장 초안을 씁니다. 예약된 워크플로는 설정한 시간에 실행됩니다",
+        "competitor": "시퀀스가 일정에 따라 후속 메일을 보내고 답장이 오면 멈춥니다. 답장의 43%가 후속 메일에서 나온다고 사이트에 적혀 있습니다"
+      },
+      {
+        "feature": "회의와 캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 평소 말로 요청해 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 찾아 옮길 후보를 제안하면 사용자가 승인하며 Calendly와 Cal.com도 연결됩니다",
+        "competitor": "가능한 시간을 메일에 넣어 수신자가 주고받는 과정 없이 예약할 수 있습니다"
+      },
+      {
+        "feature": "자동화와 연동",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 생기면 워크플로가 시작됩니다. HubSpot, LinkedIn, Notion, Linear, Jira, Asana, Slack, 모든 MCP 서버와 연결됩니다",
+        "competitor": "CRM 유무와 관계없이 사용 가능하며 Salesforce를 언급합니다. Claude, ChatGPT와 연결되고 MCP 서버를 홍보합니다. 멀티채널 시퀀스는 이메일, 전화, LinkedIn을 포함합니다"
+      },
+      {
+        "feature": "사용 환경",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), 음성, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇",
+        "competitor": "Gmail용 Chrome 확장"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "소스 공개(PolyForm Noncommercial). Docker로 셀프 호스팅(RAM 8GB). 무료는 개인 및 기타 비상업 용도에 한하며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "mixmax.com에는 셀프 호스팅 옵션이 표기되어 있지 않습니다(2026-12-19 기준). 모든 요금제에 Google 감사, GDPR, SOC 2를 명시합니다"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 요금제 하나, 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise. 무료 호스팅 요금제는 없습니다",
+        "competitor": "월별 수신자 수에 따른 사용자당 월 요금(연간 결제). Free(50명), $29(100명), $89(1,500명), $129(3,000명). 1,500명 단계에서 14일 체험(2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "받는 메일을 다룹니다. 매일 받은편지함을 분류하고 답장과 마감을 할 일로 바꾸며 초안을 Gmail에 남깁니다",
+      "평소 말로 요청해 캘린더를 관리하고 Calendly와 Cal.com도 연결합니다",
+      "Gmail, Google 캘린더, GitHub, Slack, Linear에서 일이 생기면 워크플로가 자동 실행됩니다",
+      "WhatsApp, Telegram, iMessage, Discord, Slack, 음성, 데스크톱 앱에서 이용할 수 있고 개인 용도로 셀프 호스팅도 가능합니다",
+      "가격이 수신자 수와 무관하며 호스팅 Pro 요금제 하나뿐입니다"
+    ],
+    "competitorAdvantages": [
+      "아웃리치 전용 설계: 답장이 오면 멈추는 시퀀스, 열람 추적, 이메일, 전화, LinkedIn 멀티채널 단계",
+      "월 50명까지 쓸 수 있는 무료 단계와 1,500명 단계에서 카드 없이 14일 체험",
+      "예약 링크가 삽입되어 있어 잠재 고객이 메일에서 바로 회의 시간을 고를 수 있습니다",
+      "Salesforce 지원과 영업 워크플로를 위한 Claude, ChatGPT 연결"
+    ],
+    "verdict": "업무가 아웃바운드 영업이고 잠재 고객에게 시퀀스를 보내며 Gmail에서 열람 추적과 자동 후속 메일이 필요하고 무료로 시작하고 싶다면 Mixmax를 고르세요. 내 받은편지함과 일정에 도움이 필요하다면, 즉 들어오는 메일을 할 일과 초안으로 분류하고 캘린더를 관리하고 앱 간 워크플로를 실행하길 원한다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "이메일에서는 Mixmax가 GAIA보다 나은가요?",
+        "answer": "이메일의 서로 다른 절반을 맡습니다. Mixmax는 잠재 고객에게 보내는 메일(시퀀스, 후속 메일, 추적, 회의 링크)을 위해 만들어졌습니다. GAIA는 받는 메일을 위해 만들어졌으며, 받은편지함 담당이 Gmail 새 메일을 답장, 처리, 참고, 스팸으로 분류해 앞의 둘을 할 일로 바꾸고 초안을 Gmail에 남깁니다. 아웃바운드 영업이라면 Mixmax, 내 받은편지함을 따라가기 어렵다면 GAIA가 더 잘 맞습니다."
+      },
+      {
+        "question": "Mixmax에 무료 요금제가 있나요?",
+        "answer": "네. Mixmax 가격 페이지(2026-12-19 확인)에는 월 수신자 50명에 기능이 제한된 무료 요금제가 나와 있습니다. 유료 요금제는 수신자 수에 따른 사용자당 월 요금(연간 결제)으로 100명 $29, 1,500명 $89, 3,000명 $129입니다. GAIA의 호스팅 요금제는 유료 전용으로 월 ${{PRO_MONTHLY_PRICE}}의 Pro 요금제 하나입니다."
+      },
+      {
+        "question": "Mixmax를 셀프 호스팅할 수 있나요?",
+        "answer": "mixmax.com에는 2026-12-19 기준 셀프 호스팅 옵션이 표기되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있으며, PolyForm Noncommercial로 소스가 공개되어 있고 무료는 개인 및 기타 비상업 용도에 한합니다. 기업이 사용하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "GAIA도 Mixmax처럼 후속 메일 시퀀스를 보낼 수 있나요?",
+        "answer": "GAIA는 아웃리치 도구가 아닙니다. Gmail에 답장 초안을 쓰고, 조치가 필요한 메일을 마감일이 있는 할 일로 바꾸며, 일정에 따라 또는 새 Gmail 수신처럼 연결된 앱에서 일이 생길 때 워크플로를 실행할 수 있습니다. 열람 추적이 있는 여러 단계 시퀀스는 그 일을 위해 만들어진 Mixmax가 적합합니다."
+      },
+      {
+        "question": "Mixmax는 Outlook에서 작동하나요?",
+        "answer": "Mixmax 홈페이지는 Chrome 확장으로 제공되는 Gmail을 핵심 환경으로 설명하며 Outlook은 언급하지 않습니다. GAIA는 요청하거나 워크플로 안에서 Outlook 메일을 읽고, 검색하고, 초안을 쓰며 Outlook 캘린더 일정도 관리하지만, 매일 자동으로 도는 받은편지함 처리는 Gmail 전용입니다."
+      }
+    ]
+  },
+  "alfred": {
+    "name": "alfred_",
+    "tagline": "이미 쓰는 AI 앱에 메일과 캘린더를 잇는 커넥터",
+    "description": "alfred_는 Claude, ChatGPT, Gemini, Perplexity, Cursor에서 이메일, 캘린더, 파일을 검색하고 읽고 처리하게 해 주는 MCP 커넥터입니다. GAIA는 매일 Gmail을 분류하고 캘린더를 관리하며 37개 연동 서비스에서 워크플로를 실행하는 독립형 능동 어시스턴트입니다.",
+    "metaTitle": "alfred_ 대안: 요청 없이도 먼저 움직이는 AI 어시스턴트",
+    "metaDescription": "alfred_는 메일과 캘린더를 Claude나 ChatGPT에 연결합니다. GAIA는 독립형 어시스턴트로 Gmail을 분류하고 캘린더를 관리하며 워크플로를 실행합니다. 비교해 보세요.",
+    "keywords": [
+      "alfred_ 대안",
+      "get-alfred.ai 대안",
+      "GAIA vs alfred_",
+      "alfred AI 이메일 어시스턴트 대안",
+      "alfred_ MCP 대안",
+      "Gmail AI 이메일 어시스턴트",
+      "Claude 이메일 커넥터",
+      "alfred_ 가격",
+      "능동형 AI 이메일 어시스턴트"
+    ],
+    "intro": "alfred_는 이미 쓰고 있는 AI 앱을 위한 MCP 커넥터입니다. 최대 6개의 받은편지함(Gmail, Outlook, iCloud, Yahoo, 모든 IMAP 계정)과 캘린더, Google Drive, OneDrive, SharePoint의 파일을 연결한 뒤 Claude, ChatGPT, Gemini, Perplexity, Cursor에 검색, 첨부파일 읽기, 빈 시간 찾기, 답장 초안 작성을 맡깁니다. 사용자가 승인하기 전에는 아무것도 전송되지 않습니다. 독립형 앱은 없고, 설정은 약 2분이며, 요금제는 저렴한 하나뿐입니다. GAIA는 커넥터가 아니라 완결된 어시스턴트입니다. Gmail을 연결하면 받은편지함 담당이 매일 스스로 새 메일을 모두 살펴 답장, 처리, 참고, 스팸으로 분류하고 답장과 마감을 할 일로 바꾸며 초안을 Gmail에 남깁니다. 캘린더를 관리하고, 아침 브리핑을 쓰고, 연결된 앱에서 일이 생기면 워크플로를 실행하며, 선호와 사람을 기억하고 웹, 데스크톱, WhatsApp, Telegram, iMessage에서 작동합니다.",
+    "rows": [
+      {
+        "feature": "기본 접근 방식",
+        "gaia": "이메일, 캘린더, 할 일, 37개 연동 서비스 등 실제 도구 안에서 일하는 독립형 능동 어시스턴트. 일정에 따라, 또는 일이 생길 때 실행됩니다",
+        "competitor": "이미 쓰는 AI 앱용 MCP 커넥터. Claude, ChatGPT, Gemini, Perplexity, Cursor에서 요청하면 이메일, 캘린더, 파일을 검색하고 읽고 처리합니다"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "받은편지함 담당이 매일 Gmail 새 메일을 모두 살펴 답장(할 일과 초안), 처리(메일 마감일 기준 할 일), 참고(브리핑에 한 줄), 스팸(개수만 집계)으로 분류합니다. Outlook에서는 요청 시 읽고, 검색하고, 초안을 씁니다",
+        "competitor": "최대 6개 계정(Gmail, Outlook, iCloud, Yahoo, 모든 IMAP 받은편지함)을 동시에 검색하고, 계약서와 청구서 같은 첨부파일을 읽으며, 스레드가 있는 받은편지함에서 답장을 보냅니다"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 평소 말로 요청해 만들고, 옮기고, 확인합니다. 예약된 워크플로가 겹치는 회의를 찾아 옮길 후보를 제안하면 사용자가 승인합니다",
+        "competitor": "여러 캘린더(Google, Outlook, Apple)를 확인하고, 빈 시간을 찾고, 회의를 추가하거나 옮깁니다"
+      },
+      {
+        "feature": "파일과 첨부",
+        "gaia": "이메일과 캘린더에 더해 Google Drive, Google Docs, Google Sheets, Dropbox를 연결합니다",
+        "competitor": "지난 스레드나 Google Drive, OneDrive, SharePoint에서 원본 파일을 가져와 새 초안에 첨부합니다"
+      },
+      {
+        "feature": "선제적 작업과 자동화",
+        "gaia": "일정에 따라, 또는 Gmail 새 메일, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 생기면 워크플로가 시작됩니다. 급한 메일은 바로 전달됩니다",
+        "competitor": "채팅에서 쓰는 도구로 설명되며, 예약 실행이나 이벤트 기반 실행은 get-alfred.ai에 표기되어 있지 않습니다(2026-12-19 기준)"
+      },
+      {
+        "feature": "사용 환경",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), 음성, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇",
+        "competitor": "Claude, ChatGPT, Gemini, Perplexity, Cursor 안에서 사용. 독립형 앱은 없고 Perplexity 커넥터는 유료 Perplexity 요금제가 필요합니다"
+      },
+      {
+        "feature": "승인과 기억",
+        "gaia": "요청과 맞는 작업은 진행하고 나머지는 먼저 확인하며, 설정에서 도구별 규칙도 정할 수 있습니다. 장기 기억은 확인, 수정, 삭제할 수 있습니다",
+        "competitor": "사용자가 승인하기 전에는 아무것도 전송되지 않으며 초안은 채팅에 표시됩니다. 메일은 모델 학습에 쓰이지 않고 SOC 2 Type II 감사를 받았다고 밝힙니다"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "소스 공개(PolyForm Noncommercial). Docker로 셀프 호스팅(RAM 8GB). 무료는 개인 및 기타 비상업 용도에 한하며, 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "get-alfred.ai에는 셀프 호스팅 옵션이 표기되어 있지 않습니다(2026-12-19 기준)"
+      },
+      {
+        "feature": "가격",
+        "gaia": "호스팅: Pro 요금제 하나, 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise. 무료 호스팅 요금제는 없습니다",
+        "competitor": "요금제 하나: 월 결제 시 월 $6.99, 또는 연 $59.88(월 $4.99). 무료 체험 언급 없음. 사용하는 AI 앱 계정도 별도로 필요합니다(2026-12-19 기준)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "커넥터가 아니라 완결된 어시스턴트로, 다른 앱에서 요청받기를 기다리지 않고 매일 스스로 일합니다",
+      "이메일을 마감일이 있는 할 일, 아침 브리핑, 연결된 앱에서 일이 생기면 실행되는 워크플로로 바꿉니다",
+      "WhatsApp, Telegram, iMessage, Discord, Slack, 음성, 호출어를 지원하는 데스크톱 앱에서 이용할 수 있습니다",
+      "내가 확인, 수정, 삭제할 수 있는 선호와 사람에 대한 장기 기억",
+      "소스 공개에 셀프 호스팅 옵션이 있어 개인 사용자는 데이터를 자기 기기에 둘 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "훨씬 저렴합니다. 연간 결제 시 월 $4.99이며, 이미 결제 중일 수 있는 AI 앱에 더하는 방식입니다",
+      "더 많은 메일함을 지원합니다. Gmail, Outlook, iCloud, Yahoo, 모든 IMAP 계정을 최대 6개까지 동시에 다룹니다",
+      "Claude, ChatGPT, Gemini, Perplexity, Cursor 안에서 쓰므로 새 앱을 배울 필요가 없습니다",
+      "첨부파일을 읽고 Google Drive, OneDrive, SharePoint의 파일을 초안에 가져오며 SOC 2 Type II 감사를 내세웁니다"
+    ],
+    "verdict": "이미 Claude나 ChatGPT에서 생활하고, iCloud, Yahoo, IMAP 메일을 쓰며, 월 몇 달러로 여러 받은편지함을 가로질러 검색하고 초안을 써 주는 정도면 충분하다면 alfred_를 고르세요. 요청하지 않아도 일하는 어시스턴트를 원한다면, 매일 Gmail을 할 일과 초안으로 분류하고 캘린더를 관리하며 아침마다 브리핑하고 앱 간 워크플로를 실행하는 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "이메일에서는 alfred_가 GAIA보다 나은가요?",
+        "answer": "Claude나 ChatGPT 안에서 iCloud, Yahoo, IMAP을 포함한 여러 받은편지함에 질문하고 싶다면 alfred_가 낫습니다. 요청하지 않아도 받은편지함이 처리되길 원한다면 GAIA가 낫습니다. GAIA의 받은편지함 담당은 매일 Gmail 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 할 일과 초안을 만듭니다. GAIA의 자동 받은편지함 처리는 Gmail 전용이며, Outlook에서는 요청 시 읽고, 검색하고, 초안을 씁니다."
+      },
+      {
+        "question": "alfred_와 GAIA의 가격은 어떻게 다른가요?",
+        "answer": "alfred_ 가격 페이지(2026-12-19 확인)에는 월 결제 시 월 $6.99, 또는 연 $59.88(월 $4.99)의 요금제 하나가 있고 무료 체험은 없습니다. 사용하는 AI 앱 계정도 필요하며 Perplexity 커넥터는 유료 Perplexity 요금제가 필요합니다. GAIA의 호스팅 Pro 요금제는 월 ${{PRO_MONTHLY_PRICE}}이고 무료 호스팅 요금제는 없으며, 커넥터가 아니라 그 자체로 완결된 어시스턴트입니다."
+      },
+      {
+        "question": "alfred_에는 자체 앱이 있나요?",
+        "answer": "아니요. alfred_ FAQ에 따르면 Claude, ChatGPT, Gemini, Perplexity, Cursor처럼 이미 쓰는 AI 앱을 위한 커넥터이며 독립형 앱은 없습니다. GAIA는 웹 앱, macOS, Windows, Linux용 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅을 갖춘 독립형 어시스턴트입니다."
+      },
+      {
+        "question": "alfred_를 셀프 호스팅할 수 있나요?",
+        "answer": "get-alfred.ai에는 2026-12-19 기준 셀프 호스팅 옵션이 표기되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있으며, PolyForm Noncommercial로 소스가 공개되어 있고 무료는 개인 및 기타 비상업 용도에 한합니다. 기업이 사용하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "alfred_는 묻지 않고 이메일을 보내나요?",
+        "answer": "아니요. alfred_는 사용자가 승인하기 전에는 아무것도 전송되지 않으며 초안이 먼저 채팅에 표시된다고 밝힙니다. GAIA의 받은편지함 담당도 메일을 직접 보내지 않으며 초안은 Gmail에서 기다립니다. 그 밖의 작업은 요청한 내용과 맞는 것은 진행하고 나머지는 먼저 확인합니다."
+      }
+    ]
+  },
+  "howie": {
+    "name": "Howie",
+    "tagline": "이메일·iMessage·SMS로 일정을 잡는 AI 비서",
+    "description": "Howie는 이메일, iMessage, SMS로 회의 일정을 잡고 집중 시간을 확보하며 후속 연락까지 챙기는 AI 비서입니다. GAIA는 받은편지함 분류와 워크플로 실행까지 하고 WhatsApp·Telegram·iMessage로 대화하는 선제적 비서입니다.",
+    "metaTitle": "Howie 대안: 회의 일정에 받은편지함과 워크플로까지",
+    "metaDescription": "Howie는 이메일, iMessage, SMS로 회의 일정을 잡습니다. GAIA는 Gmail 받은편지함을 분류하고 채팅에서 워크플로도 실행합니다. 일정, 요금, 셀프 호스팅을 비교하세요.",
+    "keywords": [
+      "Howie 대안",
+      "GAIA vs Howie",
+      "Howie AI 대안",
+      "AI 일정 조율 비서",
+      "AI 캘린더 비서",
+      "AI 임원 비서",
+      "셀프 호스팅 AI 비서"
+    ],
+    "intro": "Howie는 이메일, iMessage, SMS에서 참조로 넣어 쓰는 AI 비서입니다. 스레드를 읽고 가능한 시간을 확인해 후보를 제안하고, 답장을 처리해 캘린더 일정으로 만듭니다. 집중 시간을 막아 두고, 답이 없는 상대에게 후속 연락도 합니다. 회의 시간을 주고받는 일이 가장 큰 고민이라면 Howie가 딱 맞습니다. GAIA는 더 넓은 비서입니다. 평범한 요청으로 회의를 옮기고 캘린더를 확인하는 데 더해, 새 Gmail을 모두 분류하고 답장 초안을 쓰며, 도구에서 일이 생기면 워크플로를 실행하고, 직접 고칠 수 있는 기억을 유지합니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 스스로 워크플로를 실행하는 선제적 개인 AI 비서",
+        "competitor": "이메일, iMessage, SMS에서 참조로 넣어 쓰는 AI 비서. 받은편지함과 캘린더로 사용자의 시간을 지킨다"
+      },
+      {
+        "feature": "캘린더와 일정 조율",
+        "gaia": "Google 캘린더와 Outlook의 일정을 평범한 요청으로 만들고, 옮기고, 확인합니다. 예약 워크플로가 겹치는 회의를 찾아 옮길 일정을 제안하면 사용자가 승인합니다. 할 일 목록을 시간 블록에 자동 배치하지는 않습니다",
+        "competitor": "스레드를 읽고 가능한 시간을 확인해 후보를 제안하고, 답장을 처리해 일정을 만든다. 예약 링크 생성, 답이 없는 상대에게 후속 연락, 임시 확보·여유 시간·이동 시간·집중 블록 추가, 충돌과 과밀한 날 감시"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 아침 브리핑 전에 새 이메일을 모두 살펴 답장(할 일과 답장 초안), 처리, 참고, 스팸으로 분류합니다. 메일을 직접 보내지 않으며 초안은 Gmail에 남습니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성을 합니다",
+        "competitor": "이메일이 주된 채널로, Howie에게 보내거나 참조로 넣어 쓰며 원하는 이름과 회사 도메인 주소를 쓸 수 있다. 받은편지함 분류는 howie.com에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "선제적 작업과 워크플로",
+        "gaia": "일정에 따라, 또는 연결된 앱에서 일이 생길 때(새 Gmail 메시지, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓) 워크플로를 실행하고, 결정이 필요한 일을 아침 브리핑으로 정리합니다",
+        "competitor": "캘린더 점검, 브리핑, 후속 연락, 알림을 선제적으로 수행. 답을 기다리는 상대를 추적하고 알림과 할 일을 관리"
+      },
+      {
+        "feature": "팀 사용",
+        "gaia": "내 계정과 도구 안에서 나만의 비서로 일하며 승인 규칙은 설정에서 정한다. 팀용으로는 Enterprise 플랜",
+        "competitor": "팀원 무제한의 Team 플랜. 스레드의 상대에게 Howie는 사용자 팀의 일원으로 보인다"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하고, 기억마다 보고 고치고 지울 수 있습니다",
+        "competitor": "일정 규칙을 기억한다. 그 이상의 편집 가능한 기억은 howie.com에 설명이 없음"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet 등 37개 연동과 모든 MCP 서버",
+        "competitor": "Gmail, Google 캘린더, Zoom, iMessage, Granola, Notion, Todoist, Linear, PostHog, Stripe 등"
+      },
+      {
+        "feature": "사용 환경과 셀프 호스팅",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), WhatsApp·Telegram·iMessage 채팅, Discord와 Slack 봇. Docker로 셀프 호스팅할 수 있고 PolyForm Noncommercial 라이선스의 소스 공개 방식입니다(WhatsApp과 iMessage는 호스팅 버전만)",
+        "competitor": "이메일, iMessage, SMS. 셀프 호스팅 버전은 howie.com에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅 버전은 월 ${{PRO_MONTHLY_PRICE}}의 유료 Pro 플랜 하나와 팀용 Enterprise뿐이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅은 개인용 등 비상업 용도에 한해 무료입니다(모델 사용료 별도). 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Team 플랜 월 $25에 워크스페이스 공유 크레딧 포함(페이지에서 시작용 무료 크레딧 $25 제공). 맞춤 비서 이메일은 유료 추가 옵션. Enterprise는 맞춤 견적이며 청구서 결제, DPA, SLA 포함. 확인일 2026-12-19"
+      }
+    ],
+    "gaiaAdvantages": [
+      "매일 새 Gmail을 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 Gmail에 준비합니다",
+      "웹 앱, 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅, Discord·Slack 봇에서 쓸 수 있습니다",
+      "일정이나 연결된 앱의 이벤트로 워크플로가 실행되어, 요청하지 않아도 일이 진행됩니다",
+      "소스 공개 라이선스로 Docker 셀프 호스팅이 가능하며(개인·비상업 용도), Ollama로 완전 로컬 모델도 쓸 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "일정 조율에 특화되어 스레드 전체를 읽고, 시간을 제안하고, 답을 재촉하고, 대신 후속 연락을 한다",
+      "기존 이메일과 iMessage, SMS에서 쓸 수 있고 이름과 회사 도메인 주소로 팀의 일원처럼 보인다",
+      "임시 확보, 여유 시간, 이동 시간을 넣고 충돌과 과밀한 날을 살핀다"
+    ],
+    "verdict": "이메일과 문자로 다른 사람과 회의를 잡는 일이 가장 큰 문제이고 스레드 전체를 맡기고 싶다면 Howie를 고르세요. 매일 Gmail 받은편지함이 분류되길 원하고, 도구에서 생긴 일로 워크플로를 돌리고 싶고, 개인용으로 셀프 호스팅하고 싶다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "회의 일정 조율은 Howie가 GAIA보다 낫나요?",
+        "answer": "다른 사람과 회의를 조율하는 일은 Howie가 낫습니다. 스레드를 읽고 시간을 제안하고 답장을 처리하며 답이 없는 상대에게 후속 연락을 합니다. GAIA는 평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, 워크플로로 더블 부킹을 알려 승인받을 수 있지만 Howie가 설명하는 것처럼 이메일 스레드에서 시간을 협상하지는 않습니다."
+      },
+      {
+        "question": "Howie을(를) 셀프 호스팅할 수 있나요?",
+        "answer": "2026-12-19 기준 Howie 공식 사이트에는 셀프 호스팅 버전이 소개되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있습니다(`curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`). 개인용 등 비상업 용도에 한해 무료이며 소스는 PolyForm Noncommercial 라이선스로 공개되어 있습니다. Docker, RAM 8GB, 2코어 이상, 디스크 20GB가 필요합니다."
+      },
+      {
+        "question": "Howie와 GAIA의 요금은 어떻게 다른가요?",
+        "answer": "2026-12-19 기준 howie.com에는 워크스페이스 공유 크레딧이 포함된 월 $25의 Team 플랜과 맞춤 가격의 Enterprise 플랜이 나와 있고, 시작용 무료 크레딧 $25도 안내됩니다. GAIA의 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅이 무료인 것은 개인용 등 비상업 용도에 한합니다."
+      },
+      {
+        "question": "Howie가 임원 비서를 대체할 수 있나요?",
+        "answer": "Howie는 임원 비서처럼 캘린더를 관리한다고 소개하며 일정 조율, 후속 연락, 알림, 일일 브리핑을 맡습니다. GAIA의 매일 받은편지함 데스크처럼 메일을 분류하지는 않고, GitHub나 Linear 같은 도구를 넘나드는 워크플로 실행도 설명되어 있지 않습니다."
+      }
+    ]
+  },
+  "clara": {
+    "name": "Clara",
+    "tagline": "이메일에 참조만 걸면 일정을 잡아주는 AI 비서",
+    "description": "Clara는 이메일에 참조로 넣으면 시간 후보를 제안하고 모든 답장을 처리해 회의를 확정하는 일정 조율 AI입니다. GAIA는 받은편지함 분류와 워크플로 실행까지 하고 WhatsApp·Telegram·iMessage로 대화하는 선제적 비서입니다.",
+    "metaTitle": "Clara 대안: 참조 일정 조율에 받은편지함과 채팅까지",
+    "metaDescription": "Clara는 이메일에 참조로 넣으면 회의 일정을 잡습니다. GAIA는 Gmail 받은편지함을 분류하고 채팅에서 워크플로도 실행합니다. 일정, 크레딧 요금, 셀프 호스팅을 비교하세요.",
+    "keywords": [
+      "Clara 대안",
+      "Clara Labs 대안",
+      "GAIA vs Clara",
+      "AI 일정 조율 비서",
+      "참조로 일정 잡는 AI",
+      "셀프 호스팅 AI 비서"
+    ],
+    "intro": "Clara Labs의 Clara는 이메일로 회의 일정을 잡는 AI 비서입니다. 스레드에 Clara를 참조로 넣으면 내용을 읽고 시간 후보를 제안하며, 모든 답장을 처리해 회의를 확정합니다. 그룹 회의와 일정 변경도 맡습니다. 이메일 일정 조율 한 가지만 넘기고 싶다면 이 단일 목적이 강점입니다. GAIA는 더 넓은 비서입니다. 평범한 요청으로 회의를 옮기고 캘린더를 확인하는 데 더해, 새 Gmail을 모두 분류하고 답장 초안을 쓰며, 도구에서 일이 생기면 워크플로를 실행하고, WhatsApp·Telegram·iMessage 채팅으로 답합니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 스스로 워크플로를 실행하는 선제적 개인 AI 비서",
+        "competitor": "일정 조율 AI 비서. Clara를 한 번 참조로 넣으면 스레드를 읽고, 시간 후보를 제안하고, 모든 답장을 처리해 회의를 확정한다"
+      },
+      {
+        "feature": "캘린더와 일정 조율",
+        "gaia": "Google 캘린더와 Outlook의 일정을 평범한 요청으로 만들고, 옮기고, 확인합니다. 예약 워크플로가 겹치는 회의를 찾아 옮길 일정을 제안하면 사용자가 승인합니다. 할 일 목록을 시간 블록에 자동 배치하지는 않습니다",
+        "competitor": "Google Workspace, Microsoft Outlook과 Exchange, Zoom, Teams와 연동. 그룹 회의, 여러 시간대의 통화, 일정 변경(원래 초대를 취소하고 업데이트된 초대를 발송)을 처리하며, 가능 시간대·여유 시간·우선 연락처는 직접 설정"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 아침 브리핑 전에 새 이메일을 모두 살펴 답장(할 일과 답장 초안), 처리, 참고, 스팸으로 분류합니다. 메일을 직접 보내지 않으며 초안은 Gmail에 남습니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성을 합니다",
+        "competitor": "이메일이 인터페이스의 전부로, 스레드에 Clara를 참조로 넣어 쓴다. 받은편지함 분류는 claralabs.com에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "선제적 작업과 워크플로",
+        "gaia": "일정에 따라, 또는 연결된 앱에서 일이 생길 때(새 Gmail 메시지, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓) 워크플로를 실행하고, 결정이 필요한 일을 아침 브리핑으로 정리합니다",
+        "competitor": "조율 중인 회의마다 답장을 추적하고 후속 연락을 한다. 일반 대화와 후속 연락은 크레딧을 쓰지 않는다"
+      },
+      {
+        "feature": "개인정보와 데이터",
+        "gaia": "셀프 호스팅 데이터는 내 Docker 볼륨에 남고, 어느 방식이든 기억을 하나씩 보고 고치고 지울 수 있다",
+        "competitor": "Clara 직원은 이메일을 읽지 않으며, 데이터를 판매하거나 모델 학습에 쓰지 않는다. AI 제공업체는 학습을 금지하는 계약에 따라 메일 내용을 처리한다"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하고, 기억마다 보고 고치고 지울 수 있습니다",
+        "competitor": "설정한 선호(가능 시간대, 여유 시간, 회의 유형, 우선 연락처, 소통 스타일)를 따른다. 더 넓은 기억은 설명이 없음"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet 등 37개 연동과 모든 MCP 서버",
+        "competitor": "Google Workspace, Outlook과 Exchange, Zoom, Microsoft Teams. 여러 캘린더 연결 지원"
+      },
+      {
+        "feature": "사용 환경과 셀프 호스팅",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), WhatsApp·Telegram·iMessage 채팅, Discord와 Slack 봇. Docker로 셀프 호스팅할 수 있고 PolyForm Noncommercial 라이선스의 소스 공개 방식입니다(WhatsApp과 iMessage는 호스팅 버전만)",
+        "competitor": "웹과 이메일. Pro Custom, Team Custom, Enterprise에서는 회사 도메인의 전용 비서로 동작. 셀프 호스팅 버전은 claralabs.com에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅 버전은 월 ${{PRO_MONTHLY_PRICE}}의 유료 Pro 플랜 하나와 팀용 Enterprise뿐이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅은 개인용 등 비상업 용도에 한해 무료입니다(모델 사용료 별도). 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Free는 1인당 월 8크레딧(조직 전체 최대 20). Pro는 월 $50에 공유 30크레딧, 최대 3명. Team은 월 $100에 60크레딧, 최대 10명. Pro Custom $80, Team Custom $150은 내 도메인을 추가. Enterprise는 맞춤 견적. 1크레딧은 조율·이동·취소한 회의 1건. 확인일 2026-12-19"
+      }
+    ],
+    "gaiaAdvantages": [
+      "매일 새 Gmail을 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 Gmail에 준비합니다",
+      "웹 앱, 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅, Discord·Slack 봇에서 쓸 수 있습니다",
+      "일정이나 연결된 앱의 이벤트로 워크플로가 실행되어, 요청하지 않아도 일이 진행됩니다",
+      "소스 공개 라이선스로 Docker 셀프 호스팅이 가능하며(개인·비상업 용도), Ollama로 완전 로컬 모델도 쓸 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "참조 한 번으로 회의를 확정하고 스레드 전원의 답장, 그룹 회의, 일정 변경을 처리한다",
+      "원하는 이름으로 내 도메인에서 동작시킬 수 있다(Custom과 Enterprise 플랜)",
+      "사용자 수가 아니라 조직 단위 요금이고, 써볼 수 있는 무료 플랜이 있다"
+    ],
+    "verdict": "이메일 일정 조율 한 가지만 맡기고 지금의 Google이나 Outlook 환경을 그대로 쓰고 싶다면 Clara를 고르세요. 매일 Gmail 받은편지함이 분류되길 원하고, 도구에서 생긴 일로 워크플로를 돌리고, 채팅 비서가 필요하고, 개인용으로 셀프 호스팅하고 싶다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "일정 조율은 Clara가 GAIA보다 낫나요?",
+        "answer": "이메일로 다른 사람과 일정을 잡는 일은 Clara가 낫습니다. 참조로 넣기만 하면 제안, 답장, 그룹 조율, 일정 변경까지 처리합니다. GAIA는 평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, 워크플로로 더블 부킹을 알려 승인받을 수 있지만 Clara처럼 이메일 스레드에서 시간을 조율하지는 않습니다."
+      },
+      {
+        "question": "Clara을(를) 셀프 호스팅할 수 있나요?",
+        "answer": "2026-12-19 기준 Clara 공식 사이트에는 셀프 호스팅 버전이 소개되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있습니다(`curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`). 개인용 등 비상업 용도에 한해 무료이며 소스는 PolyForm Noncommercial 라이선스로 공개되어 있습니다. Docker, RAM 8GB, 2코어 이상, 디스크 20GB가 필요합니다."
+      },
+      {
+        "question": "Clara의 크레딧 요금은 GAIA와 어떻게 다른가요?",
+        "answer": "2026-12-19 기준 claralabs.com에는 1인당 월 8크레딧의 무료 플랜, 공유 30크레딧에 월 $50인 Pro, 60크레딧에 월 $100인 Team이 나와 있으며 1크레딧은 조율·이동·취소한 회의 1건입니다. GAIA의 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜도 회의당 크레딧도 없습니다. 셀프 호스팅이 무료인 것은 개인용 등 비상업 용도에 한합니다."
+      },
+      {
+        "question": "Clara는 아직 운영 중인가요?",
+        "answer": "네. 2026-12-19에 claralabs.com은 최신 요금, 2026년 저작권 표기, Try Clara Free 가입 버튼과 함께 운영 중이었습니다. Clara AI, Inc.는 Clara를 최초의 AI 일정 조율 비서라고 소개합니다."
+      }
+    ]
+  },
+  "trevor-ai": {
+    "name": "Trevor AI",
+    "tagline": "작업을 캘린더에 시간 블록으로 배치하는 AI 플래너",
+    "description": "Trevor AI는 할 일과 캘린더를 하나의 계획으로 모으고 AI 제안과 드래그 방식의 시간 블록을 제공하는 일일 플래너입니다. GAIA는 이메일, 채팅, 워크플로에서 일하는 선제적 비서이며 할 일을 시간 블록에 자동 배치하지는 않습니다.",
+    "metaTitle": "Trevor AI 대안: 플래너와 선제적 AI 비서 비교하기",
+    "metaDescription": "Trevor AI는 회의 사이에 할 일을 시간 블록으로 배치합니다. GAIA는 Gmail을 분류하고 채팅으로 회의를 옮기며 워크플로를 실행합니다. 기능, 요금, 셀프 호스팅을 비교하세요.",
+    "keywords": [
+      "Trevor AI 대안",
+      "GAIA vs Trevor AI",
+      "AI 데일리 플래너",
+      "AI 타임 블로킹 앱",
+      "Motion 대안",
+      "Reclaim 대안",
+      "셀프 호스팅 AI 비서"
+    ],
+    "intro": "Trevor AI는 일일 플래너입니다. 할 일과 캘린더를 한 화면에 모으고, 회의 사이에 각 작업이 들어갈 시간을 제안하며, 직접 캘린더로 끌어다 놓을 수도 있습니다. 제안된 시간 블록을 확인하고 수락합니다. 이는 GAIA의 역할과 다릅니다. GAIA는 할 일 목록을 시간 블록에 자동 배치하지 않습니다. 평범한 요청으로 회의를 옮기고 캘린더를 확인하며, 겹치는 회의를 워크플로로 알려 승인받고, 새 Gmail을 분류하고 답장 초안을 쓰며, 도구에서 일이 생기면 워크플로를 실행합니다. 시간 블록으로 하루를 계획하고 싶다면 Trevor가 더 직접적입니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 스스로 워크플로를 실행하는 선제적 개인 AI 비서",
+        "competitor": "할 일과 캘린더를 하나의 계획으로 모으는 AI 일일 플래너. AI가 각 작업이 들어갈 시간을 제안하고 하루에 넣을 일은 사용자가 정한다"
+      },
+      {
+        "feature": "캘린더와 일정 조율",
+        "gaia": "Google 캘린더와 Outlook의 일정을 평범한 요청으로 만들고, 옮기고, 확인합니다. 예약 워크플로가 겹치는 회의를 찾아 옮길 일정을 제안하면 사용자가 승인합니다. 할 일 목록을 시간 블록에 자동 배치하지는 않습니다",
+        "competitor": "드래그 앤 드롭 시간 블록. Plan My Day가 기존 일정 사이에 시간 블록을 제안하고 하나씩 또는 한꺼번에 수락할 수 있다. 채팅 에이전트가 작업을 옮기며 변경은 적용 전에 확인한다"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 아침 브리핑 전에 새 이메일을 모두 살펴 답장(할 일과 답장 초안), 처리, 참고, 스팸으로 분류합니다. 메일을 직접 보내지 않으며 초안은 Gmail에 남습니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성을 합니다",
+        "competitor": "확인한 페이지는 할 일과 캘린더를 설명할 뿐 받은편지함은 없다. 이메일 분류는 trevorai.com에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "선제적 작업과 워크플로",
+        "gaia": "일정에 따라, 또는 연결된 앱에서 일이 생길 때(새 Gmail 메시지, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓) 워크플로를 실행하고, 결정이 필요한 일을 아침 브리핑으로 정리합니다",
+        "competitor": "Pro에서 스마트 스케줄링 큐, 재조정 제안과 인사이트, 선택형 Start My Day 이메일 추가. 집중 모드로 다음 작업에 집중"
+      },
+      {
+        "feature": "할 일 관리",
+        "gaia": "자체 할 일에 더해 Todoist, Linear, Asana, ClickUp, Trello, Google Tasks 지원. 받은편지함 분류로 이메일을 답장 초안이 붙은 할 일로 만든다",
+        "competitor": "할 일 목록, 유연한 작업과 반복 작업, 캘린더를 연결하지 않아도 쓰는 내장 캘린더. Todoist, Google Tasks, Microsoft To Do와 동기화"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하고, 기억마다 보고 고치고 지울 수 있습니다",
+        "competitor": "Pro에 개인용 AI 스케줄링 모델이 있다. 편집 가능한 범용 기억은 설명이 없음"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet 등 37개 연동과 모든 MCP 서버",
+        "competitor": "Google, Outlook, iCloud, CalDAV 캘린더. Todoist, Google Tasks, Microsoft To Do"
+      },
+      {
+        "feature": "사용 환경과 셀프 호스팅",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), WhatsApp·Telegram·iMessage 채팅, Discord와 Slack 봇. Docker로 셀프 호스팅할 수 있고 PolyForm Noncommercial 라이선스의 소스 공개 방식입니다(WhatsApp과 iMessage는 호스팅 버전만)",
+        "competitor": "데스크톱이나 모바일 브라우저에서 사용. iOS와 Android 앱은 공개 베타. 셀프 호스팅은 trevorai.com에 설명이 없음(2026-12-19 기준). 데이터 내보내기와 계정 삭제는 설정에서"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅 버전은 월 ${{PRO_MONTHLY_PRICE}}의 유료 Pro 플랜 하나와 팀용 Enterprise뿐이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅은 개인용 등 비상업 용도에 한해 무료입니다(모델 사용료 별도). 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Free는 $0으로 캘린더 계정 1개, 스마트 스케줄링 제안, 집중 모드 포함. Pro는 연 결제 시 월 $5(연 $60), 월 결제 시 $6. 사이트에 따르면 가격에 가입 할인이 포함될 수 있다. 확인일 2026-12-19"
+      }
+    ],
+    "gaiaAdvantages": [
+      "매일 새 Gmail을 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 Gmail에 준비합니다",
+      "웹 앱, 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅, Discord·Slack 봇에서 쓸 수 있습니다",
+      "일정이나 연결된 앱의 이벤트로 워크플로가 실행되어, 요청하지 않아도 일이 진행됩니다",
+      "소스 공개 라이선스로 Docker 셀프 호스팅이 가능하며(개인·비상업 용도), Ollama로 완전 로컬 모델도 쓸 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "시간 블록에 특화되어 작업을 캘린더로 끌어다 놓을 수 있고 Plan My Day가 회의 사이 블록을 제안한다",
+      "무료 플랜과 연 결제 월 $5의 Pro 플랜이 있어 가격이 낮다",
+      "Todoist, Google Tasks, Microsoft To Do 같은 할 일 앱을 Google, Microsoft, iCloud, CalDAV 캘린더와 연결한다"
+    ],
+    "verdict": "회의 사이에 할 일을 끼워 넣고 하루를 시간 블록으로 짜는 시각적 플래너를 원한다면 Trevor AI를 고르세요. 받은편지함 분류, 채팅 요청 처리, 회의 이동, 스스로 도는 워크플로가 필요하고 할 일의 자동 배치는 필요 없다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "시간 블록은 Trevor AI가 GAIA보다 낫나요?",
+        "answer": "네. Trevor는 그 용도로 만들어졌습니다. 작업을 캘린더로 끌어다 놓을 수 있고 Plan My Day가 회의 사이의 시간 블록을 제안합니다. GAIA는 할 일 목록을 시간 블록에 자동 배치하지 않습니다. 평범한 요청으로 일정을 만들고 옮기고 확인하며, 겹치는 회의를 워크플로로 알려 승인받을 수 있습니다."
+      },
+      {
+        "question": "Trevor AI을(를) 셀프 호스팅할 수 있나요?",
+        "answer": "2026-12-19 기준 Trevor AI 공식 사이트에는 셀프 호스팅 버전이 소개되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있습니다(`curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`). 개인용 등 비상업 용도에 한해 무료이며 소스는 PolyForm Noncommercial 라이선스로 공개되어 있습니다. Docker, RAM 8GB, 2코어 이상, 디스크 20GB가 필요합니다."
+      },
+      {
+        "question": "Trevor AI의 요금은 GAIA와 어떻게 다른가요?",
+        "answer": "2026-12-19 기준 trevorai.com에는 무료 플랜과, 연 결제 월 $5(연 $60) 또는 월 결제 $6의 Pro 플랜이 나와 있고 가격에 가입 할인이 포함될 수 있다고 안내합니다. GAIA의 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅이 무료인 것은 개인용 등 비상업 용도에 한합니다."
+      },
+      {
+        "question": "Trevor AI도 GAIA처럼 이메일을 읽나요?",
+        "answer": "확인한 Trevor 페이지는 할 일과 캘린더를 설명할 뿐 받은편지함은 없고, 이메일 분류는 2026-12-19 기준 trevorai.com에 설명이 없습니다. GAIA의 받은편지함 데스크는 아침 브리핑 전에 새 Gmail을 답장, 처리, 참고, 스팸으로 분류하고, 아무것도 보내지 않은 채 답장 초안을 Gmail에 남깁니다."
+      }
+    ]
+  },
+  "fellow": {
+    "name": "Fellow",
+    "tagline": "Zoom·Meet·Teams용 보안 중심 AI 회의록 비서",
+    "description": "Fellow는 회의를 녹음하고 받아 적고 요약하며 할 일을 뽑아내는 AI 회의록 도구로 강력한 보안 통제를 갖췄습니다. GAIA는 회의를 녹음하지 않고 받은편지함, 캘린더, 워크플로를 다루는 선제적 비서입니다.",
+    "metaTitle": "Fellow 대안: 이메일과 캘린더를 다루는 AI 비서",
+    "metaDescription": "Fellow는 회의를 녹음하고 요약합니다. GAIA는 그 주변 업무를 맡아 Gmail을 분류하고 회의를 옮기며 채팅에서 워크플로를 실행합니다. 기능, 요금, 셀프 호스팅을 비교하세요.",
+    "keywords": [
+      "Fellow 대안",
+      "Fellow.app 대안",
+      "GAIA vs Fellow",
+      "AI 회의 비서",
+      "AI 회의록 대안",
+      "회의와 이메일 AI 비서",
+      "셀프 호스팅 AI 비서"
+    ],
+    "intro": "Fellow는 AI 회의록 도구입니다. Zoom, Google Meet, Microsoft Teams 회의와 대면 회의를 봇이 있든 없든 녹음하고 받아 적고 요약하며 할 일을 뽑아냅니다. 공식 페이지는 SOC 2 Type II, HIPAA, GDPR, 보존 정책, 감사 로그 등 보안과 거버넌스를 강하게 내세웁니다. GAIA는 다른 도구입니다. 회의 녹음용으로 만들어지지 않았습니다. 회의 주변의 일을 맡는 선제적 비서로, 평범한 요청으로 회의를 옮기고 캘린더를 확인하며, 새 Gmail을 분류하고 답장 초안을 쓰고, 도구에서 일이 생기면 워크플로를 실행하고, WhatsApp·Telegram·iMessage 채팅으로 답합니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 스스로 워크플로를 실행하는 선제적 개인 AI 비서",
+        "competitor": "개인정보, 보안, 거버넌스를 중시하는 팀을 위한 AI 회의록 도구. 회의를 녹음하고 받아 적고 요약하며 할 일을 찾아낸다"
+      },
+      {
+        "feature": "캘린더와 일정 조율",
+        "gaia": "Google 캘린더와 Outlook의 일정을 평범한 요청으로 만들고, 옮기고, 확인합니다. 예약 워크플로가 겹치는 회의를 찾아 옮길 일정을 제안하면 사용자가 승인합니다. 할 일 목록을 시간 블록에 자동 배치하지는 않습니다",
+        "competitor": "Zoom, Google Meet, Microsoft Teams, 대면 회의를 기록한다. 기능표에는 공동 아젠다, 회의 전 알림, 회의 후 요약이 있다. 다른 사람과 회의를 잡거나 옮기는 기능은 fellow.ai에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 아침 브리핑 전에 새 이메일을 모두 살펴 답장(할 일과 답장 초안), 처리, 참고, 스팸으로 분류합니다. 메일을 직접 보내지 않으며 초안은 Gmail에 남습니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성을 합니다",
+        "competitor": "이메일 도구가 아니다. Ask Fellow가 대화를 후속 메일과 문서로 만드는 일을 돕고 회의 맥락을 Claude, ChatGPT, Copilot과 연결할 수 있다"
+      },
+      {
+        "feature": "선제적 작업과 워크플로",
+        "gaia": "일정에 따라, 또는 연결된 앱에서 일이 생길 때(새 Gmail 메시지, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓) 워크플로를 실행하고, 결정이 필요한 일을 아침 브리핑으로 정리합니다",
+        "competitor": "회의 준비와 후속 조치를 위한 에이전트형 워크플로. 할 일은 Asana, Jira, Linear, ClickUp 등으로 보내고 회의 정보는 Salesforce와 HubSpot에 동기화한다"
+      },
+      {
+        "feature": "녹음과 컴플라이언스",
+        "gaia": "회의 녹음용으로 만들어지지 않았다. GAIA는 회의 주변의 캘린더, 이메일, 후속 조치를 다루며 승인 규칙은 도구별로 설정에서 정한다",
+        "competitor": "봇 있음·없음 녹음(Mac, Windows 데스크톱 앱), 동의 기록, 0일 보존, 편집 삭제, 감사 로그. SOC 2 Type II, HIPAA, GDPR를 따르며 회의 데이터로 AI를 학습시키지 않는다"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하고, 기억마다 보고 고치고 지울 수 있습니다",
+        "competitor": "Ask Fellow가 회의 노트 전반에 대한 질문에 답한다. 회의 맥락은 MCP 서버로 AI 도구에 제공할 수 있다"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet 등 37개 연동과 모든 MCP 서버",
+        "competitor": "Zoom, Google Meet, Microsoft Teams, Slack, Salesforce, HubSpot, Notion, Asana, Jira, Linear, Claude, ChatGPT, Zapier 등 50개 이상"
+      },
+      {
+        "feature": "사용 환경과 셀프 호스팅",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), WhatsApp·Telegram·iMessage 채팅, Discord와 Slack 봇. Docker로 셀프 호스팅할 수 있고 PolyForm Noncommercial 라이선스의 소스 공개 방식입니다(WhatsApp과 iMessage는 호스팅 버전만)",
+        "competitor": "웹, Mac과 Windows 데스크톱 앱, iOS와 Android 앱, Chrome 확장 프로그램. 셀프 호스팅 버전은 fellow.ai에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅 버전은 월 ${{PRO_MONTHLY_PRICE}}의 유료 Pro 플랜 하나와 팀용 Enterprise뿐이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅은 개인용 등 비상업 용도에 한해 무료입니다(모델 사용료 별도). 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Free는 사용자당 월 $0에 AI 노트 사용자당 평생 5건. Team은 사용자당 월 $7(연 결제, 월 결제 시 $11). Business는 $15(월 결제 $23). Enterprise는 연 결제 $25이며 10명부터. 확인일 2026-12-19"
+      }
+    ],
+    "gaiaAdvantages": [
+      "매일 새 Gmail을 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 Gmail에 준비합니다",
+      "웹 앱, 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅, Discord·Slack 봇에서 쓸 수 있습니다",
+      "일정이나 연결된 앱의 이벤트로 워크플로가 실행되어, 요청하지 않아도 일이 진행됩니다",
+      "소스 공개 라이선스로 Docker 셀프 호스팅이 가능하며(개인·비상업 용도), Ollama로 완전 로컬 모델도 쓸 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "회의를 녹음하고 받아 적고 요약하며 봇 없는 데스크톱 녹음과 대면 기록도 지원한다. GAIA는 하지 못하는 일",
+      "규제 산업 팀을 위한 컴플라이언스. SOC 2 Type II, HIPAA, GDPR, 0일 보존, 편집 삭제, SSO, 감사 로그",
+      "무료 플랜과 연 결제 사용자당 월 $7부터의 유료 플랜, 50개 이상의 연동"
+    ],
+    "verdict": "엔터프라이즈 수준의 보안과 보존 통제 아래 회의를 녹음하고 받아 적고 요약하고 싶다면 Fellow를 고르세요. 받은편지함 분류, 채팅으로 일정 옮기기, 도구에서 생긴 일로 워크플로 실행처럼 회의 주변의 일을 도와줄 비서가 필요하다면 GAIA를 고르세요. 해결하는 문제가 달라서 둘 다 쓰는 사람도 있을 것입니다.",
+    "faqs": [
+      {
+        "question": "회의록은 Fellow가 GAIA보다 낫나요?",
+        "answer": "네. Fellow는 Zoom, Google Meet, Microsoft Teams, 대면 회의를 녹음하고 받아 적고 요약하며 할 일을 뽑아냅니다. GAIA는 회의 녹음용으로 만들어지지 않았으므로 회의록은 Fellow가 더 알맞습니다."
+      },
+      {
+        "question": "Fellow을(를) 셀프 호스팅할 수 있나요?",
+        "answer": "2026-12-19 기준 Fellow 공식 사이트에는 셀프 호스팅 버전이 소개되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있습니다(`curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`). 개인용 등 비상업 용도에 한해 무료이며 소스는 PolyForm Noncommercial 라이선스로 공개되어 있습니다. Docker, RAM 8GB, 2코어 이상, 디스크 20GB가 필요합니다."
+      },
+      {
+        "question": "Fellow의 요금은 GAIA와 어떻게 다른가요?",
+        "answer": "2026-12-19 기준 fellow.ai에는 AI 노트 평생 5건의 무료 플랜, 연 결제 사용자당 월 $7(월 결제 $11)의 Team, $15(월 결제 $23)의 Business, 연 결제 $25이며 10명부터인 Enterprise가 나와 있습니다. GAIA의 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅이 무료인 것은 개인용 등 비상업 용도에 한합니다."
+      },
+      {
+        "question": "Fellow는 내 회의 데이터로 AI를 학습시키나요?",
+        "answer": "Fellow는 회의 녹음, 녹취록, 요약을 AI 모델 학습에 쓰지 않으며, 무료 플랜을 포함한 모든 플랜에 해당하고 AI 제공업체의 모델 학습에도 쓰이지 않는다고 밝힙니다. GAIA를 셀프 호스팅하면 데이터는 내 Docker 볼륨에 남습니다."
+      }
+    ]
+  },
+  "read-ai": {
+    "name": "Read AI",
+    "tagline": "AI 회의록 Read AI와 이메일로 부리는 비서 Ada",
+    "description": "Read AI는 Google Meet, Zoom, Teams 회의를 녹음하고 요약하며, Ada는 이메일로 일정 조율과 후속 조치를 맡기는 비서입니다. GAIA는 회의를 녹음하지 않고 받은편지함, 캘린더, 워크플로를 다루는 선제적 비서입니다.",
+    "metaTitle": "Read AI 대안: 받은편지함·캘린더·워크플로를 맡는 비서",
+    "metaDescription": "Read AI는 회의를 녹음해 요약하고 Ada는 이메일로 일정을 잡습니다. GAIA는 Gmail을 분류하고 회의를 옮기며 채팅에서 워크플로를 실행합니다. 기능, 요금, 셀프 호스팅을 비교하세요.",
+    "keywords": [
+      "Read AI 대안",
+      "Read.ai 대안",
+      "GAIA vs Read AI",
+      "Read AI Ada 대안",
+      "AI 회의 비서",
+      "회의와 이메일 AI 비서",
+      "셀프 호스팅 AI 비서"
+    ],
+    "intro": "Read AI는 AI 회의록 도구입니다. Google Meet, Zoom, Microsoft Teams 회의에 참여해 요약, 녹취록, 할 일을 만들고, Ask Read로 회의, 이메일, 메시지 전반에 대한 질문에 답합니다. 또 이메일로 부르는 디지털 트윈형 비서 Ada가 있어 일정 조율, 캘린더 정리, 후속 조치 추적, CRM 업데이트를 할 수 있습니다. GAIA는 회의 녹음용으로 만들어지지 않았습니다. 나머지 업무를 돕는 선제적 비서로, 평범한 요청으로 회의를 옮기고 캘린더를 확인하며, 새 Gmail을 분류하고 답장 초안을 쓰고, 도구에서 일이 생기면 워크플로를 실행하고, WhatsApp·Telegram·iMessage 채팅으로 답합니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 스스로 워크플로를 실행하는 선제적 개인 AI 비서",
+        "competitor": "요약, 녹취록, 할 일을 만드는 AI 회의록 도구. Ada는 이메일로 일정 조율, 후속 조치, CRM 업데이트를 맡기는 비서"
+      },
+      {
+        "feature": "캘린더와 일정 조율",
+        "gaia": "Google 캘린더와 Outlook의 일정을 평범한 요청으로 만들고, 옮기고, 확인합니다. 예약 워크플로가 겹치는 회의를 찾아 옮길 일정을 제안하면 사용자가 승인합니다. 할 일 목록을 시간 블록에 자동 배치하지는 않습니다",
+        "competitor": "Read AI의 Ada 페이지에 따르면 Ada는 일정 조율, 캘린더 정리, 충돌 해결, 후속 회의 설정을 할 수 있다. Read의 핵심은 Meet, Zoom, Teams 회의 기록"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 아침 브리핑 전에 새 이메일을 모두 살펴 답장(할 일과 답장 초안), 처리, 참고, 스팸으로 분류합니다. 메일을 직접 보내지 않으며 초안은 Gmail에 남습니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성을 합니다",
+        "competitor": "요약에 이메일과 캘린더 맥락을 활용한다. Ask Read는 회의, 이메일, 메시지 전반에 답하고, Ada는 발송 전에 초안을 함께 검토한다"
+      },
+      {
+        "feature": "선제적 작업과 워크플로",
+        "gaia": "일정에 따라, 또는 연결된 앱에서 일이 생길 때(새 Gmail 메시지, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓) 워크플로를 실행하고, 결정이 필요한 일을 아침 브리핑으로 정리합니다",
+        "competitor": "할 일은 Notion, Salesforce, HubSpot, Jira, Zapier 등으로 전달된다. Ada는 예약 업데이트를 보내고 CRM 업데이트를 적용할 수 있다"
+      },
+      {
+        "feature": "회의 기록",
+        "gaia": "회의 녹음용으로 만들어지지 않았다. GAIA는 회의 주변의 캘린더, 이메일, 후속 조치를 다루며 승인 규칙은 도구별로 설정에서 정한다",
+        "competitor": "Google Meet, Zoom, Microsoft Teams 지원. Windows, macOS, Android, iPhone 앱과 Chrome 확장 프로그램이 있고 대면 회의는 모바일로 기록할 수 있다"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하고, 기억마다 보고 고치고 지울 수 있습니다",
+        "competitor": "회의에서 공유된 내용이 팀이 검색할 수 있는 맥락이 된다. Ada는 사용자에게서 배운다고 소개된다"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet 등 37개 연동과 모든 MCP 서버",
+        "competitor": "Google Meet, Zoom, Teams, Gmail, Outlook, Slack, Google 캘린더, Salesforce, HubSpot, Notion, Asana, Linear, Jira, Zapier. Claude 커넥터, ChatGPT 앱, MCP 서버도 제공"
+      },
+      {
+        "feature": "사용 환경과 셀프 호스팅",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), WhatsApp·Telegram·iMessage 채팅, Discord와 Slack 봇. Docker로 셀프 호스팅할 수 있고 PolyForm Noncommercial 라이선스의 소스 공개 방식입니다(WhatsApp과 iMessage는 호스팅 버전만)",
+        "competitor": "웹, 데스크톱과 모바일 앱, Chrome 확장 프로그램. Ada는 이메일로 사용. 셀프 호스팅 버전은 read.ai에 설명이 없음(2026-12-19 기준). EU와 CA 호스팅은 Enterprise+에 표기"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅 버전은 월 ${{PRO_MONTHLY_PRICE}}의 유료 Pro 플랜 하나와 팀용 Enterprise뿐이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅은 개인용 등 비상업 용도에 한해 무료입니다(모델 사용료 별도). 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Free는 $0으로 월 5회 회의. Pro는 연 결제 시 사용자당 월 $15(월 결제 $19.75). Enterprise는 $22.50(월 결제 $29.75). Enterprise+는 $29.75(월 결제 $39.75). Ada의 가격은 read.ai에 표기되어 있지 않음(2026-12-19 기준). 확인일 2026-12-19"
+      }
+    ],
+    "gaiaAdvantages": [
+      "매일 새 Gmail을 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 Gmail에 준비합니다",
+      "웹 앱, 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅, Discord·Slack 봇에서 쓸 수 있습니다",
+      "일정이나 연결된 앱의 이벤트로 워크플로가 실행되어, 요청하지 않아도 일이 진행됩니다",
+      "소스 공개 라이선스로 Docker 셀프 호스팅이 가능하며(개인·비상업 용도), Ollama로 완전 로컬 모델도 쓸 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "Google Meet, Zoom, Teams, 대면 회의를 기록하고 요약, 녹취록, 할 일을 만든다. GAIA는 하지 못하는 일",
+      "Ada가 일정 조율, 후속 조치, CRM 업데이트를 Read가 회의에서 얻은 내용 위에서 이메일로 부리는 비서로 묶는다",
+      "월 5회 회의의 무료 플랜, 연 결제 사용자당 월 $15부터의 유료 플랜, Claude 커넥터, ChatGPT 앱, MCP 서버"
+    ],
+    "verdict": "회의를 녹음하고 요약해 검색할 수 있게 하고, 그 맥락 위에서 이메일로 일정 조율과 후속 조치를 맡기고 싶다면 Read AI를 고르세요. 매일 Gmail 받은편지함 분류, 채팅으로 일정 옮기기, 도구에서 생긴 일로 워크플로 실행처럼 나머지 업무를 도와줄 비서가 필요하다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "회의록은 Read AI가 GAIA보다 낫나요?",
+        "answer": "네. Read AI는 Google Meet, Zoom, Microsoft Teams 회의에 참여해 요약, 녹취록, 할 일을 만들고 데스크톱과 모바일 앱도 있습니다. GAIA는 회의 녹음용으로 만들어지지 않았으므로 회의록은 Read AI가 더 알맞습니다."
+      },
+      {
+        "question": "Read AI을(를) 셀프 호스팅할 수 있나요?",
+        "answer": "2026-12-19 기준 Read AI 공식 사이트에는 셀프 호스팅 버전이 소개되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있습니다(`curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`). 개인용 등 비상업 용도에 한해 무료이며 소스는 PolyForm Noncommercial 라이선스로 공개되어 있습니다. Docker, RAM 8GB, 2코어 이상, 디스크 20GB가 필요합니다."
+      },
+      {
+        "question": "Read AI의 요금은 GAIA와 어떻게 다른가요?",
+        "answer": "2026-12-19 기준 read.ai에는 월 5회 회의의 무료 플랜, 연 결제 사용자당 월 $15(월 결제 $19.75)의 Pro, $22.50(월 결제 $29.75)의 Enterprise, $29.75(월 결제 $39.75)의 Enterprise+가 나와 있습니다. GAIA의 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅이 무료인 것은 개인용 등 비상업 용도에 한합니다."
+      },
+      {
+        "question": "Ada가 GAIA 같은 비서를 대체할 수 있나요?",
+        "answer": "Ada는 일정 조율, 후속 조치, CRM 업데이트, 지난 회의의 맥락 제공을 맡는다고 소개되며, ada@read.ai로 이메일을 보내 쓰고 사용자의 동의가 있을 때만 움직입니다. GAIA는 Gmail 받은편지함을 분류하고, 도구에서 생긴 일로 워크플로를 실행하고, 채팅으로 답하지만 회의는 녹음하지 않습니다. 일이 회의에서 시작하는지 받은편지함에서 시작하는지에 따라 맞는 쪽이 다릅니다."
+      }
+    ]
+  },
+  "toki": {
+    "name": "Toki",
+    "tagline": "처리할 일을 찾아내 끝까지 챙기는 AI 에이전트",
+    "description": "Toki는 Orion Arm의 AI 에이전트로 이메일, 캘린더, Slack에서 열려 있는 일을 찾고 캘린더를 동기화하며 승인을 받아 후속 조치를 합니다. WhatsApp 비서는 2026년 2월 15일에 종료되었습니다. GAIA는 WhatsApp·Telegram·iMessage에서 쓸 수 있습니다.",
+    "metaTitle": "Toki 대안: WhatsApp·Telegram에서 쓰는 AI 비서",
+    "metaDescription": "Toki의 WhatsApp 비서는 2026년 2월 15일에 종료되었습니다. GAIA는 WhatsApp, Telegram, iMessage에서 동작하며 캘린더, Gmail, 워크플로를 다룹니다. 요금제를 비교하세요.",
+    "keywords": [
+      "Toki 대안",
+      "Toki AI 대안",
+      "Toki WhatsApp 대안",
+      "Toki 캘린더 대안",
+      "GAIA vs Toki",
+      "WhatsApp AI 캘린더 비서",
+      "Telegram AI 비서",
+      "셀프 호스팅 AI 비서"
+    ],
+    "intro": "Toki는 WhatsApp 안의 AI 캘린더 비서로 시작했습니다. 공식 사이트는 이제 WhatsApp의 Toki가 2026년 2월 15일에 종료되었다며 Toki 앱 사용을 안내합니다. 지금의 Toki는 iPhone, iPad, Apple Watch, Mac, Android, PC, 웹용 앱으로, 이메일, 캘린더, Slack에서 열려 있는 \"안건\"을 찾아 끝날 때까지 챙기고, 이메일을 보내거나 회의를 옮기기 전에 먼저 묻는 AI 에이전트입니다. WhatsApp, Telegram, iMessage에서 쓰는 비서를 원한다면 GAIA가 그렇습니다. 평범한 요청으로 회의를 옮기고 캘린더를 확인하며, 새 Gmail을 분류하고, 도구에서 일이 생기면 워크플로를 실행하고, 직접 고칠 수 있는 기억을 유지합니다.",
+    "rows": [
+      {
+        "feature": "핵심 접근 방식",
+        "gaia": "실제 사용하는 도구 안에서 일하고, 일정에 따라 또는 연결된 앱에서 일이 생길 때 스스로 워크플로를 실행하는 선제적 개인 AI 비서",
+        "competitor": "이메일, 캘린더, Slack 등에서 \"안건\"(일과 생활에서 열려 있는 일)을 찾아내 승인을 받아 진행시키는 AI 에이전트"
+      },
+      {
+        "feature": "캘린더와 일정 조율",
+        "gaia": "Google 캘린더와 Outlook의 일정을 평범한 요청으로 만들고, 옮기고, 확인합니다. 예약 워크플로가 겹치는 회의를 찾아 옮길 일정을 제안하면 사용자가 승인합니다. 할 일 목록을 시간 블록에 자동 배치하지는 않습니다",
+        "competitor": "Google, Outlook, Apple, iCloud, Samsung 캘린더를 동기화하며 충돌과 겹침을 감지하고, 확인 메일과 여유 시간이 있는 예약 링크를 제공한다. Toki 자체 llms.txt에 따르면 캘린더를 자동으로 배치하거나 재배치하지는 않는다"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 데스크가 매일 아침 브리핑 전에 새 이메일을 모두 살펴 답장(할 일과 답장 초안), 처리, 참고, 스팸으로 분류합니다. 메일을 직접 보내지 않으며 초안은 Gmail에 남습니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성을 합니다",
+        "competitor": "이메일에 연결해 답장 초안을 쓰고 재촉하며, 이메일을 보내거나 회의를 옮기기 전에 먼저 묻는다"
+      },
+      {
+        "feature": "선제적 작업과 워크플로",
+        "gaia": "일정에 따라, 또는 연결된 앱에서 일이 생길 때(새 Gmail 메시지, 캘린더 일정, GitHub 이슈, Slack 메시지, Linear 티켓) 워크플로를 실행하고, 결정이 필요한 일을 아침 브리핑으로 정리합니다",
+        "competitor": "Super에는 선제적 에이전트, Pro에는 24시간 선제적 에이전트가 있다. Pro는 전용 클라우드 컴퓨터를 갖추고 그것이 조사와 로그인이 필요한 작업을 맡고 앱을 닫아도 계속 진행한다"
+      },
+      {
+        "feature": "알림과 입력",
+        "gaia": "웹과 데스크톱 앱에서 음성 대화(데스크톱에서는 단축키와 기기 내 \"Hey GAIA\" 호출어), WhatsApp·Telegram·iMessage 채팅도 지원",
+        "competitor": "말하거나 입력하거나 스크린샷을 공유해 일정, 할 일, 알림을 만든다. 중요한 알림은 Call Me가 전화로 알려준다"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억하고, 기억마다 보고 고치고 지울 수 있습니다",
+        "competitor": "Toki Wiki가 Toki가 아는 사람, 고객, 파트너, 장소마다 페이지를 두며 직접 고칠 수 있다. Pro와 Super에서 제공"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet 등 37개 연동과 모든 MCP 서버",
+        "competitor": "Google 캘린더, Gmail, Outlook, Slack, Microsoft Teams, Notion, Jira, Calendly 등"
+      },
+      {
+        "feature": "사용 환경과 셀프 호스팅",
+        "gaia": "웹 앱, 데스크톱 앱(macOS, Windows, Linux), WhatsApp·Telegram·iMessage 채팅, Discord와 Slack 봇. Docker로 셀프 호스팅할 수 있고 PolyForm Noncommercial 라이선스의 소스 공개 방식입니다(WhatsApp과 iMessage는 호스팅 버전만)",
+        "competitor": "iPhone, iPad, Apple Watch, Mac, Android, Windows, Linux, 웹. WhatsApp의 Toki는 2026년 2월 15일에 종료. 셀프 호스팅 버전은 toki.com에 설명이 없음(2026-12-19 기준)"
+      },
+      {
+        "feature": "요금",
+        "gaia": "호스팅 버전은 월 ${{PRO_MONTHLY_PRICE}}의 유료 Pro 플랜 하나와 팀용 Enterprise뿐이며 무료 호스팅 플랜은 없습니다. 셀프 호스팅은 개인용 등 비상업 용도에 한해 무료입니다(모델 사용료 별도). 기업은 엔터프라이즈 라이선스가 필요합니다",
+        "competitor": "Free는 $0이며 캘린더 3개까지 동기화. Super는 월 $9.99, Pro는 월 $19.99이고 연 결제 시 30% 절약, 첫 구독자에게 7일 무료 체험. 확인일 2026-12-19"
+      }
+    ],
+    "gaiaAdvantages": [
+      "웹 앱, 데스크톱 앱, WhatsApp·Telegram·iMessage 채팅, Discord·Slack 봇에서 쓸 수 있습니다",
+      "매일 새 Gmail을 아침 브리핑 전에 답장, 처리, 참고, 스팸으로 분류하고 답장 초안을 Gmail에 준비합니다",
+      "일정이나 연결된 앱의 이벤트로 워크플로가 실행되어, 요청하지 않아도 일이 진행됩니다",
+      "소스 공개 라이선스로 Docker 셀프 호스팅이 가능하며(개인·비상업 용도), Ollama로 완전 로컬 모델도 쓸 수 있습니다"
+    ],
+    "competitorAdvantages": [
+      "이메일, 캘린더, Slack에서 열려 있는 안건을 스스로 찾아 끝날 때까지 챙긴다",
+      "iPhone, Android, Apple Watch, Mac, Windows 네이티브 앱이 있고 중요한 알림은 전화로 알려주는 Call Me가 있다",
+      "진입 가격이 낮다. $0 플랜, 월 $9.99의 Super, 첫 구독자 7일 무료 체험"
+    ],
+    "verdict": "이메일과 캘린더의 열린 안건을 찾아 챙겨 주는 앱 중심 에이전트를 원하고 예약 링크와 전화 알림도 쓰고 싶다면 Toki를 고르세요. WhatsApp, Telegram, iMessage 안의 비서, 매일 Gmail 분류, 도구에서 생긴 일로 돌아가는 워크플로, 개인용 셀프 호스팅을 원한다면 GAIA를 고르세요.",
+    "faqs": [
+      {
+        "question": "WhatsApp의 Toki는 어떻게 되었나요?",
+        "answer": "Toki 공식 사이트는 WhatsApp의 Toki가 2026년 2월 15일에 종료되었다며 Toki 앱을 쓰라고 안내합니다. 지금 Toki는 iPhone, iPad, Apple Watch, Mac, Android, PC, 웹을 제시합니다. GAIA의 호스팅 버전은 WhatsApp, Telegram, iMessage에서 대화할 수 있습니다."
+      },
+      {
+        "question": "캘린더 관리는 Toki가 GAIA보다 낫나요?",
+        "answer": "다른 점보다 비슷한 점이 많습니다. Toki는 여러 캘린더를 동기화하고, 충돌을 감지하고, 예약 링크를 제공하고, 회의를 옮기기 전에 묻고, 캘린더를 자동으로 배치하지 않는다고 밝힙니다. GAIA는 평범한 요청으로 Google 캘린더와 Outlook 일정을 만들고 옮기고 확인하며, 워크플로로 겹치는 회의를 알려 승인받을 수 있습니다. 할 일을 자동 배치하지는 않습니다. Toki에는 GAIA가 내세우지 않는 예약 링크와 Call Me 알림이 있습니다."
+      },
+      {
+        "question": "Toki을(를) 셀프 호스팅할 수 있나요?",
+        "answer": "2026-12-19 기준 Toki 공식 사이트에는 셀프 호스팅 버전이 소개되어 있지 않습니다. GAIA는 Docker로 셀프 호스팅할 수 있습니다(`curl -fsSL https://heygaia.io/install.sh | sh` 후 `gaia up`). 개인용 등 비상업 용도에 한해 무료이며 소스는 PolyForm Noncommercial 라이선스로 공개되어 있습니다. Docker, RAM 8GB, 2코어 이상, 디스크 20GB가 필요합니다."
+      },
+      {
+        "question": "Toki의 요금은 GAIA와 어떻게 다른가요?",
+        "answer": "2026-12-19 기준 toki.com에는 캘린더 3개까지 동기화하는 무료 플랜, 월 $9.99의 Super, 월 $19.99의 Pro가 나와 있으며 첫 구독자에게 7일 무료 체험, 연 결제 30% 할인이 있습니다. GAIA의 호스팅 Pro 플랜은 월 ${{PRO_MONTHLY_PRICE}}이며 무료 호스팅 플랜도 무료 체험도 없습니다. 셀프 호스팅이 무료인 것은 개인용 등 비상업 용도에 한합니다."
+      }
+    ]
+  },
+  "meta-ai": {
+    "name": "Meta AI",
+    "tagline": "WhatsApp, Instagram, Messenger, Facebook 안에 들어 있는 Meta의 무료 어시스턴트",
+    "description": "Meta AI는 Meta 앱에 내장된 어시스턴트로, 일상 사용은 무료입니다. GAIA는 내 이메일, 캘린더, 할 일 안에서 스스로 움직이고, 워크플로를 자동 실행하며, 직접 편집하는 메모리를 갖고, 비상업 용도로 셀프 호스팅할 수 있는 어시스턴트입니다.",
+    "metaTitle": "Meta AI 대안: 이메일과 캘린더까지 챙기는 AI 비서",
+    "metaDescription": "Meta AI는 WhatsApp과 Instagram에서 무료입니다. GAIA는 Gmail, 캘린더, 할 일을 스스로 처리합니다. 기능과 가격을 솔직하게 비교합니다.",
+    "keywords": [
+      "Meta AI 대안",
+      "GAIA vs Meta AI",
+      "Meta AI vs GAIA",
+      "이메일 캘린더 AI 어시스턴트",
+      "선제적 AI 어시스턴트",
+      "셀프 호스팅 AI 어시스턴트",
+      "Meta AI 대안 생산성"
+    ],
+    "intro": "도달 범위로는 Meta AI를 따라가기 어렵습니다. WhatsApp, Instagram, Messenger, Facebook 안에 있고, 일상 사용은 무료이며, 유료 Meta One 요금제는 이미지와 동영상 생성 한도를 늘려 줍니다. 하루 종일 여는 앱에서 빠른 답, 이미지, 동영상이 필요하다면 든든한 기본 선택입니다. GAIA는 다른 일을 합니다. Gmail이나 Outlook, 캘린더, 할 일, 30개가 넘는 도구에 연결해 매일 새 이메일을 훑고, 답장 초안을 만들어 두고 발송은 직접 하게 하며, 연결된 앱에서 일이 생기면 워크플로를 실행하고, 선호를 보고 편집하고 삭제할 수 있는 메모리에 기억합니다. 유료 제품이고 모든 면에서 Meta보다 작지만, 내 일 속으로 들어가는 깊이가 다릅니다.",
+    "rows": [
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 도구 안에서 일하는 선제적 어시스턴트. 일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 워크플로 실행",
+        "competitor": "Facebook, Instagram, Messenger, WhatsApp에 내장된 범용 어시스턴트. meta.ai 데스크톱 사이트도 있으며 질문, 계획, 글쓰기, 이미지와 동영상 제작에 사용"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 담당이 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 할 일을 만들며 초안을 Gmail에 남깁니다. 메일은 직접 보내지 않습니다",
+        "competitor": "확인한 Meta 페이지에는 Gmail이나 Outlook 받은편지함을 다루는 기능이 나와 있지 않음"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 평범한 말로 만들고, 옮기고, 확인합니다. 예약 실행 워크플로가 겹치는 회의를 찾아 옮길 일정을 제안하고 승인은 사용자가 합니다",
+        "competitor": "확인한 Meta 페이지에는 캘린더 편집이 나와 있지 않음"
+      },
+      {
+        "feature": "워크플로와 트리거",
+        "gaia": "일정에 맞춰, 또는 Gmail 새 메일, 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 올 때 실행",
+        "competitor": "확인한 Meta AI 페이지에는 나와 있지 않음. 기업 고객 응대용으로는 별도의 Business Agent가 있음"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억. 기억을 하나씩 보고, 편집하고, 삭제할 수 있음",
+        "competitor": "Meta 앱 안에서 개인화는 있지만 항목별 편집은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "사용 위치",
+        "gaia": "웹 앱, macOS, Windows, Linux 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇",
+        "competitor": "Facebook, Instagram, Messenger, WhatsApp, 그리고 데스크톱의 meta.ai"
+      },
+      {
+        "feature": "이미지와 동영상",
+        "gaia": "이미지 생성과 아티팩트. 동영상 생성은 없음",
+        "competitor": "Meta의 Muse 모델로 이미지와 동영상을 만들고 편집. 유료 Meta One 요금제에서 한도가 늘어남"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, HubSpot, 모든 MCP 서버를 포함한 37개 연동",
+        "competitor": "Meta 자체 앱에 내장. 외부 업무 도구와의 연결은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요",
+        "competitor": "불가. Meta AI는 Meta 서버에서 실행됨"
+      },
+      {
+        "feature": "가격",
+        "gaia": "유료 Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 요금제와 무료 체험 없음",
+        "competitor": "일상 사용은 무료. Meta One Core는 월 $7.99, Premium은 월 $19.99로 미디어 생성이 늘어남 (Meta, 2026년 9월)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "Gmail, Outlook, 캘린더, 할 일 안에서 일하며 옆에서 답만 하는 게 아니라 실제로 처리",
+      "일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 스스로 워크플로 실행",
+      "메모리를 하나씩 보고 편집하고 삭제 가능",
+      "웹과 데스크톱 외에 WhatsApp, Telegram, iMessage, Slack, Discord에서도 이용",
+      "소스 공개이며 개인 및 기타 비상업 용도로 셀프 호스팅 가능"
+    ],
+    "competitorAdvantages": [
+      "일상 사용은 무료이고, 수십억 명이 이미 여는 앱에 내장",
+      "Meta의 Muse 모델로 이미지와 동영상 생성. 동영상은 GAIA가 따라가지 못함",
+      "작은 회사가 따라갈 수 없는 Meta의 규모와 모델 투자"
+    ],
+    "verdict": "WhatsApp, Instagram, Facebook 안에서 답, 계획, 이미지와 동영상 제작에 쓸 무료 어시스턴트를 원하면 Meta AI를 고르세요. 고민이 내 일, 곧 이메일, 캘린더, 할 일과 주변 도구에 있고, 뒤에서 처리하되 민감한 작업 전에는 승인받고 싶다면 GAIA입니다. 해결하는 문제가 달라서 둘 다 쓰는 사람도 많을 겁니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 정리는 Meta AI와 GAIA 중 어느 쪽이 낫나요?",
+        "answer": "확인한 Meta 페이지에는 Gmail이나 Outlook 받은편지함을 다루는 기능이 나와 있지 않습니다. GAIA의 받은편지함 담당은 Gmail 새 메일을 매일 훑어 답장, 처리, 참고, 스팸으로 나누고 할 일을 만들며 초안을 Gmail에 남깁니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성이 가능하고, 자동 받은편지함 담당은 Gmail 전용입니다."
+      },
+      {
+        "question": "Meta AI는 무료인가요? GAIA는 얼마인가요?",
+        "answer": "Meta는 Meta AI의 일상 사용이 계속 무료라고 밝혔고, 미디어 생성을 늘리는 Meta One Core는 월 $7.99, Premium은 월 $19.99입니다. GAIA의 호스팅 버전은 유료이며 Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. GAIA 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 모델 비용은 직접 부담합니다."
+      },
+      {
+        "question": "Meta AI를 셀프 호스팅할 수 있나요?",
+        "answer": "할 수 없습니다. Meta AI는 Meta 앱과 meta.ai에서 실행됩니다. GAIA는 Docker로(RAM 8GB, 2코어 이상, 디스크 20GB) 개인 및 기타 비상업 용도에 한해 셀프 호스팅할 수 있습니다. 기업이 운영하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "Meta AI는 나에 대해 기억하나요? 편집할 수 있나요?",
+        "answer": "Meta AI는 Meta 앱 안에서 개인화하지만, 개별 기억의 편집은 확인한 페이지에 나와 있지 않습니다. GAIA는 선호, 사람, 계획을 장기 기억으로 저장하고 하나씩 보고 편집하고 삭제할 수 있게 합니다."
+      },
+      {
+        "question": "Meta에 합류한 Manus는 어떻게 되나요?",
+        "answer": "Manus는 2025년 12월 29일 Meta 합류를 발표했고, 구독은 계속 자체 앱과 웹사이트에서 판매하고 운영한다고 밝혔습니다. 자세한 내용은 Manus 비교 페이지를 참고하세요."
+      }
+    ]
+  },
+  "alexa-plus": {
+    "name": "Amazon Alexa+",
+    "tagline": "Echo 기기, Alexa.com, Alexa 앱에서 쓰는 Amazon의 생성형 AI 알렉사",
+    "description": "Alexa+는 Amazon의 가정용 AI 어시스턴트로, Echo와 Fire TV에서 음성으로 쓰며 Prime 회원은 무료입니다. GAIA는 업무용 선제적 어시스턴트로 Gmail, 캘린더, 할 일을 스스로 처리하고, 워크플로를 실행하며, 편집 가능한 메모리를 갖고, 비상업 용도로 셀프 호스팅할 수 있습니다.",
+    "metaTitle": "Alexa+ 대안: Gmail과 일정까지 처리하는 업무용 GAIA",
+    "metaDescription": "Alexa+는 Prime에서 무료이며 Echo와 집에 맞춰져 있습니다. GAIA는 Gmail, 캘린더, 할 일 안에서 일합니다. 둘을 솔직하게 비교합니다.",
+    "keywords": [
+      "Alexa+ 대안",
+      "Alexa+ vs GAIA",
+      "GAIA vs Alexa+",
+      "Alexa Plus 대안 업무",
+      "이메일 캘린더 AI 어시스턴트",
+      "선제적 AI 어시스턴트",
+      "셀프 호스팅 AI 어시스턴트"
+    ],
+    "intro": "집 안에서는 Alexa+가 가장 유리한 자리에 있습니다. 미국에서는 Amazon Prime 회원에게 무료이고, Echo와 Fire TV는 물론 Alexa.com과 Alexa 앱에서 쓸 수 있으며, 대화 맥락을 기억하고, 테이크아웃 주문, 식당 예약, 차량 호출, 수리 일정 잡기까지 해 줍니다. 주방의 음성 어시스턴트가 스마트홈 루틴까지 챙기길 원한다면 Alexa+를 넘기기 어렵습니다. GAIA는 스마트 스피커가 아닙니다. Gmail이나 Outlook, 캘린더, 할 일, 30개가 넘는 도구에 연결하는 업무용 어시스턴트로, 매일 새 이메일을 훑고, 답장 초안을 만들어 두고 발송은 직접 하게 하며, 연결된 앱에서 일이 생기면 워크플로를 실행하고, 기억한 내용을 보고 편집하고 삭제하게 해 줍니다. 웹과 데스크톱 앱에서 말을 걸거나 WhatsApp, Telegram, iMessage로 메시지를 보낼 수 있습니다. 휴대폰 앱도 스피커도 없고, 유료입니다.",
+    "rows": [
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 업무 도구 안에서 일하는 선제적 어시스턴트. 일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 워크플로 실행",
+        "competitor": "Amazon Nova와 Anthropic 모델로 동작하는 가정용 생성형 AI 어시스턴트. 대화, 쇼핑, 계획, 예약, 스마트홈 제어에 사용"
+      },
+      {
+        "feature": "사용 위치",
+        "gaia": "웹 앱, macOS, Windows, Linux 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇. 휴대폰 앱과 스마트 스피커는 없음",
+        "competitor": "Echo, Fire TV, 태블릿, Alexa.com, Alexa 앱. Amazon 발표는 미국 고객 대상"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 담당이 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 마감일이 있는 할 일을 만들며 초안을 Gmail에 남깁니다. 메일은 직접 보내지 않습니다",
+        "competitor": "Amazon 페이지에는 학교 일정을 이메일로 Alexa+에 보내 가족 캘린더에 넣는 예가 있음. 받은편지함 분류나 답장 초안은 나와 있지 않음"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 평범한 말로 만들고, 옮기고, 확인합니다. 겹치는 회의 중 무엇을 옮길지 제안할 수 있고 승인은 사용자가 합니다",
+        "competitor": "Amazon에 따르면 가족 캘린더를 조율함. 업무용 캘린더 편집은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "현실 세계에서의 작업",
+        "gaia": "연결된 앱 안에서 작업하고, 샌드박스에서 코드를 실행하고, 클라우드 브라우저로 탐색하며, 데스크톱에서는 화면을 읽을 수 있음. 마우스를 움직이거나 다른 앱에 입력할 수는 없음",
+        "competitor": "테이크아웃 주문, 식당 검색과 예약, 차량 호출, 집 수리 같은 서비스 일정 잡기"
+      },
+      {
+        "feature": "워크플로와 트리거",
+        "gaia": "일정에 맞춰, 또는 Gmail 새 메일, 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 올 때 실행",
+        "competitor": "Ring 카메라와 함께 평소와 다른 패턴을 알려 줌. 업무용 앱이 트리거하는 워크플로는 나와 있지 않음"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억. 기억을 하나씩 보고, 편집하고, 삭제할 수 있음",
+        "competitor": "맥락을 기억해 대화가 며칠에 걸쳐 이어질 수 있음. 항목별 편집은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "음성",
+        "gaia": "웹과 데스크톱 앱에서 음성 대화가 가능하고, 데스크톱에서는 기기에서 감지하는 호출어 Hey GAIA 지원",
+        "competitor": "Echo 등 Alexa 기기에서는 음성이 핵심 경험"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료. 셀프 호스팅에서는 음성과 브라우저 자동화를 쓸 수 없음",
+        "competitor": "불가. Alexa+는 Amazon 클라우드에서 실행됨"
+      },
+      {
+        "feature": "가격",
+        "gaia": "유료 Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 요금제와 무료 체험 없음",
+        "competitor": "Prime 회원은 무료, Prime 없이는 월 $19.99, Alexa.com과 앱에서는 사용량 제한이 있는 무료 채팅 제공 (Amazon, 미국, 2026년 9월 업데이트)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "업무를 위해 만들어짐. Gmail, Outlook, 캘린더, 할 일, Slack, GitHub, Linear 등 지원",
+      "일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 스스로 워크플로 실행",
+      "메모리를 하나씩 보고 편집하고 삭제 가능",
+      "WhatsApp, Telegram, iMessage 등 이미 쓰는 채팅 앱에서 이용",
+      "소스 공개이며 개인 및 기타 비상업 용도로 셀프 호스팅 가능"
+    ],
+    "competitorAdvantages": [
+      "Prime 회원에게 무료이고, 집에 이미 있는 기기로 온 가족이 사용",
+      "Echo, Fire TV, 태블릿에서 음성 중심이며, GAIA에 없는 스마트홈과 Ring 연동 제공",
+      "Amazon의 카탈로그와 파트너가 뒷받침하는 쇼핑, 예약, 차량 호출, 집 서비스"
+    ],
+    "verdict": "집을 위한 음성 어시스턴트가 필요하고 이미 Prime에 가입했으며 Echo 기기가 있다면 Alexa+를 고르세요. 받은편지함, 캘린더, 할 일을 뒤에서 처리하고 민감한 작업 전에 물어보는 어시스턴트가 필요하면 GAIA입니다. 겹치는 부분이 거의 없어서 집에서는 Alexa+, 일할 때는 GAIA로 나눠 쓰는 사람도 많을 겁니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 관리는 Alexa+와 GAIA 중 어느 쪽이 낫나요?",
+        "answer": "Amazon 페이지에는 학교 일정을 이메일로 Alexa+에 보내 가족 캘린더에 넣는 예가 있지만 받은편지함 분류는 나와 있지 않습니다. GAIA의 받은편지함 담당은 Gmail 새 메일을 매일 훑어 답장, 처리, 참고, 스팸으로 나누고 할 일을 만들며 초안을 Gmail에 남깁니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성이 가능하고, 자동 받은편지함 담당은 Gmail 전용입니다."
+      },
+      {
+        "question": "Alexa+는 무료인가요? GAIA는 얼마인가요?",
+        "answer": "Alexa+는 미국 Prime 회원에게 무료이고 Prime 없이는 월 $19.99이며, Alexa.com과 Alexa 앱에서 제한된 무료 채팅을 쓸 수 있습니다. GAIA의 호스팅 버전은 유료이며 Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. GAIA 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 모델 비용은 직접 부담합니다."
+      },
+      {
+        "question": "Alexa+를 셀프 호스팅할 수 있나요?",
+        "answer": "할 수 없습니다. Alexa+는 Amazon 클라우드와 Alexa 기기에서 실행됩니다. GAIA는 Docker로(RAM 8GB, 2코어 이상, 디스크 20GB) 개인 및 기타 비상업 용도에 한해 셀프 호스팅할 수 있습니다. 셀프 호스팅 설치에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "GAIA도 Alexa+처럼 스마트 스피커에서 동작하나요?",
+        "answer": "아니요. GAIA는 웹과 데스크톱 앱에서 음성 대화와 데스크톱 호출어 Hey GAIA를 지원하지만 스마트 스피커나 휴대폰 앱은 없습니다. WhatsApp, Telegram, iMessage로 메시지를 보낼 수도 있습니다."
+      },
+      {
+        "question": "Alexa+는 어떤 모델로 동작하나요?",
+        "answer": "Amazon은 Alexa+가 Amazon Nova와 Anthropic의 대규모 언어 모델로 동작한다고 밝혔습니다. GAIA는 셀프 호스팅 시 OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama 중에서 고를 수 있습니다."
+      }
+    ]
+  },
+  "manus": {
+    "name": "Manus",
+    "tagline": "리서치, 앱과 슬라이드 제작, 자동화를 하는 범용 AI 에이전트. 현재 Meta의 일원",
+    "description": "Manus는 리서치, 웹사이트와 앱 제작, 슬라이드와 동영상 제작, 자동화를 크레딧 요금제로 처리하는 범용 AI 에이전트입니다. GAIA는 내 이메일, 캘린더, 할 일에 집중한 선제적 어시스턴트로 워크플로, 편집 가능한 메모리, 채팅 앱, 비상업 셀프 호스팅을 지원합니다.",
+    "metaTitle": "Manus 대안: 이메일과 캘린더를 맡기는 AI 에이전트",
+    "metaDescription": "Manus는 크레딧으로 앱 제작과 리서치를 합니다. GAIA는 Gmail, 캘린더, 할 일 안에서 스스로 일합니다. 기능과 가격을 솔직하게 비교합니다.",
+    "keywords": [
+      "Manus 대안",
+      "GAIA vs Manus",
+      "Manus vs GAIA",
+      "Manus AI 대안",
+      "이메일 캘린더 AI 에이전트",
+      "선제적 AI 어시스턴트",
+      "Manus AI 가격",
+      "셀프 호스팅 AI 에이전트"
+    ],
+    "intro": "Manus는 구매할 수 있는 범용 에이전트 중 가장 유능한 축에 속합니다. 수백 개 출처를 병렬로 조사하고, 웹사이트와 모바일 앱을 만들고, 슬라이드와 동영상을 제작하고, 클라우드 컴퓨터를 24시간 돌리며, Gmail, Google 캘린더, Outlook, Slack, Notion, Linear는 물론 모든 MCP 서버와 연결됩니다. 하루 300 크레딧의 무료 요금제와 데스크톱, 모바일 앱이 있고, 2025년 12월에는 자체 구독을 유지한 채 Meta에 합류한다고 발표했습니다. GAIA는 일부러 범위를 좁혔습니다. 내 받은편지함, 캘린더, 할 일을 중심으로 하며, 매일 Gmail 새 메일을 훑어 직접 보낼 초안을 남기고, 일정에 맞춰 또는 연결된 앱에서 일이 생기면 워크플로를 실행하며, 요청하지 않은 일은 먼저 묻고, 보고 편집하고 삭제할 수 있는 메모리를 둡니다. WhatsApp, Telegram, iMessage, Slack, Discord에서 쓸 수 있고 비상업 용도로 셀프 호스팅도 가능합니다. 무언가를 만들어 줄 에이전트가 필요하면 Manus가 더 강하고, 하루를 정리해 줄 에이전트가 필요하면 GAIA입니다.",
+    "rows": [
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 도구 안에서 일하는 선제적 어시스턴트. 일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 워크플로 실행",
+        "competitor": "리서치, 웹사이트와 앱, 슬라이드, 동영상, 자동화를 하는 범용 에이전트. 크레딧 예산으로 사용"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 담당이 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 할 일을 만들며 초안을 Gmail에 남깁니다. 메일은 직접 보내지 않습니다",
+        "competitor": "받은편지함 정리, 답장 초안, 회의 준비를 하는 Gmail 커넥터와 이메일을 작업으로 바꾸는 Mail Manus"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 만들고, 옮기고, 확인합니다. 겹치는 회의 중 무엇을 옮길지 제안할 수 있고 승인은 사용자가 합니다",
+        "competitor": "회의 계획, 일정 잡기, 준비, 일정 등록을 하는 Google 캘린더와 Outlook 커넥터"
+      },
+      {
+        "feature": "워크플로와 트리거",
+        "gaia": "일정에 맞춰, 또는 Gmail 새 메일, 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 올 때 실행",
+        "competitor": "반복 작업 자동화(Free 2개, Pro 20개)와 에이전트와 봇을 24시간 돌리는 Cloud Computer"
+      },
+      {
+        "feature": "리서치와 제작",
+        "gaia": "웹 검색과 페이지 읽기, 샌드박스에서 코드 실행, 아티팩트, 이미지 생성. 앱 제작과 배포, 동영상 제작은 하지 않음",
+        "competitor": "수백 개 출처에 걸친 Wide Research, 웹과 모바일 앱 제작, 슬라이드, 디자인, 동영상 생성"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억. 기억을 하나씩 보고, 편집하고, 삭제할 수 있음",
+        "competitor": "Projects가 프로젝트 지식을 모으고 Agent Skills가 전문성을 패키지로 만듦. 항목별 메모리 편집은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "사용 위치",
+        "gaia": "웹 앱, macOS, Windows, Linux 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇. 휴대폰 앱은 없음",
+        "competitor": "웹, macOS와 Windows 데스크톱 앱, iOS와 Android 앱"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, HubSpot, 모든 MCP 서버를 포함한 37개 연동",
+        "competitor": "MCP 커넥터, Zapier를 통한 8,000개 이상의 앱, Gmail, Google 캘린더, Outlook, Slack, Notion, GitHub, Linear, HubSpot 등의 커넥터"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요",
+        "competitor": "확인한 Manus 페이지에는 나와 있지 않음. Manus는 싱가포르에서 운영하며 자체 앱과 사이트로 구독을 판매한다고 밝힘"
+      },
+      {
+        "feature": "가격",
+        "gaia": "유료 Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 요금제와 무료 체험 없음",
+        "competitor": "Free는 하루 300 크레딧, Pro는 월 4,000 크레딧, Max는 월 40,000 크레딧, 그 외 Team과 Enterprise (manus.im/pricing, 2026년 12월. 달러 가격은 페이지 텍스트에 나오지 않음)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "내 받은편지함, 캘린더, 할 일을 중심으로 만들어졌고, 메일을 열기 전에 답장 초안까지 준비",
+      "요청한 범위를 넘는 작업 전에 먼저 묻고, 설정에서 도구별 규칙 지정 가능",
+      "메모리를 하나씩 보고 편집하고 삭제 가능",
+      "WhatsApp, Telegram, iMessage, Slack, Discord에서 이용",
+      "소스 공개이며 개인 및 기타 비상업 용도로 셀프 호스팅 가능, 크레딧 대신 월 정액"
+    ],
+    "competitorAdvantages": [
+      "웹사이트, 모바일 앱, 슬라이드, 동영상, 병렬 대규모 리서치 등 GAIA가 만들지 않는 결과물의 폭이 훨씬 넓음",
+      "하루 300 크레딧의 무료 요금제와 에이전트를 24시간 돌리는 Cloud Computer",
+      "iOS와 Android 앱, 브라우저 오퍼레이터, Zapier를 포함한 방대한 커넥터 목록"
+    ],
+    "verdict": "리서치 보고서, 웹사이트, 앱, 슬라이드, 동영상처럼 결과물을 만들어 줄 에이전트가 필요하고 크레딧 관리가 부담스럽지 않다면 Manus를 고르세요. 이메일, 캘린더, 할 일을 매일 정리하고 요청 범위를 넘는 작업 전에 확인하며 비상업 용도로 내 서버에서 돌리고 싶다면 GAIA입니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 정리는 Manus와 GAIA 중 어느 쪽이 낫나요?",
+        "answer": "Manus에는 받은편지함 정리와 답장 초안을 하는 Gmail 커넥터와 이메일을 작업으로 바꾸는 Mail Manus가 있어 이 일도 할 수 있습니다. GAIA의 받은편지함 담당은 이를 위해 설계되었으며, 아침 브리핑 전에 Gmail 새 메일을 매일 훑어 답장, 처리, 참고, 스팸으로 나누고 할 일과 초안을 Gmail에 준비합니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성이 가능하고, 자동 받은편지함 담당은 Gmail 전용입니다."
+      },
+      {
+        "question": "Manus 가격은 GAIA와 비교해 어떤가요?",
+        "answer": "Manus는 하루 300 크레딧의 무료 요금제, 월 4,000 크레딧의 Pro, 월 40,000 크레딧의 Max가 있습니다. 페이지에서 달러 가격은 움직이는 숫자로만 표시되므로 manus.im/pricing에서 확인하세요. GAIA의 호스팅 버전은 유료이며 Pro는 월 ${{PRO_MONTHLY_PRICE}}이며 크레딧 계량이 없습니다. GAIA 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 모델 비용은 직접 부담합니다."
+      },
+      {
+        "question": "Manus는 어떻게 되었나요? Meta 소유인가요?",
+        "answer": "Manus는 2025년 12월 29일 Meta 합류를 발표했습니다. 구독은 계속 자체 앱과 웹사이트에서 판매하고 운영하며 싱가포르에서 계속 운영한다고 밝혔습니다. 2026년 12월 현재 Manus는 계속 운영 중인 제품입니다."
+      },
+      {
+        "question": "Manus를 셀프 호스팅할 수 있나요?",
+        "answer": "확인한 Manus 페이지에는 셀프 호스팅이 나와 있지 않습니다. GAIA는 Docker로(RAM 8GB, 2코어 이상, 디스크 20GB) 개인 및 기타 비상업 용도에 한해 셀프 호스팅할 수 있습니다. 셀프 호스팅 설치에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "GAIA도 Manus처럼 웹사이트와 슬라이드를 만들 수 있나요?",
+        "answer": "아니요. GAIA는 웹 검색, 페이지 읽기, 샌드박스 코드 실행, 아티팩트 생성, 이미지 생성은 하지만 앱 제작과 배포나 동영상 생성은 하지 않습니다. 그게 주된 용도라면 Manus가 더 맞습니다."
+      }
+    ]
+  },
+  "chatgpt-agent": {
+    "name": "ChatGPT agent",
+    "tagline": "OpenAI의 에이전트 모드. 지금은 ChatGPT의 Work 도구와 클라우드 브라우저로 통합",
+    "description": "ChatGPT 에이전트 모드는 더 이상 제공되지 않습니다. OpenAI는 같은 종류의 작업을 ChatGPT의 Work 도구, 클라우드 브라우저, 예약 및 이벤트 기반 작업으로 제공합니다. GAIA는 이메일, 캘린더, 할 일에 집중한 선제적 어시스턴트로 편집 가능한 메모리, 채팅 앱, 비상업 셀프 호스팅을 지원합니다.",
+    "metaTitle": "ChatGPT agent 대안: 이메일과 일정을 맡기는 AI 에이전트",
+    "metaDescription": "ChatGPT 에이전트 모드는 Work와 클라우드 브라우저로 대체되었습니다. GAIA는 Gmail, 캘린더, 할 일을 스스로 처리합니다. 솔직한 비교입니다.",
+    "keywords": [
+      "ChatGPT agent 대안",
+      "ChatGPT 에이전트 모드 종료",
+      "GAIA vs ChatGPT agent",
+      "ChatGPT agent 어떻게 됐나",
+      "ChatGPT agent vs GAIA",
+      "이메일 캘린더 AI 에이전트",
+      "선제적 AI 어시스턴트",
+      "셀프 호스팅 AI 에이전트"
+    ],
+    "intro": "OpenAI 도움말 센터는 분명히 말합니다. \"ChatGPT agent mode is no longer available.\" 에이전트 모드가 하던 일은 ChatGPT 안으로 옮겨졌습니다. 작업을 설명하고, 탭이 나뉘어 보이면 Work를 고르면, ChatGPT가 클라우드 브라우저로 페이지를 읽고 지원되는 사이트(로그인이 필요한 곳 포함)에서 클릭하며, 노트북을 닫아도 계속 일하고, 입력이 필요하면 멈춥니다. OpenAI는 Plus 이상에서 새 Gmail, Slack 메시지, GitHub 풀 리퀘스트에 반응하는 예약 작업과 이벤트 기반 작업, 그리고 음성, 코딩용 Codex, 최신 모델도 제공한다고 안내합니다. 기능이 많고 유료 Plus 요금제부터 시작합니다. GAIA는 더 좁습니다. 내 받은편지함, 캘린더, 할 일을 중심으로, 받은편지함 담당이 매일 Gmail 새 메일을 훑어 초안을 Gmail에 남기고, 워크플로는 일정에 맞춰 또는 연결된 앱에서 일이 생길 때 실행되며, 요청 범위를 넘는 작업 전에는 먼저 묻고, 메모리는 보고 편집하고 삭제할 수 있습니다. WhatsApp, Telegram, iMessage에서 쓸 수 있고 비상업 용도로 셀프 호스팅도 가능합니다.",
+    "rows": [
+      {
+        "feature": "상태",
+        "gaia": "활발히 개발 중. 웹, 데스크톱, 채팅 앱을 지금 사용 가능",
+        "competitor": "에이전트 모드는 종료됨. OpenAI 도움말 센터는 더 이상 사용할 수 없다며 Work와 클라우드 브라우저를 안내함. 페이지에 종료 날짜는 나와 있지 않음"
+      },
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 도구 안에서 일하는 선제적 어시스턴트. 일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 워크플로 실행",
+        "competitor": "작업을 설명하면 ChatGPT가 연결된 앱, 클라우드 브라우저, 파일, 코드를 사용해 수행하는 범용 어시스턴트. 소프트웨어 작업에는 Codex"
+      },
+      {
+        "feature": "브라우저와 컴퓨터 사용",
+        "gaia": "클라우드 브라우저에서의 브라우저 작업, 그리고 macOS에서 스크린샷, 클립보드, 앱 열기. 마우스를 움직이거나 다른 앱에 입력할 수는 없음",
+        "competitor": "공개 사이트와 로그인한 사이트에서 페이지를 읽고 버튼을 누르는 클라우드 브라우저. 로그인이나 확인이 필요하면 멈추고 사용자가 떠나도 계속 작업. Free와 Go에서는 사용 불가"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 담당이 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 할 일을 만들며 초안을 Gmail에 남깁니다. 메일은 직접 보내지 않습니다",
+        "competitor": "이벤트 기반 작업으로 새 Gmail 같은 연결된 앱의 이벤트에 반응할 수 있음. 매일 돌아가는 받은편지함 담당은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 만들고, 옮기고, 확인합니다. 겹치는 회의 중 무엇을 옮길지 제안할 수 있고 승인은 사용자가 합니다",
+        "competitor": "연결된 앱과 플러그인으로 동작. 캘린더 편집의 세부 내용은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "워크플로와 트리거",
+        "gaia": "일정에 맞춰, 또는 Gmail 새 메일, 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 올 때 실행",
+        "competitor": "예약 작업, 그리고 Plus, Pro, Business, Enterprise에서 새 Gmail, 새 Slack 채널 메시지, GitHub 풀 리퀘스트 활동에 반응하는 이벤트 기반 작업"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억. 기억을 하나씩 보고, 편집하고, 삭제할 수 있음",
+        "competitor": "메모리는 Free에서는 제한적, Plus와 Pro에서는 확장됨. 항목별 편집은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "사용 위치",
+        "gaia": "웹 앱, macOS, Windows, Linux 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇. 휴대폰 앱은 없음",
+        "competitor": "웹, iOS와 Android 앱, 허용하면 로컬 파일을 쓸 수 있는 데스크톱 앱"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요",
+        "competitor": "불가. ChatGPT는 폐쇄형 호스팅 제품이며, 내 콘텐츠를 모델 학습에서 제외하는 옵트아웃이 있음"
+      },
+      {
+        "feature": "가격",
+        "gaia": "유료 Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 요금제와 무료 체험 없음",
+        "competitor": "Free $0, Go $8, Plus, Pro는 월 $100부터. Business와 Enterprise는 사용자당 (chatgpt.com/pricing, 2026년 12월)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "새 Gmail을 매일 분류하고 요청하지 않아도 초안을 준비해 두는 받은편지함 담당",
+      "요청한 범위를 넘는 작업 전에 먼저 묻고, 설정에서 도구별 규칙 지정 가능",
+      "메모리를 하나씩 보고 편집하고 삭제 가능",
+      "WhatsApp, Telegram, iMessage, Slack, Discord에서 이용",
+      "소스 공개이며 개인 및 기타 비상업 용도로 셀프 호스팅 가능"
+    ],
+    "competitorAdvantages": [
+      "OpenAI의 최신 모델과 Codex, 음성, 이미지 도구를 포함한 훨씬 넓은 기능",
+      "로그인한 사이트에서 동작하고 컴퓨터를 닫아도 계속되는 클라우드 브라우저",
+      "무료 요금제, Go $8, Plus로 GAIA의 단일 유료 요금제보다 낮은 진입 가격"
+    ],
+    "verdict": "클라우드 브라우저, 최신 모델, 풍부한 도구를 갖춘 가장 폭넓은 범용 어시스턴트와 에이전트를 원하면 ChatGPT가 안전한 선택이고 Plus는 GAIA보다 저렴합니다. 이메일, 캘린더, 할 일을 매일 정리하고, 민감한 작업 전에 승인을 받고, 비상업 용도로 셀프 호스팅하고 싶다면 GAIA가 맞습니다. 예전 에이전트 모드는 더 이상 없으므로 비교 대상은 ChatGPT의 Work 도구입니다.",
+    "faqs": [
+      {
+        "question": "ChatGPT 에이전트 모드는 어떻게 되었나요?",
+        "answer": "OpenAI 도움말 센터에 따르면 ChatGPT 에이전트 모드는 더 이상 제공되지 않습니다. 이제 메시지 상자에 작업을 설명하고, 탭이 나뉘어 있으면 Work를 고르면 ChatGPT가 클라우드 브라우저로 지원되는 사이트의 단계를 수행할 수 있습니다. 에이전트 모드가 종료된 날짜는 페이지에 나와 있지 않습니다."
+      },
+      {
+        "question": "받은편지함 정리는 ChatGPT와 GAIA 중 어느 쪽이 낫나요?",
+        "answer": "ChatGPT는 Plus 이상에서 새 Gmail에 반응하는 이벤트 기반 작업을 실행할 수 있지만, 매일 돌아가는 받은편지함 담당은 확인한 페이지에 나와 있지 않습니다. GAIA의 받은편지함 담당은 Gmail 새 메일을 매일 훑어 답장, 처리, 참고, 스팸으로 나누고 할 일과 초안을 Gmail에 준비합니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성이 가능하고, 자동 받은편지함 담당은 Gmail 전용입니다."
+      },
+      {
+        "question": "ChatGPT 가격은 GAIA와 비교해 어떤가요?",
+        "answer": "ChatGPT는 무료 요금제, 월 $8의 Go, Plus, 월 $100부터의 Pro가 있습니다. GAIA의 호스팅 버전은 유료이며 Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. GAIA 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 모델 비용은 직접 부담합니다."
+      },
+      {
+        "question": "ChatGPT를 셀프 호스팅할 수 있나요?",
+        "answer": "할 수 없습니다. ChatGPT는 OpenAI 서버에서 실행됩니다. GAIA는 Docker로(RAM 8GB, 2코어 이상, 디스크 20GB) 개인 및 기타 비상업 용도에 한해 셀프 호스팅할 수 있습니다. 셀프 호스팅 설치에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "GAIA에도 ChatGPT 같은 클라우드 브라우저가 있나요?",
+        "answer": "GAIA는 호스팅 서비스에서 클라우드 브라우저로 브라우저 작업을 실행할 수 있지만 셀프 호스팅 설치에서는 쓸 수 없습니다. ChatGPT의 클라우드 브라우저가 더 완성도가 높아서, 로그인한 사이트에서 동작하고, 로그인이나 확인이 필요하면 멈추며, 컴퓨터를 닫아도 계속됩니다."
+      }
+    ]
+  },
+  "perplexity-comet": {
+    "name": "Perplexity Comet",
+    "tagline": "웹을 읽고 직접 동작하는 어시스턴트를 갖춘 Perplexity의 무료 AI 브라우저",
+    "description": "Comet은 Perplexity의 무료 AI 브라우저로, 페이지 요약, 탭 간 작업, 웹사이트 조작을 하는 어시스턴트 패널을 갖췄습니다. GAIA는 브라우저 없이 Gmail, 캘린더, 할 일 안에서 스스로 일하고, 워크플로를 실행하며, 편집 가능한 메모리를 갖고, 비상업 용도로 셀프 호스팅할 수 있는 어시스턴트입니다.",
+    "metaTitle": "Comet 대안: 브라우저 없이 이메일과 일정을 맡기는 AI",
+    "metaDescription": "Comet은 웹에서 동작하는 무료 AI 브라우저입니다. GAIA는 브라우저 없이 Gmail, 캘린더, 할 일 안에서 일합니다. 차이를 솔직하고 쉽게 비교합니다.",
+    "keywords": [
+      "Perplexity Comet 대안",
+      "Comet 브라우저 대안",
+      "GAIA vs Perplexity Comet",
+      "Comet vs GAIA",
+      "AI 브라우저 대안",
+      "이메일 캘린더 AI 어시스턴트",
+      "선제적 AI 어시스턴트",
+      "셀프 호스팅 AI 어시스턴트"
+    ],
+    "intro": "Comet은 웹이 있는 곳에 어시스턴트를 둡니다. Mac, Windows, iOS, Android용 Perplexity의 무료 AI 브라우저로, 보고 있는 페이지 옆에 어시스턴트 패널이 열립니다. 페이지를 요약하고, 질문에 답하고, 열린 탭에서 맥락을 가져오고, 계속 브라우징하는 동안 웹사이트에서 작업을 수행하며, 원하는 만큼 작업을 병렬로 돌릴 수 있습니다. Perplexity 자체 페이지는 받은편지함 관리부터 식료품 주문까지 맡길 수 있다고 하며, 관리자 제어, 감사 로그, SOC 2 Type II와 HIPAA 준수를 갖춘 Comet Enterprise도 있습니다. 일이 브라우저 탭 안에서 이뤄진다면 Comet이 자연스러운 선택이고 비용도 들지 않습니다. GAIA는 브라우저 안에 있지 않습니다. Gmail이나 Outlook, 캘린더, 할 일, 30개가 넘는 도구에 직접 연결하므로 브라우저를 닫아도 계속 일합니다. 받은편지함 담당이 매일 Gmail 새 메일을 훑어 직접 보낼 초안을 남기고, 워크플로는 일정에 맞춰 또는 연결된 앱에서 일이 생길 때 실행되며, 메모리는 보고 편집하고 삭제할 수 있습니다. WhatsApp, Telegram, iMessage에서도 쓸 수 있습니다.",
+    "rows": [
+      {
+        "feature": "기본 접근",
+        "gaia": "실제 도구에 연결되는 선제적 어시스턴트. 일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 워크플로 실행",
+        "competitor": "AI 브라우저. 탭 옆의 어시스턴트 패널이 페이지를 요약하고, 질문에 답하고, 브라우징 중 웹사이트에서 작업을 수행"
+      },
+      {
+        "feature": "사용 위치",
+        "gaia": "웹 앱, macOS, Windows, Linux 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇. 휴대폰 앱은 없음",
+        "competitor": "Mac, Windows, iOS, Android용 Comet 브라우저. 지원은 브라우저 안에서 이뤄짐"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 브라우저가 열려 있지 않아도 받은편지함 담당이 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 할 일을 만들며 초안을 Gmail에 남깁니다. 메일은 직접 보내지 않습니다",
+        "competitor": "Perplexity는 탭 내용으로 이메일 답장 초안을 쓰고 받은편지함 관리를 맡기는 것을 소개함. 매일 돌아가는 받은편지함 담당은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "캘린더",
+        "gaia": "Google 캘린더와 Outlook 일정을 평범한 말로 만들고, 옮기고, 확인합니다. 겹치는 회의 중 무엇을 옮길지 제안할 수 있고 승인은 사용자가 합니다",
+        "competitor": "Perplexity는 Comet이 도울 수 있는 일로 캘린더 정리를 꼽음. 세부 내용은 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "웹 브라우징",
+        "gaia": "웹 검색과 페이지 읽기, 클라우드 브라우저에서의 브라우저 작업. 직접 브라우징하는 브라우저는 아님",
+        "competitor": "브라우저 자체. 어시스턴트가 열린 페이지를 읽고, @로 지정한 탭들 사이에서 작업하며, 웹사이트 작업을 병렬로 수행"
+      },
+      {
+        "feature": "워크플로와 트리거",
+        "gaia": "일정에 맞춰, 또는 Gmail 새 메일, 일정, GitHub 이슈, Slack 메시지, Linear 티켓이 올 때 실행",
+        "competitor": "예약 또는 이벤트 기반 워크플로는 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "메모리",
+        "gaia": "선호, 사람, 계획을 대화를 넘나들며 장기 기억. 기억을 하나씩 보고, 편집하고, 삭제할 수 있음",
+        "competitor": "요청할 때마다 열린 페이지의 보이는 텍스트, 제목, 메타데이터를 가져옴. 편집 가능한 장기 메모리는 확인한 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "팀과 규정 준수",
+        "gaia": "팀용 Enterprise 요금제. PolyForm Noncommercial 라이선스의 소스 공개",
+        "competitor": "Comet Enterprise는 도메인 차단, 브라우저 승인, 모든 질의와 에이전트 단계의 감사 로그, MDM 배포, SOC 2 Type II와 HIPAA 준수를 추가"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요. 셀프 호스팅에서는 음성과 브라우저 자동화를 쓸 수 없음",
+        "competitor": "불가. Comet은 내려받아 쓰는 브라우저로 Perplexity 서비스에 기반함"
+      },
+      {
+        "feature": "가격",
+        "gaia": "유료 Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 요금제와 무료 체험 없음",
+        "competitor": "Comet은 무료이며 Perplexity는 무료 버전을 항상 제공하겠다고 밝힘. Comet Enterprise 가격은 나와 있지 않음 (perplexity.ai/comet, 2026년 12월)"
+      }
+    ],
+    "gaiaAdvantages": [
+      "이메일, 캘린더, 할 일에 직접 연결해 동작하므로 브라우저가 열려 있지 않아도 계속됨",
+      "매일 돌아가는 받은편지함 담당과 새 메일, 일정, GitHub, Slack, Linear로 시작되는 워크플로",
+      "메모리를 하나씩 보고 편집하고 삭제 가능",
+      "WhatsApp, Telegram, iMessage, Slack, Discord에서 이용",
+      "소스 공개이며 개인 및 기타 비상업 용도로 셀프 호스팅 가능"
+    ],
+    "competitorAdvantages": [
+      "무료이며, 웹 작업 대부분이 이미 이뤄지는 브라우저에 어시스턴트가 내장",
+      "보고 있는 페이지를 읽고, 다른 탭의 맥락을 가져오고, 어떤 웹사이트에서든 병렬로 작업 수행",
+      "GAIA가 따라가지 못하는 기업용 제어, 감사 로그, SOC 2 Type II와 HIPAA 준수"
+    ],
+    "verdict": "일이 주로 브라우저 탭 안에서 이뤄지고 페이지를 읽고, 탭을 비교하고, 사이트를 대신 돌아다녀 주는 무료 어시스턴트를 원하면 Comet을 고르세요. 받은편지함, 캘린더, 할 일을 직접 연결로 뒤에서 처리하고, 워크플로, 편집 가능한 메모리, 비상업 셀프 호스팅까지 원한다면 GAIA입니다. 브라우징에는 Comet, 하루의 잡무에는 GAIA를 쓰는 조합도 가능합니다.",
+    "faqs": [
+      {
+        "question": "받은편지함 관리는 Comet과 GAIA 중 어느 쪽이 낫나요?",
+        "answer": "Perplexity는 탭 내용으로 답장 초안을 쓰고 받은편지함 관리를 맡기는 것을 소개하지만 매일 돌아가는 받은편지함 담당은 나와 있지 않습니다. GAIA의 받은편지함 담당은 브라우저 없이 Gmail 새 메일을 매일 훑어 답장, 처리, 참고, 스팸으로 나누고 할 일과 초안을 Gmail에 준비합니다. Outlook에서는 요청 시 읽기, 검색, 초안 작성이 가능하고, 자동 받은편지함 담당은 Gmail 전용입니다."
+      },
+      {
+        "question": "Comet은 무료인가요? GAIA는 얼마인가요?",
+        "answer": "Perplexity에 따르면 Comet은 무료입니다. GAIA의 호스팅 버전은 유료이며 Pro는 월 ${{PRO_MONTHLY_PRICE}}입니다. GAIA 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고, 모델 비용은 직접 부담합니다."
+      },
+      {
+        "question": "Comet을 셀프 호스팅할 수 있나요?",
+        "answer": "할 수 없습니다. Comet은 내려받아 쓰는 브라우저로 Perplexity 서비스와 함께 동작합니다. GAIA는 Docker로(RAM 8GB, 2코어 이상, 디스크 20GB) 개인 및 기타 비상업 용도에 한해 셀프 호스팅할 수 있습니다. 셀프 호스팅 설치에서는 브라우저 자동화를 쓸 수 없습니다."
+      },
+      {
+        "question": "GAIA도 Comet처럼 브라우저로 동작하나요?",
+        "answer": "아니요. GAIA는 브라우저가 아닙니다. 앱에 직접 연결하며, 호스팅 서비스에서는 클라우드 브라우저로 브라우저 작업을 실행할 수 있습니다. 보고 있는 페이지를 읽고 열린 탭 사이에서 작업하는 어시스턴트를 원한다면 Comet이 더 맞습니다."
+      },
+      {
+        "question": "Comet은 어떤 기기에서 쓸 수 있나요?",
+        "answer": "Perplexity에 따르면 Comet은 Mac, Windows, iOS, Android에서 사용할 수 있습니다. GAIA는 웹 앱과 macOS, Windows, Linux 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅을 제공하며 휴대폰 앱은 없습니다."
+      }
+    ]
+  },
+  "open-assistant": {
+    "name": "Open Assistant",
+    "tagline": "LAION의 커뮤니티 채팅 어시스턴트 프로젝트. 2023년 10월 완료되어 종료",
+    "description": "Open Assistant는 무료 채팅형 언어 모델을 만들려는 LAION의 커뮤니티 프로젝트로, 2023년 10월 25일 완료가 선언되었고 호스팅 데모는 사라졌습니다. GAIA는 이메일, 캘린더, 할 일에서 일하는 현역 어시스턴트로 워크플로, 편집 가능한 메모리, 비상업 셀프 호스팅을 지원합니다.",
+    "metaTitle": "Open Assistant 대안: 지금도 관리되는 AI 어시스턴트",
+    "metaDescription": "Open Assistant는 2023년 10월 종료되었고 데모도 사라졌습니다. GAIA는 Gmail, 캘린더, 할 일을 다루는 현역 어시스턴트입니다. 무엇이 대신하고 무엇이 아닌지 정리합니다.",
+    "keywords": [
+      "Open Assistant 대안",
+      "Open Assistant LAION 종료",
+      "Open Assistant 어떻게 됐나",
+      "OpenAssistant 대안",
+      "Open Assistant vs GAIA",
+      "GAIA vs Open Assistant",
+      "셀프 호스팅 AI 어시스턴트",
+      "오픈소스 채팅 어시스턴트 대안"
+    ],
+    "intro": "Open Assistant는 누구나 훌륭한 채팅형 언어 모델을 쓸 수 있게 하겠다는 LAION의 프로젝트로, 크라우드소싱 데이터 수집으로 만들어졌습니다. 2023년 4월에 공개되었고, 2023년 10월 25일 공동 창업자가 \"OpenAssistant is Completed!\"라고 발표했습니다. 저장소 README에는 이제 프로젝트가 완료되었고, 온라인 데모는 더 이상 제공되지 않으며, 최종 oasst2 데이터셋과 모델은 Hugging Face에서 내려받을 수 있다고 적혀 있습니다. 따라서 지금 Open Assistant를 찾아도 호스팅 채팅은 없고 따라갈 활발한 개발도 없습니다. GAIA는 다른 종류의 제품이므로 무엇을 대신하고 무엇을 대신하지 못하는지 분명히 해 둡니다. GAIA는 내려받는 오픈 모델이 아닙니다. Gmail이나 Outlook, 캘린더, 할 일, 30개가 넘는 도구 안에서 일하는, 관리되고 있는 어시스턴트입니다. 일정에 맞춰 또는 연결된 앱에서 일이 생길 때 워크플로를 실행하고, 보고 편집하고 삭제할 수 있는 메모리를 두며, 로컬 Ollama 모델을 포함해 원하는 모델로 비상업 용도 셀프 호스팅이 가능합니다.",
+    "rows": [
+      {
+        "feature": "상태",
+        "gaia": "활발히 개발 중. 웹, 데스크톱, 채팅 앱을 지금 사용 가능",
+        "competitor": "종료됨. 2023년 10월 25일 프로젝트 완료가 발표되었고 저장소 README에도 끝났다고 적혀 있음"
+      },
+      {
+        "feature": "정체",
+        "gaia": "실제 도구 안에서 일하는 선제적 어시스턴트. 일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 워크플로 실행",
+        "competitor": "개방형 채팅 언어 모델을 만들려던 커뮤니티 프로젝트. 데이터 수집 사이트와 채팅 프런트엔드가 있었음"
+      },
+      {
+        "feature": "호스팅 채팅",
+        "gaia": "호스팅 웹 앱, 데스크톱 앱, WhatsApp, Telegram, iMessage 채팅, Discord와 Slack 봇",
+        "competitor": "온라인 데모는 더 이상 제공되지 않음"
+      },
+      {
+        "feature": "모델과 데이터",
+        "gaia": "자체 모델은 없음. 호스팅 GAIA는 모델을 알아서 고르고, 셀프 호스팅에서는 OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이, 로컬 Ollama 모델 중에서 선택",
+        "competitor": "모델은 계속 내려받을 수 있고 최종 oasst2 데이터셋은 Hugging Face에 공개되어 있음"
+      },
+      {
+        "feature": "이메일",
+        "gaia": "Gmail을 연결하면 받은편지함 담당이 새 메일을 답장, 처리, 참고, 스팸으로 분류하고 할 일을 만들며 초안을 Gmail에 남깁니다. 메일은 직접 보내지 않습니다",
+        "competitor": "이메일 제품이 아님. 프로젝트 페이지에는 받은편지함 처리에 대한 설명이 없음"
+      },
+      {
+        "feature": "캘린더와 할 일",
+        "gaia": "Google 캘린더와 Outlook 일정을 만들고, 옮기고, 확인하며 할 일을 관리하고 Todoist, Linear, Asana, ClickUp, Trello, Google Tasks와 함께 동작",
+        "competitor": "프로젝트 페이지에 나와 있지 않음"
+      },
+      {
+        "feature": "워크플로와 메모리",
+        "gaia": "워크플로는 일정에 맞춰, 또는 Gmail, 캘린더, GitHub, Slack, Linear의 새 이벤트로 실행. 장기 메모리는 보고 편집하고 삭제 가능",
+        "competitor": "GitHub 설명에는 서드파티 시스템과 상호작용하고 정보를 동적으로 가져올 수 있다고 되어 있음. 예약 워크플로와 편집 가능한 메모리는 나와 있지 않음"
+      },
+      {
+        "feature": "연동",
+        "gaia": "Gmail, Outlook, Google 캘린더, Slack, Notion, GitHub, Linear, Jira, 모든 MCP 서버를 포함한 37개 연동",
+        "competitor": "관리되는 연동 세트는 제공되지 않음"
+      },
+      {
+        "feature": "셀프 호스팅",
+        "gaia": "PolyForm Noncommercial 라이선스의 소스 공개. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이며, 기업은 엔터프라이즈 라이선스가 필요. Docker, RAM 8GB, 2코어 이상, 디스크 20GB 필요",
+        "competitor": "저장소는 개발용으로 Docker로 로컬 실행할 수 있지만 프로젝트는 더 이상 관리되지 않음"
+      },
+      {
+        "feature": "가격",
+        "gaia": "유료 Pro 요금제 하나로 월 ${{PRO_MONTHLY_PRICE}}, 팀용 Enterprise 별도. 무료 호스팅 요금제와 무료 체험 없음",
+        "competitor": "구매할 호스팅 서비스는 없음. 모델과 데이터는 Hugging Face에서 내려받을 수 있으며, 라이선스 조건은 확인한 페이지에 나와 있지 않음"
+      }
+    ],
+    "gaiaAdvantages": [
+      "지금도 관리되며 바로 쓸 수 있는 호스팅 앱이 있음",
+      "대화만 하는 것이 아니라 Gmail, Outlook, 캘린더, 할 일 안에서 일함",
+      "일정에 맞춰, 또는 연결된 앱에서 일이 생길 때 스스로 워크플로 실행",
+      "메모리를 하나씩 보고 편집하고 삭제 가능",
+      "소스 공개이며 개인 및 기타 비상업 용도로 셀프 호스팅 가능, Ollama로 로컬 모델 사용 가능"
+    ],
+    "competitorAdvantages": [
+      "커뮤니티가 만든 개방형 데이터셋과 내려받을 수 있는 모델. 공급업체도 구독도 없음",
+      "데이터 수집 방식과 oasst2 데이터셋이 모델 개발자에게 여전히 유용한 연구 프로젝트",
+      "내려받는 모델만 원한다면 비용이 없음. 다만 더 이상 업데이트되지 않음"
+    ],
+    "verdict": "Open Assistant는 끝났으므로 가입할 곳도 관리하는 사람도 없습니다. 내려받는 모델이나 oasst2 데이터셋을 연구나 실험에 쓰고 싶다면 Hugging Face에 여전히 있습니다. 이메일, 캘린더, 할 일을 처리하는 실제로 동작하는 어시스턴트를 원한다면 GAIA가 관리되는 선택지이며, 유료 호스팅 요금제와 비상업 셀프 호스팅 경로가 있습니다.",
+    "faqs": [
+      {
+        "question": "Open Assistant는 어떻게 되었나요?",
+        "answer": "LAION의 Open Assistant는 2023년 4월 공개되었습니다. 2023년 10월 25일 프로젝트는 \"OpenAssistant is Completed!\"를 발표했고 README에도 프로젝트가 끝났다고 적혀 있습니다. 온라인 데모는 더 이상 제공되지 않지만 모델은 내려받을 수 있고 최종 oasst2 데이터셋은 Hugging Face에 있습니다."
+      },
+      {
+        "question": "Open Assistant를 아직 쓸 수 있나요?",
+        "answer": "호스팅 채팅은 사라졌습니다. 공개된 모델과 oasst2 데이터셋을 내려받거나 개발용으로 Docker로 저장소를 로컬 실행할 수는 있지만, 프로젝트는 더 이상 관리되지 않습니다."
+      },
+      {
+        "question": "Open Assistant의 가장 좋은 대안은 무엇인가요?",
+        "answer": "무엇을 원했는지에 따라 다릅니다. 내려받는 개방형 모델이라면 채팅 제품보다 현재의 오픈 웨이트 모델을 살펴보세요. 이메일, 캘린더, 할 일을 처리하는 관리되는 어시스턴트라면 GAIA가 Gmail, Outlook, Google 캘린더 안에서 일하고, 워크플로를 실행하며, 편집 가능한 메모리를 둡니다."
+      },
+      {
+        "question": "GAIA도 Open Assistant처럼 오픈소스인가요?",
+        "answer": "GAIA는 PolyForm Noncommercial 라이선스의 소스 공개이며 OSI 오픈소스 라이선스는 아닙니다. 셀프 호스팅은 개인 및 기타 비상업 용도에 한해 무료이고 모델 비용은 직접 부담합니다. 기업이 운영하려면 엔터프라이즈 라이선스가 필요합니다."
+      },
+      {
+        "question": "GAIA를 로컬 모델로 돌릴 수 있나요?",
+        "answer": "네, 셀프 호스팅 시 가능합니다. GAIA는 API 키가 필요 없는 로컬 Ollama 모델과 OpenAI, OpenRouter, Google Gemini, OpenAI 호환 게이트웨이를 지원합니다. 셀프 호스팅 설치에서는 음성과 브라우저 자동화를 쓸 수 없습니다."
+      }
+    ]
   }
 }

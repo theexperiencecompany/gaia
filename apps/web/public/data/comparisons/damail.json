@@ -1,0 +1,100 @@
+{
+  "slug": "damail",
+  "name": "DaMail",
+  "domain": "damail.app",
+  "tagline": "Self-hosted mail hub for every mailbox, built for AI agents",
+  "description": "DaMail is an open-source, self-hosted mail hub that syncs your mailboxes into one place and adds AI triage, automation and MCP access for AI agents. GAIA is a proactive assistant that also runs your calendar, tasks and workflows, hosted or self-hosted.",
+  "metaTitle": "DaMail Alternative: Proactive AI Beyond the Inbox",
+  "metaDescription": "DaMail is a self-hosted mail hub with AI triage and MCP access. GAIA adds your calendar, tasks and workflows on top. Compare features, hosting and pricing.",
+  "keywords": [
+    "DaMail alternative",
+    "DaMail vs GAIA",
+    "self-hosted AI email assistant",
+    "AI email triage",
+    "MCP email server",
+    "self-hosted mail hub",
+    "AI inbox assistant"
+  ],
+  "intro": "DaMail is a self-hosted service that pulls every mailbox you own into one inbox and lets AI sort, summarize and search it. Its main idea is safe access for agents: Claude, ChatGPT and Cursor reach your mail through MCP with scoped keys, and by default anything an agent writes waits for your approval. GAIA starts from a different place. It is a proactive assistant that sorts your Gmail each morning, but it also manages your calendar and todos, runs workflows on triggers and talks to you on WhatsApp, Telegram and iMessage. Choose DaMail when the mail hub itself is the product you want to own.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "Self-hosted mail hub that syncs every mailbox you own into one place and adds AI triage and automation, with scoped MCP and REST access for AI agents"
+    },
+    {
+      "feature": "Email triage",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day before the morning briefing and sorts it into reply (todo plus drafted reply), act, FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "AI analysis sets a category, priority, needs-reply flag and summary for each message, and inbox rules can use AI conditions. AI is off by default and you choose the model"
+    },
+    {
+      "feature": "Calendar and tasks",
+      "gaia": "Creates, moves and checks Google Calendar and Outlook events from plain requests, and tracks todos alongside Todoist, Linear, Asana, ClickUp, Trello and Google Tasks",
+      "competitor": "Tracks awaiting-reply mail and follow-up reminders. The README lists no calendar or task management"
+    },
+    {
+      "feature": "Automation",
+      "gaia": "Workflows that run on a schedule or on triggers such as a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket",
+      "competitor": "Inbox rules with dry runs, notifications to Bark, WeCom, DingTalk, Feishu, Telegram or a webhook, and daily and weekly reports"
+    },
+    {
+      "feature": "Approval and control",
+      "gaia": "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings",
+      "competitor": "Mail written by an agent waits in Drafts for your approval by default; a key with the send permission can send after a delay you can undo"
+    },
+    {
+      "feature": "Integrations and surfaces",
+      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "competitor": "Gmail, Outlook, iCloud, QQ Mail, NetEase 163 and any IMAP server, plus an MCP server, REST API and webhooks. A web app, with Telegram as a notification target"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted by GAIA, or self-hosted with Docker (one install command, then gaia up). WhatsApp, iMessage, voice and browser automation are hosted-only",
+      "competitor": "Self-hosted only: one Docker image with PostgreSQL, installed with a curl script. The README describes no hosted version"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "competitor": "MIT license"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "competitor": "Free to self-host under the MIT license; you pay for your own server and model usage. No hosted pricing is listed"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
+    "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
+    "Long-term memory of your preferences, people and plans that you can view, edit and delete",
+    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+  ],
+  "competitorAdvantages": [
+    "Brings many mailboxes together, including Gmail, Outlook, iCloud, QQ Mail and any IMAP server",
+    "Gives agents scoped, auditable access through MCP and REST, with an audit log and signed webhooks",
+    "MIT licensed and self-hosted by design, with no hosted subscription"
+  ],
+  "verdict": "Pick DaMail if you want one self-hosted hub for several mailboxes that your own AI agents can reach through MCP, under an MIT license. Pick GAIA if you want an assistant that also handles your calendar, tasks, workflows and chat apps, and that can run hosted with no server to maintain.",
+  "faqs": [
+    {
+      "question": "Is DaMail better than GAIA for inbox triage?",
+      "answer": "DaMail supports more mailbox types, including Gmail, Outlook, iCloud and any IMAP server, and lets you pick your own model. GAIA's automatic daily sort is Gmail-only, but it turns each email into a todo, a drafted reply or a line in the morning briefing."
+    },
+    {
+      "question": "Can I self-host DaMail?",
+      "answer": "Yes. DaMail is built to be self-hosted. Run its curl install script, which sets up Docker Compose with PostgreSQL, then open localhost:8787 to create the admin account. It is MIT licensed."
+    },
+    {
+      "question": "Does DaMail send emails on its own?",
+      "answer": "Not by default. Mail an agent writes waits in Drafts until you approve it. An agent key with the send permission can send after a short delay that you can undo."
+    },
+    {
+      "question": "Can GAIA be self-hosted like DaMail?",
+      "answer": "Yes, with limits. GAIA is source-available under the PolyForm Noncommercial license, so self-hosting is free for personal and noncommercial use only. Install with one command, then run gaia up. Voice, browser automation, WhatsApp and iMessage are hosted-only."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "indie-hackers"
+  ]
+}

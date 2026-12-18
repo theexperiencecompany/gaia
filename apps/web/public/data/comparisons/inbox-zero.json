@@ -1,0 +1,109 @@
+{
+  "slug": "inbox-zero",
+  "name": "Inbox Zero",
+  "domain": "getinboxzero.com",
+  "tagline": "AI email assistant for Gmail and Outlook",
+  "description": "Inbox Zero is an AI email assistant for Gmail and Outlook that sorts your inbox, drafts replies and clears noisy senders. GAIA is a proactive assistant that handles your Gmail inbox each day, and also runs your calendar, todos and workflows across your other apps.",
+  "metaTitle": "Inbox Zero Alternative: Email Plus Calendar and Tasks",
+  "metaDescription": "Inbox Zero sorts Gmail and Outlook with AI. GAIA triages your Gmail inbox too, then also runs your calendar, todos and workflows. Compare features and pricing.",
+  "keywords": [
+    "Inbox Zero alternative",
+    "GAIA vs Inbox Zero",
+    "Inbox Zero vs GAIA",
+    "AI email assistant",
+    "AI inbox triage",
+    "Inbox Zero AI pricing",
+    "self-hosted AI email assistant",
+    "AI email assistant for Gmail",
+    "getinboxzero alternative"
+  ],
+  "intro": "Inbox Zero is a focused AI email assistant. You describe in plain English how email should be handled, and it labels what needs a reply, drops a draft in your drafts folder, archives marketing and cold email, and gives you bulk unsubscribe, analytics and pre-meeting briefings. It works with Gmail and Outlook, ships a web, desktop and iPhone email app, and its code is on GitHub for self-hosting. If your problem is the inbox itself, it is a strong pick. GAIA starts from the same place: once Gmail is connected, its inbox desk goes through every new email each day, turns replies and deadlines into todos, and puts the rest in your morning briefing. Then it keeps going. It manages your calendar, runs workflows when something happens in a connected app, remembers your preferences and people, and talks to you on the web, desktop, WhatsApp, Telegram or iMessage.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal assistant that works inside your real tools: email, calendar, todos, and 37 integrations, on a schedule or when something happens",
+      "competitor": "AI email assistant: plain-English rules sort the inbox, draft replies and archive noise, with its own email app on web, desktop and iPhone"
+    },
+    {
+      "feature": "Inbox triage",
+      "gaia": "Inbox desk goes through every new Gmail message each day and sorts it into reply (todo plus draft), act (todo on the email's deadline), FYI (a line in the briefing) or junk (counted only); urgent mail reaches you straight away",
+      "competitor": "Marks mail that needs a response as \"To Reply\", sorts the rest by category, archives marketing and cold email; also has bulk unsubscribe, bulk archive and a cold email blocker"
+    },
+    {
+      "feature": "Reply drafts",
+      "gaia": "Drafts replies for mail that needs one and leaves them in Gmail; the inbox desk never sends mail",
+      "competitor": "Writes reply drafts in your voice into your drafts folder, with settings for drafting, follow-up reminders and writing style"
+    },
+    {
+      "feature": "Calendar and meetings",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
+      "competitor": "Pre-meeting briefings on every plan; an AI meeting notetaker is added on the Plus plan and up"
+    },
+    {
+      "feature": "Automation and integrations",
+      "gaia": "Workflows start on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives; connects Notion, Linear, Jira, Asana, HubSpot, Slack and any MCP server",
+      "competitor": "Slack integration and app integrations from the Plus plan; Telegram; agent connections through MCP are mentioned on its homepage"
+    },
+    {
+      "feature": "Where you use it",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux), voice, and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+      "competitor": "Email app on web, desktop and iPhone, plus chat from Slack or Telegram"
+    },
+    {
+      "feature": "Memory and context",
+      "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Assistant settings cover drafting, writing style and the assistant's knowledge; an unlimited knowledge base on Plus and Professional"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "competitor": "Self-host with Docker and Node.js 24+ from GitHub under AGPL-3.0 with extra terms: teams of five or more business users need an enterprise license, and selling access needs written permission"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan",
+      "competitor": "Per user per month: Starter $25 (less billed annually), Plus $35 ($28), Professional $50 ($40); two email accounts per user and a 7-day free trial (as of 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Goes beyond email: calendar, todos, briefings and workflows in one assistant, so a reply and the deadline it creates live in the same place",
+    "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear, not only on a schedule",
+    "Reach it where you already are: WhatsApp, Telegram, iMessage, Discord, Slack, voice and a desktop app with a wake word",
+    "Long-term memory you can read, edit and delete, so GAIA knows your people and preferences across chats",
+    "Source-available with a self-host option, so personal users can keep their data on their own machine"
+  ],
+  "competitorAdvantages": [
+    "A purpose-built email app and a deeper inbox toolkit: bulk unsubscribe, bulk archive, cold email blocker and analytics",
+    "Automatic inbox rules work on both Gmail and Outlook, while GAIA's automatic inbox desk is Gmail-only",
+    "Lower entry price: Starter is $25 per user per month, less billed annually, and the code is on GitHub for self-hosting",
+    "An iPhone email app is included in every plan"
+  ],
+  "verdict": "Pick Inbox Zero if the inbox is the whole problem, you want an email app built around AI rules, or you need automatic triage on Outlook as well as Gmail. Pick GAIA if email is one part of a busy day and you want the same assistant to turn emails into todos, manage your calendar, run workflows across your other apps and brief you each morning.",
+  "faqs": [
+    {
+      "question": "Is Inbox Zero better than GAIA for inbox triage?",
+      "answer": "For email alone, Inbox Zero has more dedicated tools: bulk unsubscribe, a cold email blocker, analytics and its own email app, and its rules also run on Outlook. GAIA's inbox desk sorts each new Gmail message into reply, act, FYI or junk and turns the first two into todos. If you only want a cleaner inbox, Inbox Zero fits well. If you want the triage to feed your todos, calendar and briefing, GAIA does more with the result."
+    },
+    {
+      "question": "Can I self-host Inbox Zero?",
+      "answer": "Yes. Its GitHub README describes a Docker setup with Node.js 24 or later. The license is AGPL-3.0 with additional terms from Inbox Zero Inc.: organizations with five or more business users need an enterprise license, and selling access to the software needs written permission. GAIA can also be self-hosted with Docker, and it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use."
+    },
+    {
+      "question": "Does GAIA work with Outlook like Inbox Zero does?",
+      "answer": "Partly. GAIA reads, searches and drafts in Outlook when you ask or inside workflows, and manages Outlook calendar events. The automatic daily inbox desk is Gmail-only. Inbox Zero lists automatic handling for both Gmail and Outlook."
+    },
+    {
+      "question": "How much do Inbox Zero and GAIA cost?",
+      "answer": "Inbox Zero's pricing page (checked 2026-12-19) lists Starter at $25 per user per month, or less billed annually, Plus at $35 ($28 annually) and Professional at $50 ($40 annually), with a 7-day free trial. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; self-hosting is free for personal and other noncommercial use, plus your own model costs."
+    },
+    {
+      "question": "Does GAIA send emails without asking?",
+      "answer": "The inbox desk never sends mail: drafts wait in Gmail for you. For other actions, GAIA goes ahead with what matches what you asked and checks with you before anything else, and you can set per-tool rules in settings."
+    }
+  ],
+  "relatedPersonas": [
+    "executives",
+    "startup-founders",
+    "chiefs-of-staff"
+  ]
+}
