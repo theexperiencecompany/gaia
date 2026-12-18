@@ -1858,7 +1858,8 @@ describe("TelegramAdapter - sendPhotoFromUrl", () => {
 
   it("sends a rendered caption as HTML, so its links are links", async () => {
     // Regression: a brief's caption arrived as raw [review the invoices](https://…).
-    const caption = 'Two bills: <a href="https://heygaia.link/i">review the invoices</a>';
+    const caption =
+      'Two bills: <a href="https://heygaia.link/i">review the invoices</a>';
     await (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
       "4242",
       SHOT,

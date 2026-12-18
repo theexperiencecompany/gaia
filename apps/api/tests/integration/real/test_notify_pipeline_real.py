@@ -417,7 +417,10 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
         tool_call=GatedCall(name="create_todo", id="call-1", args={"title": "Renew passport"}),
         summary="Add “Renew passport” to your todos",
         description=ApprovalDescription(
-            action="Add a todo", headline="Add “Renew passport” to your todos", details=[]
+            action="Add a todo",
+            headline="Add “Renew passport” to your todos",
+            confirm="add it",
+            details=[],
         ),
         integration_name=None,
     )

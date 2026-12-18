@@ -397,6 +397,19 @@ async def test_a_handoff_asks_whether_its_own_conversation_is_one_nobody_follows
     asked.assert_awaited_once_with(_USER, "c1")
 
 
+async def test_a_background_runs_step_is_queued_for_the_ask_batch_not_told_on_its_own(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reach = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
+    monkeypatch.setattr(handoff, "unwatched_chat", AsyncMock(return_value=reach))
+    browser = await _browser()
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+
+    assert shown.told == []
+    [queued] = (await pending_handoff_asks(_USER)).values()
+    assert queued.conversation_id == "c1"
+
+
 async def test_a_handoff_in_the_web_chat_gets_no_live_link_on_its_card(shown: _Shown) -> None:
     browser = await _browser(ConversationSource.WEB)
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
