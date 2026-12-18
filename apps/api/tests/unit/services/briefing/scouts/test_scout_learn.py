@@ -382,3 +382,24 @@ class TestThePrompt:
 
         assert _played_args(apps, "exec_read") == {"command": "tools"}
         assert "inbox-reports-list: list inbox reports" in apps.prompts[0]
+
+
+async def test_a_call_with_a_blank_kind_is_named_by_the_call_and_kept(apps: Apps) -> None:
+    """Dec 19 live learn: Resend's model wrote kind "" and the whole app failed to learn."""
+    blank = _call("bounces", "get_dm_events", {}).model_copy(update={"kind": " "})
+    apps.decided = LearnAnswer(utility=False, lookups=[], calls=[blank])
+    apps.answers["get_dm_events"] = []
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+    assert learned.recipe is not None and learned.recipe.watch is not None
+    assert learned.recipe.watch.calls[0].kind == "bounces"
+
+
+async def test_a_dropped_call_says_what_the_app_answered(apps: Apps) -> None:
+    apps.decided = LearnAnswer(utility=False, lookups=[], calls=[_call("dms", "get_dm_events", {})])
+    apps.answers["get_dm_events"] = ScoutSourceFailed(message="stopped", why="401 invalid token")
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+    assert learned.dropped == {"dms": "failed: stopped: 401 invalid token"}
