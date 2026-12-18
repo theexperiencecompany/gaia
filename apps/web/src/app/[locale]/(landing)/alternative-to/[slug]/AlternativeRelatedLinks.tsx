@@ -32,12 +32,7 @@ export function AlternativeRelatedLinks({
                 href={`/alternative-to/${alt.slug}`}
                 className="group flex flex-col gap-3 rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
               >
-                <VersusLogos
-                  name={alt.name}
-                  domain={alt.domain}
-                  slug={alt.slug}
-                  loading="lazy"
-                />
+                <VersusLogos name={alt.name} slug={alt.slug} loading="lazy" />
                 <h3 className="text-base font-medium text-white group-hover:text-accent">
                   {t("alternatives.best_alternative", { name: alt.name })}
                 </h3>
@@ -60,12 +55,7 @@ export function AlternativeRelatedLinks({
                 href={`/compare/${comp.slug}`}
                 className="group flex flex-col gap-3 rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
               >
-                <VersusLogos
-                  name={comp.name}
-                  domain={comp.domain}
-                  slug={comp.slug}
-                  loading="lazy"
-                />
+                <VersusLogos name={comp.name} slug={comp.slug} loading="lazy" />
                 <h3 className="text-base font-medium text-white group-hover:text-accent">
                   {t("alternatives.gaia_vs_name", { name: comp.name })}
                 </h3>

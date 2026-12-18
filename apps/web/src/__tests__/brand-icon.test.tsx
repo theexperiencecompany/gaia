@@ -6,8 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { BrandIcon } from "@/components/seo/BrandIcon";
-import { resolveBrandIconSrc } from "@/components/seo/brandIconSrc";
-import { BRAND_LOGO_PATHS } from "@/config/brandLogos";
+import { brandLogoPath } from "@/config/brandLogos";
 
 vi.mock("next/image", () => ({
   default: ({ src, alt, width, height, loading }: ImageProps) => (
@@ -21,38 +20,15 @@ vi.mock("next/image", () => ({
   ),
 }));
 
-describe("BrandIcon source resolution", () => {
-  it("serves known tools from our local icon catalog", () => {
-    expect(resolveBrandIconSrc({ slug: "notion", domain: "notion.so" })).toBe(
-      "/images/icons/notion.webp",
-    );
-    expect(resolveBrandIconSrc({ domain: "height.app" })).toBe(
-      "/images/icons/height.png",
-    );
-    expect(resolveBrandIconSrc({ domain: "ticktick.com" })).toBe(
-      "/images/icons/ticktick.png",
-    );
-    expect(
-      resolveBrandIconSrc({ slug: "superhuman", domain: "superhuman.com" }),
-    ).toBe("/images/brands/superhuman.jpg");
+describe("brandLogoPath", () => {
+  it("prefers a brand's own mark, then the shared integration catalog", () => {
+    expect(brandLogoPath("superhuman")).toBe("/images/brands/superhuman.webp");
+    expect(brandLogoPath("notion")).toBe("/images/icons/notion.webp");
+    expect(brandLogoPath("gaia")).toBe("/brand/gaia_logo.svg");
   });
 
-  it("strips protocol, www and paths before matching or fetching a favicon", () => {
-    expect(
-      resolveBrandIconSrc({ domain: "https://www.notion.so/product/calendar" }),
-    ).toBe("/images/icons/notion.webp");
-    expect(
-      resolveBrandIconSrc({
-        domain: "https://www.example-tool.test/some/path",
-      }),
-    ).toBe(
-      "https://www.google.com/s2/favicons?domain=example-tool.test&sz=128",
-    );
-  });
-
-  it("returns null when there is no slug or domain", () => {
-    expect(resolveBrandIconSrc({})).toBeNull();
-    expect(resolveBrandIconSrc({ domain: "   " })).toBeNull();
+  it("has no logo for an unknown brand", () => {
+    expect(brandLogoPath("not-a-brand")).toBeUndefined();
   });
 });
 
@@ -65,7 +41,7 @@ describe("AEO brand asset coverage", () => {
       ) as string[];
       expect(slugs.length, family).toBeGreaterThan(0);
       for (const slug of slugs) {
-        const logoPath = BRAND_LOGO_PATHS[slug];
+        const logoPath = brandLogoPath(slug) ?? "";
         expect(logoPath, `${family}/${slug}`).toBeTruthy();
         expect(
           existsSync(path.join(process.cwd(), "public", logoPath.slice(1))),
@@ -79,7 +55,7 @@ describe("AEO brand asset coverage", () => {
 describe("BrandIcon", () => {
   it("renders a resolved logo lazily at the requested size", () => {
     const html = renderToStaticMarkup(
-      <BrandIcon name="Notion" domain="notion.so" size={24} decorative />,
+      <BrandIcon name="Notion" slug="notion" size={24} decorative />,
     );
 
     expect(html).toContain('data-src="/images/icons/notion.webp"');
@@ -91,15 +67,17 @@ describe("BrandIcon", () => {
 
   it("keeps an accessible name when the logo stands alone", () => {
     const html = renderToStaticMarkup(
-      <BrandIcon name="Notion" domain="notion.so" loading="eager" />,
+      <BrandIcon name="Notion" slug="notion" loading="eager" />,
     );
 
     expect(html).toContain('data-alt="Notion logo"');
     expect(html).toContain('data-loading="eager"');
   });
 
-  it("falls back to an initial badge when the brand has no known domain", () => {
-    const html = renderToStaticMarkup(<BrandIcon name="Unknown" />);
+  it("falls back to an initial badge when the brand has no logo on file", () => {
+    const html = renderToStaticMarkup(
+      <BrandIcon name="Unknown" slug="not-a-brand" />,
+    );
 
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="Unknown logo"');

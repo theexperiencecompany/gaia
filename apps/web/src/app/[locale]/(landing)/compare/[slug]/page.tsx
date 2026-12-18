@@ -176,7 +176,6 @@ export default async function ComparisonPage({ params }: PageProps) {
           <div className="mb-5">
             <VersusLogos
               name={data.name}
-              domain={data.domain}
               slug={data.slug}
               loading="eager"
               size="lg"
@@ -229,7 +228,6 @@ export default async function ComparisonPage({ params }: PageProps) {
                   <span className="inline-flex items-center gap-2">
                     <BrandIcon
                       name={data.name}
-                      domain={data.domain}
                       slug={data.slug}
                       size={18}
                       decorative
@@ -298,7 +296,6 @@ export default async function ComparisonPage({ params }: PageProps) {
             <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
               <BrandIcon
                 name={data.name}
-                domain={data.domain}
                 slug={data.slug}
                 size={22}
                 decorative

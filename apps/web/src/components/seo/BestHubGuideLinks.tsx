@@ -67,7 +67,6 @@ function GuideGroups({
               <span className="inline-flex items-center gap-1.5">
                 <BrandIcon
                   name={guide.name}
-                  domain={guide.domain}
                   slug={guide.slug}
                   size={16}
                   decorative

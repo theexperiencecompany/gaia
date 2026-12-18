@@ -1,5 +1,6 @@
 import { getLocale } from "next-intl/server";
 import { cache } from "react";
+import type { SponsoredPlacementData } from "@/components/seo/SponsoredPlacement";
 import { loadFeatureTranslations } from "@/i18n/loadFeatureTranslations";
 import {
   type AlternativeData,
@@ -22,9 +23,33 @@ type TranslationOverrides = Partial<
     | "migrationSteps"
     | "faqs"
     | "comparisonRows"
-    | "sponsoredPlacement"
   >
->;
+> & {
+  /** Only the words change per locale; the sponsor, its link and logo come from the base entry. */
+  readonly sponsoredPlacement?: Pick<
+    SponsoredPlacementData,
+    "label" | "description"
+  >;
+};
+
+function translated(
+  base: AlternativeData,
+  overrides: TranslationOverrides | undefined,
+): AlternativeData {
+  if (!overrides) return base;
+  const { sponsoredPlacement, ...rest } = overrides;
+  return {
+    ...base,
+    ...rest,
+    ...(base.sponsoredPlacement &&
+      sponsoredPlacement && {
+        sponsoredPlacement: {
+          ...base.sponsoredPlacement,
+          ...sponsoredPlacement,
+        },
+      }),
+  };
+}
 
 async function loadAlternativeTranslations(
   localeOverride?: string,
@@ -47,9 +72,7 @@ export const getTranslatedAlternative = cache(
       loadAlternativeTranslations(locale),
     ]);
     if (!base) return undefined;
-    const t = translations[slug];
-    if (!t) return base;
-    return { ...base, ...t };
+    return translated(base, translations[slug]);
   },
 );
 
@@ -60,8 +83,5 @@ export async function getTranslatedAlternatives(
     getAllAlternatives(),
     loadAlternativeTranslations(locale),
   ]);
-  return all.map((alt) => {
-    const t = translations[alt.slug];
-    return t ? { ...alt, ...t } : alt;
-  });
+  return all.map((alt) => translated(alt, translations[alt.slug]));
 }

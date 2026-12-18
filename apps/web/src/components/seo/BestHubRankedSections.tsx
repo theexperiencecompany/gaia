@@ -22,7 +22,6 @@ function RankedPickCard({ pick, rank, totalCount }: RankedPickCardProps) {
       <h3 className="mb-1 flex items-center gap-2.5 text-2xl font-semibold text-white">
         <BrandIcon
           name={pick.data.name}
-          domain={pick.data.domain}
           slug={pick.data.slug}
           size={24}
           decorative
@@ -75,7 +74,6 @@ export function BestHubRunnersUp({
             <span className="inline-flex items-center gap-2">
               <BrandIcon
                 name={pick.data.name}
-                domain={pick.data.domain}
                 slug={pick.data.slug}
                 size={16}
                 decorative

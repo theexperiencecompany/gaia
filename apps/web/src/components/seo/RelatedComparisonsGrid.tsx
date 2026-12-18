@@ -50,7 +50,6 @@ export async function RelatedComparisonsGrid({
             <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-white group-hover:text-accent">
               <BrandIcon
                 name={comparison.name}
-                domain={comparison.domain}
                 slug={comparison.slug}
                 size={18}
                 decorative

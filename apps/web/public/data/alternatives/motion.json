@@ -122,6 +122,7 @@
   "sponsoredPlacement": {
     "label": "Sponsored",
     "name": "Town",
+    "slug": "town",
     "description": " is an AI work assistant with its own @town.com address. It sorts the inbox, coordinates the calendar and handles follow-ups, with approval before anything sends by default.",
     "href": "https://town.com"
   }

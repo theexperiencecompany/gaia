@@ -1,11 +1,13 @@
 import Image from "next/image";
+import { brandLogoPath } from "@/config/brandLogos";
 import { cn } from "@/lib/utils";
-import { resolveBrandIconSrc } from "./brandIconSrc";
+
+/** One corner radius for every brand mark, proportional so a 16px and a 44px logo read as the same shape. */
+const BRAND_MARK_SHAPE = "shrink-0 overflow-hidden rounded-[22%]";
 
 interface BrandIconProps {
   readonly name: string;
-  readonly domain?: string;
-  readonly slug?: string;
+  readonly slug: string;
   readonly size?: number;
   readonly loading?: "eager" | "lazy";
   readonly className?: string;
@@ -13,47 +15,36 @@ interface BrandIconProps {
   readonly decorative?: boolean;
 }
 
-/** A brand's logo, resolving local assets first and a missing domain to an initial badge. */
+/** A brand's local logo, or its initial when no logo is on file. */
 export function BrandIcon({
   name,
-  domain,
   slug,
   size = 20,
   loading = "lazy",
   className,
   decorative = false,
 }: BrandIconProps) {
-  const src = resolveBrandIconSrc({ slug, domain });
+  const src = brandLogoPath(slug);
   const alt = decorative ? "" : `${name} logo`;
 
   if (!src) {
-    const badgeClassName = cn(
-      "inline-flex shrink-0 items-center justify-center rounded-md bg-zinc-700 font-semibold uppercase text-zinc-300",
-      className,
-    );
-    const badgeStyle = {
-      width: size,
-      height: size,
-      fontSize: Math.max(10, Math.round(size * 0.55)),
-    };
-    const initial = name.trim().charAt(0);
-
-    if (decorative) {
-      return (
-        <span aria-hidden="true" className={badgeClassName} style={badgeStyle}>
-          {initial}
-        </span>
-      );
-    }
-
     return (
       <span
-        role="img"
-        aria-label={alt}
-        className={badgeClassName}
-        style={badgeStyle}
+        {...(decorative
+          ? { "aria-hidden": true }
+          : { role: "img", "aria-label": alt })}
+        className={cn(
+          BRAND_MARK_SHAPE,
+          "inline-flex items-center justify-center bg-zinc-700 font-semibold uppercase text-zinc-300",
+          className,
+        )}
+        style={{
+          width: size,
+          height: size,
+          fontSize: Math.max(10, Math.round(size * 0.55)),
+        }}
       >
-        {initial}
+        {name.trim().charAt(0)}
       </span>
     );
   }
@@ -67,7 +58,7 @@ export function BrandIcon({
       loading={loading}
       decoding="async"
       unoptimized
-      className={cn("shrink-0 object-contain", className)}
+      className={cn(BRAND_MARK_SHAPE, "object-contain", className)}
     />
   );
 }

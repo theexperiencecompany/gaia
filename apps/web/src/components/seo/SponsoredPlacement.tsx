@@ -5,6 +5,8 @@ import { BrandIcon } from "./BrandIcon";
 export interface SponsoredPlacementData {
   readonly label: string;
   readonly name: string;
+  /** Key of the sponsor's logo in brandLogos. */
+  readonly slug: string;
   /** Follows the linked name; Latin locales include a leading space, CJK locales attach the particle directly. */
   readonly description?: string;
   readonly href: string;
@@ -36,7 +38,7 @@ export function SponsoredPlacement({
           {rank !== undefined && <span className="text-zinc-500">{rank}.</span>}
           <BrandIcon
             name={placement.name}
-            domain={placement.href}
+            slug={placement.slug}
             size={16}
             decorative
           />

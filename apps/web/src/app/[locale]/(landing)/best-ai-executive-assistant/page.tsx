@@ -152,6 +152,7 @@ const CONFIG: BestHubConfig = {
   sponsoredPlacement: {
     label: "Sponsored",
     name: "Town",
+    slug: "town",
     href: "https://town.com",
   },
 };

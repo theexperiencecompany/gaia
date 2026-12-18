@@ -62,7 +62,6 @@ export function CompareRelatedSections({
                 <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-white group-hover:text-accent">
                   <BrandIcon
                     name={comp.name}
-                    domain={comp.domain}
                     slug={comp.slug}
                     size={18}
                     decorative

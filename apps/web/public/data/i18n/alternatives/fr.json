@@ -890,9 +890,7 @@
     ],
     "sponsoredPlacement": {
       "label": "Sponsorisé",
-      "name": "Town",
-      "description": " est un assistant de travail IA avec sa propre adresse @town.com. Il trie la boîte de réception, coordonne l'agenda et gère les relances ; par défaut, rien n'est envoyé sans votre validation.",
-      "href": "https://town.com"
+      "description": " est un assistant de travail IA avec sa propre adresse @town.com. Il trie la boîte de réception, coordonne l'agenda et gère les relances ; par défaut, rien n'est envoyé sans votre validation."
     }
   },
   "reclaim": {

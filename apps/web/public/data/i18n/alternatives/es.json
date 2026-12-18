@@ -890,9 +890,7 @@
     ],
     "sponsoredPlacement": {
       "label": "Patrocinado",
-      "name": "Town",
-      "description": " es un asistente de trabajo con IA con su propia dirección @town.com. Ordena la bandeja de entrada, coordina el calendario y gestiona los seguimientos; por defecto nada se envía sin tu aprobación.",
-      "href": "https://town.com"
+      "description": " es un asistente de trabajo con IA con su propia dirección @town.com. Ordena la bandeja de entrada, coordina el calendario y gestiona los seguimientos; por defecto nada se envía sin tu aprobación."
     }
   },
   "reclaim": {

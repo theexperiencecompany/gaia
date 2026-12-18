@@ -65,7 +65,6 @@ export function BestHubTable({
               <span className="flex items-center gap-2">
                 <BrandIcon
                   name={pick.data.name}
-                  domain={pick.data.domain}
                   slug={pick.data.slug}
                   size={20}
                   decorative

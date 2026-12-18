@@ -139,7 +139,6 @@ function AlternativeArticle({
         <div className="mb-5">
           <VersusLogos
             name={data.name}
-            domain={data.domain}
             slug={data.slug}
             loading="eager"
             size="lg"
@@ -241,7 +240,6 @@ function AlternativeArticle({
                   <span className="inline-flex items-center gap-2">
                     <BrandIcon
                       name={data.name}
-                      domain={data.domain}
                       slug={data.slug}
                       size={18}
                       decorative
@@ -308,13 +306,7 @@ function AlternativeArticle({
       {marketplacePath && (
         <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
           <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
-            <BrandIcon
-              name={data.name}
-              domain={data.domain}
-              slug={data.slug}
-              size={22}
-              decorative
-            />
+            <BrandIcon name={data.name} slug={data.slug} size={22} decorative />
             <span>Connect {data.name} to GAIA</span>
           </h2>
           <p className="mb-6 leading-relaxed text-zinc-400">
