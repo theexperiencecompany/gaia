@@ -1499,8 +1499,8 @@ def _block(name: str) -> str:
     return f"export function {name}(input: {{ items: {{ weight: number; label: string }}[] }}) {{\n{body}\n  return step0;\n}}\n"
 
 
-def test_duplication_ignores_a_scratch_copy_git_excludes(tmp_path: Path) -> None:
-    """Regression: in a git worktree, a scratch copy excluded via .git/info/exclude read as a clone of the file it copied (12.7% on a clean stack)."""
+def _worktree_excluding_context(tmp_path: Path) -> Path:
+    """Return a detached worktree of a repo whose .git/info/exclude hides .context/ and zscratch/."""
     main = tmp_path / "main"
     main.mkdir()
     _repo(main)
@@ -1517,20 +1517,44 @@ def test_duplication_ignores_a_scratch_copy_git_excludes(tmp_path: Path) -> None
     subprocess.run(
         ["git", "update-ref", "refs/remotes/origin/master", "HEAD"], cwd=main, check=True
     )
-    (main / ".git" / "info" / "exclude").write_text(".context/\n")
+    (main / ".git" / "info" / "exclude").write_text(".context/\nzscratch/\n")
     # A worktree's .git is a file, so jscpd cannot read the shared info/exclude.
     repo = tmp_path / "worktree"
     subprocess.run(["git", "worktree", "add", "-q", "--detach", str(repo)], cwd=main, check=True)
+    return repo
 
-    shipped = repo / "src" / "feature.ts"
-    shipped.parent.mkdir()
-    shipped.write_text(_block("feature"))
-    subprocess.run(["git", "add", "src/feature.ts"], cwd=repo, check=True)
-    scratch = repo / ".context" / "tmp" / "feature.ts"
-    scratch.parent.mkdir(parents=True)
-    scratch.write_text(_block("feature"))
+
+def _write(repo: Path, rel: str, content: str, *, stage: bool) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    if stage:
+        subprocess.run(["git", "add", rel], cwd=repo, check=True)
+
+
+def test_duplication_ignores_a_scratch_copy_git_excludes(tmp_path: Path) -> None:
+    """Regression: in a git worktree, a scratch copy excluded via .git/info/exclude read as a clone of the file it copied (12.7% on a clean stack)."""
+    repo = _worktree_excluding_context(tmp_path)
+    _write(repo, "src/feature.ts", _block("feature"), stage=True)
+    _write(repo, ".context/tmp/feature.ts", _block("feature"), stage=False)
 
     result = _run(repo, "duplication")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "(0/" in result.stdout, result.stdout
+
+
+def test_duplication_still_reports_a_shipped_clone_beside_an_excluded_copy(
+    tmp_path: Path,
+) -> None:
+    """An excluded copy must not become jscpd's reference source and hide a clone between two shipped files."""
+    repo = _worktree_excluding_context(tmp_path)
+    _write(repo, "src/a.ts", _block("feature"), stage=True)
+    _write(repo, "src/b.ts", _block("feature"), stage=True)
+    # jscpd re-points a clone at a later-scanned copy, so this one must sort after src/.
+    _write(repo, "zscratch/copy.ts", _block("feature"), stage=False)
+
+    result = _run(repo, "duplication")
+
+    assert "(0/" not in result.stdout, result.stdout
+    assert "src/a.ts" in result.stdout and "src/b.ts" in result.stdout, result.stdout

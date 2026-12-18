@@ -2,7 +2,13 @@
 // only once node_modules is installed, because its imports resolve packages
 // from it; never run directly.
 import { execFileSync, execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -623,10 +629,34 @@ function cmdDuplication() {
     }
   }
 
-  // Run jscpd (reuses config/.jscpd.json) and load the JSON report.
+  // jscpd honours .gitignore alone, so a scratch copy excluded through
+  // .git/info/exclude would be scanned and could become the reference source of
+  // a real clone. Ignore every path git would not ship before detection.
+  const gitIgnored = execFileSync(
+    "git",
+    ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  )
+    .split("\0")
+    .filter(Boolean)
+    .map((p) => `${repoRoot}/${p}${p.endsWith("/") ? "**" : ""}`);
   const outDir = mkdtempSync(join(tmpdir(), "jscpd-"));
-  sh(
-    `NODE_OPTIONS=--max-old-space-size=${JSCPD_HEAP_MB} ${JSCPD_BIN} -c config/.jscpd.json --reporters json --output ${outDir} --silent .`,
+  const config = JSON.parse(
+    readFileSync(join(repoRoot, "config/.jscpd.json"), "utf8"),
+  );
+  const configPath = join(outDir, "jscpd.json");
+  writeFileSync(
+    configPath,
+    JSON.stringify({ ...config, ignore: [...config.ignore, ...gitIgnored] }),
+  );
+  execFileSync(
+    JSCPD_BIN,
+    ["-c", configPath, "--reporters", "json", "--output", outDir, "--silent", "."],
+    {
+      cwd: repoRoot,
+      env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=${JSCPD_HEAP_MB}` },
+      stdio: ["ignore", "ignore", "inherit"],
+    },
   );
   const report = JSON.parse(
     readFileSync(join(outDir, "jscpd-report.json"), "utf8"),
@@ -638,16 +668,7 @@ function cmdDuplication() {
     for (const f of Object.keys(fmt.sources ?? {})) analyzed.add(rel(f));
   }
 
-  // Files git would ship (tracked, or untracked but not ignored): jscpd honours
-  // .gitignore alone, so a scratch copy excluded through .git/info/exclude would
-  // otherwise read as the clone of the file it was copied from.
-  const shipped = new Set(
-    sh("git ls-files --cached --others --exclude-standard")
-      .split("\n")
-      .filter(Boolean),
-  );
-
-  // Lines covered by at least one clone between shipped files, per file.
+  // Lines covered by at least one clone, per file.
   const covered = new Map();
   const cover = (f, s, e) => {
     let set = covered.get(f);
@@ -655,11 +676,8 @@ function cmdDuplication() {
     for (let i = s; i <= e; i++) set.add(i);
   };
   for (const d of report.duplicates ?? []) {
-    const first = rel(d.firstFile.name);
-    const second = rel(d.secondFile.name);
-    if (!shipped.has(first) || !shipped.has(second)) continue;
-    cover(first, d.firstFile.start, d.firstFile.end);
-    cover(second, d.secondFile.start, d.secondFile.end);
+    cover(rel(d.firstFile.name), d.firstFile.start, d.firstFile.end);
+    cover(rel(d.secondFile.name), d.secondFile.start, d.secondFile.end);
   }
 
   // Changed lines that fall inside a duplicated block, in analyzed files only.
