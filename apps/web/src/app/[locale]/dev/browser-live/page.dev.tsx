@@ -30,7 +30,7 @@ function Frame({ src }: { src: string | null }) {
 export default function BrowserLiveDevPage() {
   const frame = useSearchParams().get("frame");
   return (
-    <main className="min-h-dvh space-y-8 bg-zinc-950 p-8 text-zinc-200">
+    <div className="min-h-dvh space-y-8 bg-zinc-950 p-8 text-zinc-200">
       <section className="space-y-2">
         <h2 className="text-sm text-zinc-400">GAIA is driving</h2>
         <div className="max-w-5xl overflow-hidden rounded-xl">
@@ -59,6 +59,6 @@ export default function BrowserLiveDevPage() {
           </LiveControl>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
