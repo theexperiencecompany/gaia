@@ -24,7 +24,7 @@ from app.services.gaia_task_files import (
     resolve,
     write_file,
 )
-from app.services.gaia_tasks_fs import project_gaia_task
+from app.services.gaia_tasks_fs import gaia_task_meta, task_bodies
 from shared.py.ids import is_object_id
 from tests.factories import closed_when_completed
 
@@ -78,7 +78,6 @@ def mock_repo():
     ):
         m.get = AsyncMock(return_value=None)
         m.find_tracked_by_short_id = AsyncMock(return_value=[])
-        m.list_active_gaia_tracked_since = AsyncMock(return_value=[])
         m.is_valid_id = is_object_id
         yield m
 
@@ -213,7 +212,8 @@ class TestReadFile:
         assert '"completed": false' in body
 
     async def test_index_lists_the_active_set(self, mock_repo):
-        projections = [project_gaia_task(_doc())]
+        doc = _doc()
+        projections = [{"id": doc.id, "meta": gaia_task_meta(doc), "bodies": None}]
         with patch(
             f"{_MOD}.fetch_active_projections",
             new_callable=AsyncMock,
@@ -613,7 +613,7 @@ class TestWriteFile:
 
 
 class TestProjectGaiaTask:
-    """project_gaia_task shapes the on-disk projection.
+    """gaia_task_meta and task_bodies shape the on-disk projection.
 
     Every field the agent reads must map across exactly.
     """
@@ -631,21 +631,17 @@ class TestProjectGaiaTask:
             completed=True,
         )
 
-        projection = project_gaia_task(doc)
+        meta, bodies = gaia_task_meta(doc), task_bodies(doc)
 
-        assert projection["id"] == "628b49d96dcde97a430dd4f5"
-        assert projection["canvas"] == "# c"
-        assert projection["activity"] == "- a"
-        assert projection["observations"] == "## o"
-        assert projection["log"] == "## l"
-        assert projection["meta"]["title"] == "Ship it"
-        assert projection["meta"]["completed"] is True
-        assert projection["meta"]["priority"] == "high"
-        assert projection["meta"]["labels"] == [GAIA_TRACKED_LABEL]
+        assert bodies == {"canvas": "# c", "activity": "- a", "observations": "## o", "log": "## l"}
+        assert meta["title"] == "Ship it"
+        assert meta["completed"] is True
+        assert meta["priority"] == "high"
+        assert meta["labels"] == [GAIA_TRACKED_LABEL]
 
     def test_unset_bodies_read_as_empty_strings(self):
-        projection = project_gaia_task(_doc(canvas_content=None, activity_content=None))
+        bodies = task_bodies(_doc(canvas_content=None, activity_content=None))
 
-        assert projection["canvas"] == ""
-        assert projection["activity"] == ""
-        assert projection["observations"] == ""
+        assert bodies["canvas"] == ""
+        assert bodies["activity"] == ""
+        assert bodies["observations"] == ""
