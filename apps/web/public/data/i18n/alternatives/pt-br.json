@@ -887,7 +887,15 @@
         "question": "Qual alternativa ao Motion agenda as tarefas automaticamente na agenda?",
         "answer": "O Reclaim.ai é a mais próxima: ele encontra tempo para tarefas e hábitos no Google Agenda ou no Outlook e os move quando sua agenda muda. O GAIA planeja seu dia quando você pede e cria os blocos que você indicar, mas não reorganiza as tarefas continuamente por conta própria."
       }
-    ]
+    ],
+    "sponsoredPlacement": {
+      "label": "Patrocinado",
+      "name": "Town",
+      "tagline": "Um assistente de trabalho com IA com seu próprio endereço de e-mail @town.com",
+      "description": "O Town dá a cada usuário um Townie com nome próprio e seu próprio endereço @town.com, que aprende seus contatos, projetos e estilo de escrita com os e-mails enviados. Ele organiza a caixa de entrada, coordena a agenda e cuida dos acompanhamentos, com rotinas agendadas ou acionadas por eventos, e por padrão nada é enviado sem sua aprovação. Conecta-se ao Gmail ou Outlook, à sua agenda, ao Slack, ao Notion, ao HubSpot e mais. Há um plano gratuito e os planos pagos começam em US$ 15/mês.",
+      "href": "https://town.com",
+      "ctaLabel": "Visitar town.com"
+    }
   },
   "reclaim": {
     "name": "Reclaim.ai",

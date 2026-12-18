@@ -10,6 +10,7 @@ import { LinkCard } from "@/components/seo/LinkCard";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { SponsoredPlacement } from "@/components/seo/SponsoredPlacement";
 import { getAllAlternativeSlugs } from "@/features/alternatives/data/alternativesData";
 import {
   getTranslatedAlternative,
@@ -260,6 +261,13 @@ function AlternativeArticle({
           ))}
         </ol>
       </section>
+
+      {data.sponsoredPlacement && (
+        <SponsoredPlacement
+          placement={data.sponsoredPlacement}
+          className="mb-16"
+        />
+      )}
 
       {/* FAQ */}
       <section className="mb-16">

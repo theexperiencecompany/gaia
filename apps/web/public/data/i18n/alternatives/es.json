@@ -887,7 +887,15 @@
         "question": "¿Qué alternativa a Motion programa las tareas automáticamente en el calendario?",
         "answer": "Reclaim.ai es la más cercana: busca tiempo para tareas y hábitos en Google Calendar u Outlook y los mueve cuando cambia tu agenda. GAIA planifica tu día cuando se lo pides y crea los bloques que le indicas, pero no reorganiza las tareas continuamente por su cuenta."
       }
-    ]
+    ],
+    "sponsoredPlacement": {
+      "label": "Patrocinado",
+      "name": "Town",
+      "tagline": "Un asistente de trabajo con IA con su propia dirección de correo @town.com",
+      "description": "Town da a cada usuario un Townie con nombre propio y su propia dirección @town.com que aprende tus contactos, proyectos y tu voz a partir de tu correo enviado. Ordena la bandeja de entrada, coordina el calendario y gestiona los seguimientos, con rutinas programadas o activadas por eventos, y por defecto nada se envía sin tu aprobación. Se conecta con Gmail u Outlook, tu calendario, Slack, Notion, HubSpot y más. Hay un plan gratuito y los planes de pago empiezan en 15 $/mes.",
+      "href": "https://town.com",
+      "ctaLabel": "Visitar town.com"
+    }
   },
   "reclaim": {
     "name": "Reclaim.ai",

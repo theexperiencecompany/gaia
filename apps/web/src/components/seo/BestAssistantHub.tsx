@@ -21,6 +21,7 @@ import { BestHubSiblingLinks } from "./BestHubSiblingLinks";
 import { BestHubUseCases } from "./BestHubUseCases";
 import type { BestHubConfig } from "./bestAssistantHubConfig";
 import { loadBestHubData } from "./bestAssistantHubData";
+import { SponsoredPlacement } from "./SponsoredPlacement";
 
 export default async function BestAssistantHub({
   config,
@@ -78,6 +79,12 @@ export default async function BestAssistantHub({
         <BestHubPick config={config} />
         <BestHubUseCases sections={config.useCaseSections ?? []} />
         <BestHubRunnersUp ranked={ranked} />
+        {config.sponsoredPlacement && (
+          <SponsoredPlacement
+            placement={config.sponsoredPlacement}
+            className="mb-16"
+          />
+        )}
         <BestHubFaq config={config} />
         <BestHubComparisonLinks
           title={config.comparisonsTitle}

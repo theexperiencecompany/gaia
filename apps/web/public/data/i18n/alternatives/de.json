@@ -887,7 +887,15 @@
         "question": "Welche Motion-Alternative plant Aufgaben automatisch in meinen Kalender ein?",
         "answer": "Reclaim.ai kommt am nächsten: Es findet Zeit für Aufgaben und Gewohnheiten in Google Kalender oder Outlook und verschiebt sie, wenn sich Ihr Zeitplan ändert. GAIA plant Ihren Tag auf Anfrage und legt die gewünschten Kalenderblöcke an, sortiert Aufgaben aber nicht selbstständig laufend um."
       }
-    ]
+    ],
+    "sponsoredPlacement": {
+      "label": "Gesponsert",
+      "name": "Town",
+      "tagline": "Ein KI-Arbeitsassistent mit eigener @town.com-E-Mail-Adresse",
+      "description": "Town gibt jeder Nutzerin und jedem Nutzer einen benannten Townie mit eigener @town.com-Adresse, der Kontakte, Projekte und Schreibstil aus den gesendeten E-Mails lernt. Er sortiert den Posteingang, koordiniert den Kalender und übernimmt Follow-ups, mit zeitgesteuerten oder ereignisgesteuerten Routinen, und standardmäßig wird nichts ohne Ihre Freigabe versendet. Er verbindet sich mit Gmail oder Outlook, Ihrem Kalender, Slack, Notion, HubSpot und mehr. Es gibt eine kostenlose Stufe, und kostenpflichtige Tarife beginnen bei 15 $/Monat.",
+      "href": "https://town.com",
+      "ctaLabel": "town.com besuchen"
+    }
   },
   "reclaim": {
     "name": "Reclaim.ai",
