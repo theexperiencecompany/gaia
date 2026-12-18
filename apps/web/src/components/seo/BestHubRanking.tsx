@@ -52,7 +52,13 @@ export function BestHubTable({
             rank: "1",
             assistant: (
               <span className="flex items-center gap-2">
-                <BrandIcon name="GAIA" slug="gaia" size={20} decorative />
+                <BrandIcon
+                  name="GAIA"
+                  slug="gaia"
+                  size={20}
+                  loading="eager"
+                  decorative
+                />
                 <span>GAIA (our pick)</span>
               </span>
             ),
@@ -67,6 +73,7 @@ export function BestHubTable({
                   name={pick.data.name}
                   slug={pick.data.slug}
                   size={20}
+                  loading={index === 0 ? "eager" : "lazy"}
                   decorative
                 />
                 <span>{pick.data.name}</span>
