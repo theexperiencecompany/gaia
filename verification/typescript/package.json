@@ -1,0 +1,11 @@
+{
+  "name": "@gaia/verification-typescript",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TLA-ts models of GAIA's stateful TypeScript: each imports the real code and states one rule as an invariant.",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "tla": "0.0.21"
+  }
+}
