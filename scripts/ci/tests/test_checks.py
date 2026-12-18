@@ -1488,3 +1488,49 @@ def test_a_check_that_needs_node_modules_names_the_install_command(tmp_path: Pat
         "❌ checks.mjs doc-comments: node_modules is not installed in this checkout. "
         "Run: pnpm install --frozen-lockfile"
     ]
+
+
+def _block(name: str) -> str:
+    """Return a function long and varied enough for jscpd to call a copy of it a clone."""
+    body = "\n".join(
+        f"  const step{i} = input.items.filter((item) => item.weight > {i}).map((item) => item.label + '{name}{i}');"
+        for i in range(30)
+    )
+    return f"export function {name}(input: {{ items: {{ weight: number; label: string }}[] }}) {{\n{body}\n  return step0;\n}}\n"
+
+
+def test_duplication_ignores_a_scratch_copy_git_excludes(tmp_path: Path) -> None:
+    """Regression: in a git worktree, a scratch copy excluded via .git/info/exclude read as a clone of the file it copied (12.7% on a clean stack)."""
+    main = tmp_path / "main"
+    main.mkdir()
+    _repo(main)
+    (main / "config").mkdir()
+    # jscpd's own repo-wide threshold is for the real tree; two files are 50% duplicate by construction.
+    config = json.loads((REPO_ROOT / "config" / ".jscpd.json").read_text())
+    (main / "config" / ".jscpd.json").write_text(json.dumps({**config, "threshold": 100}))
+    subprocess.run(["git", "add", "config"], cwd=main, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base"],
+        cwd=main,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "update-ref", "refs/remotes/origin/master", "HEAD"], cwd=main, check=True
+    )
+    (main / ".git" / "info" / "exclude").write_text(".context/\n")
+    # A worktree's .git is a file, so jscpd cannot read the shared info/exclude.
+    repo = tmp_path / "worktree"
+    subprocess.run(["git", "worktree", "add", "-q", "--detach", str(repo)], cwd=main, check=True)
+
+    shipped = repo / "src" / "feature.ts"
+    shipped.parent.mkdir()
+    shipped.write_text(_block("feature"))
+    subprocess.run(["git", "add", "src/feature.ts"], cwd=repo, check=True)
+    scratch = repo / ".context" / "tmp" / "feature.ts"
+    scratch.parent.mkdir(parents=True)
+    scratch.write_text(_block("feature"))
+
+    result = _run(repo, "duplication")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "(0/" in result.stdout, result.stdout

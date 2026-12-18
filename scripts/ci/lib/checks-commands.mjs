@@ -2,9 +2,10 @@
 // only once node_modules is installed, because its imports resolve packages
 // from it; never run directly.
 import { execFileSync, execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkDocComments } from "./doc-comments.mjs";
 import { explicitFileList } from "./explicit-file-list.mjs";
 import {
@@ -560,6 +561,13 @@ const JSCPD_HEAP_MB = 4096;
 
 const DUPLICATION_THRESHOLD = 3;
 
+// The jscpd this script's own checkout installed, so the gate runs the same way
+// from any working directory.
+const JSCPD_BIN = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../node_modules/.bin/jscpd",
+);
+
 function cmdDuplication() {
   // GAIA_PR_BASE first: a stacked PR's payload names the trunk, not its parent,
   // and a merge_group's base is a commit, not a branch — `changes.sh base-rev`
@@ -574,7 +582,8 @@ function cmdDuplication() {
   const sh = (cmd) =>
     execSync(cmd, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
-  const repoRoot = sh("git rev-parse --show-toplevel").trim();
+  // jscpd reports resolved paths (macOS /private/var, not /var), so compare against the resolved root.
+  const repoRoot = realpathSync(sh("git rev-parse --show-toplevel").trim());
   const rel = (p) =>
     p.startsWith(`${repoRoot}/`) ? p.slice(repoRoot.length + 1) : p;
 
@@ -617,7 +626,7 @@ function cmdDuplication() {
   // Run jscpd (reuses config/.jscpd.json) and load the JSON report.
   const outDir = mkdtempSync(join(tmpdir(), "jscpd-"));
   sh(
-    `NODE_OPTIONS=--max-old-space-size=${JSCPD_HEAP_MB} pnpm exec jscpd -c config/.jscpd.json --reporters json --output ${outDir} --silent .`,
+    `NODE_OPTIONS=--max-old-space-size=${JSCPD_HEAP_MB} ${JSCPD_BIN} -c config/.jscpd.json --reporters json --output ${outDir} --silent .`,
   );
   const report = JSON.parse(
     readFileSync(join(outDir, "jscpd-report.json"), "utf8"),
@@ -629,7 +638,16 @@ function cmdDuplication() {
     for (const f of Object.keys(fmt.sources ?? {})) analyzed.add(rel(f));
   }
 
-  // Lines covered by at least one clone, per file.
+  // Files git would ship (tracked, or untracked but not ignored): jscpd honours
+  // .gitignore alone, so a scratch copy excluded through .git/info/exclude would
+  // otherwise read as the clone of the file it was copied from.
+  const shipped = new Set(
+    sh("git ls-files --cached --others --exclude-standard")
+      .split("\n")
+      .filter(Boolean),
+  );
+
+  // Lines covered by at least one clone between shipped files, per file.
   const covered = new Map();
   const cover = (f, s, e) => {
     let set = covered.get(f);
@@ -637,8 +655,11 @@ function cmdDuplication() {
     for (let i = s; i <= e; i++) set.add(i);
   };
   for (const d of report.duplicates ?? []) {
-    cover(rel(d.firstFile.name), d.firstFile.start, d.firstFile.end);
-    cover(rel(d.secondFile.name), d.secondFile.start, d.secondFile.end);
+    const first = rel(d.firstFile.name);
+    const second = rel(d.secondFile.name);
+    if (!shipped.has(first) || !shipped.has(second)) continue;
+    cover(first, d.firstFile.start, d.firstFile.end);
+    cover(second, d.secondFile.start, d.secondFile.end);
   }
 
   // Changed lines that fall inside a duplicated block, in analyzed files only.
