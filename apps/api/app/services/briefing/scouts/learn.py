@@ -235,7 +235,7 @@ async def _lookup(run: _Run, lookup: LearnLookup) -> _Lookup | str:
     try:
         values = await _run_steps(run, [step])
     except AppError as exc:
-        return f"lookup failed: {exc}"
+        return f"lookup failed: {_why(exc)}"
     answer = answer_of(values.get(lookup.name))
     listed = list_path(answer)
     if listed is None:
@@ -267,6 +267,11 @@ class _Tried:
     answers: list[object]
 
 
+def _why(error: AppError) -> str:
+    """Say why a test run failed: the message, and the app's own words when it gave any."""
+    return f"{error.message}: {error.why}" if error.why else error.message
+
+
 def _has_rows(answer: object) -> bool:
     """Whether an answer holds any row at all, however deep: an answer with none is a quiet day."""
     if isinstance(answer, list):
@@ -281,7 +286,9 @@ async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> 
     steps = _steps(call, lookups)
     if isinstance(steps, str):
         return steps
-    recipe = RecipeCall(question=call.question, kind=call.kind, steps=steps)
+    # A blank kind (Resend's learn wrote one) is named by the call, so one call never fails the app.
+    kind = call.kind.strip() or call.name.replace("_", " ")
+    recipe = RecipeCall(question=call.question, kind=kind, steps=steps)
     try:
         values = await _run_steps(run, steps)
         answers = call_answers(recipe, values)
@@ -289,7 +296,7 @@ async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> 
         recipe = recipe.model_copy(update={"source": source})
         signals = read_call(run.integration, recipe, values)
     except (AppError, PlaceholderError) as exc:
-        return f"failed: {exc}"
+        return f"failed: {_why(exc)}"
     if source is None and any((isinstance(a, str) and a.strip()) or _has_rows(a) for a in answers):
         return "its answer holds no record GAIA can read"
     return _Tried(recipe, signals, answers)
