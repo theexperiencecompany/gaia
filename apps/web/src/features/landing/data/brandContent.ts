@@ -1,14 +1,11 @@
 /** Brand page copy and asset manifest shared by the HTML page and its markdown variant. */
 
+import type { BrandAssetGroup, BrandColor } from "./brandContent.types";
+
 export const BRAND_INTRO = {
   lead: "Download the official GAIA logo as SVG or PNG, the GAIA wordmark in black and white, and The Experience Company logos. Use the SVG for print and anything that scales, and the PNG for slides, documents and social posts.",
   note: "These are the assets for GAIA, the proactive AI assistant at heygaia.io, made by The Experience Company. GAIA is not affiliated with the Gaia streaming service or other companies that share the name.",
 } as const;
-
-export interface BrandColor {
-  readonly name: string;
-  readonly hex: string;
-}
 
 export const BRAND_COLORS: readonly BrandColor[] = [
   { name: "Primary Blue", hex: "#00BBFF" },
@@ -26,26 +23,6 @@ export const BRAND_NAMING = [
     body: "(General-purpose AI Assistant) is our flagship product, an AI-powered personal assistant. Always spell GAIA in all capitals when referring to our product.",
   },
 ] as const;
-
-export interface BrandDownloadOption {
-  readonly format: string;
-  readonly path: string;
-}
-
-export interface BrandAsset {
-  readonly name: string;
-  readonly imagePath: string;
-  readonly downloadOptions: readonly BrandDownloadOption[];
-  readonly imageAlt: string;
-  readonly backgroundColor: "light" | "dark";
-  readonly loading?: "eager";
-}
-
-export interface BrandAssetGroup {
-  readonly heading: string;
-  readonly description: string;
-  readonly assets: readonly BrandAsset[];
-}
 
 export const BRAND_ASSET_GROUPS: readonly BrandAssetGroup[] = [
   {

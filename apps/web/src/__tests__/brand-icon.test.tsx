@@ -9,8 +9,9 @@ import { BrandIcon } from "@/components/seo/BrandIcon";
 import { brandLogoPath } from "@/config/brandLogos";
 
 vi.mock("next/image", () => ({
-  default: ({ src, alt, width, height, loading }: ImageProps) => (
+  default: ({ src, alt, width, height, loading, unoptimized }: ImageProps) => (
     <span
+      data-optimized={String(!unoptimized)}
       data-src={String(src)}
       data-alt={alt}
       data-width={String(width)}
@@ -63,6 +64,14 @@ describe("BrandIcon", () => {
     expect(html).toContain('data-width="24"');
     expect(html).toContain('data-height="24"');
     expect(html).toContain('data-loading="lazy"');
+  });
+
+  it("lets the image loader size the logo, so a 20px slot never downloads the 128px file", () => {
+    const html = renderToStaticMarkup(
+      <BrandIcon name="Notion" slug="notion" size={20} decorative />,
+    );
+
+    expect(html).toContain('data-optimized="true"');
   });
 
   it("keeps an accessible name when the logo stands alone", () => {

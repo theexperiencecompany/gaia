@@ -2,10 +2,8 @@
 
 import { Tick01Icon } from "@icons";
 import { useState } from "react";
-import {
-  BRAND_COLORS,
-  type BrandColor,
-} from "@/features/landing/data/brandContent";
+import { BRAND_COLORS } from "@/features/landing/data/brandContent";
+import type { BrandColor } from "@/features/landing/data/brandContent.types";
 import { copyWithFeedback } from "@/lib/clipboard";
 
 interface ColorCardProps extends BrandColor {
