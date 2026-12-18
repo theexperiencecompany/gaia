@@ -35,6 +35,10 @@ import {
   type FeatureData,
 } from "@/features/landing/data/featuresData";
 import {
+  FEATURED_PERSONAS,
+  type FeaturedPersona,
+} from "@/features/personas/data/featuredPersonas";
+import {
   getAllPersonaSlugs,
   getPersona,
   type PersonaData,
@@ -217,21 +221,37 @@ const blog = markdownFamily<BlogContentPost>({
     ]),
 });
 
-const persona = markdownFamily<PersonaData>({
+/** A role page: its bespoke English copy where it has one, else the persona data. */
+type PersonaPage =
+  | { readonly kind: "featured"; readonly page: FeaturedPersona }
+  | { readonly kind: "data"; readonly page: PersonaData };
+
+const persona = markdownFamily<PersonaPage>({
   slugs: getAllPersonaSlugs,
-  load: getPersona,
-  render: (data) =>
-    document([
-      `# ${oneLine(data.title)}`,
-      data.intro,
-      "## Common challenges",
-      bulletList(data.painPoints),
-      "## How GAIA helps",
-      ...data.howGaiaHelps.map(
-        (item) => `### ${oneLine(item.title)}\n\n${item.description}`,
-      ),
-      faqSection("FAQ", data.faqs),
-    ]),
+  load: async (slug) => {
+    const featured = FEATURED_PERSONAS[slug];
+    if (featured) return { kind: "featured", page: featured };
+    const data = await getPersona(slug);
+    return data && { kind: "data", page: data };
+  },
+  render: ({ kind, page }) =>
+    kind === "featured"
+      ? document([
+          `# ${oneLine(page.breadcrumbName)}`,
+          page.schemaDescription,
+          faqSection("FAQ", page.faqs),
+        ])
+      : document([
+          `# ${oneLine(page.title)}`,
+          page.intro,
+          "## Common challenges",
+          bulletList(page.painPoints),
+          "## How GAIA helps",
+          ...page.howGaiaHelps.map(
+            (item) => `### ${oneLine(item.title)}\n\n${item.description}`,
+          ),
+          faqSection("FAQ", page.faqs),
+        ]),
 });
 
 const feature = markdownFamily<FeatureData>({
