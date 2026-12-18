@@ -34,8 +34,7 @@ def failure_state(error: Exception) -> AppState:
     """Return the app state a failed read puts its app in."""
     if isinstance(error, MCP_SIGNED_OUT_ERRORS):
         return AppState.SIGNED_OUT
-    why = error.why if isinstance(error, AppError) else ""
-    text = f"{error} {why}"
+    text = f"{error} {error.why}" if isinstance(error, AppError) else str(error)
     if _NOT_SHARED.search(text):
         return AppState.NOT_SHARED
     if _SIGNED_OUT.search(text):
