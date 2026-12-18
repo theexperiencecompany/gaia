@@ -8,11 +8,8 @@ rides on the notification as a button. A write that fails is retried with backof
 few minutes; if it never succeeds the user gets nothing and the team is alerted.
 """
 
-from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
-    NotificationStatus,
-)
+from app.db.repositories.notifications import notification_repository
+from app.models.notification.notification_models import NotificationContent, NotificationRequest
 from app.models.tell_models import Tell
 from app.services.conversation.fixed_text import fixed_message
 from app.services.conversation.metrics import TellOutcome, count_tell
@@ -25,36 +22,45 @@ class TellNotDelivered(Exception):
     """Every channel a written tell was routed to refused it."""
 
 
-async def write_and_send(tell: Tell) -> None:
+async def write_and_send(tell: Tell) -> TellOutcome:
     """Word the message (a fixed event's fixed text, else GAIA's writer) and send it with its links as buttons.
 
-    Raises when the write fails. Counted by what delivery did: reached the user, held for quiet hours, or refused everywhere.
+    A retry resumes the notification an earlier attempt stored instead of wording it again.
+    Raises when the write fails. Counted and returned by what delivery did: reached the user,
+    held for quiet hours, or refused everywhere (terminal: each channel already claimed the id).
     """
-    written = fixed_message(tell.facts) or await write_tell(tell)
-    notified = await notification_service.notify(
-        NotificationRequest(
-            id=tell.id,
-            user_id=tell.user_id,
-            source=tell.source,
-            type=tell.type,
-            priority=tell.priority,
-            channels=list(tell.channels),
-            conversation_id=tell.conversation_id,
-            content=NotificationContent(
-                title=written.title,
-                body=written.message,
-                actions=[link_button(link) for link in tell.links] or None,
-            ),
-            details=tell.details,
-            message=written.message,
-            message_class=tell.message_class,
-        )
-    )
+    notified = await notification_service.notify(await _request(tell))
     channels = notified.record.channels
     if any(channel.reached_user for channel in channels):
         count_tell(TellOutcome.SENT)
-    elif any(channel.status is NotificationStatus.PENDING for channel in channels):
+        return TellOutcome.SENT
+    if notified.held:
         count_tell(TellOutcome.HELD)
-    else:
-        # A retry cannot help: each channel already claimed this notification id.
-        report_tell_failed(tell, TellNotDelivered(", ".join(c.channel_type for c in channels)))
+        return TellOutcome.HELD
+    report_tell_failed(tell, TellNotDelivered(", ".join(c.channel_type for c in channels)))
+    return TellOutcome.FAILED
+
+
+async def _request(tell: Tell) -> NotificationRequest:
+    """Return the notification an earlier attempt stored, else one worded now."""
+    stored = await notification_repository.get_for_user(tell.id, tell.user_id)
+    if stored is not None:
+        return stored.original_request
+    written = fixed_message(tell.facts) or await write_tell(tell)
+    return NotificationRequest(
+        id=tell.id,
+        user_id=tell.user_id,
+        source=tell.source,
+        type=tell.type,
+        priority=tell.priority,
+        channels=list(tell.channels),
+        conversation_id=tell.conversation_id,
+        content=NotificationContent(
+            title=written.title,
+            body=written.message,
+            actions=[link_button(link) for link in tell.links] or None,
+        ),
+        details=tell.details,
+        message=written.message,
+        message_class=tell.message_class,
+    )
