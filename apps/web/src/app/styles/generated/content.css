@@ -86,6 +86,7 @@
 @source "../../../components/seo/ComparisonTable.tsx";
 @source "../../../components/seo/DocsGuidesSection.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
+@source "../../../components/seo/GaiaVsTable.tsx";
 @source "../../../components/seo/GuideLanding.tsx";
 @source "../../../components/seo/GuideLandingClosing.tsx";
 @source "../../../components/seo/guideLandingMetadata.ts";
