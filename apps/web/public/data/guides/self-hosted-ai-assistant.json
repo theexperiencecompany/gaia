@@ -56,7 +56,7 @@
       },
       {
         "name": "Start GAIA",
-        "text": "Run gaia up. It pulls the images, starts the containers and opens setup at http://localhost:3000/setup."
+        "text": "Run gaia up. It pulls the images, starts the containers and opens the setup page in your browser."
       },
       {
         "name": "Finish setup in the browser",
