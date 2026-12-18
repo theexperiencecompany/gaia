@@ -8,6 +8,9 @@
  * modal share (apps/web/src/stores/todoStore.ts). The real store runs against an API
  * whose every request stays open until the model settles it, ok or rejected, in any order.
  *
+ * Fails on the store today (ledger #12), so it stays out of CI until the founder decides
+ * the fix. Needs tla 0.0.22, which keeps the open requests' pending promises in state.
+ *
  * Bounds: one todo; up to two edits (each sets the title or flips completed) and one
  * delete, each answered once. Count refreshes answer at once: counts are not in the rule.
  */
