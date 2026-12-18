@@ -36,3 +36,9 @@ def test_an_answer_whose_shape_moved_is_our_reading_broken() -> None:
 
 def test_a_refused_credential_is_signed_out_whatever_it_says() -> None:
     assert failure_state(MCPAuthorizationRequiredError("posthog")) is AppState.SIGNED_OUT
+
+
+def test_a_plain_error_is_read_by_its_own_words() -> None:
+    """A tool list that will not load raises a plain error; its text still says which state."""
+    assert failure_state(ConnectionError("HTTP 404 Not Found")) is AppState.BROKEN
+    assert failure_state(ConnectionError("DNS resolution failed")) is AppState.DOWN
