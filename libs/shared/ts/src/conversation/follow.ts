@@ -9,7 +9,7 @@
  */
 
 import { isRetryableStatus, reconnectDelayMs } from "../retry";
-import { type FrameParseError, parseConversationEvent } from "./frames";
+import type { FrameParseError, FrameParseResult } from "./frames";
 import { FRAME_KIND } from "./kinds";
 import type { ConversationFrame, FrameGap } from "./types";
 
@@ -77,8 +77,10 @@ function wait(connection: Connection, ms: number | null): Promise<void> {
   });
 }
 
-export function createConversationFollower(
+/** The follow loop over a frame reader; live.ts binds the wire schema's, so this loads without zod. */
+export function createFrameFollower(
   ports: ConversationFollowPorts,
+  parse: (raw: string) => FrameParseResult,
 ): ConversationFollower {
   const connections = new Map<string, Connection>();
 
@@ -97,7 +99,7 @@ export function createConversationFollower(
       conversationId,
       (raw) => {
         if (gap) return;
-        const parsed = parseConversationEvent(raw);
+        const parsed = parse(raw);
         if (!parsed.ok) {
           whole = false;
           connection.after = null;

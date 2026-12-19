@@ -16,7 +16,6 @@ export {
   ConversationPageSchema,
   createOlderHistoryLoader,
   HISTORY_PAGE_SIZE,
-  olderBefore,
 } from "./history";
 export { CONVERSATION_ID_TAKEN, isConversationIdTaken } from "./idTaken";
 export {
@@ -32,6 +31,7 @@ export {
   loadingGaps,
   longestBlindWorkMs,
 } from "./observation";
+export { olderBefore } from "./olderCursor";
 export type { LoadingRow, ScreenRow } from "./selectors";
 export {
   cardData,

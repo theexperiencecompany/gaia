@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { type ConversationPage, olderBefore } from "./history";
+import type { ConversationPage } from "./history";
+import { olderBefore } from "./olderCursor";
 import type {
   ConversationFrame,
   ConversationView,

@@ -77,6 +77,8 @@ export interface BotLogger {
  * surface instead of vanishing on one of them.
  */
 const MAX_JSON_LINE_BYTES = 200_000;
+/** Counts a line's UTF-8 bytes; a web API, so the TLA-ts models (which have no Buffer) load this module. */
+const UTF8 = new TextEncoder();
 const TRUNCATED_MESSAGE_MAX_CHARS = 10_000;
 
 /**
@@ -352,7 +354,7 @@ function buildRecord(
  * in `libs/shared/py/logging.py`.
  */
 function capLineSize(record: Record<string, LogValue>, line: string): string {
-  const originalSizeBytes = Buffer.byteLength(line, "utf8");
+  const originalSizeBytes = UTF8.encode(line).length;
   if (originalSizeBytes <= MAX_JSON_LINE_BYTES) return line;
 
   const truncated: Record<string, LogValue> = {};

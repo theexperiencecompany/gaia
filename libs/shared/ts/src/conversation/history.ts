@@ -2,7 +2,6 @@ import { z } from "zod";
 import type { ConversationEntriesPage } from "../api/generated";
 import { ScreenItemSchema } from "./entries";
 import { StateFrameSchema } from "./frames";
-import type { ConversationView } from "./types";
 
 /** Entries asked for per page when a reader scrolls past the oldest item loaded. */
 export const HISTORY_PAGE_SIZE = 50;
@@ -18,21 +17,6 @@ export const ConversationPageSchema = z.object({
 >;
 
 export type ConversationPage = z.infer<typeof ConversationPageSchema>;
-
-/**
- * The seq the next older page is read before once page is taken into view; null when
- * nothing older exists. Items the view already held from before the page keep the
- * cursor it had.
- */
-export function olderBefore(
-  view: ConversationView,
-  page: ConversationPage,
-  held: number | null,
-): number | null {
-  const first = page.items[0]?.seq;
-  if (first === undefined || (view.items[0]?.seq ?? first) < first) return held;
-  return page.cursor;
-}
 
 export interface OlderHistorySource {
   /** The seq the next older page is read before; null once the first entry is held. */

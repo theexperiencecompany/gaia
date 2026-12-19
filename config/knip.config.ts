@@ -513,8 +513,9 @@ const config: KnipConfig = {
 
     // ── TLA-ts models ────────────────────────────────────────────────
     "verification/typescript": {
-      // The tla CLI loads each model by glob and calls its exported actions and invariants.
-      entry: ["**/*.tla.ts"],
+      // The tla CLI loads each model by glob and calls its exported actions and invariants;
+      // node --import loads the loader, which resolves the shims in place of builtins.
+      entry: ["**/*.tla.ts", "loader/register.mjs", "shims/*.ts"],
       includeEntryExports: false,
     },
 
