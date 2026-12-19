@@ -56,6 +56,27 @@ pnpm exec e2e run tests/mobile-connect.e2e.ts --retries 0
 - `tests/mobile/chat-send.e2e.ts` — QR sign-in, send a scripted message (`[[tool:create_todo ...]] [[say:...]]`), streamed reply, ported Todo tool card, drawer open/close, history still lists the account's chats.
 - Locators only: these tests make zero model calls. When iOS shows the "Open in “Gaia”?" prompt after `device.openLink`, the tests accept it if it appears.
 
+## Stim (local build + device runner)
+
+[Stim](https://stim.appandflow.com) (`npm install --global stim`, Node ≥ 22.12) builds the app, boots its own simulator and runs either the app or the e2e suite without touching the existing simulator or `scripts/build-ios.sh` output. State lives in `~/.stim`.
+
+```bash
+cd apps/mobile
+stim doctor                                  # environment check (read-only)
+stim ios                                     # build or restore from cache, boot owned sim, launch
+stim stop                                    # stop its dev server and owned simulator
+
+# Full e2e on Stim's clean owned simulator (from the repo root):
+stim ci build --platform ios --project apps/mobile
+stim ci run --platform ios --project apps/mobile \
+  --artifacts "$PWD/.context/tmp/stim-ci-results" --timeout 1800 \
+  -- "$PWD/apps/mobile/scripts/stim-ci-e2e.sh"
+```
+
+- Install Stim under the repo's pinned Node when `stim` reports "No version is set for shim": `cd apps/mobile && mise exec -- npm install --global stim`.
+- `stim ios` runs `expo prebuild` clean when `ios/` is not from Stim's fingerprint, which removes `ios/build*` and `ios/sim.entitlements`; re-run `scripts/build-ios.sh sim|device` to recreate them.
+- If Stim prints "pnpm-lock.yaml changed after the last install; the build will be installed but not cached", run `pnpm install --frozen-lockfile --prefer-offline` once, then `stim ios` again.
+
 ## Handoff
 
 1. Keep the local stack running: `mise infisical -- dev --sim` from the worktree (stub `9917`, API `8120`, web `3120`). `.env.worktree` sets `API_BIND_HOST=0.0.0.0` for slot 12 so the API listens on the LAN (`*:8120`) for the phone and survives `mise run sim:down` / `mise dev --sim`; `mise run wt:env` regenerates that file and drops the line, so re-add it if you rerun it.
