@@ -102,7 +102,7 @@ class TestRemember:
 
 def _line(remembered: RememberedSignal, clock: UserClock = CLOCK) -> str:
     """Say one signal as both the composition and the voice read it."""
-    [candidate] = app_signal_candidates([remembered], clock)
+    [candidate] = app_signal_candidates([remembered], clock, ())
     return item_line(1, candidate, clock)
 
 
@@ -330,7 +330,7 @@ class TestWhatChangedSinceTheLastBrief:
         )
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert remembered.previous == SignalChanges(
             due_at=was, title="Old name", assignees=["Ana"], amount=120.0
@@ -351,7 +351,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row()
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert remembered.previous == SignalChanges(due_at=was)
         assert found.detail is not None
@@ -365,7 +365,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row(due_at=due)
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert remembered.previous == SignalChanges(title="Old name")
         assert found.detail is not None
@@ -378,7 +378,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row(people=["Bo", "Di"], people_role=PeopleRole.ASSIGNEE, amount=4.0)
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert found.detail is not None
         assert "reassigned from Ana, Cy to Bo, Di" in found.detail
