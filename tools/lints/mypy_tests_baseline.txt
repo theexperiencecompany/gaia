@@ -12,8 +12,6 @@
 # keep a touched file's known error from failing until that date (CI warns
 # instead). Past the date it fails again: fix it, or renew the deferral with a
 # fresh reason. --update keeps the field.
-apps/api/tests/e2e/test_voice_device_realtime_e2e.py	arg-type
-apps/api/tests/e2e/test_voice_device_realtime_e2e.py	attr-defined
 apps/api/tests/integration/agents/test_graph_routing.py	attr-defined
 apps/api/tests/integration/agents/test_tool_execution.py	attr-defined
 apps/api/tests/integration/api/test_integration_endpoints.py	arg-type

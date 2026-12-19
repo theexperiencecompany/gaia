@@ -1,0 +1,154 @@
+"""Rotate a refresh credential, revoking it on replay and tolerating a lost or concurrent response.
+
+The policy lives here; each host (bridge devices, connected-app grants) supplies a store of its
+own table that implements RefreshCredentialStore, and its own teardown for a replayed credential.
+"""
+
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+import hashlib
+import secrets
+from typing import Protocol, TypeVar
+
+from pydantic import BaseModel, ConfigDict
+from redis.exceptions import RedisError
+
+from app.constants.refresh_credential import (
+    REFRESH_TOKEN_BYTES,
+    REFRESH_TOKEN_RETRY_GRACE_SECONDS,
+)
+from app.db.redis import redis_cache
+from app.db.unit_of_work import unit_of_work
+
+
+class RefreshCredentialRecord(Protocol):
+    """What the rotation reads of a stored credential."""
+
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def user_id(self) -> str: ...
+
+    @property
+    def is_active(self) -> bool: ...
+
+
+CredentialT = TypeVar("CredentialT", bound=RefreshCredentialRecord)
+CredentialT_co = TypeVar("CredentialT_co", bound=RefreshCredentialRecord, covariant=True)
+
+
+class RefreshCredentialStore(Protocol[CredentialT_co]):
+    """The finders a host's repository gives the rotation; hashes are SHA-256 hex, never tokens."""
+
+    async def get(self, credential_id: str) -> CredentialT_co | None: ...
+
+    async def rotate(
+        self, current_hash: str, new_hash: str, *, at: datetime
+    ) -> CredentialT_co | None:
+        """Move an active credential from current_hash to new_hash in one guarded write; None when none qualified."""
+        ...
+
+    async def find_by_refresh_hash(self, token_hash: str) -> CredentialT_co | None: ...
+
+    async def find_by_previous_hash(self, token_hash: str) -> CredentialT_co | None: ...
+
+
+class InvalidRefreshToken(Exception):
+    """The token matches no credential, or it is a replay of an already-rotated one."""
+
+
+class CredentialRevoked(Exception):
+    """The credential behind the token has been revoked."""
+
+
+class RetryRecordNotStored(Exception):
+    """Redis could not hold or read the rotation's retry record, so nothing rotated and the token still works."""
+
+
+class RotatedCredential(BaseModel):
+    """A rotation's outcome, which a lost-response or concurrent retry is handed again."""
+
+    model_config = ConfigDict(frozen=True)
+
+    credential_id: str
+    user_id: str
+    refresh_token: str
+
+
+def hash_refresh_token(token: str) -> str:
+    """SHA-256 of a refresh credential, which is what we persist and never the plaintext."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def generate_refresh_token() -> str:
+    """Mint a fresh opaque refresh credential."""
+    return secrets.token_urlsafe(REFRESH_TOKEN_BYTES)
+
+
+async def _store_retry_record(retry_key: str, rotated: RotatedCredential) -> None:
+    try:
+        await redis_cache.client.set(
+            retry_key, rotated.model_dump_json(), ex=REFRESH_TOKEN_RETRY_GRACE_SECONDS
+        )
+    except RedisError as error:
+        raise RetryRecordNotStored from error
+
+
+async def _read_retry_record(retry_key: str) -> RotatedCredential | None:
+    try:
+        stored = await redis_cache.client.get(retry_key)
+    except RedisError as error:
+        raise RetryRecordNotStored from error
+    return None if stored is None else RotatedCredential.model_validate_json(stored)
+
+
+@unit_of_work
+async def _rotate_current(
+    store: RefreshCredentialStore[CredentialT], token_hash: str, retry_key: str
+) -> RotatedCredential | None:
+    """Rotate the credential whose current hash this is; the retry record is stored before the commit."""
+    new_token = generate_refresh_token()
+    rotated = await store.rotate(token_hash, hash_refresh_token(new_token), at=datetime.now(UTC))
+    if rotated is None:
+        return None
+    replacement = RotatedCredential(
+        credential_id=rotated.id, user_id=rotated.user_id, refresh_token=new_token
+    )
+    await _store_retry_record(retry_key, replacement)
+    return replacement
+
+
+async def rotate_refresh_credential(
+    store: RefreshCredentialStore[CredentialT],
+    refresh_token: str,
+    *,
+    retry_prefix: str,
+    on_replay: Callable[[CredentialT], Awaitable[None]],
+) -> RotatedCredential:
+    """Exchange a refresh token for its replacement.
+
+    A concurrent or lost-response retry within REFRESH_TOKEN_RETRY_GRACE_SECONDS gets the same
+    replacement; a replayed, already-rotated token past it has on_replay revoke the credential.
+    Raises RetryRecordNotStored, with nothing rotated, when Redis cannot hold or read the record.
+    """
+    token_hash = hash_refresh_token(refresh_token)
+    retry_key = f"{retry_prefix}{token_hash}"
+
+    rotated = await _rotate_current(store, token_hash, retry_key)
+    if rotated is not None:
+        return rotated
+
+    retry = await _read_retry_record(retry_key)
+    if retry is not None:
+        holder = await store.get(retry.credential_id)
+        if holder is None or not holder.is_active:
+            raise CredentialRevoked
+        return retry
+
+    if await store.find_by_refresh_hash(token_hash) is not None:
+        raise CredentialRevoked
+    replayed = await store.find_by_previous_hash(token_hash)
+    if replayed is not None and replayed.is_active:
+        await on_replay(replayed)
+    raise InvalidRefreshToken
