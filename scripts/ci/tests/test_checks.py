@@ -1505,9 +1505,7 @@ def _worktree_excluding_context(tmp_path: Path) -> Path:
     main.mkdir()
     _repo(main)
     (main / "config").mkdir()
-    # jscpd's own repo-wide threshold is for the real tree; two files are 50% duplicate by construction.
-    config = json.loads((REPO_ROOT / "config" / ".jscpd.json").read_text())
-    (main / "config" / ".jscpd.json").write_text(json.dumps({**config, "threshold": 100}))
+    shutil.copy(REPO_ROOT / "config" / ".jscpd.json", main / "config" / ".jscpd.json")
     subprocess.run(["git", "add", "config"], cwd=main, check=True)
     subprocess.run(
         ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base"],
@@ -1556,5 +1554,6 @@ def test_duplication_still_reports_a_shipped_clone_beside_an_excluded_copy(
 
     result = _run(repo, "duplication")
 
+    assert result.returncode == 1, result.stdout + result.stderr
     assert "(0/" not in result.stdout, result.stdout
     assert "src/a.ts" in result.stdout and "src/b.ts" in result.stdout, result.stdout
