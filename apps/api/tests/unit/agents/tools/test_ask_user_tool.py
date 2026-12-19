@@ -211,6 +211,21 @@ class TestAskUser:
 
         withdrawn.assert_awaited_once_with(KEPT)
 
+    async def test_an_undelivered_question_withdraws_the_connection_it_queued_with_it(
+        self, seams: SimpleNamespace
+    ) -> None:
+        seams.notify.side_effect = RuntimeError("notifications down")
+        with (
+            patch("app.agents.tools.ask_user_tool.wait_repository.take", AsyncMock()) as withdrawn,
+            pytest.raises(RuntimeError, match="notifications down"),
+        ):
+            await _ask(question="Connect Notion?", about="Notion", resume_when_connected="Notion")
+
+        assert [call.args[0] for call in withdrawn.await_args_list] == [
+            KEPT,
+            seams.wait.return_value,
+        ]
+
 
 class TestAsksUser:
     def test_a_turn_that_asks_ends_the_run(self) -> None:

@@ -129,9 +129,17 @@ async def ask_user(
         await notify_question_pending(asked, connection)
     except Exception:
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
-        await wait_repository.take(asked)
+        await _withdraw(asked, connection)
         raise
     return args.worded
+
+
+@unit_of_work
+async def _withdraw(asked: WaitDocument, connection: WaitDocument | None) -> None:
+    """Take back the question and the connection wait this call kept for it."""
+    await wait_repository.take(asked)
+    if connection is not None:
+        await wait_repository.take(connection)
 
 
 # A refusal (nobody to ask, an unknown integration) is the model's to correct: a result, not a raise.
