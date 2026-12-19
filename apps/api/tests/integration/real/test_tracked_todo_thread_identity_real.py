@@ -31,6 +31,7 @@ from app.models.workflow_models import TriggerConfig
 from app.services.todo_canvas_storage import build_vfs_label
 from app.services.todos.errors import ExternalRefReopenedTwiceError, ExternalRefTakenError
 from app.services.todos.todo_service import TodoService
+from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.tracked_todo_service import TrackedTodoService
 from app.services.triggers.subscription_service import SubscriptionError
 from app.services.workflow.trigger_service import TriggerService
@@ -49,6 +50,7 @@ def _offline_seams() -> Iterator[None]:
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
         patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
+        patch("app.services.todos.tracked_lifecycle.schedule_gaia_tasks_sync"),
         patch("app.services.todos.todo_service.schedule_gaia_tasks_sync"),
     ):
         yield
@@ -97,9 +99,7 @@ async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
 ) -> None:
     await _create(user_id)
     (first,) = await _stored(user_id)
-    await TrackedTodoService.complete_tracked_todo(
-        first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
-    )
+    await complete_tracked_todo(first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA)
 
     again = await TrackedTodoService.create_tracked_todo(
         user_id,
@@ -129,9 +129,7 @@ async def test_a_create_for_a_thread_whose_todo_is_completed_reopens_that_todo(
 
 async def test_a_reopened_todo_starts_with_its_retry_budget_back(user_id: str) -> None:
     first = await _create(user_id)
-    await TrackedTodoService.complete_tracked_todo(
-        first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
-    )
+    await complete_tracked_todo(first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA)
     await todo_repository.update(
         first.id,
         user_id=user_id,
@@ -155,9 +153,7 @@ async def test_a_reopened_todo_starts_with_its_retry_budget_back(user_id: str) -
 
 async def test_concurrent_creates_for_a_completed_thread_todo_reopen_it_once(user_id: str) -> None:
     first = await _create(user_id)
-    await TrackedTodoService.complete_tracked_todo(
-        first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
-    )
+    await complete_tracked_todo(first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA)
 
     async def create_again(done_when: str) -> TrackedTodoCreation:
         return await TrackedTodoService.create_tracked_todo(
@@ -195,9 +191,7 @@ async def test_a_reopen_write_lands_only_on_a_todo_still_completed(user_id: str)
 
     assert await todo_repository.update_if_completed(first.id, user_id, update=reopen) is None
 
-    await TrackedTodoService.complete_tracked_todo(
-        first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
-    )
+    await complete_tracked_todo(first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA)
     written = await todo_repository.update_if_completed(first.id, user_id, update=reopen)
 
     assert written is not None and written.id == first.id and not written.completed
@@ -219,9 +213,7 @@ async def test_a_reopen_whose_watch_fails_leaves_the_todo_completed_and_unwatche
     user_id: str,
 ) -> None:
     first = await _create(user_id)
-    await TrackedTodoService.complete_tracked_todo(
-        first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
-    )
+    await complete_tracked_todo(first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA)
     register = TriggerService.register_triggers
 
     async def sent_mail_unavailable(
@@ -276,9 +268,7 @@ async def _completed_and_newer_thread_todos(user_id: str) -> tuple[str, str]:
     before reopening existed, which left threads with several todos.
     """
     done = await _create(user_id)
-    await TrackedTodoService.complete_tracked_todo(
-        done.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
-    )
+    await complete_tracked_todo(done.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA)
     current = await TodoService.create_todo(
         TodoModel(title="Reply to Sam about the lease", labels=[GAIA_TRACKED_LABEL]),
         user_id,
@@ -322,9 +312,7 @@ async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_aga
     user_id: str,
 ) -> None:
     first = await _create(user_id)
-    await TrackedTodoService.complete_tracked_todo(
-        first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA
-    )
+    await complete_tracked_todo(first.id, user_id, summary="Sam replied", by=TodoCompleter.GAIA)
 
     await TodoService.update_todo(first.id, TodoUpdateRequest(completed=False), user_id)
 
@@ -341,7 +329,7 @@ async def test_reopening_a_thread_todo_on_a_free_thread_watches_it_both_ways_aga
 
 async def test_a_bulk_reopen_of_two_todos_for_one_thread_reopens_neither(user_id: str) -> None:
     done_id, current_id = await _completed_and_newer_thread_todos(user_id)
-    await TrackedTodoService.complete_tracked_todo(
+    await complete_tracked_todo(
         current_id, user_id, summary="Sam replied again", by=TodoCompleter.GAIA
     )
 

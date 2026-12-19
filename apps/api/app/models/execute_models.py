@@ -7,6 +7,22 @@ from pydantic import BaseModel, ConfigDict
 from app.models.agent_config import ComposioAccountSelection
 
 
+class ToolEffect(StrEnum):
+    """What a tool may do to the user's data, GAIA's or a provider's."""
+
+    READ = "read"
+    # Creates, updates, deletes, sends, runs code, pays, connects, escalates; and
+    # every tool that cannot be shown to only read.
+    WRITE = "write"
+
+
+class AllowedEffect(StrEnum):
+    """What a caller's grant lets dispatch run: a run, a sandbox token, an OAuth grant."""
+
+    READ_ONLY = "read_only"
+    READ_WRITE = "read_write"
+
+
 class DispatchErrorKind(StrEnum):
     UNKNOWN_TOOL = "unknown_tool"
     INVALID_ARGS = "invalid_args"
@@ -16,6 +32,9 @@ class DispatchErrorKind(StrEnum):
     # A registered tool outside the calling agent's tool space (a subagent
     # reaching for another integration's tools).
     OUT_OF_SCOPE = "out_of_scope"
+    # A tool that can change data reached a READ_ONLY space (a read-only run,
+    # token or grant).
+    READ_ONLY = "read_only"
     # `account` names no connected account of the tool's integration, or names
     # one on a tool that has no accounts to choose between.
     UNKNOWN_ACCOUNT = "unknown_account"

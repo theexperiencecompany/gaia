@@ -28,17 +28,15 @@ from app.services.hil.policy import (
     gated_tool_object,
     is_gated,
     resolve_policy,
+    resolved_tool_key,
 )
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from tests.factories import make_tool
 
-from .conftest import (
-    USER_ID,
-    make_request,
-    make_tool,
-    resolver_returning,
-)
+from .conftest import USER_ID, make_request, resolver_returning
 
 MODULE = "app.services.hil.policy"
+RESOLVER = "app.agents.tools.execute.resolver"
 
 
 def prefs(mode: HILMode = "always_ask", **overrides: bool) -> HILPreferences:
@@ -443,20 +441,35 @@ class TestTheRealToolBehindACall:
         with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
             assert await gated_tool_object(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") is real
 
-    async def test_a_failed_resolution_is_reported_and_reads_as_no_tool(self) -> None:
+    async def test_a_failed_resolution_never_builds_a_key_without_the_tools_identity(self) -> None:
+        """Regression: a resolver failure read as no tool keyed an MCP call by its bare name."""
         with (
-            patch(f"{MODULE}.resolve_tool", new=AsyncMock(side_effect=RuntimeError("mcp down"))),
-            patch(f"{MODULE}.log") as log,
+            patch(f"{RESOLVER}.get_tool_registry", new=AsyncMock(side_effect=RuntimeError("down"))),
+            pytest.raises(RuntimeError, match="down"),
         ):
-            assert await gated_tool_object(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") is None
+            await gated_tool_key(_proxied("posthog_delete_item"), USER_ID, "posthog_delete_item")
 
-        log.warning.assert_called_once()
-        assert "tool resolution failed; classifying by name alone" in log.warning.call_args.args[0]
-        assert log.warning.call_args.kwargs == {
-            "tool_name": "mcp_wipe",
-            "error": "mcp down",
-            "error_type": "RuntimeError",
-        }
+    async def test_a_failed_resolution_never_builds_a_rows_key_without_the_tools_identity(
+        self,
+    ) -> None:
+        with (
+            patch(f"{RESOLVER}.get_tool_registry", new=AsyncMock(side_effect=RuntimeError("down"))),
+            pytest.raises(RuntimeError, match="down"),
+        ):
+            await resolved_tool_key(USER_ID, "posthog_delete_item", {})
+
+    async def test_a_rows_key_is_scoped_to_the_server_of_the_tool_this_user_resolves(
+        self,
+    ) -> None:
+        real = _mcp_tool("posthog_delete_item", integration_id="srv_a", server_name="delete_item")
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
+            key = await resolved_tool_key(USER_ID, "posthog_delete_item", {})
+        assert key == "mcp:srv_a:delete_item"
+
+    async def test_a_rows_key_is_split_by_its_keyed_argument(self) -> None:
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
+            key = await resolved_tool_key(USER_ID, "browser_submit", {"kind": "send"})
+        assert key == "browser_submit:send"
 
     async def test_a_registry_tools_key_is_its_bare_name(self) -> None:
         request = make_request(name="send_email", tool=make_tool(name="send_email"))
