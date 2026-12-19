@@ -454,7 +454,6 @@ def expected_category_tool_names() -> dict[str, set[str]]:
     from app.agents.tools import (
         account_tools,
         artifact_tool,
-        brief_rule_tools,
         browser_tools,
         coding,
         context_tool,
@@ -494,7 +493,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         },
         "documents": {file_tools.search_uploaded_files.name},
         "notifications": {t.name for t in notification_tool.tools},
-        "account": {t.name for t in [*account_tools.tools, *brief_rule_tools.tools]},
+        "account": {t.name for t in account_tools.tools},
         "tracked_todos": {t.name for t in [*tracked_todo_tools.tools, *inbox_desk_tools.tools]},
         "todos": {t.name for t in todo_tool.tools},
         "reminders": {t.name for t in reminder_tool.tools},

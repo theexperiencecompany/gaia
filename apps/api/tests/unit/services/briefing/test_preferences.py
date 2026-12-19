@@ -96,9 +96,11 @@ def apps(monkeypatch: pytest.MonkeyPatch) -> tuple[AsyncMock, AsyncMock]:
 
 
 async def test_a_reading_rule_relearns_its_app_at_the_next_prep(
-    apps: tuple[AsyncMock, AsyncMock],
+    apps: tuple[AsyncMock, AsyncMock], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     created, dropped = apps
+    connected = AsyncMock(return_value=[ScoutIntegration("slack", "Slack")])
+    monkeypatch.setattr(preferences, "scout_integrations", connected)
 
     stored = await set_rule(USER_ID, "slack", BriefPreferenceKind.ONLY, "DMs")
 
@@ -108,8 +110,6 @@ async def test_a_reading_rule_relearns_its_app_at_the_next_prep(
         "DMs",
     )
     dropped.assert_awaited_once_with(USER_ID, "slack")
-    connected = preferences.scout_integrations
-    assert isinstance(connected, AsyncMock)
     connected.assert_awaited_once_with(USER_ID)
 
 
