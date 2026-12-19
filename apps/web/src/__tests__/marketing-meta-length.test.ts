@@ -5,8 +5,10 @@ import type { Metadata } from "next";
 import type * as NextIntlServer from "next-intl/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { locales } from "@/i18n/config";
+import { GET as getLlms } from "@/app/llms.txt/route";
+import { defaultLocale, locales } from "@/i18n/config";
 import { isTranslatedPath } from "@/i18n/translatedRoutes";
+import { markdownPath } from "@/lib/pageMarkdown/markdownPath";
 import { siteConfig } from "@/lib/seo";
 import { intlRequest } from "./helpers/nextIntlServer";
 
@@ -139,6 +141,7 @@ interface RenderedPage {
   readonly description: string;
   readonly canonical: string | undefined;
   readonly ogUrl: string | undefined;
+  readonly markdownUrl: string | undefined;
 }
 
 /** Every indexable page's metadata as generateMetadata renders it, in every locale. */
@@ -169,6 +172,9 @@ async function renderAllPages(): Promise<RenderedPage[]> {
           description: String(metadata.description ?? ""),
           canonical: absoluteUrl(metadata.alternates?.canonical),
           ogUrl: absoluteUrl(metadata.openGraph?.url),
+          markdownUrl: absoluteUrl(
+            metadata.alternates?.types?.["text/markdown"],
+          ),
         });
       }
     }
@@ -241,5 +247,27 @@ describe("landing page meta", () => {
           : [`${locale} ${page}: ${ogUrl} != ${canonical}`],
     );
     expect(mismatched).toEqual([]);
+  }, 120_000);
+
+  it("advertises a markdown variant on exactly the English pages llms.txt lists", async () => {
+    const llms = await (await getLlms()).text();
+    const listed = new Set(
+      [...llms.matchAll(/\]\((https:\/\/heygaia\.io[^)]*)\)/g)].map(
+        (match) => new URL(match[1]).pathname,
+      ),
+    );
+    const wrong = (await allPages()).flatMap(
+      ({ page, locale, canonical, markdownUrl }) => {
+        const pathname = canonical ? new URL(canonical).pathname : "";
+        const expected =
+          locale === defaultLocale && listed.has(pathname)
+            ? new URL(markdownPath(pathname), siteConfig.url).href
+            : undefined;
+        return markdownUrl === expected
+          ? []
+          : [`${locale} ${page}: ${markdownUrl} != ${expected}`];
+      },
+    );
+    expect(wrong).toEqual([]);
   }, 120_000);
 });

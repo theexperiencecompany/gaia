@@ -1,0 +1,109 @@
+{
+  "slug": "fyxer",
+  "name": "Fyxer",
+  "domain": "fyxer.com",
+  "tagline": "AI assistant for client-facing teams",
+  "description": "Fyxer is an AI assistant for client-facing teams that organizes Gmail or Outlook, drafts replies in your voice and takes meeting notes. GAIA is a proactive assistant for one person's whole day: inbox, meetings, todos and workflows across 37 integrations.",
+  "metaTitle": "Fyxer Alternative: Inbox, Calendar and Todos in One",
+  "metaDescription": "Fyxer organizes email and meeting notes for client-facing teams. GAIA triages Gmail, manages your calendar and todos, and runs workflows. Compare pricing.",
+  "keywords": [
+    "Fyxer alternative",
+    "GAIA vs Fyxer",
+    "Fyxer vs GAIA",
+    "Fyxer AI pricing",
+    "Fyxer AI alternative",
+    "AI email assistant",
+    "AI executive assistant",
+    "AI inbox organizer",
+    "self-hosted AI assistant"
+  ],
+  "intro": "Fyxer is built for client-facing teams in sales, marketing, finance and agencies. It labels and organizes email in Gmail or Outlook, drafts replies in your voice, records and summarizes meetings, and gives each person their own assistant. Its Spaces feature adds shared workspaces for accounts, clients and projects, so a team can see the emails, meetings and open action items that were shared. GAIA is aimed at one person's whole working day instead. Once Gmail is connected, its inbox desk goes through every new email each day and turns replies and deadlines into todos, with drafts waiting in Gmail. It also creates and moves calendar events, writes a morning briefing, runs workflows when something happens in a connected app, remembers your preferences and people, and works on the web, desktop, WhatsApp, Telegram and iMessage.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal assistant that works inside your real tools: email, calendar, todos and 37 integrations, on a schedule or when something happens",
+      "competitor": "AI assistant for client-facing teams: organizes email, drafts replies in your voice, automates meeting notes, with shared Spaces for accounts, clients and projects"
+    },
+    {
+      "feature": "Email handling",
+      "gaia": "Inbox desk goes through every new Gmail message each day and sorts it into reply (todo plus draft), act (todo on the email's deadline), FYI or junk; drafts wait in Gmail and the desk never sends mail",
+      "competitor": "Labels and organizes email in Gmail or Outlook and drafts replies in your voice; email draft writer listed on its homepage"
+    },
+    {
+      "feature": "Meetings and calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
+      "competitor": "Meeting notetaker that records meetings (Zoom is listed) and a scheduling assistant, working with Google Calendar"
+    },
+    {
+      "feature": "Team features",
+      "gaia": "Enterprise plan for teams; self-hosted GAIA lets an admin invite members",
+      "competitor": "Each person gets their own assistant; Spaces share emails, meetings and open action items for an account or project; viewer seats are free on paid plans"
+    },
+    {
+      "feature": "Automation and integrations",
+      "gaia": "Workflows start on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives; connects Notion, HubSpot, Jira, Asana, Linear and any MCP server",
+      "competitor": "Flows (5 credits per run), plus Slack, Microsoft Teams, Zoom, HubSpot, Claude and ChatGPT; Salesforce and Asana are listed as coming soon"
+    },
+    {
+      "feature": "Where you use it",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux), voice, and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+      "competitor": "Web dashboard, and you can chat with the assistant in Slack and Microsoft Teams"
+    },
+    {
+      "feature": "Memory and context",
+      "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "States that the assistant learns how you work and improves with use; a profile can be rebuilt for 650 credits"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "competitor": "No self-hosting option is stated on fyxer.com (as of 2026-12-19); the site cites SOC, HIPAA, ISO 27001 and GDPR badges for its hosted service"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan",
+      "competitor": "Free plan (400 credits a month); Pro $37 per person per month billed annually or $49 monthly; Team $64 annually or $99 monthly; usage is metered in credits; 7-day trial (as of 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Built around one person's whole day: inbox, calendar, todos and a morning briefing in one assistant",
+    "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
+    "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app with a wake word",
+    "Flat hosted price with no credits to count: one Pro plan",
+    "Source-available with a self-host option, so personal users can keep data on their own machine"
+  ],
+  "competitorAdvantages": [
+    "Team-first design: Spaces for shared accounts, clients and projects, and free viewer seats",
+    "Meeting recording and notes are a core feature, with Zoom listed as an integration",
+    "A free plan exists, and the site lists SOC, HIPAA, ISO 27001 and GDPR badges for regulated teams",
+    "Email organizing and drafting work on both Gmail and Outlook"
+  ],
+  "verdict": "Pick Fyxer if you lead a client-facing team and want shared Spaces, meeting recording and notes, and a free plan to start. Pick GAIA if you want one assistant for your own day: it triages Gmail into todos, manages your calendar, runs workflows across your other apps, and reaches you in the chat apps you already use.",
+  "faqs": [
+    {
+      "question": "Is Fyxer better than GAIA for inbox triage?",
+      "answer": "Both organize email and draft replies. Fyxer labels and organizes Gmail or Outlook and drafts in your voice, with team Spaces on top. GAIA's inbox desk sorts each new Gmail message into reply, act, FYI or junk, turns replies and deadlines into todos, and puts the rest in your briefing. If you work in a team that shares client email, Fyxer fits well. If the triage should feed your own todos and calendar, GAIA does more with it."
+    },
+    {
+      "question": "Does Fyxer have a free plan?",
+      "answer": "Yes. Fyxer's pricing page (checked 2026-12-19) lists a Free plan with 400 credits a month, Pro at $37 per person per month billed annually ($49 monthly) and Team at $64 annually ($99 monthly). Trials start on a Team-level plan for 7 days. Hosted GAIA is paid only: one Pro plan at ${{PRO_MONTHLY_PRICE}} per month."
+    },
+    {
+      "question": "Can I self-host Fyxer?",
+      "answer": "fyxer.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use, and a business running it needs an enterprise license."
+    },
+    {
+      "question": "Does GAIA take meeting notes like Fyxer?",
+      "answer": "Meeting recording and notes are a core Fyxer feature. GAIA focuses on your calendar instead: it creates and moves events, flags overlapping meetings, and puts the day's calendar in your morning briefing. If recording meetings is your main need, Fyxer is the better fit."
+    },
+    {
+      "question": "What do Fyxer credits mean for the real cost?",
+      "answer": "Fyxer meters usage in credits: inbox sorting costs 0.2 credits per email, a chat message 20 credits, a meeting minute 1 credit and a flow run 5 credits, against monthly allowances of 3,000 (Pro) or 6,000 (Team) per paid member. Heavy chat or recording use can use them up. GAIA's hosted Pro plan is a single price without a credit meter."
+    }
+  ],
+  "relatedPersonas": [
+    "sales-professionals",
+    "agency-owners",
+    "consultants"
+  ]
+}

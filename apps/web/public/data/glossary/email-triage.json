@@ -15,6 +15,7 @@
   ],
   "category": "email",
   "howGaiaUsesIt": "Email triage is one of GAIA's core capabilities. GAIA reads your Gmail continuously, classifies each incoming email by urgency and type, applies labels, extracts action items, drafts replies for routine messages, and surfaces only genuinely important emails for your direct attention.",
+  "relatedGuide": "ai-email-assistant",
   "relatedTerms": [
     "inbox-zero",
     "email-automation",

@@ -1,8 +1,8 @@
 {
   "slug": "parallel-agents",
   "term": "Parallel Agents",
-  "metaTitle": "What Are Parallel Agents? What Can and Can't Run in Parallel",
-  "metaDescription": "Parallel agents split independent work across several AI agents at once. See which tasks gain from it, which cannot be parallelized, and how GAIA uses it.",
+  "metaTitle": "Parallel Agents: What Can and Can't Run in Parallel",
+  "metaDescription": "Parallel agents are several AI agents working at once on independent tasks, merging results faster than one agent in sequence. What can't be parallelized.",
   "definition": "Parallel agents are multiple AI agents that execute concurrently on independent tasks, combining their results to complete complex workflows faster than sequential single-agent processing would allow.",
   "extendedDescription": "Sequential AI execution — one task at a time, each waiting for the previous to complete — creates a latency ceiling. For complex requests that involve multiple independent information-gathering tasks, sequential processing is unnecessarily slow. Parallel agents break this ceiling by running independent work concurrently.\n\nThe key requirement for parallelization is task independence. Tasks that depend on each other's outputs must remain sequential. Tasks that don't — like querying your email, calendar, and task manager simultaneously — can run in parallel, reducing total completion time to approximately the duration of the longest individual task rather than the sum of all tasks.\n\nParallel agent architectures require orchestration: something must determine which tasks can run in parallel, dispatch them concurrently, and wait for all results before proceeding. LangGraph supports parallel node execution natively through branching and joining patterns in the graph structure.\n\nParallel agents also improve quality by allowing specialized agents to work simultaneously. A research task might dispatch one agent to gather current data, another to analyze historical context, and a third to check for recent updates — synthesizing all three views into a comprehensive response.",
   "keywords": [

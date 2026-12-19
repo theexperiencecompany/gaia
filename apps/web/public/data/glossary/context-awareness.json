@@ -1,8 +1,8 @@
 {
   "slug": "context-awareness",
   "term": "Context Awareness",
-  "metaTitle": "Context-Aware AI: How It Learns Your Work Over Time",
-  "metaDescription": "Context-aware AI knows who is involved, what happened before, and what matters now. See how GAIA builds context from your email, calendar, and tasks over time.",
+  "metaTitle": "Context-Aware AI: What It Means and How It Learns",
+  "metaDescription": "Context-aware AI understands who is involved, what happened before and what matters now. See how GAIA builds that context from your email, calendar and tasks.",
   "definition": "Context awareness in AI is the ability to understand the full situation surrounding a task or interaction, including who is involved, what has happened before, related projects, deadlines, and the user's preferences and patterns.",
   "extendedDescription": "Context is what separates a truly useful AI from a generic tool. A context-aware AI does not just process your current request in isolation. It understands that the email you received relates to a project discussed last week, involves a client who prefers brief responses, has a deadline connected to three other tasks, and should be prioritized because the sender is your most important stakeholder. Building context awareness requires persistent memory, relationship mapping, temporal understanding, and the ability to synthesize information from multiple sources.",
   "keywords": [
