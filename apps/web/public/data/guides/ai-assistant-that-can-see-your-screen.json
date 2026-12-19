@@ -78,6 +78,11 @@
   ],
   "related": [
     {
+      "href": "/ai-desktop-assistant",
+      "label": "An AI desktop assistant",
+      "description": "GAIA's desktop app: one shortcut to ask, see your screen and act on your computer."
+    },
+    {
       "href": "/ai-assistant-that-uses-your-computer",
       "label": "An AI assistant that uses your computer",
       "description": "Clipboard, apps, links and browser tasks: everything else the desktop app can do."
