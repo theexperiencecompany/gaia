@@ -96,14 +96,14 @@ runs:
         MARK="$(python3 scripts/ci/runner.py dep-marker python)"
         if ci_on_the_box && [ -f "$MARK" ] && [ -x .venv/bin/python ] &&
            [ -f .venv/pyvenv.cfg ] &&
-           uv sync --frozen --package gaia --group backend --group dev --check > /dev/null 2>&1; then
+           uv sync --frozen --package gaia --group backend --group dev --group contracts --check > /dev/null 2>&1; then
           echo ".venv already synced ($MARK) — skipping uv sync"
           exit 0
         fi
         # Withdrawn before the sync, so an interrupted one leaves no marker behind.
         rm -f .venv/.gaia-synced-*
         python3 scripts/ci/runner.py heal-venv .venv
-        uv sync --frozen --package gaia --group backend --group dev # NOSONAR githubactions:S8541
+        uv sync --frozen --package gaia --group backend --group dev --group contracts # NOSONAR githubactions:S8541
         touch "$MARK"
 
     # The browser build is keyed by the installed Playwright, which --frozen holds to uv.lock.

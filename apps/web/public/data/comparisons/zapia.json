@@ -1,0 +1,99 @@
+{
+  "slug": "zapia",
+  "name": "Zapia",
+  "domain": "zapia.com",
+  "tagline": "Everyday AI assistant made in Latin America, on WhatsApp, mobile and web",
+  "description": "Zapia is an everyday AI assistant made in Latin America that you message or send voice notes to. It checks scams, summarizes chats and watches your mail and calendar. GAIA is a proactive work assistant that sorts Gmail, runs workflows and manages your calendar and todos.",
+  "metaTitle": "Zapia Alternative: AI Assistant for Work and Inbox",
+  "metaDescription": "Zapia is an everyday AI assistant for WhatsApp with three plans. GAIA is a proactive assistant for email, calendar and workflows. See how they differ.",
+  "keywords": [
+    "Zapia alternative",
+    "Zapia vs GAIA",
+    "AI assistant on WhatsApp",
+    "asistente de IA WhatsApp",
+    "AI personal assistant",
+    "AI email and calendar assistant"
+  ],
+  "intro": "Zapia is an everyday-life AI assistant made in Latin America. You tell it what you need by message or voice note, and it handles things like bill reminders, group chat summaries, scam checks and writing to businesses. Its Radar feature watches your mail, calendar and chats for bills, meeting conflicts and suspicious messages. It works in Spanish, Portuguese and English, with iOS and Android apps, a web app and WhatsApp through its Connectors. GAIA is aimed more at the working day: it sorts Gmail into reply, act, FYI and junk before a morning briefing, runs workflows on triggers from tools like GitHub, Slack and Linear, and manages your calendar and todos.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "Everyday-life AI assistant you message or send voice notes to, for bills, scam checks, chat summaries and writing to businesses"
+    },
+    {
+      "feature": "Email triage",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day before the morning briefing and sorts it into reply (todo plus drafted reply), act, FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "Radar watches your mail, calendar and chats through Gmail and Outlook and flags bills, meeting conflicts and suspicious messages with next steps. The site describes no sorting of every email into categories"
+    },
+    {
+      "feature": "Calendar and tasks",
+      "gaia": "Creates, moves and checks Google Calendar and Outlook events from plain requests, and tracks todos alongside Todoist, Linear, Asana, ClickUp, Trello and Google Tasks",
+      "competitor": "Connects Google Calendar and flags meeting conflicts. Scheduled tasks are capped at 20 (Free), 50 (Pro) and 100 (Ultra)"
+    },
+    {
+      "feature": "Automation",
+      "gaia": "Workflows that run on a schedule or on triggers such as a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket",
+      "competitor": "Routines: recurring tasks you describe in your own words"
+    },
+    {
+      "feature": "Approval and control",
+      "gaia": "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings",
+      "competitor": "Each app connection is turned on separately, and conversations are not used to train models by default"
+    },
+    {
+      "feature": "Integrations and surfaces",
+      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "competitor": "WhatsApp, Gmail, Outlook, Google Calendar, Google Drive, Slack, Notion and Splitwise, with iOS and Android apps, a web app and WhatsApp through Connectors"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted by GAIA, or self-hosted with Docker (one install command, then gaia up). WhatsApp, iMessage, voice and browser automation are hosted-only",
+      "competitor": "Hosted service with iOS and Android apps and a web app. No self-hosting is described"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "competitor": "Source license not stated on zapia.com as of 2026-12-19"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "competitor": "Free US$0 (20 scheduled tasks), Pro US$9.99/month (50) and Ultra US$99.99/month (100). Pro and Ultra include a one-time 7-day free trial (zapia.com/planes, 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
+    "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
+    "Long-term memory of your preferences, people and plans that you can view, edit and delete",
+    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+  ],
+  "competitorAdvantages": [
+    "Lower price and a plan with no cost: Pro is US$9.99/month and the Free plan lets you connect apps",
+    "Native iOS and Android apps plus a web app, with WhatsApp through its Connectors, in Spanish, Portuguese and English",
+    "Everyday-life help GAIA does not list, such as scam checks and voice note transcription"
+  ],
+  "verdict": "Pick Zapia if you want an inexpensive everyday assistant on your phone in Spanish or Portuguese, for bills, scam checks and chat summaries. Pick GAIA if you want a work assistant that sorts Gmail each morning, drafts replies, turns email into todos, manages your calendar and runs workflows across tools like Slack, GitHub and Linear.",
+  "faqs": [
+    {
+      "question": "Is Zapia better than GAIA?",
+      "answer": "They aim at different jobs. Zapia is an everyday-life assistant with scam checks, bill reminders and chat summaries, in Spanish, Portuguese and English. GAIA is built for work: daily Gmail triage with drafted replies, calendar changes, todos and trigger-based workflows across 37 integrations."
+    },
+    {
+      "question": "How much does Zapia cost?",
+      "answer": "Zapia's plans page lists Free at US$0 with up to 20 scheduled tasks, Pro at US$9.99 per month and Ultra at US$99.99 per month, with a one-time 7-day trial on the paid plans. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free only for noncommercial use."
+    },
+    {
+      "question": "Does Zapia work on WhatsApp?",
+      "answer": "Yes, through the Connectors section in its app or web app; Zapia is not added as a WhatsApp contact. It also has iOS and Android apps and a web app. GAIA chats on WhatsApp, Telegram and iMessage when hosted."
+    },
+    {
+      "question": "Can I self-host Zapia?",
+      "answer": "Its site describes no self-hosting option; it is a hosted service. GAIA can be self-hosted with Docker, free for personal and noncommercial use, but WhatsApp, iMessage, voice and browser automation are hosted-only."
+    }
+  ],
+  "relatedPersonas": [
+    "freelancers",
+    "small-business-owners"
+  ]
+}

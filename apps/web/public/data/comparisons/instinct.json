@@ -3,11 +3,11 @@
     "Dead simple: if you can send a text, you can use Instinct",
     "Focused on travel and errands, so the experience stays tight"
   ],
-  "description": "Instinct handles travel and errands by text and call. GAIA matches that habit and adds open code, Deep integrations, and self-hosting.",
+  "description": "Instinct handles travel and errands by text and call. GAIA matches that habit and adds source-available code, deep integrations, and self-hosting.",
   "domain": "instinct.co",
   "faqs": [
     {
-      "answer": "Yes. GAIA works in WhatsApp and Telegram as well as on the web, so you can text it tasks the same way. The difference is open code, Deep integrations, and memory that spans every tool you connect.",
+      "answer": "Yes. GAIA works in WhatsApp and Telegram as well as on the web, so you can text it tasks the same way. The difference is source-available code, deep integrations, and memory that spans every tool you connect.",
       "question": "Can I text GAIA like I text Instinct?"
     },
     {
@@ -29,7 +29,7 @@
     "Instinct SMS comparison",
     "Instinct AI review"
   ],
-  "metaDescription": "Compare GAIA and Instinct for AI help over text. Instinct runs errands by text and call while GAIA adds open code, Deep tools, and self-hosting.",
+  "metaDescription": "Compare GAIA and Instinct for AI help over text. Instinct runs errands by text and call while GAIA adds source-available code, deep tools, and self-hosting.",
   "metaTitle": "GAIA vs Instinct: Open AI OS vs Text Agent",
   "name": "Instinct",
   "rows": [
