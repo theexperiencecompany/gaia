@@ -1,9 +1,9 @@
 """Opaque one-hour access tokens, and the one function that turns a bearer into a principal."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 import hashlib
 import secrets
+import time
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
@@ -73,7 +73,7 @@ async def mint_access_token(
         credential_id=credential_id,
         client_id=client_id,
         ceiling=ceiling,
-        expires_at=int(datetime.now(UTC).timestamp()) + expires_in,
+        expires_at=int(time.time()) + expires_in,
     )
     await redis_cache.client.setex(_key(token), expires_in, record.model_dump_json())
     return MintedAccessToken(token=SecretStr(token), expires_in=expires_in)

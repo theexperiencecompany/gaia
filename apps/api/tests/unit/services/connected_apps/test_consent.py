@@ -32,6 +32,7 @@ pytestmark = pytest.mark.unit
 
 CLIENT = "https://claude.ai/.well-known/oauth-client"
 REDIRECT = "https://claude.ai/api/mcp/auth_callback?app=1"
+OTHER_APP = "https://chatgpt.com/oauth/client-metadata.json"
 
 
 def _pending(**overrides: object) -> PendingAuthorization:
@@ -106,6 +107,17 @@ class TestPrompt:
 
         assert prompt.current_access is ConnectedAppAccess.READ
 
+    async def test_a_grant_to_another_app_is_not_the_access_this_app_holds(
+        self, user_id: str, client_store: InMemoryConnectedAppClients
+    ) -> None:
+        client_store.add(client_row(OTHER_APP))
+        await grants.authorize_grant(user_id, OTHER_APP, [ConnectedAppScope.READ], "cimd")
+        request_id = await consent.open_consent(_pending())
+
+        prompt = await consent.consent_prompt(request_id, user_id)
+
+        assert prompt.current_access is None
+
     async def test_a_free_user_is_told_to_upgrade(self, user_id: str, paid: AsyncMock) -> None:
         paid.return_value = False
         request_id = await consent.open_consent(_pending())
@@ -173,6 +185,19 @@ class TestApprove:
 
         (code,) = _query(redirect)["code"]
         assert await consent.redeem_code(code) is not None
+
+    async def test_a_code_minted_for_a_request_another_decision_consumed_is_withdrawn(
+        self, fake_redis: fakeredis.aioredis.FakeRedis, user_id: str
+    ) -> None:
+        request_id = await consent.open_consent(_pending())
+
+        with (
+            patch.object(fake_redis, "getdel", AsyncMock(return_value=None)),
+            pytest.raises(ConsentRequestExpired),
+        ):
+            await consent.approve(request_id, user_id, ConnectedAppAccess.READ_WRITE)
+
+        assert await fake_redis.keys(f"{CONNECTED_APP_CODE_PREFIX}*") == []
 
     async def test_the_user_may_grant_less_than_the_app_asked_for(self, user_id: str) -> None:
         request_id = await consent.open_consent(_pending())
