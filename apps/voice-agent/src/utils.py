@@ -57,7 +57,9 @@ def extract_meta_data(md: str | None) -> ParticipantMeta:
         )
     except (json.JSONDecodeError, AttributeError, TypeError) as e:
         log.debug(
-            f"{LogTag.VOICE} Unparseable participant metadata", error=str(e), metadata=md[:200]
+            f"{LogTag.VOICE} Unparseable participant metadata",
+            error_type=type(e).__name__,
+            metadata_length=len(md),
         )
         return ParticipantMeta()
 

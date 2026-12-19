@@ -32,7 +32,7 @@ from app.config.settings import settings
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.models.agent_config import AgentConfigurable
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY

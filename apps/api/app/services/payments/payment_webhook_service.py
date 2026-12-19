@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from functools import partial
 
 from pydantic import ValidationError
 from standardwebhooks.webhooks import Webhook
@@ -10,8 +11,10 @@ from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.payments import SUBSCRIPTION_UNCHANGED_MESSAGE, WEBHOOK_ROW_WAIT_MAX
 from app.db.repositories.processed_webhooks import processed_webhook_repository
+from app.db.unit_of_work import AfterCommitError, UnitOfWork, current_unit, unit_of_work
 from app.models.payment_models import ProcessedWebhookUpdate
 from app.models.webhook_models import (
+    PAYMENT_EVENT_PREFIX,
     DodoPaymentData,
     DodoWebhookEvent,
     DodoWebhookEventType,
@@ -60,12 +63,36 @@ SUBSCRIPTION_APPLIED_MESSAGES: dict[SubscriptionEventKind, str] = {
 }
 
 
-def _outcome_of(result: DodoWebhookProcessingResult) -> ProcessedWebhookUpdate:
+#: The outcomes a later delivery may still land: their claim is not kept.
+RETRYABLE_STATUSES = frozenset(
+    {
+        WebhookProcessingStatus.FAILED,
+        WebhookProcessingStatus.DEFERRED,
+        WebhookProcessingStatus.ABANDONED,
+    }
+)
+
+
+def _outcome_of(
+    result: DodoWebhookProcessingResult, event: DodoWebhookEvent
+) -> ProcessedWebhookUpdate:
+    """Build what a delivery's claim keeps: the handler's result plus the billing facts the event carried.
+
+    The amount and currency belong to payment events only; a subscription event carries the
+    plan's price, which the subscriptions row already holds.
+    """
+    fields = DodoWebhookLogFields.model_validate(event.data)
+    is_payment = event.type.startswith(PAYMENT_EVENT_PREFIX)
     return ProcessedWebhookUpdate(
         status=result.status,
         message=result.message,
         payment_id=result.payment_id,
         subscription_id=result.subscription_id,
+        user_id=fields.metadata.user_id,
+        amount_minor=fields.total_amount if is_payment else None,
+        currency=fields.currency if is_payment else None,
+        error_code=fields.error_code,
+        occurred_at=event.occurred_at,
     )
 
 
@@ -145,93 +172,49 @@ class PaymentWebhookService:
     ) -> DodoWebhookProcessingResult:
         """Process a Dodo payment webhook exactly once.
 
-        Claimed under the unique webhook_id before its handler runs, so a
-        replay or racing duplicate is turned away at the claim, never after
-        the side effects. A handler failure releases the claim so Dodo's
-        retry is a clean run; only a processed or ignored delivery keeps it.
+        The claim, the handler's writes and the outcome record are one transaction: a
+        replay or racing duplicate is turned away at the claim, and a delivery that fails,
+        is deferred or is abandoned (or a process that dies mid-way) commits nothing, so
+        Dodo's redelivery is a clean run. Side effects run only once it committed.
         """
         event_type_raw = str(webhook_data.get("type", "unknown"))
-        if not await processed_webhook_repository.claim(webhook_id, event_type=event_type_raw):
-            log.info(f"{LogTag.PAYMENT} Webhook already processed, skipping", webhook_id=webhook_id)
-            return DodoWebhookProcessingResult(
-                event_type=event_type_raw,
-                status=WebhookProcessingStatus.IGNORED,
-                message="Webhook already processed",
-            )
-        try:
-            payload_data = DodoWebhookLogFields.model_validate(webhook_data.get("data", {}))
-            log.set(
-                payment={
-                    "event_type": event_type_raw,
-                    "status": "processing",
-                    "webhook_id": webhook_id,
-                    "customer_id": payload_data.customer.customer_id or payload_data.customer_id,
-                    "amount_cents": payload_data.total_amount,
-                    "currency": payload_data.currency,
-                }
-            )
+        # every attempt of process() resets it first, so this value is never read
+        result: DodoWebhookProcessingResult | None = None  # pragma: no mutate
 
-            event = DodoWebhookEvent.model_validate(webhook_data)
-
-            handler = self._handler_for(event.type, webhook_id)
-            if not handler:
-                result = DodoWebhookProcessingResult(
-                    event_type=event.type,
+        @unit_of_work
+        async def process() -> DodoWebhookProcessingResult:
+            nonlocal result
+            result = None
+            if not await processed_webhook_repository.claim(webhook_id, event_type=event_type_raw):
+                log.info(
+                    f"{LogTag.PAYMENT} Webhook already processed, skipping",
+                    webhook_id=webhook_id,
+                )
+                return DodoWebhookProcessingResult(
+                    event_type=event_type_raw,
                     status=WebhookProcessingStatus.IGNORED,
-                    message=f"No handler for {event.type}",
+                    message="Webhook already processed",
                 )
-                # The claim already blocks a replay; the outcome is for the record.
-                await processed_webhook_repository.record_outcome(webhook_id, _outcome_of(result))
+            result, event = await self._handle_claimed(webhook_data, webhook_id, event_type_raw)
+            if result.status in RETRYABLE_STATUSES:
+                # Nothing of this delivery may stay, the claim included, or the retry is refused.
+                current_unit().discard()
                 return result
-
-            result = await handler(event)
-            log.info(f"{LogTag.PAYMENT} Webhook processed", type=event.type, status=result.status)
-
-            if result.status == WebhookProcessingStatus.FAILED:
-                # Recording the outcome here would end the delivery's life (Dodo
-                # stops resending, manual redelivery refused as replay) even
-                # though the state change never landed — release the claim instead.
-                log.error(
-                    f"{LogTag.PAYMENT} Webhook handler did not complete; releasing the claim",
-                    webhook_id=webhook_id,
-                    event_type=event.type,
-                    failure_reason=result.message,
-                )
-                await processed_webhook_repository.release(webhook_id)
-                return result
-
-            if result.status == WebhookProcessingStatus.DEFERRED:
-                log.warning(
-                    f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; releasing the claim for Dodo's redelivery",
-                    webhook_id=webhook_id,
-                    event_type=event.type,
-                )
-                await processed_webhook_repository.release(webhook_id)
-                return result
-
-            if result.status == WebhookProcessingStatus.ABANDONED:
-                # No retry can land this one: ack so Dodo stops redelivering, but
-                # release the claim so a human can redeliver by hand once the
-                # cause (a missing user, a row that never came) is fixed.
-                log.error(
-                    f"{LogTag.PAYMENT} Webhook abandoned; releasing the claim for manual redelivery",
-                    webhook_id=webhook_id,
-                    event_type=event.type,
-                    failure_reason=result.message,
-                )
-                await processed_webhook_repository.release(webhook_id)
-                return result
-
-            # Keep the workspace's account/subscription projection honest after
-            # any billing state change.
+            await processed_webhook_repository.record_outcome(
+                webhook_id, _outcome_of(result, event)
+            )
             if result.status == WebhookProcessingStatus.PROCESSED:
-                webhook_user_id = payload_data.metadata.user_id
-                if webhook_user_id:
-                    schedule_account_sync(webhook_user_id)
-
-            await processed_webhook_repository.record_outcome(webhook_id, _outcome_of(result))
+                self._sync_account_after_commit(current_unit(), webhook_data)
             return result
 
+        try:
+            return await process()
+
+        except AfterCommitError:
+            # Committed: the outcome stands and each failed effect was logged by the unit.
+            if result is None:
+                raise
+            return result
         except (ValidationError, ValueError) as e:
             # The body itself is the problem: it will not validate any better
             # on the retry Dodo would send for a failure.
@@ -241,7 +224,6 @@ class PaymentWebhookService:
                 error_type=type(e).__name__,
                 webhook_id=webhook_id,
             )
-            await processed_webhook_repository.release(webhook_id)
             return DodoWebhookProcessingResult(
                 event_type=event_type_raw,
                 status=WebhookProcessingStatus.ABANDONED,
@@ -253,12 +235,79 @@ class PaymentWebhookService:
                 error=str(e),
                 error_type=type(e).__name__,
             )
-            await processed_webhook_repository.release(webhook_id)
             return DodoWebhookProcessingResult(
                 event_type=event_type_raw,
                 status=WebhookProcessingStatus.FAILED,
                 message=f"Processing error: {e!s}",
             )
+
+    async def _handle_claimed(
+        self, webhook_data: DodoWebhookPayload, webhook_id: str, event_type_raw: str
+    ) -> tuple[DodoWebhookProcessingResult, DodoWebhookEvent]:
+        """Run the handler for a claimed delivery and log what it owes Dodo; return the result with the event it answered."""
+        payload_data = DodoWebhookLogFields.model_validate(webhook_data.get("data", {}))
+        log.set(
+            payment={
+                "event_type": event_type_raw,
+                "status": "processing",
+                "webhook_id": webhook_id,
+                "customer_id": payload_data.customer.customer_id or payload_data.customer_id,
+                "amount_cents": payload_data.total_amount,
+                "currency": payload_data.currency,
+            }
+        )
+        event = DodoWebhookEvent.model_validate(webhook_data)
+        handler = self._handler_for(event.type, webhook_id)
+        if not handler:
+            return (
+                DodoWebhookProcessingResult(
+                    event_type=event.type,
+                    status=WebhookProcessingStatus.IGNORED,
+                    message=f"No handler for {event.type}",
+                ),
+                event,
+            )
+
+        result = await handler(event)
+        log.info(f"{LogTag.PAYMENT} Webhook processed", type=event.type, status=result.status)
+        match result.status:
+            case WebhookProcessingStatus.FAILED:
+                # Recording the outcome would end the delivery's life (Dodo stops resending,
+                # manual redelivery refused as replay) though the state change never landed.
+                log.error(
+                    f"{LogTag.PAYMENT} Webhook handler did not complete; nothing kept for the retry",
+                    webhook_id=webhook_id,
+                    event_type=event.type,
+                    failure_reason=result.message,
+                )
+            case WebhookProcessingStatus.DEFERRED:
+                log.warning(
+                    f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; nothing kept for Dodo's redelivery",
+                    webhook_id=webhook_id,
+                    event_type=event.type,
+                )
+            case WebhookProcessingStatus.ABANDONED:
+                # No retry can land this one: ack so Dodo stops redelivering, but keep no
+                # claim, so a human can redeliver by hand once the cause is fixed.
+                log.error(
+                    f"{LogTag.PAYMENT} Webhook abandoned; nothing kept for a manual redelivery",
+                    webhook_id=webhook_id,
+                    event_type=event.type,
+                    failure_reason=result.message,
+                )
+        return result, event
+
+    @staticmethod
+    def _sync_account_after_commit(uow: UnitOfWork, webhook_data: DodoWebhookPayload) -> None:
+        """Keep the workspace's account and subscription projection honest after a billing change."""
+        webhook_user_id = DodoWebhookLogFields.model_validate(webhook_data["data"]).metadata.user_id
+        if not webhook_user_id:
+            return
+
+        async def sync() -> None:
+            schedule_account_sync(webhook_user_id)
+
+        uow.after_commit(sync)
 
     def _handler_for(self, event_type: str, webhook_id: str) -> WebhookHandler | None:
         """Return the handler for this type, if GAIA acts on it.
@@ -313,6 +362,7 @@ class PaymentWebhookService:
         )
 
     # Payment event handlers
+    @unit_of_work
     async def _handle_payment_succeeded(
         self, event: DodoWebhookEvent
     ) -> DodoWebhookProcessingResult:
@@ -323,7 +373,7 @@ class PaymentWebhookService:
 
         log.info(f"{LogTag.PAYMENT} Payment succeeded", payment_id=payment_data.payment_id)
 
-        await self._capture_payment(PaymentSucceeded, payment_data)
+        current_unit().after_commit(partial(self._capture_payment, PaymentSucceeded, payment_data))
 
         return DodoWebhookProcessingResult(
             event_type=event.type,
@@ -333,6 +383,7 @@ class PaymentWebhookService:
             subscription_id=payment_data.subscription_id,
         )
 
+    @unit_of_work
     async def _handle_payment_failed(self, event: DodoWebhookEvent) -> DodoWebhookProcessingResult:
         payment_data = event.get_payment_data()
         if not payment_data:
@@ -340,7 +391,7 @@ class PaymentWebhookService:
 
         log.warning(f"{LogTag.PAYMENT} Payment failed", payment_id=payment_data.payment_id)
 
-        await self._capture_payment(PaymentFailed, payment_data)
+        current_unit().after_commit(partial(self._capture_payment, PaymentFailed, payment_data))
 
         return DodoWebhookProcessingResult(
             event_type=event.type,

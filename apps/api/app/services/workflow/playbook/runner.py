@@ -37,11 +37,22 @@ from app.agents.prompts.playbook_prompts import (
     PLAYBOOK_NARRATION_PROMPT,
 )
 from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
+from app.agents.tools.execute.effect_claims import (
+    StoredEffect,
+    claimed_doc_create,
+    doc_create_key,
+    keep_doc_create,
+)
 from app.agents.workspace.offload import OffloadInfo, read_offload
+from app.config.oauth_config import known_integrations
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
+from app.constants.execute import DOC_CREATE_TOOLS
 from app.constants.hil import HIL_STATUS_KWARG
+from app.constants.integrations import MANAGED_BY_COMPOSIO
 from app.constants.log_tags import LogTag
+from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
+from app.models.agent_config import AgentConfigurableView
 from app.models.agent_models import AgentConfigurable
 from app.models.playbook_models import (
     AskKind,
@@ -248,13 +259,16 @@ async def _new_run(
         "user_id": subject.user_id,
         "conversation_id": conversation_id,
         "execution_mode": "background",
+        # The workflow this replay belongs to, so steps keyed by workflow (the
+        # document create-once claim) resolve the same id a dispatched run would.
+        "workflow_id": getattr(subject, "workflow_id", None) or "",
     }
     previous = recent_traces[0] if recent_traces else None
     return _Run(
         registry=await get_tool_registry(),
         base=RunContext(
             user=user,
-            now=datetime.now(Timezone.parse(user.timezone).tzinfo),
+            now=datetime.now(Timezone.parse_strict(user.timezone).tzinfo),
             trigger=trigger,
             last_run=last_run_index(previous) if previous is not None else {},
         ),
@@ -560,27 +574,110 @@ async def _for_each_items(
             f"{type(raw).__name__}",
             moved_shape=True,
         )
-    # max_items is guaranteed by the model validator; the cap is applied here so
-    # a source that grew past it costs the ceiling, never the whole list.
-    return _ForEachItems(elements=list(raw[: step.max_items]), total=len(raw)), None
+    # Duplicate picks (the same email re-picked on a re-fire) run once; max_items
+    # is guaranteed by the model validator and applied after dedupe so a source
+    # that grew past it costs the ceiling, never the whole list.
+    seen: set[str] = set()
+    elements: list[object] = []
+    for item in raw:
+        marker = json.dumps(item, sort_keys=True, default=str)
+        if marker not in seen:
+            seen.add(marker)
+            elements.append(item)
+    return _ForEachItems(elements=elements[: step.max_items], total=len(elements)), None
 
 
-async def _call_step(
-    playbook: ReplaySubject, run: _Run, space: ToolSpace, call: _StepCall
-) -> ToolMessage | _StepFailure:
-    """Replay the call; the message it produced, or why it produced none."""
-    # A raise out of the graph is a stopped step, not a dead run: the steps
-    # before it already had their side effects, and only a result that carries
-    # the trace lets the worker hand the rest to the agent without repeating them.
+async def _primary_account_segment(user_id: str, tool_name: str) -> str:
+    """Return the primary account's connected id for a doc tool (dispatch's segment twin)."""
+    toolkit = tool_name.partition("_")[0].lower()
+    integration = next(
+        (
+            candidate
+            for candidate in known_integrations()
+            if candidate.managed_by == MANAGED_BY_COMPOSIO and candidate.provider == toolkit
+        ),
+        None,
+    )
+    if integration is None:
+        return ""
+    try:
+        record = await user_integration_repository.get_for_user(user_id, integration.id)
+    except Exception as exc:
+        # The graph dispatch re-derives the segment authoritatively; a failed
+        # pre-check lookup only loses the shortcut, never correctness.
+        log.warning(
+            f"{LogTag.WORKFLOW} Playbook primary-account segment lookup failed",
+            integration_id=integration.id,
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        return ""
+    if record is None:
+        return ""
+    if not record.primary_account_id:
+        return ""
+    primary = next(
+        (account for account in record.accounts if account.id == record.primary_account_id),
+        None,
+    )
+    return primary.connected_account_id if primary is not None else ""
+
+
+async def _pre_step_answer(
+    playbook: ReplaySubject, run: _Run, call: _StepCall
+) -> tuple[str | None, ToolMessage | _StepFailure | None]:
+    """Answer a step before it runs: a stop, a dry-run preview, or a prior create.
+
+    The doc key rides along so a clean create is kept under it afterwards.
+    Lookup failures are reported steps, never raises past the record.
+    """
     configurable: AgentConfigurable = run.configurable
     if await stop_requested(configurable["stream_id"]):
         run.stopped = True
-        return _StepFailure(call.position, call.tool_name, "the replay was stopped")
+        return None, _StepFailure(call.position, call.tool_name, "the replay was stopped")
     if run.dry_run is not None and not run.dry_run.runs(call.tool_name, call.args):
-        return ToolMessage(
+        return None, ToolMessage(
             content=run.dry_run.would_call(call.tool_name, call.args),
             tool_call_id=f"dry_run_{call.position}",
         )
+    # Logical create-once, the replay twin of the dispatch guard: the same
+    # document must not be created by a re-fired run of this workflow.
+    if call.tool_name not in DOC_CREATE_TOOLS:
+        return None, None
+    view = AgentConfigurableView.model_validate(run.configurable)
+    if not view.user_id or not view.workflow_id:
+        return None, None
+    doc_key = doc_create_key(
+        view.user_id,
+        view.workflow_id,
+        call.tool_name,
+        call.args,
+        await _primary_account_segment(view.user_id, call.tool_name),
+    )
+    try:
+        prior = await claimed_doc_create(doc_key)
+    except Exception as exc:
+        log.exception(
+            f"{LogTag.WORKFLOW} Playbook doc-create lookup failed",
+            **playbook.log_fields,
+            tool_name=call.tool_name,
+            error_type=type(exc).__name__,
+        )
+        return doc_key, _StepFailure(
+            call.position, call.tool_name, f"doc-create lookup failed: {exc}"
+        )
+    if prior is None:
+        return doc_key, None
+    return doc_key, ToolMessage(
+        content=json.dumps(prior.output, default=str),
+        tool_call_id=f"doc_create_reused_{call.position}",
+    )
+
+
+async def _replay_or_failure(
+    playbook: ReplaySubject, run: _Run, space: ToolSpace, call: _StepCall
+) -> ToolMessage | _StepFailure:
+    """Run the call through the graph; a raise or an empty result is a stopped step."""
     try:
         message = await _replay_call(ScriptedCall(name=call.tool_name, args=call.args), run, space)
     except Exception as exc:
@@ -595,6 +692,42 @@ async def _call_step(
         return _StepFailure(
             call.position, call.tool_name, "the graph produced no result for this call"
         )
+    return message
+
+
+async def _keep_doc_create(
+    playbook: ReplaySubject, call: _StepCall, doc_key: str, text: str
+) -> _StepFailure | None:
+    """Keep a clean create; a failed keep is a reported step with the trace intact."""
+    try:
+        await keep_doc_create(doc_key, StoredEffect.of(call.tool_name, parse_result(text), None))
+    except Exception as exc:
+        log.exception(
+            f"{LogTag.WORKFLOW} Playbook doc-create keep failed",
+            **playbook.log_fields,
+            tool_name=call.tool_name,
+            error_type=type(exc).__name__,
+        )
+        return _StepFailure(
+            call.position, call.tool_name, f"doc-create claim could not be kept: {exc}"
+        )
+    return None
+
+
+async def _call_step(
+    playbook: ReplaySubject, run: _Run, space: ToolSpace, call: _StepCall
+) -> ToolMessage | _StepFailure:
+    """Replay the call; the message it produced, or why it produced none."""
+    # A raise out of the graph is a stopped step, not a dead run: the steps
+    # before it already had their side effects, and only a result that carries
+    # the trace lets the worker hand the rest to the agent without repeating them.
+    doc_key, early = await _pre_step_answer(playbook, run, call)
+    if early is not None:
+        return early
+    answered = await _replay_or_failure(playbook, run, space, call)
+    if isinstance(answered, _StepFailure):
+        return answered
+    message = answered
 
     text = message.content if isinstance(message.content, str) else str(message.content)
 
@@ -603,6 +736,16 @@ async def _call_step(
     # here would tell the next run's $last_run that this tool answered.
     if message.additional_kwargs.get(HIL_STATUS_KWARG):
         return _StepFailure(call.position, call.tool_name, f"refused by the approval gate: {text}")
+    # Only a clean create is kept: an error status or a failure envelope stored
+    # here would answer later re-fires with the failure instead of retrying.
+    if (
+        doc_key is not None
+        and message.status != "error"
+        and _envelope_failure(parse_result(text)) is None
+    ):
+        failure = await _keep_doc_create(playbook, call, doc_key, text)
+        if failure is not None:
+            return failure
     return message
 
 

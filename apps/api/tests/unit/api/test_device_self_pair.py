@@ -13,7 +13,8 @@ import pytest
 
 from app.api.v1.endpoints.device import self_pair
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
-from app.models.device import Device, DeviceStatus
+from app.db.tables.devices import Device
+from app.models.device_models import DeviceStatus
 from app.models.user_models import AuthenticatedUser
 from app.schemas.device.requests import SelfPairRequest
 from app.services.refresh_credential import hash_refresh_token
@@ -50,12 +51,12 @@ class _FakeSession:
 
     def __init__(self, active_count: int) -> None:
         self._active_count = active_count
-        self.added: list[Device] = []
+        self.added: list[object] = []
 
     async def execute(self, _stmt: object) -> _FakeResult:
         return _FakeResult(self._active_count)
 
-    def add(self, obj: Device) -> None:
+    def add(self, obj: object) -> None:
         self.added.append(obj)
 
     async def commit(self) -> None:
@@ -93,6 +94,7 @@ class TestSelfPairEndpoint:
         # with the request's client, owned by the authenticated user, active.
         assert len(session.added) == 1
         device = session.added[0]
+        assert isinstance(device, Device)
         assert device.client == "desktop"
         assert device.user_id == fake_user.user_id
         assert device.status == DeviceStatus.ACTIVE

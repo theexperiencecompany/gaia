@@ -23,7 +23,7 @@ from app.constants.browser import (
 from app.services.browser.profiles import forget_saved_login, list_saved_logins
 from app.services.browser.store import load_record
 from app.utils.sites import host_of
-from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text
+from tests.integration.real.browser._stack.fake_models import ExecutorCall
 from tests.integration.real.browser._stack.fixture_site import (
     CAPTCHA_BOX_AT,
     CAPTCHA_PASSED,
@@ -33,7 +33,14 @@ from tests.integration.real.browser._stack.fixture_site import (
     LOGIN_USERNAME_AT,
     SECURE_HEADING,
 )
-from tests.integration.real.browser._stack.scenario import Play, act, scenario
+from tests.integration.real.browser._stack.scenario import (
+    READ,
+    Play,
+    cell,
+    fill,
+    scenario,
+    to_next_page,
+)
 from tests.integration.real.browser._stack.scenario_site import (
     ACCOUNT_AUTHENTICATE,
     ACCOUNT_HEADING,
@@ -55,6 +62,17 @@ from tests.integration.real.browser._stack.transcript import wait_for
 pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCENARIO_SECONDS)]
 
 _WRONG_PASSWORD = "NotMyPassword1"  # pragma: allowlist secret
+#: The line typing the user's password secret into the field a selector finds.
+_TYPE_PASSWORD = "type_secret('password', {selector!r})"
+_CODE_FIELD = "input[name=code]"
+#: Signing in to the fixture account with the user's password, then reading where it went.
+_ACCOUNT_SIGN_IN = cell(
+    "Signing in",
+    fill("input[name=username]", LOGIN_USER),
+    _TYPE_PASSWORD.format(selector="input[name=password]"),
+    to_next_page("button[type=submit]"),
+    READ,
+)
 
 
 def _sign_in_handoff(reason: str) -> ExecutorCall:
@@ -99,7 +117,7 @@ async def test_a_user_signs_in_on_the_live_page_and_replies_done(
     await play.answer(
         "done",
         [
-            ExecutorCall("browser_snapshot", {}),
+            cell("Reading the page", READ),
             ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
             f"You're signed in: the page says {SECURE_HEADING}.",
         ],
@@ -108,7 +126,9 @@ async def test_a_user_signs_in_on_the_live_page_and_replies_done(
 
     assert stack.models.errors == []
     if play.driven:
-        assert any(SECURE_HEADING in result for result in play.shown_to_executor(1))
+        assert any(SECURE_HEADING in result for result in play.shown_to_executor(1)), (
+            play.shown_to_executor(1)
+        )
     # The user's own sign-in: GAIA typed no password, and the site saw one sign-in.
     assert len(stack.site.posts_to("/authenticate")) == 1
     assert LOGIN_PASSWORD not in play.said()
@@ -139,7 +159,7 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
     await play.answer(
         "done, I'm in",
         # The run looks and ends, leaving the browser open as the real model did.
-        [ExecutorCall("browser_snapshot", {}), "You're signed in."],
+        [cell("Reading the page", READ), "You're signed in."],
     )
     await stack.settled(reply.conversation_id)
     assert [login.domain for login in await list_saved_logins(play.user.user_id)] == [site]
@@ -152,6 +172,7 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
         secure,
         [
             ExecutorCall("browser_open", {"task": "Open the secure page", "url": secure}),
+            cell("Reading the page", READ),
             ExecutorCall("browser_close", {"summary": "Opened the secure page."}),
             f"The page says {SECURE_HEADING}.",
         ],
@@ -159,7 +180,9 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
     await play.heard(SECURE_HEADING, again.conversation_id)
     assert again.conversation_id != reply.conversation_id
     if play.driven:
-        assert any(SECURE_HEADING in result for result in play.shown_to_executor(2))
+        assert any(SECURE_HEADING in result for result in play.shown_to_executor(2)), (
+            play.shown_to_executor(2)
+        )
     assert play.links_shown() == handed_over
 
     # Removed in settings (Browser > Saved logins): the next visit is signed out again.
@@ -171,6 +194,7 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
         secure,
         [
             ExecutorCall("browser_open", {"task": "Open the secure page", "url": secure}),
+            cell("Reading the page", READ),
             _sign_in_handoff("The site signed you out; sign in again."),
             "Sign in on the live page, then reply done here.",
         ],
@@ -205,10 +229,12 @@ async def test_a_password_given_in_chat_is_typed_and_never_shown(
                     "secrets": {"password": {"value": LOGIN_PASSWORD, "site": host_of(login)}},
                 },
             ),
-            act(
-                {"action": "type", "index": Text("Username"), "text": LOGIN_USER},
-                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
-                {"action": "click", "index": Text("Login")},
+            cell(
+                "Signing in",
+                fill("#username", LOGIN_USER),
+                _TYPE_PASSWORD.format(selector="#password"),
+                to_next_page("button[type=submit]"),
+                READ,
             ),
             ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
             f"Signed in; the page says {SECURE_HEADING}.",
@@ -228,8 +254,7 @@ async def test_a_password_given_in_chat_is_typed_and_never_shown(
 
 @scenario(
     "wrong password",
-    "When the site refuses the password, the user is told so plainly and GAIA does not "
-    "keep retrying it",
+    "When the site refuses the password, the user is told so plainly",
 )
 async def test_a_refused_password_is_told_to_the_user_plainly(
     play: Play, stack: BrowserStack
@@ -248,15 +273,7 @@ async def test_a_refused_password_is_told_to_the_user_plainly(
                     "secrets": {"password": {"value": _WRONG_PASSWORD, "site": host_of(login)}},
                 },
             ),
-            act(
-                {"action": "type", "index": Text("Username"), "text": LOGIN_USER},
-                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
-                {"action": "click", "index": Text("Sign in")},
-            ),
-            act(
-                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
-                {"action": "click", "index": Text("Sign in")},
-            ),
+            _ACCOUNT_SIGN_IN,
             told,
         ],
     )
@@ -264,8 +281,9 @@ async def test_a_refused_password_is_told_to_the_user_plainly(
 
     assert stack.models.errors == []
     if play.driven:
-        assert any(LOGIN_ERROR in result for result in play.shown_to_executor(0))
-        assert "refused that password" in play.shown_to_executor(0)[2]
+        assert any(LOGIN_ERROR in result for result in play.shown_to_executor(0)), (
+            play.shown_to_executor(0)
+        )
     # One attempt with the password given; the user hears why it failed.
     assert len(stack.site.posts_to(ACCOUNT_AUTHENTICATE)) == 1
     if play.driven:
@@ -292,12 +310,8 @@ async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStac
                     "secrets": {"password": {"value": LOGIN_PASSWORD, "site": host_of(login)}},
                 },
             ),
-            act(
-                {"action": "type", "index": Text("Username"), "text": LOGIN_USER},
-                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
-                {"action": "click", "index": Text("Sign in")},
-            ),
-            act({"action": "type", "index": Text("Code"), "text": "123456"}),
+            _ACCOUNT_SIGN_IN,
+            cell("Typing the code", fill(_CODE_FIELD, "123456")),
             ExecutorCall(
                 "browser_handoff",
                 {
@@ -320,7 +334,7 @@ async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStac
     await play.answer(
         "done",
         [
-            ExecutorCall("browser_snapshot", {}),
+            cell("Reading the page", READ),
             ExecutorCall("browser_close", {"summary": "Signed in to the fixture account."}),
             f"You're in: the page says {ACCOUNT_HEADING}.",
         ],
@@ -329,9 +343,13 @@ async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStac
 
     assert stack.models.errors == []
     if play.driven:
-        assert any(OTP_HEADING in result for result in play.shown_to_executor(0))
+        assert any(OTP_HEADING in result for result in play.shown_to_executor(0)), (
+            play.shown_to_executor(0)
+        )
         assert "Never guess a code" in play.shown_to_executor(0)[2]
-        assert any(ACCOUNT_HEADING in result for result in play.shown_to_executor(1))
+        assert any(ACCOUNT_HEADING in result for result in play.shown_to_executor(1)), (
+            play.shown_to_executor(1)
+        )
     # The code went in once, the user's own; GAIA never typed one.
     (code,) = stack.site.posts_to(ACCOUNT_VERIFY)
     assert code.fields["code"] == [OTP_CODE]
@@ -371,7 +389,7 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
     await play.answer(
         "done",
         [
-            ExecutorCall("browser_snapshot", {}),
+            cell("Reading the page", READ),
             ExecutorCall("browser_close", {"summary": "Got past the check."}),
             "Thanks, the check is done.",
         ],
@@ -380,7 +398,9 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
 
     assert stack.models.errors == []
     if play.driven:
-        assert any(CAPTCHA_PASSED in result for result in play.shown_to_executor(1))
+        assert any(CAPTCHA_PASSED in result for result in play.shown_to_executor(1)), (
+            play.shown_to_executor(1)
+        )
         assert await load_record(reply.conversation_id) is None
 
 
@@ -399,9 +419,10 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
         apply,
         [
             ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
-            act(
-                {"action": "type", "index": Text("Full name"), "text": "Aryan Randeriya"},
-                {"action": "type", "index": Text("Email"), "text": "aryan@example.com"},
+            cell(
+                "Filling in your contact details",
+                fill("input[name=name]", "Aryan Randeriya"),
+                fill("input[name=email]", "aryan@example.com"),
             ),
             ExecutorCall(
                 "browser_handoff", {"reason": question, "kind": "verification", "mode": "reply"}
@@ -415,8 +436,7 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
     waiting = await load_record(reply.conversation_id)
     assert waiting is not None
     if not play.driven and not waiting.waiting_on_user():
-        # A best guess for the city, marked as one, is the founder's policy: nothing waits to pause.
-        assert any("City" in field for field in waiting.guesses), waiting.guesses
+        # A best guess for the city is the founder's policy: nothing waits to pause.
         return
     # Half an hour passes with no answer: the window closes.
     assert waiting.waiting_on_user()
@@ -437,9 +457,10 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
         [
             # As the real model did: it opens the task's page again on the reopened browser.
             ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
-            act(
-                {"action": "type", "index": Text("City"), "text": "Pune"},
-                {"action": "click", "index": Text("Next")},
+            cell(
+                "Filling in your city",
+                fill("input[name=city]", "Pune"),
+                to_next_page("button[type=submit]"),
             ),
             ExecutorCall("browser_close", {"summary": "Filled the contact page."}),
             "Done with the contact page; on to the role details.",

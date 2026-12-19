@@ -22,26 +22,26 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 from arq.connections import ArqRedis
-from bson import ObjectId
+from fastapi import FastAPI
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.graph_builder import build_graph as build_graph_module
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
-from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
+from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.memory import ReconcileOutcome
 from app.core.websocket_manager import websocket_manager
-from app.db.mongodb import indexes
+from app.db.repositories.users import user_repository
 from app.memory.ingestion import RetainedMemory
 from app.models.integration_models import UserIntegrationCapabilities
 from app.models.memory_models import MemoryEntry
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, UserDocument
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -52,22 +52,20 @@ from app.override.langgraph_bigtool.hooks import HookType
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
 from app.utils.redis_utils import RedisPoolManager
+from shared.py.ids import new_object_id
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
 from tests.e2e._harness.step_stack import (
     CONVERSATIONS_MODULE,
     FOLLOW_UP_NODE,
-    OWNED_COLLECTIONS,
     RESET_MODULE,
     OpenStack,
     Stack,
 )
 from tests.helpers import BindableToolsFakeModel, pg_advisory_lock, worker_redis_url
 from tests.integration.real.db_fixtures import (
-    hil_approvals_collection,
-    mongo_db,
-    mongodb_url,
+    pg_engine,
     postgres_url,
     real_redis,
     redis_url,
@@ -77,9 +75,7 @@ from tests.real_services import mark_real_services
 # Imported to register the fixtures for this directory; `__all__` marks them as
 # a deliberate re-export (same pattern as tests/integration/real/conftest.py).
 __all__ = [
-    "hil_approvals_collection",
-    "mongo_db",
-    "mongodb_url",
+    "pg_engine",
     "postgres_url",
     "real_redis",
     "redis_url",
@@ -90,7 +86,7 @@ _POSTGRES_URL = os.environ.get("DATABASE_URL", "")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Put the e2e files that need real Mongo/Redis behind the real-services gate.
+    """Put the e2e files that need real Postgres/Redis behind the real-services gate.
 
     These are the only e2e files that request the real-infra fixtures from
     tests/integration/real/db_fixtures (verified by grep): the HIL journeys and
@@ -198,7 +194,7 @@ def thread_config() -> dict[str, Any]:
     return {
         "configurable": {
             "thread_id": str(uuid4()),
-            "user_id": str(ObjectId()),
+            "user_id": new_object_id(),
         }
     }
 
@@ -244,46 +240,35 @@ async def checkpointer(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
 
 
 @pytest.fixture
-async def owner(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[AuthenticatedUser]:
-    """Yield the HTTP client's user as a just-signed-up Mongo user with nothing left from a previous run."""
-    user_id = FAKE_USER.user_id
-    for collection in OWNED_COLLECTIONS:
-        await mongo_db[collection].delete_many({"user_id": user_id})
-    await mongo_db["users"].update_one(
-        {"_id": ObjectId(user_id)},
-        {
-            "$set": {
-                "email": FAKE_USER.email,
-                "name": FAKE_USER.name,
-                "timezone": "UTC",
-                # Signup writes it; without it the owner reads as dormant and every fire pauses.
-                "created_at": datetime.now(UTC),
-            },
-            "$unset": {"hil_preferences": ""},
-        },
-        upsert=True,
-    )
-    yield FAKE_USER
-    for collection in OWNED_COLLECTIONS:
-        await mongo_db[collection].delete_many({"user_id": user_id})
+async def owner(pg_engine: AsyncEngine, test_app: FastAPI) -> AsyncIterator[AuthenticatedUser]:
+    """Sign the HTTP client in as a just-signed-up user of this test's own.
 
-
-@pytest.fixture
-async def conversation_indexes(mongo_db: AsyncIOMotorDatabase) -> None:
-    """Create the one-chat-per-todo index startup ships, from its shipped spec, on this test database.
-
-    Dropped first: the test database outlives a run, and an index left by an older
-    spec would otherwise stand in for the one under test.
+    Every xdist worker shares one database, so a fixed id would let another test's teardown delete
+    this user, and with it every row it owns, mid-test.
     """
-    collection = mongo_db["conversations"]
-    for spec in await collection.list_indexes().to_list(None):
-        if list(spec["key"].items()) == indexes.CONVERSATION_TODO_BINDING_KEYS:
-            await collection.drop_index(spec["name"])
-    await collection.create_index(
-        indexes.CONVERSATION_TODO_BINDING_KEYS, **indexes.CONVERSATION_TODO_BINDING_OPTIONS
+    user = FAKE_USER.model_copy(update={"user_id": new_object_id()})
+    await user_repository.create(
+        UserDocument(
+            id=user.user_id,
+            email=f"{user.user_id}@gaia.local",
+            name=user.name,
+            timezone="UTC",
+            # Signup writes it; without it the owner reads as dormant and every fire pauses.
+            created_at=datetime.now(UTC),
+        )
     )
-    for keys, options in indexes.CONVERSATION_ENTRY_INDEXES:
-        await mongo_db[CONVERSATION_ENTRIES_COLLECTION].create_index(keys, **options)
+
+    overrides = test_app.dependency_overrides
+    previous = overrides.get(get_current_user)
+    overrides[get_current_user] = lambda: user
+    try:
+        yield user
+    finally:
+        if previous is None:
+            overrides.pop(get_current_user, None)
+        else:
+            overrides[get_current_user] = previous
+        await user_repository.delete(user.user_id)
 
 
 @pytest.fixture
@@ -291,8 +276,6 @@ def offline_todo_seams() -> Iterator[None]:
     """Double the todo's pgvector embeddings and VFS projection: off this path, never asserted on."""
     with (
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.delete_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
         patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
@@ -306,7 +289,6 @@ def open_stack(
     real_redis: Any,
     real_tool_registry: Any,
     owner: AuthenticatedUser,
-    conversation_indexes: None,
     offline_todo_seams: None,
 ) -> OpenStack:
     """Open both real graphs on the real checkpointer, each tier's model scripted by the test."""

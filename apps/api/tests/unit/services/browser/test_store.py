@@ -9,12 +9,14 @@ from redis.exceptions import WatchError
 
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
+    BROWSER_CARRIED_APPROVAL_SECONDS,
     BROWSER_IDLE_SECONDS,
     BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_USER_PREFIX,
     HandoffDecision,
     HandoffMode,
+    IrreversibleKind,
     SensitiveCategory,
 )
 from app.schemas.browser import BrowserTaskFrame
@@ -27,7 +29,10 @@ from app.services.browser.registry import (
     session_owner,
 )
 from app.services.browser.store import (
+    CarriedApproval,
+    FinalStep,
     PendingHandoff,
+    StoppedStep,
     load_record,
     save_record,
     take_record,
@@ -231,3 +236,34 @@ async def test_the_session_registry_entry_lives_and_goes_with_the_record(
     assert taken is not None and taken.host.session_id == "s9"
     assert await get_session_entry("s9") is None
     assert await take_record("c1") is None
+
+
+_STEP = FinalStep(final=IrreversibleKind.PAY, summary="Click Pay", site="shop.test")
+
+
+def test_an_approval_is_carried_only_from_a_session_the_pause_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(time, "time", lambda: 1000.0)
+    same = record(session_id="s1")
+    same.stopped = StoppedStep(refusal_id="r1", session_id="s1", step=_STEP)
+    released = record(session_id="s2")
+    released.stopped = StoppedStep(refusal_id="r1", session_id="s1", step=_STEP)
+
+    assert not same.carry_approval("r1")
+    assert same.carried is None
+    assert not released.carry_approval("r2")
+    assert released.carry_approval("r1")
+    assert released.stopped is None
+    assert released.carried == CarriedApproval(
+        step=_STEP, until=1000.0 + BROWSER_CARRIED_APPROVAL_SECONDS
+    )
+
+
+def test_a_carried_approval_lapses_at_its_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    carried = CarriedApproval(step=_STEP, until=1000.0)
+
+    monkeypatch.setattr(time, "time", lambda: 999.9)
+    assert carried.lets_through(_STEP)
+    monkeypatch.setattr(time, "time", lambda: 1000.0)
+    assert not carried.lets_through(_STEP)

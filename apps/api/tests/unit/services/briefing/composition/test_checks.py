@@ -8,6 +8,7 @@ from pydantic import ValidationError
 import pytest
 from tests.briefing_helpers import user_clock
 
+from app.agents.prompts import brief_check_prompts as says
 from app.constants.briefing import (
     BRIEF_CHART_TITLE_MAX_CHARS,
     BRIEF_HEADING_MAX_CHARS,
@@ -32,7 +33,7 @@ from app.models.brief_pool_models import (
     SeriesPoint,
     SeriesShape,
 )
-from app.services.briefing.composition.checks import composition_problems
+from app.services.briefing.composition.checks import composition_problems, must_show_problems
 from app.services.briefing.composition.compose import pool_values
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 
@@ -745,3 +746,23 @@ def test_every_id_placed_twice_is_listed_in_order() -> None:
     assert _problems(_items(1, 2), _items(2, 1, heading="Also")) == [
         "placed more than once: item 1, item 2"
     ]
+
+
+class TestMustShow:
+    def test_every_must_show_item_placed_nowhere_is_named_once(self) -> None:
+        pool = replace(
+            POOL,
+            items={
+                **POOL.items,
+                30: _item("Deploy failed", must_show=True),
+                31: _item("Sync failed", must_show=True),
+                32: _item("Sync overdue", must_show=True),
+            },
+        )
+
+        assert must_show_problems([1, 31], pool) == [says.MUST_SHOW_LEFT_OUT.format(ids="30, 32")]
+
+    def test_a_pool_whose_must_show_items_are_all_placed_has_no_problem(self) -> None:
+        pool = replace(POOL, items={**POOL.items, 30: _item("Deploy failed", must_show=True)})
+
+        assert must_show_problems([30], pool) == []

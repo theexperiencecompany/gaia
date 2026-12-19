@@ -15,7 +15,7 @@ from app.agents.tools.execute.tool_info import ToolContract
 from app.api import mcp_server
 from app.api.mcp_server import running_mcp_sessions
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
     ApprovalLink,

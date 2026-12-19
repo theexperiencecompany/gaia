@@ -21,6 +21,7 @@ export const metadata: Metadata = generatePageMetadata({
   title,
   description,
   path: "/contact",
+  markdown: true,
   keywords: [
     "Contact GAIA",
     "Customer Support",

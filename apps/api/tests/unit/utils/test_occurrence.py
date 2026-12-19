@@ -6,8 +6,8 @@ import pytest
 
 from app.utils.occurrence import (
     OCCURRENCE_RESOLUTION,
+    occurrence_bounds,
     occurrence_stamp,
-    occurrence_window,
     parse_occurrence_stamp,
 )
 
@@ -15,48 +15,37 @@ _ARMED = datetime(2026, 8, 30, 10, 53, 56, 465296, tzinfo=UTC)
 
 
 class TestOccurrenceRoundTrip:
-    def test_window_contains_the_instant_the_stamp_was_built_from(self):
-        """The encode floors to the second; the window is that floor's inverse."""
+    def test_bounds_contain_the_instant_the_stamp_was_built_from(self):
+        """The encode floors to the second; the bounds are that floor's inverse."""
         parsed = parse_occurrence_stamp(occurrence_stamp(_ARMED), "task_1")
+        assert parsed is not None
 
-        window = occurrence_window(parsed)
+        start, end = occurrence_bounds(parsed)
 
-        assert window["$gte"] <= _ARMED < window["$lt"]
+        assert start <= _ARMED < end
 
-    def test_window_contains_the_millisecond_value_mongo_stores(self):
-        """BSON has no finer type than milliseconds, so the pin must match what came back."""
-        stored = _ARMED.replace(microsecond=_ARMED.microsecond // 1000 * 1000)
-        parsed = parse_occurrence_stamp(occurrence_stamp(_ARMED), "task_1")
+    def test_bounds_floor_a_sub_second_moment(self):
+        """An unfloored instant must not produce bounds starting above the stored instant."""
+        start, end = occurrence_bounds(_ARMED)
 
-        window = occurrence_window(parsed)
+        assert start <= _ARMED < end
 
-        assert window["$gte"] <= stored < window["$lt"]
+    def test_bounds_exclude_the_neighbouring_seconds(self):
+        start, end = occurrence_bounds(_ARMED)
 
-    def test_window_floors_a_sub_second_moment(self):
-        """An unfloored instant must not produce a window starting above what Mongo stores."""
-        stored = _ARMED.replace(microsecond=_ARMED.microsecond // 1000 * 1000)
+        assert not start <= _ARMED - OCCURRENCE_RESOLUTION < end
+        assert not start <= _ARMED + OCCURRENCE_RESOLUTION < end
 
-        window = occurrence_window(_ARMED)
+    def test_bounds_are_exactly_one_second_wide(self):
+        start, end = occurrence_bounds(_ARMED)
 
-        assert window["$gte"] <= stored < window["$lt"]
+        assert end - start == timedelta(seconds=1)
 
-    def test_window_excludes_the_neighbouring_seconds(self):
-        window = occurrence_window(_ARMED)
-
-        assert not window["$gte"] <= _ARMED - OCCURRENCE_RESOLUTION < window["$lt"]
-        assert not window["$gte"] <= _ARMED + OCCURRENCE_RESOLUTION < window["$lt"]
-
-    def test_window_is_exactly_one_second_wide(self):
-        window = occurrence_window(_ARMED)
-
-        assert window["$lt"] - window["$gte"] == timedelta(seconds=1)
-
-    def test_window_is_half_open_at_the_upper_bound(self):
+    def test_bounds_are_half_open_at_the_upper_bound(self):
         """A fire on the next whole second belongs to the next occurrence."""
-        window = occurrence_window(_ARMED)
+        _, end = occurrence_bounds(_ARMED)
 
-        assert window["$lt"] not in (window["$gte"],)
-        assert not window["$gte"] <= window["$lt"] < window["$lt"]
+        assert occurrence_bounds(end)[0] == end
 
 
 class TestOccurrenceStampParsing:

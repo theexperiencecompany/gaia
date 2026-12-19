@@ -25,6 +25,7 @@ from app.services.platform_link_service import (
     PlatformAccountTakenError,
 )
 from app.utils.errors import AppError
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected, IntegrationDisconnected
 from tests.conftest import FAKE_USER
@@ -469,7 +470,7 @@ class TestLinkPlatform:
         mock_log.audit.assert_called_once_with(
             "platform account link rejected",
             actor=FAKE_USER_ID,
-            resource="DISC_DUP",
+            resource=hash_platform_user_id("DISC_DUP"),
             provider="discord",
             # The specific conflict, not a bare ValueError — an audit line that
             # cannot tell the two 409s apart cannot answer which one fired.

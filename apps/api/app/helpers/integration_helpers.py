@@ -168,6 +168,6 @@ def format_public_integration_response(
         clone_count=integration.clone_count,
         tool_count=len(integration.tools),
         published_at=integration.published_at,
-        source="custom",  # MongoDB integrations are always custom
+        source="custom",  # stored integrations are always custom
         content=integration.content,  # LLM-generated; None until published/backfilled
     )

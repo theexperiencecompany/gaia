@@ -107,15 +107,18 @@ def main(argv: list[str] | None = None) -> int:
 
     client = GaiaClient(args.api, args.user)
     user = client.mint_user()
-    store = Store()
+    store = Store(user.id)
     log = WorkerLog(args.worker_log)
     chosen = [s for s in SCENARIOS if not args.only or s.key in args.only]
     if not chosen:
         parser.error(f"no scenario matches {args.only}; keys: {[s.key for s in SCENARIOS]}")
 
     verdicts: list[Verdict] = []
-    for scenario in chosen:
-        verdicts.extend(run_scenario(scenario, client, store, log, user.id))
+    try:
+        for scenario in chosen:
+            verdicts.extend(run_scenario(scenario, client, store, log, user.id))
+    finally:
+        store.close()
 
     failed = [v for v in verdicts if not v.ok]
     out.write_text(json.dumps([v.__dict__ for v in verdicts], indent=1))

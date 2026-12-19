@@ -64,7 +64,7 @@ class UserTodoMeta(TodoProjectionMeta):
 
 
 class UserTodoProjection(VfsProjection):
-    """In-memory shape passed from the Mongo glue to the materializer."""
+    """In-memory shape passed from the Postgres glue to the materializer."""
 
     meta: UserTodoMeta
 
@@ -80,7 +80,7 @@ def per_doc_signature(doc: UserTodoProjection) -> str:
 
 
 # ====================================================================
-# marker accessors (re-exported for the Mongo glue)
+# marker accessors (re-exported for the Postgres glue)
 # ====================================================================
 
 

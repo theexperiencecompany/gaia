@@ -12,7 +12,9 @@
 
 import { join } from "node:path";
 import { BrowserWindow, systemPreferences } from "electron";
-import { loadAppRoute } from "./load-url";
+import { updateDesktopSettings } from "../settings";
+import { loadBackgroundRoute } from "./load-url";
+import { installNavigationGuards } from "./navigation-guard";
 
 /** Reference to the listener window (if created). */
 let listenerWindow: BrowserWindow | null = null;
@@ -40,14 +42,11 @@ function requestMicrophoneAccess(): void {
 }
 
 /**
- * Create the hidden wake-word listener window and start loading the
- * `/wake-listener` route in the background.
- *
- * @param serverReady - Returns `true` once the production server is up.
+ * Create the hidden wake-word listener window. Its route loads in the
+ * background and keeps retrying while offline, so this returns at once.
  */
-export async function createWakeListenerWindow(
-  serverReady: () => boolean,
-): Promise<void> {
+export function createWakeListenerWindow(): void {
+  if (listenerWindow && !listenerWindow.isDestroyed()) return;
   requestMicrophoneAccess();
 
   listenerWindow = new BrowserWindow({
@@ -56,26 +55,34 @@ export async function createWakeListenerWindow(
     show: false,
     skipTaskbar: true,
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
-      sandbox: false,
+      preload: join(import.meta.dirname, "../preload/index.js"),
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       // Keep the audio pipeline running while hidden.
       backgroundThrottling: false,
     },
   });
+  installNavigationGuards(listenerWindow);
 
   listenerWindow.on("closed", () => {
     listenerWindow = null;
   });
 
-  await loadAppRoute(listenerWindow, "/wake-listener", serverReady);
+  loadBackgroundRoute(listenerWindow, "/wake-listener").catch(console.error);
 }
 
-/** Destroy the listener window (app shutdown). */
+/** Destroy the listener window (wake word turned off, or app shutdown). */
 export function destroyWakeListenerWindow(): void {
   if (listenerWindow && !listenerWindow.isDestroyed()) {
     listenerWindow.destroy();
     listenerWindow = null;
   }
+}
+
+/** Persist the wake-word preference and start or stop the listener to match. */
+export function setWakeWordEnabled(enabled: boolean): void {
+  updateDesktopSettings({ wakeWordEnabled: enabled });
+  if (enabled) createWakeListenerWindow();
+  else destroyWakeListenerWindow();
 }

@@ -10,15 +10,15 @@ from typing import get_args
 import pytest
 
 from app.models.trigger_configs import (
+    TRIGGER_CONFIG_CLASSES,
     GitHubPrEventConfig,
     GmailNewMessageConfig,
     TriggerConfigData,
+    trigger_config_classes,
 )
 from app.services.triggers.scope_catalog import (
     REQUIRED_SCOPE,
-    TRIGGER_CONFIG_CLASSES,
     ScopeField,
-    _config_classes,
     _scope_type_label,
     scope_fields_for,
 )
@@ -27,10 +27,10 @@ pytestmark = pytest.mark.unit
 
 
 class TestConfigClasses:
-    """_config_classes maps every trigger name to the class that declares it."""
+    """trigger_config_classes maps every trigger name to the class that declares it."""
 
     def test_it_maps_each_trigger_name_to_its_owning_config_class(self) -> None:
-        classes = _config_classes()
+        classes = trigger_config_classes()
 
         assert classes["github_pr_event"] is GitHubPrEventConfig
         assert classes["gmail_new_message"] is GmailNewMessageConfig
@@ -38,7 +38,7 @@ class TestConfigClasses:
     def test_it_covers_every_union_member(self) -> None:
         # One entry per config class; a wrong index or an early return would drop some.
         member_count = len(get_args(get_args(TriggerConfigData)[0]))
-        assert len(_config_classes()) == member_count
+        assert len(trigger_config_classes()) == member_count
 
 
 class TestScopeTypeLabel:

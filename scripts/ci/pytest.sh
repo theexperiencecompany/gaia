@@ -347,6 +347,19 @@ cmd_flake_gate() {
 # ── regression-proof ──────────────────────────────────────────────────────
 # Exit 0: no changed tests, or all of this diff's NEW regression tests fail on
 # base (as they should). Exit 1: one PASSES on base — its fix may be moot.
+# Print the base path of $2 from a `git diff -z --name-status --diff-filter=R`
+# listing in $1, or $2 itself when the diff did not rename it.
+_renamed_from() {
+  local status old_path new_path
+  while IFS= read -r -d '' status && IFS= read -r -d '' old_path && IFS= read -r -d '' new_path; do
+    if [ "$new_path" = "$2" ]; then
+      printf '%s' "$old_path"
+      return
+    fi
+  done < "$1"
+  printf '%s' "$2"
+}
+
 cmd_regression_proof() {
   local BASE API_DIR SERVICES="" LANE="regression-proof"
   while [ "$#" -gt 1 ]; do
@@ -362,6 +375,7 @@ cmd_regression_proof() {
   # git pathspecs are cwd-relative — resolve from the repo root or the
   # `apps/api/tests/...` patterns match nothing when invoked from apps/api.
   cd "$REPO_ROOT"
+  echo "regression-proof: base $BASE ($(git rev-parse --short "$BASE"))"
 
   # git's `**` matches one-or-more dirs, never zero — cover top-level too.
   # --diff-filter=ACMR: skip Deleted files (a deleted test has no base copy to
@@ -411,6 +425,12 @@ cmd_regression_proof() {
   rm -rf "$WT/apps/api/tests"
   cp -R "$API_DIR/tests" "$WT/apps/api/tests"
   cp -f "$API_DIR/pytest.ini" "$WT/apps/api/pytest.ini"
+  # Except offline_env.py: it is the environment the APP needs to boot (export_openapi and
+  # alembic_offline import it too), so it has to match the base's Settings. A PR that
+  # dropped a required setting otherwise fails every base run at conftest import.
+  if git -C "$REPO_ROOT" cat-file -e "$BASE:apps/api/tests/offline_env.py" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$BASE:apps/api/tests/offline_env.py" > "$WT/apps/api/tests/offline_env.py"
+  fi
 
   # Run from the worktree ROOT so the repo-root-relative test paths resolve
   # (pytest is given paths like apps/api/tests/...). PYTHONPATH points at the
@@ -418,18 +438,23 @@ cmd_regression_proof() {
   # setup-python-test-env action synced deps there; a fresh worktree has no venv
   # and `uv run --no-sync` would spawn a bare environment with no pytest — which
   # must NOT read as "tests fail on base"). Fail loud if that python is missing.
-  local VENV_PY="" candidate
+  # Except when the lockfile differs from base: the base app then imports what ITS lock
+  # installs, and the head's venv may lack it (a PR that drops a dependency failed every
+  # base run at conftest import). The base gets its own venv, synced from its own lock.
+  local MAIN_PY="" VENV_PY="" candidate lock_diff
+  lock_diff="$(git -C "$REPO_ROOT" diff --name-only "$BASE" HEAD -- uv.lock)"
   for candidate in "$REPO_ROOT/.venv/bin/python" "$API_DIR/.venv/bin/python"; do
     if [ -x "$candidate" ]; then
-      VENV_PY="$candidate"
+      MAIN_PY="$candidate"
       break
     fi
   done
-  if [ -z "$VENV_PY" ]; then
+  if [ -z "$MAIN_PY" ]; then
     ci_verdict_die --lane "$LANE" --status error \
       --summary "main checkout venv not found under $REPO_ROOT" \
       --advice "setup-python-test-env leaves one; this lane cannot run the base revision without it."
   fi
+  VENV_PY="$MAIN_PY"
 
   # Run from apps/api, the same working directory the real suite uses. Running
   # from the worktree root instead looks harmless — pytest resolves the
@@ -457,13 +482,19 @@ cmd_regression_proof() {
   # the same file. A test claiming to pin a bug opts in by marker, and then must
   # prove it once: in the PR that introduces it. Paths are repo-root-relative from
   # git diff; node ids are made relative to apps/api for pytest.
-  local select_args=() base_copy SELECTED
+  local select_args=() base_copy base_path renames SELECTED
+  # A moved test file is compared with its old path's base copy, or every mark it
+  # carried would read as new and be proven again on a base that never moved it.
+  # -z keeps each path whole and unquoted.
+  renames="$(mktemp -p "$BASE_COPIES")"
+  git -C "$REPO_ROOT" diff -z --find-renames --name-status --diff-filter=R "$BASE"...HEAD > "$renames"
   # verdict.py parses each changed file for its marked tests (decorator, class,
   # pytestmark, pytest.param), so only the tests that claim to pin a bug run, and
   # an unrelated file's collection error cannot abort the lane.
   for f in "${changed[@]}"; do
     base_copy="$(mktemp -p "$BASE_COPIES")"
-    if git -C "$REPO_ROOT" show "$BASE:$f" > "$base_copy" 2>/dev/null; then
+    base_path="$(_renamed_from "$renames" "$f")"
+    if git -C "$REPO_ROOT" show "$BASE:$base_path" > "$base_copy" 2>/dev/null; then
       select_args+=("$API_DIR/${f#apps/api/}" "$base_copy")
     else
       select_args+=("$API_DIR/${f#apps/api/}" "$base_copy.missing")
@@ -471,7 +502,7 @@ cmd_regression_proof() {
     fi
   done
   SELECTED="$(mktemp -p "$BASE_COPIES")"
-  if ! "$VENV_PY" "$SCRIPT_DIR/verdict.py" regression-proof-select "${select_args[@]}" > "$SELECTED"; then
+  if ! "$MAIN_PY" "$SCRIPT_DIR/verdict.py" regression-proof-select "${select_args[@]}" > "$SELECTED"; then
     ci_verdict_die --lane "$LANE" --status fail \
       --summary "could not attribute this diff's regression marks to tests" \
       --advice "Put the mark on the test function, its class, the module's pytestmark, or a pytest.param case."
@@ -487,6 +518,17 @@ cmd_regression_proof() {
   fi
   echo "regression-proof: ${#new_regression_ids[@]} new regression test(s) to prove on base:"
   printf '  %s\n' "${new_regression_ids[@]}"
+
+  if [ -n "$lock_diff" ]; then
+    ci_group "uv.lock differs from base: sync the base revision's own venv"
+    (cd "$WT" && uv sync --frozen --package gaia --group backend --group dev)
+    ci_endgroup
+    VENV_PY="$WT/.venv/bin/python"
+    # The base's Playwright may want a different Chromium build than the head's, which CI installed.
+    case " ${new_regression_ids[*]} " in
+      *"/integration/render/"*) bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY" ;;
+    esac
+  fi
 
   regression_proof_install_node "$WT"
 

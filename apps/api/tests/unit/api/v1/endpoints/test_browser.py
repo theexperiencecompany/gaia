@@ -132,7 +132,6 @@ def _browser_record(session_id: str, user_id: str = USER_ID) -> BrowserRecord:
             cdp_url=f"ws://host/cdp/{session_id}",
             host_url="http://host",
             engine=BrowserEngine.CHROMIUM,
-            fortress=False,
             live_ws=f"ws://host/live/{session_id}",
             start_domain="shop.test",
         ),
@@ -470,10 +469,10 @@ class TestForgetBrowserLoginContract:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            browser_ep, "forget_saved_login", AsyncMock(side_effect=RuntimeError("mongo down"))
+            browser_ep, "forget_saved_login", AsyncMock(side_effect=RuntimeError("database down"))
         )
         async with _recorded() as (event, _recorder):
-            with pytest.raises(RuntimeError, match="mongo down"):
+            with pytest.raises(RuntimeError, match="database down"):
                 await browser_ep.forget_browser_login_endpoint("github.com", USER_ID)
             assert "audit" not in event
 
@@ -491,7 +490,7 @@ class TestClearBrowserLoginsContract:
             assert event["user"] == {"id": USER_ID}
             assert event["browser"] == {"operation": "clear_logins"}
 
-    async def test_clearing_leaves_a_collection_scoped_audit_entry(
+    async def test_clearing_leaves_a_scope_limited_audit_entry(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(browser_ep, "forget_saved_login", AsyncMock())
@@ -506,10 +505,10 @@ class TestClearBrowserLoginsContract:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            browser_ep, "forget_saved_login", AsyncMock(side_effect=RuntimeError("mongo down"))
+            browser_ep, "forget_saved_login", AsyncMock(side_effect=RuntimeError("database down"))
         )
         async with _recorded() as (event, _recorder):
-            with pytest.raises(RuntimeError, match="mongo down"):
+            with pytest.raises(RuntimeError, match="database down"):
                 await browser_ep.clear_browser_logins_endpoint(USER_ID)
             assert "audit" not in event
 

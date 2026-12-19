@@ -1,4 +1,4 @@
-"""An outside app's call that needs approval asks in GAIA, and runs once after the user approves, on real Mongo and Redis."""
+"""An outside app's call that needs approval asks in GAIA, and runs once after the user approves, on real Postgres and Redis."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, patch
 
 from bson import ObjectId
 from langchain_core.tools import StructuredTool
-from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel
 import pytest
 from redis.asyncio import Redis
@@ -39,7 +38,7 @@ from app.models.execute_models import (
     ToolEffect,
 )
 from app.services.connected_apps import grants
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.work_log import logged_decision
 from app.services.hil import ledger_decide
 from app.services.hil.preferences import set_tool_override
@@ -79,13 +78,11 @@ def registry() -> ToolRegistry:
 
 @pytest.fixture
 async def world(
-    mongo_db: AsyncIOMotorDatabase,
     real_redis: Redis,
-    conversation_runtime: MongoConversationLog,
+    conversation_runtime: ConversationLogStore,
     make_user: Callable[[], Awaitable[str]],
     registry: ToolRegistry,
 ) -> AsyncIterator[World]:
-    await mongo_db["approval_ledger"].delete_many({})
     runs: list[str] = []
 
     async def create_todo(title: str) -> dict[str, str]:
@@ -120,7 +117,7 @@ async def world(
         patch("app.agents.tools.execute.dispatch.capture"),
         patch("app.services.hil.gate.get_tool_registry", AsyncMock(return_value=registry)),
         patch("app.services.hil.ledger_decide.capture"),
-        # The grant row lives in Postgres, which this tier does not start: the app's access stays live.
+        # The asks name a fixed grant id with no row; access ending is proven in test_grants.
         patch("app.services.hil.ledger_decide.get_active_grant", AsyncMock(return_value=object())),
         patch("app.services.hil.bridge.capture"),
         patch("app.services.hil.preferences.capture"),
@@ -134,7 +131,6 @@ async def world(
         await set_tool_override(user_id, "create_todo", True)
         await set_tool_override(user_id, READ_TOOL, True)
         yield World(user_id, runs, pushed, executor)
-    await mongo_db["approval_ledger"].delete_many({})
 
 
 async def _call(
@@ -164,7 +160,7 @@ async def _decide(world: World, approval_id: str, kind: ApprovalDecision) -> Non
 
 
 async def test_an_ask_policy_call_waits_in_gaia_with_a_link_and_runs_nothing(
-    world: World, conversation_runtime: MongoConversationLog
+    world: World, conversation_runtime: ConversationLogStore
 ) -> None:
     result = await _call(world)
 

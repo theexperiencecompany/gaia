@@ -1,0 +1,103 @@
+{
+  "slug": "toki",
+  "name": "Toki",
+  "domain": "toki.com",
+  "tagline": "AI agent that finds and follows up on your open matters",
+  "description": "Toki is an AI agent from Orion Arm that finds open matters in your email, calendar and Slack, syncs your calendars and follows up with your approval. Its WhatsApp assistant ended on 15 February 2026. GAIA runs in WhatsApp, Telegram and iMessage.",
+  "metaTitle": "Toki Alternative: AI Assistant in WhatsApp and Telegram",
+  "metaDescription": "Toki's WhatsApp assistant ended on 15 February 2026. GAIA works in WhatsApp, Telegram and iMessage and handles calendar, Gmail and workflows. Compare plans.",
+  "keywords": [
+    "Toki alternative",
+    "Toki AI alternative",
+    "Toki WhatsApp alternative",
+    "Toki calendar alternative",
+    "GAIA vs Toki",
+    "Toki vs GAIA",
+    "AI calendar assistant WhatsApp",
+    "AI assistant on Telegram",
+    "self-hosted AI assistant"
+  ],
+  "intro": "Toki began as an AI calendar assistant inside WhatsApp. Its own site now says Toki on WhatsApp ended on 15 February 2026 and points users to the Toki app. Toki today is an app for iPhone, iPad, Apple Watch, Mac, Android, PC and the web: an AI agent that finds open \"matters\" in your email, calendar and Slack, keeps following up until they are closed, and asks before it sends an email or moves a meeting. If you want an assistant in WhatsApp, Telegram or iMessage, GAIA is one: it moves meetings and checks your calendar from plain requests, sorts every new Gmail message, runs workflows when something happens in your tools and keeps a memory you can edit.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal AI assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "AI agent that discovers \"matters\" (open items in your work and life) from your email, calendar, Slack and more, and moves them forward with your approval"
+    },
+    {
+      "feature": "Calendar and scheduling",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests. A scheduled workflow can list overlapping meetings and propose which to move, and you approve. It does not auto-schedule a task list into time blocks",
+      "competitor": "Syncs Google, Outlook, Apple, iCloud and Samsung calendars with conflict and overlap detection, and offers booking links with confirmations and buffers; per Toki's own llms.txt it does not automatically schedule or reschedule your calendar"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk, ahead of the morning briefing. It never sends mail; drafts wait in Gmail. With Outlook, GAIA reads, searches and drafts on request",
+      "competitor": "Connects to your email, drafts and chases replies, and checks with you before sending an email or moving a meeting"
+    },
+    {
+      "feature": "Proactive work and workflows",
+      "gaia": "Runs workflows on a schedule or when something happens in a connected app (a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket), plus a morning briefing of what needs your decision",
+      "competitor": "A Proactive Agent on Super and a 24/7 Proactive Agent on Pro; Pro adds a dedicated cloud computer that handles research and tasks behind sign-ins and keeps going after you close the app"
+    },
+    {
+      "feature": "Reminders and capture",
+      "gaia": "Voice conversation in the web and desktop apps (with a hotkey and an on-device \"Hey GAIA\" wake word on desktop), plus chat on WhatsApp, Telegram and iMessage",
+      "competitor": "Speak, type or share a screenshot to create events, tasks and reminders; Call Me phones you for an important reminder"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of your preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Toki Wiki keeps a page for each person, client, partner or place Toki learns about, and you can edit it; available on Pro and Super"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "competitor": "Google Calendar, Gmail, Outlook, Slack, Microsoft Teams, Notion, Jira, Calendly and more"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "competitor": "iPhone, iPad, Apple Watch, Mac, Android, Windows, Linux and the web. Toki on WhatsApp ended on 15 February 2026. A self-hosted version is not described on toki.com as of 2026-12-19"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "competitor": "Free: $0, syncs up to 3 calendars. Super $9.99/month, Pro $19.99/month, with yearly billing saving 30% and a 7-day free trial for first-time subscribers. Checked 2026-12-19"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+    "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
+    "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
+    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+  ],
+  "competitorAdvantages": [
+    "Finds open matters on its own across email, calendar and Slack and follows up until they are closed",
+    "Native apps on iPhone, Android, Apple Watch, Mac and Windows, plus Call Me, which phones you for an important reminder",
+    "Cheaper entry: a $0 plan, Super at $9.99/month and a 7-day free trial for first-time subscribers"
+  ],
+  "verdict": "Choose Toki if you want an app-first agent that finds and tracks open matters across your email and calendar, with booking links and call-you reminders. Choose GAIA if you want your assistant inside WhatsApp, Telegram or iMessage, a daily Gmail triage, workflows that run on events in your tools and the option to self-host for personal use.",
+  "faqs": [
+    {
+      "question": "What happened to Toki on WhatsApp?",
+      "answer": "Toki's own site says Toki on WhatsApp ended on 15 February 2026 and tells users to use the Toki app. Toki today lists iPhone, iPad, Apple Watch, Mac, Android, PC and the web. GAIA's hosted version chats on WhatsApp, Telegram and iMessage."
+    },
+    {
+      "question": "Is Toki better than GAIA for managing my calendar?",
+      "answer": "They overlap more than they differ. Toki syncs several calendars, detects conflicts, offers booking links and asks before moving a meeting, and says it does not auto-schedule your calendar. GAIA creates, moves and checks events in Google Calendar and Outlook from plain requests and can flag double-bookings in a workflow for you to approve; it does not auto-schedule tasks either. Toki has booking links and Call Me reminders that GAIA does not list."
+    },
+    {
+      "question": "Can I self-host Toki?",
+      "answer": "No self-hosted version of Toki is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+    },
+    {
+      "question": "How much does Toki cost compared with GAIA?",
+      "answer": "As of 2026-12-19, toki.com lists a free plan that syncs up to 3 calendars, Super at $9.99/month and Pro at $19.99/month, with a 7-day free trial for first-time subscribers and 30% off yearly billing. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no free trial, and self-hosting is free for personal and other noncommercial use only."
+    }
+  ],
+  "relatedPersonas": [
+    "adhd-professionals",
+    "freelancers",
+    "remote-workers"
+  ]
+}

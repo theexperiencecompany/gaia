@@ -2,6 +2,7 @@
 
 import { Modal } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { DraftedWorkflow } from "@shared/api/generated";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -10,6 +11,7 @@ import {
   modalVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
+import type { DraftApproval } from "@/features/workflows/components/workflow-modal/draftApproval";
 import {
   initialWorkflowModalUiState,
   workflowModalUiReducer,
@@ -20,7 +22,6 @@ import WorkflowLoadingState from "@/features/workflows/components/workflow-modal
 import WorkflowModalFormView from "@/features/workflows/components/workflow-modal/WorkflowModalFormView";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { getUserHomeTimezone } from "@/lib/timezone";
-import type { WorkflowDraftData } from "@/types/features/toolDataTypes";
 import type { PublicWorkflowStep } from "@/types/features/workflowTypes";
 import type { Workflow } from "../api/workflowApi";
 import {
@@ -41,7 +42,9 @@ interface WorkflowModalProps {
   mode: "create" | "edit" | "preview";
   existingWorkflow?: Workflow | null;
   /** Pre-fill form from AI-generated draft data */
-  draftData?: WorkflowDraftData | null;
+  draftData?: DraftedWorkflow | null;
+  /** Create through this approval: saving approves it with the form's values. */
+  draftApproval?: DraftApproval;
   /**
    * Pre-built steps from a public/community workflow. When provided:
    * - the steps are forwarded to create so the backend skips regeneration
@@ -59,39 +62,43 @@ interface WorkflowModalProps {
 // Build the initial form values for a create-mode modal seeded from an
 // AI-generated draft, normalizing its trigger into the form's shape.
 function buildDraftFormValues(
-  draftData: WorkflowDraftData,
+  draft: DraftedWorkflow,
   triggerSchemas: Parameters<typeof findTriggerSchema>[0],
 ): WorkflowFormData {
+  const trigger = draft.trigger_config;
   const activeTab =
-    draftData.trigger_type === "schedule"
+    trigger.type === "schedule"
       ? "schedule"
-      : draftData.trigger_type === "integration"
+      : trigger.type === "integration"
         ? "trigger"
         : "manual";
 
   let triggerConfig: WorkflowFormData["trigger_config"];
   let selectedTriggerValue = "";
 
-  if (draftData.trigger_type === "schedule") {
+  if (trigger.type === "schedule") {
     triggerConfig = {
       type: "schedule" as const,
       enabled: true,
-      cron_expression: draftData.cron_expression || "0 9 * * *",
-      timezone: getUserHomeTimezone(),
+      cron_expression: trigger.cron_expression || "0 9 * * *",
+      timezone: trigger.timezone || getUserHomeTimezone(),
     };
-  } else if (
-    draftData.trigger_type === "integration" &&
-    draftData.trigger_slug
-  ) {
-    // Normalize trigger_slug: backend may return composio_slug, frontend needs slug
-    const schema = findTriggerSchema(triggerSchemas, draftData.trigger_slug);
-    const normalizedSlug = schema?.slug ?? draftData.trigger_slug;
+  } else if (trigger.type === "integration" && trigger.trigger_name) {
+    // Normalize trigger_name: backend may return composio_slug, frontend needs slug
+    const schema = findTriggerSchema(triggerSchemas, trigger.trigger_name);
+    const normalizedSlug = schema?.slug ?? trigger.trigger_name;
 
     const defaultConfig = createDefaultTriggerConfig(normalizedSlug);
     if (defaultConfig) {
+      // The agent may have filled the trigger's settings; they win over the defaults.
       triggerConfig = {
         ...defaultConfig,
         trigger_slug: normalizedSlug,
+        trigger_data: {
+          ...defaultConfig.trigger_data,
+          ...trigger.trigger_data,
+          trigger_name: normalizedSlug,
+        },
       };
     } else {
       triggerConfig = {
@@ -109,18 +116,17 @@ function buildDraftFormValues(
   }
 
   return {
-    title: draftData.suggested_title,
-    description: draftData.suggested_description || undefined,
-    prompt: draftData.prompt || draftData.suggested_description || "",
-    // A draft carries no icon; the form picks the default for its category.
-    icon: null,
-    icon_color: null,
+    title: draft.title,
+    description: draft.description || undefined,
+    prompt: draft.prompt,
+    icon: draft.icon ?? null,
+    icon_color: draft.icon_color ?? null,
     activeTab,
     selectedTrigger: selectedTriggerValue,
     trigger_config: triggerConfig,
     // The agent chose it from what the user asked for.
-    delivery: draftData.delivery ?? null,
-    gate: { condition: draftData.runs_only_when ?? "", enabled: true },
+    delivery: draft.delivery,
+    gate: { condition: draft.runs_only_when ?? "", enabled: true },
   };
 }
 
@@ -132,6 +138,7 @@ export default function WorkflowModal({
   mode,
   existingWorkflow,
   draftData,
+  draftApproval,
   predefinedSteps,
   createAndSend = false,
 }: WorkflowModalProps) {
@@ -186,7 +193,7 @@ export default function WorkflowModal({
     triggerSchemas,
     hasPredefinedSteps,
     predefinedSteps,
-    draftId: draftData?.draft_id,
+    draftApproval,
     createAndSend,
     onWorkflowSaved,
     onWorkflowDeleted,

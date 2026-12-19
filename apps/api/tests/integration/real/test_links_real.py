@@ -1,23 +1,24 @@
-"""heygaia.link end to end over REAL MongoDB and Redis: the real routes, service, registry and repositories.
+"""heygaia.link end to end over REAL Postgres and Redis: the real routes, service, registry and repositories.
 
 Each test shares something through the owner routes, opens it as one viewer or
-another, and reads the outcome back from Mongo and the snapshot store. Only the
+another, and reads the outcome back from Postgres and the snapshot store. Only the
 viewer's session (a dependency override), the analytics capture and the
 workspace file read (a tmp file standing in for JuiceFS) are replaced.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime, timedelta
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from PIL import Image
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.workspace.paths import detect_content_type
 from app.api.v1.dependencies.oauth_dependencies import get_optional_user
@@ -26,15 +27,18 @@ from app.constants.briefing import BriefingKind, EditionFamily
 from app.constants.chat import ConversationSource
 from app.constants.notifications import NotificationKind
 from app.constants.short_links import MAX_RESOLVE_MISSES, TRUSTED_REPORTER_MIN_ACCOUNT_AGE_DAYS
+from app.db import postgresql
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.openui_artifacts import openui_artifact_repository
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.models.brief_document_models import BriefDelivery
 from app.models.brief_payload_models import BriefingMood, BriefingPayload
 from app.models.conversation_models import ConversationDocument
 from app.models.openui_artifact_models import ArtifactKind, OpenUIArtifact
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkAccess,
     LinkSettings,
     RecordTarget,
@@ -45,7 +49,7 @@ from app.models.short_link_models import (
     WorkspaceFileTarget,
 )
 from app.models.todo_models import TodoDocument
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.blob_store import LocalVolumeBlobStore
 from app.services.briefing import store as brief_store
 from app.services.links import abuse, content as link_content
@@ -59,10 +63,16 @@ from app.services.render.image import RenderedImage
 from app.services.storage import ArtifactInfo
 from shared.py.analytics import UserId
 from tests.conftest import FAKE_USER
+from tests.helpers import (
+    drop_postgres_user,
+    ensure_postgres_conversation,
+    ensure_postgres_user,
+)
 
 pytestmark = pytest.mark.service
 
 OWNER = FAKE_USER
+WORKSPACE_CONVERSATION = "conv-1"
 RECIPIENT = AuthenticatedUser(
     user_id="507f1f77bcf86cd799439022", email="friend@example.com", auth_provider="workos"
 )
@@ -101,20 +111,17 @@ def viewer(test_app: FastAPI) -> Iterator[Viewer]:
     test_app.dependency_overrides.pop(get_optional_user, None)
 
 
-_COLLECTIONS = ("short_links", "link_reports", "todos", "artifacts", "conversations", "briefings")
-
-
 @pytest.fixture(autouse=True)
-async def _clean(mongo_db, real_redis) -> AsyncIterator[None]:
-    for name in _COLLECTIONS:
-        await mongo_db[name].delete_many({})
-    from app.db.mongodb import indexes
-
-    with patch.object(indexes, "get_async_collection", lambda name: mongo_db[name]):
-        await indexes.create_short_link_indexes()
+async def _clean(real_redis, pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Start from no links: each user's row is fresh, and dropping it takes their links and reports."""
+    for user in (OWNER, RECIPIENT, STRANGER):
+        await drop_postgres_user(pg_engine, user.user_id)
+        await ensure_postgres_user(pg_engine, user.user_id)
+    # The owner's workspace files live in this conversation; a link to one names it.
+    await ensure_postgres_conversation(pg_engine, WORKSPACE_CONVERSATION, OWNER.user_id)
     yield
-    for name in _COLLECTIONS:
-        await mongo_db[name].delete_many({})
+    for user in (OWNER, RECIPIENT, STRANGER):
+        await drop_postgres_user(pg_engine, user.user_id)
 
 
 @pytest.fixture
@@ -164,7 +171,7 @@ class Workspace:
     def write(self, name: str, data: bytes) -> dict[str, str]:
         """Write a file and return its target as the API takes it."""
         (self.root / name).write_bytes(data)
-        return {"type": FILE, "conversation_id": "conv-1", "path": name}
+        return {"type": FILE, "conversation_id": WORKSPACE_CONVERSATION, "path": name}
 
 
 @pytest.fixture
@@ -211,6 +218,7 @@ async def _todo(title: str = "Reply to Acme") -> str:
 
 
 async def _todo_for(owner: AuthenticatedUser, title: str = "Reply to Acme") -> str:
+    await ensure_postgres_user(await postgresql.get_postgresql_engine(), owner.user_id)
     todo = await todo_repository.create(TodoDocument(user_id=owner.user_id, title=title))
     return todo.id
 
@@ -230,6 +238,32 @@ async def _share(client: AsyncClient, target: dict[str, str], **link_settings: o
 
 async def _open(client: AsyncClient, slug: str, **headers: str) -> Response:
     return await client.get(f"/api/v1/l/{slug}", headers={"user-agent": BROWSER, **headers})
+
+
+#: The columns a test sets behind the service's back, each as its own fixed statement.
+_SET_LINK_COLUMN = {
+    "expires_at": text("UPDATE short_links SET expires_at = :value WHERE slug = :slug"),
+    "suspended": text("UPDATE short_links SET suspended = :value WHERE slug = :slug"),
+}
+
+
+async def _set_link(engine: AsyncEngine, slug: str, column: str, value: object) -> None:
+    """Set one column of a stored link behind the service's back."""
+    async with engine.begin() as connection:
+        await connection.execute(_SET_LINK_COLUMN[column], {"value": value, "slug": slug})
+
+
+async def _give_link_to(engine: AsyncEngine, slug: str, owner: AuthenticatedUser) -> None:
+    """Make a todo link someone else's behind the service's back: theirs, pointing at their todo."""
+    todo_id = await _todo_for(owner)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE short_links SET user_id = :user_id, target_todo_id = :todo_id"
+                " WHERE slug = :slug"
+            ),
+            {"user_id": owner.user_id, "todo_id": todo_id, "slug": slug},
+        )
 
 
 async def _stored(slug: str) -> ShortLink:
@@ -300,12 +334,10 @@ class TestAccessLevels:
         assert (access_changed[0].from_access, access_changed[0].to_access) == ("unlisted", "owner")
 
     async def test_someone_elses_link_cannot_be_changed(
-        self, client: AsyncClient, mongo_db
+        self, client: AsyncClient, pg_engine: AsyncEngine
     ) -> None:
         slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
-        await mongo_db["short_links"].update_one(
-            {"slug": slug}, {"$set": {"user_id": STRANGER.user_id}}
-        )
+        await _give_link_to(pg_engine, slug, STRANGER)
 
         response = await client.patch(f"/api/v1/l/{slug}", json={"access": "public"})
 
@@ -393,13 +425,11 @@ class TestRevokeRotateExpire:
         assert attached is not None and attached.slug == new["slug"]
 
     async def test_an_expired_link_is_dead_and_sharing_again_mints_a_fresh_one(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
+        self, client: AsyncClient, viewer: Viewer, pg_engine: AsyncEngine
     ) -> None:
         todo_id = await _todo()
         slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
-        await mongo_db["short_links"].update_one(
-            {"slug": slug}, {"$set": {"expires_at": datetime.now(UTC) - timedelta(minutes=1)}}
-        )
+        await _set_link(pg_engine, slug, "expires_at", datetime.now(UTC) - timedelta(minutes=1))
 
         expired = await _open(client, slug)
         assert (expired.status_code, expired.json()["code"]) == (410, "link_expired")
@@ -431,9 +461,7 @@ class TestRevokeRotateExpire:
         assert stored.expires_at is not None
         assert abs((stored.expires_at - later).total_seconds()) < 1
 
-    async def test_a_deleted_target_says_so(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
-    ) -> None:
+    async def test_a_deleted_target_says_so(self, client: AsyncClient, viewer: Viewer) -> None:
         todo_id = await _todo()
         slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
         await todo_repository.delete(todo_id, user_id=OWNER.user_id)
@@ -755,13 +783,27 @@ class TestSharedFiles:
         assert (await client.get(thumb_path, headers={"host": f"{cid}.u.test"})).status_code == 404
 
 
-async def _accounts(mongo_db, users: list[AuthenticatedUser], age: timedelta) -> None:
-    """Store users as accounts made age ago."""
-    created_at = datetime.now(UTC) - age
-    await mongo_db["users"].delete_many({"_id": {"$in": [ObjectId(u.user_id) for u in users]}})
-    await mongo_db["users"].insert_many(
-        [{"_id": ObjectId(u.user_id), "email": u.email, "created_at": created_at} for u in users]
-    )
+Accounts = Callable[[list[AuthenticatedUser], timedelta], Awaitable[None]]
+
+
+@pytest.fixture
+async def accounts() -> AsyncIterator[Accounts]:
+    """Store users as accounts made an age ago, and delete them after."""
+    stored: list[str] = []
+
+    async def store_accounts(users: list[AuthenticatedUser], age: timedelta) -> None:
+        created_at = datetime.now(UTC) - age
+        for user in users:
+            await user_repository.delete(user.user_id)
+            await user_repository.create(
+                UserDocument(id=user.user_id, email=user.email, created_at=created_at)
+            )
+            stored.append(user.user_id)
+
+    yield store_accounts
+
+    for user_id in stored:
+        await user_repository.delete(user_id)
 
 
 ESTABLISHED = timedelta(days=TRUSTED_REPORTER_MIN_ACCOUNT_AGE_DAYS + 1)
@@ -774,9 +816,9 @@ class TestReportsAndTakedown:
         viewer: Viewer,
         workspace: Workspace,
         store: LocalVolumeBlobStore,
-        mongo_db,
+        accounts: Accounts,
     ) -> None:
-        await _accounts(mongo_db, REPORTERS, timedelta(hours=1))
+        await accounts(REPORTERS, timedelta(hours=1))
         slug = (await _share(client, workspace.write("r.html", b"<p>x</p>")))["slug"]
 
         with patch("app.services.links.abuse.send_email", AsyncMock()) as send_email:
@@ -796,9 +838,9 @@ class TestReportsAndTakedown:
         workspace: Workspace,
         store: LocalVolumeBlobStore,
         captured: list,
-        mongo_db,
+        accounts: Accounts,
     ) -> None:
-        await _accounts(mongo_db, REPORTERS, ESTABLISHED)
+        await accounts(REPORTERS, ESTABLISHED)
         slug = (await _share(client, workspace.write("r.html", b"<p>x</p>")))["slug"]
 
         for reporter in [REPORTERS[0], REPORTERS[0], REPORTERS[1]]:
@@ -833,13 +875,17 @@ class TestReportsAndTakedown:
         assert (await _stored(slug)).suspended is False
 
     async def test_a_link_without_active_content_needs_five_reporters(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
+        self, client: AsyncClient, viewer: Viewer, accounts: Accounts
     ) -> None:
         reporters = [
-            AuthenticatedUser(user_id=f"507f1f77bcf86cd7994391{n:02d}", auth_provider="workos")
+            AuthenticatedUser(
+                user_id=f"507f1f77bcf86cd7994391{n:02d}",
+                email=f"reporter-{n}@gaia.local",
+                auth_provider="workos",
+            )
             for n in range(5)
         ]
-        await _accounts(mongo_db, reporters, ESTABLISHED)
+        await accounts(reporters, ESTABLISHED)
         slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
         for reporter in reporters[:4]:
             viewer.user = reporter
@@ -864,13 +910,14 @@ class TestReportsAndTakedown:
         assert (await _stored(slug)).revoked_reason is RevokeReason.TAKEDOWN
         with pytest.raises(FileNotFoundError):
             await link_content.read_snapshot(OWNER.user_id, link.snapshot.content_id)
+        assert not isinstance(link.target, DeletedTarget)
         assert await attach_link(OWNER.user_id, link.target) is None
 
     async def test_restore_lifts_a_report_suspension(
-        self, client: AsyncClient, viewer: Viewer, mongo_db
+        self, client: AsyncClient, viewer: Viewer, pg_engine: AsyncEngine
     ) -> None:
         slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
-        await mongo_db["short_links"].update_one({"slug": slug}, {"$set": {"suspended": True}})
+        await _set_link(pg_engine, slug, "suspended", True)
         assert (await _open(client, slug)).status_code == 410
 
         await abuse.restore(await _stored(slug))
@@ -885,16 +932,16 @@ class TestDeletingTheSource:
         viewer: Viewer,
         workspace: Workspace,
         content_origin: None,
-        mongo_db,
     ) -> None:
-        await conversation_repository.create(
-            ConversationDocument(
-                user_id=OWNER.user_id,
-                conversation_id="conv-1",
-                source=ConversationSource.WEB,
-                createdAt="2026-11-01T00:00:00Z",
+        for conversation_id in ("conv-2",):
+            await conversation_repository.create(
+                ConversationDocument(
+                    user_id=OWNER.user_id,
+                    conversation_id=conversation_id,
+                    source=ConversationSource.WEB,
+                    createdAt="2026-11-01T00:00:00Z",
+                )
             )
-        )
         file_slug = (await _share(client, workspace.write("chart.png", PNG)))["slug"]
         cid = (await _stored(file_slug)).snapshot.content_id
         artifact_id = await _artifact("conv-1")
@@ -911,7 +958,7 @@ class TestDeletingTheSource:
             assert (await _stored(slug)).revoked_reason is RevokeReason.TARGET_DELETED
         with pytest.raises(FileNotFoundError):
             await link_content.read_snapshot(OWNER.user_id, cid)
-        assert await mongo_db["artifacts"].count_documents({"conversation_id": "conv-1"}) == 0
+        assert await openui_artifact_repository.ids_in_conversation(OWNER.user_id, "conv-1") == []
         assert (await _open(client, elsewhere_slug)).status_code == 200
 
 
@@ -930,6 +977,7 @@ class TestGaiaAttachedLinks:
         viewer.user = STRANGER
         assert (await _open(client, link.slug)).status_code == 403
 
+        assert not isinstance(link.target, DeletedTarget)
         placeholder = link_placeholder(link.target)
         delivered = await resolve_link_placeholders(OWNER.user_id, f"[Your plan]({placeholder})")
         assert delivered == f"[Your plan]({settings.SHORTLINK_BASE_URL}/{link.slug})"
@@ -976,19 +1024,29 @@ class TestRemovingTheOwner:
         with pytest.raises(FileNotFoundError):
             await link_content.read_snapshot(OWNER.user_id, cid)
         assert (await _open(client, others_slug)).status_code == 200
-        assert await attach_link(OWNER.user_id, (await _stored(todo_slug)).target) is None
+        todo_target = (await _stored(todo_slug)).target
+        assert not isinstance(todo_target, DeletedTarget)
+        assert await attach_link(OWNER.user_id, todo_target) is None
         revoked = [event for _, event in captured if type(event).__name__ == "ShortLinkRevoked"]
         assert [event.reason for event in revoked] == ["account_removed", "account_removed"]
 
 
+@pytest.fixture
+async def owner_row(pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Insert the owner's users row a stored brief's foreign key needs; its briefs go with it."""
+    await ensure_postgres_user(pg_engine, OWNER.user_id)
+    yield
+    await drop_postgres_user(pg_engine, OWNER.user_id)
+
+
 class TestTheBriefsLink:
     async def test_a_stored_brief_mints_its_link_and_the_link_opens_it(
-        self, client: AsyncClient, viewer: Viewer, content_origin: None
+        self, client: AsyncClient, viewer: Viewer, content_origin: None, owner_row: None
     ) -> None:
         """Replay runs logged short_link.mint_failed ("Target not found") for every brief."""
         payload = BriefingPayload(
             kicker="THE MORNING BRIEF",
-            date="2026-11-09",
+            date=date(2026, 11, 9),
             headline="Google Cloud waits",
             lede="One upload.",
             mood=BriefingMood.CLEAR,
@@ -1003,7 +1061,7 @@ class TestTheBriefsLink:
         ):
             stored = await brief_store.store_brief(
                 OWNER.user_id,
-                "2026-11-09",
+                date(2026, 11, 9),
                 BriefingKind.DAILY,
                 payload,
                 BriefDelivery(push=True, notification_kind=NotificationKind.BRIEFING_DAILY),

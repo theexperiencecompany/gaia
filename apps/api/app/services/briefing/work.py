@@ -19,11 +19,10 @@ from app.constants.todos import (
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_payload_models import BriefingEvent, BriefingWeek, BriefingWeekDay
-from app.models.todo_models import ExternalRefSource, TodoDocument
+from app.models.todo_models import TodoDocument
 from app.services.briefing.candidates.subjects import subject_key
 from app.services.briefing.clock import UserClock
 from app.services.question_service import open_todo_questions
-from app.utils.timezone import as_utc
 
 # Open tracked todos the brief reports on (in progress / waiting on the user / failed).
 _TRACKED_WORK_LIMIT = 20
@@ -72,7 +71,7 @@ class CompletedWork:
     def since(self, moment: datetime) -> "CompletedWork":
         """Return what was completed at or after moment."""
         return CompletedWork(
-            [f for f in self.finished if (done := as_utc(f.doc.completed_at)) and done >= moment]
+            [f for f in self.finished if (done := f.doc.completed_at) and done >= moment]
         )
 
     def by(self, closers: frozenset[TodoCompleter | None]) -> list[TodoDocument]:
@@ -171,8 +170,8 @@ class BriefReads:
     def tracked_work(self, since: datetime) -> TrackedWork:
         """GAIA's tracked todos: completed since the cutoff, plus every open one by state.
 
-        The inbox desk itself is left out: it is always open, and the brief reports it
-        through its findings (its thread and proposal sub-todos) instead.
+        A todo that stands open (the inbox desk, the app learner) is left out: the brief
+        reports it through its findings instead.
         """
         completed = [
             f.doc
@@ -183,8 +182,7 @@ class BriefReads:
         everything = [
             doc
             for doc in self.open_tracked
-            if doc.external_ref is None
-            or doc.external_ref.source is not ExternalRefSource.INBOX_DESK
+            if doc.external_ref is None or not doc.external_ref.source.stands_open
         ]
         running, blocked, failed = _by_state(everything[:_TRACKED_WORK_LIMIT], self.open_questions)
         whole = _by_state(everything, self.open_questions)
@@ -202,7 +200,7 @@ class BriefReads:
     def own_todos(self, clock: UserClock) -> OwnTodos:
         """Count the user's own open todos, and those due before today began on their clock."""
         today = clock.day_start()
-        overdue = [d for d in self.open_own if (due := as_utc(d.due_date)) and due < today]
+        overdue = [d for d in self.open_own if (due := d.due_date) and due < today]
         return OwnTodos(open=len(self.open_own), overdue=len(overdue))
 
 

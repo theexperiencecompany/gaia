@@ -22,7 +22,7 @@
 - [x] 3.2 Add one classifier that confirms Composio `1810` / `ActionExecute_ConnectedAccountNotFound` from the structured error body with the message string as fallback, and reuse it for the existing fuzzy `successful: false` check at lines 150-161 so there is a single source of truth
 - [x] 3.3 Extract the `integration_connection_required` emitter into one helper and convert both existing inline sites (`handoff_tools.py:143`, `integration_tool.py:304`) to it — do not add a third inline copy
 - [x] 3.4 Capture the running event loop when `LangchainProvider` is constructed; dispatch `expire_user_integration(..., notify=False)` with `asyncio.run_coroutine_threadsafe`, wrapping the coroutine in a `log_context()` boundary (`libs/shared/py/wide_events.py:865`) so its log fields survive; log a warning and skip when no loop is available
-- [x] 3.5 On the dead-account path, emit the connect-required event and return `build_integration_connection_message(name, connect_url)` (`app/utils/integration_checker.py:30`)
+- [x] 3.5 On the dead-account path, emit the connect-required event and return `build_integration_connection_message(name, connect_url)` (`app/services/integrations/integration_checker.py:30`)
 - [x] 3.6 Handle the `user_id is None` case (trigger-option calls, per the comment at lines 110-120): skip the transition and the stream event, return a structured failure
 - [x] 3.7 Run a real dead-account tool call end to end and confirm the transition actually executed and `get_stream_writer()` reached the client from the executor thread — reading the code is not sufficient verification here
 

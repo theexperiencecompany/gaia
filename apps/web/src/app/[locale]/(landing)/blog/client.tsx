@@ -7,7 +7,6 @@ import type { Article, BreadcrumbList, WithContext } from "schema-dts";
 
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
-import { GrainOverlay } from "@/components/ui/GrainOverlay";
 import { BlogCard } from "@/features/blog/components/BlogCard";
 import BlogMetadata from "@/features/blog/components/BlogMetadata";
 import MarkdownWrapper from "@/features/blog/components/MarkdownWrapper";
@@ -75,7 +74,6 @@ export default function BlogPostClient({
                 sizes={BLOG_HERO_IMAGE_SIZES}
                 className="w-full rounded-2xl bg-zinc-900 object-cover"
               />
-              <GrainOverlay className="rounded-2xl" />
             </div>
           )}
 
@@ -90,9 +88,9 @@ export default function BlogPostClient({
           />
         </div>
 
-        {/* Content + TOC: flex layout so sticky works in normal flow */}
-        <div className="mx-auto flex max-w-5xl justify-center gap-16 px-5">
-          <article className="w-full max-w-3xl">
+        {/* Three columns so the article sits on the page's centre line and the TOC beside it */}
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-16 px-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,48rem)_minmax(0,1fr)]">
+          <article className="mx-auto w-full max-w-3xl xl:col-start-2">
             <MarkdownWrapper content={blog.content} />
             <BlogMetadata
               authors={blog.authors}
@@ -103,7 +101,7 @@ export default function BlogPostClient({
           </article>
 
           {headings.length > 0 && (
-            <aside className="hidden shrink-0 xl:block">
+            <aside className="hidden xl:col-start-3 xl:block">
               <TableOfContents headings={headings} />
             </aside>
           )}

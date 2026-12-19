@@ -73,13 +73,13 @@ from app.services.integrations.integration_service import (
 )
 from app.services.integrations.user_integrations import get_user_integrations
 from app.services.mcp.mcp_client import get_mcp_client
+from app.services.mcp.mcp_utils import canonical_tool_name_map
 from app.services.mcp.tool_naming import live_names_by_index_key, reserved_tool_names
 from app.services.oauth.oauth_service import (
     check_multiple_integrations_status,
     get_all_integrations_status,
 )
 from app.utils.log_identifiers import user_text_shape
-from app.utils.mcp_utils import canonical_tool_name_map
 from shared.py.wide_events import log
 
 WEBPAGE_TOOLS = [web_search_tool.name, fetch_webpages.name, deep_research.name]
@@ -288,7 +288,7 @@ async def _user_mcp_tools(
         return tools
     try:
         mcp_client = await get_mcp_client(user_id=str(user_id))
-        for integration_tools in mcp_client._tools.values():
+        for integration_tools in (await mcp_client.named_tools()).values():
             tools.names.update(t.name for t in integration_tools)
     except Exception as e:
         log.warning(

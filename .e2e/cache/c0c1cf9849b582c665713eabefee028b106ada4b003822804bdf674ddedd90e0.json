@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:01:54.994Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "type",
+        "summary": "type \"Always answer in British English.\" into textbox \"Custom instructions\"",
+        "target": {
+          "role": "textbox",
+          "name": "Custom instructions",
+          "placeholder": "Add any specific instructions for how GAIA should assist you..."
+        },
+        "value": "Always answer in British English."
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Save\"",
+        "target": {
+          "role": "button",
+          "name": "Save"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/instructions.e2e.ts::custom%20instructions::saves%20an%20instruction%20and%20keeps%20it%20after%20a%20reload",
+      "targetId": "web",
+      "instructionDigest": "a68ae2088d336ce59048c6f4a660bb90832323f572767c840b1e1d50c1736159",
+      "paramsDigest": "46b638ac511903101a45c982f6793162b485bc64e4845f38fff205b9e193cf40",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Typed \"Always answer in British English.\" into the Custom instructions textbox and pressed Save; the app showed the \"Instructions saved\" confirmation toast and the Save button returned to disabled, and the textbox retains the text.",
+    "startPath": "/settings/instructions",
+    "endPath": "/settings/instructions",
+    "endAnchors": [
+      {
+        "role": "image",
+        "name": "Check"
+      },
+      {
+        "text": "Instructions saved"
+      },
+      {
+        "role": "textbox",
+        "name": "Custom instructions",
+        "text": "Always answer in British English.",
+        "placeholder": "Add any specific instructions for how GAIA should assist you...",
+        "value": "Always answer in British English."
+      },
+      {
+        "text": "33 / 8000"
+      },
+      {
+        "text": "v3.0.2"
+      },
+      {
+        "text": "Standard"
+      },
+      {
+        "text": "Marker Color"
+      },
+      {
+        "role": "button",
+        "name": "Indigo"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "role": "textbox",
+        "name": "Custom instructions",
+        "placeholder": "Add any specific instructions for how GAIA should assist you..."
+      },
+      {
+        "text": "0 / 8000"
+      }
+    ],
+    "endWaitMs": 13610,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

@@ -3,6 +3,7 @@
 Clients read these through the generated OpenAPI types (``mise api:types``).
 """
 
+from datetime import date as calendar_date
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -61,7 +62,7 @@ class ActivityDay(ResponseModel):
     counts them (``cost_budget.record_model_call_usage``).
     """
 
-    date: str
+    date: calendar_date
     count: int
     tokens: int
     input_tokens: int

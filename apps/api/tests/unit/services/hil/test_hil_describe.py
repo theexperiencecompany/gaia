@@ -1,6 +1,7 @@
 """Attacks on the plain-language description of a gated call (app/services/hil/describe.py)."""
 
 from datetime import UTC, datetime
+from typing import Final
 
 import pytest
 
@@ -8,7 +9,7 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.hil.describe import describe_action, describe_call
+from app.services.hil.describe import describe_call
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.timezone import Timezone
 
@@ -62,7 +63,7 @@ class TestEmail:
 
         assert described.headline == f"Email bob@x.com, jane@y.com about {quoted('Q3 numbers')}"
         assert (
-            described.question == f"OK to email bob@x.com, jane@y.com about {quoted('Q3 numbers')}?"
+            described.question == f"Can I email bob@x.com, jane@y.com about {quoted('Q3 numbers')}?"
         )
 
     def test_only_the_body_is_a_detail_and_it_sits_behind_the_toggle(self) -> None:
@@ -158,7 +159,7 @@ class TestCalendar:
             "GOOGLECALENDAR_DELETE_EVENT", {"event_id": "abc", "calendar_id": "primary"}
         )
 
-        assert described.question == "OK to delete an event from your calendar?"
+        assert described.question == "Can I delete an event from your calendar?"
         assert described.details == []
 
 
@@ -168,7 +169,7 @@ class TestFallback:
             "LINEAR_CREATE_LINEAR_ISSUE", {"title": "Fix login", "priority": 2}, "Linear"
         )
 
-        assert described.question == f"OK to create linear issue {quoted('Fix login')} in Linear?"
+        assert described.question == f"Can I create linear issue {quoted('Fix login')} in Linear?"
         assert described.details == [ApprovalDetail(label="Priority", value="2")]
 
     def test_ids_timezones_and_false_flags_are_never_shown(self) -> None:
@@ -218,17 +219,10 @@ class TestFallback:
     def test_a_named_account_is_named_in_the_sentence(self) -> None:
         described = describe("GMAIL_DELETE_LABEL", {}, "Gmail", "work@acme.com")
 
-        assert described.question == "OK to delete label in Gmail as work@acme.com?"
+        assert described.question == "Can I delete label in Gmail as work@acme.com?"
 
     def test_the_fallback_confirm_verb_is_generic(self) -> None:
         assert describe("GMAIL_DELETE_LABEL", {}, "Gmail").confirm == "go ahead"
-
-    def test_the_action_keeps_the_integrations_own_case(self) -> None:
-        assert describe_action("GMAIL_DELETE_LABEL", "Gmail") == "Delete label in Gmail"
-        assert describe_action("create_todo", None) == "Add a todo"
-
-    def test_an_unmapped_tool_with_no_integration_names_only_its_action(self) -> None:
-        assert describe_action("archive_old_notes", None) == "Archive old notes"
 
 
 class TestWhen:
@@ -277,7 +271,7 @@ class TestAmendedCall:
 
         assert described.changes == [ApprovalDetail(label="Priority", value="high")]
         assert described.change_note == "Updated priority to high"
-        assert described.question == "Updated priority to high — still OK to add it?"
+        assert described.question == "Updated priority to high. Still want me to add it?"
 
     def test_a_moved_date_is_named_in_words(self) -> None:
         moved = {**TODO_BEFORE, "due_date": "2026-11-20T00:00:00+05:30"}
@@ -307,7 +301,7 @@ class TestCuratedPhrases:
             {"integration_ids": ["Manufact"], "server_url": "https://mcp.manufact.com"},
         )
 
-        assert described.question == f"OK to connect {quoted('Manufact')}?"
+        assert described.question == f"Can I connect {quoted('Manufact')}?"
         assert [(d.label, d.value) for d in described.details] == [
             ("Server URL", "https://mcp.manufact.com")
         ]
@@ -316,7 +310,7 @@ class TestCuratedPhrases:
     def test_a_slack_message_shows_its_text_from_either_field(self, key: str) -> None:
         described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", key: "ship it"})
 
-        assert described.question == "OK to send a Slack message?"
+        assert described.question == "Can I send a Slack message?"
         assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
 
     def test_a_slack_message_built_from_blocks_shows_their_text(self) -> None:
@@ -330,13 +324,14 @@ class TestCuratedPhrases:
 
 
 class TestBrowserSubmit:
-    def test_the_approval_names_the_button_the_site_and_what_it_does(self) -> None:
+    def test_the_approval_names_the_step_the_site_and_what_it_does(self) -> None:
         described = describe(
             "browser_submit",
             {
-                "index": 7,
-                "label": "Submit application",
+                "refusal_id": "r1",
+                "step": 'Click "Submit application"',
                 "site": "jobs.acme.test",
+                "kind": "submit",
                 "why": "Send the Acme application; city guessed as Pune.",
             },
         )
@@ -345,23 +340,6 @@ class TestBrowserSubmit:
         assert "jobs.acme.test" in (described.question or "")
         assert "city guessed as Pune" in every_word(described)
 
-    def test_a_submit_that_accepts_terms_says_so_naming_them(self) -> None:
-        described = describe(
-            "browser_submit",
-            {
-                "index": 7,
-                "label": "Sign up",
-                "site": "acme.test",
-                "kind": "submit",
-                "terms": ["I agree to the Terms of Service"],
-                "why": "Create your Acme account.",
-            },
-        )
-
-        assert ("Accepts the terms", "I agree to the Terms of Service") in [
-            (d.label, d.value) for d in described.details
-        ]
-
 
 def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
     asked = describe(
@@ -369,4 +347,25 @@ def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
         {"grant": "stop asking about drafts", "integration": "gmail", "scope": "app"},
     )
 
-    assert asked.question == "OK to stop asking before gmail?"
+    assert asked.question == "Can I stop asking before gmail?"
+
+
+_DRAFTED_ARGS: Final[dict[str, object]] = {
+    "title": "Morning digest",
+    "prompt": "Summarize my unread email",
+    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
+    "delivery": "now",
+}
+
+
+class TestDraftedWorkflow:
+    def test_the_question_names_the_workflow_it_creates(self) -> None:
+        described = describe("create_drafted_workflow", _DRAFTED_ARGS)
+
+        assert described.question == f"Want me to create the workflow {quoted('Morning digest')}?"
+
+    def test_its_trigger_is_read_from_inside_the_trigger_config(self) -> None:
+        details = describe("create_drafted_workflow", _DRAFTED_ARGS).details
+
+        assert ApprovalDetail(label="Schedule", value="0 9 * * *") in details
+        assert ApprovalDetail(label="Trigger", value="schedule") in details

@@ -13,15 +13,15 @@ Layout written:
     /workspace/users/<uid>/integrations/<id>/agent/skills/<slug>/skill.md
     /workspace/users/<uid>/skills/<slug>/skill.md          (executor target)
 
-Connected integrations are normally read from Mongo
-(``user_integrations`` collection where status == "connected"); pass
+Connected integrations are normally read from the user_integrations table
+(status == "connected"); pass
 ``--connected gmail,googlecalendar`` to override for testing.
 
 Examples:
-    # Materialize using Mongo as source of truth (default)
+    # Materialize using the stored integrations (default)
     uv run python scripts/materialize_user_workspace.py 69f6395dc7480ea81ec94f4e
 
-    # Force a specific connected set (no Mongo lookup)
+    # Force a specific connected set (no lookup)
     uv run python scripts/materialize_user_workspace.py <uid> \\
         --connected gmail,googlecalendar,todoist
 
@@ -33,29 +33,26 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections.abc import Iterable
 import sys
 
 from app.agents.workspace.skill_loader import (
     integration_subagent_ids,
     skills_by_subagent,
 )
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.user_integrations import user_integration_repository
+from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.storage import (
     JuiceFSUnavailable,
     provision_user_workspace,
 )
 
 
-async def _connected_for(user_id: str) -> set[str]:
-    """Return connected integration ids from Mongo (status == "connected")."""
-    from app.services.integrations.user_integrations import get_connected_integration_ids
-
-    return await get_connected_integration_ids(user_id)
-
-
 async def _materialize_one(user_id: str, connected_override: set[str] | None) -> None:
     connected = (
-        connected_override if connected_override is not None else await _connected_for(user_id)
+        connected_override
+        if connected_override is not None
+        else await get_connected_integration_ids(user_id)
     )
     # User-level provisioning lays down the system-file symlinks (INDEX/GUIDE)
     # + the full SKILL.md catalog in one hash-gated pass. Soft-fails when the
@@ -74,25 +71,12 @@ async def _materialize_one(user_id: str, connected_override: set[str] | None) ->
     )
 
 
-async def _all_users() -> Iterable[str]:
-    """Every user that owns at least one connected integration in Mongo."""
-    from app.db.mongodb.collections import get_async_collection
-
-    user_integrations_collection = get_async_collection("user_integrations")
-
-    return {
-        doc["user_id"]
-        async for doc in user_integrations_collection.find({"status": "connected"}, {"user_id": 1})
-        if doc.get("user_id")
-    }
-
-
 async def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("user_id", nargs="?", help="Target user id")
     parser.add_argument(
         "--connected",
-        help="Comma-separated integration ids to materialize (default: read from Mongo).",
+        help="Comma-separated integration ids to materialize (default: the stored connections).",
     )
     parser.add_argument(
         "--all-users",
@@ -116,7 +100,7 @@ async def _main() -> None:
         connected_override = {p.strip() for p in args.connected.split(",") if p.strip()}
 
     if args.all_users:
-        users = await _all_users()
+        users = await user_integration_repository.user_ids_with_a_connection()
         for uid in sorted(users):
             await _materialize_one(uid, connected_override)
         return
@@ -127,4 +111,4 @@ async def _main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(_main())
+    asyncio.run(run_with_postgres(_main()))

@@ -15,7 +15,7 @@ Runs as a LangChain AgentMiddleware via create_agent(middleware=...).
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 import time
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from langchain.agents.middleware.types import (
     AgentMiddleware,
@@ -26,6 +26,7 @@ from langchain.agents.middleware.types import (
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.runtime import Runtime
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.llm.lane import ModelLane
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, get_daily_cost_budget_usd
@@ -62,6 +63,7 @@ from app.services.latency_metrics import observe_llm_call
 from app.services.limit_upsell import capture_limit_hit, current_limit_origin
 from app.services.llm_metering import (
     LLMCallContext,
+    TokenUsage,
     extract_finish_reason,
     extract_generation_id,
     extract_message_cost,
@@ -69,12 +71,35 @@ from app.services.llm_metering import (
     extract_message_provider,
     extract_message_usage,
     record_llm_call,
+    resolve_cause_seq,
     resolve_channel,
 )
 from app.services.usage_heads_up import notify_monthly_heads_up_once
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.wide_events import ModelContext, log
+
+_Stamp = TypeVar("_Stamp", int, float)
+
+
+class _PriorRollup(BaseModel):
+    """The running totals earlier steps wrote to the wide event's model block; any may be absent."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cached_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    cost_usd: float | None = None
+
+
+class _WideEventModel(BaseModel):
+    """The accumulated wide event, read only for the model rollup earlier steps wrote."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    model: _PriorRollup = Field(default_factory=_PriorRollup)
 
 
 class SpendLedger(Protocol):
@@ -138,12 +163,12 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         # Wall time of each provider call, measured in ``awrap_model_call``
         # (``_start_ts`` spans before/after_model, carrying other middleware
         # too). Consumed (popped) by the ``aafter_model`` that meters it.
-        self._invoke_ms: dict[str, list[float]] = {}
+        self._invoke_ms: dict[str, list[int]] = {}
 
     # --- helpers ---------------------------------------------------------
 
     def _thread_id(self, config: RunnableConfig) -> str:
-        configurable = agent_configurable(config)
+        configurable: AgentConfigurable = agent_configurable(config)
         return str(configurable.get("thread_id") or configurable.get("stream_id") or "unknown")
 
     def _next_step(self, thread_id: str) -> int:
@@ -152,7 +177,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         return n
 
     @staticmethod
-    def _pop_stamp(stamps: dict[str, list[float]], thread_id: str) -> float | None:
+    def _pop_stamp(stamps: dict[str, list[_Stamp]], thread_id: str) -> _Stamp | None:
         """Pop this thread's newest stamp, dropping the key once the stack empties.
 
         These dicts live on a process-lifetime middleware instance keyed by
@@ -188,9 +213,9 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
     async def abefore_model(
         self,
-        state: AgentState[Any],
-        runtime: Runtime[Any],
-    ) -> dict[str, Any] | None:
+        state: AgentState[object],
+        runtime: Runtime[None],
+    ) -> dict[str, object] | None:
         """Pre-call hook: stamp the model-call start time for latency deltas.
 
         Budget GATING does not live here — a before_model return can only
@@ -223,7 +248,8 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             if isinstance(walled, ModelResponse):
                 return walled
             request = walled
-        if agent_configurable(current_run_config()).get("winding_down"):
+        run_configurable: AgentConfigurable = agent_configurable(current_run_config())
+        if run_configurable.get("winding_down"):
             log.info("stalled_run_final_call", agent_name=self.agent_name)
             winding_notice = NO_PROGRESS_WRAPUP_NOTICE
         if winding_notice is not None:
@@ -245,7 +271,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             self._pop_stamp(self._start_ts, thread_id)
             raise
         self._invoke_ms.setdefault(thread_id, []).append(
-            round((time.monotonic() - invoke_start) * 1000, 2)
+            round((time.monotonic() - invoke_start) * 1000)
         )
         return response
 
@@ -257,7 +283,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         infra errors. Below the wall, injects a wrap-up notice near the limit.
         """
         config = current_run_config()
-        configurable = agent_configurable(config)
+        configurable: AgentConfigurable = agent_configurable(config)
         user_id = configurable.get("user_id")
         root_request_id = configurable.get("root_request_id")
         # plan_type is passed through when the path stamped it (the hot chat path,
@@ -366,9 +392,9 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
     async def aafter_model(
         self,
-        state: AgentState[Any],
-        runtime: Runtime[Any],
-    ) -> dict[str, Any] | None:
+        state: AgentState[object],
+        runtime: Runtime[None],
+    ) -> dict[str, object] | None:
         """Emit llm_call wide event after the model produces a response."""
         del runtime  # unused — config is fetched from the graph context var
         messages = (
@@ -379,7 +405,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             return None
 
         config = current_run_config()
-        configurable = agent_configurable(config)
+        configurable: AgentConfigurable = agent_configurable(config)
         thread_id = self._thread_id(config)
         if ai_msg.response_metadata.get(STOP_ANSWER_METADATA_KEY):
             # Code answered instead of a model (a budget or browser stop): no call to meter.
@@ -391,7 +417,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         # Price the call into the day/month budget windows plus the request
         # tree's aggregate counter. Auxiliary calls use
         # ``charge_to_budget=False`` (COGS observability only) instead.
-        usage = extract_message_usage(ai_msg)
+        usage: TokenUsage = extract_message_usage(ai_msg)
         input_tokens = usage["input_tokens"]
         output_tokens = usage["output_tokens"]
         cached_tokens = usage["cached_tokens"]
@@ -433,6 +459,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 duration_ms=invoke_ms,
                 finish_reason=extract_finish_reason(ai_msg),
                 step_index=step_index,
+                cause_seq=resolve_cause_seq(configurable),
             ),
         )
         if self.ledger is not None:
@@ -446,12 +473,12 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         )
         # Aggregate per-step counts so the rollup reflects run totals.
         # ``log.set`` shallow-merges, so prior totals must be read first.
-        prior = log.get().get("model") or {}
-        prior_input = int(prior.get("input_tokens") or 0)
-        prior_output = int(prior.get("output_tokens") or 0)
-        prior_cached = int(prior.get("cached_tokens") or 0)
-        prior_reasoning = int(prior.get("reasoning_tokens") or 0)
-        prior_cost = float(prior.get("cost_usd") or 0.0)
+        prior = _WideEventModel.model_validate(log.get()).model
+        prior_input = prior.input_tokens or 0
+        prior_output = prior.output_tokens or 0
+        prior_cached = prior.cached_tokens or 0
+        prior_reasoning = prior.reasoning_tokens or 0
+        prior_cost = prior.cost_usd or 0.0
 
         agg_input = prior_input + input_tokens
         agg_output = prior_output + output_tokens
@@ -497,13 +524,17 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
     # Synchronous fallbacks (LangChain middleware dispatch to the sync path
     # when the graph is compiled without an async runtime).
-    def before_model(self, state: AgentState[Any], runtime: Runtime[Any]) -> dict[str, Any] | None:
+    def before_model(
+        self, state: AgentState[object], runtime: Runtime[None]
+    ) -> dict[str, object] | None:
         del state, runtime
         thread_id = self._thread_id(current_run_config())
         self._start_ts.setdefault(thread_id, []).append(time.monotonic())
         return None
 
-    def after_model(self, state: AgentState[Any], runtime: Runtime[Any]) -> dict[str, Any] | None:
+    def after_model(
+        self, state: AgentState[object], runtime: Runtime[None]
+    ) -> dict[str, object] | None:
         del state, runtime
         # Cost calc is async-only; in sync mode we still want the HWM signal.
         # Pop the before_model stamp so a mixed sync/async thread never leaks it.
