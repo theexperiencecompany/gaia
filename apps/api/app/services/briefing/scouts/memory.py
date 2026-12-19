@@ -47,7 +47,9 @@ def changes(signal: Signal, memory: SignalMemoryDocument) -> SignalChanges | Non
     found = SignalChanges(
         due_at=due_before if due_before != due_now else None,
         title=memory.last_title if memory.last_title != signal.title else None,
-        assignees=memory.last_assignees if memory.last_assignees != assignees_of(signal) else None,
+        assignees=memory.last_assignees
+        if sorted(memory.last_assignees) != sorted(assignees_of(signal))
+        else None,
         amount=memory.last_amount if memory.last_amount not in (None, signal.amount) else None,
     )
     return found if found != SignalChanges() else None

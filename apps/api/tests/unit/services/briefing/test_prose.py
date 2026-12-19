@@ -216,6 +216,20 @@ class TestAVoiceThatBreaksItsFacts:
 
         assert (asked.await_count, voiced.written) == (1, held)
 
+    async def test_a_title_abbreviation_does_not_end_a_sentence(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression: "Ask Dr. Smith about Acme." counted as two sentences and sent a good bullet back."""
+        held = _voice(
+            message="Good morning, Aryan.\n- [Reply to Dan](fact:1) today. Ask Dr. Smith about Acme."
+        )
+        asked = AsyncMock(return_value=held)
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
+
+        assert (asked.await_count, voiced.written) == (1, held)
+
     async def test_a_message_claiming_a_state_its_fact_does_not_hold_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -649,6 +663,7 @@ class TestTheBriefsWideEvent:
 
 
 class TestALongVoiceLineNeverCostsTheBrief:
+    @pytest.mark.regression
     async def test_a_headline_lede_and_caption_past_their_guidance_once_filled_make_the_brief(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
