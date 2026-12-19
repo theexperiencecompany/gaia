@@ -23,14 +23,11 @@ import fakeredis.aioredis
 import pytest
 
 from app.core.websocket_manager import WebSocketManager, websocket_manager
-from app.models.device import Device
+from app.db.tables.devices import Device
 from app.models.voice_models import ElevenLabsAccountVoice, ElevenLabsSharedVoice
 from app.services.account_settings import select_voice
 from app.services.device import device_service
-from app.services.device.device_auth import (
-    create_device_token,
-    verify_device_token,
-)
+from app.services.device.device_auth import create_device_token, verify_device_token
 from app.services.refresh_credential import hash_refresh_token
 from app.services.voice_service import list_voices, set_user_voice
 from app.utils.errors import AppError

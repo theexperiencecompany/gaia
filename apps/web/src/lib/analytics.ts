@@ -116,7 +116,7 @@ const EMAIL_SHAPED = /^[^@\s]+@[^@\s]+$/;
  * Drop a distinct_id persisted from before #1007, when the web identified by email.
  *
  * Call after init and before the queue replays, so a queued identify links the
- * fresh anonymous id to the Mongo id. Afterwards the id is a uuid, so it runs once.
+ * fresh anonymous id to the GAIA user id. Afterwards the id is a uuid, so it runs once.
  */
 export function resetLegacyEmailIdentity(): void {
   const posthog = readyClient();

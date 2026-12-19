@@ -13,12 +13,12 @@ import json
 from cryptography.fernet import Fernet, InvalidToken
 from playwright.sync_api import StorageState, StorageStateCookie
 
+from app.browser_host.storage_state_types import OriginState
 from app.config.settings import settings
 from app.constants.browser import BrowserLoginSource
 from app.constants.log_tags import LogTag
 from app.db.repositories.browser_profiles import browser_profile_repository
 from app.models.browser_models import BrowserLoginProvenance, BrowserProfileDocument
-from app.services.browser.storage_state_types import OriginState
 from app.utils.sites import host_of, on_site
 from shared.py.wide_events import log
 

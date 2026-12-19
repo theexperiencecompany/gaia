@@ -54,7 +54,7 @@ class TestTheDailyBriefsCron:
     def test_the_brief_runs_at_8_or_when_quiet_hours_end(
         self, quiet_hours: QuietHours, cron: str
     ) -> None:
-        user = UserDocument(quiet_hours=quiet_hours)
+        user = UserDocument(email="user@example.com", quiet_hours=quiet_hours)
 
         assert (
             run_times.briefing_cron(DAILY_BRIEFING_WORKFLOW_KEY, user, BriefingSchedule())
@@ -83,7 +83,9 @@ class TestTheDailyBriefsCron:
     def test_the_brief_runs_on_the_users_days_and_hour(
         self, briefs: BriefingSchedule, hour: int, cron: str
     ) -> None:
-        user = UserDocument()
+        user = UserDocument(
+            email="user@example.com",
+        )
         schedule = _at(briefs, hour)
 
         assert (
@@ -94,7 +96,9 @@ class TestTheDailyBriefsCron:
 
 class TestTheWeeklyDigestsCron:
     def test_it_runs_on_sunday_at_five(self) -> None:
-        user = UserDocument()
+        user = UserDocument(
+            email="user@example.com",
+        )
 
         assert (
             run_times.briefing_cron(WEEKLY_DIGEST_WORKFLOW_KEY, user, BriefingSchedule())
@@ -102,7 +106,10 @@ class TestTheWeeklyDigestsCron:
         )
 
     def test_quiet_hours_covering_it_push_it_to_when_they_end(self) -> None:
-        user = UserDocument(quiet_hours=QuietHours(enabled=True, start_hour=16, end_hour=19))
+        user = UserDocument(
+            email="user@example.com",
+            quiet_hours=QuietHours(enabled=True, start_hour=16, end_hour=19),
+        )
 
         assert (
             run_times.briefing_cron(WEEKLY_DIGEST_WORKFLOW_KEY, user, BriefingSchedule())

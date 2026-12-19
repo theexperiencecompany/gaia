@@ -187,6 +187,7 @@ async def test_the_live_suite_journals_the_request_it_sent_and_the_bucket_it_rea
         "relevant",
         "bulk",
         "deadline_or_person",
+        "account_notice",
         "urgent",
     ]
     assert EmailVerdictSuite.extra[BUCKET_GATE](cases["mail-001"], run) == (

@@ -1,0 +1,31 @@
+# gaia-planetscale-memory-pressure: the database is short of memory.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-planetscale-memory-pressure fires past its threshold
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pods_mem_stall_percentages{planetscale_container="postgres"}'
+        values: '25x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-memory-pressure
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                Postgres is waiting on memory instead of working, so queries slow down and the node can be killed for running out of memory, which drops every connection. Memory use reads near 100% normally because the page cache counts, so this rule reads the stall time instead. Look for large sorts or hash joins in PlanetScale Insights, or move to a larger cluster size.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-memory-pressure'
+
+  - name: gaia-planetscale-memory-pressure stays quiet at normal load
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pods_mem_stall_percentages{planetscale_container="postgres"}'
+        values: '0.01x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-memory-pressure
+        exp_alerts: []

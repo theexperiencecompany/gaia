@@ -118,7 +118,7 @@ async def write(
 
     # Tracked-todo notes files (canvas.md, activity.md, ...) are stored on the todo
     # document; the on-disk copy is a read-only projection repainted by the
-    # sync, so the write goes to Mongo and never touches the sandbox.
+    # sync, so the write goes to the database and never touches the sandbox.
     if (
         handled := await _maybe_write_task_file(
             rel, note_writer(config, user_id), content, abs_path, len(encoded), session_id

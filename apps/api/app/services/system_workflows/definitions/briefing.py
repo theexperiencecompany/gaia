@@ -40,7 +40,6 @@ def _daily_briefing() -> CreateWorkflowRequest:
             "plan to what actually happened, and plan today's work within budget. Emit one "
             "structured briefing payload."
         ),
-        is_system_workflow=True,
         # The brief delivers itself (in-app, email, the chat photo); the run's
         # own completion never notifies.
         delivery=WorkflowDelivery.SILENT,
@@ -72,7 +71,6 @@ def _weekly_digest() -> CreateWorkflowRequest:
             "Generate the user's weekly digest: summarize the week's completed work (by GAIA "
             "and by the user). Emit one structured payload."
         ),
-        is_system_workflow=True,
         # The brief delivers itself (in-app, email, the chat photo); the run's
         # own completion never notifies.
         delivery=WorkflowDelivery.SILENT,

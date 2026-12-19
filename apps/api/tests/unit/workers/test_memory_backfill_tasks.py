@@ -45,6 +45,7 @@ USER_ID = "507f1f77bcf86cd799439011"
 def _user(**overrides) -> UserDocument:
     fields: dict = {
         "id": USER_ID,
+        "email": "alice@example.com",
         "name": "Alice",
         "memory_backfilled": None,
     }
@@ -126,15 +127,11 @@ class TestConversationDate:
         conversation = _conversation(created_at="2026-01-01T10:00:00")
         assert _conversation_date(conversation) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
 
-    def test_unparseable_created_at_falls_back_to_naive_updated_at_as_utc(self):
-        conversation = _conversation(created_at="not-a-date").model_copy(
-            update={"updatedAt": datetime(2026, 2, 3, 4, 5)}
-        )
-        assert _conversation_date(conversation) == datetime(2026, 2, 3, 4, 5, tzinfo=UTC)
-
     def test_no_timestamp_falls_back_to_now(self):
         before = datetime.now(UTC)
-        result = _conversation_date(_conversation(created_at="not-a-date"))
+        result = _conversation_date(
+            _conversation().model_copy(update={"createdAt": None, "updatedAt": None})
+        )
         after = datetime.now(UTC)
         assert before <= result <= after
 
@@ -294,7 +291,7 @@ class TestBackfillUserMemories:
         ]
         retain_kwargs = mocks["retain"].await_args.kwargs
         assert retain_kwargs["source_type"] == MemorySourceType.CONVERSATION
-        assert retain_kwargs["source_id"] == "conv-1"
+        assert retain_kwargs["conversation_id"] == "conv-1"
         assert retain_kwargs["user_name"] == "Alice"
         assert retain_kwargs["now"].tzinfo is not None
         # The debounced consolidation is cancelled and run inline once.

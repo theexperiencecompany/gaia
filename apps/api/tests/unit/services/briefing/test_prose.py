@@ -1,6 +1,6 @@
 """The voice's reader, its unreadable replies and the way a rejected voice is sent back."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
@@ -41,7 +41,7 @@ _USER_ID = make_user_id()
 _VALUES = SlotValues(facts={1: BriefFact(title="Reply to Dan")}, counts={})
 _TZ = ZoneInfo("Asia/Kolkata")
 _NOW = datetime(2026, 11, 9, 2, 30, tzinfo=UTC)
-_CLOCK = UserClock(tz=_TZ, now_local=_NOW.astimezone(_TZ), date_str="2026-11-09", day_of_year=313)
+_CLOCK = UserClock(tz=_TZ, now_local=_NOW.astimezone(_TZ))
 
 
 def _voice(**fields: str) -> BriefVoice:
@@ -60,6 +60,7 @@ def _voice(**fields: str) -> BriefVoice:
 class TestReaderBlock:
     def test_the_voice_is_told_the_readers_name_timezone_and_profession(self) -> None:
         user = UserDocument(
+            email="user@example.com",
             id=_USER_ID,
             name="Ada Lovelace",
             timezone="Asia/Kolkata",
@@ -76,7 +77,7 @@ class TestReaderBlock:
         ]
 
     def test_a_reader_without_name_timezone_or_profile_is_told_so(self) -> None:
-        assert reader_block(UserDocument(id=_USER_ID)).splitlines() == [
+        assert reader_block(UserDocument(email="user@example.com", id=_USER_ID)).splitlines() == [
             "You don't know their name, so never address them by name.",
             "Their timezone: UTC.",
         ]
@@ -107,6 +108,40 @@ class TestAVoiceThatBreaksItsFacts:
             False,
         )
 
+    async def test_a_message_that_leaves_an_unread_app_unnamed_is_sent_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Founder's rule: the voice names what the brief could not read; code adds no line."""
+        silent = _voice()
+        named = _voice(message="[Reply to Dan](fact:1) first. I couldn't read Notion today.")
+        asked = AsyncMock(side_effect=[silent, named])
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(
+            _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+        )
+
+        problem = (
+            "the message never names Notion, which this brief could not read; say so in your "
+            "own words"
+        )
+        assert asked.await_args_list[1].args[1] == (
+            f"PROMPT\n\n{voice_correction_note([problem], silent.model_dump_json(indent=2))}"
+        )
+        assert (voiced.written, voiced.salvaged) == (named, False)
+
+    async def test_a_message_still_missing_an_unread_app_is_kept_without_a_line_added(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        silent = _voice()
+        monkeypatch.setattr(checked_call, "ainvoke_structured", AsyncMock(return_value=silent))
+
+        voiced = await written_brief(
+            _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+        )
+
+        assert (voiced.draft.message, voiced.salvaged) == ("Reply to Dan first.", True)
+
     async def test_a_message_claiming_a_state_its_fact_does_not_hold_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -132,14 +167,14 @@ def test_recent_lines_lists_every_line_each_recent_brief_printed_newest_first() 
     briefs = [
         BriefingModel(
             user_id=_USER_ID,
-            date="2026-11-08",
+            date=date(2026, 11, 8),
             payload=make_briefing_payload(
                 headline="H2", lede="L2", caption="C2", message="Open two.\nMore."
             ),
         ),
         BriefingModel(
             user_id=_USER_ID,
-            date="2026-11-07",
+            date=date(2026, 11, 7),
             payload=make_briefing_payload(headline="H1", lede="", caption="", message=None),
         ),
     ]
@@ -316,7 +351,7 @@ def test_a_messages_opening_is_its_first_non_blank_line(message: str, opening: s
 def _pitch_research_facts() -> Facts:
     """Return the facts of one placed item of GAIA's, set to look at the work again Tue Nov 17."""
     doc = TodoDocument(
-        id="t1",
+        id="628b49d96dcde97a430dd4f5",
         user_id=_USER_ID,
         title="Pitch prep research",
         labels=[GAIA_TRACKED_LABEL],
@@ -327,7 +362,7 @@ def _pitch_research_facts() -> Facts:
     item = BriefingItem(
         text="Pitch prep research",
         kind=ItemState.GAIA,
-        todo_id="t1",
+        todo_id="628b49d96dcde97a430dd4f5",
         outcome=BriefOutcome.STARTED,
     )
     chosen = Chosen(
@@ -621,9 +656,10 @@ class TestTheLinksAMessageMakes:
             block="",
             signals="",
             values=_VALUES,
-            deliverables={1: "t1", 2: "t2"},
+            deliverables={1: "628b49d96dcde97a430dd4f5", 2: "t2"},
             addresses={3: "https://linear.app/i/3", 4: "https://linear.app/i/4"},
             lead=None,
+            unread=[],
         )
 
         links = await prose.links_in(_USER_ID, "[The memo](fact:2) and [the issue](fact:4).", facts)

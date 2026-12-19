@@ -29,6 +29,11 @@ class DayWindow:
         return start.astimezone(UTC), end.astimezone(UTC)
 
     @property
+    def day_starts(self) -> list[datetime]:
+        """Each day's local midnight in UTC, then the midnight after the last day."""
+        return [*(self.bounds(day)[0] for day in self.dates), self.end]
+
+    @property
     def start(self) -> datetime:
         """The first day's local midnight, in UTC."""
         return self.bounds(self.first_day)[0]
@@ -45,7 +50,7 @@ class DayWindow:
 
 
 def _local_day(moment: datetime, tz: tzinfo) -> date:
-    """Return the local day a moment falls on; a naive moment is UTC, as Mongo stores it."""
+    """Return the local day a moment falls on; a naive moment is UTC."""
     return as_utc(moment).astimezone(tz).date()
 
 
@@ -53,15 +58,17 @@ def _local_day(moment: datetime, tz: tzinfo) -> date:
 class UserClock:
     tz: tzinfo
     now_local: datetime
-    date_str: str
-    day_of_year: int
 
     @property
     def today(self) -> date:
         return self.now_local.date()
 
+    @property
+    def day_of_year(self) -> int:
+        return self.today.timetuple().tm_yday
+
     def day_of(self, moment: datetime) -> date:
-        """Return the user's local day a moment falls on; a naive moment is UTC, as Mongo stores it."""
+        """Return the user's local day a moment falls on; a naive moment is UTC."""
         return _local_day(moment, self.tz)
 
     def days(self, first_day: date, days: int) -> DayWindow:
@@ -87,14 +94,8 @@ class UserClock:
 
 def resolve_clock(user_timezone: str | None) -> UserClock:
     """Return the user's clock on their stored zone: an IANA name or a ±HH:MM offset."""
-    tz = Timezone.parse(user_timezone).tzinfo
-    now_local = datetime.now(tz)
-    return UserClock(
-        tz=tz,
-        now_local=now_local,
-        date_str=now_local.date().isoformat(),
-        day_of_year=now_local.timetuple().tm_yday,
-    )
+    tz = Timezone.parse_strict(user_timezone).tzinfo
+    return UserClock(tz=tz, now_local=datetime.now(tz))
 
 
 def due_on(due_at: datetime, clock: UserClock) -> str:
@@ -103,14 +104,14 @@ def due_on(due_at: datetime, clock: UserClock) -> str:
     A weekday before this week is shortened to one that reads as this week's ("its Friday due date").
     """
     on = clock.day_of(due_at)
-    if on.isoformat() == clock.date_str:
+    if on == clock.today:
         return "today"
     return month_day(on, clock.today) if on < clock.this_week().first_day else day(on)
 
 
 def when_sent(last: BriefingModel, clock: UserClock) -> str:
     """Name the last brief's day as the user would: yesterday, or its weekday and date."""
-    sent = date.fromisoformat(last.date)
+    sent = last.date
     if sent == clock.today - timedelta(days=1):
         return "yesterday"
     return f"on {long_day(sent)}"

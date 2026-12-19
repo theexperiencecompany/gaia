@@ -2,7 +2,7 @@
 
 A web build prerenders against the production API. Without the token its
 requests share the API's anonymous ceiling (120/min per address), and a build
-makes several hundred: ts-build-test and desktop-build failed every web build
+makes several hundred: ts-build-test failed every web build
 on 429 once the app-wide limiter started applying (#1853), while cf-build,
 which had the token, passed. The gaia-web Docker image builds with no API URL,
 so it prerenders nothing from the API and is not a step here.
@@ -28,7 +28,7 @@ BUILD_JOB = mapping(json.loads((ROOT / "nx.json").read_text())["targetDefaults"]
     "metadata"
 ]["ci"]["job"]
 WEB_BUILD_COMMANDS = re.compile(
-    r"cf:build|nx build web\b|nx (?:dist|pack)\b.* desktop\b"
+    r"cf:build|nx build web\b"
     rf"|runner\.py run-job {re.escape(BUILD_JOB)}\b"
 )
 
@@ -78,9 +78,7 @@ def test_the_check_finds_every_web_build() -> None:
     assert {
         "ci.yml:ts-build-test:Run this job's checks through nx",
         "web-build.yml:cf-build:Build Cloudflare bundle",
-        "desktop-pr-build.yml:prepare:Build web (standalone)",
     } <= steps
-    assert any(step.startswith("desktop-release.yml:build:") for step in steps)
 
 
 def _token_reading_calls() -> list[tuple[str, dict[str, Any]]]:
@@ -105,7 +103,3 @@ def test_a_reusable_build_gets_the_token_from_its_caller(call: str, job: dict[st
         f"{call} calls {job['uses']}, which reads secrets.{TOKEN}, but does not pass it: "
         "a called workflow sees only the secrets its caller hands it"
     )
-
-
-def test_the_caller_check_finds_the_desktop_build() -> None:
-    assert "ci.yml:desktop-build" in {call for call, _ in _token_reading_calls()}

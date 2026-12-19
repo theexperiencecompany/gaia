@@ -239,7 +239,7 @@ class WorkflowScheduler(BaseSchedulerService):
     async def get_pending_task(self, current_time: datetime) -> list[BaseScheduledTask]:
         """Return recurring (cron) workflows that are due and activated.
 
-        The repeat filter is load-bearing: every Workflow defaults to
+        The cron filter is load-bearing: every Workflow defaults to
         status="scheduled" (even non-cron ones), so without it the recovery
         scan would re-run them every pass. The due-filter itself lives on
         find_pending_before, shared with the reminder scan.
@@ -291,16 +291,13 @@ class WorkflowScheduler(BaseSchedulerService):
             )
             return False
 
-    async def reschedule_workflow(
-        self, workflow_id: str, new_scheduled_at: datetime, repeat: str | None = None
-    ) -> bool:
-        """Reschedule an existing workflow."""
+    async def reschedule_workflow(self, workflow_id: str, new_scheduled_at: datetime) -> bool:
+        """Reschedule an existing workflow to the trigger's new next run."""
         try:
-            # Update the workflow's scheduling fields in database
             db_success = await self.update_task_status(
                 workflow_id,
                 ScheduledTaskStatus.SCHEDULED,
-                TaskRearm(scheduled_at=new_scheduled_at, repeat=repeat),
+                TaskRearm(scheduled_at=new_scheduled_at),
             )
 
             if not db_success:

@@ -3,7 +3,6 @@
 from datetime import timedelta
 from typing import Final
 
-CONNECTED_APP_REFRESH_RETRY_PREFIX: Final[str] = "connectedapp:refreshretry:"
 CONNECTED_APP_GRANT_IDLE_EXPIRY: Final[timedelta] = timedelta(days=90)
 
 # Redis records of the authorization flow; each key ends in the request id or a sha256 digest.
@@ -51,3 +50,5 @@ AUTHORIZATION_SERVER_PATHS: Final[frozenset[str]] = frozenset(
 )
 # AuthenticatedUser.auth_provider for a request a connected app makes on /mcp.
 CONNECTED_APP_AUTH_PROVIDER: Final[str] = "connected_app"
+
+CONNECTED_APP_REFRESH_RETRY_PREFIX: Final[str] = "connectedapp:refreshretry:"

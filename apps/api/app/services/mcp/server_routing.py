@@ -6,6 +6,14 @@ from typing import Protocol, cast
 import urllib.parse
 
 from langchain_core.tools import BaseTool
+from mcp import ClientSession
+from mcp.types import (
+    CallToolResult,
+    ListPromptsResult,
+    ListResourcesResult,
+    ListResourceTemplatesResult,
+    ReadResourceResult,
+)
 from mcp_use.client.session import MCPSession
 from pydantic import AnyUrl, BaseModel, ConfigDict, JsonValue
 
@@ -15,14 +23,6 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import UserIntegrationDocument
 from app.models.mcp_config import McpUiResourceDetails
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
-from mcp import ClientSession
-from mcp.types import (
-    CallToolResult,
-    ListPromptsResult,
-    ListResourcesResult,
-    ListResourceTemplatesResult,
-    ReadResourceResult,
-)
 from shared.py.wide_events import McpContext, log
 
 

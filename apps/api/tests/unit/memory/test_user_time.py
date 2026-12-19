@@ -9,7 +9,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.db.repositories.users import user_repository
 from app.memory import user_time
+from app.utils.timezone import Timezone
 
 USER = "user-1"
 
@@ -18,7 +20,7 @@ USER = "user-1"
 def _patch_user(timezone: str | None, *, missing: bool = False) -> Iterator[AsyncMock]:
     value = None if missing else SimpleNamespace(timezone=timezone)
     mock_get = AsyncMock(return_value=value)
-    with patch.object(user_time.user_repository, "get", mock_get):
+    with patch.object(user_repository, "get", mock_get):
         yield mock_get
 
 
@@ -41,10 +43,12 @@ class TestResolveUserTimezone:
             tz = await user_time.resolve_user_timezone(USER)
         assert tz.is_utc
 
-    async def test_invalid_timezone_falls_back_to_utc_without_raising(self) -> None:
-        with _patch_user("Not/AZone"):
-            tz = await user_time.resolve_user_timezone(USER)
-        assert tz.is_utc
+    async def test_an_unknown_stored_timezone_is_refused_rather_than_read_as_utc(self) -> None:
+        with (
+            _patch_user("Not/AZone"),
+            pytest.raises(ValueError, match="unknown timezone 'Not/AZone'"),
+        ):
+            await user_time.resolve_user_timezone(USER)
 
 
 @pytest.mark.unit
@@ -81,19 +85,15 @@ class TestLocalToday:
 class TestRepositoryFailureFallsBackToUTC:
     async def test_a_repository_error_resolves_to_utc_instead_of_raising(self) -> None:
         """Raising here crashed every retain in the real-infra suite, whose synthetic user ids are not ObjectIds."""
-        with patch.object(
-            user_time.user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))
-        ):
+        with patch.object(user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))):
             tz = await user_time.resolve_user_timezone("test-mem-notanobjectid")
 
-        assert tz == user_time.Timezone.utc()
+        assert tz == Timezone.utc()
 
     async def test_the_degraded_lookup_is_visible_in_the_wide_event(self) -> None:
         """The warning carries user id, error type, and message for diagnosis."""
         with (
-            patch.object(
-                user_time.user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))
-            ),
+            patch.object(user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))),
             patch.object(user_time, "log") as mock_log,
         ):
             await user_time.resolve_user_timezone("test-mem-notanobjectid")

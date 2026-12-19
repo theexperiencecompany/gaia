@@ -1,14 +1,18 @@
 """Unit tests for BotService."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, call, patch
+from uuid import UUID
 
 from fastapi import HTTPException
 import pytest
 
+from app.constants.platform_links import Platform
 from app.models.bot_models import BotSessionDocument
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BOT_RATE_LIMIT, BOT_RATE_WINDOW, BotService
+from app.utils.errors import ConversationIdTakenError
 from shared.py.analytics import PlatformIdentity
 
 
@@ -18,7 +22,7 @@ def _session(
     return BotSessionDocument(
         session_key=session_key,
         conversation_id=conversation_id,
-        platform=session_key.split(":", 1)[0],
+        platform=Platform(session_key.split(":", 1)[0]),
         platform_user_id="user123",
         channel_id=None,
     )
@@ -31,8 +35,9 @@ def _session(
 
 @pytest.fixture
 def mock_bot_repo() -> Iterator[MagicMock]:
-    """Patch the bot_sessions repository so the session claim/delete is mocked."""
+    """Patch the bot_sessions repository so the session claim/delete is mocked; no session exists yet."""
     with patch("app.services.bot_service.bot_session_repository") as mock_repo:
+        mock_repo.get_by_session_key = AsyncMock(return_value=None)
         yield mock_repo
 
 
@@ -65,16 +70,6 @@ def mock_merge_repo() -> Iterator[MagicMock]:
     """Patch the repository handle apply_merge writes through."""
     with patch("app.services.bot_session_merge.bot_session_repository") as mock_repo:
         yield mock_repo
-
-
-@pytest.fixture
-def mock_adopt() -> Iterator[AsyncMock]:
-    """Patch artifact adoption so the recreation path's call is observable."""
-    with patch(
-        "app.services.bot_service.adopt_existing_artifacts", new_callable=AsyncMock
-    ) as mock_fn:
-        mock_fn.return_value = 1
-        yield mock_fn
 
 
 @pytest.fixture
@@ -215,6 +210,7 @@ class TestGetOrCreateSession:
         mock_conversations: MagicMock,
         sample_user: AuthenticatedUser,
     ) -> None:
+        mock_bot_repo.get_by_session_key = AsyncMock(return_value=_session("conv-existing"))
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-existing"))
         mock_conversations.exists = AsyncMock(return_value=True)
 
@@ -260,44 +256,6 @@ class TestGetOrCreateSession:
         assert conversation_model.source is not None
         assert conversation_model.source.value == "whatsapp"
 
-    async def test_recreates_with_same_id_when_conv_deleted(
-        self,
-        mock_bot_repo: MagicMock,
-        mock_conversations: MagicMock,
-        mock_create_conversation: AsyncMock,
-        mock_adopt: AsyncMock,
-        sample_user: AuthenticatedUser,
-    ) -> None:
-        """A deleted conversation is recreated with the SAME id — never a new one — so the thread isn't forked."""
-        mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-deleted"))
-        mock_conversations.exists = AsyncMock(return_value=False)
-
-        result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
-
-        # Same id is reused — no minting + repointing.
-        assert result == "conv-deleted"
-        mock_create_conversation.assert_awaited_once()
-        recreated_model = mock_create_conversation.call_args[0][0]
-        assert recreated_model.conversation_id == "conv-deleted"
-
-    async def test_does_not_repoint_session_when_conv_deleted(
-        self,
-        mock_bot_repo: MagicMock,
-        mock_conversations: MagicMock,
-        mock_create_conversation: AsyncMock,
-        mock_adopt: AsyncMock,
-        sample_user: AuthenticatedUser,
-    ) -> None:
-        """Recreation must not mint a conversation_id that differs from the one stored on the session."""
-        mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-deleted"))
-        mock_conversations.exists = AsyncMock(return_value=False)
-
-        result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
-
-        # The candidate id passed to claim_session is discarded on an existing
-        # session, so the returned id must be the stored one.
-        assert result == "conv-deleted"
-
     async def test_conversation_description_uses_platform(
         self,
         mock_bot_repo: MagicMock,
@@ -314,41 +272,85 @@ class TestGetOrCreateSession:
         conversation_model = call_args[0][0]
         assert conversation_model.description == "Telegram Chat"
 
-    async def test_a_recreated_doc_adopts_its_on_disk_artifacts(
+    async def test_a_new_session_mints_a_uuid_conversation_the_session_and_chat_share(
         self,
         mock_bot_repo: MagicMock,
         mock_conversations: MagicMock,
         mock_create_conversation: AsyncMock,
-        mock_adopt: AsyncMock,
         sample_user: AuthenticatedUser,
     ) -> None:
-        """A recreated doc starts with an empty registry while the session's old files remain on disk."""
-        mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-deleted"))
-        mock_conversations.exists = AsyncMock(return_value=False)
-
-        await BotService.get_or_create_session("telegram", "user123", None, sample_user)
-
-        mock_adopt.assert_awaited_once_with(sample_user.user_id, "conv-deleted")
-        assert mock_create_conversation.call_args.kwargs["artifacts_unseeded"] is True
-        # The doc belongs to the caller, never a placeholder user.
-        assert mock_create_conversation.await_args.args[1] is sample_user
-
-    async def test_a_brand_new_session_adopts_nothing(
-        self,
-        mock_bot_repo: MagicMock,
-        mock_conversations: MagicMock,
-        mock_create_conversation: AsyncMock,
-        mock_adopt: AsyncMock,
-        sample_user: AuthenticatedUser,
-    ) -> None:
-        """A first-message session has written no files yet, so there is nothing to adopt."""
         mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
+
+        result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
+
+        UUID(result)
+        created, owner = mock_create_conversation.await_args.args
+        assert created.conversation_id == result
+        assert owner is sample_user
+        claim = mock_bot_repo.claim_session.await_args.kwargs
+        assert claim["candidate_conversation_id"] == result
+
+    async def test_the_claim_carries_the_platform_user_and_channel(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
+
+        await BotService.get_or_create_session("slack", "user123", "C42", sample_user)
+
+        claim = mock_bot_repo.claim_session.await_args.kwargs
+        assert claim["platform"] == "slack"
+        assert claim["platform_user_id"] == "user123"
+        assert claim["channel_id"] == "C42"
+
+    async def test_a_session_naming_another_users_conversation_is_refused(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.get_by_session_key = AsyncMock(return_value=_session("conv-foreign"))
         mock_conversations.exists = AsyncMock(return_value=False)
 
-        await BotService.get_or_create_session("telegram", "user123", None, sample_user)
+        with pytest.raises(ConversationIdTakenError) as refused:
+            await BotService.get_or_create_session("discord", "user123", None, sample_user)
 
-        mock_adopt.assert_not_awaited()
-        assert mock_create_conversation.call_args.kwargs["artifacts_unseeded"] is False
+        assert "discord:user123:user123" in refused.value.message
+        assert refused.value.meta == {"conversation_id": "conv-foreign"}
+
+    async def test_a_lost_claim_race_discards_the_conversation_this_call_made(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-winner"))
+        unit = MagicMock()
+
+        with patch("app.services.bot_service.current_unit", return_value=unit):
+            result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
+
+        assert result == "conv-winner"
+        unit.discard.assert_called_once_with()
+
+    async def test_a_won_claim_keeps_the_conversation_this_call_made(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
+        unit = MagicMock()
+
+        with patch("app.services.bot_service.current_unit", return_value=unit):
+            await BotService.get_or_create_session("discord", "user123", None, sample_user)
+
+        unit.discard.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -368,11 +370,11 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     DM_CHANNEL = "9876543210"
 
     @staticmethod
-    def _row(session_key: str, conversation_id: str, updated_at: str) -> BotSessionDocument:
+    def _row(session_key: str, conversation_id: str, updated_at: datetime) -> BotSessionDocument:
         return BotSessionDocument(
             session_key=session_key,
             conversation_id=conversation_id,
-            platform=session_key.split(":", 1)[0],
+            platform=Platform(session_key.split(":", 1)[0]),
             platform_user_id="user123",
             channel_id=None,
             updated_at=updated_at,
@@ -384,7 +386,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
         mock_conversations: MagicMock,
         sample_user: AuthenticatedUser,
     ) -> None:
-        mock_bot_repo.get_by_session_key = AsyncMock(return_value=None)
+        mock_bot_repo.get_by_session_key = AsyncMock(side_effect=[None, _session("conv-dm")])
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-dm"))
         mock_conversations.exists = AsyncMock(return_value=True)
 
@@ -402,6 +404,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
         mock_conversations: MagicMock,
         sample_user: AuthenticatedUser,
     ) -> None:
+        mock_bot_repo.get_by_session_key = AsyncMock(return_value=_session("conv-guild"))
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-guild"))
         mock_conversations.exists = AsyncMock(return_value=True)
 
@@ -409,7 +412,10 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
 
         claim = mock_bot_repo.claim_session.await_args.kwargs
         assert claim["session_key"] == f"discord:user123:{self.DM_CHANNEL}"
-        mock_bot_repo.get_by_session_key.assert_not_called()
+        # No DM merge: the one lookup is the session's own key.
+        assert mock_bot_repo.get_by_session_key.await_args_list == [
+            call(f"discord:user123:{self.DM_CHANNEL}")
+        ]
 
     async def test_the_first_flagged_message_renames_the_channel_keyed_row(
         self,
@@ -420,9 +426,11 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     ) -> None:
         """The whole history sits under the channel-keyed row; the row moves and the conversation continues."""
         legacy = self._row(
-            f"discord:user123:{self.DM_CHANNEL}", "conv-history", "2026-08-20T00:00:00+00:00"
+            f"discord:user123:{self.DM_CHANNEL}", "conv-history", datetime(2026, 8, 20, tzinfo=UTC)
         )
-        mock_bot_repo.get_by_session_key = AsyncMock(side_effect=[legacy, None])
+        mock_bot_repo.get_by_session_key = AsyncMock(
+            side_effect=[legacy, None, _session("conv-history")]
+        )
         mock_merge_repo.rename_session_key = AsyncMock(return_value=True)
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-history"))
         mock_conversations.exists = AsyncMock(return_value=True)
@@ -447,10 +455,14 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     ) -> None:
         """Both rows exist; the more recently used one wins and the stale row is dropped."""
         legacy = self._row(
-            f"slack:user123:{self.DM_CHANNEL}", "conv-chat", "2026-08-25T00:00:00+00:00"
+            f"slack:user123:{self.DM_CHANNEL}", "conv-chat", datetime(2026, 8, 25, tzinfo=UTC)
         )
-        canonical = self._row("slack:user123:user123", "conv-delivery", "2026-08-01T00:00:00+00:00")
-        mock_bot_repo.get_by_session_key = AsyncMock(side_effect=[legacy, canonical])
+        canonical = self._row(
+            "slack:user123:user123", "conv-delivery", datetime(2026, 8, 1, tzinfo=UTC)
+        )
+        mock_bot_repo.get_by_session_key = AsyncMock(
+            side_effect=[legacy, canonical, _session("conv-chat")]
+        )
         mock_merge_repo.repoint_conversation = AsyncMock()
         mock_merge_repo.delete_by_session_key = AsyncMock(return_value=1)
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-chat"))
@@ -476,12 +488,14 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
     ) -> None:
         """The two lookups must hit the exact legacy and canonical keys, in that order, or silently miss the row."""
         legacy = self._row(
-            f"discord:user123:{self.DM_CHANNEL}", "conv-history", "2026-08-20T00:00:00+00:00"
+            f"discord:user123:{self.DM_CHANNEL}", "conv-history", datetime(2026, 8, 20, tzinfo=UTC)
         )
         canonical = self._row(
-            "discord:user123:user123", "conv-delivery", "2026-08-01T00:00:00+00:00"
+            "discord:user123:user123", "conv-delivery", datetime(2026, 8, 1, tzinfo=UTC)
         )
-        mock_bot_repo.get_by_session_key = AsyncMock(side_effect=[legacy, canonical])
+        mock_bot_repo.get_by_session_key = AsyncMock(
+            side_effect=[legacy, canonical, _session("conv-history")]
+        )
         mock_merge_repo.repoint_conversation = AsyncMock()
         mock_merge_repo.delete_by_session_key = AsyncMock(return_value=1)
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-history"))
@@ -491,7 +505,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
             "discord", "user123", self.DM_CHANNEL, sample_user, is_dm=True
         )
 
-        assert mock_bot_repo.get_by_session_key.await_args_list == [
+        assert mock_bot_repo.get_by_session_key.await_args_list[:2] == [
             call(f"discord:user123:{self.DM_CHANNEL}"),
             call("discord:user123:user123"),
         ]
@@ -503,6 +517,7 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
         sample_user: AuthenticatedUser,
     ) -> None:
         """Telegram and WhatsApp: the DM channel IS the user id, so there is no second key to fold in."""
+        mock_bot_repo.get_by_session_key = AsyncMock(return_value=_session("conv-tg"))
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-tg"))
         mock_conversations.exists = AsyncMock(return_value=True)
 
@@ -510,7 +525,10 @@ class TestADmKeysOffTheUserWhateverItsChannelId:
             "telegram", "user123", "user123", sample_user, is_dm=True
         )
 
-        mock_bot_repo.get_by_session_key.assert_not_called()
+        # No second key to fold in: the one lookup is the session's own key.
+        assert mock_bot_repo.get_by_session_key.await_args_list == [
+            call("telegram:user123:user123")
+        ]
         claim = mock_bot_repo.claim_session.await_args.kwargs
         assert claim["session_key"] == "telegram:user123:user123"
 
@@ -565,3 +583,24 @@ class TestResetSession:
 
         assert result is not None
         mock_bot_repo.delete_by_session_key.assert_awaited_once_with("discord:user123:user123")
+        claim = mock_bot_repo.claim_session.await_args.kwargs
+        assert (claim["session_key"], claim["platform_user_id"]) == (
+            "discord:user123:user123",
+            "user123",
+        )
+        assert mock_create_conversation.await_args.args[1] is sample_user
+
+    async def test_resetting_a_channel_session_deletes_that_channels_key(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.delete_by_session_key = AsyncMock()
+        mock_bot_repo.claim_session = AsyncMock(side_effect=TestGetOrCreateSession._claim_insert)
+        mock_conversations.exists = AsyncMock(return_value=False)
+
+        await BotService.reset_session("slack", "user123", "C42", sample_user)
+
+        mock_bot_repo.delete_by_session_key.assert_awaited_once_with("slack:user123:C42")

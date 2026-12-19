@@ -14,7 +14,7 @@ from app.constants.connected_apps import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.users import user_repository
-from app.models.connected_app import ConnectedAppAccess, ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppAccess, ConnectedAppScope
 from app.models.user_models import UserDocument
 from app.services.connected_apps import grants
 

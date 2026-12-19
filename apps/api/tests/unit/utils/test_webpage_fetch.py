@@ -11,6 +11,7 @@ from app.constants.search import (
     CRAWL4AI_PAGE_TIMEOUT_MS,
     CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS,
 )
+from app.utils import webpage_fetch
 from app.utils.crawl4ai_utils import CrawlBatchParams
 from app.utils.exceptions import FetchError
 from app.utils.webpage_fetch import (
@@ -81,7 +82,7 @@ async def test_skips_unconfigured_engine() -> None:
 
 
 async def test_raises_when_all_engines_fail() -> None:
-    fetchers = [FakeFetcher("a", result=None), FakeFetcher("b", result=None)]
+    fetchers: list[WebpageFetcher] = [FakeFetcher("a", result=None), FakeFetcher("b", result=None)]
 
     with pytest.raises(FetchError):
         await _fetch_first_success("https://example.com", fetchers=fetchers)
@@ -238,3 +239,109 @@ async def test_httpx_fetcher_follows_public_redirect() -> None:
         markdown = await HttpxFetcher().fetch("https://public.test/")
 
     assert "ok" in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_caps_streamed_response_body() -> None:
+    html = (
+        b"<html><body><main>"
+        + b"a" * (webpage_fetch._MAX_RESPONSE_BYTES + 1)
+        + b"</main></body></html>"
+    )
+    respx.get("https://example.com/huge").mock(return_value=httpx.Response(200, content=html))
+    with (
+        patch("app.utils.url_safety._resolve", _resolver({"example.com": "93.184.216.34"})),
+        pytest.raises(FetchError) as exc_info,
+    ):
+        await HttpxFetcher().fetch("https://example.com/huge")
+    assert exc_info.value.message == "response exceeded size limit"
+    assert exc_info.value.url == "https://example.com/huge"
+
+
+@respx.mock
+async def test_httpx_fetcher_allows_a_body_at_the_cap_and_converts_in_chunks() -> None:
+    prefix = b"<html><body><main>"
+    suffix = b"</main></body></html>"
+    body = prefix + b"a" * (webpage_fetch._MAX_RESPONSE_BYTES - len(prefix) - len(suffix)) + suffix
+    assert len(body) == webpage_fetch._MAX_RESPONSE_BYTES
+    respx.get("https://example.com/exact").mock(return_value=httpx.Response(200, content=body))
+    with patch("app.utils.url_safety._resolve", _resolver({"example.com": "93.184.216.34"})):
+        markdown = await HttpxFetcher().fetch("https://example.com/exact")
+    assert "a" in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_decodes_the_response_charset() -> None:
+    html = "<html><body><main>caf\xe9</main></body></html>".encode("latin-1")
+    respx.get("https://example.com/latin").mock(
+        return_value=httpx.Response(
+            200, content=html, headers={"content-type": "text/html; charset=iso-8859-1"}
+        )
+    )
+    with patch("app.utils.url_safety._resolve", _resolver({"example.com": "93.184.216.34"})):
+        markdown = await HttpxFetcher().fetch("https://example.com/latin")
+    assert "café" in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_falls_back_to_utf8_for_an_unknown_charset() -> None:
+    html = "<html><body><main>café</main></body></html>".encode()
+    respx.get("https://example.com/unknown-charset").mock(
+        return_value=httpx.Response(
+            200,
+            content=html,
+            headers={"content-type": "text/html; charset=not-a-codec"},
+        )
+    )
+    with patch("app.utils.url_safety._resolve", _resolver({"example.com": "93.184.216.34"})):
+        markdown = await HttpxFetcher().fetch("https://example.com/unknown-charset")
+    assert "café" in markdown
+
+
+class _ChunkStream(httpx.AsyncByteStream):
+    def __init__(self, chunks: list[bytes]) -> None:
+        self.chunks = chunks
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+
+
+@respx.mock
+async def test_httpx_fetcher_caps_the_sum_across_streamed_chunks() -> None:
+    half = webpage_fetch._MAX_RESPONSE_BYTES // 2 + 1
+    stream = _ChunkStream([b"<html><body><main>", b"a" * half, b"b" * half, b"</main>"])
+    respx.get("https://example.com/chunked-huge").mock(
+        return_value=httpx.Response(200, stream=stream)
+    )
+    with (
+        patch("app.utils.url_safety._resolve", _resolver({"example.com": "93.184.216.34"})),
+        pytest.raises(FetchError) as exc_info,
+    ):
+        await HttpxFetcher().fetch("https://example.com/chunked-huge")
+    assert exc_info.value.message == "response exceeded size limit"
+
+
+@respx.mock
+async def test_httpx_fetcher_concatenates_chunks_without_a_separator() -> None:
+    stream = _ChunkStream([b"<html><body><main>hel", b"lo world</main></body></html>"])
+    respx.get("https://example.com/chunked").mock(return_value=httpx.Response(200, stream=stream))
+
+    with patch("app.utils.url_safety._resolve", _resolver({"example.com": "93.184.216.34"})):
+        markdown = await HttpxFetcher().fetch("https://example.com/chunked")
+
+    assert "hello world" in markdown
+    assert "XXXX" not in markdown
+
+
+@respx.mock
+async def test_httpx_fetcher_replaces_invalid_utf8_bytes() -> None:
+    html = b"<html><body><main>bad \xff byte</main></body></html>"
+    respx.get("https://example.com/invalid-utf8").mock(
+        return_value=httpx.Response(200, content=html)
+    )
+
+    with patch("app.utils.url_safety._resolve", _resolver({"example.com": "93.184.216.34"})):
+        markdown = await HttpxFetcher().fetch("https://example.com/invalid-utf8")
+
+    assert "bad \ufffd byte" in markdown

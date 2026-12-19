@@ -10,9 +10,8 @@ from typing import Literal, TypedDict
 #: A chat app (Telegram, WhatsApp, ...) or the GAIA app itself.
 ProactiveDestinationKind = Literal["chat_app", "in_app"]
 
-#: Why: the user was active there, it led their chat-app order, they were active in the
-#: GAIA app, or no chat app was usable.
-ProactiveDestinationBasis = Literal["recent_activity", "priority", "active_in_app", "no_chat_app"]
+#: Why: it led the user's chat-app order, or no chat app was usable.
+ProactiveDestinationBasis = Literal["priority", "no_chat_app"]
 
 
 class ProactiveDestination(TypedDict):

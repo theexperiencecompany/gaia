@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import call
 
 import pytest
@@ -29,6 +29,7 @@ from tests.briefing_run_world import (
     winback,
     wrote,
 )
+from tests.factories import stable_object_id
 from tests.helpers import captured_wide_event
 
 from app.agents.llm.client import metered_config
@@ -189,9 +190,13 @@ class TestTheVoice:
         world.briefs_read(
             [
                 stored_brief(
-                    "2026-10-13", BriefForm.EDITION, message="\n  Priya replied overnight.\nMore."
+                    date(2026, 10, 13),
+                    BriefForm.EDITION,
+                    message="\n  Priya replied overnight.\nMore.",
                 ),
-                stored_brief("2026-10-12", BriefForm.EDITION, BriefingKind.WEEKLY, message=None),
+                stored_brief(
+                    date(2026, 10, 12), BriefForm.EDITION, BriefingKind.WEEKLY, message=None
+                ),
             ]
         )
 
@@ -340,13 +345,12 @@ class TestLinks:
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
-        assert payload.message == f"the deck is done\n[the reply]({todo_link('b1')}) waits on you"
+        reply_link = todo_link(stable_object_id("b1"))
+        assert payload.message == f"the deck is done\n[the reply]({reply_link}) waits on you"
         links = {it.todo_id: it.link for sec in payload.sections for it in sec.items}
-        assert links == {"b1": todo_link("b1"), "c1": None}
-        assert [c.args[2] for c in world.mint.await_args_list] == ["b1", BRIEF_ID]
-        assert (
-            f"[the reply]({todo_link('b1')}) waits" in world.post.await_args.kwargs["message"].text
-        )
+        assert links == {stable_object_id("b1"): reply_link, stable_object_id("c1"): None}
+        assert [c.args[2] for c in world.mint.await_args_list] == [stable_object_id("b1"), BRIEF_ID]
+        assert f"[the reply]({reply_link}) waits" in world.post.await_args.kwargs["message"].text
 
     async def test_a_slot_with_no_link_behind_it_leaves_its_phrase_as_text(
         self, world: World

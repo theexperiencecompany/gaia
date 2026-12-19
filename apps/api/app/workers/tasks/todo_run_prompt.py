@@ -11,6 +11,7 @@ from types import MappingProxyType
 
 from app.agents.prompts.quiet_hours_prompts import QUIET_HOURS_BYPASS_NOTE
 from app.agents.prompts.todo_prompts import (
+    APP_LEARNER_RUN_GUIDANCE,
     DELIVERED_RESULT_GUIDANCE,
     DELIVERED_RESULT_RULES,
     GMAIL_THREAD_ACCOUNT_GONE,
@@ -46,9 +47,9 @@ from app.models.todo_models import (
     TodoDocument,
     TodoRunContext,
 )
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.wait_models import WaitMetPayload
-from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER
 from app.services.canvas_markdown import bounded_canvas
 from app.services.hil.utils import untrusted_fence
 from app.services.todo_observations import bounded_observations
@@ -60,6 +61,7 @@ EXTERNAL_REF_RUN_GUIDANCE: Mapping[ExternalRefSource, str] = MappingProxyType(
     {
         ExternalRefSource.GMAIL_THREAD: GMAIL_THREAD_RUN_GUIDANCE,
         ExternalRefSource.INBOX_DESK: INBOX_DESK_RUN_GUIDANCE,
+        ExternalRefSource.APP_LEARNER: APP_LEARNER_RUN_GUIDANCE,
     }
 )
 
@@ -104,10 +106,10 @@ def inbox_desk_state(doc: TodoDocument) -> str | None:
 
 
 def delivery_guidance(doc: TodoDocument) -> str:
-    """State where the run's final report goes; a kind that sets its own report form gets no second one."""
+    """State where the run's final report goes; a kind whose run guidance forms the report gets no second form."""
     if doc.delivery is WorkflowDelivery.SILENT:
         return SILENT_RUN_GUIDANCE
-    if doc.owns_report_form:
+    if doc.external_ref is not None and doc.external_ref.source in EXTERNAL_REF_RUN_GUIDANCE:
         return DELIVERED_RESULT_RULES
     return DELIVERED_RESULT_GUIDANCE
 

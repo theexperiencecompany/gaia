@@ -39,6 +39,7 @@ from app.services.outbound_delivery import OutboundResult
 from app.services.platform_link_code_service import LinkCodeClaim, PlatformLinkCodePayload
 from app.services.platform_link_completion import PostLinkSideEffectError
 from app.utils.errors import AppError
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log, log_context
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -220,7 +221,7 @@ class TestCreateLinkToken:
             {
                 "msg": "platform link token issued",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "user123",
+                "resource": hash_platform_user_id("user123"),
                 "provider": "discord",
             }
         ]
@@ -240,7 +241,7 @@ class TestCreateLinkToken:
             {
                 "msg": "platform link token rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "user123",
+                "resource": hash_platform_user_id("user123"),
                 "provider": "discord",
                 "reason": "platform_header_mismatch",
             }
@@ -263,7 +264,7 @@ class TestCreateLinkToken:
             {
                 "msg": "platform link token rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "user123",
+                "resource": hash_platform_user_id("user123"),
                 "provider": "discord",
                 "reason": "platform_user_id_header_mismatch",
             }
@@ -342,7 +343,7 @@ class TestRedeemLinkCode:
 
     @pytest.fixture(autouse=True)
     def _linked_user(self):
-        """Stub the Mongo user lookup the greeting reads the linked user's name from.
+        """Stub the user lookup the greeting reads the linked user's name from.
 
         Returns a user with no name by default; tests that care about the name override it.
         """
@@ -353,7 +354,7 @@ class TestRedeemLinkCode:
     def _already_linked(self):
         """Whether the presenting platform account is ALREADY linked.
 
-        Reads Mongo, so it is stubbed for the whole class and defaults to
+        Reads the database, so it is stubbed for the whole class and defaults to
         "nobody": a code that is gone and a handle nobody knows is the expired
         link every rejection test means. The idempotency tests override it.
         """
@@ -417,7 +418,9 @@ class TestRedeemLinkCode:
         _first_contact: AsyncMock,
     ):
         """The greeting and connect links are composed off the linked GAIA account, not the platform profile, or they'd greet the wrong person."""
-        _linked_user.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+        _linked_user.return_value = UserDocument(
+            email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+        )
         with (
             patch(
                 CLAIM_PATCH,
@@ -438,7 +441,9 @@ class TestRedeemLinkCode:
         self, _auth: AsyncMock, client: AsyncClient, _linked_user: AsyncMock
     ):
         """No chat turn ran, so nothing else writes this; without it the user's next message lands in an empty thread."""
-        _linked_user.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+        _linked_user.return_value = UserDocument(
+            email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+        )
         with (
             patch(
                 CLAIM_PATCH,
@@ -596,7 +601,9 @@ class TestRedeemLinkCode:
             patch(COMPLETE_PATCH, new_callable=AsyncMock) as mock_complete,
             patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
-            _already_linked.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+            _already_linked.return_value = UserDocument(
+                email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+            )
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
 
         assert response.status_code == 200
@@ -713,7 +720,9 @@ class TestRedeemLinkCode:
         request.state = _make_request()
         body = RedeemLinkCodeRequest(**REDEEM_BODY)
         # The link the first redemption wrote before it fell over.
-        _already_linked.return_value = UserDocument(id=LINKED_USER_ID, name="Aryan Randeriya")
+        _already_linked.return_value = UserDocument(
+            email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
+        )
 
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
@@ -767,7 +776,7 @@ class TestRedeemLinkCode:
             patch(
                 LINKED_LOOKUP_PATCH,
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=LINKED_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=LINKED_USER_ID),
             ),
         ):
             async with log_context("redeem_link_code_test"):
@@ -782,7 +791,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code already redeemed by this account",
                 "actor": LINKED_USER_ID,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
             }
         ]
@@ -814,7 +823,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code already being redeemed by this account",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
             }
         ]
@@ -1074,7 +1083,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform account linked via one-tap code",
                 "actor": LINKED_USER_ID,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
             }
         ]
@@ -1100,7 +1109,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
                 "reason": "unknown_or_expired_code",
             }
@@ -1127,7 +1136,7 @@ class TestRedeemLinkCode:
             {
                 "msg": "platform link code rejected",
                 "actor": AUDIT_ACTOR_BOT_API,
-                "resource": "TG42",
+                "resource": hash_platform_user_id("TG42"),
                 "provider": "telegram",
                 "reason": "platform_header_mismatch",
             }
@@ -1187,7 +1196,7 @@ class TestPersistFirstContact:
     async def test_a_failed_write_is_logged_and_never_raised(self, runtime: Runtime):
         """The link already succeeded and the code is spent; a transcript failure must not turn that into an unretryable error."""
         with (
-            patch(SESSION_PATCH, new_callable=AsyncMock, side_effect=RuntimeError("mongo down")),
+            patch(SESSION_PATCH, new_callable=AsyncMock, side_effect=RuntimeError("database down")),
             patch(LOG_PATCH) as mock_log,
         ):
             await _persist_first_contact(
@@ -1200,7 +1209,7 @@ class TestPersistFirstContact:
             "could not persist the first-contact exchange",
             user={"id": LINKED_USER_ID},
             provider=REDEEM_BODY["platform"],
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
         mock_log.warning.assert_not_called()

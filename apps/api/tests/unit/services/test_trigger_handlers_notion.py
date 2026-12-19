@@ -458,7 +458,7 @@ class TestRegister:
 
 
 class TestFindWorkflows:
-    # find_workflows delegates the Mongo query + doc parsing to
+    # find_workflows delegates the query + row parsing to
     # workflow_repository.find_active_by_composio_trigger (contract-tested). Here we
     # verify the handler's delegation, payload validation, and fail-loud-swallow.
     @pytest.mark.asyncio
@@ -499,7 +499,7 @@ class TestFindWorkflows:
         handler = _make_handler()
         mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
 
-        data = {"page_id": "p1"}
+        data: dict[str, object] = {"page_id": "p1"}
         await handler.find_workflows("NOTION_page_created_EVENT", "trig1", data)
         # Exact-arg assert: a bare called-once check survives mutants that
         # swap `data` for None.
@@ -514,7 +514,7 @@ class TestFindWorkflows:
         handler = _make_handler()
         mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
 
-        data = {"page_id": "p1"}
+        data: dict[str, object] = {"page_id": "p1"}
         await handler.find_workflows("NOTION_properties_updated_EVENT", "trig1", data)
         mock_payload.model_validate.assert_called_once_with(data)
 
@@ -527,6 +527,6 @@ class TestFindWorkflows:
         handler = _make_handler()
         mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
 
-        data = {"page_id": "p1"}
+        data: dict[str, object] = {"page_id": "p1"}
         await handler.find_workflows("NOTION_content_updated_EVENT", "trig1", data)
         mock_payload.model_validate.assert_called_once_with(data)

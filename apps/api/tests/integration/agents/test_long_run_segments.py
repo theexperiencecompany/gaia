@@ -16,6 +16,7 @@ from app.agents.core.subagents import spawn_agent
 from app.agents.middleware.factory import ContextOptions
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.llm import LOOP_GUARD_STOP_REPEAT
+from app.models.execute_models import ToolEffect
 from tests.integration.agents.spawn_run import (
     ScriptedWorker,
     SpawnRun,
@@ -163,8 +164,8 @@ async def _reread_run(between: str) -> tuple[RereadingWorker, list[str], SpawnRu
         """Save one record."""
         return f"record {index} saved\n" + f"{index:04d} " * (EFFECT_OUTPUT_CHARS // 5)
 
-    async def reads_only(read: object) -> bool:
-        return getattr(read, "name", None) in _READ_TOOLS
+    async def effect(resolved: ResolvedTool) -> ToolEffect:
+        return ToolEffect.READ if resolved.name in _READ_TOOLS else ToolEffect.WRITE
 
     llm = RereadingWorker(between=between)
     tools = {t.name: t for t in (fetch_thread, read_record, record_effect)}
@@ -174,8 +175,8 @@ async def _reread_run(between: str) -> tuple[RereadingWorker, list[str], SpawnRu
 
     # create: on the base this regression is proven against, the guard never asked.
     with (
-        patch("app.agents.middleware.loop_guard.is_read_only", reads_only, create=True),
-        patch("app.agents.middleware.loop_guard.resolve_tool", resolve, create=True),
+        patch("app.agents.middleware.loop_guard.tool_effect", effect, create=True),
+        patch("app.agents.middleware.loop_guard.find_tool", resolve, create=True),
     ):
         run = await run_spawn(llm, list(tools.values()), "Triage thread t1.")
     return llm, fetches, run

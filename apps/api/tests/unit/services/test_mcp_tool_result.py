@@ -25,11 +25,11 @@ from mcp.types import (
 from PIL import Image
 from pydantic import AnyUrl
 
+from app.agents.llm.multimodal import MessageContent
 from app.constants.mcp import EMPTY_TOOL_RESULT, MCP_UNSUPPORTED_CONTENT_NOTICE
 from app.constants.media import MAX_MEDIA_BLOCKS_PER_TOOL_RESULT
 from app.services.conversation.graph_payloads import _json_safe_tool_result
 from app.services.mcp.langchain_adapter import _tool_result_to_content
-from app.utils.multimodal import MessageContent
 
 
 def _png_b64(color: str = "red") -> str:
