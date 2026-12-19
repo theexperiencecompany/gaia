@@ -16,14 +16,14 @@ from typing import TypedDict, cast
 from urllib.parse import quote
 import uuid
 
-from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, func, insert, select
 
 from app.constants.cache import DEVICE_MANIFEST_CACHE_PREFIX, ONE_DAY_TTL
 from app.constants.device_bridge import (
     DEVICE_CATEGORY,
     DEVICE_CODE_BYTES,
     DEVICE_PAIRING_PREFIX,
+    DEVICE_REFRESH_RETRY_PREFIX,
     DEVICE_TRANSPORT,
     DEVICE_USER_CODE_PREFIX,
     DEVICE_WARMUP_COALESCE_PREFIX,
@@ -36,20 +36,17 @@ from app.constants.device_bridge import (
     USER_CODE_LENGTH,
     DeviceServerKind,
 )
-from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.db.redis import get_and_delete_cache, get_cache, redis_cache, set_cache
+from app.db.repositories.bridge_devices import bridge_device_repository
 from app.db.repositories.cache import CachePolicy, bump_generation, read_generation
 from app.db.repositories.integrations import integration_repository
+from app.db.tables.devices import Device, DeviceMCPServer
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_frontend_url
-from app.models.device import (
-    Device,
-    DeviceMCPServer,
-    DeviceServerStatus,
-    DeviceStatus,
-)
+from app.models.device_models import DeviceDocument, DeviceServerStatus, DeviceStatus
 from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig
 from app.schemas.device.manifest import DeviceManifestEntry
@@ -58,7 +55,6 @@ from app.services.device.bridge import request_revoke, send_down
 from app.services.integrations.user_integrations import (
     add_user_integration,
     invalidate_user_integration_caches,
-    remove_user_integration,
 )
 from app.services.refresh_credential import (
     CredentialRevoked,
@@ -301,18 +297,19 @@ async def poll_pairing(device_code: str) -> PollPairingResponse:
     )
 
 
-async def _revoke_replayed_device(session: AsyncSession, device: Device) -> None:
+async def _revoke_replayed_device(device: DeviceDocument) -> None:
     """Revoke a device whose already-rotated refresh token was replayed."""
-    device_id, user_id = device.id, device.user_id
-    await _revoke_loaded_device(session, device)
+    await _revoke_and_tear_down(device.user_id, device.id)
     log.warning(
         f"{LogTag.API} Device refresh-token reuse detected — revoking device",
-        device_id=device_id,
+        device_id=device.id,
     )
+    # Audited here, not in the route: the caller only sees a generic PairingError, so a
+    # handler-level record could not tell reuse from an unknown token.
     log.audit(
         "device revoked",
-        actor=user_id,
-        resource=device_id,
+        actor=device.user_id,
+        resource=device.id,
         reason="refresh_token_reuse",
     )
 
@@ -320,7 +317,12 @@ async def _revoke_replayed_device(session: AsyncSession, device: Device) -> None
 async def rotate_refresh_token(refresh_token: str) -> tuple[str, str, str]:
     """Validate + rotate a refresh credential. Returns (device_id, user_id, new_refresh_token)."""
     try:
-        rotated = await rotate_refresh_credential(Device, refresh_token, _revoke_replayed_device)
+        rotated = await rotate_refresh_credential(
+            bridge_device_repository,
+            refresh_token,
+            retry_prefix=DEVICE_REFRESH_RETRY_PREFIX,
+            on_replay=_revoke_replayed_device,
+        )
     except InvalidRefreshToken as e:
         raise PairingError("Refresh token is invalid") from e
     except CredentialRevoked as e:
@@ -368,25 +370,35 @@ async def register_device_server(
             await session.commit()
             await _invalidate_device_manifest(user_id)
             await session.refresh(existing)
-            await _ensure_server_integration(user_id, existing)
             return existing
 
-        integration_id = str(uuid.uuid4())
-        server = DeviceMCPServer(
-            device_id=device_id,
-            user_id=user_id,
-            integration_id=integration_id,
-            server_key=server_key,
-            display_name=display_name,
-            kind=kind,
-            status=DeviceServerStatus.CONNECTED,
-        )
-        session.add(server)
-        await session.commit()
-        await _invalidate_device_manifest(user_id)
-        await session.refresh(server)
+    integration_id = str(uuid.uuid4())
+    integration = await _server_integration(
+        user_id, device_id, server_key, display_name, integration_id
+    )
 
-    await _create_server_integration(user_id, device_id, server_key, display_name, integration_id)
+    # The integration row first: the server row references it, and both land or neither does.
+    @unit_of_work
+    async def create() -> DeviceMCPServer:
+        await integration_repository.create(integration)
+        await add_user_integration(user_id, integration_id)
+        inserted = await current_unit().execute(
+            insert(DeviceMCPServer)
+            .values(
+                device_id=device_id,
+                user_id=user_id,
+                integration_id=integration_id,
+                server_key=server_key,
+                display_name=display_name,
+                kind=kind,
+            )
+            .returning(*DeviceMCPServer.__table__.columns)
+        )
+        return DeviceMCPServer(**inserted.one()._mapping)
+
+    server = await create()
+    await invalidate_user_integration_caches(user_id)
+    await _invalidate_device_manifest(user_id)
     return server
 
 
@@ -404,14 +416,14 @@ async def _device_display_name(device_id: str) -> str:
     return name or "this device"
 
 
-async def _create_server_integration(
+async def _server_integration(
     user_id: str, device_id: str, server_key: str, display_name: str, integration_id: str
-) -> None:
+) -> Integration:
     device_name = await _device_display_name(device_id)
     # Synthetic device:// URL, so the dedup key is total — but compute it through
     # the same canonical helper as every other custom integration.
     device_url = _device_server_url(device_id, server_key)
-    integration = Integration(
+    return Integration(
         integration_id=integration_id,
         name=display_name,
         # The subagent's discovery description inherits this: it's how the agent
@@ -438,33 +450,15 @@ async def _create_server_integration(
         ),
         created_at=datetime.now(UTC),
         published_at=None,
-        clone_count=0,
     )
-    await integration_repository.create(integration)
-    await add_user_integration(user_id, integration_id, initial_status=IntegrationStatus.CONNECTED)
-    await invalidate_user_integration_caches(user_id)
-
-
-async def _ensure_server_integration(user_id: str, server: DeviceMCPServer) -> None:
-    """Recreate the integration doc if it was deleted out from under a known server."""
-    doc = await integration_repository.get(server.integration_id)
-    if doc is None:
-        await _create_server_integration(
-            user_id,
-            server.device_id,
-            server.server_key,
-            server.display_name,
-            server.integration_id,
-        )
 
 
 async def _remove_server_cloud_mirror(user_id: str, integration_id: str) -> None:
-    """Drop a device server's cloud-side mirror: the integration doc, user link, and caches.
+    """Drop a device server's cloud-side mirror: the integration row (its user link cascades) and caches.
 
     The Postgres row is deleted by callers, not here.
     """
     await integration_repository.delete(integration_id)
-    await remove_user_integration(user_id, integration_id)
     await invalidate_user_integration_caches(user_id)
 
 
@@ -491,8 +485,7 @@ async def deregister_device_server(
 ) -> bool:
     """Fully remove one device MCP server: Postgres row plus cloud mirror.
 
-    Deleting the Postgres row is what stops _ensure_server_integration from
-    resurrecting the doc. Returns False if the server was already gone.
+    Returns False if the server was already gone.
     """
     async with get_db_session() as session:
         server = (
@@ -516,32 +509,20 @@ async def deregister_device_server(
     return True
 
 
-async def deregister_device_server_for_integration(
-    integration_id: str, *, notify_device: bool
-) -> bool:
-    """Delete the Postgres server row behind an integration.
-
-    Its Mongo mirror is torn down by the integration-delete path that calls
-    this; used when a device integration is deleted from the integrations page.
-    Returns False if not a device server.
-    """
+async def device_server_for_integration(integration_id: str) -> DeviceMCPServer | None:
+    """Return the device server row behind an integration; None when it is not a device server."""
     async with get_db_session() as session:
-        server = (
+        return (
             await session.execute(
                 select(DeviceMCPServer).where(DeviceMCPServer.integration_id == integration_id)
             )
         ).scalar_one_or_none()
-        if server is None:
-            return False
-        device_id, server_key = server.device_id, server.server_key
-        server_user_id = server.user_id
-        await session.delete(server)
-        await session.commit()
 
-    await _invalidate_device_manifest(server_user_id)
-    if notify_device:
-        await _send_server_remove(device_id, server_key)
-    return True
+
+async def forget_deleted_device_server(server: DeviceMCPServer) -> None:
+    """Refresh the owner's manifest and tell the daemon to drop a server whose row went with its integration."""
+    await _invalidate_device_manifest(server.user_id)
+    await _send_server_remove(server.device_id, server.server_key)
 
 
 async def reconcile_device_servers(user_id: str, device_id: str, reported_keys: list[str]) -> None:
@@ -681,24 +662,27 @@ async def enqueue_device_server_warmup(
     )
 
 
-async def _device_server_integration_ids(session: AsyncSession, device_id: str) -> list[str]:
-    """Integration ids of every MCP server a device exposes (for revoke teardown)."""
-    return list(
-        (
-            await session.execute(
-                select(DeviceMCPServer.integration_id).where(DeviceMCPServer.device_id == device_id)
-            )
-        ).scalars()
+async def _device_server_integration_ids(device_id: str) -> list[str]:
+    """Integration ids of every MCP server a device exposes, read in the open unit of work."""
+    rows = await current_unit().execute(
+        select(DeviceMCPServer.integration_id).where(DeviceMCPServer.device_id == device_id)
     )
+    return [str(integration_id) for integration_id in rows.scalars()]
 
 
-async def _teardown_revoked_device(
-    user_id: str, device_id: str, integration_ids: list[str]
-) -> None:
-    """Drop the device's server integrations and fan out a revoke to close its live socket."""
-    for integration_id in integration_ids:
+@unit_of_work
+async def _revoke_with_integrations(user_id: str, device_id: str) -> bool:
+    """Mark the device revoked and drop its server integrations together; False when the user holds no such device."""
+    if await bridge_device_repository.revoke(device_id, user_id=user_id) is None:
+        return False
+    for integration_id in await _device_server_integration_ids(device_id):
         await integration_repository.delete(integration_id)
-        await remove_user_integration(user_id, integration_id)
+    return True
+
+
+async def _teardown_revoked_device(user_id: str, device_id: str) -> None:
+    """Drop a revoked device's server rows and the user's integration caches, and close its live socket."""
+    await invalidate_user_integration_caches(user_id)
     # Drop the device's server rows too, so a revoked device leaves nothing
     # dangling behind (the FK cascade only fires on a hard device delete).
     async with get_db_session() as session:
@@ -707,26 +691,18 @@ async def _teardown_revoked_device(
     await request_revoke(device_id)
 
 
-async def _revoke_loaded_device(session: AsyncSession, device: Device) -> None:
-    """Mark a loaded device revoked, then tear down its server integrations and live socket."""
-    device_id, user_id = device.id, device.user_id
-    device.status = DeviceStatus.REVOKED
-    integration_ids = await _device_server_integration_ids(session, device_id)
-    await session.commit()
+async def _revoke_and_tear_down(user_id: str, device_id: str) -> bool:
+    """Revoke the device, then drop its server rows and live socket; False when the user holds no such device."""
+    if not await _revoke_with_integrations(user_id, device_id):
+        return False
     await _invalidate_device_manifest(user_id)
-    await _teardown_revoked_device(user_id, device_id, integration_ids)
+    await _teardown_revoked_device(user_id, device_id)
+    return True
 
 
 async def revoke_device(user_id: str, device_id: str) -> bool:
     """Revoke a device: mark revoked, tear down its server integrations, drop its socket."""
-    async with get_db_session() as session:
-        device = (
-            await session.execute(
-                select(Device).where(Device.id == device_id, Device.user_id == user_id)
-            )
-        ).scalar_one_or_none()
-        if device is None:
-            return False
-        await _revoke_loaded_device(session, device)
+    if not await _revoke_and_tear_down(user_id, device_id):
+        return False
     log.set(device={"operation": "revoke", "device_id": device_id}, user={"id": user_id})
     return True

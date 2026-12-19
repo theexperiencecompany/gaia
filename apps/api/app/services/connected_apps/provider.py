@@ -18,9 +18,9 @@ from pydantic import AnyUrl
 
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import CONSENT_REQUEST_PARAM
-from app.models.connected_app import (
+from app.models.connected_app_models import (
     ConnectedAppAccess,
-    ConnectedAppClient,
+    ConnectedAppClientDocument,
     ConnectedAppRegistration,
     ConnectedAppScope,
 )
@@ -74,11 +74,11 @@ class GaiaAuthorizationServerProvider(
             raise AuthorizeError("invalid_request", "resource must be this server's MCP endpoint")
         if client.client_id is None:
             raise AuthorizeError("unauthorized_client")
-        offered = (
-            ConnectedAppAccess.READ_WRITE
-            if params.scopes is None
-            else ConnectedAppAccess.of(_scopes(params.scopes))
+        # An omitted scope asks for what the app registered, never more (RFC 6749 section 3.3).
+        requested = (
+            (client.scope or _EVERY_SCOPE).split() if params.scopes is None else params.scopes
         )
+        offered = ConnectedAppAccess.of(_scopes(requested))
         pending = PendingAuthorization(
             client_id=client.client_id,
             redirect_uri=str(params.redirect_uri),
@@ -232,7 +232,7 @@ class _ClientInformation(OAuthClientInformationFull):
         return super().validate_redirect_uri(redirect_uri)
 
 
-def client_information(stored: ConnectedAppClient) -> OAuthClientInformationFull:
+def client_information(stored: ConnectedAppClientDocument) -> OAuthClientInformationFull:
     """Describe a stored app as the library reads it, without the secret hash only GAIA's authenticator checks."""
     metadata = stored.client_metadata
     return _ClientInformation(

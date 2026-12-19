@@ -7,12 +7,14 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import wt_env  # the path insert above must precede this import
 from wt_env import ENV_FILE, RESERVED_PORTS, SLOT_COUNT, Allocation, allocate, preferred_slot
 
 SCRIPT = Path(__file__).resolve().parents[1] / "wt_env.py"
+DEV_COMPOSE = Path(__file__).resolve().parents[3] / "infra" / "docker" / "docker-compose.yml"
 
 
 GIT_LOCATION_VARIABLES = (
@@ -87,11 +89,29 @@ def test_no_two_usable_slots_share_a_port_and_none_takes_a_reserved_one() -> Non
             )
 
 
+def _dev_stack_host_ports() -> set[int]:
+    services = yaml.safe_load(DEV_COMPOSE.read_text())["services"]
+    published = (port for service in services.values() for port in service.get("ports", []))
+    # "[ip:]${VAR:-host}:container" or "host:container"; the host side is the default before the last colon.
+    return {int(entry.rsplit(":", 1)[0].rsplit(":-", 1)[-1].rstrip("}")) for entry in published}
+
+
+def test_no_usable_slot_binds_a_port_the_shared_dev_stack_publishes() -> None:
+    dev_stack = _dev_stack_host_ports()
+    # jfs-meta Redis: a hand-kept port list missed it, as it once missed mongo_express's 8083
+    assert 6380 in dev_stack
+    for slot in range(1, SLOT_COUNT + 1):
+        allocation = Allocation(slot)
+        if allocation.is_clear_of(RESERVED_PORTS):
+            clashes = dev_stack.intersection(allocation.ports().values())
+            assert not clashes, f"slot {slot} binds {sorted(clashes)}"
+
+
 def test_a_linked_slot_names_its_own_database_redis_and_vhost() -> None:
     lines = dict(
         line.split("=", 1) for line in Allocation(5).env_lines() if not line.startswith("#")
     )
-    assert lines["MONGO_DB_NAME"] == "gaia_wt50"
+    assert lines["POSTGRES_URL"].endswith("@localhost:5432/gaia_wt50")
     assert lines["REDIS_URL"] == f"redis://localhost:{lines['WT_REDIS_PORT']}/0"
     assert lines["RABBITMQ_URL"].endswith("/gaia_wt50")
     assert lines["ENV"] == "development"
@@ -103,7 +123,7 @@ def test_the_main_checkout_keeps_the_shared_defaults() -> None:
     )
     assert lines["API_PORT"] == "8000"
     assert lines["WEB_PORT"] == "3000"
-    assert "MONGO_DB_NAME" not in lines
+    assert "POSTGRES_URL" not in lines
     assert "REDIS_URL" not in lines
 
 
@@ -142,7 +162,7 @@ def test_two_linked_worktrees_that_hash_alike_get_different_slots(
     env_a, env_b, env_main = _env(a), _env(b), _env(main)
     assert env_a["GAIA_WT_SLOT"] != env_b["GAIA_WT_SLOT"]
     assert env_a["API_PORT"] != env_b["API_PORT"]
-    assert env_a["MONGO_DB_NAME"] != env_b["MONGO_DB_NAME"]
+    assert env_a["POSTGRES_URL"] != env_b["POSTGRES_URL"]
     assert env_a["REDIS_URL"] != env_b["REDIS_URL"]
     assert env_main["GAIA_WT_SLOT"] == "0"
 

@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, Field
 
 from app.models.conversation_log_models import ConversationState, DisplayState, Entry
 from app.models.openui_artifact_models import ArtifactDelta
@@ -17,6 +17,7 @@ from app.models.stream_events import (
     TodoProgressFrame,
     ToolOutputPayload,
 )
+from app.models.wire_models import WireModel
 from shared.py.conversation_wire import (
     WIRE_CONFIG,
     ConversationUpdatedFrame,
@@ -67,7 +68,7 @@ class TodoProgressEvent(TodoProgressFrame):
     type: Literal[StreamPayloadType.TODO_PROGRESS] = StreamPayloadType.TODO_PROGRESS
 
 
-class ReasoningEvent(BaseModel):
+class ReasoningEvent(WireModel):
     """A chat stream reasoning event, tagged."""
 
     model_config = WIRE_CONFIG
@@ -76,7 +77,7 @@ class ReasoningEvent(BaseModel):
     reasoning: ReasoningPayload
 
 
-class ToolDataEvent(BaseModel):
+class ToolDataEvent(WireModel):
     """A chat stream tool_data event (a tool card), tagged."""
 
     model_config = WIRE_CONFIG
@@ -85,7 +86,7 @@ class ToolDataEvent(BaseModel):
     tool_data: ToolDataEntry
 
 
-class ToolOutputEvent(BaseModel):
+class ToolOutputEvent(WireModel):
     """A chat stream tool_output event, tagged."""
 
     model_config = WIRE_CONFIG
@@ -94,7 +95,7 @@ class ToolOutputEvent(BaseModel):
     tool_output: ToolOutputPayload
 
 
-class MessageBoundaryEvent(BaseModel):
+class MessageBoundaryEvent(WireModel):
     """A chat stream message_boundary event, tagged."""
 
     model_config = WIRE_CONFIG
@@ -103,7 +104,7 @@ class MessageBoundaryEvent(BaseModel):
     message_boundary: MessageBoundaryPayload
 
 
-class SubagentStartEvent(BaseModel):
+class SubagentStartEvent(WireModel):
     """A chat stream subagent_start event, tagged."""
 
     model_config = WIRE_CONFIG
@@ -112,7 +113,7 @@ class SubagentStartEvent(BaseModel):
     subagent_start: SubagentStartPayload
 
 
-class SubagentEndEvent(BaseModel):
+class SubagentEndEvent(WireModel):
     """A chat stream subagent_end event, tagged."""
 
     model_config = WIRE_CONFIG
@@ -121,7 +122,7 @@ class SubagentEndEvent(BaseModel):
     subagent_end: SubagentEndPayload
 
 
-class ImageEvent(BaseModel):
+class ImageEvent(WireModel):
     """The image a run's image tool generated, tagged."""
 
     model_config = WIRE_CONFIG
@@ -130,7 +131,7 @@ class ImageEvent(BaseModel):
     image_data: ImageData
 
 
-class ArtifactDeltaEvent(BaseModel):
+class ArtifactDeltaEvent(WireModel):
     """A chunk of a create_artifact run's first draft, tagged; its card folds it."""
 
     model_config = WIRE_CONFIG
@@ -155,7 +156,7 @@ StreamPayload = Annotated[
 ]
 
 
-class EntryFrame(BaseModel):
+class EntryFrame(WireModel):
     """A newly appended entry."""
 
     model_config = WIRE_CONFIG
@@ -166,7 +167,7 @@ class EntryFrame(BaseModel):
     entry: Entry
 
 
-class EntryUpdatedFrame(BaseModel):
+class EntryUpdatedFrame(WireModel):
     """An entry changed in place; a client applies it only when entry.revision is newer than its own."""
 
     model_config = WIRE_CONFIG
@@ -176,7 +177,7 @@ class EntryUpdatedFrame(BaseModel):
     entry: Entry
 
 
-class WorkDeltaFrame(BaseModel):
+class WorkDeltaFrame(WireModel):
     """Streamed content of one background task."""
 
     model_config = WIRE_CONFIG
@@ -188,7 +189,7 @@ class WorkDeltaFrame(BaseModel):
     payload: StreamPayload
 
 
-class RetractFrame(BaseModel):
+class RetractFrame(WireModel):
     """Everything an uncommitted reply attempt streamed is withdrawn; work is never retracted."""
 
     model_config = WIRE_CONFIG
@@ -197,7 +198,7 @@ class RetractFrame(BaseModel):
     attempt_id: str
 
 
-class LiveTask(BaseModel):
+class LiveTask(WireModel):
     """One live background task, shown as one work bubble."""
 
     model_config = WIRE_CONFIG
@@ -206,7 +207,7 @@ class LiveTask(BaseModel):
     awaiting_approval: bool
 
 
-class StateFrame(BaseModel):
+class StateFrame(WireModel):
     """The conversation's display state after an append."""
 
     model_config = WIRE_CONFIG

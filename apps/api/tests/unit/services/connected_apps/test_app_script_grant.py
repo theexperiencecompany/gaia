@@ -4,7 +4,6 @@ from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.api.v1.endpoints.sandbox_execute import (
@@ -14,12 +13,12 @@ from app.api.v1.endpoints.sandbox_execute import (
     sandbox_tool_schema,
 )
 from app.config.settings import settings
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.execute_models import AllowedEffect, ConnectedApp, DispatchErrorKind
 from app.services.connected_apps import grants
 from app.services.sandbox.execute_token import AppRun, ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
-from tests.unit.services.connected_apps.conftest import client_row
+from tests.connected_app_fakes import InMemoryConnectedAppClients, client_row
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("no_stored_home_timezone", "fake_redis")]
 
@@ -30,10 +29,8 @@ SEND = SandboxExecuteRequest(tool_name="GMAIL_SEND_EMAIL", data={"to": "a@exampl
 
 
 @pytest.fixture(autouse=True)
-async def registered_app(sessions: async_sessionmaker[AsyncSession]) -> None:
-    async with sessions() as session:
-        session.add(client_row(CLIENT, client_name="Claude"))
-        await session.commit()
+def registered_app(client_store: InMemoryConnectedAppClients) -> None:
+    client_store.add(client_row(CLIENT, client_name="Claude"))
 
 
 @pytest.fixture(autouse=True)

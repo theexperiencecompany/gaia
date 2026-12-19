@@ -46,10 +46,11 @@ class WorkflowRunResult:
 
 async def notify_workflow_result(
     *, workflow_id: str, workflow_title: str, user_id: str, run: WorkflowRunResult
-) -> None:
+) -> str:
     """Tell the user a run finished: the inbox gets a short heads-up, a chat app the result itself.
 
-    Keyed by the execution, so a retried run delivery sends nothing twice.
+    Keyed by the execution, so a retried run delivery sends nothing twice. Returns the
+    notification's id.
     """
     # ``salt`` only rotates the copy per run; it is never shown to the user.
     title, body = pick_workflow_done_copy(
@@ -99,3 +100,4 @@ async def notify_workflow_result(
             **proactive_destination(notified.target),
         ),
     )
+    return notified.record.id

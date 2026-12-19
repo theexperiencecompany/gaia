@@ -1,0 +1,31 @@
+# gaia-planetscale-wal-archive-stale: database backups have stopped keeping up.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-planetscale-wal-archive-stale fires past its threshold
+    interval: 1m
+    input_series:
+      - series: 'planetscale_postgres_wal_archiver_last_age_succeeded'
+        values: '3600x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-wal-archive-stale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                PlanetScale's point-in-time recovery is built from archived WAL. While archiving is stuck, a restore can only reach the last archived point, and the WAL piling up on the disk counts toward storage. This is PlanetScale's side: check the branch in the PlanetScale dashboard and open a support ticket if it does not clear.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-wal-archive-stale'
+
+  - name: gaia-planetscale-wal-archive-stale stays quiet at normal load
+    interval: 1m
+    input_series:
+      - series: 'planetscale_postgres_wal_archiver_last_age_succeeded'
+        values: '250x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-wal-archive-stale
+        exp_alerts: []

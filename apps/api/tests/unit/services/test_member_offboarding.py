@@ -136,7 +136,7 @@ class TestStopActingForRemovedMember:
         seams.revoke_links.assert_awaited_once()
 
     async def test_links_that_would_not_revoke_are_named_in_the_error(self, seams: Seams) -> None:
-        seams.revoke_links.side_effect = RuntimeError("mongo down")
+        seams.revoke_links.side_effect = RuntimeError("db down")
 
         with pytest.raises(AppError) as raised:
             await stop_acting_for_removed_member(USER)
@@ -177,6 +177,21 @@ class TestStopActingForRemovedMember:
         seams.pause_reminder.assert_awaited_once()
         seams.update_todo.assert_awaited_once()
         assert seams.disconnect_platform.await_count == 2
+
+    @pytest.mark.parametrize("lookup", ["workflows", "reminders", "tracked_todos", "platforms"])
+    async def test_a_lookup_that_fails_stops_nothing_else_and_is_named_in_the_error(
+        self, seams: Seams, lookup: str
+    ) -> None:
+        finder = dict(zip(("workflows", "reminders", "tracked_todos", "platforms"), seams.finders))
+        finder[lookup].side_effect = RuntimeError("postgres down")
+
+        with pytest.raises(AppError) as raised:
+            await stop_acting_for_removed_member(USER)
+
+        assert raised.value.why == f"Could not stop: lookup:{lookup}"
+        seams.revoke_links.assert_awaited_once_with(USER)
+        seams.revoke_connected_apps.assert_awaited_once_with(USER)
+        assert seams.disconnect_platform.await_count == (0 if lookup == "platforms" else 2)
 
     async def test_only_the_removed_members_own_items_are_looked_up(self, seams: Seams) -> None:
         await stop_acting_for_removed_member(USER)

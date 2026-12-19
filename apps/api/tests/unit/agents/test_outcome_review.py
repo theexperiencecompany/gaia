@@ -24,6 +24,7 @@ from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -326,6 +327,47 @@ class TestAFoldKeepsTheWorkItRemoves:
 
         assert [r["call"]["id"] for r in records] == ["c1"]
 
+    @pytest.mark.regression
+    def test_a_folded_activation_keeps_its_artifact_for_a_repeated_call(self) -> None:
+        request = HumanMessage(content="triage my inbox", id="request-1")
+        args: dict[str, object] = {"integration_id": "gmail"}
+        steps = _call("activate_integration", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].artifact = {"activated_integration": "gmail"}
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["artifact"] == {"activated_integration": "gmail"}
+        saved = earlier_result(
+            State(messages=[request], work_log=records), "activate_integration", args
+        )
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.artifact == {"activated_integration": "gmail"}
+
+    @pytest.mark.regression
+    def test_a_folded_media_read_records_that_it_cannot_be_replayed_as_text(self) -> None:
+        request = HumanMessage(content="read screenshot", id="request-1")
+        args: dict[str, object] = {"path": "/workspace/x/shot.png"}
+        steps = _call("read", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].content = [
+            {"type": "text", "text": "Image file /workspace/x/shot.png, shown below."},
+            {"type": "image", "base64": "AAAA", "mime_type": "image/png"},
+        ]
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["has_media"] is True
+        saved = earlier_result(State(messages=[request], work_log=records), "read", args)
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.has_media is True
+
     def test_the_record_keeps_the_whole_result_a_repeated_read_returns(self) -> None:
         request = HumanMessage(content="read it", id="request-1")
         steps = _answered("read", {"path": "x"}, "c1", "a" * 600)
@@ -600,6 +642,27 @@ class TestAnEarlierResult:
         failed = _call("read_mail", {"id": "t1"}, "c1", error=True)
         read = _answered("read_mail", {"id": "t1"}, "c2", "the thread")
         state = State(messages=[request, *failed, *read], work_log=[])
+
+        assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
+            "the thread", folded=False, later_tools=frozenset()
+        )
+
+    def test_a_pointer_stub_is_never_the_saved_result(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        live = _answered("read_mail", {"id": "t1"}, "c1", "the thread")
+        stub = [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read_mail", "args": {"id": "t1"}, "id": "c2"}],
+            ),
+            ToolMessage(
+                content="[Loop guard: unchanged; its result is above.]",
+                tool_call_id="c2",
+                name="read_mail",
+                additional_kwargs={LOOP_GUARD_POINTER_KWARG: True},
+            ),
+        ]
+        state = State(messages=[request, *live, *stub], work_log=[])
 
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False, later_tools=frozenset()

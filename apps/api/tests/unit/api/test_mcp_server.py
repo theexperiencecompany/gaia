@@ -27,7 +27,7 @@ from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
     ApprovalLink,

@@ -51,7 +51,7 @@ from app.constants.connected_apps import (
     MCP_RESOURCE_PATH,
 )
 from app.constants.log_tags import LogTag
-from app.models.connected_app import ConnectedAppAccess
+from app.models.connected_app_models import ConnectedAppAccess
 from app.models.conversation_send_models import AskAnswer, AskPending, AskRefusal, AskReplied
 from app.models.execute_models import (
     ApprovalLink,

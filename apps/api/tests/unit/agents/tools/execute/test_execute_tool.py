@@ -25,7 +25,7 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import build_execute_tool, execute
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
     ConnectedApp,
@@ -37,6 +37,7 @@ from shared.py.approvals import ActionResult
 from tests.factories import make_tool_call
 
 MODULE = "app.agents.tools.execute.execute_tool"
+GRANT_ID = "6812f0b3c9a14e2b7d5a9100"
 SENT_AT = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -258,11 +259,12 @@ class TestExecuteToolScope:
 class TestAConnectedAppsAsk:
     """A run answering an app's ask_gaia reaches tools through execute in the app's own space."""
 
-    GRANT = ConnectedAppGrant(
-        id="grant-1",
+    GRANT = ConnectedAppGrantDocument(
+        id=GRANT_ID,
         user_id=USER_ID,
         client_id="client-1",
         scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+        last_seen_at=datetime.now(UTC),
     )
 
     async def test_the_call_dispatches_in_the_asking_apps_space(self) -> None:
@@ -282,12 +284,12 @@ class TestAConnectedAppsAsk:
                 make_tool_call(
                     "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
                 ),
-                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": "grant-1"}},
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": GRANT_ID}},
             )
 
         space = dispatch.await_args.kwargs["space"]
         assert space.exposure is Exposure.EXTERNAL
-        assert space.app == ConnectedApp(grant_id="grant-1", name="Claude")
+        assert space.app == ConnectedApp(grant_id=GRANT_ID, name="Claude")
 
     async def test_a_scoped_read_only_ask_keeps_its_tools_and_effect_in_the_apps_space(
         self,
@@ -316,19 +318,19 @@ class TestAConnectedAppsAsk:
                 config={
                     "configurable": {
                         "user_id": USER_ID,
-                        "connected_app_grant_id": "grant-1",
+                        "connected_app_grant_id": GRANT_ID,
                         "read_only": True,
                     }
                 },
             )
 
-        active.assert_awaited_once_with("grant-1")
+        active.assert_awaited_once_with(GRANT_ID)
         client.assert_awaited_once_with("client-1")
         assert dispatch.await_args.kwargs["space"] == ToolSpace(
             effect=AllowedEffect.READ_ONLY,
             exposure=Exposure.EXTERNAL,
             tool_names={"create_todo"},
-            app=ConnectedApp(grant_id="grant-1", name="Claude"),
+            app=ConnectedApp(grant_id=GRANT_ID, name="Claude"),
         )
 
     async def test_an_ask_whose_grant_ended_runs_nothing_and_says_the_app_disconnected(
@@ -344,7 +346,7 @@ class TestAConnectedAppsAsk:
                 make_tool_call(
                     "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
                 ),
-                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": "grant-1"}},
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": GRANT_ID}},
             )
 
         dispatch.assert_not_awaited()

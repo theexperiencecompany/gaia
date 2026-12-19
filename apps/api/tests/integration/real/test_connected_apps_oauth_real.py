@@ -26,7 +26,6 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 import pytest
 from redis.asyncio import Redis
-from sqlalchemy import select
 
 from app.agents.tools.core import retrieval
 from app.api.mcp_server import running_mcp_sessions
@@ -37,17 +36,17 @@ from app.api.v1.middleware.unhandled_exception import UnhandledExceptionMiddlewa
 from app.config.settings import settings
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX
 from app.constants.connected_apps import CONNECTED_APP_REFRESH_RETRY_PREFIX
-from app.db.postgresql import get_db_session
+from app.db.repositories.connected_app_clients import connected_app_client_repository
+from app.db.repositories.connected_app_grants import connected_app_grant_repository
 from app.db.repositories.users import user_repository
-from app.models.connected_app import (
-    ConnectedAppClient,
-    ConnectedAppGrant,
+from app.models.connected_app_models import (
+    ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRegistration,
     ConnectedAppRevokeReason,
 )
 from app.models.user_models import AuthenticatedUser
-from app.services.connected_apps import clients, grants
+from app.services.connected_apps import access, clients, grants
 from app.services.hil.preferences import set_tool_override
 from app.services.refresh_credential import hash_refresh_token
 from app.utils.auth_utils import build_user_context
@@ -55,7 +54,7 @@ from tests.helpers import pick_free_port, search_store
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("pg_engine", "real_redis", "mongo_db", "real_tool_registry"),
+    pytest.mark.usefixtures("pg_engine", "real_redis", "real_tool_registry"),
 ]
 
 REDIRECT = "http://127.0.0.1:33418/callback"
@@ -247,6 +246,13 @@ async def _mcp(api: httpx.AsyncClient, access_token: str) -> httpx.Response:
     )
 
 
+async def _scopes(access_token: str) -> list[str]:
+    """Return the scopes /mcp resolves an access token to on each request."""
+    caller = await access.resolve_access(access_token)
+    assert caller is not None
+    return sorted(scope.value for scope in caller.principal.scopes)
+
+
 @asynccontextmanager
 async def _mcp_session(
     transport: httpx.ASGITransport, access_token: str
@@ -274,11 +280,10 @@ async def _listed_todo_titles(session: ClientSession) -> list[str]:
     return [todo["title"] for todo in json.loads(block.text)["todos"]]
 
 
-async def _grant_row(grant_id: str) -> ConnectedAppGrant:
-    async with get_db_session() as session:
-        return (
-            await session.execute(select(ConnectedAppGrant).where(ConnectedAppGrant.id == grant_id))
-        ).scalar_one()
+async def _grant_row(grant_id: str) -> ConnectedAppGrantDocument:
+    grant = await connected_app_grant_repository.get_any(grant_id)
+    assert grant is not None
+    return grant
 
 
 class TestDynamicRegistrationJourney:
@@ -422,11 +427,10 @@ class TestDynamicRegistrationJourney:
         refreshed = await _refresh(api, client_id, laptop["refresh_token"])
         assert refreshed.status_code == 200, refreshed.text
         laptop = refreshed.json()
-        assert (await _mcp(api, laptop["access_token"])).json()["scopes"] == [
-            "gaia:read",
-            "gaia:write",
-        ]
-        assert (await _mcp(api, phone["access_token"])).json()["scopes"] == ["gaia:read"]
+        assert await _scopes(laptop["access_token"]) == ["gaia:read", "gaia:write"]
+        assert await _scopes(phone["access_token"]) == ["gaia:read"]
+        assert (await _mcp(api, laptop["access_token"])).status_code == 200
+        assert (await _mcp(api, phone["access_token"])).status_code == 200
 
         revoked = await api.post(
             "/revoke",
@@ -631,7 +635,9 @@ def document_url() -> Iterator[str]:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     with patch.object(
-        clients, "mcp_http_client", lambda: httpx.AsyncClient(transport=_PlainHttpToLocalhost())
+        clients,
+        "endpoint_http_client",
+        lambda *, allow_private: httpx.AsyncClient(transport=_PlainHttpToLocalhost()),
     ):
         yield client_id
     server.shutdown()
@@ -663,8 +669,7 @@ class TestClientMetadataDocumentJourney:
         called = await _mcp(api, tokens["access_token"])
 
         assert called.status_code == 200, called.text
-        async with get_db_session() as session:
-            stored = await session.get(ConnectedAppClient, document_url)
+        stored = await connected_app_client_repository.get(document_url)
         assert stored is not None
         assert stored.registration is ConnectedAppRegistration.CIMD
         assert stored.client_secret_hash is None

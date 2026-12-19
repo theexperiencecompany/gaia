@@ -5,7 +5,6 @@ address; call it immediately before every outbound request so DNS rebinding
 cannot slip past an earlier check (assert_public_http_url_sync for callers that
 cannot await, assert_safe_url_shape as the non-resolving pre-check).
 open_public_http_url applies the guard across a redirect chain.
-private_address_of names the private address a host resolves to, for refusing up front.
 
 assert_endpoint_url_allowed / assert_endpoint_url_shape guard an endpoint
 someone configured on purpose (an MCP server, a model provider): the caller
@@ -31,6 +30,10 @@ HTTP_SCHEMES = ("http", "https")
 # Opens one hop and yields its response. Streaming or buffered is the caller's
 # choice; ``client.stream("GET", url)`` is already this shape.
 ResponseOpener = Callable[[str], AbstractAsyncContextManager[httpx.Response]]
+
+
+class DnsResolutionFailed(ValueError):
+    """The host's name did not resolve: an outage to retry, unlike a refused address."""
 
 
 def _parse_http_host_port(url: str) -> tuple[str, int]:
@@ -71,23 +74,6 @@ def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 def _assert_ip_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
     if not _is_public(ip):
         raise ValueError(f"refusing to connect to non-public address {ip}")
-
-
-async def private_address_of(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    """Return an address host is or resolves to that is off the public internet, else None.
-
-    A host that resolves nowhere has no address to refuse: whatever dials it fails on its own.
-    """
-    try:
-        addresses = [ipaddress.ip_address(host)]
-    except ValueError:
-        try:
-            # getaddrinfo answers the same addresses whatever the port, so it is never observed.
-            resolved = await asyncio.to_thread(_resolve, host, 443)  # pragma: no mutate
-        except OSError:
-            return None
-        addresses = [ipaddress.ip_address(address) for address in resolved]
-    return next((ip for ip in addresses if not _is_public(ip)), None)
 
 
 # Resolve to the metadata service; refused before any lookup so a sync shape check sees them.
@@ -138,7 +124,7 @@ async def assert_endpoint_url_allowed(url: str, *, allow_private: bool) -> None:
     try:
         addresses = await asyncio.to_thread(_resolve, host, port)
     except OSError as e:
-        raise ValueError(f"DNS resolution failed: {e}") from e
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     for address in addresses:
         _assert_ip_allowed(ipaddress.ip_address(address), allow_private=allow_private)
 
@@ -206,7 +192,7 @@ async def assert_may_carry_credentials(url: str) -> None:
                 ipaddress.ip_address(a) for a in await asyncio.to_thread(_resolve, host, port)
             ]
         except OSError as e:
-            raise ValueError(f"DNS resolution failed: {e}") from e
+            raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     if not all(_is_local_network(address) for address in addresses):
         raise CredentialsNeedHttpsError
 
@@ -242,7 +228,7 @@ def assert_public_http_url_sync(url: str) -> None:
     try:
         addresses = _resolve(host, port)
     except OSError as e:
-        raise ValueError(f"DNS resolution failed: {e}") from e
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     for address in addresses:
         _assert_ip_public(ipaddress.ip_address(address))
 
@@ -253,6 +239,21 @@ async def assert_public_http_url(url: str) -> None:
     Resolves DNS off the event loop via asyncio.to_thread.
     """
     await asyncio.to_thread(assert_public_http_url_sync, url)
+
+
+async def resolve_public_addresses(host: str, port: int) -> list[str]:
+    """Resolve host once and return its addresses after proving every one is public."""
+    if host.lower().rstrip(".") in _METADATA_HOSTNAMES:
+        raise ValueError(f"refusing to connect to metadata host {host}")
+    try:
+        addresses = await asyncio.to_thread(_resolve, host, port)
+    except OSError as e:
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
+    if not addresses:
+        raise ValueError(f"DNS resolution returned no addresses for {host}")
+    for address in addresses:
+        _assert_ip_public(ipaddress.ip_address(address))
+    return addresses
 
 
 @asynccontextmanager

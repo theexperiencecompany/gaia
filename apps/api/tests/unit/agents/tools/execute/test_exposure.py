@@ -1,12 +1,10 @@
 """What an outside app (Connected apps) can reach through dispatch, and what GAIA's own callers keep."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from composio import Composio
-from composio_langchain import LangchainProvider
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, InjectedToolCallId, StructuredTool, tool
 import pytest
@@ -21,7 +19,6 @@ from app.agents.tools.core.registry import (
     WholeCategory,
 )
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
-from app.agents.tools.execute import resolver
 from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
 from app.agents.tools.execute.exposure import (
     access_level_categories,
@@ -31,13 +28,13 @@ from app.agents.tools.execute.exposure import (
 )
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
-from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
 from app.agents.tools.todo_tools import create_todo_tools
 from app.config.settings import settings
 from app.constants.connected_apps import ASK_TURN_GRAPH_PLUMBING
 from app.constants.execute import TICKET_APPROVE_NAME, TICKET_REVOKE_NAME
+from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
-from app.models.connected_app import ConnectedAppAccess
+from app.models.connected_app_models import ConnectedAppAccess
 from app.models.execute_models import (
     AllowedEffect,
     ConnectedApp,
@@ -457,110 +454,6 @@ async def test_a_connected_mcp_tool_named_like_an_unconnected_toolkit_runs(
     assert result.ok is True
 
 
-SCHEDULE_TWEET = "TWITTER_CUSTOM_SCHEDULE_TWEET"
-GATHER_CONTEXT = "TWITTER_CUSTOM_GATHER_CONTEXT"
-
-
-@pytest.fixture(scope="module")
-def twitter_custom_tools() -> list[BaseTool]:
-    """Build the Twitter custom tools the way production Composio does, offline."""
-    composio = Composio(provider=LangchainProvider(), api_key="offline")
-    return list(composio.tools.get(tools=register_twitter_custom_tools(composio), user_id=""))
-
-
-@pytest.fixture
-def twitter_composio(twitter_custom_tools: list[BaseTool]) -> MagicMock:
-    service = MagicMock()
-    service.get_tools = AsyncMock(return_value=twitter_custom_tools)
-    service.get_tools_by_name = AsyncMock(
-        side_effect=lambda names: [t for t in twitter_custom_tools if t.name in names]
-    )
-    return service
-
-
-@pytest.fixture
-async def twitter_registry(twitter_composio: MagicMock) -> AsyncIterator[ToolRegistry]:
-    """Load the Twitter toolkit into a registry the way a provider subagent does."""
-    built = ToolRegistry()
-    built.setup()
-    with (
-        patch("app.agents.tools.core.registry.get_composio_service", return_value=twitter_composio),
-        patch.object(built, "_index_category_tools", AsyncMock(return_value=None)),
-    ):
-        await built.register_provider_tools(toolkit_name="TWITTER", space_name="twitter")
-    with patch(
-        "app.agents.tools.execute.resolver.get_tool_registry", AsyncMock(return_value=built)
-    ):
-        yield built
-
-
-async def _dispatch_twitter(
-    name: str, space: ToolSpace, connected: dict[str, bool]
-) -> tuple[ToolExecutionResult, AsyncMock]:
-    connected["twitter"] = True
-    run = AsyncMock(return_value={"ok": True})
-    with (
-        patch("app.agents.tools.execute.dispatch.invoke_tool", run),
-        patch("app.agents.tools.execute.dispatch.record_observed_shape", AsyncMock()),
-        patch(
-            "app.agents.tools.execute.account_choice.get_account_record",
-            AsyncMock(return_value=None),
-        ),
-    ):
-        result = await _dispatch(name, space, {"text": "hi", "scheduled_time": "tomorrow"})
-    return result, run
-
-
-class TestWithheldProviderTool:
-    """A whole-exposed toolkit's tool that claims an effect it does not have stays with GAIA."""
-
-    async def test_an_outside_app_is_refused_the_tweet_scheduler_that_schedules_nothing(
-        self, twitter_registry: ToolRegistry, connected: dict[str, bool]
-    ) -> None:
-        assert twitter_registry.get_tool_meta(SCHEDULE_TWEET) is not None
-
-        result, run = await _dispatch_twitter(SCHEDULE_TWEET, EXTERNAL, connected)
-
-        assert result.error is not None
-        assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
-        run.assert_not_awaited()
-
-    @pytest.mark.usefixtures("no_approval_asked")
-    async def test_an_outside_app_still_runs_the_toolkits_other_tools(
-        self, twitter_registry: ToolRegistry, connected: dict[str, bool]
-    ) -> None:
-        result, run = await _dispatch_twitter(GATHER_CONTEXT, EXTERNAL, connected)
-
-        assert result.ok is True
-        run.assert_awaited_once()
-
-    async def test_gaias_own_agent_keeps_the_tweet_scheduler(
-        self, twitter_registry: ToolRegistry, connected: dict[str, bool]
-    ) -> None:
-        result, run = await _dispatch_twitter(SCHEDULE_TWEET, INTERNAL, connected)
-
-        assert result.ok is True
-        run.assert_awaited_once()
-
-    @pytest.mark.usefixtures("no_approval_asked")
-    async def test_materialized_on_demand_it_is_refused_too(
-        self, twitter_composio: MagicMock, connected: dict[str, bool]
-    ) -> None:
-        resolver._materialized_composio_tools.clear()
-        with patch(
-            "app.agents.tools.execute.resolver.get_composio_service",
-            return_value=twitter_composio,
-        ):
-            refused, refused_run = await _dispatch_twitter(SCHEDULE_TWEET, EXTERNAL, connected)
-            allowed, _ = await _dispatch_twitter(GATHER_CONTEXT, EXTERNAL, connected)
-        resolver._materialized_composio_tools.clear()
-
-        assert refused.error is not None
-        assert refused.error.kind is DispatchErrorKind.NOT_EXPOSED
-        refused_run.assert_not_awaited()
-        assert allowed.ok is True
-
-
 class TestSchemaRead:
     async def test_returns_the_contract_of_an_exposed_tool(
         self, connected: dict[str, bool]
@@ -951,10 +844,15 @@ def _turn_machinery(registry: ToolRegistry) -> set[str]:
     }
 
 
+#: Graph-bound tools an app's ask is refused: answering an open item is the user's own decision.
+REFUSED_IN_AN_ASK = frozenset({ANSWER_OPEN_ITEM_TOOL_NAME})
+
+
 def test_the_turn_machinery_is_what_the_graphs_bind_to_run_a_turn(registry: ToolRegistry) -> None:
-    """The graph plumbing an ask runs is exactly what the graphs bind outside the registry."""
+    """The graphs bind outside the registry exactly the plumbing an ask runs and the tools it is refused."""
     assert _turn_machinery(registry) == {
         *ASK_TURN_GRAPH_PLUMBING,
+        *REFUSED_IN_AN_ASK,
         "execute",
         "finish_task",
         "get_tool_schema",
@@ -963,8 +861,17 @@ def test_the_turn_machinery_is_what_the_graphs_bind_to_run_a_turn(registry: Tool
 
 @pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_every_tool_of_the_turn_machinery(registry: ToolRegistry) -> None:
-    for name in _turn_machinery(registry):
+    for name in _turn_machinery(registry) - REFUSED_IN_AN_ASK:
         assert await ask_turn_refusal(None, GRANT, name, {}, CONVERSATION) is None, name
+
+
+@pytest.mark.usefixtures("live_ask_grant")
+@pytest.mark.parametrize("name", sorted(REFUSED_IN_AN_ASK))
+async def test_an_apps_ask_cannot_answer_the_users_open_items(name: str) -> None:
+    refusal = await ask_turn_refusal(USER_ID, GRANT, name, {}, CONVERSATION)
+
+    assert refusal is not None
+    assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
 
 
 @pytest.mark.usefixtures("live_ask_grant")

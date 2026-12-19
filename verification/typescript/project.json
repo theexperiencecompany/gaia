@@ -1,0 +1,49 @@
+{
+  "name": "verification-typescript",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "verification/typescript",
+  "projectType": "library",
+  "tags": ["scope:typescript"],
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm exec tla '*/*.tla.ts' -noGenerateSpecTE",
+        "cwd": "{projectRoot}"
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/libs/shared/ts/src/**/*.ts",
+        "{workspaceRoot}/apps/web/src/features/onboarding/**/*.ts",
+        {
+          "externalDependencies": ["tla"]
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "ts-build-test",
+          "check": "formal-ts",
+          "area": "tests"
+        }
+      }
+    },
+    "type-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node \"$NX_WORKSPACE_ROOT/scripts/ts/type-check.mjs\" --noEmit",
+        "cwd": "{projectRoot}"
+      },
+      "cache": true
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "biome check .",
+        "cwd": "{projectRoot}"
+      },
+      "cache": true,
+      "inputs": ["default", "{workspaceRoot}/biome.json"]
+    }
+  }
+}

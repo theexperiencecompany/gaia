@@ -14,6 +14,7 @@ from app.models.message_models import FileData, SelectedCalendarEventData, Selec
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
 from app.models.workflow_trigger_models import WorkflowTriggerContext
+from app.utils.timezone import ValidTimezone
 from shared.py.analytics.catalog.attribution import Attribution
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome
@@ -153,7 +154,7 @@ class WorkflowRun(BaseModel):
     # The execution record this run closes; its tool calls are recorded under this id.
     execution_id: str = Field(min_length=1)
     # The zone the run's clock reads, resolved by the fire.
-    timezone: str = Field(min_length=1)
+    timezone: ValidTimezone
     trigger: WorkflowTriggerContext
     # Who fired it, so the run that answers the fire is attributed to its schedule, trigger or user.
     attribution: Attribution
@@ -169,15 +170,14 @@ class WorkflowFired(_Entry):
 
 
 class TodoReportForm(StrEnum):
-    """What a tracked todo's run owes the user: a write-up, or its report as the todo's guidance formed it."""
+    """The report form a run logged before every report became a write-up; read from old entries only."""
 
     WRITE_UP = "write_up"
-    # The reply only decides whether the report goes; the report goes as written.
     AS_WRITTEN = "as_written"
 
 
 class TodoRun(BaseModel):
-    """One run of a tracked todo: the todo, the run, what woke it and the report it owes."""
+    """One run of a tracked todo: the todo, the run and what woke it."""
 
     model_config = WIRE_CONFIG
 
@@ -189,7 +189,6 @@ class TodoRun(BaseModel):
     # Read when the run starts: a run that completes its todo tears its watches down.
     runs_once: bool
     wake: TodoRunWake
-    report_form: TodoReportForm
     attribution: Attribution
     # URGENT when an event the trigger gate let through quiet hours woke the run.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -290,9 +289,6 @@ class WorkFinished(_Entry):
     note: str = ""
     # The run's own word that its report holds nothing for the user.
     nothing_for_user: bool = False
-    # Set by the retired background browser job, whose own result was told later. Kept so
-    # logged entries stay readable (extra fields are forbidden); nothing sets it now.
-    result_follows: bool = False
     # The image the work generated, shown in the work's bubble.
     image: ImageData | None = None
     # A chat run that left its proposals to the user: the decision starts the work that carries
@@ -367,6 +363,9 @@ class ReplySettled(_Entry):
     # The seqs of the inputs this reply answered, as its closures named them; None on a settle
     # written before, which settles every input through.
     answered_seqs: tuple[int, ...] | None = None
+    # The files the replying model attached; the reply sends exactly these. None on a settle
+    # written before attaching existed, which sent every file its work wrote.
+    attached: tuple[str, ...] | None = None
 
     @model_validator(mode="after")
     def _answers_unless_cut_short(self) -> "ReplySettled":
@@ -472,13 +471,8 @@ class FinishedWork(BaseModel):
     decided_approvals: tuple[str, ...] = ()
 
 
-class AmendedApproval(BaseModel):
-    """An approval the user approved with a change, by the seq that decided it: its work owes them a re-ask."""
-
-    model_config = WIRE_CONFIG
-
-    seq: int = Field(ge=1)
-    approval_id: str
+# Fields a stored state may still carry from before their removal (extra keys are forbidden).
+_RETIRED_STATE_FIELDS = frozenset({"amended_approvals"})
 
 
 class ConversationState(BaseModel):
@@ -503,8 +497,14 @@ class ConversationState(BaseModel):
     unsettled_fires: tuple[int, ...] = ()
     # How many approvals were asked since none was open: the next request takes the number after it.
     approvals_asked: int = Field(default=0, ge=0)
-    # Approvals live work decided as approved with a change since the last settle or stop.
-    amended_approvals: tuple[AmendedApproval, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired_fields(cls, value: object) -> object:
+        """Read a state stored before a field was retired: its key is dropped, the next write omits it."""
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key not in _RETIRED_STATE_FIELDS}
+        return value
 
     @property
     def owed_answers(self) -> frozenset[str]:
@@ -529,11 +529,6 @@ class ConversationState(BaseModel):
     def asking(self) -> tuple[str, ...]:
         """Return the pending approvals in the one order every surface numbers them: the screen's."""
         return tuple(approval for item in self.work for approval in item.pending_approvals)
-
-    @property
-    def owes_re_ask(self) -> bool:
-        """Whether live work owes the user a re-ask: a card it asked was approved with a change since the last settle."""
-        return bool(self.amended_approvals)
 
 
 class KickStep(BaseModel):
@@ -655,6 +650,8 @@ class Batch(BaseModel):
     end: int = Field(ge=1)
     waking: tuple[LoggedEntry, ...]
     first_at: AwareDatetime
+    #: What the batch's plain yes or no already decided, told to each of its runs.
+    decided: str | None = None
 
 
 class PreemptHint(BaseModel):

@@ -283,6 +283,67 @@
             ],
             "default": null,
             "title": "Executor Active Ms"
+          },
+          "turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Turns"
+          },
+          "segments": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Segments"
+          },
+          "spawns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Spawns"
+          },
+          "checkins": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Checkins"
+          },
+          "watch_cut": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Watch Cut"
           }
         },
         "required": [
@@ -415,6 +476,67 @@
             ],
             "default": null,
             "title": "Executor Active Ms"
+          },
+          "turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Turns"
+          },
+          "segments": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Segments"
+          },
+          "spawns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Spawns"
+          },
+          "checkins": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Checkins"
+          },
+          "watch_cut": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Watch Cut"
           },
           "reason": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
@@ -3412,6 +3534,24 @@
       }
     },
     {
+      "event": "desktop_update:restarted",
+      "class": "DesktopUpdateRestarted",
+      "owner": "web",
+      "domain": "desktop_update",
+      "description": "The user restarted the desktop app to install a downloaded update.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user restarted the desktop app to install a downloaded update.",
+        "properties": {},
+        "title": "DesktopUpdateRestarted",
+        "type": "object"
+      }
+    },
+    {
       "event": "device:approved",
       "class": "DeviceApproved",
       "owner": "server",
@@ -5283,6 +5423,7 @@
               "github_releases",
               "download",
               "/login",
+              "/desktop-login",
               "/signup",
               "/c"
             ],
@@ -5599,9 +5740,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"
@@ -6812,11 +6951,6 @@
             "title": "Reminder Id",
             "type": "string"
           },
-          "agent": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Agent",
-            "type": "string"
-          },
           "destination": {
             "anyOf": [
               {
@@ -6837,9 +6971,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"
@@ -6853,8 +6985,7 @@
           }
         },
         "required": [
-          "reminder_id",
-          "agent"
+          "reminder_id"
         ],
         "title": "ReminderCompleted",
         "type": "object"
@@ -7318,7 +7449,8 @@
           "setting": {
             "enum": [
               "popup_shortcut",
-              "app_icon"
+              "app_icon",
+              "wake_word"
             ],
             "title": "Setting",
             "type": "string"
@@ -7335,6 +7467,18 @@
             ],
             "default": null,
             "title": "App Icon Id"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
           }
         },
         "required": [
@@ -8763,6 +8907,24 @@
       }
     },
     {
+      "event": "todos:app_learner_provisioned",
+      "class": "TodosAppLearnerProvisioned",
+      "owner": "server",
+      "domain": "todos",
+      "description": "The user's app learner tracked todo exists and watches for app accounts connecting.",
+      "previous_names": [],
+      "budget_per_user_day": 2,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user's app learner tracked todo exists and watches for app accounts connecting.",
+        "properties": {},
+        "title": "TodosAppLearnerProvisioned",
+        "type": "object"
+      }
+    },
+    {
       "event": "todos:chat_opened",
       "class": "TodosChatOpened",
       "owner": "server",
@@ -9046,9 +9208,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"
@@ -10745,9 +10905,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "recent_activity",
                   "priority",
-                  "active_in_app",
                   "no_chat_app"
                 ],
                 "type": "string"

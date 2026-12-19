@@ -197,7 +197,7 @@ async def learn_scout(
     now = datetime.now(UTC)
     prompt = SCOUT_LEARN_PROMPT.format(
         app=integration.name,
-        today=Timezone.parse(user.timezone).localize(now).date().isoformat(),
+        today=Timezone.parse_strict(user.timezone).localize(now).date().isoformat(),
         timezone=user.timezone,
         criterion_chars=SCOUT_CRITERION_MAX_CHARS,
     )

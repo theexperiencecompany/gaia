@@ -54,7 +54,7 @@ from app.services.todos.todo_service import (
     todo_responses,
     user_todo_counts,
 )
-from app.services.tracked_todo_service import tracked_todo_service
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.workflow.service import WorkflowService
 from app.utils.errors import AppError
 from app.utils.log_identifiers import user_text_shape
@@ -76,13 +76,12 @@ def get_todo_day_window(
     timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> TodoDayWindow:
     """The caller's todo day on their home timezone."""
-    return TodoDayWindow.for_timezone(Timezone.parse(timezone), datetime.now(UTC))
+    return TodoDayWindow.for_timezone(Timezone.parse_strict(timezone), datetime.now(UTC))
 
 
 # Counts endpoint for efficient dashboard data
 @router.get("/todos/counts")
 async def get_todo_counts(
-    response: Response,
     user_id: Annotated[str, Depends(get_user_id)],
     window: Annotated[TodoDayWindow, Depends(get_todo_day_window)],
 ) -> TodoCounts:
@@ -90,7 +89,6 @@ async def get_todo_counts(
     Get all todo counts for dashboard/sidebar in a single efficient call.
     Returns inbox count, today count, upcoming count, and completed count.
     """
-    response.headers["Cache-Control"] = "private, max-age=10"
     log.set(user={"id": user_id}, todo={"operation": "counts"})
     try:
         return await user_todo_counts(user_id, window)
@@ -363,7 +361,7 @@ async def update_todo(
         # If this is a tracked todo and scheduled_at changed, reschedule ARQ job
         if updates.scheduled_at is not None and updated_todo.vfs_path:
             try:
-                await tracked_todo_service.schedule_execution(todo_id, updates.scheduled_at)
+                await schedule_execution(todo_id, updates.scheduled_at)
             except Exception as e:
                 log.warning(
                     f"{LogTag.TODO} Failed to reschedule todo after update",

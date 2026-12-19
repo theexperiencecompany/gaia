@@ -18,16 +18,25 @@ import asyncio
 import contextlib
 import json
 
+from pydantic import BaseModel, ValidationError
+
 from app.constants.log_tags import LogTag
 from app.constants.websocket import (
     WEBSOCKET_BROADCAST_CHANNEL,
     WEBSOCKET_LISTENER_RESUBSCRIBE_SECONDS,
 )
 from app.core.websocket_manager import websocket_manager
-from app.db.redis import redis_cache
+from app.db.redis import PubSubMessage, redis_cache
 from shared.py.wide_events import log, log_context
 
 _listener_task: asyncio.Task[None] | None = None
+
+
+class _Broadcast(BaseModel):
+    """A broadcast as published: the user it is for and the frame to write to their sockets."""
+
+    user_id: str
+    message: dict[str, object]
 
 
 async def _dispatch(raw: str) -> None:
@@ -49,18 +58,20 @@ async def _dispatch(raw: str) -> None:
                 raw_length=len(raw),
             )
             return
-        user_id = payload.get("user_id")
-        message = payload.get("message")
-        if not isinstance(user_id, str) or not isinstance(message, dict):
+        try:
+            broadcast = _Broadcast.model_validate(payload)
+        except ValidationError:
             log.warning(
                 f"{LogTag.STARTUP} Dropped WebSocket broadcast missing user_id or message",
                 reason="invalid_payload",
             )
             return
-        log.set(user={"id": user_id})
+        log.set(user={"id": broadcast.user_id})
         # Sockets reached on THIS pod; zero is normal and means the user is
         # connected elsewhere (or not at all), not that delivery failed.
-        log.set(result_count=await websocket_manager.deliver_local(user_id, message))
+        log.set(
+            result_count=await websocket_manager.deliver_local(broadcast.user_id, broadcast.message)
+        )
 
 
 async def _consume() -> None:
@@ -72,7 +83,9 @@ async def _consume() -> None:
     await pubsub.subscribe(WEBSOCKET_BROADCAST_CHANNEL)
     try:
         while True:
-            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+            message: PubSubMessage | None = await pubsub.get_message(
+                ignore_subscribe_messages=True, timeout=1.0
+            )
             if message is None or message.get("type") != "message":
                 continue
             raw = message["data"]

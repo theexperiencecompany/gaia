@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
-import time_machine
 
 from app.constants import todos as todo_constants
 from app.constants.todos import (
@@ -25,8 +24,6 @@ from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
-    SUB_TODO_PARENT_WAKE_DELAY,
-    TodoActivityEvent,
     TodoCompleter,
     WaitingOn,
 )
@@ -67,13 +64,13 @@ from app.services.tracked_todo_service import (
     tracked_todo_service,
 )
 from app.services.triggers.subscription_service import SubscriptionError
-from app.utils.occurrence import occurrence_stamp
 from shared.py.analytics import UserId
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event
 
 _MOD = "app.services.tracked_todo_service"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 
 
 def _todo_doc(**overrides: object) -> TodoDocument:
@@ -92,7 +89,7 @@ def _todo_doc(**overrides: object) -> TodoDocument:
         "due_date": None,
     }
     data.update(overrides)
-    return TodoDocument.model_validate(data)
+    return TodoDocument.model_validate(closed_when_completed(data))
 
 
 def _todo_response(**overrides: object) -> TodoResponse:
@@ -125,16 +122,12 @@ def mock_deps():
     with (
         patch(f"{_MOD}.TodoService.create_todo", new_callable=AsyncMock) as m_create,
         patch(f"{_MOD}.update_canvas_embedding", new_callable=AsyncMock) as m_store,
-        patch(f"{_MOD}.set_canvas_completed", new_callable=AsyncMock) as m_mark,
         patch(f"{_MOD}.schedule_gaia_tasks_sync", new_callable=MagicMock) as m_sync,
-        patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as m_pool,
         # create=True: append_activity is imported into the service only on
         # this branch. The regression lane runs these tests against base,
         # where the name is absent, and an erroring fixture is not proof.
         patch(f"{_MOD}.append_activity", new_callable=AsyncMock, create=True) as m_append_activity,
         patch(f"{_MOD}.append_log", new_callable=AsyncMock) as m_append_log,
-        patch(f"{_MOD}.teardown_subscriptions", new_callable=AsyncMock) as m_teardown,
-        patch(f"{_MOD}.record_todo_activity", new_callable=AsyncMock) as m_record,
         # Most tests pin what a create writes, not the next-step rule; the class that
         # pins the rule points this at the real check.
         patch(f"{_MOD}.require_open_state") as m_open_state,
@@ -143,13 +136,9 @@ def mock_deps():
             open_state=m_open_state,
             create=m_create,
             store=m_store,
-            mark=m_mark,
             sync=m_sync,
-            pool=m_pool,
             append_activity=m_append_activity,
             append_log=m_append_log,
-            teardown=m_teardown,
-            record=m_record,
         )
 
 
@@ -266,7 +255,7 @@ class TestCreateThreadTodo:
         """The caller has to act on the kept todo, so the error carries its id."""
         mock_deps.create.return_value = _todo_response()
         watch.register.side_effect = SubscriptionError("could not register")
-        watch.delete.side_effect = RuntimeError("mongo down")
+        watch.delete.side_effect = RuntimeError("db down")
 
         with (
             patch(f"{_MOD}.log") as log_mock,
@@ -289,7 +278,7 @@ class TestCreateThreadTodo:
             "tracked_todo.unwatched_discard_failed",
             todo_id=TODO_ID,
             user_id=USER_ID,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
 
@@ -321,6 +310,20 @@ class TestACreateForACompletedRefReopensIt:
         ) as reopen:
             reopen.return_value = _todo_response(title="Sam wrote back")
             yield reopen
+
+    async def test_a_create_that_may_not_reopen_reports_the_completed_todo(
+        self, mock_repo, mock_deps
+    ) -> None:
+        """The caller needs the todo it collided with — that is what it shows the model."""
+        done = _closed_thread_todo()
+        mock_repo.find_latest_by_external_ref = AsyncMock(return_value=done)
+
+        with pytest.raises(ExternalRefTakenError) as taken:
+            await TrackedTodoService.create_tracked_todo(
+                USER_ID, "Learn the user", external_ref=_THREAD, reopen_completed=False
+            )
+
+        assert taken.value.existing is done
 
     async def test_it_reopens_the_refs_completed_todo_as_the_create(
         self, mock_repo, mock_deps, reopen
@@ -355,6 +358,7 @@ class TestACreateForACompletedRefReopensIt:
             "title",
             "labels",
             "delivery",
+            "reads_only_from_apps",
             "parent_todo_id",
         }
         assert update.title == "Sam wrote back"
@@ -364,8 +368,20 @@ class TestACreateForACompletedRefReopensIt:
         assert update.scheduled_at == _NEXT_CHECK and update.waiting_on is WaitingOn.EVENT
         assert update.recurrence is None and update.due_date is None
         assert update.expires_at is None
+        # A create that does not ask for it leaves the ref's todo writable, as a new one would.
+        assert update.reads_only_from_apps is False
         # A reopen is a fresh start: no retries carried from before.
         assert update.gaia_retry_count == 0
+
+    async def test_a_read_only_create_reopens_the_refs_todo_under_the_same_restriction(
+        self, mock_repo, mock_deps, reopen
+    ) -> None:
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID, "Learn the user", external_ref=_THREAD, reads_only_from_apps=True
+        )
+
+        update = reopen.await_args.args[1]
+        assert update.reads_only_from_apps is True
 
     async def test_project_description_references_and_priority_apply_only_when_given(
         self, mock_repo, mock_deps, reopen
@@ -439,7 +455,9 @@ class TestACreateForACompletedRefReopensIt:
     async def test_an_open_newest_todo_leaves_the_insert_to_refuse_the_create(
         self, mock_repo, mock_deps, reopen
     ):
-        mock_repo.find_latest_by_external_ref.return_value = _closed_thread_todo(completed=False)
+        mock_repo.find_latest_by_external_ref.return_value = _closed_thread_todo(
+            completed=False, completed_at=None
+        )
         mock_deps.create.return_value = _todo_response()
 
         with patch(f"{_MOD}.watch_external_ref", new_callable=AsyncMock):
@@ -547,7 +565,6 @@ class TestReopenForItsRef:
         )
         row = seams.index.await_args.args[0]
         assert row.todo_id == _REOPENED_ID and row.user_id == USER_ID
-        assert row.title == seams.doc.title
         assert row.text.startswith(seams.doc.canvas_content or "")
         (user, event), _ = seams.capture.call_args
         assert user == UserId(USER_ID)
@@ -761,6 +778,21 @@ class TestCreateTrackedTodo:
             {"scheduled_at", "recurrence", "due_date", "expires_at"}
         )
 
+    async def test_the_apps_read_only_flag_is_saved_with_the_insert(
+        self, mock_repo, mock_deps
+    ) -> None:
+        """A flag written after the insert would leave the todo writable to apps when that write failed."""
+        mock_deps.create.return_value = _todo_response()
+
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID, "Prepare Q3 report", reads_only_from_apps=True
+        )
+
+        inserted: TodoModel = mock_deps.create.call_args.args[0]
+        assert inserted.reads_only_from_apps is True
+        update = mock_repo.update.await_args.kwargs["update"]
+        assert "reads_only_from_apps" not in update.model_fields_set
+
     @pytest.mark.parametrize(
         ("conversation_id", "actor"),
         [("00f7c88f-4ac1-4169", "GAIA in conversation 00f7c88f"), (None, "GAIA")],
@@ -874,7 +906,7 @@ class TestCreateTrackedTodo:
 
         mock_deps.store.assert_awaited_once()
         row = mock_deps.store.call_args.args[0]
-        assert (row.todo_id, row.user_id, row.title) == (TODO_ID, USER_ID, "Prepare Q3 report")
+        assert (row.todo_id, row.user_id) == (TODO_ID, USER_ID)
         mock_deps.sync.assert_called_once_with(USER_ID)
 
     async def test_a_new_todo_is_inserted_with_the_description_project_and_priority_given(
@@ -1054,18 +1086,14 @@ class TestReconcileParentCompletion:
 
     async def test_an_open_parent_keeps_the_newborn(self, mock_repo):
         mock_repo.get.return_value = _parent()
-        with patch.object(
-            TrackedTodoService, "complete_tracked_todo", new_callable=AsyncMock
-        ) as complete:
+        with patch(f"{_MOD}.complete_tracked_todo", new_callable=AsyncMock) as complete:
             await _reconcile_parent_completion(USER_ID, _PARENT_ID, _CHILD_ID)
 
         complete.assert_not_awaited()
 
     async def test_a_parent_completed_mid_create_completes_the_newborn(self, mock_repo):
         mock_repo.get.return_value = _parent().model_copy(update={"completed": True})
-        with patch.object(
-            TrackedTodoService, "complete_tracked_todo", new_callable=AsyncMock
-        ) as complete:
+        with patch(f"{_MOD}.complete_tracked_todo", new_callable=AsyncMock) as complete:
             await _reconcile_parent_completion(USER_ID, _PARENT_ID, _CHILD_ID)
 
         assert complete.await_args.args[:2] == (_CHILD_ID, USER_ID)
@@ -1077,9 +1105,7 @@ class TestReconcileParentCompletion:
 
     async def test_a_parent_deleted_mid_create_completes_the_newborn(self, mock_repo):
         mock_repo.get.return_value = None
-        with patch.object(
-            TrackedTodoService, "complete_tracked_todo", new_callable=AsyncMock
-        ) as complete:
+        with patch(f"{_MOD}.complete_tracked_todo", new_callable=AsyncMock) as complete:
             await _reconcile_parent_completion(USER_ID, _PARENT_ID, _CHILD_ID)
 
         complete.assert_awaited_once()
@@ -1165,194 +1191,6 @@ class TestCreateSubTodo:
         mock_deps.create.assert_not_awaited()
 
 
-class TestCompletingAParentCompletesItsSubTodos:
-    """A sub-todo does not outlive its parent: completion goes through the one completion path."""
-
-    async def test_each_open_sub_todo_is_completed_and_stops_watching(self, mock_repo, mock_deps):
-        docs = {_PARENT_ID: _parent(), _CHILD_ID: _child()}
-        mock_repo.get.side_effect = lambda todo_id, user_id: docs.get(todo_id)
-        mock_repo.find_sub_todos.side_effect = lambda user_id, parent_ids: (
-            [docs[_CHILD_ID]] if parent_ids == [_PARENT_ID] else []
-        )
-
-        async def _write(todo_id: str, *, user_id: str, update: object) -> None:
-            docs[todo_id] = docs[todo_id].model_copy(update={"completed": True})
-
-        mock_repo.update.side_effect = _write
-
-        await TrackedTodoService.complete_tracked_todo(
-            _PARENT_ID, USER_ID, "Desk retired", by=TodoCompleter.GAIA
-        )
-
-        completed = [c.args[0] for c in mock_repo.update.await_args_list]
-        assert completed == [_CHILD_ID, _PARENT_ID]
-        assert [c.kwargs["update"].completed_by for c in mock_repo.update.await_args_list] == [
-            TodoCompleter.GAIA,
-            TodoCompleter.GAIA,
-        ]
-        assert [c.args[0] for c in mock_deps.teardown.await_args_list] == [_CHILD_ID, _PARENT_ID]
-        child_entry = mock_deps.record.await_args_list[0].args
-        assert child_entry == (
-            _CHILD_ID,
-            USER_ID,
-            TodoActivityEvent.COMPLETED,
-            'Parent "Inbox desk" completed: Desk retired',
-        )
-        assert mock_repo.find_sub_todos.await_args_list[0] == call(USER_ID, [_PARENT_ID])
-
-    async def test_a_sub_todo_already_completed_is_left_alone(self, mock_repo, mock_deps):
-        docs = {_PARENT_ID: _parent(), _CHILD_ID: _child(completed=True)}
-        mock_repo.get.side_effect = lambda todo_id, user_id: docs.get(todo_id)
-        mock_repo.find_sub_todos.return_value = [docs[_CHILD_ID]]
-
-        await TrackedTodoService.complete_tracked_todo(
-            _PARENT_ID, USER_ID, "Desk retired", by=TodoCompleter.GAIA
-        )
-
-        assert [c.args[0] for c in mock_repo.update.await_args_list] == [_PARENT_ID]
-
-    async def test_a_sub_todo_created_while_the_parent_closes_is_completed_too(
-        self, mock_repo, mock_deps
-    ):
-        docs = {_PARENT_ID: _parent(), _CHILD_ID: _child()}
-        mock_repo.get.side_effect = lambda todo_id, user_id: docs.get(todo_id)
-        mock_repo.find_sub_todos.side_effect = [[], [docs[_CHILD_ID]], [], []]
-
-        await TrackedTodoService.complete_tracked_todo(
-            _PARENT_ID, USER_ID, "Desk retired", by=TodoCompleter.GAIA
-        )
-
-        assert [c.args[0] for c in mock_repo.update.await_args_list] == [_PARENT_ID, _CHILD_ID]
-        assert mock_repo.update.await_args_list[1].kwargs["update"].completed_by is (
-            TodoCompleter.GAIA
-        )
-        assert mock_deps.record.await_args_list[1] == call(
-            _CHILD_ID,
-            USER_ID,
-            TodoActivityEvent.COMPLETED,
-            'Parent "Inbox desk" completed: Desk retired',
-        )
-
-
-class TestACompletedSubTodoReportsToItsParent:
-    async def test_the_parents_timeline_gets_the_sub_todos_outcome(self, mock_repo, mock_deps):
-        mock_repo.get.return_value = _child()
-
-        await TrackedTodoService.complete_tracked_todo(
-            _CHILD_ID, USER_ID, "Sam confirmed Friday", by=TodoCompleter.GAIA
-        )
-
-        assert mock_deps.record.await_args_list == [
-            call(_CHILD_ID, USER_ID, TodoActivityEvent.COMPLETED, "Sam confirmed Friday"),
-            call(
-                _PARENT_ID,
-                USER_ID,
-                TodoActivityEvent.SUB_TODO_COMPLETED,
-                f'"Reply to Sam" ({_CHILD_ID}): Sam confirmed Friday',
-            ),
-        ]
-
-    async def test_a_top_level_todo_reports_nowhere(self, mock_repo, mock_deps):
-        mock_repo.get.return_value = _parent()
-
-        await TrackedTodoService.complete_tracked_todo(
-            _PARENT_ID, USER_ID, "Desk retired", by=TodoCompleter.GAIA
-        )
-
-        assert mock_deps.record.await_args_list == [
-            call(_PARENT_ID, USER_ID, TodoActivityEvent.COMPLETED, "Desk retired")
-        ]
-
-
-class TestACompletedSubTodoWakesAParentThatWaitsOnIt:
-    @pytest.fixture
-    def parents(self, mock_repo):
-        """Serve the child by id and the parent as the test sets it up."""
-        docs = {_CHILD_ID: _child(), _PARENT_ID: _parent()}
-        mock_repo.get.side_effect = lambda todo_id, user_id: docs[todo_id]
-        return docs
-
-    @pytest.fixture
-    def armed(self):
-        with patch.object(TrackedTodoService, "schedule_execution", AsyncMock()) as armed:
-            yield armed
-
-    async def test_the_parent_runs_soon_after_instead_of_at_its_backup_check(
-        self, mock_repo, mock_deps, parents, armed
-    ):
-        """Seen in real use: a parent waiting on its sub-todos only heard of a finished one at its next run."""
-        frozen = datetime(2026, 11, 6, 9, 0, tzinfo=UTC)
-        parents[_PARENT_ID] = _parent(
-            waiting_on=WaitingOn.SUB_TODOS, scheduled_at=frozen + timedelta(days=5)
-        )
-
-        with time_machine.travel(frozen, tick=False):
-            await TrackedTodoService.complete_tracked_todo(
-                _CHILD_ID, USER_ID, "Sam confirmed", by=TodoCompleter.GAIA
-            )
-
-        wake_at = frozen + SUB_TODO_PARENT_WAKE_DELAY
-        assert call(_PARENT_ID, user_id=USER_ID) in mock_repo.get.await_args_list
-        assert mock_repo.update.await_args_list[-1] == call(
-            _PARENT_ID, user_id=USER_ID, update=TodoUpdate(scheduled_at=wake_at)
-        )
-        armed.assert_awaited_once_with(_PARENT_ID, wake_at)
-
-    async def test_a_parent_waiting_on_something_else_is_left_alone(
-        self, mock_repo, mock_deps, parents, armed
-    ):
-        parents[_PARENT_ID] = _parent(
-            waiting_on=WaitingOn.TIME, scheduled_at=datetime.now(UTC) + timedelta(days=5)
-        )
-
-        await TrackedTodoService.complete_tracked_todo(
-            _CHILD_ID, USER_ID, "Sam confirmed", by=TodoCompleter.GAIA
-        )
-
-        armed.assert_not_awaited()
-        assert _PARENT_ID not in [c.args[0] for c in mock_repo.update.await_args_list]
-
-    async def test_a_parent_already_due_sooner_is_not_pushed_later(
-        self, mock_repo, mock_deps, parents, armed
-    ):
-        parents[_PARENT_ID] = _parent(
-            waiting_on=WaitingOn.SUB_TODOS, scheduled_at=datetime.now(UTC) + timedelta(seconds=5)
-        )
-
-        await TrackedTodoService.complete_tracked_todo(
-            _CHILD_ID, USER_ID, "Sam confirmed", by=TodoCompleter.GAIA
-        )
-
-        armed.assert_not_awaited()
-
-    async def test_a_parent_due_exactly_at_the_wake_time_is_left_as_it_is(
-        self, mock_repo, mock_deps, parents, armed
-    ):
-        frozen = datetime(2026, 11, 6, 9, 0, tzinfo=UTC)
-        parents[_PARENT_ID] = _parent(
-            waiting_on=WaitingOn.SUB_TODOS, scheduled_at=frozen + SUB_TODO_PARENT_WAKE_DELAY
-        )
-
-        with time_machine.travel(frozen, tick=False):
-            await TrackedTodoService.complete_tracked_todo(
-                _CHILD_ID, USER_ID, "Sam confirmed", by=TodoCompleter.GAIA
-            )
-
-        armed.assert_not_awaited()
-        assert _PARENT_ID not in [c.args[0] for c in mock_repo.update.await_args_list]
-
-    async def test_a_parent_that_is_already_closed_is_left_alone(
-        self, mock_repo, mock_deps, parents, armed
-    ):
-        parents[_PARENT_ID] = _parent(waiting_on=WaitingOn.SUB_TODOS, completed=True)
-
-        await TrackedTodoService.complete_tracked_todo(
-            _CHILD_ID, USER_ID, "Sam confirmed", by=TodoCompleter.GAIA
-        )
-
-        armed.assert_not_awaited()
-
-
 class TestTheSummaryCollapsesSubTodos:
     """Sub-todos would push every other todo out of the 15 the agent sees; they fold under a count."""
 
@@ -1397,7 +1235,7 @@ class TestTheSummaryCollapsesSubTodos:
         assert summary.split("\n")[1] == (
             '  "Prepare Q3 report" [work] (2d old, updated 0d ago)'
             " | next check in 3d"
-            " | ID: todo-1 | files: /workspace/gaia-tasks/prepare-q3-report-todo-1/"
+            " | ID: d7071d09ca908f903e13d1b4 | files: /workspace/gaia-tasks/prepare-q3-report-3e13d1b4/"
         )
 
     async def test_a_todo_waiting_on_the_user_shows_the_question_its_run_asked(self, mock_repo):
@@ -1463,107 +1301,6 @@ class TestStartingCanvas:
         )
 
 
-class TestCompleteTrackedTodo:
-    async def test_false_for_missing_todo(self, mock_repo, mock_deps):
-        assert (
-            await TrackedTodoService.complete_tracked_todo(
-                TODO_ID, USER_ID, "done", by=TodoCompleter.GAIA
-            )
-            is False
-        )
-        mock_deps.record.assert_not_awaited()
-
-    async def test_idempotent_for_already_completed(self, mock_repo, mock_deps):
-        mock_repo.get.return_value = _todo_doc(completed=True)
-
-        assert (
-            await TrackedTodoService.complete_tracked_todo(
-                TODO_ID, USER_ID, "done", by=TodoCompleter.GAIA
-            )
-            is True
-        )
-        mock_deps.record.assert_not_awaited()
-        mock_repo.update.assert_not_awaited()
-
-    async def test_appends_log_marks_completed_and_keeps_its_folder_label(
-        self, mock_repo, mock_deps
-    ):
-        mock_repo.get.return_value = _todo_doc()
-
-        ok = await TrackedTodoService.complete_tracked_todo(
-            TODO_ID, USER_ID, "Wrapped it up", by=TodoCompleter.GAIA
-        )
-
-        assert ok is True
-        assert mock_repo.get.await_args_list[0] == call(TODO_ID, user_id=USER_ID)
-        mock_deps.record.assert_awaited_once_with(
-            TODO_ID, USER_ID, TodoActivityEvent.COMPLETED, "Wrapped it up"
-        )
-
-        update = mock_repo.update.await_args.kwargs["update"]
-        assert update.completed is True
-        assert update.completed_at is not None
-        assert update.vfs_path == f"/workspace/gaia-tasks/{TODO_ID}"
-        mock_deps.mark.assert_awaited_once_with(TODO_ID, completed=True)
-        mock_deps.sync.assert_called_once_with(USER_ID)
-
-    @pytest.mark.parametrize("by", list(TodoCompleter))
-    async def test_the_completion_records_who_finished_it(self, mock_repo, mock_deps, by):
-        mock_repo.get.return_value = _todo_doc()
-
-        await TrackedTodoService.complete_tracked_todo(TODO_ID, USER_ID, "done", by=by)
-
-        assert mock_repo.update.await_args.kwargs["update"].completed_by is by
-
-    async def test_completion_stops_the_todo_watching(self, mock_repo, mock_deps):
-        # Teardown lives inside completion rather than at its callers (tool, sweep,
-        # worker) so no completion path can forget it and strand a live trigger.
-        mock_repo.get.return_value = _todo_doc()
-
-        await TrackedTodoService.complete_tracked_todo(
-            TODO_ID, USER_ID, "done", by=TodoCompleter.GAIA
-        )
-
-        mock_deps.teardown.assert_awaited_once_with(TODO_ID, USER_ID, reason="completed")
-
-    async def test_an_already_completed_todo_does_not_tear_down_again(self, mock_repo, mock_deps):
-        mock_repo.get.return_value = _todo_doc(completed=True)
-
-        await TrackedTodoService.complete_tracked_todo(
-            TODO_ID, USER_ID, "done", by=TodoCompleter.GAIA
-        )
-
-        mock_deps.teardown.assert_not_awaited()
-
-    async def test_missing_vfs_path_falls_back_to_derived_workspace_label(
-        self, mock_repo: MagicMock, mock_deps: SimpleNamespace
-    ) -> None:
-        """A doc with no stored label must get the derived /workspace-scoped one — never None, never derived from the wrong id."""
-        mock_repo.get.return_value = _todo_doc(vfs_path=None)
-
-        ok = await TrackedTodoService.complete_tracked_todo(
-            TODO_ID, USER_ID, "done", by=TodoCompleter.GAIA
-        )
-
-        assert ok is True
-        update = mock_repo.update.await_args.kwargs["update"]
-        assert update.vfs_path == f"/workspace/gaia-tasks/{TODO_ID}"
-
-    async def test_legacy_user_scoped_label_is_healed_on_completion(
-        self, mock_repo: MagicMock, mock_deps: SimpleNamespace
-    ) -> None:
-        """A doc still storing the host-side /users/<uid> label must not have it persisted back on completion."""
-        mock_repo.get.return_value = _todo_doc(vfs_path=f"/users/{USER_ID}/todos/{TODO_ID}")
-
-        ok = await TrackedTodoService.complete_tracked_todo(
-            TODO_ID, USER_ID, "done", by=TodoCompleter.GAIA
-        )
-
-        assert ok is True
-        update = mock_repo.update.await_args.kwargs["update"]
-        assert update.vfs_path == f"/workspace/gaia-tasks/{TODO_ID}"
-
-
 class TestGetActiveTrackedSummary:
     async def test_empty_string_without_docs(self, mock_repo):
         assert await TrackedTodoService.get_active_tracked_summary(USER_ID) == ""
@@ -1599,20 +1336,20 @@ class TestGetActiveTrackedSummary:
         lines = summary.split("\n")
         assert lines[0] == "ACTIVE TRACKED TODOS:"
         assert '"Prepare Q3 report" [work]' in lines[1]
-        assert "ID: todo-1" in lines[1]
+        assert "ID: d7071d09ca908f903e13d1b4" in lines[1]
         assert "VFS" not in lines[1]
         assert USER_ID not in lines[1]
         assert lines[1].endswith("2d old, updated 0d ago") or "d old" in lines[1]
 
     async def test_active_todo_pinned_with_star(self, mock_repo):
         docs = [
-            _todo_doc(id="todo-2", title="Second"),
-            _todo_doc(id="todo-3", title="Third"),
+            _todo_doc(id="b75e015f04bde75854281e55", title="Second"),
+            _todo_doc(id="cfdb75addf9837d76a2d094f", title="Third"),
         ]
         mock_repo.list_active_tracked.return_value = docs
 
         summary = await TrackedTodoService.get_active_tracked_summary(
-            USER_ID, active_todo_id="todo-3"
+            USER_ID, active_todo_id="cfdb75addf9837d76a2d094f"
         )
 
         lines = summary.split("\n")
@@ -1622,8 +1359,16 @@ class TestGetActiveTrackedSummary:
     async def test_due_and_overdue_suffixes(self, mock_repo):
         now = datetime.now(UTC)
         docs = [
-            _todo_doc(id="todo-due", title="Due soon", due_date=now + timedelta(days=3, hours=1)),
-            _todo_doc(id="todo-late", title="Late", due_date=now - timedelta(days=3, hours=23)),
+            _todo_doc(
+                id="b93c1a1d7785e30407cedade",
+                title="Due soon",
+                due_date=now + timedelta(days=3, hours=1),
+            ),
+            _todo_doc(
+                id="79b6851f9682294dd4e9a54e",
+                title="Late",
+                due_date=now - timedelta(days=3, hours=23),
+            ),
         ]
         mock_repo.list_active_tracked.return_value = docs
 
@@ -1642,91 +1387,27 @@ class TestSystemLog:
         assert "Retry at 9am" in entry
 
 
-class TestScheduleExecution:
-    async def test_the_job_is_armed_for_its_occurrence(self, mock_repo, mock_deps):
-        pool = AsyncMock()
-        mock_deps.pool.return_value = pool
-        when = datetime.now(UTC) + timedelta(hours=1)
-
-        ok = await TrackedTodoService.schedule_execution(TODO_ID, when)
-
-        assert ok is True
-        # enqueue_worker_job may stamp the caller's _gaia_trace_id kwarg when
-        # an ambient wide-event trace is active (the full suite leaks one
-        # into this worker) — pin the job contract, not the trace.
-        pool.enqueue_job.assert_awaited_once()
-        args, kwargs = pool.enqueue_job.await_args
-        stamp = occurrence_stamp(when)
-        assert args == ("execute_tracked_todo", TODO_ID)
-        assert kwargs["scheduled_for"] == stamp
-        # One job id per occurrence: a repeat enqueue for it dedupes in ARQ.
-        assert kwargs["_job_id"] == f"execute_tracked_todo:{TODO_ID}:{stamp}"
-        assert kwargs["_defer_until"] == when
-
-    async def test_a_delayed_fire_keeps_the_occurrence_it_is_for(self, mock_repo, mock_deps):
-        pool = AsyncMock()
-        mock_deps.pool.return_value = pool
-        due = datetime.now(UTC) - timedelta(minutes=5)
-        later = datetime.now(UTC) + timedelta(seconds=30)
-
-        await TrackedTodoService.schedule_execution(TODO_ID, due, defer_until=later)
-
-        kwargs = pool.enqueue_job.await_args.kwargs
-        assert kwargs["scheduled_for"] == occurrence_stamp(due)
-        assert kwargs["_defer_until"] == later
-
-    async def test_a_naive_time_is_stamped_as_the_utc_instant_mongo_stores(
-        self, mock_repo, mock_deps
-    ):
-        pool = AsyncMock()
-        mock_deps.pool.return_value = pool
-        naive = datetime(2026, 9, 27, 10, 0, 0)
-
-        await TrackedTodoService.schedule_execution(TODO_ID, naive)
-
-        aware = naive.replace(tzinfo=UTC)
-        kwargs = pool.enqueue_job.await_args.kwargs
-        assert kwargs["scheduled_for"] == occurrence_stamp(aware)
-        # A naive defer time would be read as the worker's local time, not UTC.
-        assert kwargs["_defer_until"] == aware
-
-    async def test_false_when_the_occurrence_is_already_queued(self, mock_repo, mock_deps):
-        pool = AsyncMock()
-        pool.enqueue_job.return_value = None
-        mock_deps.pool.return_value = pool
-
-        assert await TrackedTodoService.schedule_execution(TODO_ID, datetime.now(UTC)) is False
-
-    async def test_a_queue_failure_propagates(self, mock_repo, mock_deps):
-        """Every caller persisted scheduled_at first; hiding the failure hid a todo that never runs."""
-        mock_deps.pool.side_effect = RuntimeError("redis down")
-
-        with pytest.raises(RuntimeError, match="redis down"):
-            await TrackedTodoService.schedule_execution(TODO_ID, datetime.now(UTC))
-
-
 class TestArchiveTrackedTodo:
-    async def test_completes_with_the_reason_on_the_timeline(self, mock_repo, mock_deps):
-        mock_repo.get.return_value = _todo_doc()
-
-        ok = await TrackedTodoService.archive_tracked_todo(TODO_ID, USER_ID, "expired")
+    async def test_completes_with_the_reason_on_the_timeline(self):
+        with patch(f"{_MOD}.complete_tracked_todo", AsyncMock(return_value=True)) as complete:
+            ok = await TrackedTodoService.archive_tracked_todo(TODO_ID, USER_ID, "expired")
 
         assert ok is True
-        mock_deps.record.assert_awaited_once_with(
-            TODO_ID, USER_ID, TodoActivityEvent.COMPLETED, "Auto-archived: expired"
+        complete.assert_awaited_once_with(
+            TODO_ID, USER_ID, summary="Auto-archived: expired", by=TodoCompleter.SYSTEM
         )
-        assert mock_repo.update.await_args.kwargs["update"].completed_by is TodoCompleter.SYSTEM
 
-    async def test_false_when_completion_fails(self, mock_repo, mock_deps):
-        mock_repo.get.return_value = None
+    async def test_false_when_completion_fails(self):
+        with patch(f"{_MOD}.complete_tracked_todo", AsyncMock(return_value=False)):
+            assert (
+                await TrackedTodoService.archive_tracked_todo(TODO_ID, USER_ID, "expired") is False
+            )
 
-        assert await TrackedTodoService.archive_tracked_todo(TODO_ID, USER_ID, "expired") is False
-
-    async def test_false_when_unexpected_error(self, mock_repo, mock_deps):
-        mock_repo.get.return_value = _todo_doc()
-        mock_repo.update.side_effect = RuntimeError("boom")
-
-        assert await TrackedTodoService.archive_tracked_todo(TODO_ID, USER_ID, "expired") is False
+    async def test_false_when_unexpected_error(self):
+        with patch(f"{_MOD}.complete_tracked_todo", AsyncMock(side_effect=RuntimeError("boom"))):
+            assert (
+                await TrackedTodoService.archive_tracked_todo(TODO_ID, USER_ID, "expired") is False
+            )
 
 
 class TestSingleton:
@@ -1857,9 +1538,9 @@ class TestResumePausedFor:
 
     async def test_one_todo_that_cannot_resume_does_not_strand_the_rest(self, mock_repo):
         stuck = _todo_doc(pause_reason="subscription_lapsed")
-        fine = _todo_doc(id="todo-2", pause_reason="subscription_lapsed")
+        fine = _todo_doc(id="b75e015f04bde75854281e55", pause_reason="subscription_lapsed")
         mock_repo.find_paused_for_reason = AsyncMock(return_value=[stuck, fine])
-        mock_repo.update = AsyncMock(side_effect=[ConnectionError("mongo blip"), None])
+        mock_repo.update = AsyncMock(side_effect=[ConnectionError("db blip"), None])
 
         with (
             patch(f"{_MOD}.log") as log,
@@ -1869,12 +1550,15 @@ class TestResumePausedFor:
                 USER_ID, DeactivationReason.SUBSCRIPTION_LAPSED
             )
 
-        assert [c.args[0] for c in mock_repo.update.call_args_list] == [TODO_ID, "todo-2"]
+        assert [c.args[0] for c in mock_repo.update.call_args_list] == [
+            TODO_ID,
+            "b75e015f04bde75854281e55",
+        ]
         log.warning.assert_called_once_with(
             "tracked_todo.resume_failed",
             todo_id=TODO_ID,
             user_id=USER_ID,
-            error="mongo blip",
+            error="db blip",
             error_type="ConnectionError",
         )
         log.set.assert_called_once_with(
@@ -1884,11 +1568,11 @@ class TestResumePausedFor:
     async def test_activation_clears_the_pause_and_fires_a_missed_run_now(self, mock_repo):
         missed = datetime.now(UTC) - timedelta(hours=3)
         paused = _todo_doc(pause_reason="subscription_lapsed", scheduled_at=missed)
-        unscheduled = _todo_doc(id="todo-2", pause_reason="subscription_lapsed")
+        unscheduled = _todo_doc(id="b75e015f04bde75854281e55", pause_reason="subscription_lapsed")
         mock_repo.find_paused_for_reason = AsyncMock(return_value=[paused, unscheduled])
         schedule = AsyncMock(return_value=True)
         before = datetime.now(UTC)
-        with patch.object(TrackedTodoService, "schedule_execution", schedule):
+        with patch(f"{_MOD}.schedule_execution", schedule):
             async with captured_wide_event() as wide:
                 resumed = await tracked_todo_service.resume_paused_for(
                     USER_ID, DeactivationReason.SUBSCRIPTION_LAPSED
@@ -1901,7 +1585,7 @@ class TestResumePausedFor:
         )
         assert [(c.args, c.kwargs["user_id"]) for c in mock_repo.update.call_args_list] == [
             ((TODO_ID,), USER_ID),
-            (("todo-2",), USER_ID),
+            (("b75e015f04bde75854281e55",), USER_ID),
         ]
         mock_repo.find_paused_for_reason.assert_awaited_once_with(
             USER_ID, DeactivationReason.SUBSCRIPTION_LAPSED
@@ -1928,7 +1612,7 @@ class TestResumePausedFor:
         assert resumed == 1
         release.assert_awaited_once_with(TODO_ID)
 
-    async def test_held_events_that_cannot_replay_keep_the_todo_paused_for_the_retry(
+    async def test_held_events_that_cannot_replay_abort_the_unit_so_the_retry_finds_the_todo(
         self, mock_repo
     ):
         paused = _todo_doc(pause_reason="subscription_lapsed")
@@ -1948,24 +1632,18 @@ class TestResumePausedFor:
             c.kwargs["update"].model_dump(exclude_unset=True)
             for c in mock_repo.update.call_args_list
         ]
-        assert writes == [
-            {"pause_reason": None},
-            {"pause_reason": DeactivationReason.SUBSCRIPTION_LAPSED},
-        ]
-        assert [(c.args, c.kwargs["user_id"]) for c in mock_repo.update.call_args_list] == [
-            ((TODO_ID,), USER_ID),
-            ((TODO_ID,), USER_ID),
-        ]
+        assert writes == [{"pause_reason": None}]
 
-    async def test_a_run_that_cannot_be_enqueued_stays_paused_for_the_retry(self, mock_repo):
+    async def test_a_run_that_cannot_be_enqueued_aborts_the_unit_so_the_retry_finds_the_todo(
+        self, mock_repo
+    ):
         paused = _todo_doc(
             pause_reason="subscription_lapsed", scheduled_at=datetime.now(UTC) - timedelta(hours=1)
         )
         mock_repo.find_paused_for_reason = AsyncMock(return_value=[paused])
         with (
-            patch.object(
-                TrackedTodoService,
-                "schedule_execution",
+            patch(
+                f"{_MOD}.schedule_execution",
                 AsyncMock(side_effect=ConnectionError("redis down")),
             ),
             pytest.raises(ExceptionGroup, match=r"^1 paused tracked todo\(s\) could not resume"),
@@ -1978,14 +1656,7 @@ class TestResumePausedFor:
             c.kwargs["update"].model_dump(exclude_unset=True)
             for c in mock_repo.update.call_args_list
         ]
-        assert writes == [
-            {"pause_reason": None},
-            {"pause_reason": DeactivationReason.SUBSCRIPTION_LAPSED},
-        ]
-        assert [(c.args, c.kwargs["user_id"]) for c in mock_repo.update.call_args_list] == [
-            ((TODO_ID,), USER_ID),
-            ((TODO_ID,), USER_ID),
-        ]
+        assert writes == [{"pause_reason": None}]
 
 
 class TestACreatedTodoNeedsANextStep:

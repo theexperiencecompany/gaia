@@ -87,25 +87,24 @@ GMAIL_CONFIG = OAuthIntegration(
     description="Email",
     category="productivity",
     provider="google",
-    scopes=[],
     managed_by="composio",
     composio_config=ComposioConfig(auth_config_id="ac_gmail", toolkit="GMAIL"),
 )
 
 
 # ---------------------------------------------------------------------------
-# Mongo stand-in
+# User store stand-in
 # ---------------------------------------------------------------------------
 
 
 class _UserStore:
-    """The user collection, in process.
+    """The users table, in process.
 
     Only the named methods the onboarding flow calls are implemented, under the
     repository's own names, so production code is unchanged. The one method
-    whose real semantics live in a Mongo filter rather than in Python —
+    whose real semantics live in a SQL condition rather than in Python —
     complete_onboarding's existence gate — is reproduced here; it is
-    certified against real Mongo by the repository contract suite.
+    certified against real Postgres by the repository contract suite.
     """
 
     def __init__(self) -> None:
@@ -357,11 +356,11 @@ def users() -> _UserStore:
 
 
 def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _Externals) -> None:
-    """Every write the flow makes, routed into users/externals instead of Mongo."""
+    """Every write the flow makes, routed into users/externals instead of Postgres."""
 
     async def _create_conversation(conversation: Any, _user: Any) -> Any:
         if externals.seeding_fails:
-            raise RuntimeError("mongo down")
+            raise RuntimeError("database down")
         externals.seeded_conversations.append(
             (conversation.conversation_id, conversation.description)
         )
@@ -413,14 +412,17 @@ def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _
         patch(f"{SVC}.intelligence_service.user_repository", users),
         patch("app.api.v1.endpoints.onboarding.user_repository", users),
         patch("app.services.oauth.oauth_service.user_repository", users),
-        patch("app.utils.profile_card.user_repository", users),
+        patch("app.services.onboarding.profile_card.user_repository", users),
         patch(f"{SVC}.onboarding_service.todo_repository", todo_repo),
         patch("app.api.v1.endpoints.onboarding.todo_repository", todo_repo),
         patch("app.api.v1.endpoints.onboarding.workflow_repository", AsyncMock()),
         patch(f"{SVC}.onboarding_service.conversation_repository", conversation_repo),
-        patch("app.utils.seeding_utils.accept", side_effect=_log_notice),
-        patch("app.utils.seeding_utils.runtime_ports"),
-        patch("app.utils.seeding_utils.create_conversation_service", _create_conversation),
+        patch("app.services.conversation.seeding_utils.accept", side_effect=_log_notice),
+        patch("app.services.conversation.seeding_utils.runtime_ports"),
+        patch(
+            "app.services.conversation.seeding_utils.create_conversation_service",
+            _create_conversation,
+        ),
         patch(f"{SVC}.onboarding_service.user_integration_repository", integrations_repo),
         patch(f"{SVC}.onboarding_service.memory_engine", memory),
         patch(f"{SVC}.onboarding_service.disconnect_integration", _disconnect),
@@ -493,7 +495,7 @@ def _enter_external_service_patches(stack: ExitStack, externals: _Externals) -> 
         ),
         patch(f"{SVC}.writing_style_service.ainvoke_structured", _structured),
         patch(f"{SVC}.inbox_triage_service.ainvoke_structured", _structured),
-        patch("app.utils.profile_card.ainvoke_structured", _structured),
+        patch("app.services.onboarding.profile_card.ainvoke_structured", _structured),
         # The account record and its Composio profile call are their own subject;
         # here only the outcome matters: Gmail's first account, so it is primary.
         patch(

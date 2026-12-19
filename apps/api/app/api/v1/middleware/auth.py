@@ -154,8 +154,8 @@ _SESSION_ID: TypeAdapter[str] = TypeAdapter(Identifier)
 class PostHogRequestContextMiddleware(BaseHTTPMiddleware):
     """Bind the request's analytics context and PostHog identity.
 
-    Runs inside WorkOS and bot authentication, so the user is the stable Mongo
-    id whichever way the request authenticated, and the context knows which
+    Runs inside WorkOS and bot authentication, so the user is the stable GAIA
+    user id whichever way the request authenticated, and the context knows which
     client the request came from. Only a request the user made counts as
     activity; a client's automatic request is the agent's.
     """
@@ -246,6 +246,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             # Scoped to /releases so the authed /desktop/tool-result bridge stays
             # protected.
             "/api/v1/desktop/releases",
+            # Hover previews of allowlisted links for signed-out blog readers; the
+            # host allowlist and per-address limit live in link_preview_service.
+            "/api/v1/link-preview",
             # Login-free connect link — self-authenticates via a single-use,
             # server-bound connect code (see connect_link_service).
             "/api/v1/integrations/connect-link",
@@ -459,10 +462,11 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS" or addresses is None:
             self._publish_user(request)
             return await call_next(request)
-        auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        # RFC 9110 section 11.1: an auth scheme name is case-insensitive.
+        if scheme.lower() != "bearer" or not token.strip():
             return _bearer_challenge(addresses, token_presented=False)
-        caller = await resolve_access(auth_header.split(" ", 1)[1].strip())
+        caller = await resolve_access(token.strip())
         if caller is None:
             return _bearer_challenge(addresses, token_presented=True)
         request.state.user = build_user_context(
@@ -487,7 +491,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
 
         Only reachable when DEV_AUTH_BYPASS_EMAIL is set (dev only). Target
         user resolved in order: X-Dev-User header, dev_bypass_user cookie,
-        then DEV_AUTH_BYPASS_EMAIL. An email with no Mongo user 401s loud,
+        then DEV_AUTH_BYPASS_EMAIL. An email with no user 401s loud,
         naming the fix (mint via the dev router) rather than a generic error.
         """
         request.state.user = None
@@ -497,7 +501,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         target_email, user_data = await resolve_dev_bypass_user(request)
         if user_data is None:
             log.error(
-                f"{LogTag.API} Dev bypass target has no Mongo user",
+                f"{LogTag.API} Dev bypass target has no user",
                 target_email=target_email,
                 dev_impersonated=bool(request.headers.get(DEV_USER_HEADER)),
             )

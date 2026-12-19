@@ -12,6 +12,9 @@
 #                      must equal the model names in app/constants/memory.py.
 #   alert-rule-tools   Install pinned pint + promtool for the alert-rules lane
 #                      into $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
+#   db-tools           Install squawk + tbls for the lint-db lane, at the versions
+#                      mise.toml [tools] pins and each build's pinned sha256, into
+#                      $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
 #   evlog              Per-file observability ratchet over the changed Python
 #                      files: a file whose score dropped fails the lane.
 #   uv-lock            Every tracked uv.lock must still resolve from its
@@ -35,10 +38,15 @@
 #                     PNPM_AUDIT_TODAY (tests), PNPM_AUDIT_ROOT (tests).
 #                     Exit: 0 clean / all allowlisted; 1 findings or expired
 #                     entries; 2 the audit itself could not run.
-#   pip               PIP_AUDIT_ROOT (tests), RUNNER_TEMP. Exit codes as pnpm's.
+#   pip               PIP_AUDIT_ALLOWLIST (config/pip-audit-allowlist.json),
+#                     PIP_AUDIT_TODAY (tests), PIP_AUDIT_ROOT (tests), RUNNER_TEMP.
+#                     Exit codes as pnpm's.
 #   playwright-pin    none.
 #   model-pin         none.
 #   alert-rule-tools  RUNNER_TEMP (required), GITHUB_PATH.
+#   db-tools          RUNNER_TEMP (required), GITHUB_PATH; DB_TOOLS_MISE (tests;
+#                     defaults to the repo's mise.toml). Exit: 0 installed; 1 a
+#                     version or platform with no pinned sha256, or a bad download.
 #   evlog             GAIA_PR_BASE or GITHUB_BASE_REF (optional; falls back to
 #                     NX_BASE/master locally), RUNNER_TEMP; needs a fetch-depth: 0
 #                     checkout.
@@ -165,11 +173,6 @@ else console.log(`pnpm-audit: OK (${suppressed.length} allowlisted, threshold ${
 NODE
 }
 
-# Advisories pip-audit may ignore, each with no fixed release and a reason it
-# cannot reach us. Re-check on every release of the package; drop the line once
-# a fixed version exists.
-PIP_AUDIT_IGNORED=()
-
 cmd_pip() {
 
   local ROOT ignore=() pip_exit
@@ -181,7 +184,42 @@ cmd_pip() {
 
   # Every package uv.lock resolves, so no image's group (the api's backend) goes unaudited.
   (cd "$ROOT" && uv export --frozen --all-packages --all-groups --no-emit-workspace -o "$tmp/requirements.txt" > /dev/null)
-  for id in ${PIP_AUDIT_IGNORED[@]+"${PIP_AUDIT_IGNORED[@]}"}; do ignore+=(--ignore-vuln "$id"); done
+  # Every allowlist id still in date becomes --ignore-vuln; an expired one fails the lane here.
+  local allowed
+  allowed="$(ALLOWLIST="${PIP_AUDIT_ALLOWLIST:-$REPO_ROOT/config/pip-audit-allowlist.json}" \
+    TODAY="${PIP_AUDIT_TODAY:-$(date -u +%Y-%m-%d)}" python3 - <<'PY'
+from __future__ import annotations
+
+from datetime import date
+import json
+import os
+import sys
+
+
+def calendar_date(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text) if len(text) == 10 else None
+    except ValueError:
+        return None
+
+
+today = date.fromisoformat(os.environ["TODAY"])
+entries = json.loads(open(os.environ["ALLOWLIST"]).read())["allow"]
+expired = False
+for entry in entries:
+    expires = calendar_date(entry.get("expires", ""))
+    if not entry.get("reason") or expires is None:
+        print(f"::error::pip-audit: allowlist entry {entry.get('id')} needs a reason and expires (YYYY-MM-DD)", file=sys.stderr)
+        expired = True
+    elif expires < today:
+        print(f"::error::pip-audit: allowlist entry {entry['id']} expired on {entry['expires']} ({entry['reason']})", file=sys.stderr)
+        expired = True
+    else:
+        print(entry["id"])
+sys.exit(1 if expired else 0)
+PY
+  )" || return 1
+  for id in $allowed; do ignore+=(--ignore-vuln "$id"); done
   # pip-audit exits 1 whenever it found anything; the verdict is decided below.
   set +e
   uv run --frozen --no-build --isolated --only-group lint pip-audit --strict --skip-editable --disable-pip ${ignore[@]+"${ignore[@]}"} \
@@ -222,7 +260,7 @@ if failing:
 if os.environ["PIP_EXIT"] != "0":
     # --strict failures (a dependency it could not audit) leave no vulns at all.
     fail(f"pip-audit exited {os.environ['PIP_EXIT']} with no advisory to show for it:\n{err}", 2)
-print("pip-audit: OK (no advisory outside PIP_AUDIT_IGNORED)")
+print("pip-audit: OK (no advisory outside config/pip-audit-allowlist.json)")
 PY
 }
 
@@ -298,6 +336,55 @@ cmd_alert_rule_tools() {
 
   echo "$BIN" >> "$GITHUB_PATH"
   echo "pint v${PINT_VERSION} + promtool v${PROMETHEUS_VERSION} installed in $BIN"
+}
+
+# The version mise.toml [tools] pins for a tool, so CI and `mise install` run one binary.
+mise_tool_version() {
+  python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["tools"][sys.argv[2]])' \
+    "${DB_TOOLS_MISE:-$REPO_ROOT/mise.toml}" "$1"
+}
+
+# A release build's sha256, pinned per version: a mise.toml bump without one here fails loud.
+db_tool_sha256() {
+  case "$1" in
+    squawk-2.74.0-linux-x64) echo 62e2df12169cfdc77bb5f151261cdce419db9b72c49816d6fbcc421314bf1083 ;;
+    squawk-2.74.0-linux-arm64) echo 89aacf30e03ab578b4c750a111fbfc9eb9077ea5a485b22cc5d8f8be03aa815d ;;
+    tbls-1.97.0-linux-amd64) echo 43c81f408495d9b626d0265a6ebb57c6d1c4a5e072d3eecc3e88825cc6c64e9a ;;
+    tbls-1.97.0-linux-arm64) echo 5fcb86bd466980785c96b41b3d3cf968ec8f6ebeb715511bb7c0b1eb992c0c31 ;;
+    *) ci_die "db-tools: no pinned sha256 for $1; pin it here in the commit that bumps mise.toml" ;;
+  esac
+}
+
+cmd_db_tools() {
+  local bin work squawk_version tbls_version squawk_arch tbls_arch squawk_sha tbls_sha
+  case "$(uname -m)" in
+    x86_64 | amd64) squawk_arch=x64 tbls_arch=amd64 ;;
+    aarch64 | arm64) squawk_arch=arm64 tbls_arch=arm64 ;;
+    *) ci_die "db-tools: no squawk or tbls build for $(uname -m)" ;;
+  esac
+  squawk_version="$(mise_tool_version github:sbdchd/squawk)"
+  tbls_version="$(mise_tool_version tbls)"
+  squawk_sha="$(db_tool_sha256 "squawk-${squawk_version}-linux-${squawk_arch}")"
+  tbls_sha="$(db_tool_sha256 "tbls-${tbls_version}-linux-${tbls_arch}")"
+  [ "$(uname -s)" = Linux ] || ci_die "db-tools: installs Linux builds only; locally, mise install provides both"
+  bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/bin"
+  work="$(mktemp -d "${RUNNER_TEMP}/db-tools.XXXXXX")"
+  mkdir -p "$bin"
+
+  fetch_verified "squawk $squawk_version" \
+    "https://github.com/sbdchd/squawk/releases/download/v${squawk_version}/squawk-linux-${squawk_arch}" \
+    sha256 "$squawk_sha" "$work/squawk"
+  install -m 0755 "$work/squawk" "$bin/squawk"
+
+  fetch_verified "tbls $tbls_version" \
+    "https://github.com/k1LoW/tbls/releases/download/v${tbls_version}/tbls_v${tbls_version}_linux_${tbls_arch}.tar.gz" \
+    sha256 "$tbls_sha" "$work/tbls.tar.gz"
+  tar -xzf "$work/tbls.tar.gz" -C "$work" tbls
+  install -m 0755 "$work/tbls" "$bin/tbls"
+  rm -rf "$work"
+
+  echo "$bin" >> "${GITHUB_PATH:?GITHUB_PATH is required}"
+  ci_ok "squawk $squawk_version + tbls $tbls_version installed in $bin"
 }
 
 cmd_evlog() {
@@ -532,6 +619,7 @@ main() {
     playwright-pin)   cmd_playwright_pin "$@" ;;
     model-pin)        cmd_model_pin "$@" ;;
     alert-rule-tools) cmd_alert_rule_tools "$@" ;;
+    db-tools)         cmd_db_tools "$@" ;;
     evlog)            cmd_evlog "$@" ;;
     uv-lock)          cmd_uv_lock "$@" ;;
     secrets)          cmd_secrets "$@" ;;

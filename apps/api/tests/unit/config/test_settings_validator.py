@@ -43,16 +43,6 @@ class _ExpectedGroup(NamedTuple):
 # a flipped boolean, or an altered key list on any group fails a test.
 EXPECTED_GROUPS: list[_ExpectedGroup] = [
     _ExpectedGroup(
-        "MongoDB Connection",
-        ["MONGO_DB"],
-        "MongoDB database connection",
-        "All database operations, user data, and application state",
-        True,
-        True,
-        "https://www.mongodb.com/docs/manual/reference/connection-string/",
-        None,
-    ),
-    _ExpectedGroup(
         "Redis Connection",
         ["REDIS_URL"],
         "Redis cache and queue service",
@@ -66,7 +56,7 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         "PostgreSQL Connection",
         ["POSTGRES_URL"],
         "PostgreSQL database connection",
-        "Relational data storage and queries",
+        "All database operations, user data, and application state",
         True,
         True,
         "https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING",
@@ -275,17 +265,6 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         False,
     ),
     _ExpectedGroup(
-        "Blog Management",
-        ["BLOG_BEARER_TOKEN"],
-        "Blog content management",
-        "Blog creation and management",
-        True,
-        True,
-        None,
-        None,
-        False,
-    ),
-    _ExpectedGroup(
         "Sentry Monitoring",
         ["SENTRY_DSN"],
         "Sentry error tracking and monitoring",
@@ -372,7 +351,7 @@ async def test_missing_posthog_is_not_warned_about_in_production() -> None:
 
     warned = {warning["group_name"]: warning["severity"] for warning in event["warnings"]}
     assert POSTHOG_GROUP not in warned
-    assert warned["MongoDB Connection"] == "CRITICAL"
+    assert warned["PostgreSQL Connection"] == "CRITICAL"
 
 
 async def test_a_missing_chromium_host_override_is_not_critical_in_production() -> None:
@@ -405,7 +384,7 @@ async def test_missing_posthog_is_warned_about_outside_production() -> None:
     posthog_warnings = [w for w in event["warnings"] if w["group_name"] == POSTHOG_GROUP]
     assert [set(w["missing_keys"]) for w in posthog_warnings] == [POSTHOG_FIELDS]
     # Off GAIA Cloud nothing is CRITICAL, required groups included.
-    assert "MongoDB Connection" in {w["group_name"] for w in event["warnings"]}
+    assert "PostgreSQL Connection" in {w["group_name"] for w in event["warnings"]}
     assert {w["severity"] for w in event["warnings"]} == {"WARNING"}
 
 

@@ -1,8 +1,7 @@
 """A run's own rules about the sites it opens and its time: deterministic and pure.
 
 A URL the user wrote is opened as they wrote it; their site failing its open and
-its retry ends the run, which then opens no site they never gave; and a run
-stops at its time cap. run_stop.py acts on them.
+its retry ends the run; and a run stops at its time cap. run_stop.py acts on them.
 """
 
 from __future__ import annotations
@@ -10,10 +9,10 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+from app.browser_host.user_only import BROWSER_ERROR_SCHEMES
+from app.browser_host.wire import PageLoad
 from app.config.settings import settings
 from app.constants.browser import SECURITY_WARNING_UNNAMED, SERVER_ERROR_STATUS
-from app.services.browser.driver.page import PageLoad
-from app.services.browser.user_only import BROWSER_ERROR_SCHEMES
 
 #: A web address as a user writes one in a message, up to the space or bracket after it.
 _WRITTEN_URL = re.compile(r"https?://[^\s<>\"'()\[\]]+", re.IGNORECASE)
@@ -24,13 +23,13 @@ _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _WWW = "www."
 
 
-def unreachable(load: PageLoad, failure: str | None) -> str | None:
-    """Return why a page just opened was not reached (the browser's error code, the server's 5xx, the load's own error); None when it loaded."""
+def unreachable(load: PageLoad) -> str | None:
+    """Return why a page just opened was not reached (the browser's error code, the server's 5xx); None when it loaded."""
     if urlsplit(load.url).scheme in BROWSER_ERROR_SCHEMES:
-        return load.error_code or failure or SECURITY_WARNING_UNNAMED
+        return load.error_code or SECURITY_WARNING_UNNAMED
     if load.status >= SERVER_ERROR_STATUS:
         return f"HTTP {load.status}"
-    return failure
+    return None
 
 
 def _bare(url: str) -> str:

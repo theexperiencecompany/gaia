@@ -1,11 +1,11 @@
 """E2E: an outside app asks GAIA over MCP, and GAIA's own agent answers it, on live infra.
 
 Real: the MCP server and client, ask_gaia's send and wait, the step and the comms graph, the
-executor graph on the Postgres checkpointer, the HIL gate and ledger, the todo store and the
-conversation log on Mongo. Substituted: both graphs' model (scripted), the tool store, the
-memory engine and the WebSocket fan-out (the e2e step stack), and the /mcp sign-in, the
-grant row each tool call re-reads and the app's client record (the app's grant is injected,
-as tests/connected_app_mcp.py does).
+executor graph on the Postgres checkpointer, and on Postgres the HIL gate and ledger, the todo
+store, the conversation log and the app's grant row. Substituted: both graphs' model (scripted),
+the tool store, the memory engine and the WebSocket fan-out (the e2e step stack), and the /mcp
+sign-in and the app's client record (the app's principal is injected, as tests/connected_app_mcp.py
+does).
 
 Not exercised: a real LLM's latency, so the timings measure GAIA's own overhead around a
 turn, and no outside client's tool-call timeout (Claude, ChatGPT, Cursor) was measured.
@@ -14,6 +14,7 @@ turn, and no outside client's tool-call timeout (Claude, ChatGPT, Cursor) was me
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from time import perf_counter
 from types import SimpleNamespace
 from typing import Any
@@ -21,12 +22,14 @@ from unittest.mock import MagicMock, patch
 
 from langchain_core.messages import ToolMessage
 from mcp.types import CallToolResult
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
 from app.api import mcp_server
 from app.constants.connected_apps import ASK_GAIA_WAIT_SECONDS
-from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
+from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.connected_app_grants import connected_app_grant_repository
+from app.db.repositories.todos import todo_repository
+from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.utils.artifact_utils import FILE_LINKS
@@ -41,7 +44,7 @@ from tests.e2e.test_tracked_todo_chat_e2e import (
     gated_run,
 )
 
-pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("mongo_db", "live_grant")]
+pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("app_name")]
 
 ASK = "draw the deploy's flowchart"
 NARRATED = "Your flowchart is ready."
@@ -54,27 +57,29 @@ def _comms() -> list[Any]:
     return [call("call_executor", {"task": ASK}, call_id="tc_exec"), "On it.", NARRATED, NARRATED]
 
 
-def _grant(owner: AuthenticatedUser) -> ConnectedAppPrincipal:
+@pytest.fixture
+async def grant(owner: AuthenticatedUser) -> ConnectedAppPrincipal:
+    """Insert the live grant, able to write, that every tool call in the app's ask re-reads."""
+    row = await connected_app_grant_repository.create(
+        ConnectedAppGrantDocument(
+            user_id=owner.user_id,
+            client_id="client-e2e",
+            scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+            last_seen_at=datetime.now(UTC),
+        )
+    )
     return ConnectedAppPrincipal(
-        grant_id="grant-e2e",
+        grant_id=row.id,
         user_id=owner.user_id,
-        client_id="client-e2e",
-        scopes=frozenset({ConnectedAppScope.READ, ConnectedAppScope.WRITE}),
+        client_id=row.client_id,
+        scopes=frozenset(row.scopes),
     )
 
 
 @pytest.fixture
-def live_grant(owner: AuthenticatedUser) -> Iterator[None]:
-    """Answer the grant row every tool call in the app's ask re-reads (live, able to write) and its app's name."""
-    principal = _grant(owner)
-    row = ConnectedAppGrant(
-        id=principal.grant_id,
-        user_id=owner.user_id,
-        client_id=principal.client_id,
-        scopes=sorted(principal.scopes),
-    )
+def app_name() -> Iterator[None]:
+    """Answer the app's client record, which the /mcp sign-in would have registered."""
     with (
-        patch("app.services.connected_apps.grants.get_active_grant", return_value=row),
         patch("app.services.connected_apps.clients.get_client", return_value=MagicMock()),
         patch(
             "app.services.connected_apps.clients.client_identity",
@@ -116,11 +121,11 @@ def _tool_results(stack: Any) -> dict[str, str]:
 
 class TestAnAppAsksGaia:
     async def test_gaias_reply_comes_back_within_the_wait(
-        self, open_stack: OpenStack, owner: AuthenticatedUser
+        self, open_stack: OpenStack, grant: ConnectedAppPrincipal
     ) -> None:
         async with (
             open_stack(executor=executor_run(REPORT), comms=_comms()),
-            mcp_client_session(_grant(owner)) as session,
+            mcp_client_session(grant) as session,
         ):
             started = perf_counter()
             result = await session.call_tool("ask_gaia", {"message": ASK})
@@ -132,11 +137,11 @@ class TestAnAppAsksGaia:
 
     @pytest.mark.usefixtures("short_wait")
     async def test_a_reply_past_the_wait_is_pending_and_the_status_call_reads_it(
-        self, open_stack: OpenStack, owner: AuthenticatedUser
+        self, open_stack: OpenStack, grant: ConnectedAppPrincipal
     ) -> None:
         async with (
             open_stack(executor=executor_run(REPORT), comms=_comms()),
-            mcp_client_session(_grant(owner)) as session,
+            mcp_client_session(grant) as session,
         ):
             pending = _answer(await session.call_tool("ask_gaia", {"message": ASK}))
             await drain_background_runs()
@@ -152,20 +157,20 @@ class TestAnAppAsksGaia:
 
     @pytest.mark.usefixtures("approval_wait")
     async def test_work_waiting_on_approval_is_pending_with_the_gaia_page_to_approve_it(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, grant: ConnectedAppPrincipal
     ) -> None:
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before(owner.user_id, "create_flowchart")
 
         async with (
             open_stack(executor=gated_run([]), comms=_comms()),
-            mcp_client_session(_grant(owner)) as session,
+            mcp_client_session(grant) as session,
         ):
             started = perf_counter()
             answer = _answer(await session.call_tool("ask_gaia", {"message": ASK}))
             took = perf_counter() - started
 
         [approval] = answer["approvals"]
-        row = await mongo_db["approval_ledger"].find_one({"approval_id": approval["approval_id"]})
+        row = await approval_ledger_repository.get_by_approval_id(approval["approval_id"])
         assert row is not None
         assert answer["status"] == "pending"
         assert approval["url"] == FILE_LINKS.conversation_page(answer["conversation_id"])
@@ -177,7 +182,7 @@ class TestWhatAnAskCanReach:
     """Decision A: the agent answering an app runs only the tools exposed to apps."""
 
     async def test_a_todo_is_added_while_connecting_gmail_and_approval_rules_are_refused(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, grant: ConnectedAppPrincipal
     ) -> None:
         executor = [
             call("connect_integration", {"integration": "gmail"}, call_id="tc_gmail"),
@@ -204,7 +209,7 @@ class TestWhatAnAskCanReach:
 
         async with (
             open_stack(executor=executor, comms=_comms()) as stack,
-            mcp_client_session(_grant(owner)) as session,
+            mcp_client_session(grant) as session,
         ):
             answer = _answer(
                 await session.call_tool(
@@ -223,5 +228,6 @@ class TestWhatAnAskCanReach:
             in (results["tc_rule"])
         )
         assert TODO_TITLE in results["tc_todo"]
-        stored = await mongo_db["todos"].find_one({"user_id": owner.user_id, "title": TODO_TITLE})
-        assert stored is not None
+        assert TODO_TITLE in [
+            todo.title for todo in await todo_repository.list_for_user(owner.user_id)
+        ]

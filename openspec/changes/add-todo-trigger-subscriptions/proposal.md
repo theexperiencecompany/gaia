@@ -24,7 +24,7 @@ Tracked todos are entirely time-driven: ARQ schedules and cron sweeps poll for o
 
 - `apps/api/app/models/todo_models.py` — `TodoDocument` and `TodoUpdate` (`extra="forbid"`) — plus the shared TS type in `libs/shared/ts/src/types/todo.ts`
 - `apps/api/app/services/triggers/base.py` (`process_event` fan-out before the no-workflow early return), `registry.py`
-- New service module under `apps/api/app/services/triggers/` for subscription matching/validation; new repository finders in `app/db/repositories/todos.py`, plus new sparse indexes in `app/db/mongodb/indexes.py` (both dispatch lookups are cross-user and run per webhook event)
+- New service module under `apps/api/app/services/triggers/` for subscription matching/validation; new repository finders in `app/db/repositories/todos.py`, plus new indexes on the `todo_trigger_subscriptions` table (both dispatch lookups are cross-user and run per webhook event)
 - Trigger teardown refcounting: a new `todo_repository.count_trigger_references` summed with the workflow count inside `TriggerService.get_triggers_safe_to_delete`
 - Todo deletion paths (`TodoService.delete_todo`, `bulk_delete_todos`, `delete_all_for_user`) must unregister before removing the document
 - `resync_user_workflow_triggers` in `app/services/workflow/trigger_service.py`; connection-expiry pause in `app/services/workflow/integration_pause.py`

@@ -32,7 +32,6 @@ from app.agents.core.background.todo_run_delivery import (
     FinishedTodoRun,
     finish_todo_run,
     hand_unfinished_run_to_job,
-    report_form_of,
     report_unfinished_run,
 )
 from app.agents.prompts.wait_prompts import question_answered_brief
@@ -64,6 +63,7 @@ from app.constants.user_activity import ActivityStatus
 from app.constants.waits import QUESTION_ANSWERED_TRIGGER, QUESTION_TTL, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import capture_paywall_block, is_paid
 from app.models.conversation_log_models import TodoRun
@@ -97,6 +97,7 @@ from app.services.todos.open_state import (
     parked_check_at,
     spread_offset,
 )
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import (
@@ -140,13 +141,12 @@ PAYWALL_FEATURE_TRACKED_TODO = "tracked_todo"
 async def _load_user_with_tz(user_id: str) -> tuple[AuthenticatedUser, Timezone]:
     """Fetch the owner once and resolve their home timezone; OwnerNotFoundError when there is no owner.
 
-    Timezone.parse keeps a stored ±HH:MM offset from crashing ZoneInfo and reads
-    an unset zone as UTC.
+    A stored ±HH:MM offset resolves like an IANA name; an unset zone is UTC.
     """
     # The full context: narrowing to the fields read here would drop
     # onboarding, which the run's context needs.
     user_data = await require_owner(user_id)
-    return user_data, Timezone.parse(user_data.timezone)
+    return user_data, Timezone.parse_strict(user_data.timezone)
 
 
 async def _retire_ownerless_todo(doc: TodoDocument) -> str:
@@ -544,7 +544,7 @@ async def _schedule_retry(
             user_id=doc.user_id,
             update=TodoUpdate(gaia_retry_count=attempt, scheduled_at=next_attempt),
         )
-        await tracked_todo_service.schedule_execution(doc.id, next_attempt)
+        await schedule_execution(doc.id, next_attempt)
     else:
         await todo_repository.update(
             doc.id, user_id=doc.user_id, update=TodoUpdate(gaia_retry_count=attempt)
@@ -724,7 +724,7 @@ async def _advance_schedule(
         log.info("tracked_todo.rescheduled_during_run", todo_id=doc.id)
         return False
     if next_run:
-        await tracked_todo_service.schedule_execution(doc.id, next_run)
+        await schedule_execution(doc.id, next_run)
         await record_todo_activity(
             doc.id,
             doc.user_id,
@@ -778,7 +778,7 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
         log.info("tracked_todo.rescheduled_during_run", todo_id=woke.id)
         return False
     if next_check is not None:
-        await tracked_todo_service.schedule_execution(woke.id, next_check)
+        await schedule_execution(woke.id, next_check)
         await _record_open_state_repair(woke, next_check)
     return True
 
@@ -929,7 +929,6 @@ def _todo_run(
         trigger_type=trigger_type,
         runs_once=doc.runs_once,
         wake=wake,
-        report_form=report_form_of(doc),
         attribution=current_analytics_context().attribution,
         message_class=message_class,
     )
@@ -938,6 +937,13 @@ def _todo_run(
 def _trigger_type(origin: TriggerOrigin | None) -> TriggerType:
     """Name what woke this run: its own schedule, or a watch that fired."""
     return TriggerType.SCHEDULED_TODO if origin is None else TriggerType.TODO_TRIGGER
+
+
+@unit_of_work
+async def _open_todo_chat(doc: TodoDocument) -> tuple[str, TodoDocument]:
+    """Return the todo's own chat, created on first use, and the todo as its run reads it."""
+    conversation_id = await get_or_create_todo_conversation(doc.user_id, doc.id, doc.title)
+    return conversation_id, await with_desk_notes(doc)
 
 
 async def _execute_on_executor(
@@ -964,8 +970,8 @@ async def _execute_on_executor(
     else:
         # The todo's own chat, reused by every run so the user can follow them in one
         # place; run_todo_on_executor starts each new run on an empty executor thread.
-        conversation_id = await get_or_create_todo_conversation(user_id, todo_id, doc.title)
-        task = await _run_brief(doc, user_tz, origin, coalesced)
+        conversation_id, noted = await _open_todo_chat(doc)
+        task = await _run_brief(noted, user_tz, origin, coalesced)
 
     try:
         finished = await run_todo_on_executor(
@@ -980,6 +986,7 @@ async def _execute_on_executor(
                 task=task,
                 conversation_id=conversation_id,
                 fresh_thread=answered is None,
+                apps_read_only=doc.reads_only_from_apps,
                 on_started=partial(
                     record_todo_activity,
                     todo_id,
@@ -1028,8 +1035,7 @@ async def _run_brief(
     origin: TriggerOrigin | None,
     coalesced: Sequence[TriggerOrigin],
 ) -> str:
-    """Build a new run's brief from the todo, its desk notes and its context."""
-    doc = await with_desk_notes(doc)
+    """Build a new run's brief from the todo (its desk notes already in place) and its context."""
     prompt = build_execution_prompt(
         doc,
         context=await collect_run_context(doc, user_tz),
@@ -1150,6 +1156,7 @@ async def _resume_holding_lock(
                 task=approval_ticket(row, decision),
                 conversation_id=conversation_id,
                 fresh_thread=False,
+                apps_read_only=doc.reads_only_from_apps,
             )
         )
         return f"resumed:{todo_id}"
@@ -1305,7 +1312,7 @@ def _compute_next_run(
     croniter for cron expressions. Returns None if unrecognised.
     """
     # Canonical, offset-safe zone resolution (a stored ±HH:MM won't crash here).
-    home_tz = Timezone.parse(recurrence_tz)
+    home_tz = Timezone.parse_strict(recurrence_tz)
     tz = home_tz.tzinfo
 
     now_utc = datetime.now(UTC)
@@ -1368,7 +1375,7 @@ async def safety_net_check_orphaned_todos(_ctx: Mapping[str, object]) -> str:
         run_at = now + timedelta(seconds=jitter_seconds)
         # Set by construction: the due query selects on scheduled_at <= now.
         armed_for = cast(datetime, doc.scheduled_at)
-        if await tracked_todo_service.schedule_execution(todo_id, armed_for, defer_until=run_at):
+        if await schedule_execution(todo_id, armed_for, defer_until=run_at):
             re_enqueued += 1
         else:
             skipped += 1

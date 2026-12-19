@@ -13,7 +13,7 @@ from app.api.v1.middleware.auth import WorkOSAuthMiddleware, get_current_user
 from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_AUTH_PROVIDER
 from app.core.request_context import get_authenticated_user
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.user_models import UserDocument
 from app.services.connected_apps.access import ConnectedAppCaller, ConnectedAppPrincipal
 
@@ -144,6 +144,19 @@ class TestSignedIn:
             "scopes": ["gaia:read"],
             "context_user": USER_ID,
         }
+        resolve.assert_awaited_once_with("live")
+
+    @pytest.mark.parametrize("scheme", ["bearer", "BEARER"])
+    async def test_the_bearer_scheme_is_matched_in_any_case(
+        self, resolve: AsyncMock, scheme: str
+    ) -> None:
+        resolve.return_value = CALLER
+
+        async with _client() as client:
+            response = await client.post("/mcp", headers={"Authorization": f"{scheme} live"})
+
+        assert response.status_code == 200
+        assert response.json()["grant_id"] == "grant-1"
         resolve.assert_awaited_once_with("live")
 
     async def test_the_dev_bypass_never_applies_to_mcp(

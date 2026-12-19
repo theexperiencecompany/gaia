@@ -37,7 +37,7 @@ from app.services.hil.jev_client import post_decisions
 from app.services.triggers.gmail_signals import gmail_gate_view
 from app.services.triggers.trigger_gate import gate_request, skip_probability
 from app.services.workflow.subagent_output import parse_subagent_response
-from app.utils.workflow_utils import build_new_workflow_task
+from app.services.workflow.workflow_utils import build_new_workflow_task
 from scripts.evals.suites.authored_gate import (
     CLARIFICATION,
     CONNECTED_HINT,

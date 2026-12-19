@@ -153,6 +153,7 @@ export type ServerEventName =
   | "subscription:lapsed"
   | "subscription:renewed"
   | "support:form_submitted"
+  | "todos:app_learner_provisioned"
   | "todos:chat_opened"
   | "todos:created"
   | "todos:deleted"
@@ -200,6 +201,7 @@ export type WebEventName =
   | "cta:get_started_clicked"
   | "desktop_popup:dismissed"
   | "desktop_popup:opened"
+  | "desktop_update:restarted"
   | "error:occurred"
   | "error:route_error_shown"
   | "feature:discovered"
@@ -301,6 +303,11 @@ export interface EventProperties {
     "queue_wait_ms"?: number;
     "executor_ttft_ms"?: number;
     "executor_active_ms"?: number;
+    "turns"?: number;
+    "segments"?: number;
+    "spawns"?: number;
+    "checkins"?: number;
+    "watch_cut"?: string;
   };
   "agent:run_failed": {
     "actor": "user" | "staff" | "agent";
@@ -316,6 +323,11 @@ export interface EventProperties {
     "queue_wait_ms"?: number;
     "executor_ttft_ms"?: number;
     "executor_active_ms"?: number;
+    "turns"?: number;
+    "segments"?: number;
+    "spawns"?: number;
+    "checkins"?: number;
+    "watch_cut"?: string;
     "reason": string;
   };
   "agent:run_started": {
@@ -768,6 +780,7 @@ export interface EventProperties {
   "desktop_popup:opened": {
     "triggered_by_wake_word": boolean;
   };
+  "desktop_update:restarted": Record<string, never>;
   "device:approved": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1090,7 +1103,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
   };
   "navigation:cta_clicked": {
-    "destination": "workos_oauth" | "github_releases" | "download" | "/login" | "/signup" | "/c";
+    "destination": "workos_oauth" | "github_releases" | "download" | "/login" | "/desktop-login" | "/signup" | "/c";
     "location"?: "desktop_login_page" | "login_modal";
     "is_logged_in"?: boolean;
     "os"?: "mac" | "windows" | "linux";
@@ -1135,7 +1148,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "outcome": "sent" | "folded_into_reply";
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
   };
   "notification:bulk_action": {
     "actor": "user" | "staff" | "agent";
@@ -1319,9 +1332,8 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "reminder_id": string;
-    "agent": string;
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
   };
   "reminder:created": {
     "actor": "user" | "staff" | "agent";
@@ -1411,8 +1423,9 @@ export interface EventProperties {
     "count": number;
   };
   "settings:desktop_preference_changed": {
-    "setting": "popup_shortcut" | "app_icon";
+    "setting": "popup_shortcut" | "app_icon" | "wake_word";
     "app_icon_id"?: string;
+    "enabled"?: boolean;
   };
   "settings:notifications_toggled": {
     "actor": "user" | "staff" | "agent";
@@ -1638,6 +1651,11 @@ export interface EventProperties {
     "attachment_count": number;
   };
   "thanks:page_viewed": Record<string, never>;
+  "todos:app_learner_provisioned": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+  };
   "todos:chat_opened": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1692,7 +1710,7 @@ export interface EventProperties {
     "recurring": boolean;
     "platform"?: string;
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
   };
   "todos:subscription_failed": {
     "actor": "user" | "staff" | "agent";
@@ -1931,7 +1949,7 @@ export interface EventProperties {
     "workflow_id"?: string;
     "outcome": "delivered" | "undelivered" | "lookup_failed";
     "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
+    "destination_basis"?: "priority" | "no_chat_app";
     "platform"?: string;
   };
   "workflow:steps_regenerated": {

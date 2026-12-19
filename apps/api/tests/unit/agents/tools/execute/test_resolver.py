@@ -13,8 +13,6 @@ from app.models.execute_models import ToolEffect
 from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.execute.resolver"
-#: The one provider tool PROVIDER_TOOLKIT_EXPOSURE withholds from outside apps.
-WITHHELD = "TWITTER_CUSTOM_SCHEDULE_TWEET"
 
 
 def _registry_with(
@@ -101,7 +99,7 @@ class TestResolveTool:
             "list-windows",
             mcp_tool,
             is_integration=True,
-            shape_scope="mcp:desk-mcp",
+            mcp_integration_id="desk-mcp",
             exposed=True,
         )
 
@@ -118,39 +116,15 @@ class TestResolveTool:
             patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
         ):
             resolved = await resolver.resolve_tool("u1", "NOTION_MCP_SEARCH")
-        # MCP shapes are integration-scoped: a private server's observed shapes
-        # must never land in (or be read from) the global scope.
+        # MCP shapes are kept per integration: a private server's observed shapes
+        # must never land in (or be read from) the shared catalog shapes.
         assert resolved == ResolvedTool(
             "NOTION_MCP_SEARCH",
             mcp_tool,
             is_integration=True,
-            shape_scope="mcp:notion-mcp",
+            mcp_integration_id="notion-mcp",
             exposed=True,
         )
-
-    async def test_a_withheld_provider_tool_on_an_mcp_server_is_not_exposed(self) -> None:
-        mcp_tool = MagicMock()
-        mcp_tool.name = WITHHELD
-        client = MagicMock()
-        client.resolve_tool_owner = AsyncMock(return_value="x-mcp")
-        client.ensure_connected = AsyncMock(return_value=[mcp_tool])
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=_registry_with({}))),
-            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
-        ):
-            resolved = await resolver.resolve_tool("u1", WITHHELD)
-        assert resolved is not None and resolved.exposed is False
-
-    async def test_a_withheld_composio_tool_stays_unexposed_once_cached(self) -> None:
-        resolver._materialized_composio_tools[WITHHELD] = MagicMock()
-        client = MagicMock()
-        client.resolve_tool_owner = AsyncMock(return_value=None)
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=_registry_with({}))),
-            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
-        ):
-            resolved = await resolver.resolve_tool("u1", WITHHELD)
-        assert resolved is not None and resolved.exposed is False
 
     async def test_composio_materialization_for_catalog_slug_and_cached(self) -> None:
         catalog_tool = MagicMock()
@@ -347,7 +321,7 @@ class TestMcpResolution:
             "NOTION_MCP_SEARCH",
             wanted,
             is_integration=True,
-            shape_scope="mcp:notion-mcp",
+            mcp_integration_id="notion-mcp",
             exposed=True,
         )
 

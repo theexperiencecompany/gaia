@@ -119,7 +119,7 @@ export const settingsPageItems: SettingsMenuItem[] = [
   },
   {
     key: "subscription",
-    label: "Subscription",
+    label: "Billing & subscription",
     icon: CreditCardIcon,
     href: "/settings/subscription",
   },

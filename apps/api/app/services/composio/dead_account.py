@@ -36,6 +36,12 @@ def message_mentions_dead_account(message: str) -> bool:
     return any(marker in lowered for marker in _DEAD_ACCOUNT_MESSAGE_MARKERS)
 
 
+def is_expired_account_error(error: Exception) -> bool:
+    """Confirm a Composio account-state failure says the connected account is EXPIRED."""
+    message = str(error).lower()
+    return "not in an active state" in message and "expired" in message
+
+
 def is_dead_account_error(error: composio_client.NotFoundError) -> bool:
     """Confirm a Composio 404 is the dead-connected-account failure, not some other 404.
 

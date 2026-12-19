@@ -30,6 +30,7 @@ from app.agents.tools.tracked_todo_formatting import (
     parse_conditions,
     parse_match,
     render_catalog,
+    repeat_cooldown_of,
 )
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import GMAIL_INTEGRATION_ID
@@ -44,6 +45,7 @@ from app.constants.todos import (
 from app.constants.trigger_gates import GateAuthor
 from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.db.repositories.todos import todo_repository
+from app.db.vector.canvas_vectors import search_canvas_context
 from app.models.agent_models import get_user_id, read_agent_configurable
 from app.models.brief_settings_models import BriefFreeDelivery
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
@@ -83,6 +85,10 @@ from app.services.todos.open_state import (
     state_after,
     touches_open_state,
 )
+from app.services.todos.tracked_lifecycle import (
+    complete_tracked_todo as complete_tracked_todo_service,
+    schedule_execution,
+)
 from app.services.tracked_todo_service import require_sub_todo_parent, tracked_todo_service
 from app.services.triggers.subscription_service import (
     SubscriptionError,
@@ -90,7 +96,6 @@ from app.services.triggers.subscription_service import (
     unregister_subscription,
 )
 from app.services.triggers.subscription_validation import validate_scope
-from app.utils.canvas_vector_utils import search_canvas_context
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
 
@@ -134,7 +139,7 @@ async def _schedule_execution_after_create(
 ) -> str | None:
     """Hand the new todo to the scheduler; translate any failure into user-facing text."""
     try:
-        await tracked_todo_service.schedule_execution(todo_id, parsed_scheduled_at)
+        await schedule_execution(todo_id, parsed_scheduled_at)
     except Exception as e:
         log.warning(
             "tracked_todo.schedule_after_create_failed",
@@ -323,6 +328,11 @@ async def create_tracked_todo(
         "Integration ids its later runs depend on (e.g. ['gmail'] to watch for replies). "
         "Nothing is created while one is not connected.",
     ] = None,
+    reads_only_from_apps: Annotated[
+        bool,
+        "True when its runs must only read from the user's apps: every app tool that could "
+        "change anything is refused. Its own canvas and memory still work.",
+    ] = False,
 ) -> str:
     """
     Create a tracked todo: a GAIA-managed todo with a working-memory canvas.
@@ -381,11 +391,13 @@ async def create_tracked_todo(
                 usable creates nothing and says why.
     needs_integrations: Integration ids its later runs depend on; a promise to watch or act
                 later needs the means, so nothing is created while one is not connected.
+    reads_only_from_apps: Its runs only read from the user's apps; app writes are refused.
     """
     user_id = get_user_id(config)
     # conversation_id lives in `configurable`, not `metadata` (matching
     # reminder_tool). None for a non-chat root (onboarding/REST).
-    source_conversation_id = read_agent_configurable(config).conversation_id
+    configurable = read_agent_configurable(config)
+    source_conversation_id = configurable.conversation_id
 
     # The user's timezone computes a cron's first fire and says "now" in a refusal.
     user_tz_name = await get_user_tz(user_id)
@@ -429,6 +441,8 @@ async def create_tracked_todo(
             schedule=planned.update,
             done_when=done_when or (),
             evidence=evidence,
+            # A restricted run cannot hand its work a wider reach than its own.
+            reads_only_from_apps=reads_only_from_apps or configurable.apps_read_only,
         )
     except (
         OpenStateError,
@@ -515,21 +529,20 @@ async def complete_tracked_todo(
             "complete_tracked_todo again with stop_recurrence=true."
         )
 
-    success = await tracked_todo_service.complete_tracked_todo(
+    success = await complete_tracked_todo_service(
         todo_id=todo_id, user_id=user_id, summary=summary, by=TodoCompleter.GAIA
     )
     if not success:
         return f"Error: could not complete tracked todo {todo_id}, not found or missing vfs_path"
     # Linked here, not in the service: this is the one completion path that hands
     # the result to the user. Sweeps, sub-todo cascades and the UI share nothing.
-    link = await attach_link(
-        user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
-    )
+    deliverable = RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+    link = await attach_link(user_id, deliverable)
     if link is None:
         return f"Tracked todo {todo_id} completed and archived."
     return (
         f"Tracked todo {todo_id} completed and archived. {LINK_NOTE} Link to the result: "
-        f"{link_placeholder(link.target)}"
+        f"{link_placeholder(deliverable)}"
     )
 
 
@@ -564,7 +577,7 @@ async def _save_field_update(existing: TodoDocument, update: TodoUpdate, actor: 
         return f"Error: tracked todo {existing.id} not found or not a tracked todo."
     # A real datetime here (agent-passed or cron-derived) means the ARQ job moves.
     if update.scheduled_at is not None:
-        await tracked_todo_service.schedule_execution(existing.id, update.scheduled_at)
+        await schedule_execution(existing.id, update.scheduled_at)
     await record_field_changes(existing.id, existing.user_id, update, by=actor)
     await record_waiting_change(existing.id, existing.user_id, update, by=actor)
     await release_on_tell_me_now(existing.user_id, [existing.id], update.delivery)
@@ -846,6 +859,16 @@ async def subscribe_todo_to_trigger(
         "(e.g. '2026-04-01T23:00:00+05:30'), or a duration from now ('4h', '3d'). If it has "
         "never fired by then, the todo wakes so you can tell the user. Omit for no deadline.",
     ] = None,
+    ignore_repeats_of: Annotated[
+        list[str] | None,
+        "Fields from list_trigger_fields that together name what one event is about (e.g. "
+        "['integration_id', 'account_label']). With ignore_repeats_for_hours, an event about the "
+        "same thing as one that already fired this watch is dropped.",
+    ] = None,
+    ignore_repeats_for_hours: Annotated[
+        int | None,
+        "With ignore_repeats_of: how long one subject's fire holds off its repeats (at least 1).",
+    ] = None,
 ) -> str:
     """Make a tracked todo react to an integration event instead of only a schedule.
 
@@ -886,6 +909,10 @@ async def subscribe_todo_to_trigger(
     if arg_errors or parsed_action is None or parsed_match is None:  # pragma: no mutate
         return "\n".join(arg_errors)
 
+    repeat_cooldown = repeat_cooldown_of(ignore_repeats_of, ignore_repeats_for_hours)
+    if isinstance(repeat_cooldown, str):
+        return f"Error: {repeat_cooldown}"
+
     parsed_conditions, condition_error = parse_conditions(conditions or [])
     if condition_error:
         return f"Error: {condition_error}\n\n{render_catalog(trigger_name)}"
@@ -918,6 +945,7 @@ async def subscribe_todo_to_trigger(
             gate=gate,
             max_fires=max_fires,
             expires_at=parsed_expires_at,
+            repeat_cooldown=repeat_cooldown,
         )
     except SubscriptionError as e:
         # The catalog rides along on failure so the retry has what it needs.

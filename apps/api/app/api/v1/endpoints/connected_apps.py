@@ -9,7 +9,7 @@ from app.constants.error_codes import (
     CONNECTED_APP_NOT_FOUND,
     CONSENT_REQUEST_EXPIRED,
 )
-from app.models.connected_app import ConnectedAppAccess, ConnectedAppClient
+from app.models.connected_app_models import ConnectedAppAccess, ConnectedAppClientDocument
 from app.schemas.connected_apps.requests import ApproveConsentRequest, NarrowConnectedAppRequest
 from app.schemas.connected_apps.responses import (
     ConnectedAppAccessLevel,
@@ -118,7 +118,7 @@ async def disconnect_connected_app(grant_id: str, user_id: str = Depends(get_use
         raise _not_found()
 
 
-def _identity(client: ConnectedAppClient) -> ConnectedAppIdentity:
+def _identity(client: ConnectedAppClientDocument) -> ConnectedAppIdentity:
     return ConnectedAppIdentity.model_validate(client_identity(client), from_attributes=True)
 
 

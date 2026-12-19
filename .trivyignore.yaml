@@ -1,6 +1,6 @@
 # Findings trivy may ignore, each pinned to its path. Vulnerabilities: no fixed
-# release and a reason it cannot reach us (the same reasons as PIP_AUDIT_IGNORED
-# in scripts/ci/audit.sh); drop the entry once a fix exists.
+# release and a reason it cannot reach us (the same reasons as
+# config/pip-audit-allowlist.json); drop the entry once a fix exists.
 vulnerabilities:
   - id: CVE-2026-112366
     paths: ["pnpm-lock.yaml"]
@@ -10,6 +10,30 @@ vulnerabilities:
       no fixed release exists (4.0.7 is still affected). Reached only through build
       tooling matching our own glob patterns, never untrusted input. Mirrors the
       config/pnpm-audit-allowlist.json entry; drop both once a fix ships.
+  - id: CVE-2026-111182
+    paths: ["uv.lock"]
+    expired_at: 2026-12-26
+    statement: >-
+      orjson loads swaps a key on colliding hashes (GHSA-8w9h-qcf8-jg86); no fixed release exists (3.13.0 is still affected).
+      GAIA never imports orjson: only langgraph's Postgres store on items our code
+      wrote and langsmith's tracing on our own payloads reach it. Mirrors
+      config/pip-audit-allowlist.json; drop both once a fix ships.
+  - id: CVE-2026-111189
+    paths: ["uv.lock"]
+    expired_at: 2026-12-26
+    statement: >-
+      orjson loads use-after-free on a released memoryview (GHSA-xx49-6mph-j9xm); no fixed release exists (3.13.0 is still affected).
+      GAIA never imports orjson: only langgraph's Postgres store on items our code
+      wrote and langsmith's tracing on our own payloads reach it. Mirrors
+      config/pip-audit-allowlist.json; drop both once a fix ships.
+  - id: CVE-2026-120506
+    paths: ["uv.lock"]
+    expired_at: 2026-12-26
+    statement: >-
+      orjson dumps heap overflow closing nested arrays (GHSA-x24x-6cph-g679); no fixed release exists (3.13.0 is still affected).
+      GAIA never imports orjson: only langgraph's Postgres store on items our code
+      wrote and langsmith's tracing on our own payloads reach it. Mirrors
+      config/pip-audit-allowlist.json; drop both once a fix ships.
 secrets:
   - id: stripe-secret-token
     paths: [".gitleaks.toml"]

@@ -43,7 +43,6 @@ from app.helpers.email_helpers import (
 )
 from app.memory.engine import memory_engine
 from app.models.mail_models import GmailMessagesResponse, GmailMessageSummary
-from app.models.user_models import UserDocument
 from app.services.mail.mail_service import MessageFetchOptions, search_messages
 from shared.py.wide_events import log
 
@@ -91,29 +90,6 @@ class DiscoveredProfile:
     platform: str
     url: str
     username: str
-
-
-class _GmailScanState(BaseModel):
-    """The Gmail entry of ``UserDocument.integration_scan_states``.
-
-    ``object``: the stored value is untyped, and a non-datetime is ignored by the
-    reader rather than rejected here.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    last_scan_timestamp: object = None
-
-
-class _IntegrationScanStates(BaseModel):
-    """The scan-state keys onboarding reads off the user document.
-
-    ``object``: a non-mapping Gmail entry is ignored by the reader, not rejected.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    gmail: object = None
 
 
 class _PlatformConfigView(BaseModel):
@@ -337,17 +313,6 @@ async def fetch_emails_for_onboarding(
         fmt=opts.fmt,
     )
     return all_emails
-
-
-def _latest_gmail_scan_timestamp(user: UserDocument | None) -> datetime | None:
-    """Pull the previous Gmail scan timestamp out of a user's integration scan states."""
-    if not user or not isinstance(user.integration_scan_states, dict):
-        return None
-    gmail = _IntegrationScanStates.model_validate(user.integration_scan_states).gmail
-    if not isinstance(gmail, dict):
-        return None
-    last_scan = _GmailScanState.model_validate(gmail).last_scan_timestamp
-    return last_scan if isinstance(last_scan, datetime) else None
 
 
 async def _fetch_and_process_batches(
@@ -606,10 +571,8 @@ async def process_gmail_to_memory(user_id: str) -> GmailProcessingStats:
 
     # Build query with timestamp if available
     current_query = EMAIL_QUERY
-    last_scan_timestamp = _latest_gmail_scan_timestamp(user)
-    if isinstance(last_scan_timestamp, datetime):
-        timestamp_seconds = int(last_scan_timestamp.timestamp())
-        current_query = f"{EMAIL_QUERY} after:{timestamp_seconds}"
+    if user is not None and user.gmail_scanned_at is not None:
+        current_query = f"{EMAIL_QUERY} after:{int(user.gmail_scanned_at.timestamp())}"
 
     t0_fetch_phase = time.monotonic()
     (

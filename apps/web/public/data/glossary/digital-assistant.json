@@ -15,6 +15,7 @@
   ],
   "category": "productivity",
   "howGaiaUsesIt": "GAIA represents the next generation of digital assistants. While Siri handles voice commands and ChatGPT handles conversations, GAIA manages your entire digital workflow.",
+  "relatedGuide": "ai-assistant",
   "relatedTerms": [
     "ai-assistant",
     "ai-agent",

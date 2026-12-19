@@ -5,7 +5,7 @@ to verify routing, status codes, redirects, and cookie handling.
 """
 
 from typing import Literal
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from fastapi import BackgroundTasks, HTTPException
 from httpx import AsyncClient
@@ -13,14 +13,26 @@ from prometheus_client import REGISTRY
 import pytest
 from workos.types.user_management import Impersonator
 
+from app.api.v1.endpoints.oauth import (
+    _consume_login_state,
+    _get_and_delete_mobile_redirect,
+    _store_login_state,
+    _validate_mobile_redirect,
+)
 from app.config.settings import settings
-from app.constants.auth import WOS_SESSION_COOKIE, WOS_SESSION_MAX_AGE_SECONDS
+from app.constants.auth import MOBILE_DEEP_LINK, WOS_SESSION_COOKIE, WOS_SESSION_MAX_AGE_SECONDS
+from app.constants.cache import LOGIN_STATE_TTL
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount
 from app.services.integrations.integration_account_lifecycle import AccountConnected
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
-from app.services.oauth.metrics import OAUTH_CALLBACK_TOTAL, create_oauth_callback_series
+from app.services.oauth.metrics import (
+    OAUTH_CALLBACK_TOTAL,
+    OAuthCallbackOutcome,
+    OAuthFlow,
+    create_oauth_callback_series,
+)
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.helpers import series_labels, session_set_cookies
@@ -156,12 +168,15 @@ class TestLoginWorkOS:
             "https://workos.example.com/auth"
         )
         mock_redis.client = AsyncMock()
-        response = await client.get(
-            f"{OAUTH_BASE}/login/workos?return_url=/dashboard",
-            follow_redirects=False,
-        )
+        with patch("app.api.v1.endpoints.oauth.secrets.token_urlsafe", return_value="fixedstate"):
+            response = await client.get(
+                f"{OAUTH_BASE}/login/workos?return_url=/dashboard",
+                follow_redirects=False,
+            )
         assert response.status_code == 307
-        mock_redis.client.setex.assert_awaited_once()
+        mock_redis.client.setex.assert_awaited_once_with(
+            "oauth_login_state:web:fixedstate", LOGIN_STATE_TTL, "/dashboard"
+        )
 
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
@@ -251,6 +266,7 @@ class TestWorkOSMobileCallback:
         assert response.status_code == 307
         assert "token=" in response.headers["location"]
         mock_store.assert_awaited_once_with(*STORED_PROFILE, auth_method="GoogleOAuth")
+        mock_redirect.assert_awaited_once_with("xyz")
 
     @patch(
         "app.api.v1.endpoints.oauth._get_and_delete_mobile_redirect",
@@ -293,6 +309,32 @@ class TestWorkOSMobileCallback:
         assert response.status_code == 307
         assert "error=" in response.headers["location"]
 
+    async def test_mobile_callback_without_state_uses_the_default_deep_link(
+        self, client: AsyncClient
+    ):
+        response = await client.get(f"{OAUTH_BASE}/workos/mobile/callback", follow_redirects=False)
+        assert response.headers["location"] == "gaiamobile://auth/callback?error=missing_code"
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch(
+        "app.api.v1.endpoints.oauth._get_and_delete_mobile_redirect",
+        new_callable=AsyncMock,
+        return_value="gaiamobile://auth/callback",
+    )
+    async def test_mobile_callback_url_encodes_http_error_details(
+        self, mock_redirect: AsyncMock, mock_workos: MagicMock, client: AsyncClient
+    ):
+        mock_workos.return_value.user_management.authenticate_with_code.side_effect = HTTPException(
+            status_code=400, detail="bad /plus+space"
+        )
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/mobile/callback?code=abc&state=xyz",
+            follow_redirects=False,
+        )
+        assert response.headers["location"] == (
+            "gaiamobile://auth/callback?error=bad+%2Fplus%2Bspace"
+        )
+
 
 # ---------------------------------------------------------------------------
 # GET /oauth/login/workos/desktop
@@ -302,21 +344,25 @@ class TestWorkOSMobileCallback:
 class TestLoginWorkOSDesktop:
     """GET /api/v1/oauth/login/workos/desktop."""
 
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
     async def test_login_desktop_redirect(
         self,
         mock_workos: MagicMock,
+        mock_redis: MagicMock,
         client: AsyncClient,
     ):
+        mock_redis.client = AsyncMock()
         mock_workos.return_value.user_management.get_authorization_url.return_value = (
             "https://workos.example.com/desktop"
         )
         response = await client.get(f"{OAUTH_BASE}/login/workos/desktop", follow_redirects=False)
         assert response.status_code == 307
         assert response.headers["location"] == "https://workos.example.com/desktop"
-        mock_workos.return_value.user_management.get_authorization_url.assert_called_once_with(
-            provider="authkit", redirect_uri=settings.WORKOS_DESKTOP_REDIRECT_URI
-        )
+        kwargs = mock_workos.return_value.user_management.get_authorization_url.call_args.kwargs
+        assert kwargs["provider"] == "authkit"
+        assert kwargs["redirect_uri"] == settings.WORKOS_DESKTOP_REDIRECT_URI
+        assert kwargs["state"]
 
 
 # ---------------------------------------------------------------------------
@@ -327,25 +373,30 @@ class TestLoginWorkOSDesktop:
 class TestWorkOSDesktopCallback:
     """GET /api/v1/oauth/workos/desktop/callback."""
 
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
     @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
     async def test_desktop_callback_success(
         self,
         mock_workos: MagicMock,
         mock_store: AsyncMock,
+        mock_redis: MagicMock,
         client: AsyncClient,
     ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.return_value = (
             _mock_auth_response(picture_url=PICTURE_URL)
         )
         mock_store.return_value = (MagicMock(), False)
         response = await client.get(
-            f"{OAUTH_BASE}/workos/desktop/callback?code=abc",
+            f"{OAUTH_BASE}/workos/desktop/callback?code=abc&state=xyz",
             follow_redirects=False,
         )
         assert response.status_code == 307
         assert "gaia://auth/callback?token=" in response.headers["location"]
         mock_store.assert_awaited_once_with(*STORED_PROFILE, auth_method="GoogleOAuth")
+        mock_redis.client.getdel.assert_awaited_once_with("oauth_login_state:desktop:xyz")
 
     async def test_desktop_callback_no_code(self, client: AsyncClient):
         response = await client.get(
@@ -355,19 +406,23 @@ class TestWorkOSDesktopCallback:
         assert response.status_code == 307
         assert "error=missing_code" in response.headers["location"]
 
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
     @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
     async def test_desktop_callback_exception(
         self,
         mock_workos: MagicMock,
         mock_store: AsyncMock,
+        mock_redis: MagicMock,
         client: AsyncClient,
     ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.side_effect = Exception(
             "boom"
         )
         response = await client.get(
-            f"{OAUTH_BASE}/workos/desktop/callback?code=abc",
+            f"{OAUTH_BASE}/workos/desktop/callback?code=abc&state=xyz",
             follow_redirects=False,
         )
         assert response.status_code == 307
@@ -392,7 +447,7 @@ class TestWorkOSCallback:
         mock_store: AsyncMock,
         client: AsyncClient,
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.return_value = (
             _mock_auth_response(picture_url=PICTURE_URL)
         )
@@ -419,7 +474,7 @@ class TestWorkOSCallback:
         mock_log: MagicMock,
         client: AsyncClient,
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         auth_response = _mock_auth_response()
         auth_response.impersonator = Impersonator(
             email="staff@heygaia.io", reason="Support ticket 42"
@@ -451,7 +506,7 @@ class TestWorkOSCallback:
         client: AsyncClient,
     ):
         """Regression: sign-in set a browser-session cookie while every refresh set seven days."""
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.return_value = (
             _mock_auth_response(picture_url=PICTURE_URL)
         )
@@ -475,7 +530,7 @@ class TestWorkOSCallback:
         mock_store: AsyncMock,
         client: AsyncClient,
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.return_value = (
             _mock_auth_response()
         )
@@ -487,7 +542,7 @@ class TestWorkOSCallback:
 
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     async def test_web_callback_no_code(self, mock_redis: MagicMock, client: AsyncClient):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         response = await client.get(
             f"{OAUTH_BASE}/workos/callback?state=xyz",
             follow_redirects=False,
@@ -505,8 +560,7 @@ class TestWorkOSCallback:
         mock_store: AsyncMock,
         client: AsyncClient,
     ):
-        mock_redis.client.get = AsyncMock(return_value="/settings")
-        mock_redis.client.delete = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value="/settings")
         mock_workos.return_value.user_management.authenticate_with_code.return_value = (
             _mock_auth_response()
         )
@@ -517,6 +571,7 @@ class TestWorkOSCallback:
         )
         assert response.status_code == 307
         assert "/settings" in response.headers["location"]
+        mock_redis.client.getdel.assert_awaited_once_with("oauth_login_state:web:xyz")
 
     @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
@@ -528,7 +583,7 @@ class TestWorkOSCallback:
         mock_store: AsyncMock,
         client: AsyncClient,
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.side_effect = Exception(
             "boom"
         )
@@ -927,7 +982,7 @@ class TestOAuthCallbackMetric:
     async def test_a_login_callback_without_a_code_counts_failed(
         self, mock_redis: MagicMock, path: str, client: AsyncClient
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         before = _callbacks("login", "failed")
 
         response = await client.get(f"{OAUTH_BASE}/{path}", follow_redirects=False)
@@ -947,14 +1002,16 @@ class TestOAuthCallbackMetric:
         path: str,
         client: AsyncClient,
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.return_value = (
             _mock_auth_response(picture_url=PICTURE_URL)
         )
         mock_store.return_value = (MagicMock(), False)
         before = (_callbacks("login", "ok"), _callbacks("login", "failed"))
 
-        response = await client.get(f"{OAUTH_BASE}/{path}?code=abc", follow_redirects=False)
+        response = await client.get(
+            f"{OAUTH_BASE}/{path}?code=abc&state=xyz", follow_redirects=False
+        )
 
         assert "error=" not in response.headers["location"]
         assert (_callbacks("login", "ok"), _callbacks("login", "failed")) == (
@@ -974,14 +1031,16 @@ class TestOAuthCallbackMetric:
         path: str,
         client: AsyncClient,
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.return_value = (
             _mock_auth_response(picture_url=PICTURE_URL)
         )
         mock_store.side_effect = HTTPException(status_code=403, detail="signups_closed")
         before = (_callbacks("login", "ok"), _callbacks("login", "failed"))
 
-        response = await client.get(f"{OAUTH_BASE}/{path}?code=abc", follow_redirects=False)
+        response = await client.get(
+            f"{OAUTH_BASE}/{path}?code=abc&state=xyz", follow_redirects=False
+        )
 
         assert response.headers["location"].endswith("?error=signups_closed")
         assert (_callbacks("login", "ok"), _callbacks("login", "failed")) == (
@@ -995,13 +1054,15 @@ class TestOAuthCallbackMetric:
     async def test_a_login_that_raises_counts_failed(
         self, mock_redis: MagicMock, mock_workos: MagicMock, path: str, client: AsyncClient
     ):
-        mock_redis.client.get = AsyncMock(return_value=None)
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
         mock_workos.return_value.user_management.authenticate_with_code.side_effect = Exception(
             "boom"
         )
         before = (_callbacks("login", "ok"), _callbacks("login", "failed"))
 
-        response = await client.get(f"{OAUTH_BASE}/{path}?code=abc", follow_redirects=False)
+        response = await client.get(
+            f"{OAUTH_BASE}/{path}?code=abc&state=xyz", follow_redirects=False
+        )
 
         assert response.headers["location"].endswith("?error=server_error")
         assert (_callbacks("login", "ok"), _callbacks("login", "failed")) == (
@@ -1019,3 +1080,280 @@ class TestOAuthCallbackMetric:
             for flow in ("login", "integration")
             for outcome in ("ok", "failed", "cancelled")
         }
+
+
+class TestOAuthLoginSecurity:
+    """Regression guards for login CSRF and mobile redirect-token exfiltration."""
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_mobile_login_rejects_an_external_redirect_uri(
+        self, mock_workos: MagicMock, client: AsyncClient
+    ):
+        response = await client.get(
+            f"{OAUTH_BASE}/login/workos/mobile",
+            params={"redirect_uri": "https://attacker.example/cb"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 400
+        mock_workos.assert_not_called()
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_web_callback_rejects_unknown_state_before_exchanging_code(
+        self, mock_redis: MagicMock, mock_workos: MagicMock, client: AsyncClient
+    ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value=None)
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/callback?code=abc&state=unknown",
+            follow_redirects=False,
+        )
+        assert "error=invalid_state" in response.headers["location"]
+        mock_workos.return_value.user_management.authenticate_with_code.assert_not_called()
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_desktop_callback_rejects_unknown_state_before_exchanging_code(
+        self, mock_redis: MagicMock, mock_workos: MagicMock, client: AsyncClient
+    ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value=None)
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/desktop/callback?code=abc&state=unknown",
+            follow_redirects=False,
+        )
+        assert "error=invalid_state" in response.headers["location"]
+        mock_workos.return_value.user_management.authenticate_with_code.assert_not_called()
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_mobile_callback_rejects_unknown_state_before_exchanging_code(
+        self, mock_redis: MagicMock, mock_workos: MagicMock, client: AsyncClient
+    ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value=None)
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/mobile/callback?code=abc&state=unknown",
+            follow_redirects=False,
+        )
+        assert "error=invalid_state" in response.headers["location"]
+        mock_workos.return_value.user_management.authenticate_with_code.assert_not_called()
+
+
+class TestOAuthStateHelpers:
+    """Direct coverage for the state/redirect helpers that guard login callbacks."""
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_store_login_state_uses_the_flow_and_state_key(self, mock_redis: MagicMock):
+        mock_redis.client = AsyncMock()
+
+        await _store_login_state("web", "state1", "/dashboard")
+
+        mock_redis.client.setex.assert_awaited_once_with(
+            "oauth_login_state:web:state1", LOGIN_STATE_TTL, "/dashboard"
+        )
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_store_login_state_defaults_to_an_empty_return_url(self, mock_redis: MagicMock):
+        mock_redis.client = AsyncMock()
+
+        await _store_login_state("desktop", "state1")
+
+        mock_redis.client.setex.assert_awaited_once_with(
+            "oauth_login_state:desktop:state1", LOGIN_STATE_TTL, ""
+        )
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_consume_login_state_returns_the_stored_value_once(self, mock_redis: MagicMock):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value="")
+
+        assert await _consume_login_state("web", "state1") == ""
+        mock_redis.client.getdel.assert_awaited_once_with("oauth_login_state:web:state1")
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_consume_login_state_without_state_does_not_hit_redis(
+        self, mock_redis: MagicMock
+    ):
+        mock_redis.client = AsyncMock()
+
+        assert await _consume_login_state("web", None) is None
+        mock_redis.client.getdel.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "redirect_uri",
+        [
+            "",
+            None,
+            "gaiamobile://auth/callback",
+        ],
+    )
+    def test_accepts_only_the_mobile_deep_link(self, redirect_uri: str | None) -> None:
+        assert _validate_mobile_redirect(redirect_uri) == MOBILE_DEEP_LINK
+
+    @pytest.mark.parametrize(
+        "redirect_uri",
+        [
+            "https://attacker.example/cb",
+            "gaiamobile://evil/callback",
+            "gaiamobile://auth/other",
+            "gaiamobile://auth/callback?x=1",
+            "gaiamobile://auth/callback#frag",
+            "gaiamobile://user:pass@auth/callback",
+            "gaiamobile://user@auth/callback",
+            "gaiamobile://:pass@auth/callback",
+        ],
+    )
+    def test_rejects_every_other_mobile_redirect_shape(self, redirect_uri: str) -> None:
+        with pytest.raises(HTTPException) as exc_info:
+            _validate_mobile_redirect(redirect_uri)
+
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.detail == "Invalid redirect_uri"
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_mobile_redirect_is_consumed_atomically(self, mock_redis: MagicMock):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value="gaiamobile://auth/callback")
+
+        assert await _get_and_delete_mobile_redirect("state1") == "gaiamobile://auth/callback"
+        mock_redis.client.getdel.assert_awaited_once_with("mobile_redirect:state1")
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_web_login_stores_an_empty_return_url(
+        self, mock_workos: MagicMock, mock_redis: MagicMock, client: AsyncClient
+    ):
+        mock_redis.client = AsyncMock()
+        mock_workos.return_value.user_management.get_authorization_url.return_value = (
+            "https://workos.example.com/auth"
+        )
+        with patch(
+            "app.api.v1.endpoints.oauth.secrets.token_urlsafe", return_value="fixedstate"
+        ) as token:
+            response = await client.get(f"{OAUTH_BASE}/login/workos", follow_redirects=False)
+
+        assert response.status_code == 307
+        token.assert_called_once_with(32)
+        mock_redis.client.setex.assert_awaited_once()
+        assert mock_redis.client.setex.await_args.args[0] == "oauth_login_state:web:fixedstate"
+        assert mock_redis.client.setex.await_args.args[2] == ""
+
+    async def test_web_login_rejects_an_unsafe_return_url(self, client: AsyncClient):
+        response = await client.get(
+            f"{OAUTH_BASE}/login/workos?return_url=https://evil.example",
+            follow_redirects=False,
+        )
+        assert response.status_code == 400
+        assert response.json()["message"] == "Invalid return_url"
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_desktop_login_stores_its_own_state_and_uses_32_random_bytes(
+        self, mock_workos: MagicMock, mock_redis: MagicMock, client: AsyncClient
+    ):
+        mock_redis.client = AsyncMock()
+        mock_workos.return_value.user_management.get_authorization_url.return_value = (
+            "https://workos.example.com/desktop"
+        )
+        with patch(
+            "app.api.v1.endpoints.oauth.secrets.token_urlsafe", return_value="fixedstate"
+        ) as token:
+            await client.get(f"{OAUTH_BASE}/login/workos/desktop", follow_redirects=False)
+
+        token.assert_called_once_with(32)
+        mock_redis.client.setex.assert_awaited_once()
+        assert mock_redis.client.setex.await_args.args[0] == (
+            "oauth_login_state:desktop:fixedstate"
+        )
+        assert (
+            mock_workos.return_value.user_management.get_authorization_url.call_args.kwargs["state"]
+            == "fixedstate"
+        )
+
+    @patch("app.api.v1.endpoints.oauth.observe_oauth_callback")
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_invalid_state_callbacks_observe_failed_login(
+        self,
+        mock_redis: MagicMock,
+        mock_workos: MagicMock,
+        mock_observe: MagicMock,
+        client: AsyncClient,
+    ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value=None)
+        for path in ("workos/callback", "workos/desktop/callback", "workos/mobile/callback"):
+            response = await client.get(
+                f"{OAUTH_BASE}/{path}?code=abc&state=unknown", follow_redirects=False
+            )
+            assert "error=invalid_state" in response.headers["location"]
+        assert (
+            mock_observe.call_args_list == [call(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)] * 3
+        )
+        mock_workos.return_value.user_management.authenticate_with_code.assert_not_called()
+
+    @patch("app.api.v1.endpoints.oauth.observe_oauth_callback")
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_web_callback_defaults_to_redirect_when_no_return_url_is_stored(
+        self,
+        mock_redis: MagicMock,
+        mock_workos: MagicMock,
+        mock_observe: MagicMock,
+        client: AsyncClient,
+    ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value="")
+        mock_workos.return_value.user_management.authenticate_with_code.return_value = (
+            _mock_auth_response()
+        )
+        with patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock) as store:
+            store.return_value = (USER_ID, False)
+            response = await client.get(
+                f"{OAUTH_BASE}/workos/callback?code=abc&state=xyz", follow_redirects=False
+            )
+        assert response.headers["location"] == f"{settings.FRONTEND_URL}/redirect"
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    @patch(
+        "app.api.v1.endpoints.oauth._get_and_delete_mobile_redirect",
+        new_callable=AsyncMock,
+        return_value="https://attacker.example/cb",
+    )
+    async def test_mobile_callback_rejects_an_unsafe_stored_redirect_without_exchanging(
+        self,
+        mock_redirect: AsyncMock,
+        mock_redis: MagicMock,
+        mock_workos: MagicMock,
+        client: AsyncClient,
+    ):
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/mobile/callback?code=abc&state=xyz",
+            follow_redirects=False,
+        )
+        assert "error=invalid_state" in response.headers["location"]
+        mock_workos.return_value.user_management.authenticate_with_code.assert_not_called()
+
+    @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_desktop_callback_quotes_the_sealed_session_in_the_deep_link(
+        self,
+        mock_redis: MagicMock,
+        mock_workos: MagicMock,
+        mock_store: AsyncMock,
+        client: AsyncClient,
+    ):
+        mock_redis.client = AsyncMock()
+        mock_redis.client.getdel = AsyncMock(return_value="")
+        mock_workos.return_value.user_management.authenticate_with_code.return_value = (
+            _mock_auth_response(sealed_session="sealed/token+x")
+        )
+        mock_store.return_value = (USER_ID, False)
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/desktop/callback?code=abc&state=xyz",
+            follow_redirects=False,
+        )
+        assert response.headers["location"] == ("gaia://auth/callback?token=sealed%2Ftoken%2Bx")

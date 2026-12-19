@@ -20,9 +20,7 @@ Subcommands:
   cancel-superseded   Force-cancel older queued/in-progress runs of this workflow
                       on this branch (per-SHA concurrency needs it); on a
                       merge group, every active merge_group run whose head is
-                      no longer a live merge-queue entry, and under a
-                      HEADGREEN queue every built entry's run below the
-                      last built one.
+                      no longer a live merge-queue entry.
   rescope <workflow>  Re-run the PR head's latest pull_request run of
                       <workflow> in full, force-cancelling it first if it is
                       still going: a retarget (pr-title.yml) re-scopes CI
@@ -735,11 +733,6 @@ query($owner: String!, $name: String!, $branch: String!) {
 """
 # GitHub's answer when the run completed between the listing and the cancel.
 CANCEL_ALREADY_COMPLETED = 409
-# Under HEADGREEN only the last built group's checks decide the merge, so the
-# runs of the groups built below it test nothing the queue reads.
-HEADGREEN = "HEADGREEN"
-# A queue entry whose group GitHub has built and is running checks on.
-ENTRY_BUILT = "AWAITING_CHECKS"
 
 
 def _cancel(gh: GitHub, repo: str, run_id: int, why: str) -> None:
@@ -792,14 +785,6 @@ def _cancel_superseded_branch_runs(gh: GitHub, repo: str, run_id: int) -> None:
         _cancel(gh, repo, old, "superseded")
 
 
-def _grouping_strategy(gh: GitHub, repo: str, branch: str) -> str:
-    rules = gh.get_list(f"repos/{repo}/rules/branches/{urllib.parse.quote(branch, safe='')}")
-    queue = next((rule for rule in rules if rule.get("type") == "merge_queue"), None)
-    if queue is None:
-        raise Die(f"{branch} has no merge_queue rule, yet this run is a merge group")
-    return field_of(field_of(queue, "parameters", dict), "grouping_strategy", str)
-
-
 def _queue_entries(gh: GitHub, repo: str, branch: str) -> list[Json]:
     owner, name = repo.split("/", 1)
     data = gh.graphql(MERGE_QUEUE_QUERY, {"owner": owner, "name": name, "branch": branch})
@@ -816,18 +801,8 @@ def _entry_head(entry: Json) -> str | None:
     return field_of(head, "oid", str) if isinstance(head, dict) else None
 
 
-def _non_head_built(entries: list[Json]) -> set[str]:
-    """Return the heads of the built groups below the last one, whose checks HEADGREEN ignores."""
-    built = sorted(
-        (e for e in entries if field_of(e, "state", str) == ENTRY_BUILT),
-        key=lambda e: field_of(e, "position", int),
-    )
-    return {head for entry in built[:-1] if (head := _entry_head(entry))}
-
-
 def _cancel_dead_merge_groups(gh: GitHub, repo: str, run_id: int) -> None:
     branch = env_required("MERGE_GROUP_BASE_REF").removeprefix("refs/heads/")
-    headgreen = _grouping_strategy(gh, repo, branch) == HEADGREEN
     # Runs before the queue: a group created in between is then missing from the
     # listing, instead of listed yet absent from an older queue snapshot.
     runs = [
@@ -840,20 +815,16 @@ def _cancel_dead_merge_groups(gh: GitHub, repo: str, run_id: int) -> None:
     ]
     entries = _queue_entries(gh, repo, branch)
     live = {head for entry in entries if (head := _entry_head(entry))}
-    spare = _non_head_built(entries) if headgreen else set()
-    cancels: list[tuple[int, str]] = []
-    for run in runs:
-        sha, other = field_of(run, "head_sha", str), field_of(run, "id", int)
-        if other == run_id:
-            continue
-        if sha not in live:
-            cancels.append((other, "dead merge-group"))
-        elif sha in spare:
-            cancels.append((other, "non-head HEADGREEN merge-group"))
-    if not cancels:
+    dead = [
+        other
+        for run in runs
+        if (other := field_of(run, "id", int)) != run_id
+        and field_of(run, "head_sha", str) not in live
+    ]
+    if not dead:
         ok(f"every active merge_group run is needed by one of {len(live)} live queue entries")
-    for stale, why in cancels:
-        _cancel(gh, repo, stale, why)
+    for stale in dead:
+        _cancel(gh, repo, stale, "dead merge-group")
 
 
 def cmd_cancel_superseded(_args: list[str]) -> int:

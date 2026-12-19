@@ -7,7 +7,6 @@ from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME
 
-CONNECTED_APP_REFRESH_RETRY_PREFIX: Final[str] = "connectedapp:refreshretry:"
 CONNECTED_APP_GRANT_IDLE_EXPIRY: Final[timedelta] = timedelta(days=90)
 
 # Redis records of the authorization flow; each key ends in the request id or a sha256 digest.
@@ -90,6 +89,8 @@ ASK_TURN_GRAPH_PLUMBING: Final[frozenset[str]] = frozenset(
         "update_tasks",
     }
 )
+
+CONNECTED_APP_REFRESH_RETRY_PREFIX: Final[str] = "connectedapp:refreshretry:"
 
 
 def is_mcp_path(path: str) -> bool:

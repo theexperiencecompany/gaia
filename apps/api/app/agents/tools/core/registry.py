@@ -146,18 +146,7 @@ class Tool:
 
 @dataclass(frozen=True)
 class WholeCategory:
-    """Every tool of a category, including tools added to it later, except the withheld ones."""
-
-    withheld: frozenset[str] = frozenset()
-
-    def includes(self, tool_name: str) -> bool:
-        """Whether the declaration covers this tool of the category."""
-        return tool_name not in self.withheld
-
-
-#: Every provider toolkit (Composio, per-user MCP) is the user's own integration, so whole.
-#: TWITTER_CUSTOM_SCHEDULE_TWEET answers "Tweet scheduled" and schedules nothing.
-PROVIDER_TOOLKIT_EXPOSURE = WholeCategory(withheld=frozenset({"TWITTER_CUSTOM_SCHEDULE_TWEET"}))
+    """Every tool of a category, including tools added to it later."""
 
 
 @dataclass(frozen=True)
@@ -258,9 +247,7 @@ class ToolCategory:
 
     def exposes(self, tool_name: str) -> bool:
         """Whether an outside app may call this category's tool."""
-        if isinstance(self.external_tools, WholeCategory):
-            return self.external_tools.includes(tool_name)
-        return tool_name in self.external_tools
+        return isinstance(self.external_tools, WholeCategory) or tool_name in self.external_tools
 
     def add_tool(
         self,
@@ -741,10 +728,8 @@ class ToolRegistry:
             self._add_category(
                 BROWSER_TOOL_CATEGORY,
                 tools=browser_tools.tools,
-                risk=CategoryRisk(
-                    read_tools=frozenset({BrowserTool.READ, BrowserTool.SNAPSHOT}),
-                    destructive_tools={BrowserTool.SUBMIT},
-                ),
+                # browser_python both reads and acts on the page, so no browser tool only reads.
+                risk=CategoryRisk(read_tools=frozenset(), destructive_tools={BrowserTool.SUBMIT}),
             )
         # Desktop-executed tools live in their own space so discovery can be
         # gated to conversations that originate from the desktop app. They act on
@@ -797,7 +782,8 @@ class ToolRegistry:
                 integration_name=toolkit_name,
                 is_delegated=True,
                 space=space_name,
-                external_tools=PROVIDER_TOOLKIT_EXPOSURE,
+                # A provider toolkit is the user's own integration, so an app may reach all of it.
+                external_tools=WholeCategory(),
             ),
             risk=CategoryRisk(
                 read_tools=None,
@@ -830,7 +816,7 @@ class ToolRegistry:
 
           1. fetch raw tool metadata (name + description) per toolkit,
           2. index name+description into the catalog so retrieval works, and
-          3. store name+description in Mongo so the /tools listing is complete.
+          3. store name+description in Postgres so the /tools listing is complete.
 
         Executable tools are built lazily, per provider, when that provider's
         subagent is first created (``register_provider_tools``), so a process
@@ -858,7 +844,7 @@ class ToolRegistry:
             )
         ]
 
-        mongo_batch: list[tuple[str, list[RawToolMetadata]]] = []
+        catalog_batch: list[tuple[str, list[RawToolMetadata]]] = []
         total = 0
 
         async def load_metadata(integration: OAuthIntegration) -> None:
@@ -901,9 +887,9 @@ class ToolRegistry:
                 )
                 return
 
-            mongo_batch.append(
+            catalog_batch.append(
                 (
-                    toolkit.lower(),
+                    integration.id,
                     [{"name": m.name, "description": m.description} for m in metas],
                 )
             )
@@ -922,12 +908,12 @@ class ToolRegistry:
                     error_type=type(result).__name__,
                 )
 
-        if mongo_batch:
+        if catalog_batch:
             try:
-                await store_mcp_tools_batch(mongo_batch)
+                await store_mcp_tools_batch(catalog_batch)
             except Exception as e:
                 log.warning(
-                    f"{LogTag.TOOL} Failed to store provider catalog metadata to Mongo",
+                    f"{LogTag.TOOL} Failed to store provider catalog metadata to Postgres",
                     error_type=type(e).__name__,
                 )
 

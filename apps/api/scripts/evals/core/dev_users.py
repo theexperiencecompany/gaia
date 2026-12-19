@@ -54,7 +54,7 @@ async def mint(
 async def grant_pro(email: str) -> None:
     """Give the dev user a subscription.
 
-    Run through the real script rather than by writing Mongo directly: the eval
+    Run through the real script rather than writing a subscription row by hand: the eval
     is meant to exercise the paid path the product uses, and a hand-written
     subscription document is exactly the kind of drift that makes a green eval
     lie about a broken paywall.

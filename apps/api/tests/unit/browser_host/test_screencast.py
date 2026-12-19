@@ -16,7 +16,7 @@ import pytest
 from starlette.websockets import WebSocketState
 
 from app.browser_host import screencast
-from app.browser_host.cdp_mux import CdpCommandError, CDPTimeoutError
+from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.host import HostSession
 from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
 from shared.py.wide_events import log
@@ -65,8 +65,12 @@ class _Host:
     def __init__(self, session: HostSession, pages: list[str]) -> None:
         self.session = session
         self.pages = pages
+        #: Teardown has closed the connection a page lookup rides.
+        self.connection_gone = False
 
     async def focused_target_id(self, session: HostSession) -> str | None:
+        if self.connection_gone:
+            raise CdpConnectionClosed("browser session connection closed")
         if session.focused_target_id in self.pages:
             return session.focused_target_id
         return self.pages[-1] if self.pages else None
@@ -453,6 +457,18 @@ async def test_when_its_page_closes_the_view_moves_to_what_is_left_then_ends() -
     assert run.mux.params_for("Target.attachToTarget")[-1] == {"targetId": "t2", "flatten": True}
     assert ("Page.stopScreencast", None, first) not in run.mux.calls
     assert run.mux.closed is False
+
+
+async def test_a_session_torn_down_under_the_view_ends_it_cleanly() -> None:
+    run = _Run()
+    await run.start()
+
+    # Teardown disposes the page, then closes the connection the next page lookup rides.
+    run.host.connection_gone = True
+    run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": run.page_session}})
+    await run.finish()
+
+    assert run.task is not None and run.task.exception() is None
 
 
 async def test_a_viewer_leaving_stops_the_screencast_and_lets_go_of_the_page() -> None:

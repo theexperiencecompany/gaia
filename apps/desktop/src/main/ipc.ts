@@ -24,8 +24,9 @@ import {
 import { IPC } from "../ipc-channels";
 import { listAppIcons, setAppIcon } from "./app-icon";
 import { registerBridgeIpcHandlers } from "./bridge/ipc";
+import { isTrustedIpcSender } from "./ipc-trust";
 import { updatePopupShortcut } from "./popup-shortcut";
-import { getServerUrl } from "./server";
+import { getCloudOrigin } from "./server-config";
 import { connectSelfHostServer, switchToGaiaCloud } from "./server-switch";
 import { getDesktopSettings } from "./settings";
 import { dispatchDesktopTool } from "./tools";
@@ -41,9 +42,10 @@ import {
   showAssistantPopup,
 } from "./windows/assistant-popup";
 import { getMainWindow } from "./windows/main";
+import { setWakeWordEnabled } from "./windows/wake-listener";
 
-function isBundledAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
-  return event.senderFrame?.origin === new URL(getServerUrl()).origin;
+function isCloudAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  return event.senderFrame?.origin === getCloudOrigin();
 }
 
 /**
@@ -52,12 +54,23 @@ function isBundledAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
  * and the desktop-tool bridge (execute, permissions, permission-settings deep link).
  */
 export function registerIpcHandlers(onWindowReady: () => void): void {
-  ipcMain.handle(IPC.getPlatform, () => process.platform);
-  ipcMain.handle(IPC.getVersion, () => app.getVersion());
+  const refuse = (): never => {
+    throw new Error("Untrusted IPC sender");
+  };
+
+  ipcMain.handle(IPC.getPlatform, (event) => {
+    if (!isTrustedIpcSender(event)) return refuse();
+    return process.platform;
+  });
+  ipcMain.handle(IPC.getVersion, (event) => {
+    if (!isTrustedIpcSender(event)) return refuse();
+    return app.getVersion();
+  });
 
   ipcMain.on(IPC.windowReady, (event) => {
+    if (!isTrustedIpcSender(event)) return;
     // Secondary windows (assistant popup, wake listener) load app routes
-    // too — only the main window's renderer may drive the splash swap.
+    // too — only the main window's renderer may mark it ready.
     const main = getMainWindow();
     if (main && event.sender !== main.webContents) return;
 
@@ -65,7 +78,8 @@ export function registerIpcHandlers(onWindowReady: () => void): void {
     onWindowReady();
   });
 
-  ipcMain.on(IPC.openExternal, (_event, url: unknown) => {
+  ipcMain.on(IPC.openExternal, (event, url: unknown) => {
+    if (!isTrustedIpcSender(event)) return;
     if (typeof url !== "string") return;
     console.log("[Main] Opening external URL:", url);
     if (url.startsWith("https://") || url.startsWith("http://")) {
@@ -74,16 +88,19 @@ export function registerIpcHandlers(onWindowReady: () => void): void {
     }
   });
 
-  ipcMain.on(IPC.wakeWordDetected, () => {
+  ipcMain.on(IPC.wakeWordDetected, (event) => {
+    if (!isTrustedIpcSender(event)) return;
     console.log("[Main] Wake word detected");
     showAssistantPopup("wake-word");
   });
 
-  ipcMain.on(IPC.popupDismiss, () => {
+  ipcMain.on(IPC.popupDismiss, (event) => {
+    if (!isTrustedIpcSender(event)) return;
     dismissAssistantPopup();
   });
 
-  ipcMain.on(IPC.popupResize, (_event, height: number) => {
+  ipcMain.on(IPC.popupResize, (event, height: number) => {
+    if (!isTrustedIpcSender(event)) return;
     if (typeof height === "number" && Number.isFinite(height)) {
       resizeAssistantPopup(height);
     }
@@ -91,63 +108,86 @@ export function registerIpcHandlers(onWindowReady: () => void): void {
 
   ipcMain.handle(
     IPC.desktopToolExecute,
-    (_event, request: DesktopToolRequest) => dispatchDesktopTool(request),
+    (event, request: DesktopToolRequest) => {
+      if (!isTrustedIpcSender(event)) return refuse();
+      return dispatchDesktopTool(request);
+    },
   );
 
-  ipcMain.handle(IPC.desktopToolPermissions, () => getPermissionStatus());
+  ipcMain.handle(IPC.desktopToolPermissions, (event) => {
+    if (!isTrustedIpcSender(event)) return refuse();
+    return getPermissionStatus();
+  });
 
   ipcMain.handle(
     IPC.desktopToolRequestPermission,
-    (_event, pane: DesktopPermissionPane) => requestPermission(pane),
+    (event, pane: DesktopPermissionPane) => {
+      if (!isTrustedIpcSender(event)) return refuse();
+      return requestPermission(pane);
+    },
   );
 
   ipcMain.on(
     IPC.desktopToolOpenPermissionSettings,
-    (_event, pane: DesktopPermissionPane) => {
+    (event, pane: DesktopPermissionPane) => {
+      if (!isTrustedIpcSender(event)) return;
       openPermissionSettings(pane);
     },
   );
 
   ipcMain.handle(
     IPC.desktopToolRequestFolderAccess,
-    (_event, folder: ProtectedFolder) => requestFolderAccess(folder),
+    (event, folder: ProtectedFolder) => {
+      if (!isTrustedIpcSender(event)) return refuse();
+      return requestFolderAccess(folder);
+    },
   );
 
   // Screen Recording grants only apply after relaunch — TCC keeps the
   // running process's old verdict, so the settings page offers a restart.
-  ipcMain.on(IPC.desktopAppRelaunch, () => {
+  ipcMain.on(IPC.desktopAppRelaunch, (event) => {
+    if (!isTrustedIpcSender(event)) return;
     app.relaunch();
     app.exit(0);
   });
 
-  ipcMain.handle(
-    IPC.desktopSettingsGet,
-    (): DesktopSettingsSnapshot => ({
+  ipcMain.handle(IPC.desktopSettingsGet, (event): DesktopSettingsSnapshot => {
+    if (!isTrustedIpcSender(event)) return refuse();
+    return {
       settings: getDesktopSettings(),
       icons: listAppIcons(),
-    }),
-  );
+    };
+  });
 
   ipcMain.handle(
     IPC.desktopSettingsSetShortcut,
-    (_event, accelerator: string) => updatePopupShortcut(String(accelerator)),
+    (event, accelerator: string) => {
+      if (!isTrustedIpcSender(event)) return refuse();
+      return updatePopupShortcut(String(accelerator));
+    },
   );
 
-  ipcMain.handle(IPC.desktopSettingsSetIcon, (_event, id: string) =>
-    setAppIcon(String(id)),
-  );
+  ipcMain.handle(IPC.desktopSettingsSetIcon, (event, id: string) => {
+    if (!isTrustedIpcSender(event)) return refuse();
+    return setAppIcon(String(id));
+  });
 
-  // Only the bundled web app may change servers, so a page served by a
+  ipcMain.handle(IPC.desktopSettingsSetWakeWord, (event, enabled: unknown) => {
+    if (!isTrustedIpcSender(event)) return refuse();
+    return setWakeWordEnabled(enabled === true);
+  });
+
+  // Only GAIA Cloud's web app may change servers, so a page served by a
   // self-hosted server can never repoint the app somewhere else.
   ipcMain.handle(IPC.desktopServerConnect, (event, address: unknown) => {
-    if (!isBundledAppSender(event)) {
+    if (!isTrustedIpcSender(event) || !isCloudAppSender(event)) {
       throw new Error("Servers can only be changed from the desktop app");
     }
     return connectSelfHostServer(String(address));
   });
 
   ipcMain.on(IPC.desktopServerUseCloud, (event) => {
-    if (!isBundledAppSender(event)) return;
+    if (!isTrustedIpcSender(event) || !isCloudAppSender(event)) return;
     switchToGaiaCloud();
   });
 
