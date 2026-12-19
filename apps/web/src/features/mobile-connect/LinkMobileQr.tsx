@@ -1,6 +1,5 @@
 "use client";
 
-import { QrCodeIcon } from "@icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "react-qr-code";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -182,7 +181,6 @@ export function LinkMobileQr() {
         onPress={() => void createCode()}
         isDisabled={loading}
       >
-        <QrCodeIcon className="size-4" />
         New code
       </GaiaButton>
     </div>

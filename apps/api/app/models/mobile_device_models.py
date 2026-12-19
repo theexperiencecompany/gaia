@@ -1,0 +1,32 @@
+"""A phone linked to a GAIA account through Settings → Link mobile."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+from app.models.device_token_models import PlatformType
+from app.models.document_models import UserScopedDocument
+
+
+class MobileDeviceDocument(UserScopedDocument):
+    """One linked phone: its install id, display name, model and OS."""
+
+    device_id: str
+    name: str
+    model: str | None = None
+    platform: PlatformType = PlatformType.IOS
+    os_version: str | None = None
+    created_at: datetime
+    last_seen_at: datetime | None = None
+    updated_at: datetime
+
+
+class MobileDeviceUpdate(BaseModel):
+    """Fields a re-link refreshes on an existing phone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    model: str | None = None
+    os_version: str | None = None
+    last_seen_at: datetime | None = None

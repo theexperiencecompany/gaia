@@ -6,6 +6,7 @@ import {
   CLOUD_API_ORIGIN,
   normalizeOrigin,
 } from "@/lib/constants";
+import { getDeviceInfo } from "@/lib/device-info";
 import { queryClient } from "@/lib/query-client";
 import { type Session, type UserProfile, useSessionStore } from "@/lib/session";
 import {
@@ -84,7 +85,8 @@ export function completeQrLogin(
 
 async function claimQrLogin(origin: string, code: string): Promise<Session> {
   const cleanOrigin = normalizeOrigin(origin);
-  const claim = await claimQrCode(cleanOrigin, code);
+  const device = await getDeviceInfo();
+  const claim = await claimQrCode(cleanOrigin, code, device);
   const token = claim.token ?? null;
   const devUser = claim.dev_user ?? null;
   let user: UserProfile;

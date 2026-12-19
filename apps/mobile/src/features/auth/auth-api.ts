@@ -68,16 +68,26 @@ export async function getGoogleLoginUrl(origin: string): Promise<string> {
   return data.url;
 }
 
+export interface QrDevicePayload {
+  device_id: string;
+  device_name: string;
+  device_model: string | null;
+  platform: "ios" | "android";
+  os_version: string | null;
+}
+
 export async function claimQrCode(
   origin: string,
   code: string,
+  device?: QrDevicePayload,
 ): Promise<QrClaimResponse> {
   return apiRequest<QrClaimResponse>("/mobile-auth/qr/claim", {
     method: "POST",
-    body: { code },
+    body: { code, ...device },
     origin: normalizeOrigin(origin),
     credentials: {},
     skipAuthFailure: true,
+    timeoutMs: 8000,
   });
 }
 

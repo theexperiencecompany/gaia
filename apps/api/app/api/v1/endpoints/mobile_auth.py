@@ -14,6 +14,7 @@ it once with GETDEL.
 
 from __future__ import annotations
 
+from datetime import datetime
 import hashlib
 import json
 import secrets
@@ -23,7 +24,10 @@ from pydantic import BaseModel
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.auth import WOS_SESSION_COOKIE
+from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
+from app.db.repositories.mobile_devices import mobile_devices_repository
+from app.models.device_token_models import PlatformType
 from app.models.user_models import AuthenticatedUser
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
 from shared.py.wide_events import log
@@ -48,6 +52,12 @@ class QrCreateResponse(BaseModel):
 
 class QrClaimRequest(BaseModel):
     code: str
+    # The phone's own identity, so the web Settings page can list it as linked.
+    device_id: str | None = None
+    device_name: str | None = None
+    device_model: str | None = None
+    platform: str | None = None
+    os_version: str | None = None
 
 
 class QrUser(BaseModel):
@@ -63,12 +73,32 @@ class QrClaimResponse(BaseModel):
     user: QrUser
 
 
+class QrDevice(BaseModel):
+    id: str
+    name: str
+    model: str | None = None
+    platform: str
+    os_version: str | None = None
+    linked_at: datetime
+    last_seen_at: datetime | None = None
+
+
+class QrDevicesResponse(BaseModel):
+    devices: list[QrDevice]
+
+
+def _clean(value: str | None, limit: int) -> str | None:
+    text = (value or "").strip()[:limit]
+    return text or None
+
+
 @router.post("/qr", response_model=QrCreateResponse)
 async def create_qr_login(
     request: Request,
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> QrCreateResponse:
     """Mint a one-time QR login code for the signed-in web user (shown in web chat)."""
+    log.set(operation="mobile_qr_create", user={"id": user.user_id})
     code = secrets.token_urlsafe(QR_CODE_BYTES)
     session_token = request.cookies.get(WOS_SESSION_COOKIE) or request.cookies.get(
         LOCAL_SESSION_COOKIE
@@ -89,6 +119,7 @@ async def create_qr_login(
 @router.post("/qr/claim", response_model=QrClaimResponse)
 async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
     """Consume a QR login code once and return the session the phone signs in with."""
+    log.set(operation="mobile_qr_claim")
     code = payload.code.strip()
     if not code or len(code) > QR_CODE_MAX_LENGTH:
         raise HTTPException(
@@ -108,14 +139,64 @@ async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
             },
         )
     data = json.loads(raw)
-    log.info("mobile qr login code claimed", user_id=str(data.get("user_id", "")))
+    user_id = str(data.get("user_id", ""))
+    log.info("mobile qr login code claimed", user_id=user_id)
+    await _record_linked_device(user_id, payload)
     return QrClaimResponse(
         token=data.get("token"),
         dev_user=data.get("dev_user"),
         user=QrUser(
-            user_id=str(data.get("user_id") or ""),
+            user_id=user_id,
             email=str(data.get("email") or ""),
             name=str(data.get("name") or ""),
             picture=data.get("picture"),
         ),
+    )
+
+
+async def _record_linked_device(user_id: str, payload: QrClaimRequest) -> None:
+    """Remember the phone on the signed-in account so Settings → Link mobile can list it."""
+    device_id = _clean(payload.device_id, 128)
+    if not user_id or device_id is None:
+        return
+    platform = (
+        PlatformType.ANDROID if payload.platform == PlatformType.ANDROID.value else PlatformType.IOS
+    )
+    try:
+        await mobile_devices_repository.record_link(
+            user_id=user_id,
+            device_id=device_id,
+            name=_clean(payload.device_name, 80) or "Phone",
+            model=_clean(payload.device_model, 80),
+            platform=platform,
+            os_version=_clean(payload.os_version, 32),
+        )
+    except Exception as e:
+        log.warning(
+            f"{LogTag.API} Linked mobile device was not recorded",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+
+
+@router.get("/devices", response_model=QrDevicesResponse)
+async def list_mobile_devices(
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> QrDevicesResponse:
+    """Phones linked to the signed-in web account."""
+    log.set(operation="mobile_devices_list", user={"id": user.user_id})
+    devices = await mobile_devices_repository.list_devices(user.user_id)
+    return QrDevicesResponse(
+        devices=[
+            QrDevice(
+                id=device.id,
+                name=device.name,
+                model=device.model,
+                platform=device.platform.value,
+                os_version=device.os_version,
+                linked_at=device.created_at,
+                last_seen_at=device.last_seen_at,
+            )
+            for device in devices
+        ]
     )

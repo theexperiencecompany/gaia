@@ -20,6 +20,8 @@ export interface ApiRequestOptions {
   credentials?: Credentials;
   /** Skip the global sign-out on 401 (login attempts handle their own failure). */
   skipAuthFailure?: boolean;
+  /** Abort the request after this many milliseconds with a reachable error. */
+  timeoutMs?: number;
 }
 
 export function getApiOrigin(): string {
@@ -52,10 +54,17 @@ export async function apiRequest<T = unknown>(
     signal,
     credentials,
     skipAuthFailure = false,
+    timeoutMs,
   } = options;
   const origin = options.origin ?? getApiOrigin();
   const headers = buildAuthHeaders(credentials);
   if (body !== undefined) headers["Content-Type"] = "application/json";
+
+  const controller =
+    timeoutMs !== undefined && !signal ? new AbortController() : null;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), timeoutMs)
+    : null;
 
   let response: Response;
   try {
@@ -63,14 +72,22 @@ export async function apiRequest<T = unknown>(
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
+      signal: signal ?? controller?.signal,
     });
   } catch (error) {
-    if ((error as { name?: string })?.name === "AbortError") throw error;
+    if ((error as { name?: string })?.name === "AbortError") {
+      if (!controller) throw error;
+      throw new ApiError(
+        "Gaia did not answer in time. Check your connection and try again.",
+        0,
+      );
+    }
     throw new ApiError(
       "Could not reach Gaia. Check your connection and try again.",
       0,
     );
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   if (!response.ok) {
