@@ -37,8 +37,8 @@ def has_expired(todo: TodoDocument, now: datetime) -> bool:
     return deadline <= now
 
 
-async def push_on_new_mail(todo: TodoDocument, now: datetime) -> None:
-    """Move a mail-thread todo's expiry a week past the email that just reached it."""
+async def restart_quiet_week(todo: TodoDocument, now: datetime, *, because: str) -> None:
+    """Move a mail-thread todo's expiry a week out from now: new mail reached it, or it reopened."""
     if not is_mail_thread(todo):
         return
     expires_at = now + timedelta(days=THREAD_QUIET_DAYS)
@@ -49,5 +49,5 @@ async def push_on_new_mail(todo: TodoDocument, now: datetime) -> None:
         todo.id,
         todo.user_id,
         TodoActivityEvent.EXPIRY_CHANGED,
-        f"new mail on the thread: expires {expires_at.isoformat()} unless a reply is owed",
+        f"{because}: expires {expires_at.isoformat()} unless a reply is owed",
     )
