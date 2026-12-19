@@ -1483,7 +1483,6 @@ class TestCreateEvent:
         assert body["start"] == {"dateTime": "2026-01-15T23:00:00+05:30"}
         assert body["end"] == {"dateTime": "2026-01-16T01:30:00+05:30"}
 
-    @pytest.mark.regression
     async def test_an_off_graph_call_with_no_stored_zone_is_rejected_not_booked_at_utc(
         self, tools, writer
     ) -> None:
