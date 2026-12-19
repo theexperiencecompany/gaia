@@ -11015,7 +11015,7 @@ export interface components {
          * DispatchErrorKind
          * @enum {string}
          */
-        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "read_only" | "not_exposed" | "not_connected" | "unknown_account" | "account_expired" | "timeout" | "interrupted";
+        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "read_only" | "not_exposed" | "not_connected" | "unknown_account" | "account_expired" | "timeout" | "interrupted" | "idempotency_key_reused" | "approval_pending" | "approval_denied" | "approval_expired" | "approval_not_run";
         /**
          * DisplayState
          * @description The one status a client shows for a conversation.
@@ -19484,7 +19484,7 @@ export interface components {
          * @description Why a system-generated conversation was created.
          * @enum {string}
          */
-        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "holo_card" | "other";
+        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "holo_card" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
          * @description Connecting an integration set up its system workflows.

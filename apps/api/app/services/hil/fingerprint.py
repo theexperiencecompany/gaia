@@ -18,6 +18,7 @@ def approval_fingerprint(
     account: str | None = None,
     *,
     draft_hash: str | None = None,
+    grant: str | None = None,
 ) -> str:
     """Stable id for one exact call: same bytes in, same id out.
 
@@ -34,4 +35,7 @@ def approval_fingerprint(
         call["account"] = account
     if draft_hash:
         call["draft"] = draft_hash
+    # An outside app's call is its grant's: one app's approval never answers another's.
+    if grant:
+        call["grant"] = grant
     return canonical_digest(call)

@@ -23,13 +23,17 @@ from langchain_core.runnables import RunnableConfig
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.tools.execute.dispatch import (
+    ToolExecutionResult,
     ToolSpace,
     dispatch_config_for,
     dispatch_tool,
 )
+from app.agents.tools.execute.effect import reads_only
+from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_THREAD_PREFIX
 from app.constants.hil import (
+    CONNECTED_APP_OWNER,
     DECISION_HANDOFF_LEASE,
     DECISION_OUTCOME,
     STAMPS_CHANGED,
@@ -40,7 +44,7 @@ from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
-from app.models.execute_models import AllowedEffect, DispatchErrorKind
+from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_models import AuthenticatedUser
@@ -51,6 +55,11 @@ from app.schemas.hil_schemas import (
     DecisionRefusal,
 )
 from app.services.analytics_service import capture
+from app.services.connected_apps.grants import (
+    get_active_grant,
+    on_grant_ended,
+    on_grant_narrowed,
+)
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import (
     DecisionTaken,
@@ -121,6 +130,8 @@ class RedeemResult:
     # reason when the ticket could not be honored (already redeemed, wrong
     # owner, stale row). Never None — the caller always has words.
     detail: str
+    # The stored call's own dispatch result; None when it never reached dispatch.
+    result: ToolExecutionResult | None = None
 
 
 async def decide_ledger(
@@ -195,6 +206,15 @@ async def _commit_decision(
     via: HilDecisionVia,
 ) -> LedgerDecision:
     approval_id = row.approval_id
+    if await _app_access_ended(row):
+        # The app can never call again to run or hear it: the ask ends withdrawn, whatever the tap.
+        withdrawn = await _decide(row, ApprovalOutcome.WITHDRAWN, None)
+        return LedgerDecision(
+            committed=False,
+            approval_id=approval_id,
+            outcome=withdrawn.stands.outcome,
+            action=withdrawn.stands.action,
+        )
     feedback = _change(feedback)
     target = DECISION_OUTCOME[kind]
     taken = await _decide(row, target, ApprovalDecider.USER, feedback=feedback)
@@ -431,6 +451,28 @@ def _redeem_refusal(
     return None
 
 
+async def _app_access_ended(row: ApprovalLedgerDocument) -> bool:
+    """Whether the row is an outside app's ask whose grant is no longer live (revoked, expired)."""
+    return (
+        row.owner_run_type == CONNECTED_APP_OWNER and await get_active_grant(row.owner_id) is None
+    )
+
+
+async def _app_access_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse an outside app's approved ask once the app's access ended: the revoke outranks the yes."""
+    if not await _app_access_ended(row):
+        return None
+    return RedeemResult(
+        ok=False,
+        approval_id=row.approval_id,
+        action=None,
+        detail=(
+            "The app's access to GAIA was revoked after this was asked, so it was not run. "
+            "Report that and do not retry."
+        ),
+    )
+
+
 async def _stopped_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
     """Refuse a ticket whose work the user stopped after approving it: the stop outranks the yes."""
     if not await stopped_since_decided(row.conversation_id, row.user_id, row.approval_id):
@@ -484,6 +526,7 @@ async def redeem_approved(
     decided = await logged_decision(row.conversation_id, row.user_id, approval_id)
     refused = (
         _redeem_refusal(row, decided, caller)
+        or await _app_access_refusal(row)
         or await _stopped_refusal(row)
         or await _stamps_refusal(row)
     )
@@ -522,7 +565,7 @@ async def _dispatch_and_finish(
             # auth from it, and the tool's cards stream on that run.
             config=dispatch_config_for(row.user_id, run_config),
             # A redeem runs a write the user approved; a read-only caller was refused the ticket.
-            space=ToolSpace(effect=AllowedEffect.READ_WRITE),
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
     except Exception as e:
         await approval_ledger_repository.finish_action(approval_id, ActionResult.UNKNOWN)
@@ -555,7 +598,9 @@ async def _dispatch_and_finish(
             ActionResult.FAILED,
             result.error.detail if result.error is not None else "unknown error",
         )
-    return await _finish_and_settle(approval_id, row, action, ok=result.ok, detail=detail)
+    return await _finish_and_settle(
+        approval_id, row, action, ok=result.ok, detail=detail, result=result
+    )
 
 
 async def _finish_and_settle(
@@ -565,6 +610,7 @@ async def _finish_and_settle(
     *,
     ok: bool,
     detail: str,
+    result: ToolExecutionResult | None = None,
 ) -> RedeemResult:
     """Commit a terminal action via CAS and settle the approval only when this caller wins."""
     committed = await approval_ledger_repository.finish_action(approval_id, action)
@@ -586,9 +632,10 @@ async def _finish_and_settle(
             approval_id=approval_id,
             action=live.action,
             detail=_spent_detail(live.action, actual),
+            result=result,
         )
     await _settle_terminal(row, action)
-    return RedeemResult(ok=ok, approval_id=approval_id, action=action, detail=detail)
+    return RedeemResult(ok=ok, approval_id=approval_id, action=action, detail=detail, result=result)
 
 
 async def _verify_approved_draft(
@@ -696,7 +743,10 @@ async def _hand_off(row: ApprovalLedgerDocument, stands: ApprovalDecided) -> Non
     """Tell the work waiting on the approval how it was decided; a failed hand-off raises and is retried.
 
     A withdrawn or cancelled approval has nothing waiting on it: the agent withdrew it, or the user stopped the work.
+    An outside app's ask has no GAIA work waiting: the app reads the decision on its next call.
     """
+    if row.owner_run_type == CONNECTED_APP_OWNER:
+        return
     match stands.outcome:
         case ApprovalOutcome.APPROVED if row.owner_run_type:
             # A background owner has no live run: its resume carries the ticket.
@@ -811,6 +861,30 @@ async def cancel_ledger_approvals(
             approval_ids=cancelled,
         )
     return cancelled
+
+
+@on_grant_ended
+async def withdraw_asks_of_ended_grant(grant_id: str, user_id: str) -> None:
+    """Withdraw every ask an outside app left waiting once its grant ended: it can never redeem one."""
+    for row in await approval_ledger_repository.list_pending_for_owner(
+        user_id, CONNECTED_APP_OWNER, grant_id
+    ):
+        await _withdraw_app_ask(row, "app-access-ended")
+
+
+@on_grant_narrowed
+async def withdraw_write_asks_of_narrowed_grant(grant_id: str, user_id: str) -> None:
+    """Withdraw the asks of a grant narrowed to read whose tool writes: dispatch refuses the app that call now."""
+    for row in await approval_ledger_repository.list_pending_for_owner(
+        user_id, CONNECTED_APP_OWNER, grant_id
+    ):
+        if not await reads_only(await resolve_tool(row.user_id, row.tool_name)):
+            await _withdraw_app_ask(row, "app-access-narrowed")
+
+
+async def _withdraw_app_ask(row: ApprovalLedgerDocument, revoker: str) -> None:
+    if (await _decide(row, ApprovalOutcome.WITHDRAWN, None)).taken:
+        _capture_revoked(row, revoker, ApprovalOutcome.WITHDRAWN)
 
 
 async def expire_ledger_approval(row: ApprovalLedgerDocument) -> bool:

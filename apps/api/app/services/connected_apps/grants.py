@@ -1,6 +1,6 @@
 """The grant lifecycle of connected apps: consent, per-device credentials, rotation, revocation and listing."""
 
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -39,6 +39,24 @@ from shared.py.analytics.catalog.connected_apps import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import log
+
+#: Called with a grant's id and its user once a change to the grant committed; a raise propagates.
+GrantHook = Callable[[str, str], Awaitable[None]]
+
+_grant_ended: list[GrantHook] = []
+_grant_narrowed: list[GrantHook] = []
+
+
+def on_grant_ended(hook: GrantHook) -> GrantHook:
+    """Run hook for every grant a revocation ends, whatever ended it."""
+    _grant_ended.append(hook)
+    return hook
+
+
+def on_grant_narrowed(hook: GrantHook) -> GrantHook:
+    """Run hook each time a live grant is narrowed to read."""
+    _grant_narrowed.append(hook)
+    return hook
 
 
 def _idle_since(now: datetime) -> datetime:
@@ -89,6 +107,9 @@ def _report_revoked(revoked: Iterable[ConnectedAppGrantDocument]) -> None:
             )
             if reason is not None:
                 capture(UserId(grant.user_id), ConnectedAppRevoked(reason=reason.value))
+        for grant in ended:
+            for hook in _grant_ended:
+                await hook(grant.id, grant.user_id)
 
     if ended:
         current_unit().after_commit(report)
@@ -345,6 +366,8 @@ async def narrow_to_read(user_id: str, grant_id: str) -> GrantedApp | None:
         return None
     found = live[0]
     if ConnectedAppScope.WRITE not in found.grant.scopes:
+        # Narrowing again finishes a hook that failed the last time.
+        current_unit().after_commit(lambda: _run_narrowed_hooks(grant_id, user_id))
         return found
     read_only = [ConnectedAppScope.READ]
     narrowed = await connected_app_grant_repository.set_scopes(grant_id, read_only)
@@ -357,9 +380,23 @@ async def narrow_to_read(user_id: str, grant_id: str) -> GrantedApp | None:
     async def report() -> None:
         log.audit("connected app grant narrowed", actor=user_id, resource=grant_id)
         capture(UserId(user_id), ConnectedAppAccessNarrowed(registration=registration))
+        await _run_narrowed_hooks(grant_id, user_id)
 
     current_unit().after_commit(report)
     return GrantedApp(grant=narrowed, client=found.client)
+
+
+async def _run_narrowed_hooks(grant_id: str, user_id: str) -> None:
+    for hook in _grant_narrowed:
+        await hook(grant_id, user_id)
+
+
+async def get_active_grant(grant_id: str) -> ConnectedAppGrantDocument | None:
+    """Read a grant fresh from its row on every call; None once it is not live or unknown."""
+    grant = await connected_app_grant_repository.get_any(grant_id)
+    if grant is None or not grant.is_active:
+        return None
+    return grant if grant.last_seen_at >= _idle_since(datetime.now(UTC)) else None
 
 
 async def list_connected_apps(user_id: str) -> list[GrantedApp]:

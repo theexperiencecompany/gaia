@@ -1,6 +1,7 @@
 """In-memory repositories, fakeredis and a clock three hours east of UTC for every connected-apps service suite."""
 
 from collections.abc import Iterator
+from unittest.mock import patch
 
 import fakeredis.aioredis
 import pytest
@@ -20,6 +21,16 @@ from tests.connected_app_fakes import (
 @pytest.fixture(autouse=True)
 def clock() -> Iterator[None]:
     with time_machine.travel(NOON_UTC.astimezone(UTC_PLUS_THREE), tick=False):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def grant_hooks() -> Iterator[None]:
+    """Start every test with no grant hooks: the ledger's, registered on import, writes real ledger rows."""
+    with (
+        patch.object(grants, "_grant_ended", []),
+        patch.object(grants, "_grant_narrowed", []),
+    ):
         yield
 
 

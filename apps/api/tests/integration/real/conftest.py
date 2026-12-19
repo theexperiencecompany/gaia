@@ -16,7 +16,7 @@ real-infra tests (tests/e2e/test_hil_*_e2e.py) import the same fixtures.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,12 +43,17 @@ from app.constants.cache import (
     SUBSCRIPTION_PLAN_CACHE_TTL,
 )
 from app.db.redis import redis_cache
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.models.conversation_models import ConversationDocument
 from app.models.payment_models import PlanType, SubscriptionDocument, SubscriptionStatus
 from app.models.user_models import UserDocument
+from app.services.conversation.log_store import ConversationLogStore
+from app.services.conversation.ports import RuntimePorts
+from app.services.conversation.runtime import install_runtime_ports
+from app.utils.artifact_utils import FILE_LINKS
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
@@ -69,6 +74,14 @@ from tests.integration.real.db_fixtures import (
 )
 from tests.integration.real.ledger_fixtures import edges
 from tests.real_services import mark_real_services
+from tests.unit.services.conversation.runtime_doubles import (
+    RecordingAnalytics,
+    RecordingEffects,
+    RecordingFrames,
+    ScriptedApprovals,
+    ScriptedRunner,
+    TickGate,
+)
 
 __all__ = [
     "edges",
@@ -91,6 +104,33 @@ async def _autouse_pg_engine(pg_engine: AsyncEngine) -> None:
 # ---------------------------------------------------------------------------
 # Per-test isolation: clean collections + patch app singletons
 # ---------------------------------------------------------------------------
+
+
+async def _no_tick() -> None:
+    return None
+
+
+@pytest.fixture
+def conversation_runtime(
+    conversation_owners: ConversationOwners, real_redis: Redis
+) -> Iterator[ConversationLogStore]:
+    """Install the conversation runtime on the real Postgres log, its runner and effects recorded."""
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
+    install_runtime_ports(
+        RuntimePorts(
+            log=log,
+            runner=ScriptedRunner(TickGate()),
+            frames=RecordingFrames(),
+            effects=RecordingEffects(),
+            approvals=ScriptedApprovals(),
+            analytics=RecordingAnalytics(),
+            clock=lambda: datetime.now(UTC),
+            tick=_no_tick,
+            links=FILE_LINKS,
+        )
+    )
+    with patch("app.services.conversation_service.capture"):
+        yield log
 
 
 @pytest.fixture
