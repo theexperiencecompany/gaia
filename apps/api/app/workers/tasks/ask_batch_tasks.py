@@ -62,6 +62,7 @@ from app.services.hil.notify import (
     PendingHandoffAsk,
     clear_ask_batch_mark,
     finish_handoff_asks,
+    release_handoff_asks,
     take_handoff_asks,
 )
 from app.utils.artifact_utils import FILE_LINKS
@@ -99,10 +100,6 @@ class _Plan:
     chat: ChatChannel | None
     #: Connection waits that needed no telling because the integration is connected.
     skipped: list[str]
-
-    @property
-    def handoff_ids(self) -> list[str]:
-        return [id_ for ask in self.asks for id_ in ask.handoff_ids]
 
 
 class _HandoverUnrecorded(RuntimeError):
@@ -209,6 +206,7 @@ async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
         if job_try >= ASK_BATCH_MAX_TRIES:
             if not isinstance(failure, _HandoverUnrecorded):
                 await wait_repository.release_announcements(user_id, batch_id)
+                await release_handoff_asks(user_id, batch_id)
             raise
         raise Retry(defer=ASK_BATCH_RETRY_DELAY * 2 ** (job_try - 1)) from failure
     return f"ask batch {user_id}: told {len(plan.asks)}, held {len(plan.held)}"
@@ -227,14 +225,20 @@ async def _attempt(user_id: str, batch_id: str) -> _Plan:
 
 
 async def _hand_over(user_id: str, plan: _Plan) -> None:
-    """Hand the asks to tell_user as the batch's one Tell; nothing when every ask went to the brief."""
-    if plan.asks:
-        await tell_user(_tell(user_id, plan))
+    """Hand the asks to tell_user: a browser step with its question as one Tell, the rest as another; nothing when every ask went to the brief."""
+    for asks in _deliveries(plan.asks):
+        await tell_user(_tell(user_id, plan.chat, asks))
 
 
-def _tell(user_id: str, plan: _Plan) -> Tell:
-    """Build the one Tell for the batch: every ask as a fact, in order, and the pages the user must go to."""
-    chat = plan.chat
+def _deliveries(asks: list[_Ask]) -> list[list[_Ask]]:
+    """Split the asks into what lapses within minutes (browser steps) and what does not, so quiet hours exempt only the first."""
+    lapsing = [ask for ask in asks if ask.handoff_ids]
+    steady = [ask for ask in asks if not ask.handoff_ids]
+    return [group for group in (lapsing, steady) if group]
+
+
+def _tell(user_id: str, chat: ChatChannel | None, asks: list[_Ask]) -> Tell:
+    """Build one Tell: every ask as a fact, in order, and the pages the user must go to."""
     channels = (
         ChannelConfig(channel_type=NotificationChannel.INAPP),
         *(
@@ -244,23 +248,28 @@ def _tell(user_id: str, plan: _Plan) -> Tell:
         ),
     )
     return Tell(
-        id=notification_id(user_id, "ask_batch", _asks_key(plan)),
+        id=notification_id(user_id, "ask_batch", _asks_key(asks)),
         user_id=user_id,
-        conversation_id=_conversation_of(plan.asks),
-        facts=tuple(ask.fact for ask in plan.asks),
-        links=tuple(ask.link for ask in plan.asks if ask.link is not None),
+        conversation_id=_conversation_of(asks),
+        facts=tuple(ask.fact for ask in asks),
+        links=tuple(ask.link for ask in asks if ask.link is not None),
         source=NotificationSourceEnum.BACKGROUND_JOB,
         channels=channels,
         # A browser step lapses within minutes: quiet hours must not hold it.
         message_class=(
-            ProactiveMessageClass.EXPIRING if plan.handoff_ids else ProactiveMessageClass.ROUTINE
+            ProactiveMessageClass.EXPIRING
+            if any(ask.handoff_ids for ask in asks)
+            else ProactiveMessageClass.ROUTINE
         ),
     )
 
 
-def _asks_key(plan: _Plan) -> str:
+def _asks_key(asks: list[_Ask]) -> str:
     """Key the Tell by the asks it carries, so the same asks are never handed over as two messages."""
-    ids = sorted([wait.id for ask in plan.asks for wait in ask.waits] + plan.handoff_ids)
+    ids = sorted(
+        [wait.id for ask in asks for wait in ask.waits]
+        + [id_ for ask in asks for id_ in ask.handoff_ids]
+    )
     return hashlib.sha256("\n".join(ids).encode()).hexdigest()
 
 
