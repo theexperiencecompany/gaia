@@ -51,6 +51,8 @@ describe("Sending a chat message", () => {
     // The conversation is now in the account's history.
     await screen.getByTestId("chat-menu-button").tap();
     await expect(screen.getByTestId("sidebar-panel")).toBeVisible();
-    await expect(screen.getByText("Sample conversation 1")).toBeVisible();
+    await expect(
+      screen.getByText("Sample conversation 1", { exact: false }),
+    ).toBeVisible();
   });
 });

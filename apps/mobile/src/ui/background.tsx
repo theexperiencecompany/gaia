@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, View } from "react-native";
 
@@ -58,3 +59,35 @@ export function AuroraBackground({ intensity = 1 }: { intensity?: number }) {
     </View>
   );
 }
+
+/** The landing page hero backdrop: alpine-valley wallpaper with top and bottom black fades. */
+export function LandingBackground() {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image
+        source={require("@/assets/images/landing-wallpaper.jpg")}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+      />
+      <LinearGradient
+        colors={["rgba(0,0,0,0.72)", "rgba(0,0,0,0)"]}
+        style={styles.topFade}
+      />
+      <LinearGradient
+        colors={["rgba(0,0,0,0)", "#000000"]}
+        style={styles.bottomFade}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  topFade: { position: "absolute", top: 0, left: 0, right: 0, height: "24%" },
+  bottomFade: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: "26%",
+  },
+});

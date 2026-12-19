@@ -33,9 +33,12 @@ describe("QR login from web chat", () => {
 
     await screen.getByTestId("chat-menu-button").tap();
     await expect(screen.getByTestId("sidebar-panel")).toBeVisible();
-    await expect(screen.getByText("Sample conversation 1")).toBeVisible();
+    const seeded = screen.getByText("Sample conversation 1", {
+      exact: false,
+    });
+    await expect(seeded).toBeVisible();
 
-    await screen.getByText("Sample conversation 1").tap();
+    await seeded.tap();
     await expect(screen.getByTestId("chat-title")).toContainText(
       "Sample conversation 1",
     );

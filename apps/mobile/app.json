@@ -11,6 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "io.heygaia.gaiamobile",
       "infoPlist": {
+        "CFBundleDisplayName": "GAIA",
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Gaia connects to your local development server while testing on this network."
       }

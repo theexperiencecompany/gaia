@@ -12,16 +12,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signInWithGoogle } from "@/features/auth/auth-store";
-import { CLOUD_API_ORIGIN } from "@/lib/constants";
 import { useSessionStore } from "@/lib/session";
-import { AuroraBackground } from "@/ui/background";
+import { LandingBackground } from "@/ui/background";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
-
-function hostOf(origin: string): string {
-  return origin.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-}
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -57,7 +52,7 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.root} testID="login-screen">
-      <AuroraBackground />
+      <LandingBackground />
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
@@ -70,19 +65,13 @@ export default function LoginScreen() {
         bounces={false}
       >
         <View style={styles.brand}>
-          <GlassSurface
-            glassStyle="regular"
-            tintColor="rgba(0,187,255,0.18)"
-            style={styles.orb}
-            fallbackColor="rgba(10,22,40,0.75)"
-          >
-            <Image
-              source={require("@/assets/icons/gaialogo-mark.png")}
-              style={styles.orbLogo}
-              contentFit="contain"
-            />
-          </GlassSurface>
-          <Text style={styles.title}>Gaia</Text>
+          <Image
+            source={require("@/assets/icons/gaia-wordmark.png")}
+            style={styles.wordmark}
+            contentFit="contain"
+            accessibilityLabel="GAIA"
+            testID="login-wordmark"
+          />
           <Text style={styles.subtitle}>Your personal AI assistant</Text>
         </View>
 
@@ -150,19 +139,11 @@ export default function LoginScreen() {
                   Sign in from your computer
                 </Text>
                 <Text style={styles.qrBody} testID="login-qr-hint">
-                  Open the Gaia chat on the web, tap Connect phone, then scan
-                  the QR with your iPhone Camera. It opens Gaia and signs you
-                  in.
+                  Web chat → Connect phone → scan QR
                 </Text>
               </View>
             </View>
           </GlassSurface>
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Cloud · {hostOf(CLOUD_API_ORIGIN)}
-          </Text>
         </View>
       </ScrollView>
     </View>
@@ -178,37 +159,26 @@ const styles = StyleSheet.create({
   },
   brand: {
     alignItems: "center",
-    marginTop: 36,
-    gap: 10,
+    marginTop: 44,
+    gap: 12,
   },
-  orb: {
-    width: 116,
-    height: 116,
-    borderRadius: 58,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-    overflow: "hidden",
-  },
-  orbLogo: { width: 78, height: 78 },
-  title: {
-    color: colors.text,
-    fontFamily: fonts.bold,
-    fontSize: 36,
-    letterSpacing: -0.8,
-  },
+  wordmark: { width: 248, height: 72 },
   subtitle: {
-    color: colors.textSecondary,
+    color: "rgba(244,246,251,0.86)",
     fontFamily: fonts.regular,
     fontSize: 15,
     letterSpacing: 0.1,
+    textShadowColor: "rgba(0,0,0,0.45)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 8,
   },
   actions: {
     width: "100%",
     maxWidth: 380,
     alignSelf: "center",
     gap: 14,
-    paddingVertical: 24,
+    paddingTop: 24,
+    paddingBottom: 8,
   },
   googlePressable: { borderRadius: radii.xl },
   pressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
@@ -245,12 +215,19 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 2,
   },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.hairline },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.24)",
+  },
   dividerText: {
-    color: colors.textMuted,
+    color: "rgba(244,246,251,0.78)",
     fontFamily: fonts.medium,
     fontSize: 12,
     letterSpacing: 0.4,
+    textShadowColor: "rgba(0,0,0,0.4)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   qrCard: {
     borderRadius: radii.lg + 2,
@@ -278,11 +255,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 20,
-  },
-  footer: { alignItems: "center", paddingTop: 8 },
-  footerText: {
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 12,
   },
 });
