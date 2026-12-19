@@ -44,6 +44,11 @@ def upgrade() -> None:
         ),
     )
     op.add_column("signal_memory", sa.Column("gone_state", sa.Text()))
+    op.create_check_constraint(
+        op.f("signal_memory_gone_state_check"),
+        "signal_memory",
+        "integration_id IS NOT NULL OR gone_state IN ('failed', 'gaia', 'lookback', 'note', 'you')",
+    )
     op.create_index(
         "ix_signal_memory_user_id_gone_at",
         "signal_memory",
