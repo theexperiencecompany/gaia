@@ -12,6 +12,7 @@ from app.models.connected_app_models import (
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
+    ConnectedAppScope,
 )
 from app.services.connected_apps.grants import revoke_all_for_removed_member
 from shared.py.analytics import UserId
@@ -29,6 +30,7 @@ def _revoked(grant_id: str) -> ConnectedAppGrantDocument:
         id=grant_id,
         user_id=USER,
         client_id="https://claude.ai/oauth/client-metadata.json",
+        scopes=[ConnectedAppScope.READ],
         status=ConnectedAppGrantStatus.REVOKED,
         last_seen_at=NOW - timedelta(days=1),
         revoked_at=NOW,

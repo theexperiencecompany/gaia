@@ -15,6 +15,7 @@ from app.models.connected_app_models import (
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
+    ConnectedAppScope,
 )
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -40,6 +41,7 @@ def _grant(
     return ConnectedAppGrantDocument(
         user_id=user_id,
         client_id=client_id,
+        scopes=[ConnectedAppScope.READ],
         last_seen_at=last_seen_at,
     )
 

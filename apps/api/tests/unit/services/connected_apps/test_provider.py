@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
+import fakeredis.aioredis
 from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
@@ -15,14 +16,13 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from pydantic import AnyHttpUrl, AnyUrl
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import CONSENT_REQUEST_PARAM
 from app.db.repositories.users import user_repository
 from app.models.connected_app_models import (
     ConnectedAppAccess,
-    ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
     ConnectedAppScope,
@@ -30,9 +30,14 @@ from app.models.connected_app_models import (
 from app.services.connected_apps import access, clients, consent, grants
 from app.services.connected_apps.provider import GaiaAuthorizationServerProvider, GrantRefreshToken
 from app.services.refresh_credential import RetryRecordNotStored
+from tests.connected_app_fakes import (
+    NOON_UTC,
+    InMemoryConnectedAppClients,
+    InMemoryConnectedAppGrants,
+    client_row,
+    forget_retry_records,
+)
 from tests.helpers import users_get
-from tests.refresh_credential_fakes import NOON_UTC, RotationRetryCache
-from tests.unit.services.connected_apps.conftest import client_row
 
 pytestmark = pytest.mark.unit
 
@@ -54,22 +59,16 @@ def provider() -> GaiaAuthorizationServerProvider:
 
 
 @pytest.fixture(autouse=True)
-async def registered_apps(sessions: async_sessionmaker[AsyncSession]) -> None:
-    async with sessions() as session:
-        session.add_all(
-            [
-                client_row(
-                    DCR_CLIENT,
-                    client_name="Cursor",
-                    token_endpoint_auth_method="client_secret_post",
-                    scope="gaia:read",
-                ),
-                client_row(
-                    CIMD_CLIENT, redirect_uris=[REDIRECT], token_endpoint_auth_method="none"
-                ),
-            ]
-        )
-        await session.commit()
+def registered_apps(client_store: InMemoryConnectedAppClients) -> None:
+    client_store.add(
+        client_row(
+            DCR_CLIENT,
+            client_name="Cursor",
+            token_endpoint_auth_method="client_secret_post",
+            scope="gaia:read",
+        ),
+        client_row(CIMD_CLIENT, redirect_uris=[REDIRECT], token_endpoint_auth_method="none"),
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -110,7 +109,6 @@ async def _code(
     return parse_qs(urlsplit(redirect).query)["code"][0]
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestClients:
     async def test_a_registered_app_is_handed_to_the_library_whole(
         self, provider: GaiaAuthorizationServerProvider
@@ -178,9 +176,12 @@ class TestClients:
     async def test_a_registered_app_reaches_the_library_with_its_issue_time_and_never_its_secret_hash(
         self, provider: GaiaAuthorizationServerProvider
     ) -> None:
-        row = client_row(DCR_CLIENT, token_endpoint_auth_method="client_secret_post")
-        row.client_secret_hash = clients.hash_client_secret("s3cret")
-        row.client_id_issued_at = NOON_UTC
+        row = client_row(DCR_CLIENT, token_endpoint_auth_method="client_secret_post").model_copy(
+            update={
+                "client_secret_hash": clients.hash_client_secret("s3cret"),
+                "client_id_issued_at": NOON_UTC,
+            }
+        )
         with patch.object(clients, "get_client", AsyncMock(return_value=row)):
             client = await provider.get_client(DCR_CLIENT)
 
@@ -189,7 +190,6 @@ class TestClients:
         assert client.client_id_issued_at == int(NOON_UTC.timestamp())
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestAuthorize:
     async def test_it_parks_the_request_and_sends_the_browser_to_the_consent_page(
         self, provider: GaiaAuthorizationServerProvider, user_id: str
@@ -252,7 +252,7 @@ class TestAuthorize:
         assert CONSENT_REQUEST_PARAM in location
 
 
-@pytest.mark.usefixtures("fake_redis", "captured")
+@pytest.mark.usefixtures("captured")
 class TestCodeExchange:
     async def test_a_code_loads_once_as_the_users_authorization(
         self, provider: GaiaAuthorizationServerProvider, user_id: str
@@ -317,7 +317,7 @@ class TestCodeExchange:
 
 @pytest.fixture
 async def connected(
-    provider: GaiaAuthorizationServerProvider, user_id: str, fake_redis: object, captured: MagicMock
+    provider: GaiaAuthorizationServerProvider, user_id: str, captured: MagicMock
 ) -> tuple[OAuthClientInformationFull, str, str]:
     """Connect an app through the code exchange; yields (client, grant_id, refresh_token)."""
     client = await _client(provider)
@@ -388,13 +388,13 @@ class TestRefresh:
         self,
         provider: GaiaAuthorizationServerProvider,
         connected: tuple[OAuthClientInformationFull, str, str],
-        cache: RotationRetryCache,
+        fake_redis: fakeredis.aioredis.FakeRedis,
     ) -> None:
         client, grant_id, old_token = connected
         loaded_old = await provider.load_refresh_token(client, old_token)
         assert loaded_old is not None
         await provider.exchange_refresh_token(client, loaded_old, loaded_old.scopes)
-        cache.store.clear()
+        await forget_retry_records(fake_redis)
 
         replayed = await provider.load_refresh_token(client, old_token)
         assert replayed is not None, "a load that drops the old token never reaches rotate()"
@@ -425,15 +425,14 @@ class TestRefresh:
         self,
         provider: GaiaAuthorizationServerProvider,
         connected: tuple[OAuthClientInformationFull, str, str],
-        sessions: async_sessionmaker[AsyncSession],
-        cache: RotationRetryCache,
+        fake_redis: fakeredis.aioredis.FakeRedis,
     ) -> None:
         client, grant_id, refresh_token = connected
         loaded = await provider.load_refresh_token(client, refresh_token)
         assert loaded is not None
 
         with (
-            patch.object(cache, "set", AsyncMock(return_value=False)),
+            patch.object(fake_redis, "set", AsyncMock(side_effect=RedisConnectionError("down"))),
             pytest.raises(RetryRecordNotStored),
         ):
             await provider.exchange_refresh_token(client, loaded, loaded.scopes)
@@ -448,7 +447,7 @@ class TestRevocation:
         self,
         provider: GaiaAuthorizationServerProvider,
         connected: tuple[OAuthClientInformationFull, str, str],
-        sessions: async_sessionmaker[AsyncSession],
+        grant_store: InMemoryConnectedAppGrants,
     ) -> None:
         client, grant_id, refresh_token = connected
         loaded = await provider.load_refresh_token(client, refresh_token)
@@ -457,9 +456,7 @@ class TestRevocation:
         await provider.revoke_token(loaded)
 
         assert await grants.live_credential(grant_id, loaded.credential_id) is None
-        async with sessions() as session:
-            row = await session.get(ConnectedAppGrantDocument, grant_id)
-        assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.CLIENT
+        assert grant_store.rows[grant_id].revoke_reason == ConnectedAppRevokeReason.CLIENT
 
     async def test_revoking_an_access_token_forgets_that_token_alone(
         self,
@@ -521,7 +518,7 @@ READ_ONLY = frozenset({ConnectedAppScope.READ})
 READ_WRITE = frozenset({ConnectedAppScope.READ, ConnectedAppScope.WRITE})
 
 
-@pytest.mark.usefixtures("fake_redis", "captured")
+@pytest.mark.usefixtures("captured")
 class TestTwoDevices:
     """One app installed on two devices: one grant, one credential per device."""
 
@@ -584,7 +581,7 @@ class TestTwoDevices:
         self,
         provider: GaiaAuthorizationServerProvider,
         user_id: str,
-        sessions: async_sessionmaker[AsyncSession],
+        grant_store: InMemoryConnectedAppGrants,
     ) -> None:
         laptop = await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE)
         phone = await _connect_device(provider, user_id, ConnectedAppAccess.READ)
@@ -607,17 +604,15 @@ class TestTwoDevices:
         await provider.revoke_token(laptop_token)
 
         assert await grants.live_grant_for_app(user_id, CIMD_CLIENT) is None
-        async with sessions() as session:
-            row = await session.get(ConnectedAppGrantDocument, grant.id)
-        assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.CLIENT
+        assert grant_store.rows[grant.id].revoke_reason == ConnectedAppRevokeReason.CLIENT
 
     @pytest.mark.parametrize("replaying", [0, 1])
     async def test_a_replay_on_either_device_signs_out_both(
         self,
         provider: GaiaAuthorizationServerProvider,
         user_id: str,
-        cache: RotationRetryCache,
-        sessions: async_sessionmaker[AsyncSession],
+        fake_redis: fakeredis.aioredis.FakeRedis,
+        grant_store: InMemoryConnectedAppGrants,
         replaying: int,
     ) -> None:
         devices = [
@@ -628,7 +623,7 @@ class TestTwoDevices:
         assert grant is not None
         stolen = _refresh_token(devices[replaying])
         devices[replaying] = await _refresh(provider, stolen)
-        cache.store.clear()
+        await forget_retry_records(fake_redis)
 
         with pytest.raises(TokenError):
             await _refresh(provider, stolen)
@@ -637,6 +632,4 @@ class TestTwoDevices:
             assert await _scopes(tokens) is None
             with pytest.raises(TokenError):
                 await _refresh(provider, _refresh_token(tokens))
-        async with sessions() as session:
-            row = await session.get(ConnectedAppGrantDocument, grant.id)
-        assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.REFRESH_REUSE
+        assert grant_store.rows[grant.id].revoke_reason == ConnectedAppRevokeReason.REFRESH_REUSE

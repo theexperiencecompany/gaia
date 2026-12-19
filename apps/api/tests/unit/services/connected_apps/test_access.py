@@ -1,4 +1,4 @@
-"""Opaque access tokens on fakeredis, resolved against grants on SQLite and a stubbed user read."""
+"""Opaque access tokens on fakeredis, resolved against in-memory grants and a stubbed user read."""
 
 import base64
 from collections.abc import Iterator
@@ -9,8 +9,6 @@ import uuid
 import fakeredis.aioredis
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.constants.connected_apps import (
     CONNECTED_APP_ACCESS_PREFIX,
@@ -19,17 +17,17 @@ from app.constants.connected_apps import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.users import user_repository
-from app.models.connected_app_models import (
-    ConnectedAppAccess,
-    ConnectedAppGrantDocument,
-    ConnectedAppScope,
-)
+from app.models.connected_app_models import ConnectedAppAccess, ConnectedAppScope
 from app.services.connected_apps import access, grants
 from app.services.connected_apps.access import AccessTokenRecord, ConnectedAppPrincipal
 from app.services.connected_apps.grants import IssuedGrant
+from tests.connected_app_fakes import (
+    NOON_UTC,
+    InMemoryConnectedAppClients,
+    InMemoryConnectedAppGrants,
+    client_row,
+)
 from tests.helpers import UNKNOWN_USER_ID, users_get
-from tests.refresh_credential_fakes import NOON_UTC
-from tests.unit.services.connected_apps.conftest import client_row
 
 pytestmark = pytest.mark.unit
 
@@ -40,10 +38,8 @@ RW = ConnectedAppAccess.READ_WRITE
 
 
 @pytest.fixture(autouse=True)
-async def registered_app(sessions: async_sessionmaker[AsyncSession]) -> None:
-    async with sessions() as session:
-        session.add(client_row(CLIENT))
-        await session.commit()
+def registered_app(client_store: InMemoryConnectedAppClients) -> None:
+    client_store.add(client_row(CLIENT))
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +57,6 @@ async def _mint(issued: IssuedGrant, ceiling: ConnectedAppAccess) -> str:
     return minted.token.get_secret_value()
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestTokens:
     async def test_a_minted_token_is_stored_under_its_digest_for_an_hour(
         self, fake_redis: fakeredis.aioredis.FakeRedis
@@ -91,7 +86,6 @@ class TestTokens:
         assert await access.load_access_token("made-up") is None
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestResolveAccess:
     async def test_a_live_token_names_the_grant_the_user_and_the_effective_scopes(
         self, user_id: str
@@ -163,19 +157,13 @@ class TestResolveAccess:
         assert await access.resolve_access(token) is None
 
     async def test_an_idle_grant_no_longer_answers(
-        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+        self, grant_store: InMemoryConnectedAppGrants, user_id: str
     ) -> None:
         issued = await _grant(user_id, READ)
         token = await _mint(issued, ConnectedAppAccess.READ)
-        async with sessions() as session:
-            await session.execute(
-                update(ConnectedAppGrantDocument)
-                .where(ConnectedAppGrantDocument.id == issued.grant_id)
-                .values(
-                    last_seen_at=NOON_UTC.replace(tzinfo=None) - CONNECTED_APP_GRANT_IDLE_EXPIRY * 2
-                )
-            )
-            await session.commit()
+        grant_store.rows[issued.grant_id] = grant_store.rows[issued.grant_id].model_copy(
+            update={"last_seen_at": NOON_UTC - CONNECTED_APP_GRANT_IDLE_EXPIRY * 2}
+        )
 
         assert await access.resolve_access(token) is None
 

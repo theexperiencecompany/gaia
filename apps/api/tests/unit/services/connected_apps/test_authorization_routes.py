@@ -1,4 +1,4 @@
-"""The real OAuth routes end to end on SQLite and fakeredis: registration secrets and per-device credentials."""
+"""The real OAuth routes end to end on in-memory repositories and fakeredis: registration secrets and per-device credentials."""
 
 import base64
 from collections.abc import AsyncIterator, Iterator
@@ -6,25 +6,24 @@ import hashlib
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
+import fakeredis.aioredis
 from httpx import ASGITransport, AsyncClient, BasicAuth, Response
 from pydantic import AnyHttpUrl
 import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.applications import Starlette
 
 from app.api.authorization_server import authorization_server_routes
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import CONSENT_REQUEST_PARAM
 from app.db.repositories.users import user_repository
-from app.models.connected_app_models import (
-    ConnectedAppAccess,
-    ConnectedAppGrantDocument,
-    ConnectedAppRevokeReason,
-)
+from app.models.connected_app_models import ConnectedAppAccess, ConnectedAppRevokeReason
 from app.services.connected_apps import access, consent, grants
+from tests.connected_app_fakes import (
+    InMemoryConnectedAppClients,
+    InMemoryConnectedAppGrants,
+    forget_retry_records,
+)
 from tests.helpers import users_get
-from tests.refresh_credential_fakes import RotationRetryCache
 
 pytestmark = pytest.mark.unit
 
@@ -43,11 +42,6 @@ CHALLENGE = (
 
 
 @pytest.fixture(autouse=True)
-def stores(sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache) -> None:
-    """Keep the store but not the skewed clock: the library checks a code's expiry against the real time."""
-
-
-@pytest.fixture(autouse=True)
 def users() -> Iterator[None]:
     with patch.object(user_repository, "get", AsyncMock(side_effect=users_get)):
         yield
@@ -60,7 +54,7 @@ def captured() -> Iterator[MagicMock]:
 
 
 @pytest.fixture
-async def server(fake_redis: object) -> AsyncIterator[AsyncClient]:
+async def server() -> AsyncIterator[AsyncClient]:
     app = Starlette(routes=authorization_server_routes(ADDRESSES))
     async with AsyncClient(transport=ASGITransport(app=app), base_url=ISSUER) as http:
         yield http
@@ -136,37 +130,25 @@ async def _can_write(tokens: dict[str, str]) -> bool | None:
     return None if caller is None else ConnectedAppAccess.of(caller.principal.scopes).can_write
 
 
-async def _revoke_reason(
-    sessions: async_sessionmaker[AsyncSession], user_id: str
+def _revoke_reason(
+    grant_store: InMemoryConnectedAppGrants, user_id: str
 ) -> ConnectedAppRevokeReason | None:
-    async with sessions() as session:
-        row = (
-            await session.execute(
-                text("SELECT id FROM connected_app_grants WHERE user_id = :user"), {"user": user_id}
-            )
-        ).scalar_one()
-        grant = await session.get(ConnectedAppGrantDocument, row)
-    assert grant is not None
+    (grant,) = [g for g in grant_store.rows.values() if g.user_id == user_id]
     return grant.revoke_reason
 
 
 class TestRegisteredSecrets:
     async def test_a_registered_secret_is_returned_once_and_never_stored(
-        self, server: AsyncClient, sessions: async_sessionmaker[AsyncSession]
+        self, server: AsyncClient, client_store: InMemoryConnectedAppClients
     ) -> None:
         registered = await _register(server, "client_secret_post")
         secret = registered["client_secret"]
 
-        async with sessions() as session:
-            stored = (
-                await session.execute(
-                    text("SELECT * FROM connected_app_clients WHERE client_id = :id"),
-                    {"id": registered["client_id"]},
-                )
-            ).one()
+        stored = client_store.rows[registered["client_id"]]
 
         assert secret
-        assert all(secret not in str(value) for value in stored)
+        assert stored.client_secret_hash is not None
+        assert secret not in stored.model_dump_json()
 
     async def test_the_token_endpoint_takes_the_right_secret_and_refuses_a_wrong_or_missing_one(
         self, server: AsyncClient, user_id: str
@@ -260,7 +242,7 @@ class TestRegisteredSecrets:
 
 class TestTwoDevices:
     async def test_each_device_keeps_its_own_access_and_its_own_revocation(
-        self, server: AsyncClient, user_id: str, sessions: async_sessionmaker[AsyncSession]
+        self, server: AsyncClient, user_id: str, grant_store: InMemoryConnectedAppGrants
     ) -> None:
         client_id = (await _register(server, "none"))["client_id"]
         laptop = await _connect_device(server, client_id, user_id, ConnectedAppAccess.READ_WRITE)
@@ -287,15 +269,15 @@ class TestTwoDevices:
         await _revoke(server, client_id, laptop["refresh_token"])
 
         assert await _can_write(laptop) is None
-        assert await _revoke_reason(sessions, user_id) == ConnectedAppRevokeReason.CLIENT
+        assert _revoke_reason(grant_store, user_id) == ConnectedAppRevokeReason.CLIENT
 
     @pytest.mark.parametrize("replaying", ["laptop", "phone"])
     async def test_a_replay_on_either_device_signs_out_both(
         self,
         server: AsyncClient,
         user_id: str,
-        cache: RotationRetryCache,
-        sessions: async_sessionmaker[AsyncSession],
+        fake_redis: fakeredis.aioredis.FakeRedis,
+        grant_store: InMemoryConnectedAppGrants,
         replaying: str,
     ) -> None:
         client_id = (await _register(server, "none"))["client_id"]
@@ -307,7 +289,7 @@ class TestTwoDevices:
         }
         stolen = devices[replaying]["refresh_token"]
         devices[replaying] = (await _refresh(server, client_id, stolen)).json()
-        cache.store.clear()
+        await forget_retry_records(fake_redis)
 
         replay = await _refresh(server, client_id, stolen)
 
@@ -315,4 +297,4 @@ class TestTwoDevices:
         for tokens in devices.values():
             assert await _can_write(tokens) is None
             assert (await _refresh(server, client_id, tokens["refresh_token"])).status_code == 400
-        assert await _revoke_reason(sessions, user_id) == ConnectedAppRevokeReason.REFRESH_REUSE
+        assert _revoke_reason(grant_store, user_id) == ConnectedAppRevokeReason.REFRESH_REUSE

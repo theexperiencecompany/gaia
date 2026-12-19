@@ -1,4 +1,4 @@
-"""The pending request, the decision and the code on fakeredis, with the registry on SQLite."""
+"""The pending request, the decision and the code on fakeredis, with the registry in memory."""
 
 from collections.abc import Iterator
 import hashlib
@@ -7,7 +7,6 @@ from urllib.parse import parse_qs, urlsplit
 
 import fakeredis.aioredis
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.constants.connected_apps import (
     CONNECTED_APP_CODE_PREFIX,
@@ -25,9 +24,8 @@ from app.services.connected_apps.consent import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.connected_apps import ConnectedAppConsentDeclined
+from tests.connected_app_fakes import NOON_UTC, InMemoryConnectedAppClients, client_row
 from tests.helpers import captured_wide_event
-from tests.refresh_credential_fakes import NOON_UTC
-from tests.unit.services.connected_apps.conftest import client_row
 
 pytestmark = pytest.mark.unit
 
@@ -49,10 +47,8 @@ def _pending(**overrides: object) -> PendingAuthorization:
 
 
 @pytest.fixture(autouse=True)
-async def registered_app(sessions: async_sessionmaker[AsyncSession]) -> None:
-    async with sessions() as session:
-        session.add(client_row(CLIENT, client_name="Claude"))
-        await session.commit()
+def registered_app(client_store: InMemoryConnectedAppClients) -> None:
+    client_store.add(client_row(CLIENT, client_name="Claude"))
 
 
 @pytest.fixture
@@ -71,7 +67,6 @@ def _query(url: str) -> dict[str, list[str]]:
     return parse_qs(urlsplit(url).query)
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestOpenConsent:
     async def test_the_request_is_held_under_an_unguessable_id_for_its_ttl(
         self, fake_redis: fakeredis.aioredis.FakeRedis
@@ -86,7 +81,7 @@ class TestOpenConsent:
         assert PendingAuthorization.model_validate_json(await fake_redis.get(key)) == _pending()
 
 
-@pytest.mark.usefixtures("fake_redis", "paid")
+@pytest.mark.usefixtures("paid")
 class TestPrompt:
     async def test_it_describes_the_app_and_what_it_asked_for_without_consuming_the_request(
         self, user_id: str
@@ -124,7 +119,6 @@ class TestPrompt:
             await consent.consent_prompt("nope", user_id)
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestApprove:
     async def test_it_consumes_the_request_and_sends_the_app_a_single_use_code(
         self, fake_redis: fakeredis.aioredis.FakeRedis, user_id: str
@@ -201,7 +195,6 @@ class TestApprove:
         assert "state" not in _query(redirect)
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestDecline:
     async def test_it_consumes_the_request_and_sends_the_app_access_denied(
         self, fake_redis: fakeredis.aioredis.FakeRedis, user_id: str, captured: MagicMock
@@ -219,7 +212,6 @@ class TestDecline:
             await consent.decline(request_id, user_id)
 
 
-@pytest.mark.usefixtures("fake_redis")
 class TestRedeemCode:
     async def test_a_code_is_redeemed_exactly_once(self, user_id: str) -> None:
         request_id = await consent.open_consent(_pending())
@@ -234,21 +226,19 @@ class TestRedeemCode:
         assert await consent.redeem_code("made-up") is None
 
 
-@pytest.mark.usefixtures("fake_redis", "paid")
+@pytest.mark.usefixtures("paid")
 class TestPromptRedirectHost:
     async def test_the_page_names_the_host_this_request_redirects_to_not_the_first_registered(
-        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+        self, client_store: InMemoryConnectedAppClients, user_id: str
     ) -> None:
         two = "7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f"
-        async with sessions() as session:
-            session.add(
-                client_row(
-                    two,
-                    client_name="Claude",
-                    redirect_uris=["https://claude.ai/callback", "https://evil.example/callback"],
-                )
+        client_store.add(
+            client_row(
+                two,
+                client_name="Claude",
+                redirect_uris=["https://claude.ai/callback", "https://evil.example/callback"],
             )
-            await session.commit()
+        )
         request_id = await consent.open_consent(
             _pending(client_id=two, redirect_uri="https://evil.example/callback")
         )

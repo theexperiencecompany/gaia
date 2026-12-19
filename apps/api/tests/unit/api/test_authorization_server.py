@@ -3,6 +3,7 @@
 import base64
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from httpx import ASGITransport, AsyncClient
@@ -31,7 +32,7 @@ from app.services.connected_apps import access, clients, consent, grants
 from app.services.connected_apps.access import AccessTokenRecord
 from app.services.connected_apps.grants import HeldCredential
 from app.services.refresh_credential import RetryRecordNotStored
-from tests.unit.services.connected_apps.conftest import client_row
+from tests.connected_app_fakes import client_row
 
 pytestmark = pytest.mark.unit
 
@@ -43,23 +44,31 @@ ADDRESSES = AuthorizationServerAddresses(
     consent_page="https://app.example/connected-apps/consent",
 )
 CLIENT = "7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f"
+GRANT_ID = "6812f0b3c9a14e2b7d5a9100"
+CREDENTIAL_ID = "6812f0b3c9a14e2b7d5a9200"
 ISSUER = "https://api.example"
 METADATA = "/.well-known/oauth-authorization-server"
 APP_ORIGIN = "https://claude.ai"
+NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 
 
 def _device(client_id: str) -> HeldCredential:
     user_id = "507f1f77bcf86cd799439011"
     return HeldCredential(
         credential=ConnectedAppCredentialDocument(
-            id="credential-1",
-            grant_id="grant-1",
+            id=CREDENTIAL_ID,
+            grant_id=GRANT_ID,
             user_id=user_id,
             scopes=[ConnectedAppScope.READ],
             refresh_token_hash="h",
+            last_seen_at=NOW,
         ),
         grant=ConnectedAppGrantDocument(
-            id="grant-1", user_id=user_id, client_id=client_id, scopes=[ConnectedAppScope.READ]
+            id=GRANT_ID,
+            user_id=user_id,
+            client_id=client_id,
+            scopes=[ConnectedAppScope.READ],
+            last_seen_at=NOW,
         ),
     )
 
@@ -67,8 +76,8 @@ def _device(client_id: str) -> HeldCredential:
 DEVICE = _device(CLIENT)
 PUBLIC_CLIENT = client_row(CLIENT, token_endpoint_auth_method="none", scope="gaia:read")
 ACCESS_RECORD = AccessTokenRecord(
-    grant_id="grant-1",
-    credential_id="credential-1",
+    grant_id=GRANT_ID,
+    credential_id=CREDENTIAL_ID,
     client_id=CLIENT,
     ceiling=ConnectedAppAccess.READ,
     expires_at=1,
@@ -421,7 +430,7 @@ class TestRevocation:
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["pragma"] == "no-cache"
-        revoke.assert_awaited_once_with("credential-1")
+        revoke.assert_awaited_once_with(CREDENTIAL_ID)
 
     async def test_revoking_an_access_token_forgets_it_and_keeps_the_connection(
         self, server: AsyncClient
@@ -440,7 +449,7 @@ class TestRevocation:
 
     @pytest.mark.parametrize(
         ("hint", "forgotten", "revoked"),
-        [("refresh_token", [], ["credential-1"]), ("access_token", ["t"], []), (None, ["t"], [])],
+        [("refresh_token", [], [CREDENTIAL_ID]), ("access_token", ["t"], []), (None, ["t"], [])],
     )
     async def test_the_hint_names_the_kind_of_token_looked_up_first(
         self,

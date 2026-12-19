@@ -19,8 +19,8 @@ from app.services.connected_apps.consent import (
 )
 from app.services.connected_apps.grants import GrantedApp
 from tests.conftest import FAKE_USER
+from tests.connected_app_fakes import client_row
 from tests.helpers import captured_wide_event
-from tests.unit.services.connected_apps.conftest import client_row
 
 pytestmark = pytest.mark.unit
 
@@ -28,6 +28,7 @@ BASE = "/api/v1/connected-apps"
 _ENDPOINT = "app.api.v1.endpoints.connected_apps"
 CIMD_CLIENT = "https://claude.ai/.well-known/oauth-client"
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+GRANT_ID = "6812f0b3c9a14e2b7d5a9100"
 
 CLAUDE = client_row(
     CIMD_CLIENT,
@@ -47,7 +48,7 @@ CLAUDE_IDENTITY = {
 
 def _grant(scopes: list[ConnectedAppScope]) -> GrantedApp:
     grant = ConnectedAppGrantDocument(
-        id="grant-1",
+        id=GRANT_ID,
         user_id=FAKE_USER.user_id,
         client_id=CIMD_CLIENT,
         scopes=scopes,
@@ -172,7 +173,7 @@ class TestGrants:
         assert response.json() == {
             "apps": [
                 {
-                    "grant_id": "grant-1",
+                    "grant_id": GRANT_ID,
                     "app": CLAUDE_IDENTITY,
                     "access": "read_write",
                     "connected_at": "2026-12-07T12:00:00Z",
@@ -190,22 +191,24 @@ class TestGrants:
             AsyncMock(return_value=_grant([ConnectedAppScope.READ])),
         ) as narrow:
             async with captured_wide_event() as live:
-                response = await client.patch(f"{BASE}/grants/grant-1", json={"access": "read"})
+                response = await client.patch(f"{BASE}/grants/{GRANT_ID}", json={"access": "read"})
                 event = dict(live)
 
         assert response.status_code == 200
         assert response.json()["access"] == "read"
-        narrow.assert_awaited_once_with(FAKE_USER.user_id, "grant-1")
+        narrow.assert_awaited_once_with(FAKE_USER.user_id, GRANT_ID)
         assert event["connected_app"] == {
             "operation": "narrow",
-            "grant_id": "grant-1",
+            "grant_id": GRANT_ID,
             "access": "read",
         }
         assert event["user"] == USER
 
     async def test_widening_is_not_a_request_the_api_accepts(self, client: AsyncClient) -> None:
         with patch(f"{_ENDPOINT}.grants.narrow_to_read", AsyncMock()) as narrow:
-            response = await client.patch(f"{BASE}/grants/grant-1", json={"access": "read_write"})
+            response = await client.patch(
+                f"{BASE}/grants/{GRANT_ID}", json={"access": "read_write"}
+            )
 
         assert response.status_code == 422
         narrow.assert_not_awaited()
@@ -223,13 +226,13 @@ class TestGrants:
     async def test_disconnecting_answers_with_nothing(self, client: AsyncClient) -> None:
         with patch(f"{_ENDPOINT}.grants.revoke_grant", AsyncMock(return_value=True)) as revoke:
             async with captured_wide_event() as live:
-                response = await client.delete(f"{BASE}/grants/grant-1")
+                response = await client.delete(f"{BASE}/grants/{GRANT_ID}")
                 event = dict(live)
 
         assert response.status_code == 204
         assert response.content == b""
-        revoke.assert_awaited_once_with(FAKE_USER.user_id, "grant-1")
-        assert event["connected_app"] == {"operation": "disconnect", "grant_id": "grant-1"}
+        revoke.assert_awaited_once_with(FAKE_USER.user_id, GRANT_ID)
+        assert event["connected_app"] == {"operation": "disconnect", "grant_id": GRANT_ID}
         assert event["user"] == USER
 
     async def test_disconnecting_a_grant_that_is_not_live_is_not_found(
