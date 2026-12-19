@@ -5,8 +5,8 @@
   "toolB": "Slack",
   "toolBSlug": "slack",
   "tagline": "Send Airtable record alerts and digests to Slack, and save channel messages as records",
-  "metaTitle": "Airtable Slack Integration: Record Alerts and Daily Digests",
-  "metaDescription": "Get Slack alerts when Airtable records change, filtered to the views you care about. GAIA also creates records from Slack messages. See the setup steps.",
+  "metaTitle": "Airtable Slack Integration: Notify on Record Update",
+  "metaDescription": "Get Slack alerts when an Airtable record is created or updated with built-in automation, filtered by view. GAIA adds digests and Slack-to-record.",
   "keywords": [
     "airtable slack integration",
     "connect airtable slack",

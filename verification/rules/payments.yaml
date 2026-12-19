@@ -1,0 +1,373 @@
+# GAIA correctness rules: payments (Dodo webhooks, subscription state, checkout, outbox).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'payments.webhook_once_per_id'
+  rule: 'A Dodo delivery with a given webhook-id changes subscription state at most once, however many times it is delivered or raced.'
+  source: 'apps/api/app/services/payments/payment_webhook_service.py:173'
+  code: 'apps/api/app/db/repositories/processed_webhooks.py:29'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a replayed activation would double-welcome, double-count revenue, or re-resume paused automation'
+  status: 'covered-by:apps/api/tests/stress/test_webhook_replay.py'
+
+- id: 'payments.failed_delivery_keeps_no_claim'
+  rule: 'A delivery whose handler fails, is deferred or is abandoned keeps no claim row, so Dodo''s or a human''s redelivery is processed in full.'
+  source: 'apps/api/app/services/payments/payment_webhook_service.py:66'
+  code: 'apps/api/app/services/payments/payment_webhook_service.py:199'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a kept claim turns away the redelivery and the payment never lands'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
+
+- id: 'payments.crash_mid_delivery_commits_nothing'
+  rule: 'A process that dies after claiming a delivery but before recording its outcome leaves neither the claim nor any partial subscription write behind.'
+  source: 'apps/api/app/services/payments/payment_webhook_service.py:175'
+  code: 'apps/api/app/services/payments/payment_webhook_service.py:184'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - a half-applied billing change with a kept claim is unrecoverable without manual SQL'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
+
+- id: 'payments.distinct_ids_not_deduped'
+  rule: 'Two deliveries with identical payloads but different webhook-ids are both processed (dedupe is by id, not body).'
+  source: 'apps/api/tests/stress/test_webhook_replay.py:171'
+  code: 'apps/api/app/db/repositories/processed_webhooks.py:42'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'low - only matters if Dodo reissues; reducer still dedupes by state'
+  status: 'covered-by:apps/api/tests/stress/test_webhook_replay.py'
+
+- id: 'payments.one_row_per_subscription'
+  rule: 'Racing activations of one Dodo subscription, under the same or different webhook-ids, leave exactly one local subscription row.'
+  source: 'apps/api/tests/contracts/postgres/test_payment_webhook_claim.py:187'
+  code: 'apps/api/app/services/payments/subscription_events.py:324'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - two rows make "active subscription" ambiguous and the cancel may hit the wrong one'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
+
+- id: 'payments.newest_event_wins'
+  rule: 'After every delivery of a subscription''s events has been processed in any order, the row reflects the event with the latest occurred_at.'
+  source: 'apps/api/app/services/payments/subscription_events.py:9'
+  code: 'apps/api/app/services/payments/subscription_events.py:476'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - an older on_hold landing last shows a paying user the paywall and pauses their automation'
+  status: 'known-broken:1'
+
+- id: 'payments.unchanged_event_advances_clock'
+  rule: 'An event that changes no field still advances the row''s last_event_at, so an older event delivered afterwards is recognised as stale.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 1)'
+  code: 'apps/api/app/services/payments/subscription_events.py:493'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - root cause of ledger 1: the UNCHANGED branch returns without touching last_event_at'
+  status: 'known-broken:1'
+
+- id: 'payments.write_fenced_on_event_clock'
+  rule: 'A subscription update is written only if no newer event was applied between the reducer''s read and its write.'
+  source: 'apps/api/app/services/payments/subscription_events.py:503'
+  code: 'apps/api/app/services/payments/subscription_events.py:506'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - without the fence an older patch overwrites a newer state'
+  status: 'covered-by:apps/api/tests/stress/test_subscription_event_race.py'
+
+- id: 'payments.equal_timestamp_not_stale'
+  rule: 'An event whose occurred_at equals the row''s last_event_at is applied, not discarded as stale.'
+  source: 'apps/api/tests/unit/services/test_subscription_events.py:809'
+  code: 'apps/api/app/services/payments/subscription_events.py:205'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - two Dodo events in the same second would lose the second'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.only_activation_creates_row'
+  rule: 'Only a subscription.active event can create a local subscription row; every other kind with no row answers NO_ROW and writes nothing.'
+  source: 'apps/api/app/services/payments/subscription_events.py:462'
+  code: 'apps/api/app/services/payments/subscription_events.py:470'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a renewal creating a row would skip the welcome and owner resolution'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.early_lifecycle_event_deferred'
+  rule: 'A lifecycle event that arrives before its activation is deferred (redelivered later) while the activation could still be in flight, and abandoned only after WEBHOOK_ROW_WAIT_MAX.'
+  source: 'apps/api/app/services/payments/payment_webhook_service.py:460'
+  code: 'apps/api/app/services/payments/payment_webhook_service.py:478'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a renewal or cancel arriving first would otherwise be lost for good'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
+
+- id: 'payments.no_owner_not_written'
+  rule: 'A subscription whose metadata user id and customer email match no GAIA user writes no row and is acked as abandoned.'
+  source: 'apps/api/tests/unit/services/test_subscription_events.py:423'
+  code: 'apps/api/app/services/payments/subscription_events.py:326'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - an orphan row could later be matched to the wrong account'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.scheduled_cancel_keeps_pro'
+  rule: 'A cancel scheduled for period end keeps the user on Pro (status ACTIVE) until subscription.expired, whatever status the payload reports.'
+  source: 'apps/api/app/services/payments/subscription_events.py:149'
+  code: 'apps/api/app/services/payments/subscription_events.py:156'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'high - the Terms promise access until the period ends; an early downgrade is a refund complaint'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.immediate_cancel_drops_now'
+  rule: 'An immediate cancel (cancel_at_next_billing_date false) sets the status to cancelled and pauses the user''s automation at once.'
+  source: 'apps/api/tests/unit/services/test_subscription_events.py:560'
+  code: 'apps/api/app/services/payments/subscription_events.py:160'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a cancelled user would keep consuming paid runs'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.user_cancel_mirrored_or_fails'
+  rule: 'When Dodo accepts the user''s cancel but no local row matches, the cancel endpoint fails with 502 instead of reporting success.'
+  source: 'apps/api/app/services/payments/payment_service.py:391'
+  code: 'apps/api/app/services/payments/payment_service.py:391'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a silent success leaves the UI saying renewing while Dodo stopped billing'
+  status: 'unchecked'
+
+- id: 'payments.cancel_targets_renewing_subscription'
+  rule: 'The cancel endpoint cancels the user''s ACTIVE subscription when one exists, never a newer on-hold attempt beside it.'
+  source: 'apps/api/app/services/payments/payment_service.py:350'
+  code: 'apps/api/app/services/payments/payment_service.py:353'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'high - cancelling the wrong row leaves the user billed after they cancelled'
+  status: 'unchecked'
+
+- id: 'payments.one_active_subscription_per_user'
+  rule: 'A user with an active subscription cannot open a second subscription checkout (409).'
+  source: 'apps/api/app/services/payments/payment_service.py:231'
+  code: 'apps/api/app/services/payments/payment_service.py:232'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - two checkouts paid concurrently double-bill; the check is read-then-act, not a constraint'
+  status: 'unchecked'
+
+- id: 'payments.reconcile_only_own_active'
+  rule: 'Payment verification activates a subscription id from the return URL only if Dodo reports it active and owned by the requesting user.'
+  source: 'apps/api/app/services/payments/payment_service.py:410'
+  code: 'apps/api/app/services/payments/payment_service.py:440'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - a forged subscription id would grant Pro to someone who never paid'
+  status: 'covered-by:apps/api/tests/unit/services/test_payment_service_dodo_reconciliation.py'
+
+- id: 'payments.verify_and_webhook_one_activation'
+  rule: 'Payment verification racing the activation webhook for the same subscription ends with one row and no error shown on the success page.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (Unproven: "Payment verify + activation webhook both INSERT")'
+  code: 'apps/api/app/services/payments/payment_service.py:452'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - the paying user sees an error on the page that should confirm their payment'
+  status: 'unchecked'
+
+- id: 'payments.verify_completed_means_unlocked'
+  rule: 'When verify-payment answers payment_completed=true, the user''s next gated request is not refused for being on the free plan.'
+  source: 'apps/api/app/services/payments/payment_service.py:568'
+  code: 'apps/api/app/services/payments/payment_service.py:571'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a user just told "completed" being paywalled is the worst payment UX'
+  status: 'unchecked'
+
+- id: 'payments.plan_cache_dropped_on_change'
+  rule: 'Every applied subscription change drops the user''s cached plan tier after commit, so the paywall sees the new plan within one request.'
+  source: 'apps/api/app/services/payments/subscription_events.py:536'
+  code: 'apps/api/app/services/payments/subscription_events.py:538'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a stale FREE cache paywalls a paying user for the cache TTL'
+  status: 'covered-by:apps/api/tests/unit/services/test_plan_cache.py'
+
+- id: 'payments.side_effect_failure_runs_rest'
+  rule: 'When one after-commit step of a billing change raises, every other step still runs and the failures are reported together.'
+  source: 'apps/api/app/services/payments/subscription_events.py:423'
+  code: 'apps/api/app/services/payments/subscription_events.py:422'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a failed analytics capture must not skip the plan-cache drop'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.welcome_once_per_subscription'
+  rule: 'A new subscriber gets exactly one welcome email per Dodo subscription, however many times the activation is replayed or the outbox effect retried.'
+  source: 'apps/api/tests/unit/services/test_payment_service_dodo_reconciliation.py:496'
+  code: 'apps/api/app/services/outbox/effects.py:47'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - duplicate emails look broken; relies on the email provider honouring the idempotency key'
+  status: 'covered-by:apps/api/tests/unit/services/test_payment_service_dodo_reconciliation.py'
+
+- id: 'payments.recovered_row_not_rewelcomed'
+  rule: 'An existing row recovered by a later activation event is not welcomed again.'
+  source: 'apps/api/tests/unit/services/test_subscription_events.py:543'
+  code: 'apps/api/app/services/payments/subscription_events.py:411'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'low - one extra email'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.lapse_pauses_recovery_resumes'
+  rule: 'A lapse (on_hold, failed, expired, immediate cancel) pauses the user''s workflows and reminders, and a later return to active resumes exactly those it paused.'
+  source: 'apps/api/app/services/payments/subscription_events.py:370'
+  code: 'apps/api/app/services/payments/subscription_events.py:376'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a recovered subscriber whose automation stays paused silently loses the product'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.plan_change_no_pause'
+  rule: 'A plan change touches neither workflows nor transition analytics.'
+  source: 'apps/api/tests/unit/services/test_subscription_events.py:657'
+  code: 'apps/api/app/services/payments/subscription_events.py:173'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - spurious pause/resume or double-counted conversions'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.transition_captured_once'
+  rule: 'Each subscription transition fires its subscription:* analytics event exactly once, including under replay of the same state.'
+  source: 'apps/api/tests/unit/services/test_subscription_events.py:137'
+  code: 'apps/api/app/services/payments/subscription_events.py:210'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - revenue dashboards double-count'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.renewal_omitting_fields_keeps_stored'
+  rule: 'A renewal that omits billing dates or the discount leaves the stored values unchanged.'
+  source: 'apps/api/tests/unit/services/test_subscription_events.py:696'
+  code: 'apps/api/app/services/payments/subscription_events.py:194'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - a blanked next billing date breaks the billing-day quota window'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'
+
+- id: 'payments.invoice_ownership'
+  rule: 'A user can download an invoice only for a payment whose subscription is one of their own; any other id is a 404.'
+  source: 'apps/api/app/services/payments/payment_service.py:792'
+  code: 'apps/api/app/services/payments/payment_service.py:798'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - leaking another customer''s invoice exposes billing PII'
+  status: 'covered-by:apps/api/tests/unit/services/test_payment_service.py'
+
+- id: 'payments.signature_required'
+  rule: 'A webhook body whose Standard Webhooks signature does not verify, or arrives with no verifier configured, is rejected before any state is read or written.'
+  source: 'apps/api/app/services/payments/payment_webhook_service.py:127'
+  code: 'apps/api/app/services/payments/payment_webhook_service.py:136'
+  kind: permission
+  tool: crosshair
+  harm: 'high - an unsigned body could grant Pro to anyone'
+  status: 'covered-by:apps/api/tests/unit/services/test_payment_webhook_service.py'
+
+- id: 'payments.payment_record_no_card_data'
+  rule: 'A recorded payment outcome stores no card data and no customer email.'
+  source: 'apps/api/tests/contracts/postgres/test_payment_webhook_claim.py:322'
+  code: 'apps/api/app/services/payments/payment_webhook_service.py:76'
+  kind: data-lifecycle
+  tool: crosshair
+  harm: 'medium - PII at rest in a table nobody expects to hold it'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
+
+- id: 'payments.deleted_payer_no_fk_failure'
+  rule: 'A payment webhook for a payer deleted before it landed is still recorded, with no user link, instead of failing on the foreign key.'
+  source: 'apps/api/app/db/repositories/processed_webhooks.py:52'
+  code: 'apps/api/app/db/repositories/processed_webhooks.py:58'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'low - Dodo would retry forever'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
+
+- id: 'payments.unenforced_deploy_is_pro'
+  rule: 'On a deployment that does not enforce plans (self-host), every user reads as Pro with no subscription and is never paywalled.'
+  source: 'apps/api/app/services/payments/payment_service.py:582'
+  code: 'apps/api/app/services/payments/payment_service.py:883'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - a self-hoster paywalled by their own instance'
+  status: 'unchecked'
+
+- id: 'outbox.rolled_back_owes_nothing'
+  rule: 'An outbox row written in a unit of work that rolls back never runs.'
+  source: 'apps/api/tests/contracts/postgres/test_outbox.py:108'
+  code: 'apps/api/app/db/repositories/outbox.py:30'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - a resume or welcome owed by a change that never happened'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
+
+- id: 'outbox.committed_row_runs_once_per_claim'
+  rule: 'A committed outbox row is run by exactly one drainer per claim, even with concurrent drainers.'
+  source: 'apps/api/app/db/repositories/outbox.py:4'
+  code: 'apps/api/app/db/repositories/outbox.py:48'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - concurrent duplicates of pause/resume or provider revokes'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
+
+- id: 'outbox.effects_idempotent_under_lapsed_lease'
+  rule: 'Every outbox effect is safe to run twice, because an effect that finishes after its 10-minute lease lapsed is run again by the next claim.'
+  source: 'apps/api/app/services/outbox/drain.py:46'
+  code: 'apps/api/app/services/outbox/effects.py:38'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'medium - a non-idempotent effect (email without key, revoke) would repeat'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
+
+- id: 'outbox.one_row_per_fact'
+  rule: 'The same effect owed twice for one fact (same key) is stored as one row.'
+  source: 'apps/api/tests/contracts/postgres/test_outbox.py:183'
+  code: 'apps/api/app/db/repositories/outbox.py:31'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - a Dodo redelivery would owe a second resume'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
+
+- id: 'outbox.ordering_key_serialises'
+  rule: 'A later outbox row with the same ordering key never runs before the earlier one finishes, across retries and leases.'
+  source: 'apps/api/app/db/repositories/outbox.py:51'
+  code: 'apps/api/app/db/repositories/outbox.py:55'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a resume running before its pause leaves automation paused for a paying user'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
+
+- id: 'outbox.bounded_retries'
+  rule: 'A failing effect is retried with doubling backoff (30 s up to 4 h) and lands in FAILED after OUTBOX_MAX_ATTEMPTS, never retried forever.'
+  source: 'apps/api/app/services/outbox/drain.py:59'
+  code: 'apps/api/app/services/outbox/drain.py:64'
+  kind: failure-path
+  tool: crosshair
+  harm: 'medium - an infinite retry hammers Composio or email'
+  status: 'covered-by:apps/api/tests/unit/services/outbox/test_drain.py'
+
+- id: 'outbox.stale_settle_fenced'
+  rule: 'A settle from a drainer whose lease lapsed changes nothing on a row another claim has taken.'
+  source: 'apps/api/app/db/repositories/outbox.py:7'
+  code: 'apps/api/app/db/repositories/outbox.py:77'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - a stale FAILED could overwrite a newer DONE'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'

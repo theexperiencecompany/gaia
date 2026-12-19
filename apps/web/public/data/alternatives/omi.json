@@ -1,6 +1,6 @@
 {
   "category": "ai-assistant",
-  "domain": "",
+  "domain": "omi.me",
   "faqs": [
     {
       "answer": "OMI remembers what was said. GAIA remembers and then acts: drafting emails, creating tasks, and scheduling events from that context.",
