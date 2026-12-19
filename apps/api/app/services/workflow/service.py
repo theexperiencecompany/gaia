@@ -704,7 +704,14 @@ class WorkflowService:
             execution_id = new_execution_id()
 
             success = await WorkflowQueueService.queue_workflow_execution(
-                workflow_id, user_id, {**(request.context or {}), "execution_id": execution_id}
+                workflow_id,
+                user_id,
+                {
+                    **(request.context or {}),
+                    "execution_id": execution_id,
+                    # a run-now is counted here, so the worker must not count it again as background
+                    "trigger_type": TriggerType.MANUAL.value,
+                },
             )
             if not success:
                 raise ValueError(f"Failed to queue workflow execution for {workflow_id}")

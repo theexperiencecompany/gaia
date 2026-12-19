@@ -1818,6 +1818,19 @@ class TestExecuteWorkflowCounting:
         assert counted["properties"]["actor"] == "agent"
         assert self._named(posthog_events, "user:active") == []
 
+    async def test_a_run_now_is_queued_as_manual_whatever_trigger_type_the_client_sends(
+        self, queue
+    ):
+        request = WorkflowExecutionRequest(
+            context={"trigger_type": TriggerType.INTEGRATION.value, "key": "value"}
+        )
+
+        await WorkflowService.execute_workflow(WORKFLOW_ID, request, USER_ID)
+
+        queued_context = queue.await_args.args[2]
+        assert queued_context["trigger_type"] == TriggerType.MANUAL.value
+        assert queued_context["key"] == "value"
+
     async def test_a_run_that_could_not_be_queued_is_not_counted(self, queue, posthog_events):
         queue.return_value = False
 
