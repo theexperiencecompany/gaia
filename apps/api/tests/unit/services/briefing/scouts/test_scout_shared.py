@@ -188,3 +188,9 @@ def test_a_call_naming_the_local_part_of_the_users_app_email_is_theirs_alone() -
     steps = [ToolStep(id="mine", tool="search", args={"query": "to:grace.h"})]
 
     assert is_shared(steps, [], learner, {"email": "grace.h@work.io"}) is False
+
+
+def test_the_learners_own_name_still_counts_beside_their_app_account() -> None:
+    steps = [ToolStep(id="mine", tool="search", args={"query": "assigned to Ada"})]
+
+    assert is_shared(steps, [], ADA, {"username": "dhruvm"}) is False
