@@ -19,6 +19,7 @@ from app.api.v1.endpoints import (
     browser,
     browser_live_view,
     calendar,
+    connected_apps,
     conversations,
     desktop,
     device,
@@ -89,6 +90,7 @@ router.include_router(lab_events.router)
 router.include_router(search.router, tags=["Search"])
 router.include_router(link_preview.router, tags=["Search"])
 router.include_router(calendar.router, tags=["Calendar"])
+router.include_router(connected_apps.router, tags=["Connected Apps"])
 router.include_router(notes.router, tags=["Notes/Memories"])
 router.include_router(memory.router, tags=["Memory"], prefix="/memory")
 router.include_router(oauth.router, prefix="/oauth", tags=["OAuth"])
