@@ -35,6 +35,7 @@ from app.agents.context.live_work import build_executor_status_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
+    APPROVAL_GATE_RULE,
     COMMS_MULTI_ACCOUNT_NOTE,
     CONNECTED_DEVICES_HEADER,
     CONNECTED_INTEGRATIONS_HEADER,
@@ -68,6 +69,7 @@ class SectionId(StrEnum):
     USER_IDENTITY = "user_identity"
     USER_PREFS = "user_prefs"
     GLOBAL_INSTRUCTIONS = "global_instructions"
+    APPROVALS_GUIDANCE = "approvals_guidance"
     NEW_USER_GUIDANCE = "new_user_guidance"
     WORKSPACE_SESSION = "workspace_session"
     INTEGRATIONS_MANIFEST = "integrations_manifest"
@@ -220,6 +222,11 @@ async def _global_instructions(ctx: SectionContext) -> str:
     return render_user_instructions(GLOBAL_INSTRUCTIONS_SCOPE, content) if content else ""
 
 
+async def _approval_gate_guidance(ctx: SectionContext) -> str:
+    """Return the approval-gate rule for worker tiers."""
+    return APPROVAL_GATE_RULE if ctx.user_id else ""
+
+
 async def _skills(ctx: SectionContext) -> str:
     """Installable skills, plus this subagent's integration-specific ones."""
     if not ctx.user_id:
@@ -288,6 +295,15 @@ SECTIONS: tuple[Section, ...] = (
         ALL_TIERS,
         22,
         _global_instructions,
+    ),
+    # Only the tiers that call write tools can act on this; comms delegates and
+    # the approval gate is the one confirmation.
+    Section(
+        SectionId.APPROVALS_GUIDANCE,
+        PromptSlot.DYNAMIC_STABLE,
+        frozenset({AgentTier.EXECUTOR, AgentTier.SPAWN}),
+        23,
+        _approval_gate_guidance,
     ),
     # Comms only: the executor never opens a conversation. Stable rather than
     # volatile since it's a pure function of signup answers plus a slow

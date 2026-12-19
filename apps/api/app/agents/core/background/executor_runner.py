@@ -841,7 +841,10 @@ async def deliver_to_executor(
         conversation_id=conversation_id,
     )
     await wake_executor_for_inbox(
-        conversation_id, user, workflow_execution_id=workflow_execution_id
+        conversation_id,
+        user,
+        workflow_execution_id=workflow_execution_id,
+        continues=continues,
     )
 
 
@@ -850,6 +853,7 @@ async def wake_executor_for_inbox(
     user: AuthenticatedUser,
     *,
     workflow_execution_id: str | None = None,
+    continues: str | None = None,
 ) -> None:
     """Start a run to read work already in the inbox when no live run will drain it.
 
@@ -862,6 +866,7 @@ async def wake_executor_for_inbox(
         user,
         EXECUTOR_CARRY_TASK,
         workflow_execution_id=workflow_execution_id,
+        continues=continues,
     ):
         log.info(
             f"{LogTag.AGENT} Work landed with no live run; started a carry run",

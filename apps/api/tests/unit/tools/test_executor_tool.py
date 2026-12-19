@@ -36,12 +36,7 @@ from app.agents.tools.executor_tool import (
     cancel_executor,
     tools,
 )
-from app.constants.agents import (
-    IRREVERSIBLE_APPROVED_BRIEF,
-    IRREVERSIBLE_UNAPPROVED_BRIEF,
-    AgentTag,
-    TimeHorizon,
-)
+from app.constants.agents import AgentTag, TimeHorizon
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
@@ -50,7 +45,7 @@ from app.constants.cache import (
 )
 from app.constants.hil import EXECUTOR_INBOX_TTL
 from app.constants.log_tags import LogTag
-from app.constants.waits import IRREVERSIBLE_CONFIRM_WINDOW, WaitCondition, WaiterKind
+from app.constants.waits import WaitCondition, WaiterKind
 from app.core.websocket_manager import websocket_manager
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.playbooks import playbook_repository
@@ -435,48 +430,19 @@ def broadcast(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 # ── call_executor: dispatch ──────────────────────────────────────────
 
 
-class TestIrreversibleApprovalNeedsAnAsk:
-    """The approval flag counts only as the answer to a confirmation GAIA asked for."""
+class TestQuestionAnsweringHandoff:
+    """The user's reply answers an open question only when it really answers it."""
 
     async def _dispatched_brief(
         self,
         spawned_runs: list[dict[str, Any]],
         task: str = "delete all 3 todos",
         *,
-        approved: bool = True,
         said: str = "yes",
     ) -> str:
-        await call_executor_with(
-            config=await turn_config(user_request=said),
-            task=task,
-            irreversible_approved=approved,
-        )
+        await call_executor_with(config=await turn_config(user_request=said), task=task)
         await drain_background_tasks()
         return str(spawned_runs[-1]["task"])
-
-    async def test_the_first_request_is_never_its_own_approval(
-        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
-    ) -> None:
-        """Seen live on gpt-5.6-luna: comms set the flag on "delete all my todos" and they were gone."""
-        brief = await self._dispatched_brief(spawned_runs)
-
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in brief
-        assert IRREVERSIBLE_APPROVED_BRIEF not in brief
-
-    async def test_a_yes_to_gaia_s_question_is_approval_once(
-        self,
-        fake_redis: AsyncRedisCommands,
-        spawned_runs: list[dict[str, Any]],
-        open_questions: dict[str, WaitDocument],
-    ) -> None:
-        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
-
-        first = await self._dispatched_brief(spawned_runs)
-        await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
-        second = await self._dispatched_brief(spawned_runs)
-
-        assert IRREVERSIBLE_APPROVED_BRIEF in first
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in second
 
     @pytest.mark.parametrize(
         "dispatched",
@@ -522,41 +488,14 @@ class TestIrreversibleApprovalNeedsAnAsk:
         open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
 
         answered = await self._dispatched_brief(
-            spawned_runs, "book it for tuesday", approved=False, said="tuesday please"
+            spawned_runs, "book it for tuesday", said="tuesday please"
         )
         await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
         later = await self._dispatched_brief(spawned_runs)
 
         assert 'This answers your question "Which night works, Tuesday or Wednesday?"' in answered
         assert "book it for tuesday" in answered
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in later
         assert "This answers your question" not in later
-
-    @pytest.mark.parametrize(
-        ("said", "asked_ago"),
-        [
-            ("yes", IRREVERSIBLE_CONFIRM_WINDOW + timedelta(minutes=1)),
-            ("yes, and delete the archive too", timedelta(minutes=5)),
-            ("yes 2", timedelta(minutes=5)),
-        ],
-        ids=["late", "not-standalone", "names-another"],
-    )
-    async def test_only_a_fresh_standalone_yes_confirms_an_irreversible_action(
-        self,
-        fake_redis: AsyncRedisCommands,
-        spawned_runs: list[dict[str, Any]],
-        open_questions: dict[str, WaitDocument],
-        said: str,
-        asked_ago: timedelta,
-    ) -> None:
-        """Like the consent rule (#2092): the answer still reaches the run, but never as a yes to delete."""
-        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?", asked_ago)
-
-        brief = await self._dispatched_brief(spawned_runs, said=said)
-
-        assert 'This answers your question "Delete all 3 todos?"' in brief
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in brief
-        assert IRREVERSIBLE_APPROVED_BRIEF not in brief
 
 
 class TestCallExecutorDispatch:

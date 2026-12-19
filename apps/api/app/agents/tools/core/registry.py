@@ -404,7 +404,9 @@ class ToolRegistry:
                 integration_name="todos",
                 space="todos",
             ),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                destructive_tools={"delete_todo", "bulk_delete_todos", "delete_project"}
+            ),
         )
         # Reminder tools are executor-direct (no reminders subagent): a non-delegated
         # category in the general space, so the executor discovers them through

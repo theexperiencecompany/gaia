@@ -49,10 +49,10 @@ class AskUserArgs(BaseModel):
     ASK_USER_TOOL_NAME,
     description=(
         "Ask the user the one thing only they can give, and wait for it: a missing integration, "
-        "a choice between resources you found, a login, a payment or plan choice, a yes before "
-        "an irreversible action. This ends the run; their answer continues it, with everything "
-        "you did so far, so do every step you can before asking. Call it alone, never beside "
-        "other calls, and never to report a result: a finished run calls finish_task."
+        "a choice between resources you found, a login, a payment or plan choice. This ends "
+        "the run; their answer continues it, with everything you did so far, so do every step "
+        "you can before asking. Call it alone, never beside other calls, and never to report a "
+        "result: a finished run calls finish_task."
     ),
 )
 async def ask_user(
