@@ -26,7 +26,7 @@
         "{workspaceRoot}/apps/api/app/utils/occurrence.py",
         "{workspaceRoot}/apps/api/app/utils/output_limiter.py",
         "{workspaceRoot}/apps/api/app/utils/timezone.py",
-        "{workspaceRoot}/libs/shared/py/analytics/identity.py",
+        "{workspaceRoot}/libs/shared/py/analytics/**",
         "{workspaceRoot}/libs/shared/py/ids.py",
         "{workspaceRoot}/apps/api/pyproject.toml",
         "{workspaceRoot}/uv.lock",
