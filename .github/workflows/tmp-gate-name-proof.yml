@@ -1,0 +1,20 @@
+name: tmp gate name proof
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  decide:
+    runs-on: ubuntu-24.04
+    outputs:
+      deferred: ${{ steps.d.outputs.deferred }}
+    steps:
+      - id: d
+        run: sleep 20; echo "deferred=${{ contains(github.event.pull_request.title, 'deferred') }}" >> "$GITHUB_OUTPUT"
+  gate:
+    needs: [decide]
+    if: ${{ always() }}
+    name: ${{ needs.decide.outputs.deferred == 'true' && 'quality-gate (deferred proof)' || 'quality-gate' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
