@@ -1,0 +1,149 @@
+# GAIA correctness rules: waits and questions (resume a run once the user acts), heygaia.link
+# share links, and the short-lived file share grants Composio fetches.
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'waits.resume_once'
+  rule: 'A met wait resumes its waiter (chat, tracked todo or workflow) exactly once, even with concurrent resume jobs.'
+  source: 'apps/api/app/services/wait_service.py:4'
+  code: 'apps/api/app/db/repositories/waits.py:161'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - "connect Gmail and I''ll continue" continuing twice or never'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'waits.worker_death_loses_nothing'
+  rule: 'A worker that dies mid-resume loses nothing: the wait stays on file until settled and the rerun of the same job takes the lease again; a lease past its time goes to the next job.'
+  source: 'apps/api/app/db/repositories/waits.py:164'
+  code: 'apps/api/app/db/repositories/waits.py:170'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - a run that never resumes after a deploy'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'waits.settle_keeps_newer_ask'
+  rule: 'Settling or releasing a wait never drops a newer ask on the same waiter, and another job''s settle or release touches nothing.'
+  source: 'apps/api/app/db/repositories/waits.py:192'
+  code: 'apps/api/app/db/repositories/waits.py:191'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a second question silently closed by the first one''s answer'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'waits.repeat_ask_one_wait'
+  rule: 'Racing or repeated asks from one waiter leave one wait carrying the newest run and time.'
+  source: 'apps/api/tests/contracts/postgres/test_waits_repository.py:150'
+  code: 'apps/api/app/services/wait_service.py:33'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - duplicate resumes'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'waits.expired_not_resumed'
+  rule: 'An expired wait (or an unanswered question after three days) is neither found nor claimed, even before the TTL sweep removes it.'
+  source: 'apps/api/tests/contracts/postgres/test_waits_repository.py:182'
+  code: 'apps/api/app/db/repositories/waits.py:174'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a stale run resurrected days later'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'waits.owner_scoped'
+  rule: 'A wait can be claimed, taken or found only for its own user, and cannot name another user''s parent or a nonexistent integration.'
+  source: 'apps/api/tests/contracts/postgres/test_waits_repository.py:227'
+  code: 'apps/api/app/db/repositories/waits.py:173'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - another user''s action resuming your run'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'waits.subject_delete_cascades'
+  rule: 'Deleting what a wait names (its todo, workflow, integration) deletes the wait.'
+  source: 'apps/api/tests/contracts/postgres/test_waits_repository.py:596'
+  code: 'apps/api/app/db/tables/automation.py:437'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'low - a resume aimed at nothing'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'waits.question_taken_once'
+  rule: 'A question is taken (answered) once, and taking an older ask leaves a newer one open.'
+  source: 'apps/api/app/db/repositories/waits.py:184'
+  code: 'apps/api/app/db/repositories/waits.py:183'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - one reply answering two questions'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_waits_repository.py'
+
+- id: 'links.owner_decides_sharing'
+  rule: 'A link GAIA attaches to something it hands over opens for the owner alone until they widen it, and never re-shares a target the owner turned off, let expire, or GAIA took down.'
+  source: 'apps/api/app/services/links/service.py:3'
+  code: 'apps/api/app/services/links/service.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - a private file or brief made public without the owner choosing it'
+  status: 'unchecked'
+
+- id: 'links.access_pure_decision'
+  rule: 'Whether a viewer may open a link is decided by one function of the link, the viewer and the clock, so every serving path agrees.'
+  source: 'apps/api/app/services/links/access.py:1'
+  code: 'apps/api/app/services/links/access.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - one path serving what another denies'
+  status: 'unchecked'
+
+- id: 'links.failed_mint_costs_only_link'
+  rule: 'A link that fails to mint costs only the link, never the message carrying it.'
+  source: 'apps/api/app/services/links/service.py:8'
+  code: 'apps/api/app/services/links/service.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a workflow result lost because its link failed'
+  status: 'unchecked'
+
+- id: 'links.model_never_sees_url'
+  rule: 'The model is told a placeholder, never a link''s real URL.'
+  source: 'apps/api/app/services/links/service.py:9'
+  code: 'apps/api/app/services/links/placeholders.py'
+  kind: permission
+  tool: crosshair
+  harm: 'medium - the model pasting a link into a place the owner never shared it'
+  status: 'unchecked'
+
+- id: 'links.guessing_lockout'
+  rule: 'Repeated misses resolving unknown slugs from one client lock it out, and reports past a threshold suspend the link automatically.'
+  source: 'apps/api/app/services/links/abuse.py:1'
+  code: 'apps/api/app/services/links/abuse.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'medium - slug enumeration of private links'
+  status: 'covered-by:apps/api/tests/unit/api/test_short_links_endpoint.py'
+
+- id: 'links.content_origin_isolated'
+  rule: 'Active HTML from a link is served only from its per-snapshot content origin, inside a sandboxed iframe framed only by the app, carrying no cookie.'
+  source: 'apps/api/app/services/links/serving.py:1'
+  code: 'apps/api/app/services/links/serving.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a shared page running script with the viewer''s GAIA session'
+  status: 'unchecked'
+
+- id: 'links.file_grant_short_single_file'
+  rule: 'A file share grant for Composio is unguessable, minutes-lived, serves exactly one file inside the user''s workspace, and is refused for any path outside it.'
+  source: 'apps/api/app/services/share_service.py:7'
+  code: 'apps/api/app/services/share_service.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - path traversal into another user''s workspace'
+  status: 'covered-by:apps/api/tests/integration/api/test_share_download_flow.py'

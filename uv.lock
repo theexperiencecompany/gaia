@@ -13,6 +13,7 @@ exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
 certifi = false
+tla-python = false
 
 [manifest]
 members = [
@@ -2382,6 +2383,9 @@ dev = [
     { name = "types-ujson" },
     { name = "zxing-cpp" },
 ]
+verification = [
+    { name = "tla-python" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -2562,6 +2566,7 @@ dev = [
     { name = "types-ujson", specifier = ">=5.10.0.20250326" },
     { name = "zxing-cpp", specifier = ">=3.1.1" },
 ]
+verification = [{ name = "tla-python", specifier = "==0.2.0" }]
 
 [[package]]
 name = "gaia-db-migration"
@@ -8513,6 +8518,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/9c/77/0d52aa39c1e73290918c84d71fac022d57e71076781047103787019dc735/time_machine-3.3.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:8acfc11fd4dbbde14c4192016c935b3cc58877cb6e8ba06da989d958c5d87083", size = 61123, upload-time = "2026-08-04T08:50:35.56Z" },
     { url = "https://files.pythonhosted.org/packages/24/d7/135042a79b44ab111b4128733bfebe98ee37d0e9cee55790c99409a743d3/time_machine-3.3.1-cp314-cp314t-win_amd64.whl", hash = "sha256:6c5e6e0d2ce2913804df2edbbcaea9beed4459add8799ee2edddfc07f5918388", size = 22786, upload-time = "2026-08-04T08:50:36.829Z" },
     { url = "https://files.pythonhosted.org/packages/f9/7b/e36437c6e1c85fc0f5e75301372b0a4b102b803bbb57ffccae7b7ea0198b/time_machine-3.3.1-cp314-cp314t-win_arm64.whl", hash = "sha256:afb9b75106ad0d883872dc0ffb61b3a1659fab7834c6690240e0510c18daf9f2", size = 21194, upload-time = "2026-08-04T08:50:37.893Z" },
+]
+
+[[package]]
+name = "tla-python"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/26/298efe395ff4ee6228526ff880d4ab96f62eb6d7919689d9c0931e642bbe/tla_python-0.2.0.tar.gz", hash = "sha256:bbfc9ced444bf360f7ef36b5465b4e74bb79a1509fb7cc303f52cd22a7886401", size = 106097, upload-time = "2026-12-19T00:02:00.094Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/05/88/c95a815905623be698c14fbcc871ab4e0447809f1f1564359ca8aa5f257c/tla_python-0.2.0-py3-none-any.whl", hash = "sha256:efe54c02fed129f305c9dfbb1b125e4541d12a41d651153010edef8212634b8c", size = 82020, upload-time = "2026-12-19T00:01:58.957Z" },
 ]
 
 [[package]]
