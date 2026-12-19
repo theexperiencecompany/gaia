@@ -145,7 +145,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'medium - a silent success leaves the UI saying renewing while Dodo stopped billing'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_pg_cancel.py'
 
 - id: 'payments.cancel_targets_renewing_subscription'
   rule: 'The cancel endpoint cancels the user''s ACTIVE subscription when one exists, never a newer on-hold attempt beside it.'
@@ -154,7 +154,7 @@
   kind: boundary
   tool: tla-py real-code
   harm: 'high - cancelling the wrong row leaves the user billed after they cancelled'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_pg_cancel.py'
 
 - id: 'payments.one_active_subscription_per_user'
   rule: 'A user with an active subscription cannot open a second subscription checkout (409).'
@@ -163,7 +163,7 @@
   kind: sequence/concurrency
   tool: tla-py model
   harm: 'high - two checkouts paid concurrently double-bill; the check is read-then-act, not a constraint'
-  status: 'unchecked'
+  status: 'known-broken:26'
 
 - id: 'payments.reconcile_only_own_active'
   rule: 'Payment verification activates a subscription id from the return URL only if Dodo reports it active and owned by the requesting user.'
@@ -181,7 +181,7 @@
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'high - the paying user sees an error on the page that should confirm their payment'
-  status: 'unchecked'
+  status: 'known-broken:27'
 
 - id: 'payments.verify_completed_means_unlocked'
   rule: 'When verify-payment answers payment_completed=true, the user''s next gated request is not refused for being on the free plan.'
@@ -307,7 +307,7 @@
   kind: boundary
   tool: crosshair
   harm: 'high - a self-hoster paywalled by their own instance'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_plans_and_deployments.py'
 
 - id: 'outbox.rolled_back_owes_nothing'
   rule: 'An outbox row written in a unit of work that rolls back never runs.'

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Final
 
-from sqlalchemy import ColumnElement, SQLColumnExpression, func, literal, select, type_coerce
+from sqlalchemy import ColumnElement, SQLColumnExpression, func, literal, select
 
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.tables.connected_apps import ConnectedAppGrantRow
@@ -28,10 +28,9 @@ def _scope_union(
     held: SQLColumnExpression[list[ConnectedAppScope]],
     consented: SQLColumnExpression[list[ConnectedAppScope]],
 ) -> ColumnElement[list[ConnectedAppScope]]:
-    """Every scope of both arrays once, in sorted order, so a concurrent consent's scopes survive the conflict."""
+    """Every scope of both arrays once, so a concurrent consent's scopes survive the conflict."""
     each = func.unnest(func.array_cat(held, consented)).table_valued("scope").render_derived()
-    union = select(each.c.scope).distinct().order_by(each.c.scope)
-    return type_coerce(func.array(union.scalar_subquery()), ConnectedAppGrantRow.scopes.type)
+    return func.array(select(each.c.scope).distinct().scalar_subquery())
 
 
 class ConnectedAppGrantsRepository(
@@ -111,21 +110,6 @@ class ConnectedAppGrantsRepository(
         )
         return revoked[0] if revoked else None
 
-    async def active_for_app_locked(
-        self, user_id: str, client_id: str
-    ) -> ConnectedAppGrantDocument | None:
-        """Read and row-lock the user's active grant to one app, so a concurrent consent waits for it."""
-        statement = (
-            self._document_select()
-            .where(
-                ConnectedAppGrantRow.user_id == user_id,
-                ConnectedAppGrantRow.client_id == client_id,
-                GRANT_IS_ACTIVE,
-            )
-            .with_for_update()
-        )
-        return await self._one(statement)
-
     async def lock(self, grant_id: str) -> ConnectedAppGrantDocument | None:
         """Row-lock one grant by id, so a later statement sees every credential a racing consent committed."""
         return await self._one(
@@ -147,9 +131,7 @@ class ConnectedAppGrantsRepository(
                 "last_seen_at": insertion.excluded.last_seen_at,
             },
         ).returning(*self._document_columns())
-        stored = await self._one(statement)
-        if stored is None:
-            raise RuntimeError("connected_app_grants upsert returned no row")
+        (stored,) = await self._all(statement)
         return stored, stored.id == candidate.id
 
     async def live_for_user(

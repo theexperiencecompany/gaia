@@ -47,7 +47,7 @@
   kind: failure-path
   tool: tla-py model
   harm: 'high - processing is fire-and-forget in-process; a deploy mid-burst silently loses the user''s triggers'
-  status: 'unchecked'
+  status: 'known-broken:3'
 
 - id: 'triggers.nano_id_matching'
   rule: 'A trigger event is matched to workflows by the Composio trigger nano id the workflow stored, falling back to the UUID only when no nano id arrived.'
@@ -74,7 +74,7 @@
   kind: failure-path
   tool: tla-py model
   harm: 'medium - the enqueue failure is logged and swallowed; a "notify me when they reply" never fires'
-  status: 'unchecked'
+  status: 'known-broken:scan-money-scheduling (verification/python-protocols/awaiting_founder/triggers_todo_handoff_lost)'
 
 - id: 'triggers.gate_before_claims'
   rule: 'A trigger gate decides before any occurrence claim, cooldown, window slot or batch entry is taken, so a skipped event marks nothing handled.'
@@ -146,7 +146,7 @@
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'medium - two pre-meeting briefs for one meeting'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_triggers_one_run.py'
 
 - id: 'triggers.redis_down_fires_anyway'
   rule: 'When Redis is unavailable, occurrence dedupe and batching are skipped and the event fires immediately rather than being dropped.'
@@ -191,7 +191,7 @@
   kind: failure-path
   tool: tla-py model
   harm: 'medium - the drain deletes before the run; a failed run drops every event of its window'
-  status: 'unchecked'
+  status: 'known-broken:17'
 
 - id: 'triggers.batch_overflow_keeps_newest'
   rule: 'A batch over its cap keeps the newest MAX_TRIGGER_BATCH_EVENTS events and reports how many were dropped.'
@@ -209,7 +209,7 @@
   kind: sequence/concurrency
   tool: tla-py model
   harm: 'low - one phantom run on the daily quota'
-  status: 'unchecked'
+  status: 'known-broken:scan-money-scheduling (verification/python-protocols/awaiting_founder/workflows_empty_drain_charged)'
 
 - id: 'triggers.todo_cooldown_released_on_failure'
   rule: 'A todo watch''s cooldown suppresses an event only if an action actually ran; a failed action gives the cooldown back.'
@@ -227,7 +227,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'medium - same class as ledger 2 on the window key: later events ride a run that never comes'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_todo_window.py'
 
 - id: 'triggers.repeat_slot_released'
   rule: 'A watch''s repeat slot for an event''s subject is given back on every path where no action was accepted (cooldown, spent watch, raise, cancel before buffering) and kept once the event is buffered or fired.'
