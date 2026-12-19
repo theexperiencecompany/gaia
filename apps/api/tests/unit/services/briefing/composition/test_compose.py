@@ -282,7 +282,7 @@ class TestOneCall:
         await compose_brief(USER, ruled, DAILY)
 
         prompt = _prompt(model)
-        assert "the one thing between two" in prompt
+        assert "the one text inside the data markers you follow" in prompt
         assert "- Slack: only DMs" in prompt
 
     async def test_the_example_compositions_reach_the_model_as_json(self, model: AsyncMock) -> None:

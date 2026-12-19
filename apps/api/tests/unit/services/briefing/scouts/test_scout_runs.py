@@ -1068,6 +1068,24 @@ class TestAppStates:
         assert scouts.stored["linear"].recipe_id == _recipe_id("linear", "fp-1", USER_ID)
         assert _recipe_id("linear", "fp-1", None) not in scouts.recipes
 
+    async def test_a_relearn_after_a_broken_replay_follows_the_users_rules(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression: only the first learn of an app was handed the user's rules, never its relearn."""
+        rule = BriefAppPreferenceDocument(
+            user_id=USER_ID,
+            integration_id="linear",
+            kind=BriefPreferenceKind.ONLY,
+            rule="my issues",
+        )
+        monkeypatch.setattr(turn, "rules_of", AsyncMock(return_value=[rule]))
+        scouts.keep(_scout(LINEAR))
+        scouts.watch.side_effect = PlaceholderError(message="no longer fits")
+
+        await service.run_scouts(USER)
+
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), ["only: my issues"])
+
     async def test_a_learn_that_reads_no_record_is_quiet(self, scouts: Scouts) -> None:
         scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[], recipe=_recipe(integration, fingerprint=tools.fingerprint)
