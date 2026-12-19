@@ -80,7 +80,14 @@ async def test_revoking_the_only_device_while_a_second_consents_keeps_the_grant(
 
     @unit_of_work
     async def second_device_consents() -> None:
-        await connected_app_grant_repository.active_for_app_locked(USER, APP)
+        await connected_app_grant_repository.upsert_active(
+            ConnectedAppGrantDocument(
+                user_id=USER,
+                client_id=APP,
+                scopes=[ConnectedAppScope.READ],
+                last_seen_at=datetime.now(UTC),
+            )
+        )
         await connected_app_credential_repository.create(_credential(grant.id, "b" * 64))
         consenting.set()
         await release.wait()

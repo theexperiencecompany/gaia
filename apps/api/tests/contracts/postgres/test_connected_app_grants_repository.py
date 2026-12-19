@@ -195,6 +195,20 @@ class TestConsentUpsert:
 
         assert stored.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
 
+    async def test_widened_scopes_come_back_sorted_whatever_plan_postgres_picks(
+        self, repo, database_setting
+    ):
+        await database_setting("enable_sort", "off")
+        await repo.upsert_active(_grant())
+
+        stored, _ = await repo.upsert_active(
+            _grant().model_copy(
+                update={"scopes": [ConnectedAppScope.READ, ConnectedAppScope.WRITE]}
+            )
+        )
+
+        assert stored.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
+
     async def test_consenting_after_a_revoke_inserts_a_new_grant(self, repo):
         first, _ = await repo.upsert_active(_grant())
         await _revoke(repo)
