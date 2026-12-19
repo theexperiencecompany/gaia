@@ -14,7 +14,7 @@ from app.constants.todos import (
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument, TodoUpdate
 from app.services.todos import thread_expiry
-from app.services.todos.thread_expiry import has_expired, push_on_new_mail
+from app.services.todos.thread_expiry import has_expired, restart_quiet_week
 
 NOW = datetime(2026, 12, 14, 9, tzinfo=UTC)
 TODO_ID = "6b1f4706d77ef15ba9812073"
@@ -73,8 +73,10 @@ async def test_new_mail_moves_the_threads_expiry_a_week_out(
     monkeypatch.setattr(todo_repository, "update", update)
     monkeypatch.setattr(thread_expiry, "record_todo_activity", activity)
 
-    await push_on_new_mail(_thread(ACTION_NEEDED_LABEL), NOW)
-    await push_on_new_mail(TodoDocument(id=TODO_ID, user_id="u1", title="Not a thread"), NOW)
+    await restart_quiet_week(_thread(ACTION_NEEDED_LABEL), NOW, because="new mail on the thread")
+    await restart_quiet_week(
+        TodoDocument(id=TODO_ID, user_id="u1", title="Not a thread"), NOW, because="reopened"
+    )
 
     update.assert_awaited_once_with(
         TODO_ID, user_id="u1", update=TodoUpdate(expires_at=NOW + timedelta(days=7))

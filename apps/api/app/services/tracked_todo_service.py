@@ -16,7 +16,7 @@ JuiceFS / FUSE mount is required, so tracked todos work in every dev mode.
 """
 
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from app.constants.todos import (
     ACTIVE_TRACKED_SUMMARY_LIMIT,
@@ -28,7 +28,6 @@ from app.constants.todos import (
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
     SUB_TODO_PARENT_WAKE_DELAY,
-    THREAD_QUIET_DAYS,
     TodoActivityEvent,
     TodoCompleter,
     WaitingOn,
@@ -87,7 +86,6 @@ from app.services.todos.open_state import (
     describe_open_state,
     require_open_state,
 )
-from app.services.todos.thread_expiry import is_mail_thread
 from app.services.todos.todo_service import (
     TodoService,
     raise_ref_taken,
@@ -346,11 +344,6 @@ class TrackedTodoService:
                 {
                     **dict.fromkeys(REOPEN_CLEARED_SCHEDULE_FIELDS),
                     **dict.fromkeys(REOPEN_RESET_COUNTERS, 0),
-                    **(
-                        {"expires_at": datetime.now(UTC) + timedelta(days=THREAD_QUIET_DAYS)}
-                        if is_mail_thread(previous)
-                        else {}
-                    ),
                     **schedule.model_dump(exclude_unset=True),
                     "title": title,
                     "labels": all_labels,
