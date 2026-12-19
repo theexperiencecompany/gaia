@@ -194,6 +194,14 @@ class TestWhichIntegrations:
 
         assert linear.handles == frozenset({"7b23", "dhruv", "d@x.io"})
         assert notes.handles == frozenset()
+        # The first account names the identity its $account placeholders fill from.
+        assert linear.account == {
+            "user_id": "7b23",
+            "username": "Dhruv",
+            "email": "D@x.io",
+            "team_name": "GAIA",
+        }
+        assert notes.account == {}
         accounts.assert_awaited_once_with(USER_ID)
 
     @pytest.mark.usefixtures("native")

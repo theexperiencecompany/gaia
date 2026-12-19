@@ -7,8 +7,15 @@ from datetime import UTC, datetime
 from langchain_core.tools import BaseTool
 import pytest
 
+from app.constants.scouts import SCOUT_SIGNAL_CEILING
 from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
-from app.models.scout_models import LearnQuestion, RecipeCall, ScoutWatch
+from app.models.scout_models import (
+    LearnQuestion,
+    RecipeCall,
+    ScoutWatch,
+    SignalFields,
+    SignalSource,
+)
 from app.services.briefing.scouts import watch as watch_module
 from app.services.briefing.scouts.args import CallContext
 from app.services.briefing.scouts.tools import ScoutIntegration
@@ -34,6 +41,7 @@ def _frozen(*calls: RecipeCall) -> FrozenWatch:
 class Replays:
     by_tool: dict[str, object] = field(default_factory=dict)
     played: list[PlaybookBody] = field(default_factory=list)
+    seen: list[tuple[object, ...]] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -48,6 +56,7 @@ def replays(monkeypatch: pytest.MonkeyPatch) -> Replays:
         _tools: Mapping[str, BaseTool],
     ) -> dict[str, object]:
         found.played.append(playbook)
+        found.seen.append((_user, _uid, _integration, dict(_tools)))
         step = playbook.steps[-1]
         answer = found.by_tool[step.tool]
         if isinstance(answer, Exception):
@@ -115,3 +124,53 @@ async def test_a_fanned_out_calls_records_are_read_from_every_element(
     watched = await watch(ADA, "u1", _frozen(call), {})
 
     assert [s.title for s in watched.signals] == ["One", "Two"]
+
+
+def _mapped(name: str, *, limit: int | None = None) -> RecipeCall:
+    args: dict[str, object] = {} if limit is None else {"limit": limit}
+    return RecipeCall(
+        question=LearnQuestion.NEEDS_ME,
+        kind=name,
+        steps=[ToolStep(id=name, tool=name, args=args)],
+        source=SignalSource(
+            step_id=name, kind=name, fields=SignalFields(external_id="id", title="title")
+        ),
+    )
+
+
+async def test_each_call_replays_as_the_user_on_the_apps_tools(replays: Replays) -> None:
+    replays.by_tool["issues"] = []
+    tools: dict[str, BaseTool] = {}
+
+    await watch(ADA, "u1", _frozen(_mapped("issues")), tools)
+
+    assert replays.seen == [(ADA, "u1", RESEND, {})]
+
+
+async def test_a_clean_read_under_its_page_size_is_complete(replays: Replays) -> None:
+    replays.by_tool["issues"] = [{"id": "1", "title": "One"}]
+
+    watched = await watch(ADA, "u1", _frozen(_mapped("issues", limit=5)), {})
+
+    assert (watched.complete, [r.complete for r in watched.reads]) == (True, [True])
+
+
+async def test_a_full_page_or_a_failed_call_is_never_complete(replays: Replays) -> None:
+    replays.by_tool["issues"] = [{"id": "1", "title": "One"}]
+    replays.by_tool["bounces"] = ScoutSourceFailed(message="503")
+
+    full = await watch(ADA, "u1", _frozen(_mapped("issues", limit=1)), {})
+    failed = await watch(ADA, "u1", _frozen(_mapped("issues"), _mapped("bounces")), {})
+
+    assert (full.complete, failed.complete) == (False, False)
+    assert [r.complete for r in failed.reads] == [True, False]
+
+
+async def test_a_read_that_fills_the_ceiling_is_never_complete(replays: Replays) -> None:
+    replays.by_tool["issues"] = [
+        {"id": str(n), "title": f"Issue {n}"} for n in range(SCOUT_SIGNAL_CEILING)
+    ]
+
+    watched = await watch(ADA, "u1", _frozen(_mapped("issues")), {})
+
+    assert (len(watched.signals), watched.complete) == (SCOUT_SIGNAL_CEILING, False)

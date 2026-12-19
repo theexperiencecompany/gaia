@@ -56,3 +56,15 @@ def test_a_fanned_out_call_a_read_at_the_ceiling_or_an_unmapped_call_is_never_co
     assert call_is_complete(single, _values(3), SCOUT_SIGNAL_CEILING) is False
     assert call_is_complete(single, _values(3), SCOUT_SIGNAL_CEILING - 1) is True
     assert call_is_complete(unmapped, _values(3), 3) is False
+
+
+def test_an_account_record_is_one_whole_read() -> None:
+    account = SignalSource(
+        step_id="usage",
+        kind="usage",
+        account=True,
+        fields=SignalFields(external_id="usage", title="usage"),
+    )
+    call = _call(ToolStep(id="usage", tool="get_usage", args={"limit": 1}), source=account)
+
+    assert call_is_complete(call, {"usage": {"used": 3}}, 1) is True
