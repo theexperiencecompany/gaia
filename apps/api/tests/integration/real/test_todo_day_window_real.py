@@ -10,6 +10,7 @@ import pytest
 from app.agents.tools.todo_tool import get_todos_summary
 from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.todo_models import TodoDayWindow, TodoDocument, TodoListParams
 from app.services.todos.todo_service import TodoService
 from app.utils.timezone import Timezone
@@ -41,6 +42,13 @@ async def _todo(user_id: str, title: str, due: datetime | None, **fields: Any) -
             )
         )
     )
+
+
+@unit_of_work
+async def _completed_todos(user_id: str, count: int) -> None:
+    """Seed count completed, undated todos in one transaction."""
+    for n in range(count):
+        await _todo(user_id, f"done {n}", None, completed=True)
 
 
 async def _seed_one_per_bucket(user_id: str, window: TodoDayWindow) -> None:
@@ -89,8 +97,7 @@ async def test_today_and_upcoming_pages_list_the_users_local_days(user_id: str) 
 async def test_summary_counts_every_todo_and_upcoming_excludes_today(user_id: str) -> None:
     window = _ist_window()
     await _seed_one_per_bucket(user_id, window)
-    for n in range(120):
-        await _todo(user_id, f"done {n}", None, completed=True)
+    await _completed_todos(user_id, 120)
 
     result = await get_todos_summary.ainvoke(
         {}, config={"configurable": {"user_id": user_id, "user_timezone": IST.value}}

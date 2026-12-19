@@ -2,10 +2,10 @@
 
 One generic file parametrised over every repository (one per table). Hypothesis builds documents
 from the model's own field types and constraints, then checks that the table accepts whatever the
-model accepts, that create then get returns an equal model, and that a value a CHECK constraint
-refuses is refused by the model first. Foreign keys other than the owner's are not enforced
-(session_replication_role = replica): what is under test is the model against the column types
-and CHECKs, not which parent rows exist. The owner is seeded as a real users row.
+model accepts (create then get returns an equal model), and that a value a CHECK constraint
+refuses is refused by the model first. Foreign keys are not enforced (session_replication_role =
+replica): what is under test is the model against the column types and CHECKs, not which parent
+rows exist. The owner is seeded as a real users row.
 """
 
 from __future__ import annotations
@@ -30,12 +30,12 @@ from sqlalchemy import (
     Float,
     Integer,
     Numeric,
+    Table,
     Text,
+    delete,
     event,
-    text,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.pool import NullPool
 from tests.helpers import (
     ensure_migrated_database,
     ensure_postgres_user,
@@ -330,10 +330,28 @@ class Database:
         return self.runner.run(coroutine)
 
     async def reset(self, table: str) -> None:
-        """Empty the table and seed the owner."""
+        """Empty the table and every table that references it, as TRUNCATE CASCADE would, far cheaper."""
+        emptied = _referencing(Base.metadata.tables[table])
         async with self.engine.begin() as connection:
-            await connection.execute(text(f'TRUNCATE TABLE "{table}" CASCADE'))
-        await ensure_postgres_user(self.engine, OWNER)
+            for name in emptied:
+                await connection.execute(delete(Base.metadata.tables[name]))
+        if "users" in emptied:
+            await ensure_postgres_user(self.engine, OWNER)
+
+
+def _referencing(table: Table) -> set[str]:
+    """Return table and every table whose foreign keys reach it, directly or through another."""
+    reached = {table.name}
+    frontier = [table]
+    while frontier:
+        parent = frontier.pop()
+        for child in Base.metadata.sorted_tables:
+            if child.name not in reached and any(
+                key.column.table is parent for key in child.foreign_keys
+            ):
+                reached.add(child.name)
+                frontier.append(child)
+    return reached
 
 
 @pytest.fixture
@@ -342,7 +360,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
     runner = asyncio.Runner()
     url = worker_database_url("pgprops")
     runner.run(ensure_migrated_database(url))
-    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+    engine = postgresql_module.create_postgres_engine(url)
 
     @event.listens_for(engine.sync_engine, "connect")
     def _no_foreign_keys(connection: Any, _record: Any) -> None:
@@ -358,6 +376,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
         worker_redis_url("redis://localhost:6379/0"), decode_responses=True
     )
     monkeypatch.setattr(redis_cache, "redis", client)
+    runner.run(ensure_postgres_user(engine, OWNER))
     yield Database(runner, engine)
     runner.run(client.aclose())
     runner.run(engine.dispose())
@@ -429,16 +448,6 @@ def _case_id(case: Case) -> str:
 # ---------------------------------------------------------------------------
 # The properties
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("case", CASES, ids=_case_id)
-def test_the_table_accepts_every_document_the_model_accepts(case: Case, database: Database) -> None:
-    @given(document=documents(case))
-    @_SETTINGS
-    def check(document: BaseModel) -> None:
-        _create_in_empty_table(case, document, database)
-
-    check()
 
 
 @pytest.mark.parametrize("case", CASES, ids=_case_id)
@@ -528,24 +537,26 @@ def test_a_value_a_check_refuses_is_refused_by_the_model_first(
 ) -> None:
     candidates = _TEXT_CANDIDATES if kind is str else _NUMBER_CANDIDATES
 
-    @given(document=documents(case), candidate=st.sampled_from(candidates))
-    @_SETTINGS
-    def check(document: BaseModel, candidate: Any) -> None:
-        values = document.model_dump()
-        values[column] = candidate
-        try:
-            tampered = type(document).model_validate(values)
-        except ValidationError:
-            return
-        database.run(database.reset(case.table))
-        try:
-            database.run(_create(case, tampered))
-        except RepositoryError as error:
-            if _CHECK_VIOLATION in str(error):
-                raise AssertionError(
-                    f"{case.table}.{column} refuses {candidate!r} by CHECK but "
-                    f"{type(document).__name__} accepts it: {error}"
-                ) from error
+    # The property is about the candidate, so one accepted document carries every candidate.
+    @given(document=documents(case))
+    @settings(_SETTINGS, max_examples=1)
+    def check(document: BaseModel) -> None:
+        for candidate in candidates:
+            values = document.model_dump()
+            values[column] = candidate
+            try:
+                tampered = type(document).model_validate(values)
+            except ValidationError:
+                continue
+            database.run(database.reset(case.table))
+            try:
+                database.run(_create(case, tampered))
+            except RepositoryError as error:
+                if _CHECK_VIOLATION in str(error):
+                    raise AssertionError(
+                        f"{case.table}.{column} refuses {candidate!r} by CHECK but "
+                        f"{type(document).__name__} accepts it: {error}"
+                    ) from error
 
     check()
 

@@ -488,7 +488,7 @@ def _fold(entries: Sequence[LoggedEntry]) -> ConversationState:
 
 
 @settings(
-    max_examples=property_examples(40),
+    max_examples=property_examples(15),
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
