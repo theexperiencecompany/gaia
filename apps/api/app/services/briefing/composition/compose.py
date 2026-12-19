@@ -17,6 +17,7 @@ from app.agents.prompts.brief_fact_prompts import (
     NO_WHOLE_COMPOSITION,
     UNREADABLE_COMPOSITION,
 )
+from app.agents.prompts.briefing_prompts import UNTRUSTED_DATA_NOTE, fenced
 from app.constants.briefing import BRIEF_COMPOSITION_LABEL, MAX_COMPOSITION_ATTEMPTS
 from app.models.brief_composition_models import (
     BriefComposition,
@@ -48,6 +49,7 @@ from app.services.briefing.slots import (
     render_slots,
     series_figures,
 )
+from app.services.hil.utils import untrusted_fence
 from shared.py.wide_events import log
 
 
@@ -173,13 +175,21 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
     if not unsaid:
         return composed
     log.warning("briefing.groups_unsaid", groups=unsaid)
+    fence = untrusted_fence()
     rewrite = COVERAGE_REWRITE_NOTE.format(
-        facts=unsaid_facts(unsaid, pool), last=composed.written.model_dump_json()
+        untrusted=UNTRUSTED_DATA_NOTE.format(fence=fence),
+        facts=fenced(unsaid_facts(unsaid, pool), fence),
+        last=composed.written.model_dump_json(),
     )
-    # A rewrite that breaks its check keeps the composition the model already wrote and held.
-    final = await checked_structured_call(
-        user_id, f"{prompt}\n\n{rewrite}", call(1, lambda _last: composed)
-    )
+    # A rewrite that breaks its check, or outlasts the provider's deadline, keeps the composition
+    # the model already wrote and held.
+    try:
+        final = await checked_structured_call(
+            user_id, f"{prompt}\n\n{rewrite}", call(1, lambda _last: composed)
+        )
+    except TimeoutError:
+        log.error("briefing.coverage_rewrite_timed_out", groups=unsaid)
+        return composed
     if still := uncovered(final.written, pool):
         log.error("briefing.groups_left_out", groups=still)
     return final
