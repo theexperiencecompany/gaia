@@ -28,7 +28,7 @@ from langchain_core.outputs import ChatResult
 from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from openai import RateLimitError
-from pydantic import Field
+from pydantic import Field, ValidationError
 import pytest
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
@@ -462,6 +462,40 @@ class TestLearnFreezeReplay:
         assert learned.signals == []
         assert learned.recipe is not None
         assert learned.recipe.watch is not None
+
+    async def test_a_source_for_a_list_empty_at_learn_is_left_out_and_the_rest_freezes(
+        self,
+    ) -> None:
+        """Regression: Manicule's learn failed whole on one null-path source for an empty list."""
+        unmapped = {
+            "step_id": "assigned",
+            "kind": "audit",
+            "items_path": "audits",
+            "fields": {**_FIELDS, "external_id": None, "title": None},
+        }
+        app = _App([_ISSUE])
+        with _seams(app, _report(sources=[_SOURCE, unmapped])):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        assert learned.recipe.watch.sources == [SignalSource.model_validate(_SOURCE)]
+
+    @pytest.mark.parametrize("unmapped", ["external_id", "title"])
+    def test_a_source_missing_either_its_id_or_title_path_is_left_out(self, unmapped: str) -> None:
+        half = {**_SOURCE, "fields": {**_FIELDS, unmapped: None}}
+
+        report = scout_models.ScoutReport.model_validate(
+            {"watching": "issues", "sources": [half, _SOURCE]}
+        )
+
+        assert report.sources == [SignalSource.model_validate(_SOURCE)]
+
+    def test_a_source_whose_fields_are_not_an_object_still_fails_validation(self) -> None:
+        with pytest.raises(ValidationError):
+            scout_models.ScoutReport.model_validate(
+                {"watching": "issues", "sources": [{**_SOURCE, "fields": "id"}]}
+            )
 
     @time_machine.travel(datetime(2026, 10, 22, 1, 35, tzinfo=UTC), tick=False)
     async def test_the_agent_is_told_the_date_where_the_user_is_not_in_utc(self) -> None:
