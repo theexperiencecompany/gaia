@@ -1,0 +1,131 @@
+# GAIA correctness rules: briefs (schedule, once-a-day gate, delivery steps, held results, factual
+# claims) and calendar edits.
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'briefing.lands_on_users_hour'
+  rule: 'The daily brief lands on the user''s chosen weekdays at their hour in their zone, and a brief whose hour falls inside quiet hours lands when they end.'
+  source: 'apps/api/app/services/briefing/run_times.py:1'
+  code: 'apps/api/app/services/briefing/run_times.py'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - the morning brief arriving at night or not at all'
+  status: 'covered-by:apps/api/tests/unit/services/briefing/test_run_times.py'
+
+- id: 'briefing.schedule_change_moves_workflows'
+  rule: 'A change to the brief schedule, quiet hours or timezone moves the brief workflows onto the new times, and a schedule without a daily brief moves every brief-delivery workflow off it.'
+  source: 'apps/api/app/services/briefing/schedule.py:1'
+  code: 'apps/api/app/services/briefing/schedule.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a changed brief time still landing at the old hour (the ledger 7 class for briefs)'
+  status: 'covered-by:apps/api/tests/unit/services/briefing/test_schedule.py'
+
+- id: 'briefing.once_per_day'
+  rule: 'A brief of a kind is delivered at most once per user day, however many runs reach it.'
+  source: 'apps/api/app/services/briefing/lifecycle.py:1'
+  code: 'apps/api/app/services/briefing/lifecycle.py:42'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - two morning briefs'
+  status: 'unchecked'
+
+- id: 'briefing.delivery_resumes_not_repeats'
+  rule: 'A brief run that dies mid-delivery leaves its done steps recorded, so the retry sends only what is left.'
+  source: 'apps/api/app/services/briefing/delivery.py:5'
+  code: 'apps/api/app/services/briefing/delivery.py:161'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - a duplicated brief email or chat post after a crash'
+  status: 'unchecked'
+
+- id: 'briefing.persist_before_deliver'
+  rule: 'A brief is stored before any channel receives it, so the dashboard never misses a brief that reached a channel.'
+  source: 'apps/api/app/services/briefing/publish.py:4'
+  code: 'apps/api/app/services/briefing/publish.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a brief the user got that the app cannot show'
+  status: 'unchecked'
+
+- id: 'briefing.held_only_if_brief_runs'
+  rule: 'A workflow result is held for the daily brief only while a daily brief will run to carry it; otherwise it is sent now, and whatever was held when the loop stops is released at once.'
+  source: 'apps/api/app/services/briefing/held.py:1'
+  code: 'apps/api/app/services/briefing/held.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - results held forever for a brief that will never run'
+  status: 'covered-by:apps/api/tests/unit/services/briefing/test_held.py'
+
+- id: 'briefing.held_today_is_users_day'
+  rule: 'Whether today''s brief has already gone is judged on the user''s own day, not the server''s.'
+  source: 'apps/api/tests/unit/services/briefing/test_held.py:183'
+  code: 'apps/api/app/services/briefing/held.py'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a result held a whole extra day east of UTC'
+  status: 'covered-by:apps/api/tests/unit/services/briefing/test_held.py'
+
+- id: 'briefing.held_release_one_notification'
+  rule: 'Everything released from hold goes out oldest first as one notification keyed by its items.'
+  source: 'apps/api/tests/unit/services/briefing/test_held.py:251'
+  code: 'apps/api/app/services/briefing/held.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'low - a burst of notifications'
+  status: 'covered-by:apps/api/tests/unit/services/briefing/test_held.py'
+
+- id: 'briefing.claims_match_facts'
+  rule: 'A brief sentence about exactly one fact never calls a failed item a success, a finished one a failure, or something still waiting on the user done, and never states a date, time or amount that only another fact holds.'
+  source: 'apps/api/app/services/briefing/claims.py:3'
+  code: 'apps/api/app/services/briefing/claims.py'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - a brief telling the user something was done that was not'
+  status: 'unchecked'
+
+- id: 'briefing.read_only_scouts'
+  rule: 'Brief scouts run read-only and cannot call any tool that writes.'
+  source: 'apps/api/app/services/hil/read_only.py:1'
+  code: 'apps/api/app/services/hil/read_only.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a brief that sends or deletes on its own'
+  status: 'covered-by:apps/api/tests/unit/services/hil/test_read_only.py'
+
+- id: 'briefing.missing_brief_refused'
+  rule: 'A workflow or todo cannot be set to deliver into the brief when the user has no brief that will carry it.'
+  source: 'apps/api/app/services/workflow/service.py:197'
+  code: 'apps/api/app/services/todos/todo_service.py:634'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'medium - results routed into a brief that never comes'
+  status: 'unchecked'
+
+- id: 'calendar.all_day_edit_keeps_date'
+  rule: 'An all-day event moved to a date in the web calendar lands on that date in every zone, and its inclusive end stays the last day shown.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 10)'
+  code: 'apps/api/app/services/calendar_service.py:427'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - IST users'' all-day events land a day early or lose their last day'
+  status: 'known-broken:10'
+
+- id: 'calendar.tool_times_in_user_zone'
+  rule: 'Every datetime a calendar or scheduling tool accepts without an offset is read in the user''s zone.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entries 6, 10, 11)'
+  code: 'apps/api/app/services/calendar_service.py'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - events booked hours off for everyone east or west of UTC'
+  status: 'unchecked'

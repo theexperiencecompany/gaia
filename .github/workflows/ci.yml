@@ -745,7 +745,8 @@ jobs:
   # ── lint-db: the Postgres schema gates, against the services pool's Postgres ─
   # Alembic drift and parity, squawk over the migration SQL, tbls and the schema rules,
   # splinter and plpgsql_check: each an api:db-* nx target that takes this runner's
-  # test-services lane (test-services.sh exec), so they run one at a time.
+  # test-services lane (test-services.sh exec), so they run one at a time. The protocol
+  # models (verification-python-protocols:check) take the lane the same way.
   lint-db:
     name: lint-db
     needs: [select-runner, detect]
@@ -785,6 +786,14 @@ jobs:
           restore-models: "false"
       - name: Install squawk and tbls
         run: bash scripts/ci/audit.sh db-tools
+      # TLC, the TLA+ model checker the protocol models run on, is a Java program; the models'
+      # real-code replays run here because the Postgres-backed ones need the lane's Postgres.
+      - name: Set up Java for TLC
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-db'], 'verification-python-protocols:check')
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
       # Every check detect picked for this job, through nx; each check's status is posted as it finishes.
       - name: Run this job's checks through nx
         continue-on-error: true
