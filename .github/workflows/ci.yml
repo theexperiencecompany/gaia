@@ -1555,9 +1555,14 @@ jobs:
           filter: ${{ !startsWith(runner.name, 'gaia-home-') && 'blob:none' || '' }}
           persist-credentials: false
       # A services shard installs through the composite that also brings up
-      # Postgres and Redis and exports USE_REAL_SERVICES=1.
+      # Postgres and Redis and exports USE_REAL_SERVICES=1. Its tests are only
+      # the unit and contract tiers (mutation_matrix.with_unit_mirror), and none
+      # of those reads node_modules or loads the embedding models.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
+        with:
+          node: "false"
+          restore-models: "false"
       # Any other shard installs the way the lint lanes do. No services are
       # started, so nothing claims a test-services lane.
       - uses: ./.github/actions/setup-uv
