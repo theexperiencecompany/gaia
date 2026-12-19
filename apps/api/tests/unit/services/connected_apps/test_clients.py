@@ -16,12 +16,12 @@ from app.config.settings import settings
 from app.constants.connected_apps import CIMD_DOCUMENT_TTL, UNUSED_CLIENT_RETENTION
 from app.models.connected_app_models import ConnectedAppClientDocument
 from app.services.connected_apps import clients
-from app.utils import url_safety
 from app.services.connected_apps.clients import (
     ClientMetadataUnavailable,
     ClientNotRegistrable,
     RedirectUriRefused,
 )
+from app.utils import url_safety
 from tests.connected_app_fakes import (
     NOON_UTC,
     InMemoryConnectedAppClients,
@@ -198,7 +198,11 @@ class TestRegisterDcrClient:
             False,
             marks=pytest.mark.regression,
         ),
-        ("http://127.0.0.1:5000/callback;tenant=good", "http://127.0.0.1/callback;tenant=good", True),
+        (
+            "http://127.0.0.1:5000/callback;tenant=good",
+            "http://127.0.0.1/callback;tenant=good",
+            True,
+        ),
     ],
 )
 def test_only_a_loopback_http_redirect_matches_its_registration_at_any_port(
@@ -286,7 +290,9 @@ async def test_a_document_fetch_forgets_apps_unused_past_the_retention(
 
 
 @pytest.mark.regression
-async def test_a_document_is_asked_for_uncompressed_and_a_compressed_one_is_refused_unread() -> None:
+async def test_a_document_is_asked_for_uncompressed_and_a_compressed_one_is_refused_unread() -> (
+    None
+):
     asked: list[str | None] = []
 
     def compressed(request: httpx.Request) -> httpx.Response:

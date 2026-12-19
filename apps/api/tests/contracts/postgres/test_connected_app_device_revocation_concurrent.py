@@ -69,7 +69,10 @@ async def test_revoking_the_only_device_while_a_second_consents_keeps_the_grant(
     await make_user(USER)
     grant = await connected_app_grant_repository.create(
         ConnectedAppGrantDocument(
-            user_id=USER, client_id=APP, scopes=[ConnectedAppScope.READ], last_seen_at=datetime.now(UTC)
+            user_id=USER,
+            client_id=APP,
+            scopes=[ConnectedAppScope.READ],
+            last_seen_at=datetime.now(UTC),
         )
     )
     first = await connected_app_credential_repository.create(_credential(grant.id, "a" * 64))

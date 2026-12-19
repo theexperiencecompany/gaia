@@ -565,7 +565,9 @@ CLAUDE_CODE_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback
 class TestLoopbackRedirects:
     """RFC 8252 section 7.3: a loopback redirect matches its registration at any port."""
 
-    async def _authorize(self, client: AsyncClient, redirect_uri: str, registered: list[str]) -> int:
+    async def _authorize(
+        self, client: AsyncClient, redirect_uri: str, registered: list[str]
+    ) -> int:
         """Ask /authorize; an accepted redirect must reach the consent page, never the app's callback."""
         row = client_row(
             CLAUDE_CODE,
