@@ -36,13 +36,23 @@ from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.memory import ReconcileOutcome
+from app.constants.workflows import WorkflowDelivery
 from app.core.lazy_loader import providers
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories.users import user_repository
+from app.db.repositories.workflows import workflow_repository
 from app.memory.ingestion import RetainedMemory
 from app.models.integration_models import UserIntegrationCapabilities
 from app.models.memory_models import MemoryEntry
-from app.models.user_models import AuthenticatedUser, UserDocument
+from app.models.scheduler_models import ScheduledTaskStatus
+from app.models.user_models import (
+    AuthenticatedUser,
+    BioStatus,
+    OnboardingPhase,
+    OnboardingPreferences,
+    UserDocument,
+)
+from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument, WorkflowStep
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -398,3 +408,30 @@ async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
     with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
         yield pool
     await pool.aclose()
+
+
+@pytest.fixture
+async def workflow(owner: AuthenticatedUser) -> WorkflowDocument:
+    """Return a scheduled workflow of an onboarded owner, idle and due; the owner's teardown deletes it."""
+    await user_repository.complete_onboarding(
+        owner.user_id,
+        phase=OnboardingPhase.COMPLETED,
+        bio_status=BioStatus.COMPLETED,
+        preferences=OnboardingPreferences(),
+    )
+    created = await workflow_repository.create(
+        WorkflowDocument(
+            user_id=owner.user_id,
+            title="Morning digest",
+            description="Summarize overnight mail.",
+            prompt="Summarize overnight mail.",
+            trigger_config=TriggerConfig(
+                type=TriggerType.SCHEDULE, cron_expression="0 9 * * *", timezone="UTC"
+            ),
+            steps=[WorkflowStep(id="s1", title="Summarize", category="general", description="a")],
+            activated=True,
+            delivery=WorkflowDelivery.NOW,
+            status=ScheduledTaskStatus.SCHEDULED,
+        )
+    )
+    return created

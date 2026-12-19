@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.log_tags import LogTag
+from app.constants.hil import APPROVAL_TICKET_CONTEXT_KEY
 from app.constants.todos import TodoActivityEvent
 from app.models.conversation_log_models import ApprovalDecided
 from app.services.hil.errors import ResumeNotQueuedError, UnknownResumeOwnerError
@@ -127,12 +127,13 @@ class TestResumeWorkflow:
         ):
             await _resume_workflow(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
         assert queued["workflow_id"] == "wf-7"
-        assert queued["context"]["resume_from_approval"] == "ap_bg1"
-        assert queued["context"]["approval_ticket"] == (
-            "APPROVAL_READY ap_bg1: the user approved Send briefing (0h0m old). "
-            'Run it now with execute(tool_name="approve", data={"id": "ap_bg1"}) and continue '
-            "with its result. If it is no longer needed, say so instead of running it."
-        )
+        assert queued["context"] == {
+            APPROVAL_TICKET_CONTEXT_KEY: (
+                "APPROVAL_READY ap_bg1: the user approved Send briefing (0h0m old). "
+                'Run it now with execute(tool_name="approve", data={"id": "ap_bg1"}) and continue '
+                "with its result. If it is no longer needed, say so instead of running it."
+            )
+        }
 
     def test_a_yes_with_a_change_hands_the_redo_its_amendment_id(self) -> None:
         ticket = approval_ticket(_row(), _yes("send it to Sam too"))
@@ -147,7 +148,6 @@ class TestResumeWorkflow:
                 "app.services.workflow.queue_service.WorkflowQueueService.queue_workflow_execution",
                 new=AsyncMock(return_value=False),
             ),
-            patch(f"{MODULE}.get_last_run_brief", new=AsyncMock(return_value="")),
             pytest.raises(
                 ResumeNotQueuedError,
                 match=r"^the workflow resume for approval ap_bg1 was not queued$",
@@ -199,10 +199,8 @@ class TestResumedEvent:
 class ResumeSeams:
     """The resume driver's seams, each answering only for the parked row's own ids."""
 
-    log: MagicMock
     pool: MagicMock
     enqueue: AsyncMock
-    brief: AsyncMock
     queue_workflow: AsyncMock
     append_activity: AsyncMock
 
@@ -211,16 +209,9 @@ class ResumeSeams:
 def seams() -> Iterator[ResumeSeams]:
     pool = MagicMock()
 
-    async def _brief(workflow_id: str, user_id: str) -> str:
-        return (
-            "last run drafted the briefing" if (workflow_id, user_id) == ("wf-7", USER_ID) else ""
-        )
-
     with (
-        patch(f"{MODULE}.log") as log,
         patch(f"{MODULE}.RedisPoolManager.get_pool", new=AsyncMock(return_value=pool)),
         patch(f"{MODULE}.enqueue_worker_job", new=AsyncMock()) as enqueue,
-        patch(f"{MODULE}.get_last_run_brief", new=AsyncMock(side_effect=_brief)) as brief,
         patch(
             f"{MODULE}.WorkflowQueueService.queue_workflow_execution", new=AsyncMock()
         ) as queue_workflow,
@@ -228,10 +219,8 @@ def seams() -> Iterator[ResumeSeams]:
         patch(f"{MODULE}.capture"),
     ):
         yield ResumeSeams(
-            log=log,
             pool=pool,
             enqueue=enqueue,
-            brief=brief,
             queue_workflow=queue_workflow,
             append_activity=activity,
         )
@@ -266,38 +255,15 @@ class TestResumeRouting:
 
         seams.append_activity.assert_not_awaited()
 
-    async def test_a_workflow_owner_is_requeued_with_its_receipt_and_last_brief(
-        self, seams: ResumeSeams
-    ) -> None:
+    async def test_a_workflow_owner_is_requeued_with_its_ticket(self, seams: ResumeSeams) -> None:
         await resume_owner_after_approval(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
 
         seams.queue_workflow.assert_awaited_once_with(
             "wf-7",
             USER_ID,
-            {
-                "resume_from_approval": "ap_bg1",
-                "approval_summary": "Send briefing",
-                "approval_ticket": approval_ticket(_row(owner_run_type="workflow"), _YES),
-                "prior_run_brief": "last run drafted the briefing",
-            },
+            {APPROVAL_TICKET_CONTEXT_KEY: approval_ticket(_row(owner_run_type="workflow"), _YES)},
         )
         seams.enqueue.assert_not_awaited()
-
-    async def test_a_missing_brief_is_reported_and_the_resume_goes_on(
-        self, seams: ResumeSeams
-    ) -> None:
-        seams.brief.side_effect = RuntimeError("db down")
-
-        await resume_owner_after_approval(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
-
-        assert seams.queue_workflow.await_args.args[2]["prior_run_brief"] == ""
-        assert _warned(seams.log) == {
-            f"{LogTag.HIL} last-run brief unavailable; resuming without it": {
-                "approval_id": "ap_bg1",
-                "error": "db down",
-                "error_type": "RuntimeError",
-            }
-        }
 
     async def test_a_failed_enqueue_raises(self, seams: ResumeSeams) -> None:
         seams.enqueue.side_effect = RuntimeError("redis down")
@@ -329,7 +295,3 @@ class TestDenyTrace:
         await record_owner_deny(_row(), None)
 
         seams.append_activity.assert_not_awaited()
-
-
-def _warned(log: MagicMock) -> dict[str, dict[str, object]]:
-    return {c.args[0]: c.kwargs for c in log.warning.call_args_list}
