@@ -313,7 +313,12 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
     questions: dict[str, WaitDocument] = {}
 
     async def chat_question_answered(
-        user_id: str, conversation_id: str, seq: int, answer_words: str, choice: str | None
+        user_id: str,
+        conversation_id: str,
+        seq: int,
+        answer_words: str,
+        choice: str | None,
+        requests: list[str],
     ) -> WaitDocument | None:
         asked = questions.get(conversation_id)
         return None if asked is None or asked.user_id != user_id else asked
@@ -483,10 +488,11 @@ class TestIrreversibleApprovalNeedsAnAsk:
             for_messages=[7, 8],
             answer_words="work",
             choice="Work",
+            requests=["book it"],
         )
 
         assert [call.args for call in read.await_args_list] == [
-            ("user-1", CONVERSATION_ID, seq, "work", "Work") for seq in (8, 7)
+            ("user-1", CONVERSATION_ID, seq, "work", "Work", ["book it"]) for seq in (8, 7)
         ]
         closed.assert_awaited_once_with(asked, "reply")
 

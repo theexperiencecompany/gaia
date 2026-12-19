@@ -650,7 +650,7 @@ async def build_open_items_block(ctx: SectionContext) -> str:
 
 def _anchors(item: OpenItem) -> str:
     """Return what an answer to the item is checked against: the name it is about, and the answers it offered."""
-    about = f"about {item.about} | " if item.about else ""
+    about = f"about {' / '.join(item.names)} | " if item.names else ""
     offers = f"offers {' / '.join(item.choices)} | " if item.choices else ""
     return about + offers
 

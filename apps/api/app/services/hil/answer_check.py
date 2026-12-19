@@ -178,11 +178,13 @@ def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
 def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
     match why.anchor:
         case "named":
-            if item.about and _spans(_plain(why.user_words), _plain(item.about)):
+            quote = _plain(why.user_words)
+            if any(_spans(quote, _plain(name)) for name in item.names):
                 return None
+            named = " or ".join(item.names)
             return (
                 f"That isn't recorded: the quote doesn't name what “{item.summary}” is about"
-                f"{f' ({item.about})' if item.about else ''}."
+                f"{f' ({named})' if named else ''}."
             )
         case "follows":
             if _is_items(item, _last_sent(said.before), said.before):
