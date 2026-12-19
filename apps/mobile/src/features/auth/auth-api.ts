@@ -80,6 +80,7 @@ export async function claimQrCode(
   origin: string,
   code: string,
   device?: QrDevicePayload,
+  timeoutMs = 4000,
 ): Promise<QrClaimResponse> {
   return apiRequest<QrClaimResponse>("/mobile-auth/qr/claim", {
     method: "POST",
@@ -87,7 +88,7 @@ export async function claimQrCode(
     origin: normalizeOrigin(origin),
     credentials: {},
     skipAuthFailure: true,
-    timeoutMs: 8000,
+    timeoutMs,
   });
 }
 

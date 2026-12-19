@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { completeQrLogin } from "@/features/auth/auth-store";
+import { ApiError } from "@/lib/api";
 import { CLOUD_API_ORIGIN } from "@/lib/constants";
 import { LandingBackground } from "@/ui/background";
 import { GlassIconButton } from "@/ui/GlassIconButton";
@@ -42,6 +43,7 @@ export default function ScanQrScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>("scanning");
   const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const busyRef = useRef(false);
 
   const handleScanned = useCallback(
@@ -52,6 +54,7 @@ export default function ScanQrScreen() {
       busyRef.current = true;
       setPhase("working");
       setMessage(null);
+      setNotice(null);
       haptics.tap();
       void completeQrLogin(payload.api ?? CLOUD_API_ORIGIN, payload.code)
         .then(() => {
@@ -61,6 +64,12 @@ export default function ScanQrScreen() {
         .catch((cause: unknown) => {
           busyRef.current = false;
           haptics.error();
+          // Expired code: the web QR refreshes itself, so keep the camera live for the new code.
+          if (cause instanceof ApiError && cause.status === 410) {
+            setPhase("scanning");
+            setNotice("Code expired · scan the new QR");
+            return;
+          }
           setPhase("error");
           setMessage(
             cause instanceof Error
@@ -136,6 +145,12 @@ export default function ScanQrScreen() {
             </View>
           )}
         </View>
+
+        {notice && scanning ? (
+          <Text style={styles.notice} testID="qr-scanner-notice">
+            {notice}
+          </Text>
+        ) : null}
 
         {phase === "working" ? (
           <View style={styles.statusRow}>
@@ -245,6 +260,16 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontFamily: fonts.medium,
     fontSize: 14,
+  },
+  notice: {
+    marginTop: 4,
+    color: "rgba(255,214,102,0.95)",
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    textAlign: "center",
+    textShadowColor: "rgba(0,0,0,0.5)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   errorCard: {
     marginTop: 6,

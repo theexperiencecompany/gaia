@@ -31,6 +31,7 @@ from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
+from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
 from app.models.user_models import AuthenticatedUser
@@ -50,6 +51,7 @@ from app.utils.local_auth_utils import (
     LocalSessionFailure,
     authenticate_local_session,
 )
+from app.utils.mobile_device_tokens import hash_mobile_device_token, is_mobile_device_token
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
@@ -289,6 +291,12 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             self._publish_user(request)
             return await call_next(request)
 
+        # A linked phone presents its own bearer token (gmd_...): honour it in every mode,
+        # including the dev bypass, so unlinking on the web signs that phone out at once.
+        device_token = _mobile_device_bearer(request)
+        if device_token is not None:
+            return await self._dispatch_mobile_device(request, call_next, device_token)
+
         # A bot names its user with its own token, so it authenticates exactly as in production.
         if self.dev_bypass_email and BOT_API_KEY_HEADER not in request.headers:
             return await self._dispatch_dev_bypass(request, call_next)
@@ -334,6 +342,30 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             )
 
         return response
+
+    async def _dispatch_mobile_device(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+        token: str,
+    ) -> Response:
+        """Authenticate a phone by its linked-device bearer token; a revoked token stays anonymous."""
+        request.state.user = None
+        request.state.authenticated = False
+        request.state.new_session = None
+        with turn_step(TurnStep.AUTH):
+            device = await mobile_devices_repository.get_by_token_hash(
+                hash_mobile_device_token(token)
+            )
+            if device is not None:
+                user_data = await user_repository.get(device.user_id)
+                if user_data is not None:
+                    request.state.user = build_user_context(
+                        user_data, auth_provider="workos", dev_bypass=False
+                    )
+                    request.state.authenticated = True
+        self._publish_user(request)
+        return await call_next(request)
 
     async def _authenticate_wos_session(self, request: Request, wos_session: str) -> None:
         """Resolve a WorkOS session cookie/bearer onto request.state."""
@@ -486,3 +518,12 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         the task inherits the context as it stands at that moment.
         """
         set_authenticated_user(get_current_user(request))
+
+
+def _mobile_device_bearer(request: Request) -> str | None:
+    """Return the mobile device bearer token when the request carries one."""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        return None
+    token = auth_header.split(" ", 1)[1].strip()
+    return token if is_mobile_device_token(token) else None

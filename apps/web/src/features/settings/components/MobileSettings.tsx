@@ -46,6 +46,8 @@ export default function MobileSettings() {
   const [devices, setDevices] = useState<LinkedDevice[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const previousCount = useRef(0);
 
   const loadDevices = useCallback(async () => {
@@ -65,6 +67,27 @@ export default function MobileSettings() {
       setFailed(true);
     }
   }, []);
+
+  const unlinkDevice = useCallback(
+    async (id: string) => {
+      setBusyId(id);
+      try {
+        const response = await fetch(`${API_BASE}/mobile-auth/devices/${id}`, {
+          method: "DELETE",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(String(response.status));
+        setConfirmId(null);
+        await loadDevices();
+      } catch {
+        setFailed(true);
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [loadDevices],
+  );
 
   useEffect(() => {
     void loadDevices();
@@ -140,12 +163,46 @@ export default function MobileSettings() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-xs text-zinc-500">
-                    {linkedLabel(device.linked_at)}
-                  </span>
-                  <Chip size="sm" variant="soft" color="success">
-                    <Chip.Label>Active</Chip.Label>
-                  </Chip>
+                  {confirmId === device.id ? (
+                    <>
+                      <span className="text-xs text-zinc-400">Remove?</span>
+                      <GaiaButton
+                        data-testid="confirm-unlink-device"
+                        size="sm"
+                        variant="danger-soft"
+                        isPending={busyId === device.id}
+                        onPress={() => void unlinkDevice(device.id)}
+                      >
+                        Remove
+                      </GaiaButton>
+                      <GaiaButton
+                        data-testid="cancel-unlink-device"
+                        size="sm"
+                        variant="text"
+                        onPress={() => setConfirmId(null)}
+                      >
+                        Cancel
+                      </GaiaButton>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-xs text-zinc-500">
+                        {linkedLabel(device.linked_at)}
+                      </span>
+                      <Chip size="sm" variant="soft" color="success">
+                        <Chip.Label>Active</Chip.Label>
+                      </Chip>
+                      <GaiaButton
+                        data-testid={`unlink-device-${device.id}`}
+                        size="sm"
+                        variant="text"
+                        className="text-red-400 hover:text-red-300"
+                        onPress={() => setConfirmId(device.id)}
+                      >
+                        Remove
+                      </GaiaButton>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

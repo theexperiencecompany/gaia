@@ -19,6 +19,7 @@ class MobileDeviceDocument(UserScopedDocument):
     created_at: datetime
     last_seen_at: datetime | None = None
     updated_at: datetime
+    session_token_hash: str | None = None
 
 
 class MobileDeviceUpdate(BaseModel):
@@ -30,3 +31,18 @@ class MobileDeviceUpdate(BaseModel):
     model: str | None = None
     os_version: str | None = None
     last_seen_at: datetime | None = None
+    session_token_hash: str | None = None
+
+
+class MobileDeviceLink(BaseModel):
+    """One link request: the account, the phone and its freshly minted token hash."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: str
+    device_id: str
+    name: str
+    model: str | None = None
+    platform: PlatformType = PlatformType.IOS
+    os_version: str | None = None
+    token_hash: str

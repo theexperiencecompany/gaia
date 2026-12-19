@@ -24,6 +24,14 @@ function apiOrigin(): string {
   );
 }
 
+function apiOrigins(): string {
+  const primary = apiOrigin();
+  const fallback = (process.env.NEXT_PUBLIC_MOBILE_API_FALLBACK_ORIGIN ?? "")
+    .trim()
+    .replace(/\/+$/, "");
+  return fallback && fallback !== primary ? `${primary},${fallback}` : primary;
+}
+
 function connectBase(): string {
   const configured = process.env.NEXT_PUBLIC_MOBILE_CONNECT_BASE_URL;
   if (configured) return configured.replace(/\/+$/, "");
@@ -120,7 +128,7 @@ export function LinkMobileQr() {
   }, [code, createCode, loading, secondsLeft]);
 
   const qrValue = code
-    ? `${connectBase()}/connect-phone?code=${encodeURIComponent(code)}&api=${encodeURIComponent(apiOrigin())}`
+    ? `${connectBase()}/connect-phone?code=${encodeURIComponent(code)}&api=${encodeURIComponent(apiOrigins())}`
     : null;
 
   return (

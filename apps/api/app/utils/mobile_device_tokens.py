@@ -1,0 +1,23 @@
+"""Bearer tokens issued to a linked mobile device (one per mobile_devices row)."""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+
+MOBILE_DEVICE_TOKEN_PREFIX = "gmd_"
+
+
+def new_mobile_device_token() -> str:
+    """Return a fresh device bearer token."""
+    return f"{MOBILE_DEVICE_TOKEN_PREFIX}{secrets.token_urlsafe(32)}"
+
+
+def hash_mobile_device_token(token: str) -> str:
+    """Return the SHA-256 hex digest stored in mobile_devices.session_token_hash."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def is_mobile_device_token(token: str) -> bool:
+    """Whether a bearer token is a mobile device token (never a WorkOS session)."""
+    return token.startswith(MOBILE_DEVICE_TOKEN_PREFIX)

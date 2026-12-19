@@ -28,8 +28,13 @@ from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.models.device_token_models import PlatformType
+from app.models.mobile_device_models import MobileDeviceLink
 from app.models.user_models import AuthenticatedUser
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
+from app.utils.mobile_device_tokens import (
+    hash_mobile_device_token,
+    new_mobile_device_token,
+)
 from shared.py.wide_events import log
 
 router = APIRouter(prefix="/mobile-auth", tags=["Mobile Auth"])
@@ -87,6 +92,10 @@ class QrDevicesResponse(BaseModel):
     devices: list[QrDevice]
 
 
+class QrUnlinkResponse(BaseModel):
+    ok: bool
+
+
 def _clean(value: str | None, limit: int) -> str | None:
     text = (value or "").strip()[:limit]
     return text or None
@@ -141,10 +150,11 @@ async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
     data = json.loads(raw)
     user_id = str(data.get("user_id", ""))
     log.info("mobile qr login code claimed", user_id=user_id)
-    await _record_linked_device(user_id, payload)
+    device_token = new_mobile_device_token()
+    linked = await _record_linked_device(user_id, payload, hash_mobile_device_token(device_token))
     return QrClaimResponse(
-        token=data.get("token"),
-        dev_user=data.get("dev_user"),
+        token=device_token if linked else data.get("token"),
+        dev_user=None if linked else data.get("dev_user"),
         user=QrUser(
             user_id=user_id,
             email=str(data.get("email") or ""),
@@ -154,29 +164,34 @@ async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
     )
 
 
-async def _record_linked_device(user_id: str, payload: QrClaimRequest) -> None:
-    """Remember the phone on the signed-in account so Settings → Link mobile can list it."""
-    device_id = _clean(payload.device_id, 128)
-    if not user_id or device_id is None:
-        return
+async def _record_linked_device(user_id: str, payload: QrClaimRequest, token_hash: str) -> bool:
+    """Link the phone and store its bearer token hash so it can be revoked later."""
+    if not user_id:
+        return False
+    device_id = _clean(payload.device_id, 128) or f"phone-{secrets.token_hex(6)}"
     platform = (
         PlatformType.ANDROID if payload.platform == PlatformType.ANDROID.value else PlatformType.IOS
     )
     try:
         await mobile_devices_repository.record_link(
-            user_id=user_id,
-            device_id=device_id,
-            name=_clean(payload.device_name, 80) or "Phone",
-            model=_clean(payload.device_model, 80),
-            platform=platform,
-            os_version=_clean(payload.os_version, 32),
+            MobileDeviceLink(
+                user_id=user_id,
+                device_id=device_id,
+                name=_clean(payload.device_name, 80) or "Phone",
+                model=_clean(payload.device_model, 80),
+                platform=platform,
+                os_version=_clean(payload.os_version, 32),
+                token_hash=token_hash,
+            )
         )
+        return True
     except Exception as e:
         log.warning(
             f"{LogTag.API} Linked mobile device was not recorded",
             error_type=type(e).__name__,
             error=str(e),
         )
+        return False
 
 
 @router.get("/devices", response_model=QrDevicesResponse)
@@ -200,3 +215,26 @@ async def list_mobile_devices(
             for device in devices
         ]
     )
+
+
+@router.delete("/devices/{device_id}", response_model=QrUnlinkResponse)
+async def unlink_mobile_device(
+    device_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> QrUnlinkResponse:
+    """Unlink a phone; its bearer token stops authenticating on the next request."""
+    log.set(
+        operation="mobile_device_unlink",
+        user={"id": user.user_id},
+        device_id=device_id,
+    )
+    deleted = await mobile_devices_repository.delete(device_id, user_id=user.user_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "device_not_found",
+                "message": "That device is not linked to this account.",
+            },
+        )
+    return QrUnlinkResponse(ok=True)

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { test as base } from "@e2e-dev/mobile";
 import type { APIRequest } from "e2e";
@@ -83,9 +84,25 @@ interface TestFixtures {
   account: MobileAccount;
 }
 
+/** Pre-grant camera so the scanner's automatic request resolves without the iOS system alert. */
+function grantCamera(): void {
+  const device = process.env.MOBILE_SIM_DEVICE ?? "";
+  const target = /^[0-9a-f-]{36}$/i.test(device) ? device : "booted";
+  try {
+    execFileSync(
+      "xcrun",
+      ["simctl", "privacy", target, "grant", "camera", "io.heygaia.gaiamobile"],
+      { stdio: "ignore" },
+    );
+  } catch {
+    // Without a simulator to grant on, the scanner's in-app permission state still works.
+  }
+}
+
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   appInstalled: [
     async ({ device }, use) => {
+      grantCamera();
       await device.installApp();
       await use();
     },

@@ -443,6 +443,7 @@ class MobileDeviceRow(Base):
     created_at: Mapped[datetime] = created_at_column()
     last_seen_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     updated_at: Mapped[datetime] = updated_at_column()
+    session_token_hash: Mapped[str | None] = mapped_column(Text, index=True)
 
     __table_args__ = (
         object_id(),

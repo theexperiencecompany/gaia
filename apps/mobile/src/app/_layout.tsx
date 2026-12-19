@@ -18,10 +18,12 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { restoreSession } from "@/features/auth/auth-store";
+import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { queryClient } from "@/lib/query-client";
+import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -40,6 +42,21 @@ export default function RootLayout() {
   useEffect(() => {
     void restoreSession();
   }, []);
+
+  const status = useSessionStore((state) => state.status);
+
+  // A phone unlinked on the web loses its device token: check on resume and periodically.
+  useEffect(() => {
+    if (status !== "signedIn") return;
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") void verifySession();
+    });
+    const timer = setInterval(() => void verifySession(), 15000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [status]);
 
   useEffect(() => {
     if (fontsLoaded) {
@@ -66,6 +83,7 @@ export default function RootLayout() {
             <Stack.Screen name="auth/qr" />
             <Stack.Screen name="auth/scan" />
             <Stack.Screen name="auth/callback" />
+            <Stack.Screen name="settings" />
           </Stack>
           <StatusBar style="light" />
         </QueryClientProvider>

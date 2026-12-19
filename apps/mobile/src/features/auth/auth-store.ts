@@ -1,6 +1,6 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import {
   AUTH_REDIRECT_URI,
   CLOUD_API_ORIGIN,
@@ -64,38 +64,89 @@ export async function signInWithToken(
 
 const inflightQrClaims = new Map<string, Promise<Session>>();
 
+/** QR `api` may list several origins ("primary,fallback"); try them in order. */
+function parseOrigins(origin: string): string[] {
+  const seen = new Set<string>();
+  const origins: string[] = [];
+  for (const part of origin.split(",")) {
+    const clean = normalizeOrigin(part.trim());
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      origins.push(clean);
+    }
+  }
+  return origins.length > 0 ? origins : [CLOUD_API_ORIGIN];
+}
+
 /**
- * Claim a one-time QR code from web chat against the origin the QR named.
- * De-duplicated per code so a remounted screen never consumes the single-use
- * code twice.
+ * Claim a one-time QR code from web chat against the origins the QR named.
+ * De-duplicated per code so a remounted screen never consumes the code twice.
  */
 export function completeQrLogin(
   origin: string,
   code: string,
 ): Promise<Session> {
-  const key = `${normalizeOrigin(origin)}:${code}`;
+  const origins = parseOrigins(origin);
+  const key = `${origins.join(",")}:${code}`;
   const existing = inflightQrClaims.get(key);
   if (existing) return existing;
-  const claim = claimQrLogin(origin, code).finally(() => {
+  const claim = claimQrLogin(origins, code).finally(() => {
     inflightQrClaims.delete(key);
   });
   inflightQrClaims.set(key, claim);
   return claim;
 }
 
-async function claimQrLogin(origin: string, code: string): Promise<Session> {
-  const cleanOrigin = normalizeOrigin(origin);
+async function claimQrLogin(origins: string[], code: string): Promise<Session> {
   const device = await getDeviceInfo();
-  const claim = await claimQrCode(cleanOrigin, code, device);
+  let claim: Awaited<ReturnType<typeof claimQrCode>> | null = null;
+  let origin = origins[0];
+  let lastError: unknown = null;
+  for (const candidate of origins) {
+    try {
+      claim = await claimQrCode(candidate, code, device);
+      origin = candidate;
+      break;
+    } catch (error) {
+      lastError = error;
+      // Only an unreachable origin falls through to the fallback; a 4xx is about the code itself.
+      if (!(error instanceof ApiError) || error.status !== 0) throw error;
+    }
+  }
+  if (!claim) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("Could not reach Gaia. Check your connection and try again.");
+  }
   const token = claim.token ?? null;
   const devUser = claim.dev_user ?? null;
   let user: UserProfile;
   if (claim.user?.email) {
     user = toProfile(claim.user);
   } else {
-    user = await fetchMe(cleanOrigin, { token, devUser });
+    user = await fetchMe(origin, { token, devUser });
   }
-  return persist({ origin: cleanOrigin, token, devUser, user });
+  return persist({ origin, token, devUser, user });
+}
+
+/** Re-check the stored session; a revoked/expired device token signs the phone out. */
+export async function verifySession(): Promise<void> {
+  const session = useSessionStore.getState().session;
+  if (!session) return;
+  try {
+    await apiRequest("/user/me", {
+      origin: session.origin,
+      credentials: { token: session.token, devUser: session.devUser },
+      skipAuthFailure: true,
+      timeoutMs: 8000,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await deleteStoredSession();
+      queryClient.clear();
+      useSessionStore.getState().setSignedOut();
+    }
+  }
 }
 
 /** Start the Google sign-in browser session. Returns null when the user dismisses it. */
