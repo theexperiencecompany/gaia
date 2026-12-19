@@ -1427,11 +1427,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def update_if_scheduled_at(
         self, todo_id: str, user_id: str, *, expected: datetime | None, update: TodoUpdate
     ) -> TodoDocument | None:
-        """Apply update only while scheduled_at is still expected and the todo is open (compare-and-set); None otherwise."""
+        """Apply update only while scheduled_at is still expected (compare-and-set); None otherwise."""
         still = Todo.scheduled_at.is_(None) if expected is None else Todo.scheduled_at == expected
-        return await self._compare_and_set(
-            todo_id, user_id, update, and_(still, Todo.completed.is_(False))
-        )
+        return await self._compare_and_set(todo_id, user_id, update, still)
 
     @unit_of_work
     async def _compare_and_set(
