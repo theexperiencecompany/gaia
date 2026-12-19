@@ -103,6 +103,18 @@ def test_only_a_services_shard_starts_the_services(shard_steps: list[dict[str, A
     )
 
 
+def test_a_services_shard_skips_node_and_the_embedding_models(
+    shard_steps: list[dict[str, Any]],
+) -> None:
+    # A shard runs only the unit and contract tiers (mutation_matrix.with_unit_mirror
+    # drops the rest when either is present), and neither tier reads node_modules or
+    # loads the local models: the composite's defaults cost ~60 s per shard for nothing.
+    composite = _step(shard_steps, "uses", "./.github/actions/setup-python-test-env")
+
+    assert composite.get("with", {}).get("node") == "false"
+    assert composite.get("with", {}).get("restore-models") == "false"
+
+
 def test_a_unit_shard_still_gets_a_python_environment(
     shard_steps: list[dict[str, Any]],
 ) -> None:

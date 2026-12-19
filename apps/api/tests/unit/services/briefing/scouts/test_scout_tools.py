@@ -4,12 +4,14 @@ import hashlib
 from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock
+from urllib.parse import parse_qs, urlparse
 
 from langchain_core.tools import BaseTool, tool
 import pytest
 from tests.factories import make_user_id, stable_object_id
 from tests.integration_account_factories import make_integration_record
 
+from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import SCOUT_MAX_BOUND_TOOLS, SCOUT_TOOL_QUERY
@@ -324,6 +326,36 @@ class TestReadOnly:
             4,
             tool_fingerprint([list_open_tickets, create_ticket, purge_queue, fetch_digest]),
         )
+
+    async def test_posthog_connected_as_gaia_connects_it_has_a_tool_to_read_with(
+        self, mcp_client: MagicMock
+    ) -> None:
+        """Regression: PostHog read as "nothing GAIA can read" in every brief."""
+        # PostHog lists one exec tool, readOnlyHint false, unless the URL asks for split_writes.
+        posthog = get_integration_by_id("posthog")
+        assert posthog is not None
+        assert posthog.mcp_config is not None
+        posthog_url = posthog.mcp_config.server_url
+
+        def _posthog_tool(name: str, **annotations: bool) -> BaseTool:
+            command_tool = fetch_digest.model_copy(
+                update={"name": name, "description": f"PostHog {name}"}
+            )
+            return _annotated(command_tool, **annotations)
+
+        split = parse_qs(urlparse(posthog_url).query).get("split_writes") == ["true"]
+        mcp_client.ensure_connected.return_value = (
+            [
+                _posthog_tool("exec-read", readOnlyHint=True, destructiveHint=False),
+                _posthog_tool("exec-write", readOnlyHint=False, destructiveHint=True),
+            ]
+            if split
+            else [_posthog_tool("exec", readOnlyHint=False, destructiveHint=False)]
+        )
+
+        result = await scout_tools(USER_ID, "posthog")
+
+        assert list(result.read_only) == ["exec-read"]
 
     async def test_a_custom_mcp_tool_with_no_annotations_is_classified_by_its_shape(
         self, mcp_client: MagicMock, monkeypatch: pytest.MonkeyPatch
