@@ -66,7 +66,7 @@ prek = "0.2.23"
 # apps/mobile tasks shell out to `eas`; a floating global CLI changes build output.
 "npm:eas-cli" = "25.3.0"
 # worktrunk (`wt`) — parallel-worktree workflow. Pinned so every clone gets the same CLI.
-"ubi:max-sixty/worktrunk" = { version = "0.68.0", exe = "wt" }
+"github:max-sixty/worktrunk" = "0.68.0"
 # ratchet — typechecks CLAUDE.md / AGENTS.md / SKILL.md (CI: lint-node `guidance-lint`).
 # Pinned so `mise install` and the workflow's RATCHET_VERSION are the same binary;
 # bump .github/workflows/ci.yml in the same commit.
