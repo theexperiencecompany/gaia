@@ -860,6 +860,42 @@ class TestSharedRecipes:
         assert [r.baseline for r in signals.remembered] == [True]
 
 
+class TestRulesKeepARecipePrivate:
+    @pytest.fixture
+    def only_my_issues(self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch) -> None:
+        rule = BriefAppPreferenceDocument(
+            user_id=USER_ID,
+            integration_id="linear",
+            kind=BriefPreferenceKind.ONLY,
+            rule="my issues",
+        )
+        monkeypatch.setattr(turn, "rules_of", AsyncMock(return_value=[rule]))
+
+    @pytest.mark.usefixtures("only_my_issues")
+    async def test_a_user_whose_rules_shape_the_learn_never_adopts_a_shared_recipe(
+        self, scouts: Scouts
+    ) -> None:
+        """Regression: a rule saved after a shared recipe existed was never read, so its WATCH added no read."""
+        scouts.recipes[_recipe_id("linear", "fp-1", None)] = _shared_recipe(LINEAR)
+
+        await service.run_scouts(USER)
+
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), ["only: my issues"])
+
+    @pytest.mark.usefixtures("only_my_issues")
+    async def test_a_recipe_learned_under_rules_is_the_users_own_never_shared(
+        self, scouts: Scouts
+    ) -> None:
+        """Regression: a recipe shaped by one user's rules entered shared storage for every user."""
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
+            signals=[], recipe=_recipe(integration, owner=None)
+        )
+
+        await service.run_scouts(USER)
+
+        assert set(scouts.recipes) == {_recipe_id("linear", "fp-1", USER_ID)}
+
+
 class TestWhatEachScoutIsHanded:
     async def test_a_learn_is_handed_the_user_their_tools_and_the_integration(
         self, scouts: Scouts
