@@ -17,7 +17,7 @@ from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants import agents as agent_constants, todos as todo_constants
 from app.constants.desk_buckets import DeskBucket
-from app.constants.email import DEFAULT_SUMMARY_FIELDS
+from app.constants.email import DEFAULT_SUMMARY_FIELDS, SENT_EMAIL_QUERY
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.todos import (
     ACTION_NEEDED_LABEL,
@@ -940,3 +940,16 @@ def test_the_users_standing_rules_reach_the_subagent_that_reads_the_mail() -> No
         "\n".join(_step(FETCH_STEP))
     )
     assert "one line per rule line a subagent returned" in _briefing_line("Standing work")
+
+
+@pytest.mark.regression
+def test_a_thread_the_user_started_is_followed_up_when_it_asks_for_an_answer() -> None:
+    """Regression: a thread the user started never entered the inbox, so nobody followed it up."""
+    fetch = _mail_step("a")
+    awaiting = _class_rule("AWAITING_REPLY")
+
+    assert f'"<window> {SENT_EMAIL_QUERY}"' in fetch
+    assert "a thread whose first message is the user's" in fetch
+    assert "on a thread the user started it counts for nothing" in fetch
+    assert "asks something or needs an answer" in awaiting
+    assert "FYI, a receipt or a reply to automated mail" in awaiting
