@@ -1,6 +1,6 @@
 """The client registry on an in-memory store: document fetches, DCR registrations, redirect rules and identities."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from contextlib import AbstractContextManager
 from datetime import timedelta
 import hashlib
@@ -42,7 +42,10 @@ REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 FIRST_ISSUED = NOON_UTC - timedelta(days=9)
 
 
-def _host(handler: Callable[[httpx.Request], httpx.Response]) -> AbstractContextManager[object]:
+def _host(
+    handler: Callable[[httpx.Request], httpx.Response]
+    | Callable[[httpx.Request], Coroutine[None, None, httpx.Response]],
+) -> AbstractContextManager[object]:
     return patch.object(
         clients,
         "endpoint_http_client",

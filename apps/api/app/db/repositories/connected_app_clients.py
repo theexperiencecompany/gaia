@@ -32,9 +32,7 @@ class ConnectedAppClientsRepository(
                 "refreshed_at": insertion.excluded.refreshed_at,
             },
         ).returning(*self._document_columns())
-        stored = await self._one(statement)
-        if stored is None:
-            raise RuntimeError("connected_app_clients upsert returned no row")
+        (stored,) = await self._all(statement)
         return stored
 
     async def prune_unused(self, refreshed_before: datetime) -> list[str]:

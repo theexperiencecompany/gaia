@@ -115,13 +115,12 @@ async def authorize_grant(
             user_id, client_id, seen_before=_idle_since(now), at=now
         )
     )
-    held = await connected_app_grant_repository.active_for_app_locked(user_id, client_id)
     grant, inserted = await connected_app_grant_repository.upsert_active(
         ConnectedAppGrantDocument(
             id=new_object_id(),
             user_id=user_id,
             client_id=client_id,
-            scopes=ConnectedAppScope.granted_by({*consented, *(held.scopes if held else [])}),
+            scopes=consented,
             last_seen_at=now,
         )
     )

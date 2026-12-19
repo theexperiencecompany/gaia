@@ -66,3 +66,11 @@ class TestRevocationIsWhole:
             ValidationError, match=rf"Value error, {_HALF_RECORDED} \[type=value_error"
         ):
             _grant(**fields)
+
+
+@pytest.mark.unit
+class TestScopeOrder:
+    def test_scopes_are_held_in_scope_order_whatever_order_they_arrive_in(self) -> None:
+        grant = _grant(scopes=[ConnectedAppScope.WRITE, ConnectedAppScope.READ])
+
+        assert grant.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
