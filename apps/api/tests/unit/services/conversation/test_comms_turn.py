@@ -286,6 +286,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
                     "workflow_delivery": WorkflowDelivery.SILENT,
                     "quiet_hours": QuietHoursBypass(reason="the service is down"),
                     "playbook_fallback": "the agent",
+                    "approval_ticket": "APPROVAL_READY ap_1: the user approved it.",
                 }
             )
         }
@@ -314,6 +315,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     # Let through quiet hours, so its result is urgent: delivery does not hold it.
     assert configurable["workflow_message_class"] is ProactiveMessageClass.URGENT
     assert configurable["playbook_fallback"] == "the agent"
+    assert configurable["approval_ticket"] == "APPROVAL_READY ap_1: the user approved it."
     assert turn.analytics == AnalyticsContext(attribution=run.attribution)
     assert turn.run_started.trigger_type == "schedule"
     assert turn.run_started.mode == "background"
