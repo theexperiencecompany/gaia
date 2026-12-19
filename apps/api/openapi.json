@@ -4610,6 +4610,23 @@
         "title": "BrowserLoginSource",
         "type": "string"
       },
+      "BrowserReplayResponse": {
+        "description": "Body of ``GET /browser/replays/{code}``: the recap page's frames, in step order.",
+        "properties": {
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/BrowserTaskFrame"
+            },
+            "title": "Frames",
+            "type": "array"
+          }
+        },
+        "required": [
+          "frames"
+        ],
+        "title": "BrowserReplayResponse",
+        "type": "object"
+      },
       "BrowserResultSnapshot": {
         "description": "Immutable snapshot of the final result for the task record.",
         "properties": {
@@ -38420,8 +38437,8 @@
     },
     "/api/v1/browser/replays/{code}": {
       "get": {
-        "description": "Standalone recap slideshow for a finished session: its code is the capability.",
-        "operationId": "browser_replay_page",
+        "description": "The frames the web app's recap page plays for a finished session: its code is the capability.",
+        "operationId": "browser_replay_frames",
         "parameters": [
           {
             "in": "path",
@@ -38436,9 +38453,9 @@
         "responses": {
           "200": {
             "content": {
-              "text/html": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/BrowserReplayResponse"
                 }
               }
             },
@@ -38475,7 +38492,7 @@
             "description": "Server Error"
           }
         },
-        "summary": "Replay Page",
+        "summary": "Replay Frames",
         "tags": [
           "Browser"
         ]
