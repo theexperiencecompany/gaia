@@ -5,9 +5,9 @@ by any later tool call or UI action. Three buckets qualify:
   1. Outbound communication that reaches people (send email/DM/message, public post).
   2. Permanent deletion that bypasses trash/recycle.
   3. Financial actions (pay / purchase / checkout).
-Reversible single-message actions — trash, read/unread, labels — are NOT listed;
-batch modifications and bulk archive gate because one call changes many of the
-user's messages at once. Each integration references its
+Reversible single-message actions — read/unread and labels — stay ungated;
+trash, batch modifications and bulk archive gate because cleanup previously
+needed confirmation. Each integration references its
 constant via destructive_tools= in app/config/oauth_config.py; the registry
 stamps Tool.destructive from it. A present (possibly empty) list = reviewed:
 exactly those gate, every other tool in the toolkit is safe. These are the DEFAULT
@@ -18,6 +18,7 @@ GOOGLECALENDAR_DESTRUCTIVE_TOOLS: list[str] = [
     "GOOGLECALENDAR_CALENDARS_DELETE",
     "GOOGLECALENDAR_CALENDAR_LIST_DELETE",
     "GOOGLECALENDAR_CLEAR_CALENDAR",
+    "GOOGLECALENDAR_CUSTOM_CREATE_EVENT",
     "GOOGLECALENDAR_DELETE_EVENT",
 ]
 
@@ -50,6 +51,7 @@ GMAIL_DESTRUCTIVE_TOOLS: list[str] = [
     "GMAIL_DELETE_MESSAGE",
     "GMAIL_DELETE_THREAD",
     "GMAIL_FORWARD_MESSAGE",
+    "GMAIL_MOVE_TO_TRASH",
     "GMAIL_REPLY_TO_THREAD",
     "GMAIL_SEND_DRAFT",
     "GMAIL_SEND_EMAIL",
@@ -139,6 +141,7 @@ AIRTABLE_DESTRUCTIVE_TOOLS: list[str] = [
 ]
 
 LINEAR_DESTRUCTIVE_TOOLS: list[str] = [
+    "LINEAR_CUSTOM_BULK_UPDATE_ISSUES",
     "LINEAR_DELETE_LINEAR_ISSUE",
     "LINEAR_RUN_QUERY_OR_MUTATION",
 ]
