@@ -82,6 +82,16 @@ Behavioral guidelines to reduce common LLM coding mistakes. Bias toward caution 
 - Strong success criteria let you loop independently; weak criteria ("make it work") require constant clarification.
 - GAIA caveat: do not write tests as the verification unless explicitly asked (see Testing). Use `nx lint` / `nx type-check` or a manual run as the verify step instead.
 
+## User-facing messages
+
+Everything GAIA sends a user on its own (a chat message, a push, an in-app notice, a refusal) follows five rules:
+
+- **It reads like a text from a person.** No titles or headers in a chat message, no repeated facts, nothing robotic. A title exists only where the surface needs a subject: an email's subject or the in-app list's one-line header.
+- **A model writes it only when the content varies** (an approval's wording, a workflow's result, the brief, held results, what GAIA made). A fixed event gets one well-written fixed message in `app/constants/fixed_messages.py`, with no model call: it costs money and buys nothing.
+- **Never make things up.** A written message states only what its facts say; with thin facts it says less.
+- **Links are buttons**, attached by the delivery layer, never prose like "Open the chat".
+- **The exceptions are fixed on purpose:** the onboarding welcome, the bots' "GAIA is having trouble right now" line, and the /auth prompt.
+
 ## mise
 
 `mise` is the task runner and tool version manager for this repo. It manages Node, Python, uv, and nx versions, and defines all development tasks.

@@ -103,7 +103,9 @@ describe("handleWorkflowList", () => {
 
     const result = await handleWorkflowList(gaia, ctx);
 
-    expect(result).toBe("❌ Something went wrong. Please try again later.");
+    expect(result).toBe(
+      "GAIA is having trouble right now. Try again in a minute.",
+    );
   });
 });
 
@@ -131,7 +133,9 @@ describe("handleWorkflowExecute", () => {
 
     const result = await handleWorkflowExecute(gaia, "missing", ctx);
 
-    expect(result).toContain("Not found");
+    expect(result).toBe(
+      "GAIA is having trouble right now. Try again in a minute.",
+    );
   });
 });
 
@@ -156,7 +160,9 @@ describe("handleWorkflowGet", () => {
 
     const result = await handleWorkflowGet(gaia, "bad-id", ctx);
 
-    expect(result).toContain("Not found");
+    expect(result).toBe(
+      "GAIA is having trouble right now. Try again in a minute.",
+    );
   });
 });
 
@@ -233,7 +239,9 @@ describe("handleTodoList", () => {
 
     const result = await handleTodoList(gaia, ctx);
 
-    expect(result).toContain("timed out");
+    expect(result).toBe(
+      "GAIA is having trouble right now. Try again in a minute.",
+    );
   });
 });
 
@@ -271,14 +279,15 @@ describe("handleTodoCreate", () => {
     );
   });
 
-  it("returns auth error on 401", async () => {
+  it("answers a 401 with the one fixed line", async () => {
     const gaia = makeGaia();
     vi.mocked(gaia.createTodo).mockRejectedValue({ response: { status: 401 } });
 
     const result = await handleTodoCreate(gaia, "Task", ctx);
 
-    expect(result).toContain("Authentication required");
-    expect(result).toContain("/auth");
+    expect(result).toBe(
+      "GAIA is having trouble right now. Try again in a minute.",
+    );
   });
 });
 
@@ -395,8 +404,9 @@ describe("handleNewConversation", () => {
 
     const result = await handleNewConversation(gaia, ctx);
 
-    expect(result).toContain("Something went wrong");
-    expect(result).not.toContain("Connection lost");
+    expect(result).toBe(
+      "GAIA is having trouble right now. Try again in a minute.",
+    );
   });
 
   it("an unlinked account's /new is a failed command naming why, and tells the user to link", async () => {
@@ -598,6 +608,8 @@ describe("stopCommand", () => {
 
     await stopCommand.execute({ gaia, target, ctx, args: {} });
 
-    expect(sendEphemeral.mock.calls[0]?.[0]).toContain("Something went wrong");
+    expect(sendEphemeral.mock.calls[0]?.[0]).toBe(
+      "GAIA is having trouble right now. Try again in a minute.",
+    );
   });
 });

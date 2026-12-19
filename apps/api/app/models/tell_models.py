@@ -13,7 +13,11 @@ from app.constants.browser import HandoffMode
 from app.constants.notifications import LinkPurpose, ProactiveMessageClass
 from app.models.hil_models import ApprovalDetail
 from app.models.notification.details_models import NotificationDetails
-from app.models.notification.notification_models import ChannelConfig, NotificationSourceEnum
+from app.models.notification.notification_models import (
+    ChannelConfig,
+    NotificationSourceEnum,
+    NotificationType,
+)
 from app.models.wire_models import WireModel
 
 
@@ -25,6 +29,8 @@ class TellLink(BaseModel):
     purpose: LinkPurpose
     #: An app path (/c/...) or an absolute URL.
     url: str
+    #: What the button's label names, for a purpose whose label names something (Reconnect Gmail).
+    name: str | None = None
 
 
 class AskedWhere(StrEnum):
@@ -79,7 +85,206 @@ class BrowserAsk(WireModel):
     answered: AskedWhere
 
 
-TellFact = Annotated[ApprovalAsk | QuestionAsk | BrowserAsk, Field(discriminator="kind")]
+class TodoState(StrEnum):
+    """Why a tracked todo needs the user's look."""
+
+    EXPIRED = "expired"
+    OVERDUE = "overdue"
+    #: Nothing has happened on it for a long while.
+    DORMANT = "dormant"
+
+
+class TodoAttention(WireModel):
+    """A tracked todo that needs the user's look."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["todo_attention"] = "todo_attention"
+    todo: str
+    state: TodoState
+    #: Days overdue, or idle.
+    days: int | None = None
+    #: What GAIA's check of the todo found, in its own words.
+    finding: str | None = None
+
+
+class WatchFired(WireModel):
+    """An event a tracked todo watches happened, and its run had nothing to say about it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["watch_fired"] = "watch_fired"
+    todo: str
+
+
+class MemorySource(StrEnum):
+    """Where a batch of memories was read from."""
+
+    INBOX = "inbox"
+    PAST_CONVERSATIONS = "past_conversations"
+
+
+class MemoriesAdded(WireModel):
+    """GAIA saved a batch of memories about the user."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["memories_added"] = "memories_added"
+    learned_from: MemorySource
+    #: The user's holo card was built from the same reading.
+    holo_card_ready: bool = False
+
+
+class WorkflowsSetUp(WireModel):
+    """GAIA set up workflows for the user after they connected an integration."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["workflows_set_up"] = "workflows_set_up"
+    integration: str
+    #: Each workflow's title.
+    workflows: tuple[str, ...] = Field(min_length=1)
+
+
+class ExpiryCause(StrEnum):
+    """Why a connected account stopped working, when the integration said."""
+
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+
+
+class AccountSignedOut(WireModel):
+    """A connected account GAIA can no longer use until the user signs back in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["account_signed_out"] = "account_signed_out"
+    integration: str
+    #: The account's name when the user has several of this integration.
+    account: str | None = None
+    cause: ExpiryCause | None = None
+    #: The workflows paused until they reconnect.
+    paused_workflows: tuple[str, ...] = ()
+
+
+class WorkflowPaused(WireModel):
+    """A workflow paused because apps it needs are not connected; it resumes once they are."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["workflow_paused"] = "workflow_paused"
+    workflow: str
+    missing_apps: tuple[str, ...]
+
+
+class AllowanceState(StrEnum):
+    """Where the user stands against this month's usage allowance."""
+
+    #: Most of it is used.
+    NEARLY_USED = "nearly_used"
+    #: It is used up, so tracked todos wait for the reset.
+    TODOS_PAUSED = "todos_paused"
+
+
+class AllowanceNotice(WireModel):
+    """The user's monthly usage allowance is nearly or fully used."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["allowance"] = "allowance"
+    state: AllowanceState
+    #: When it resets, as the user reads a date.
+    resets_on: str
+    #: What pauses when it runs out.
+    pauses: tuple[str, ...] = ("chat", "workflows", "tracked todos")
+
+
+class HeldResults(WireModel):
+    """Results the user's todos and workflows held for the brief, now sent at once instead."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["held_results"] = "held_results"
+    #: Each result as "<where it came from>: <the result as GAIA wrote it>".
+    results: tuple[str, ...]
+
+
+class BriefFailed(WireModel):
+    """A brief failed every try, so the user gets none today."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["brief_failed"] = "brief_failed"
+
+
+class RunSubject(StrEnum):
+    """What did not run: one of the user's workflows or one of their tracked todos."""
+
+    WORKFLOW = "workflow"
+    TRACKED_TODO = "tracked_todo"
+
+
+class RunBlock(StrEnum):
+    """Why a run did not happen."""
+
+    #: It ran and failed every attempt it had.
+    FAILED = "failed"
+    #: Today's AI usage is used up.
+    OUT_OF_DAILY_USAGE = "out_of_daily_usage"
+    #: This month's AI usage allowance is used up.
+    OUT_OF_MONTHLY_ALLOWANCE = "out_of_monthly_allowance"
+    #: Today's workflow runs are used up.
+    OUT_OF_RUNS_TODAY = "out_of_runs_today"
+    #: The user's plan does not include automated runs.
+    NOT_ON_PLAN = "not_on_plan"
+
+
+class RunAfter(StrEnum):
+    """What happens to the run next."""
+
+    #: It runs again at its next scheduled time.
+    NEXT_OCCURRENCE = "next_occurrence"
+    #: It runs again once the limit resets.
+    AFTER_RESET = "after_reset"
+    #: It stays stopped until the user looks at it.
+    STOPPED = "stopped"
+
+
+class RunNotDone(WireModel):
+    """A workflow or tracked todo run that did not happen, and what happens next."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["run_not_done"] = "run_not_done"
+    subject: RunSubject
+    title: str
+    block: RunBlock
+    #: What happens to it next, when that is worth saying.
+    after: RunAfter | None = None
+    #: How many attempts it had, for a run that failed.
+    attempts: int | None = None
+    #: When the limit resets, as the user reads it.
+    resets: str | None = None
+    #: Whether upgrading to Pro would lift the limit.
+    pro_lifts_it: bool = False
+
+
+TellFact = Annotated[
+    ApprovalAsk
+    | QuestionAsk
+    | BrowserAsk
+    | TodoAttention
+    | WatchFired
+    | MemoriesAdded
+    | WorkflowsSetUp
+    | AccountSignedOut
+    | WorkflowPaused
+    | AllowanceNotice
+    | HeldResults
+    | BriefFailed
+    | RunNotDone,
+    Field(discriminator="kind"),
+]
 
 
 class Tell(BaseModel):
@@ -92,13 +297,18 @@ class Tell(BaseModel):
 
     id: str
     user_id: str
-    #: The conversation the facts come from; its recent turns are the writer's context.
-    conversation_id: str
+    #: The conversation the facts come from, whose recent turns are the writer's context, and
+    #: where the message lands when routing picks it; None for a fact of no conversation.
+    conversation_id: str | None = None
     facts: tuple[TellFact, ...] = Field(min_length=1)
     links: tuple[TellLink, ...] = ()
     source: NotificationSourceEnum
-    channels: tuple[ChannelConfig, ...]
+    #: Where it goes; empty lets the notify pipeline route it (inbox, chat app, conversation, push).
+    channels: tuple[ChannelConfig, ...] = ()
     details: NotificationDetails | None = None
+    type: NotificationType = NotificationType.INFO
+    #: 1 is highest, as the notification's.
+    priority: int = Field(default=3, ge=1, le=5)
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
 
 

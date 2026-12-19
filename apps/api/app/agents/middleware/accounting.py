@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.llm.lane import ModelLane
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, get_daily_cost_budget_usd
+from app.constants import fixed_messages
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     FALLBACK_MODEL_METADATA_KEY,
@@ -55,6 +56,7 @@ from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
     BudgetCheck,
     BudgetWall,
+    format_reset_date,
     get_budget_stop_reason,
     is_budget_wrapup_threshold,
     is_monthly_heads_up_due,
@@ -193,7 +195,11 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         return value
 
     def _emit_budget_stop_card(
-        self, wall: BudgetWall, stop_reason: str, plan_type: PlanType, reset_at: datetime | None
+        self,
+        wall: BudgetWall,
+        stop_reason: str,
+        plan_type: PlanType,
+        reset_at: datetime | None,
     ) -> None:
         """Stream a rate_limit_data frame naming the wall that bound, so every surface tells the real cause."""
         # The task-size ceiling is per run: nothing resets, the next request starts fresh.
@@ -312,7 +318,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
         wall = check.wall
         if wall is not None:
-            stop_reason = wall.stop_text(check.plan_type, check.reset_at)
+            stop_reason = _stop_answer(wall, check)
             log.warning(
                 "budget_stop",
                 event_name="budget_stop",
@@ -554,3 +560,15 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 hwm_cap=hwm_cap,
             )
         return None
+
+
+def _stop_answer(wall: BudgetWall, check: BudgetCheck) -> str:
+    """Say why the reply stopped, in the fixed line for the limit that bound."""
+    if wall is BudgetWall.TASK_SIZE:
+        return fixed_messages.REPLY_STOPPED_REQUEST
+    line = (
+        fixed_messages.REPLY_STOPPED_MONTH.format(resets=format_reset_date(check.reset_at))
+        if wall is BudgetWall.MONTHLY_USAGE and check.reset_at is not None
+        else fixed_messages.REPLY_STOPPED_DAY
+    )
+    return line + (fixed_messages.PRO_LIFTS_IT if check.plan_type == PlanType.FREE else "")

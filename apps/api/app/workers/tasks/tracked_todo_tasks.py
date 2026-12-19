@@ -69,13 +69,12 @@ from app.decorators.entitlements import capture_paywall_block, is_paid
 from app.models.conversation_log_models import TodoRun
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
 )
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import RunAfter, RunBlock, RunNotDone, RunSubject, Tell
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.todo_wake_models import TodoRunWake
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
@@ -83,12 +82,12 @@ from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
+from app.services.conversation.tell_queue import tell_user
 from app.services.conversation.work_log import logged_decision
 from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
-from app.services.notification_service import notification_service
 from app.services.question_service import open_question_of
 from app.services.quiet_hours import get_quiet_hours, message_class
 from app.services.todo_activity import record_todo_activity
@@ -97,6 +96,7 @@ from app.services.todos.open_state import (
     parked_check_at,
     spread_offset,
 )
+from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import (
@@ -516,7 +516,10 @@ async def _wait_out_the_wall(
 async def _walled_result(todo_id: str, user_id: str, walled: CostBudgetExceededException) -> str:
     """Skip a run the cost wall refused, naming when it lifts: expected while spent, never a failed job."""
     await record_todo_activity(
-        todo_id, user_id, TodoActivityEvent.RUN_SKIPPED, f"skipped: {walled.message}"
+        todo_id,
+        user_id,
+        TodoActivityEvent.RUN_SKIPPED,
+        f"skipped: the {walled.period.value}'s usage limit",
     )
     log.set(tracked_todo={"walled": walled.period.value})
     return f"walled:{todo_id}"
@@ -683,11 +686,7 @@ async def _give_up_occurrence(
         f"gave up after {MAX_RETRY_ATTEMPTS} failed attempts; the next occurrence runs as "
         "scheduled",
     )
-    await _notify_run_failed(
-        doc,
-        f"This run of '{doc.title}' failed after {MAX_RETRY_ATTEMPTS} attempts. "
-        "It runs again at its next scheduled time.",
-    )
+    await _notify_run_failed(doc, RunAfter.NEXT_OCCURRENCE)
     # A watch's run is not the schedule's occurrence: only the retry count is its to clear.
     advanced = origin is None and await _advance_schedule(doc, user_tz)
     if not advanced:
@@ -1266,23 +1265,28 @@ async def _mark_todo_failed(todo_id: str, user_id: str, doc: TodoDocument) -> No
         "label is removed",
     )
     log.info("tracked_todo.marked_failed", todo_id=todo_id)
-    await _notify_run_failed(
-        doc,
-        f"Your scheduled task '{doc.title}' could not be completed after "
-        f"{MAX_RETRY_ATTEMPTS} attempts. Please check the task and try again.",
-    )
+    await _notify_run_failed(doc, RunAfter.STOPPED)
 
 
-async def _notify_run_failed(doc: TodoDocument, body: str) -> None:
-    """Tell the user in-app that a run used up its attempts; a failed send is only logged."""
+async def _notify_run_failed(doc: TodoDocument, after: RunAfter) -> None:
+    """Tell the user that a run used up its attempts and what happens next; a failed send is only logged."""
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(doc.user_id, "todo_run_failed", doc.id, str(doc.scheduled_at)),
                 user_id=doc.user_id,
+                facts=(
+                    RunNotDone(
+                        subject=RunSubject.TRACKED_TODO,
+                        title=doc.title,
+                        block=RunBlock.FAILED,
+                        after=after,
+                        attempts=MAX_RETRY_ATTEMPTS,
+                    ),
+                ),
+                links=(todo_link(doc.id),),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
                 type=NotificationType.ERROR,
-                content=NotificationContent(title=f"Scheduled Task Failed: {doc.title}", body=body),
                 details=TodoFailedNotification(
                     kind=NotificationKind.TODO_FAILED,
                     todo_id=doc.id,

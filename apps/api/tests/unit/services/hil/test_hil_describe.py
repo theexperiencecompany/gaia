@@ -9,7 +9,7 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.hil.describe import describe_call
+from app.services.hil.describe import describe_action, describe_call
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.timezone import Timezone
 
@@ -161,6 +161,16 @@ class TestCalendar:
 
         assert described.question == "Can I delete an event from your calendar?"
         assert described.details == []
+
+
+class TestDescribeAction:
+    def test_a_curated_tool_is_named_by_what_it_does_whatever_its_arguments(self) -> None:
+        assert describe_action("GMAIL_SEND_EMAIL", "Gmail") == "Send an email"
+
+    def test_an_unmapped_tool_is_named_from_its_slug_and_app(self) -> None:
+        assert describe_action("LINEAR_CREATE_LINEAR_ISSUE", "Linear") == (
+            "Create linear issue in Linear"
+        )
 
 
 class TestFallback:

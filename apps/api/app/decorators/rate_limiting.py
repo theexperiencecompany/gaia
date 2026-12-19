@@ -24,6 +24,7 @@ from app.config.rate_limits import (
     get_reset_time,
 )
 from app.config.settings import settings
+from app.constants import fixed_messages
 from app.constants.log_tags import LogTag
 from app.core.request_context import resolve_caller
 from app.models.agent_config import read_run_metadata
@@ -32,11 +33,11 @@ from app.models.payment_models import PlanType
 from app.models.rate_limit_card_models import RateLimitCardData
 from app.models.usage_models import UsageInfo
 from app.services.cost_budget import (
+    format_reset_date,
     get_cost,
     is_daily_budget_exhausted,
     is_monthly_budget_exhausted,
     monthly_allowance_window,
-    monthly_budget_stop_text,
 )
 from app.services.limit_upsell import (
     LimitHitOrigin,
@@ -466,8 +467,8 @@ async def enforce_cost_budget(
             feature=feature_key,
             reset_time=reset,
             current_plan=plan_type.value,
-            message=monthly_budget_stop_text(reset),
             period=RateLimitPeriod.MONTH,
+            message=fixed_messages.MONTHLY_REFUSAL.format(resets=format_reset_date(reset)),
         )
 
 

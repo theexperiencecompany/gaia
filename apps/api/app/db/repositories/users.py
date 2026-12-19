@@ -795,18 +795,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         await self._refresh(user_id)
         return True
 
-    async def mark_gmail_personalization_done(
-        self, user_id: str, *, conversation_id: str | None = None
-    ) -> None:
-        """Stamp the Gmail personalization pipeline as run for this user.
-
-        The marker is what makes a later Gmail reconnect a no-op. The seeded holo-card
-        conversation id rides along so reset_onboarding can tear it down with the rest.
-        """
-        values: dict[str, object] = {"gmail_personalization_at": _now()}
-        if conversation_id is not None:
-            values["holo_conversation_id"] = conversation_id
-        await self._write_onboarding(user_id, values)
+    async def mark_gmail_personalization_done(self, user_id: str) -> None:
+        """Stamp the Gmail personalization pipeline as run; the marker makes a later Gmail reconnect a no-op."""
+        await self._write_onboarding(user_id, {"gmail_personalization_at": _now()})
 
     async def set_social_profiles_if_unset(
         self, user_id: str, profiles: list[SocialProfile]

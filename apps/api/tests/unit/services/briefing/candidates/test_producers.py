@@ -1019,7 +1019,7 @@ class TestApprovals:
 
         assert [(c.app, c.title, c.state) for c in found] == [
             ("Gmail", "Send the invoice to Acme", "you"),
-            ("GAIA", "Approve create_reminder", "you"),
+            ("GAIA", "Create reminder in GAIA", "you"),
         ]
         assert [c.source for c in found] == ["gmail", "gaia"]
         assert [str(c.seen_as) for c in found] == ["approval:ap_1", "approval:ap_3"]
@@ -1034,7 +1034,12 @@ class TestApprovals:
         monkeypatch.setattr(
             approval_ledger_repository,
             "list_pending_for_user",
-            AsyncMock(return_value=[_ledger("ap_1"), _ledger("ap_2", conversation_id="conv-2")]),
+            AsyncMock(
+                return_value=[
+                    _ledger("ap_1"),
+                    _ledger("ap_2", conversation_id="conv-2", tool_name="create_reminder"),
+                ]
+            ),
         )
 
         found = await approval_candidates(USER_ID, set())
@@ -1042,6 +1047,70 @@ class TestApprovals:
         assert [c.url for c in found] == [
             f"{settings.FRONTEND_URL}/c/conv-1",
             f"{settings.FRONTEND_URL}/c/conv-2",
+        ]
+
+    async def test_copies_of_one_pending_action_are_one_item_that_says_how_many(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Founder: five pending instruction changes read as five quoted "Change your saved instructions"."""
+        copies = [
+            _ledger(
+                f"ap_{n}",
+                tool_name="update_user_instructions",
+                summary=f"Change your saved instructions to rule {n}",
+                args={"scope": "global", "content": f"rule {n}"},
+                created_at=NOW + timedelta(minutes=n),
+            )
+            for n in (3, 0, 4, 1, 2)
+        ]
+        reminders = [
+            _ledger("ap_y", tool_name="create_reminder", conversation_id="conv-r", created_at=NOW),
+            _ledger(
+                "ap_x",
+                tool_name="create_reminder",
+                conversation_id="conv-r",
+                created_at=NOW + timedelta(minutes=1),
+            ),
+            _ledger(
+                "ap_z",
+                tool_name="create_reminder",
+                conversation_id="conv-s",
+                summary="Remind you to call Sam",
+            ),
+        ]
+        monkeypatch.setattr(
+            approval_ledger_repository,
+            "list_pending_for_user",
+            AsyncMock(return_value=[*copies, _ledger("ap_mail"), *reminders]),
+        )
+
+        found = await approval_candidates(USER_ID, set())
+
+        assert [(c.title, c.detail, str(c.seen_as), c.url) for c in found] == [
+            (
+                "Change your saved instructions for GAIA",
+                "5 of these wait for your approval",
+                "approval:ap_4",
+                f"{settings.FRONTEND_URL}/c/conv-1",
+            ),
+            (
+                "Send the invoice to Acme",
+                "waiting for your approval",
+                "approval:ap_mail",
+                f"{settings.FRONTEND_URL}/c/conv-1",
+            ),
+            (
+                "Create reminder in GAIA",
+                "2 of these wait for your approval",
+                "approval:ap_x",
+                f"{settings.FRONTEND_URL}/c/conv-r",
+            ),
+            (
+                "Remind you to call Sam",
+                "waiting for your approval",
+                "approval:ap_z",
+                f"{settings.FRONTEND_URL}/c/conv-s",
+            ),
         ]
 
     async def test_a_ledger_row_names_the_app_its_mcp_tool_key_points_at(

@@ -13790,10 +13790,6 @@
             "title": "Integration Name",
             "type": "string"
           },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
           "reconnect_account": {
             "anyOf": [
               {
@@ -13810,7 +13806,6 @@
           "integration_name",
           "expired",
           "add_account",
-          "message",
           "connected_accounts",
           "reconnect_account"
         ],

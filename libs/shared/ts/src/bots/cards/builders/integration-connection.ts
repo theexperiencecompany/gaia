@@ -64,12 +64,10 @@ export function buildIntegrationConnectionCards(
     title: fix,
     accent: data.expired ? "warning" : "brand",
     status: connectionStatus(data),
-    blocks: [
-      { kind: "text", markdown: data.message },
-      ...(data.needs_api_key
-        ? [{ kind: "text" as const, markdown: API_KEY_NOTE }]
-        : []),
-    ],
+    // The chat reply says why: the card carries the fix and its button, never prose.
+    blocks: data.needs_api_key
+      ? [{ kind: "text" as const, markdown: API_KEY_NOTE }]
+      : [],
     actions: data.connect_url
       ? [connectAction(data.connect_url, data, fix)]
       : [],
