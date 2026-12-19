@@ -49,8 +49,6 @@ from app.constants.todos import (
     RETRY_BACKOFF,
     RUN_LOCK_KEY,
     SUBSCRIPTION_EXPIRED_TRIGGER,
-    TODO_ANCHORED_RECURRENCES,
-    TODO_INTERVAL_RECURRENCES,
     TODO_RUN_FINISH_MAX_TRIES,
     TODO_RUN_FINISH_RETRY_DELAY,
     TODO_SCHEDULE_FIRE_GRACE,
@@ -94,6 +92,7 @@ from app.services.quiet_hours import get_quiet_hours, message_class
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
 from app.services.todos.open_state import (
+    next_occurrence,
     parked_check_at,
     spread_offset,
 )
@@ -115,7 +114,6 @@ from app.services.triggers.trigger_gate import GateHold, quiet_hours_hold
 from app.services.usage_heads_up import notify_tracked_todos_paused
 from app.services.user_activity.status import activity_status_of
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
-from app.utils.cron_utils import CronError, get_next_run_time
 from app.utils.occurrence import occurrence_stamp, parse_occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
@@ -539,11 +537,16 @@ async def _schedule_retry(
     if origin is None:
         # Parked on the backoff target: left in the past, scheduled_at matches
         # the safety net's due-query, which fires it on the next 30-minute scan.
-        await todo_repository.update(
+        parked = await todo_repository.update_if_scheduled_at(
             doc.id,
-            user_id=doc.user_id,
+            doc.user_id,
+            expected=doc.scheduled_at,
             update=TodoUpdate(gaia_retry_count=attempt, scheduled_at=next_attempt),
         )
+        if parked is None:
+            # Completed or rescheduled while it ran: that ending or that time stands.
+            log.info("tracked_todo.retry_dropped_moved_during_run", todo_id=doc.id)
+            return f"retry_dropped:{doc.id}"
         await schedule_execution(doc.id, next_attempt)
     else:
         await todo_repository.update(
@@ -709,7 +712,7 @@ async def _advance_schedule(
     if not doc.recurrence and one_time_rerun_at is None:
         return await _settle_one_shot_run(doc)
     next_run = (
-        _compute_next_run(doc.recurrence, user_tz, anchor=doc.scheduled_at)
+        next_occurrence(doc.recurrence, user_tz, anchor=doc.scheduled_at)
         if doc.recurrence
         else one_time_rerun_at
     )
@@ -1297,53 +1300,6 @@ async def _notify_run_failed(doc: TodoDocument, body: str) -> None:
             todo_id=doc.id,
             error=str(notify_exc),
         )
-
-
-def _compute_next_run(
-    recurrence: str,
-    recurrence_tz: str | None = None,
-    anchor: datetime | None = None,
-) -> datetime | None:
-    """Compute the next scheduled run time from a recurrence string.
-
-    Evaluated in recurrence_tz (IANA name); returns a UTC-aware datetime for
-    ARQ's _defer_until. "daily"/"weekly" anchor to the original scheduled_at
-    so a late run doesn't drift the wall-clock time forward; falls back to
-    croniter for cron expressions. Returns None if unrecognised.
-    """
-    # Canonical, offset-safe zone resolution (a stored ±HH:MM won't crash here).
-    home_tz = Timezone.parse_strict(recurrence_tz)
-    tz = home_tz.tzinfo
-
-    now_utc = datetime.now(UTC)
-
-    if recurrence in TODO_INTERVAL_RECURRENCES:
-        # Intervals are deltas from "now" — drift is acceptable/expected.
-        return now_utc + TODO_INTERVAL_RECURRENCES[recurrence]
-
-    if recurrence in TODO_ANCHORED_RECURRENCES:
-        step = TODO_ANCHORED_RECURRENCES[recurrence]
-        if anchor is None:
-            # No anchor available — fall back to a plain delta from now.
-            return now_utc + step
-        # Anchor to the original local wall-clock time. Advance whole
-        # days/weeks from the anchor until strictly after now, preserving
-        # the time-of-day (and weekday for weekly).
-        anchor_local = anchor.astimezone(tz)
-        next_local = anchor_local
-        if next_local <= now_utc.astimezone(tz):
-            elapsed = now_utc.astimezone(tz) - anchor_local
-            steps_to_skip = (elapsed // step) + 1
-            next_local = anchor_local + step * steps_to_skip
-        return next_local.astimezone(UTC)
-
-    # Cron expression — evaluate in the user's local timezone via the canonical
-    # helper (single source of cron-in-zone math + observability).
-    try:
-        return get_next_run_time(recurrence, now_utc, home_tz)
-    except CronError:
-        log.warning("tracked_todo.next_run_unrecognised", recurrence=recurrence)
-        return None
 
 
 async def safety_net_check_orphaned_todos(_ctx: Mapping[str, object]) -> str:
