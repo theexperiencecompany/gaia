@@ -4,8 +4,8 @@ Every app relearns at its next brief prep (one model call each) except the ones 
 nothing to watch, which stay utilities; signal memory is kept, so nothing the brief already showed
 comes back as news.
 
-Revision ID: 0015_scout_questions
-Revises: 0008_query_indexes, 0008_signal_memory_changes (re-point to the newest head before merging)
+Revision ID: 0016_scout_questions
+Revises: 0015_merge_query_indexes
 Create Date: 2026-12-19
 """
 
@@ -32,8 +32,8 @@ def _comment(new: str, old: str) -> None:
         existing_comment=old,
     )
 
-revision: str = "0015_scout_questions"
-down_revision: str | Sequence[str] | None = ("0008_query_indexes", "0008_signal_memory_changes")
+revision: str = "0016_scout_questions"
+down_revision: str | Sequence[str] | None = "0015_merge_query_indexes"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
