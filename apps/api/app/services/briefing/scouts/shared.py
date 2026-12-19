@@ -10,7 +10,6 @@ person's name either. Placeholders ($steps, $item, $user, $account, $since) and 
 """
 
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
 import re
 
 from app.models.playbook_models import ForEachStep, ToolStep, is_ask_slot, is_time_slot
@@ -42,15 +41,6 @@ _NO_PLACEHOLDER = "\x00"
 _SCOUT_PLACEHOLDER = re.compile(
     r"\$(?:account\.[A-Za-z0-9_]+|each\.[A-Za-z0-9_.-]+|since|now|in_7_days)(?:_(?:date|unix|ms))?"
 )
-
-
-@dataclass(frozen=True, slots=True)
-class LearnCall:
-    """One call a learn ran: the tool, the args it ran with and its answer."""
-
-    tool_name: str
-    args: Mapping[str, object]
-    result: object
 
 
 def _literals(value: object) -> Iterator[str]:
@@ -89,12 +79,12 @@ def _pairs(value: object, key: str = "") -> Iterator[tuple[str, str]]:
         yield key, str(value)
 
 
-def _returned(calls: Sequence[LearnCall]) -> tuple[set[str], set[str]]:
-    """Return the ids and the person names the run's calls returned, casefolded."""
+def _returned(answers: Sequence[object]) -> tuple[set[str], set[str]]:
+    """Return the ids and the person names the run's calls answered, casefolded."""
     ids: set[str] = set()
     names: set[str] = set()
-    for call in calls:
-        for key, value in _pairs(call.result):
+    for answer in answers:
+        for key, value in _pairs(answer):
             if _ID_KEY.search(key):
                 ids.add(value.casefold())
             elif _NAME_KEY.search(key):
@@ -144,12 +134,12 @@ def _identity(user: PlaybookUser, account: Mapping[str, str]) -> set[str]:
 
 def is_shared(
     steps: Sequence[ToolStep | ForEachStep],
-    calls: Sequence[LearnCall],
+    answers: Sequence[object],
     user: PlaybookUser,
     account: Mapping[str, str],
 ) -> bool:
     """Whether the steps are shape-only: the one rule for a recipe being every user's."""
-    ids, names = _returned(calls)
+    ids, names = _returned(answers)
     identity = _identity(user, account)
     names |= identity
     return not (_carries(steps, ids | names) or _names_a_person(steps, names))
