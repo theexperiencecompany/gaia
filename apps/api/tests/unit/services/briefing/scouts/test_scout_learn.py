@@ -417,6 +417,9 @@ class TestThePrompt:
             "context": "list what GAIA can read for the user's daily brief",
         }
         assert "inbox-reports-list: list inbox reports" in apps.prompts[0]
+        assert [s.label for p in apps.played for s in p.steps if s.tool == "exec_read"] == [
+            "listing"
+        ]
 
 
 async def test_a_call_with_a_blank_kind_is_named_by_the_call_and_kept(apps: Apps) -> None:

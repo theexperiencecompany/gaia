@@ -12,6 +12,7 @@ from app.services.briefing.scouts.reader import (
     answer_of,
     auto_source,
     figures_of,
+    list_path,
     read_records,
     text_records,
 )
@@ -897,3 +898,26 @@ def test_an_empty_person_field_is_passed_over_for_the_next(empty: object) -> Non
     source = auto_source(answer, "tasks", "tasks")
 
     assert source is not None and source.fields.people == "assignee"
+
+
+class TestListPath:
+    def test_the_longest_list_of_objects_holding_the_fields_is_found_by_its_path(self) -> None:
+        answer = {
+            "meta": [{"id": 1}],
+            "issues": [{"id": 1, "title": "a"}, {"id": 2, "title": "b"}],
+        }
+
+        assert list_path(answer, frozenset({"id", "title"})) == (2, "issues")
+
+    def test_a_list_nested_in_a_lists_first_element_is_found_with_its_index_path(self) -> None:
+        answer = {"organizations": [{"name": "Acme", "servers": [{"id": "s1"}, {"id": "s2"}]}]}
+
+        assert list_path(answer, frozenset({"id"})) == (2, "organizations.0.servers")
+
+    def test_a_list_missing_a_field_is_passed_over_and_no_list_is_none(self) -> None:
+        assert list_path({"rows": [{"id": 1}]}, frozenset({"title"})) is None
+        assert list_path({"count": 3}) is None
+        assert list_path([]) is None
+
+    def test_a_key_with_a_dot_is_never_a_path_step(self) -> None:
+        assert list_path({"a.b": [{"id": 1}]}) is None
