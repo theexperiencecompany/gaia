@@ -60,6 +60,17 @@ worktree's `.env.worktree` (its ports and `POSTGRES_URL`) and `DEV_USER` into th
    `user_id` of that email) and rerun. The `DEL` drops the bot's cached identity for the id, which would
    otherwise keep answering as the previous holder for up to ten minutes. Without a link the bot
    answers "Your Telegram account isn't linked to GAIA yet".
+
+   The API also caches the user row, and a link written in SQL is not in it: until that cache is
+   dropped, proactive sends (an approval, a notice) see no linked chat app and go to push only.
+   Drop it after linking:
+
+       mise exec -- sh -c 'id=$(psql "$POSTGRES_URL" -At -c "SELECT id FROM users WHERE email = '"'"'$DEV_USER'"'"'") && redis-cli -u "$REDIS_URL" DEL "user:global:$id" "user:global:ver:$id" >/dev/null'
+
+   Quiet hours (22:00 to 08:00 in the user's zone, UTC when none is set) hold a proactive chat
+   message until morning, so a check run at night sees none arrive; turn them off for the dev user
+   with `UPDATE users SET quiet_hours_enabled = false, quiet_hours_start_hour = 22, quiet_hours_end_hour = 8 WHERE email = '<DEV_USER>'`
+   and drop the cache again.
 4. Start exactly one bot: a second one gets a Telegram 409 and sits idle while the old one answers.
    Check first; this lists every bot process, `tsx watch` ones from `mise dev:bots` included, with
    the directory it runs in, and any under `apps/bots/telegram` must be stopped:
