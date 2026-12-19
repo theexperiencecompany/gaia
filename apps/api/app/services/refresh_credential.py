@@ -35,20 +35,21 @@ class RefreshCredentialRecord(Protocol):
 
 
 CredentialT = TypeVar("CredentialT", bound=RefreshCredentialRecord)
+CredentialT_co = TypeVar("CredentialT_co", bound=RefreshCredentialRecord, covariant=True)
 
 
-class RefreshCredentialStore(Protocol[CredentialT]):
+class RefreshCredentialStore(Protocol[CredentialT_co]):
     """The finders a host's repository gives the rotation; hashes are SHA-256 hex, never tokens."""
 
-    async def get(self, credential_id: str) -> CredentialT | None: ...
+    async def get(self, credential_id: str) -> CredentialT_co | None: ...
 
-    async def rotate(self, current_hash: str, new_hash: str, *, at: datetime) -> CredentialT | None:
+    async def rotate(self, current_hash: str, new_hash: str, *, at: datetime) -> CredentialT_co | None:
         """Move an active credential from current_hash to new_hash in one guarded write; None when none qualified."""
         ...
 
-    async def find_by_refresh_hash(self, token_hash: str) -> CredentialT | None: ...
+    async def find_by_refresh_hash(self, token_hash: str) -> CredentialT_co | None: ...
 
-    async def find_by_previous_hash(self, token_hash: str) -> CredentialT | None: ...
+    async def find_by_previous_hash(self, token_hash: str) -> CredentialT_co | None: ...
 
 
 class InvalidRefreshToken(Exception):
