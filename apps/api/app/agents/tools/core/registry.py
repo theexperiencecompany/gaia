@@ -331,6 +331,7 @@ class ToolRegistry:
 
         # NOTE: Import tool modules lazily to avoid circular imports during app startup.
         from app.agents.tools import (
+            access_tool,
             account_tools,
             artifact_tool,
             browser_tools,
@@ -466,7 +467,11 @@ class ToolRegistry:
         )
         self._add_category(
             "integrations",
-            tools=[*integration_tool.tools, *integration_account_tools.tools],
+            tools=[
+                *integration_tool.tools,
+                *integration_account_tools.tools,
+                *access_tool.tools,
+            ],
             risk=CategoryRisk(
                 # approve_device_pairing and disconnect_integration ask in every HIL mode
                 # (ALWAYS_ASK_TOOLS). A catalog connect needs no approval, since the user's

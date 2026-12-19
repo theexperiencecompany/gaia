@@ -19,12 +19,14 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from app.constants.todos import (
+    ACTION_NEEDED_LABEL,
     ACTIVE_TRACKED_SUMMARY_LIMIT,
     CANVAS_DONE_WHEN_SECTION,
     CANVAS_EVIDENCE_SECTION,
     CANVAS_STANDING_RULES_SECTION,
     EXECUTE_TRACKED_TODO_TASK,
     GAIA_TRACKED_LABEL,
+    MAX_NEXT_CHECK_AHEAD,
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
     SUB_TODO_PARENT_WAKE_DELAY,
@@ -33,8 +35,10 @@ from app.constants.todos import (
     WaitingOn,
 )
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.db.vector.canvas_vectors import (
     CanvasRow,
@@ -43,6 +47,7 @@ from app.db.vector.canvas_vectors import (
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     ExternalRef,
+    ExternalRefSource,
     Priority,
     TodoDocument,
     TodoModel,
@@ -52,6 +57,7 @@ from app.models.todo_models import (
     default_delivery,
 )
 from app.services.analytics_service import capture
+from app.services.briefing.run_times import next_brief_at, user_brief_slots
 from app.services.canvas_markdown import (
     canvas_problems,
     normalize_canvas,
@@ -97,6 +103,7 @@ from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import release_trigger_events_held_while_paused
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
+from app.utils.timezone import Timezone
 from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRefReopened
@@ -274,6 +281,39 @@ def _format_tracked_todo_line(
     )
 
 
+async def _action_needed_first_check(
+    user_id: str,
+    labels: Sequence[str],
+    external_ref: ExternalRef | None,
+    schedule: TodoUpdate,
+    now: datetime,
+) -> TodoUpdate:
+    """Return the schedule with an action-needed email todo's first check set by the email, never a guessed hour.
+
+    The email's own deadline when it is still ahead (looked at again by the next-check limit when it is further out), otherwise the next brief, which
+    lists the todo. Any other todo, and a user with no brief, keeps the schedule it came with.
+    """
+    if (
+        external_ref is None
+        or external_ref.source is not ExternalRefSource.GMAIL_THREAD
+        or ACTION_NEEDED_LABEL not in labels
+    ):
+        return schedule
+    deadline = schedule.due_date
+    if deadline is not None and deadline > now:
+        return schedule.model_copy(
+            update={"scheduled_at": min(deadline, now + MAX_NEXT_CHECK_AHEAD)}
+        )
+    user = await user_repository.get(user_id)
+    if user is None:
+        raise LookupError(f"Cannot schedule an email todo for unknown user {user_id}")
+    briefs = (await briefing_state_repository.state_for(user_id)).schedule
+    brief = next_brief_at(
+        user_brief_slots(user, briefs), now.astimezone(Timezone.parse_strict(user.timezone).tzinfo)
+    )
+    return schedule.model_copy(update={"scheduled_at": brief}) if brief else schedule
+
+
 class TrackedTodoService:
     """Manages VFS lifecycle for tracked (GAIA working memory) todos.
 
@@ -312,10 +352,12 @@ class TrackedTodoService:
             await require_sub_todo_parent(user_id, parent_todo_id)
         if delivery is None:
             delivery = default_delivery(parent_todo_id=parent_todo_id, external_ref=external_ref)
-        schedule = schedule or TodoUpdate()
         all_labels = list(labels or [])
         if GAIA_TRACKED_LABEL not in all_labels:
             all_labels.append(GAIA_TRACKED_LABEL)
+        schedule = await _action_needed_first_check(
+            user_id, all_labels, external_ref, schedule or TodoUpdate(), datetime.now(UTC)
+        )
         require_open_state(
             TodoDocument(user_id=user_id, title=title, labels=all_labels).model_copy(
                 update=schedule.model_dump(exclude_unset=True)

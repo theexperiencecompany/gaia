@@ -118,8 +118,9 @@ SUB_TODO_STANDING_RULES_REFUSAL = (
 )
 _SCHEDULED_AT_DESC = (
     "When GAIA next looks at this todo. Every open todo without a recurrence needs one, so it "
-    "can never be forgotten. An ISO datetime with the user's offset "
-    "(e.g. '2026-03-20T09:00:00+05:30', never 'Z' unless they say UTC), or a duration from "
+    "can never be forgotten. An ISO datetime with the user's offset (never 'Z' unless they say "
+    "UTC) taken from the deadline or event the work itself has, never a time of day you chose, "
+    "or a duration from "
     f"now: '30m', '4h', '3d', '1w'. {NEXT_CHECK_HINT} At most {MAX_NEXT_CHECK_AHEAD.days} "
     "days out: a longer wait is fine, look again by then. With a delta recurrence ('daily', 'weekly', 'every_4h', "
     "'every_1h') it is the first-fire anchor; for a cron recurrence OMIT it."
@@ -280,7 +281,7 @@ async def create_tracked_todo(
     expires_at: Annotated[
         str | None,
         "ISO datetime string when this todo becomes irrelevant. "
-        "Always include the user's timezone offset (e.g., '2026-04-01T23:59:00+05:30'). "
+        "Always include the user's timezone offset (an ISO datetime, never 'Z' unless they say UTC). "
         "Use for time-sensitive context like 'check if package arrived' (expires in 3 days) "
         "or 'follow up if no reply' (expires in 2 weeks). "
         "Different from due_date: due_date means 'should be done by'; expires_at means 'no longer matters after'.",
@@ -450,12 +451,14 @@ async def create_tracked_todo(
     ) as refused:
         return _refused_create_text(refused, user_tz_name)
 
-    if planned.first_fire:
-        schedule_error = await _schedule_execution_after_create(created.todo.id, planned.first_fire)
+    # The service may have moved the first check (an email's own deadline); queue the saved one.
+    first_fire = created.todo.scheduled_at if planned.first_fire else None
+    if first_fire:
+        schedule_error = await _schedule_execution_after_create(created.todo.id, first_fire)
         if schedule_error:
             return schedule_error
 
-    return format_create_output(created, planned.first_fire, user_tz_name, planned.notes)
+    return format_create_output(created, first_fire, user_tz_name, planned.notes)
 
 
 @tool
@@ -852,7 +855,7 @@ async def subscribe_todo_to_trigger(
     expires_at: Annotated[
         str | None,
         "End the subscription at this time: an ISO datetime with the user's timezone offset "
-        "(e.g. '2026-04-01T23:00:00+05:30'), or a duration from now ('4h', '3d'). If it has "
+        "(never 'Z' unless they say UTC), or a duration from now ('4h', '3d'). If it has "
         "never fired by then, the todo wakes so you can tell the user. Omit for no deadline.",
     ] = None,
     ignore_repeats_of: Annotated[

@@ -452,6 +452,7 @@ def initialized_registry() -> ToolRegistry:
 def expected_category_tool_names() -> dict[str, set[str]]:
     """Return expected tool-name membership per category, read from the same tool modules _initialize_categories() itself imports."""
     from app.agents.tools import (
+        access_tool,
         account_tools,
         artifact_tool,
         browser_tools,
@@ -506,7 +507,12 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "manual": {t.name for t in manual_tool.tools},
         "memory": {t.name for t in memory_tools.tools},
         "integrations": {
-            t.name for t in [*integration_tool.tools, *integration_account_tools.tools]
+            t.name
+            for t in [
+                *integration_tool.tools,
+                *integration_account_tools.tools,
+                *access_tool.tools,
+            ]
         },
         "instructions": {t.name for t in instructions_tools.tools},
         "development": {t.name for t in coding.tools},
@@ -1087,6 +1093,8 @@ class TestInitializedCategoryContract:
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
+            # Read-only: says whether an app or site is signed in.
+            "check_access": False,
             # Always asks: publishing puts the integration on the public marketplace.
             "publish_integration": False,
             # Always asks: taking a public listing down is a visible external change.
