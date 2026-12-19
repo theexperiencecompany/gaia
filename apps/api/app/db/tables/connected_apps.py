@@ -41,7 +41,9 @@ class ConnectedAppGrantRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     client_id: Mapped[str] = mapped_column(Text, nullable=False)
-    scopes: Mapped[list[ConnectedAppScope]] = mapped_column(ARRAY(Text), nullable=False)
+    scopes: Mapped[list[ConnectedAppScope]] = mapped_column(
+        ARRAY(EnumText(ConnectedAppScope)), nullable=False
+    )
     status: Mapped[ConnectedAppGrantStatus] = mapped_column(
         EnumText(ConnectedAppGrantStatus), nullable=False
     )
@@ -87,7 +89,9 @@ class ConnectedAppCredentialRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     grant_id: Mapped[str] = mapped_column(Text, nullable=False)
-    scopes: Mapped[list[ConnectedAppScope]] = mapped_column(ARRAY(Text), nullable=False)
+    scopes: Mapped[list[ConnectedAppScope]] = mapped_column(
+        ARRAY(EnumText(ConnectedAppScope)), nullable=False
+    )
     status: Mapped[ConnectedAppGrantStatus] = mapped_column(
         EnumText(ConnectedAppGrantStatus), nullable=False
     )
