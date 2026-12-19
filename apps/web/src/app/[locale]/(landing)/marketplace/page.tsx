@@ -28,6 +28,7 @@ export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
   path: "/marketplace",
+  markdown: true,
   image: "/api/og/integrations",
   keywords: [
     "AI integration marketplace",

@@ -3,7 +3,7 @@
   "name": "Jira",
   "domain": "atlassian.com/software/jira",
   "tagline": "Enterprise project and issue tracking for software teams",
-  "description": "Jira is Atlassian's enterprise-grade issue tracker built for software engineering teams. GAIA is a proactive AI personal assistant that manages your entire digital workflow across email, calendar, tasks, and the rest of your tools.",
+  "description": "Jira is Atlassian's enterprise-grade issue tracker built for software engineering teams. GAIA is a proactive AI personal assistant that manages your entire digital workflow across email, meetings, tasks, and the rest of your tools.",
   "metaTitle": "Jira vs GAIA: Personal Productivity AI",
   "metaDescription": "Jira vs GAIA: Jira tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available and self-hostable.",
   "keywords": [
