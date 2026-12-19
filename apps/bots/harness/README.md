@@ -57,6 +57,9 @@ nx run bot-harness:sim -- send --emulate telegram --user "$DEV_USER" \
 
 Scenarios set it per file (`settleMs: 20000`) or per turn (`settleMs:` on the
 turn); `--settle` overrides both. It defaults to `0`, and the CLI warns when a
-run has a broker but no settle window.
+run has a broker but no settle window. In a scenario it is an upper bound: the
+turn ends as soon as its `expect` holds and `quietMs` (default 5000) passes with
+no new event. A turn that expects only an absence sets `quietMs` to the time the
+unwanted delivery could take to arrive.
 
 See the `driving-gaia` skill (§6) for the full end-to-end recipe.

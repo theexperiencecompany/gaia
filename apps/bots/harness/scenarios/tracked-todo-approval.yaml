@@ -10,8 +10,10 @@ user: bot-tracked-approval-scenario@gaia.local
 askBefore: [create_todo]
 turns:
   - send: 'watch it for me [[tool:create_tracked_todo {"title":"bot-tracked-ap","description":"[[tool:create_todo {\"title\":\"from-tracked\"}]] [[say:Added from-tracked.]]","scheduled_at":"1m","waiting_on":"time"}]] [[say:Tracking it.]]'
-    # The run fires a minute after it is set; the outbound consumer waits for its question.
+    # The run fires a minute after it is set (a duration's shortest is 1m); the turn ends
+    # 15 s after its question with nothing more, the window in which a second ask would land.
     settleMs: 150000
+    quietMs: 15000
     expect:
       - delivered:
           - "Tracking it."

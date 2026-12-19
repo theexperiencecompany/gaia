@@ -25,7 +25,6 @@ export const TURN_MS = 90_000;
 /** The worker's conversation sweep runs every minute; an expiry lands within two. */
 export const SWEEP_MS = 150_000;
 const CONVERSATION_URL = /\/c\/[0-9a-f-]{36}/;
-export const BREAK = "<NEW_MESSAGE_BREAK>";
 export const HOLD_MS = 15_000;
 
 export const roles = (items: RenderedItem[]) => items.map((i) => i.role);

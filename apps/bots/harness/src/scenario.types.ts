@@ -118,11 +118,18 @@ export interface ScenarioTurn {
   /** Assertions on the transcript this turn generated. */
   expect?: ScenarioAssertion[];
   /**
-   * Milliseconds to keep the outbound consumer alive after the conversation
-   * goes idle, so this turn's proactive deliveries land in ITS events. Overrides
-   * the scenario-level {@link Scenario.settleMs}. See that field for why.
+   * Upper bound, in milliseconds, on keeping the outbound consumer alive after
+   * the conversation goes idle, so this turn's proactive deliveries land in ITS
+   * events. The turn ends sooner, once its expectations hold and {@link quietMs}
+   * passes with no new event. Overrides the scenario-level {@link Scenario.settleMs}.
    */
   settleMs?: number;
+  /**
+   * How long the turn must stay silent after its expectations hold before it
+   * ends: the window in which something it excludes, or an extra delivery, would
+   * still land. Bounded by settleMs.
+   */
+  quietMs?: number;
 }
 
 /** A complete scenario: which platform + user, and the ordered turns. */
@@ -137,7 +144,7 @@ export interface Scenario {
   /** Ordered conversation turns. */
   turns: ScenarioTurn[];
   /**
-   * Default settle window for every turn, in milliseconds (0 = don't wait).
+   * Default settle bound for every turn, in milliseconds (0 = don't wait).
    * Replies and work results arrive on the conversation's events stream and are
    * waited for already; settling keeps the outbound consumer alive for what still
    * comes through the queue (workflow and todo deliveries, approval prompts),

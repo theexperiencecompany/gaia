@@ -129,12 +129,12 @@ rules:
 
   - id: web_settings.instructions_survive_reload
     rule: "A saved instruction is still there after a reload."
-    source: "tests/flows/instructions.e2e.ts:8"
+    source: "apps/api/tests/e2e/test_user_instructions_e2e.py:46"
     code: "apps/web/src/features/instructions/hooks/useInstructions.ts:40"
     kind: sequence
     tool: unit-level
     harm: "high: instructions the user relies on silently vanish"
-    status: "covered-by:tests/flows/instructions.e2e.ts"
+    status: "covered-by:apps/api/tests/e2e/test_user_instructions_e2e.py"
 
   - id: web_settings.profession_survives_reload
     rule: "A changed profession is still there after a reload."

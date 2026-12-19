@@ -9,6 +9,7 @@ import {
   deliverTurn,
   evaluateAssertion,
   linkDevUser,
+  settleScenarioTurn,
 } from "../../harness/src/runner";
 import { TranscriptRecorder } from "../../harness/src/transcript";
 import type { TranscriptEventInput } from "../../harness/src/transcript.types";
@@ -245,5 +246,115 @@ describe("linkDevUser", () => {
       vi.unstubAllGlobals();
     }
     expect(bodies["/api/v1/dev/seed"]).toMatchObject({ pro: true });
+  });
+});
+
+describe("settleScenarioTurn", () => {
+  const never = new Promise<void>(() => undefined);
+
+  async function settledAfter(
+    recorder: TranscriptRecorder,
+    settling: Promise<void>,
+    ms: number,
+  ): Promise<boolean> {
+    let settled = false;
+    void settling.then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(ms);
+    return settled;
+  }
+
+  it("ends once the turn's expected deliveries arrived and it went quiet, not at its bound", async () => {
+    vi.useFakeTimers();
+    try {
+      const recorder = new TranscriptRecorder("telegram");
+      const settling = settleScenarioTurn(
+        recorder,
+        0,
+        { send: "x", expect: [{ delivered: ["Done."] }], quietMs: 1_000 },
+        60_000,
+        never,
+      );
+      expect(await settledAfter(recorder, settling, 5_000)).toBe(false);
+      recorder.record(send("m1", "Done."));
+      expect(await settledAfter(recorder, settling, 999)).toBe(false);
+      expect(await settledAfter(recorder, settling, 1)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restarts the quiet window on each late event", async () => {
+    vi.useFakeTimers();
+    try {
+      const recorder = new TranscriptRecorder("telegram");
+      recorder.record(send("m1", "Done."));
+      const settling = settleScenarioTurn(
+        recorder,
+        0,
+        { send: "x", expect: [{ contains: "Done." }], quietMs: 1_000 },
+        60_000,
+        never,
+      );
+      expect(await settledAfter(recorder, settling, 900)).toBe(false);
+      recorder.record(send("m2", "Also this."));
+      expect(await settledAfter(recorder, settling, 999)).toBe(false);
+      expect(await settledAfter(recorder, settling, 1)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sees an excluded text that lands inside the quiet window", async () => {
+    vi.useFakeTimers();
+    try {
+      const recorder = new TranscriptRecorder("telegram");
+      recorder.record(send("m1", "Done."));
+      const excluded = { excludes: ["Again."] };
+      const settling = settleScenarioTurn(
+        recorder,
+        0,
+        {
+          send: "x",
+          expect: [{ bubbles: ["Done."] }, excluded],
+          quietMs: 1_000,
+        },
+        60_000,
+        never,
+      );
+      await vi.advanceTimersByTimeAsync(900);
+      recorder.record(send("m2", "Again."));
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settling;
+      expect(evaluateAssertion(recorder.getEvents(), excluded)).toEqual([
+        'delivered text contains "Again.": "Again."',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives up at its bound when the expectations never hold, leaving the assertions to fail", async () => {
+    vi.useFakeTimers();
+    try {
+      const recorder = new TranscriptRecorder("telegram");
+      const settling = settleScenarioTurn(
+        recorder,
+        0,
+        { send: "x", expect: [{ delivered: ["Never."] }] },
+        10_000,
+        never,
+      );
+      expect(await settledAfter(recorder, settling, 9_999)).toBe(false);
+      expect(await settledAfter(recorder, settling, 1)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not wait at all with a bound of 0", async () => {
+    const recorder = new TranscriptRecorder("telegram");
+    await settleScenarioTurn(recorder, 0, { send: "x" }, 0, never);
   });
 });

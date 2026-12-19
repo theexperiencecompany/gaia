@@ -16,8 +16,10 @@ turns:
       - send: 'stock up [[tool:call_executor {"acceptance_criteria":["both todos created"],"desired_outcome":"a stocked pantry","time_horizon":"one_shot","task":"stock up [[tool:create_todo {\"title\":\"stop-1\"}]] [[wait:20000]] [[tool:create_todo {\"title\":\"stop-2\"}]] [[say:Pantry stocked.]]"}]]'
       - send: "/stop"
         afterMs: 12000
-    # Past the executor's hold, so a result the stop missed would land here.
+    # Nothing is expected, so the silence is the test: 20 s with no event outlasts the
+    # executor's whole 20 s hold, so a result the stop missed would land here.
     settleMs: 40000
+    quietMs: 20000
     expect:
       - delivered: []
       - eventTypes: [ephemeral]
