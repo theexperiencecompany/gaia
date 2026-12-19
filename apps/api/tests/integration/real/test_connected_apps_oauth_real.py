@@ -632,7 +632,9 @@ def document_url() -> Iterator[str]:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     with patch.object(
-        clients, "mcp_http_client", lambda: httpx.AsyncClient(transport=_PlainHttpToLocalhost())
+        clients,
+        "endpoint_http_client",
+        lambda *, allow_private: httpx.AsyncClient(transport=_PlainHttpToLocalhost()),
     ):
         yield client_id
     server.shutdown()

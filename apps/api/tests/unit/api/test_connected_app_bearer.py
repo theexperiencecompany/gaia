@@ -146,6 +146,19 @@ class TestSignedIn:
         }
         resolve.assert_awaited_once_with("live")
 
+    @pytest.mark.parametrize("scheme", ["bearer", "BEARER"])
+    async def test_the_bearer_scheme_is_matched_in_any_case(
+        self, resolve: AsyncMock, scheme: str
+    ) -> None:
+        resolve.return_value = CALLER
+
+        async with _client() as client:
+            response = await client.post("/mcp", headers={"Authorization": f"{scheme} live"})
+
+        assert response.status_code == 200
+        assert response.json()["grant_id"] == "grant-1"
+        resolve.assert_awaited_once_with("live")
+
     async def test_the_dev_bypass_never_applies_to_mcp(
         self, resolve: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:

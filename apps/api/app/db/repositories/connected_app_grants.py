@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Final
 
-from sqlalchemy import ColumnElement, literal
+from sqlalchemy import ColumnElement, SQLColumnExpression, func, literal, select, type_coerce
 
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.tables.connected_apps import ConnectedAppGrantRow
@@ -22,6 +22,16 @@ from shared.py.ids import new_object_id
 GRANT_IS_ACTIVE: Final = ConnectedAppGrantRow.status == literal(
     ConnectedAppGrantStatus.ACTIVE.value, literal_execute=True
 )
+
+
+def _scope_union(
+    held: SQLColumnExpression[list[ConnectedAppScope]],
+    consented: SQLColumnExpression[list[ConnectedAppScope]],
+) -> ColumnElement[list[ConnectedAppScope]]:
+    """Every scope of both arrays once, in sorted order, so a concurrent consent's scopes survive the conflict."""
+    each = func.unnest(func.array_cat(held, consented)).table_valued("scope").render_derived()
+    union = select(each.c.scope).distinct().order_by(each.c.scope)
+    return type_coerce(func.array(union.scalar_subquery()), ConnectedAppGrantRow.scopes.type)
 
 
 class ConnectedAppGrantsRepository(
@@ -116,10 +126,16 @@ class ConnectedAppGrantsRepository(
         )
         return await self._one(statement)
 
+    async def lock(self, grant_id: str) -> ConnectedAppGrantDocument | None:
+        """Row-lock one grant by id, so a later statement sees every credential a racing consent committed."""
+        return await self._one(
+            self._document_select().where(ConnectedAppGrantRow.id == grant_id).with_for_update()
+        )
+
     async def upsert_active(
         self, grant: ConnectedAppGrantDocument
     ) -> tuple[ConnectedAppGrantDocument, bool]:
-        """Insert the active grant, or widen the existing one's scopes and last use; True when it inserted."""
+        """Insert the active grant, or add its scopes to the existing one and move its last use; True when it inserted."""
         # Named here, not by the insert, so the returned row tells an insert from a widen.
         candidate = grant.model_copy(update={"id": grant.id or new_object_id()})
         insertion = self._insert_statement(candidate)
@@ -127,7 +143,7 @@ class ConnectedAppGrantsRepository(
             index_elements=[ConnectedAppGrantRow.user_id, ConnectedAppGrantRow.client_id],
             index_where=GRANT_IS_ACTIVE,
             set_={
-                "scopes": insertion.excluded.scopes,
+                "scopes": _scope_union(ConnectedAppGrantRow.scopes, insertion.excluded.scopes),
                 "last_seen_at": insertion.excluded.last_seen_at,
             },
         ).returning(*self._document_columns())

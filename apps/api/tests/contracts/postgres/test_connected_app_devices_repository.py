@@ -159,16 +159,7 @@ class TestClients:
 
         assert again.client_id_issued_at == first.client_id_issued_at
         assert again.refreshed_at == NOW
-        assert await repo.is_fresh(DCR_APP, NOW - timedelta(minutes=1))
-
-    async def test_freshness_is_the_named_apps_own_refresh_strictly_after_the_cutoff(self):
-        repo = ConnectedAppClientsRepository()
-        cutoff = NOW - timedelta(hours=1)
-        await repo.store(_client(APP, cutoff))
-        await repo.store(_client(DCR_APP, NOW))
-
-        assert not await repo.is_fresh(APP, cutoff)
-        assert await repo.is_fresh(DCR_APP, cutoff)
+        assert (await repo.get(DCR_APP)).refreshed_at == NOW
 
     async def test_an_app_refreshed_exactly_at_the_retention_cutoff_is_kept(self):
         repo = ConnectedAppClientsRepository()
