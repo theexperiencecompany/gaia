@@ -169,6 +169,7 @@ function AlternativeArticle({
                 sponsored: true,
               }))}
               sponsoredLabel={data.sponsoredPlacement.label}
+              headingLevel="h2"
             />
           </div>
         )}

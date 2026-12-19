@@ -54,6 +54,7 @@ export function BestHubRunnersUp({
             links={entry.links}
             rankLabel={`#${index + 2} of ${totalCount}`}
             sponsoredLabel={entry.sponsoredLabel}
+            headingLevel="h3"
           />
         ))}
       </div>

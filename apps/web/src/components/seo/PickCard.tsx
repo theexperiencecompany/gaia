@@ -29,6 +29,8 @@ interface PickCardProps {
   }[];
   readonly rankLabel?: string;
   readonly sponsoredLabel?: string;
+  /** The card's title level, so it continues the page's heading outline. */
+  readonly headingLevel: "h2" | "h3";
 }
 
 /** One product's card: name and logo, a tagline, a few paragraphs and its links. */
@@ -41,6 +43,7 @@ export function PickCard({
   links,
   rankLabel,
   sponsoredLabel,
+  headingLevel: Heading,
 }: PickCardProps) {
   return (
     <section id={id} className="scroll-mt-32 rounded-3xl bg-zinc-800 p-8">
@@ -50,10 +53,10 @@ export function PickCard({
           {sponsoredLabel && <SponsoredTag label={sponsoredLabel} />}
         </p>
       )}
-      <h3 className="mb-1 flex items-center gap-2.5 text-2xl font-semibold text-white">
+      <Heading className="mb-1 flex items-center gap-2.5 text-2xl font-semibold text-white">
         <BrandIcon name={name} slug={slug} size={24} decorative />
         <span>{name}</span>
-      </h3>
+      </Heading>
       <p className="mb-4 text-sm text-zinc-500">{tagline}</p>
       <div className="mb-6 space-y-4 leading-relaxed text-zinc-300">
         {paragraphs.map((paragraph) => (

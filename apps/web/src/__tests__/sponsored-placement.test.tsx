@@ -31,6 +31,7 @@ describe("sponsored placements", () => {
         {...PLACEMENT}
         links={PLACEMENT.links.map((link) => ({ ...link, sponsored: true }))}
         sponsoredLabel={PLACEMENT.label}
+        headingLevel="h2"
       />,
     );
 
@@ -40,6 +41,7 @@ describe("sponsored placements", () => {
       /<a[^>]*href="https:\/\/town\.com"[^>]*rel="sponsored noopener noreferrer"/,
     );
     expect(html).toContain('target="_blank"');
+    expect(html).toMatch(/<h2[^>]*>.*Town.*<\/h2>/);
   });
 
   it("ships on the Motion alternative article in every locale", async () => {
