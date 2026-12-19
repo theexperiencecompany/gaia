@@ -236,7 +236,8 @@ Change only what each problem names, keep every other block and word as it was, 
 whole composition again."""
 
 #: The composer's last rewrite, when its retries still left groups with news unsaid.
-COVERAGE_REWRITE_NOTE = """Your composition still says nothing of these groups, each of which holds news:
+COVERAGE_REWRITE_NOTE = """{untrusted}
+Your composition still says nothing of these groups, each of which holds news:
 {facts}
 Rewrite the whole composition so each is said: place one of its items, or add a note that sums it
 up and names it in covers. Keep everything else that holds. This was your last composition:
