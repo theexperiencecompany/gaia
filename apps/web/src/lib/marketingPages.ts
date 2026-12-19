@@ -9,7 +9,7 @@ export interface MarketingPage {
   category: MarketingPageCategory;
 }
 
-/** Static marketing pages listed by /feed and /llms.txt; data-driven pages come from their own getters. */
+/** Static marketing pages listed by /feed and /llms.txt; data-driven pages (guides included) come from their own getters. */
 export const MARKETING_PAGES: readonly MarketingPage[] = [
   {
     path: "",
@@ -79,40 +79,6 @@ export const MARKETING_PAGES: readonly MarketingPage[] = [
     category: "Product",
   },
   {
-    path: "/ai-assistant-whatsapp-telegram-imessage",
-    title: "AI assistant on WhatsApp, Telegram and iMessage",
-    description:
-      "What GAIA does when you text it, and how to link each chat app.",
-    category: "Product",
-  },
-  {
-    path: "/ai-assistant-with-memory",
-    title: "AI assistant with memory",
-    description:
-      "What GAIA remembers about you, and how to view, edit or delete it.",
-    category: "Product",
-  },
-  {
-    path: "/ai-assistant-like-jarvis",
-    title: "AI assistant like Jarvis",
-    description:
-      "Proactive workflows, voice, wake word and desktop app, and the limits.",
-    category: "Product",
-  },
-  {
-    path: "/ai-assistant-that-can-see-your-screen",
-    title: "AI assistant that can see your screen",
-    description: "How GAIA's desktop app takes and reads screenshots.",
-    category: "Product",
-  },
-  {
-    path: "/ai-assistant-that-uses-your-computer",
-    title: "AI assistant that uses your computer",
-    description:
-      "GAIA's desktop actions and cloud browser tasks, and what it cannot do.",
-    category: "Product",
-  },
-  {
     path: "/blog",
     title: "Blog",
     description: "GAIA blog: productivity, AI assistants and automation.",
@@ -177,19 +143,6 @@ export const MARKETING_PAGES: readonly MarketingPage[] = [
     title: "Best AI executive assistant apps",
     description:
       "GAIA ranked against Copilot, Superhuman, Lindy, Motion and other EA tools.",
-    category: "Resources",
-  },
-  {
-    path: "/how-to-use-ai-as-a-personal-assistant",
-    title: "How to use AI as a personal assistant",
-    description: "Step-by-step setup of GAIA as a personal assistant.",
-    category: "Resources",
-  },
-  {
-    path: "/ai-assistant",
-    title: "AI assistant",
-    description:
-      "What an AI assistant should handle, what GAIA does on its own, and where its limits are today.",
     category: "Resources",
   },
   {

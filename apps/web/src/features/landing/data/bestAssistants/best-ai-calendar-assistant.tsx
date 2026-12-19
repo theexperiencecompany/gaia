@@ -70,10 +70,14 @@ export const CONFIG: BestHubConfig = {
     "Schedules, buffers, preps, and follows up across your tools before you ask.",
   pickBody:
     "GAIA is a proactive productivity OS that runs your calendar end to end. It schedules meetings around your preferences, enforces buffer time between back-to-backs, briefs you before important calls, and turns outcomes into tasks and follow-ups across Gmail, Slack, Notion, and the rest of your tools. Its code is source-available under the PolyForm Noncommercial license, so you can inspect exactly how your data is handled.",
-  pickCompareHref: "/compare/motion",
-  pickCompareLabel: "See GAIA vs Motion head-to-head",
-  pickAlternativeHref: "/alternative-to/motion",
-  pickAlternativeLabel: "Best Motion alternative guide",
+  pickLinks: [
+    { href: "/compare/motion", label: "See GAIA vs Motion head-to-head" },
+    { href: "/alternative-to/motion", label: "Best Motion alternative guide" },
+    {
+      href: "/ai-calendar-assistant",
+      label: "GAIA as your AI calendar assistant",
+    },
+  ],
   rankedSlugs: RANKED_SLUGS,
   bestFor: {
     motion: "Auto-scheduling tasks into your calendar",

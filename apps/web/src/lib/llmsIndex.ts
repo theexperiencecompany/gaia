@@ -3,6 +3,7 @@
 import { getAllAlternatives } from "@/features/alternatives/data/alternativesData";
 import { getAllComparisons } from "@/features/comparisons/data/comparisonsData";
 import { getAllGlossaryTerms } from "@/features/glossary/data/glossaryData";
+import { getAllGuides } from "@/features/guides/data/guidesData";
 import { getAllCombos } from "@/features/integrations/data/combosData";
 import { FEATURES } from "@/features/landing/data/featuresData";
 import { getAllPersonas } from "@/features/personas/data/personasData";
@@ -39,8 +40,9 @@ function section(heading: string, entries: LlmsEntry[]): LlmsSection {
 
 /** Every public page with a markdown variant, grouped as llms.txt and llms-full.txt list them. */
 export async function getLlmsSections(): Promise<LlmsSection[]> {
-  const [terms, comparisons, alternatives, combos, personas] =
+  const [guides, terms, comparisons, alternatives, combos, personas] =
     await Promise.all([
+      getAllGuides(),
       getAllGlossaryTerms(),
       getAllComparisons(),
       getAllAlternatives(),
@@ -98,8 +100,17 @@ export async function getLlmsSections(): Promise<LlmsSection[]> {
     }),
   );
 
+  const guidePages = guides.map(
+    (guide): LlmsEntry => ({
+      name: guide.metaTitle,
+      url: `${BASE_URL}/${guide.slug}`,
+      notes: guide.metaDescription,
+    }),
+  );
+
   return [
     section("Main pages", STATIC_PAGES),
+    section("Guides", guidePages),
     section("Features", features),
     section("Learn: AI glossary", learn),
     section("Compare: GAIA vs alternatives", compare),

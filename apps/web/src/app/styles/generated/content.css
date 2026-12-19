@@ -215,12 +215,7 @@
 @source "../../../lib/docs-links/data/compare-links.ts";
 @source "../../../lib/docs-links/data/learn-links.ts";
 @source "../../../lib/docs-links/data/marketplace-links.ts";
-@source "../../[locale]/(landing)/ai-assistant-like-jarvis/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-that-can-see-your-screen/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-that-uses-your-computer/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-whatsapp-telegram-imessage/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-with-memory/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant/page.tsx";
+@source "../../[locale]/(landing)/[guide]/page.tsx";
 @source "../../[locale]/(landing)/ai-chief-of-staff/AiChiefOfStaffClient.tsx";
 @source "../../[locale]/(landing)/ai-chief-of-staff/page.tsx";
 @source "../../[locale]/(landing)/alternative-to/page.tsx";
@@ -235,7 +230,6 @@
 @source "../../[locale]/(landing)/compare/Hub.tsx";
 @source "../../[locale]/(landing)/compare/metadata.ts";
 @source "../../[locale]/(landing)/compare/page.tsx";
-@source "../../[locale]/(landing)/how-to-use-ai-as-a-personal-assistant/page.tsx";
 @source "../../[locale]/(landing)/inbox-zero-ai/InboxZeroAiClient.tsx";
 @source "../../[locale]/(landing)/inbox-zero-ai/page.tsx";
 @source "../../[locale]/(landing)/learn/GlossaryTermGrid.tsx";

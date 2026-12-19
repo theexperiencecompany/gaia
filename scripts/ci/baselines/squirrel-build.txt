@@ -789,7 +789,6 @@ score:Security=96
 /es/learn/digital-minimalism	content/keyword-stuffing/keyword-stuffing	digital
 /es/learn/email-deliverability	content/keyword-stuffing/keyword-stuffing	electr
 /es/learn/email-threading	content/keyword-stuffing/keyword-stuffing	correo
-/es/learn/email-triage	content/keyword-stuffing/keyword-stuffing	electr
 /es/learn/embeddings	content/keyword-stuffing/keyword-stuffing	embeddings
 /es/learn/energy-management	content/keyword-stuffing/keyword-stuffing	energ
 /es/learn/entity-extraction	content/keyword-stuffing/keyword-stuffing	entidades
@@ -1390,8 +1389,6 @@ score:Security=96
 /pt-br/learn/agent-state	content/keyword-stuffing/keyword-stuffing	estado
 /pt-br/learn/ai-assistant	content/keyword-stuffing/keyword-stuffing	assistente
 /pt-br/learn/ai-assistant-vs-ai-agent	content/keyword-stuffing/keyword-stuffing	agente
-/pt-br/learn/ai-calendar-management	content/keyword-stuffing/keyword-stuffing	rio
-/pt-br/learn/ai-email-assistant	content/keyword-stuffing/keyword-stuffing	mail
 /pt-br/learn/ai-meeting-assistant	content/keyword-stuffing/keyword-stuffing	reuni
 /pt-br/learn/ai-task-prioritization	content/keyword-stuffing/keyword-stuffing	tarefas
 /pt-br/learn/api-gateway	content/keyword-stuffing/keyword-stuffing	api
@@ -1425,7 +1422,6 @@ score:Security=96
 /pt-br/learn/graph-based-memory	content/keyword-stuffing/keyword-stuffing	ria
 /pt-br/learn/ical	content/keyword-stuffing/keyword-stuffing	calend
 /pt-br/learn/ical	content/keyword-stuffing/keyword-stuffing	rio
-/pt-br/learn/inbox-management	content/keyword-stuffing/keyword-stuffing	caixa
 /pt-br/learn/inference	content/keyword-stuffing/keyword-stuffing	infer
 /pt-br/learn/inference	content/keyword-stuffing/keyword-stuffing	modelo
 /pt-br/learn/inference	content/keyword-stuffing/keyword-stuffing	ncia

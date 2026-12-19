@@ -22,10 +22,11 @@ export interface BestHubConfig {
   readonly gaiaBestFor: string;
   readonly gaiaTake: string;
   readonly pickBody: string;
-  readonly pickCompareHref: string;
-  readonly pickCompareLabel: string;
-  readonly pickAlternativeHref: string;
-  readonly pickAlternativeLabel: string;
+  /** Where to read more about GAIA for this job: the head-to-head, the switch guide, the product guide. */
+  readonly pickLinks: readonly {
+    readonly href: string;
+    readonly label: string;
+  }[];
   /** Slugs in rank order, GAIA excluded. Each must resolve via getComparison. */
   readonly rankedSlugs: readonly string[];
   readonly bestFor: Record<string, string>;

@@ -60,10 +60,13 @@ export const CONFIG: BestHubConfig = {
     "Triages urgency, drafts replies, and creates tasks across your tools before you ask.",
   pickBody:
     "GAIA is a proactive productivity OS that manages your inbox autonomously. It triages messages by urgency, drafts context-aware replies, converts threads into tasks and calendar events, and chains those actions into cross-tool workflows spanning Gmail, Slack, Notion, and the rest of your tools. Its code is source-available under the PolyForm Noncommercial license, so you can inspect exactly how your data is handled.",
-  pickCompareHref: "/compare/superhuman",
-  pickCompareLabel: "See GAIA vs Superhuman head-to-head",
-  pickAlternativeHref: "/compare/superhuman",
-  pickAlternativeLabel: "Best Superhuman alternative guide",
+  pickLinks: [
+    {
+      href: "/compare/superhuman",
+      label: "See GAIA vs Superhuman head-to-head",
+    },
+    { href: "/ai-email-assistant", label: "GAIA as your AI email assistant" },
+  ],
   rankedSlugs: RANKED_SLUGS,
   bestFor: {
     superhuman: "Blazing through Gmail and Outlook by keyboard",
