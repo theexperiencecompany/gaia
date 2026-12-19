@@ -449,7 +449,12 @@ class TestRevocation:
 
     @pytest.mark.parametrize(
         ("hint", "forgotten", "revoked"),
-        [("refresh_token", [], [CREDENTIAL_ID]), ("access_token", ["t"], []), (None, ["t"], [])],
+        [
+            ("refresh_token", [], [CREDENTIAL_ID]),
+            ("access_token", ["t"], []),
+            (None, ["t"], []),
+            pytest.param("device_code", ["t"], [], marks=pytest.mark.regression),
+        ],
     )
     async def test_the_hint_names_the_kind_of_token_looked_up_first(
         self,
