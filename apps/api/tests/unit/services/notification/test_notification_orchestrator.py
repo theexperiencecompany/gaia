@@ -604,8 +604,10 @@ class TestBulkActions:
             ws.broadcast_to_user = AsyncMock()
             results = await orch.bulk_actions(["n-1", "n-2"], "user-1", BulkActions.MARK_READ)
 
-        assert results["n-1"] is True
-        assert results["n-2"] is True
+        assert results == {"n-1": True, "n-2": True}
+        storage.get_notification.assert_any_await("n-1", "user-1")
+        storage.get_notification.assert_any_await("n-2", "user-1")
+        assert [c.args[0] for c in storage.update_notification.await_args_list] == ["n-1", "n-2"]
 
     async def test_bulk_archive(self) -> None:
         """ARCHIVE bulk action calls archive_notification for each ID."""
@@ -616,22 +618,20 @@ class TestBulkActions:
 
         results = await orch.bulk_actions(["n-1", "n-2"], "user-1", BulkActions.ARCHIVE)
 
-        assert results["n-1"] is True
-        assert results["n-2"] is True
+        assert results == {"n-1": True, "n-2": True}
+        storage.get_notification.assert_any_await("n-1", "user-1")
+        storage.get_notification.assert_any_await("n-2", "user-1")
+        assert [c.args[0] for c in storage.update_notification.await_args_list] == ["n-1", "n-2"]
 
-    async def test_bulk_unknown_action_returns_false(self) -> None:
-        """An unrecognised bulk action type returns False for each ID."""
+    async def test_bulk_unknown_action_raises_instead_of_reporting_false(self) -> None:
+        """Regression: an unknown action left success unbound and the per-ID except turned it into False."""
         storage = AsyncMock()
         orch = NotificationOrchestrator(email_renderers={}, storage=storage)
 
-        # Simulate an unknown action by patching BulkActions value
-        results = await orch.bulk_actions(
-            ["n-1"],
-            "user-1",
-            MagicMock(),
-        )
+        with pytest.raises(AssertionError, match="unreachable"):
+            await orch.bulk_actions(["n-1"], "user-1", MagicMock())
 
-        assert results["n-1"] is False
+        storage.get_notification.assert_not_called()
 
     async def test_bulk_action_exception_returns_false(self) -> None:
         """If mark_as_read raises, that ID gets False and others continue."""
