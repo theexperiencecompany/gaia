@@ -11,10 +11,12 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Literal
 
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, StructuredTool, tool
 import pytest
 import time_machine
 
+from app.agents.prompts.scout_prompts import SCOUT_LISTING, SCOUT_PREFERENCES
+from app.constants.llm import ModelUse
 from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
 from app.models.scout_models import LearnQuestion
 from app.services.briefing.scouts import learn
@@ -138,7 +140,11 @@ def apps(monkeypatch: pytest.MonkeyPatch) -> Iterator[Apps]:
 
     monkeypatch.setattr(learn, "_decide", decide)
     monkeypatch.setattr(learn, "replay_scout_calls", found.replay)
-    monkeypatch.setattr(learn, "one_shot_lane", lambda _use: SimpleNamespace(model="luna"))
+    monkeypatch.setattr(
+        learn,
+        "one_shot_lane",
+        lambda use: SimpleNamespace(model="luna" if use is ModelUse.HELPER else None),
+    )
     with time_machine.travel(_NOW, tick=False):
         yield found
 
@@ -368,6 +374,27 @@ class TestThePrompt:
         assert "$account.handle: adalove" in prompt
         assert "$account.handle, $account.id, $account.user_id, $account.username" in prompt
 
+    def test_the_prompt_names_the_model_the_learn_runs_on(self, apps: Apps) -> None:
+        prompt = learn_prompt(TWITTER, {"get_dm_events": get_dm_events}, None, [])
+
+        assert 'asks for is "luna"' in prompt
+
+    def test_a_section_the_app_lacks_leaves_nothing_behind(self, apps: Apps) -> None:
+        tools = {"exec_read": exec_read}
+        bare = learn_prompt(TWITTER, tools, None, [])
+        full = learn_prompt(TWITTER, tools, "tools: list them", ["only DMs"])
+        listing = SCOUT_LISTING.format(tool="exec_read", listing="tools: list them")
+        preferences = SCOUT_PREFERENCES.format(preferences="- only DMs")
+
+        assert full.replace(listing, "").replace(preferences, "") == bare
+
+    def test_a_tool_with_no_description_shows_its_name_alone(self) -> None:
+        nameless = StructuredTool.from_function(
+            func=lambda: "", name="ping", description="", args_schema=None
+        )
+
+        assert learn.tool_card(nameless).splitlines()[0] == "- ping: "
+
     def test_the_users_own_wishes_for_the_app_reach_the_learn(self, apps: Apps) -> None:
         prompt = learn_prompt(TWITTER, {"get_dm_events": get_dm_events}, None, ["only DMs"])
 
@@ -397,6 +424,61 @@ async def test_a_call_with_a_blank_kind_is_named_by_the_call_and_kept(apps: Apps
 
     assert learned.recipe is not None and learned.recipe.watch is not None
     assert learned.recipe.watch.calls[0].kind == "bounces"
+
+
+async def test_a_blank_kind_reads_the_calls_name_as_words(apps: Apps) -> None:
+    blank = _call("open_bounces", "get_dm_events", {}).model_copy(update={"kind": ""})
+    apps.decided = LearnAnswer(utility=False, lookups=[], calls=[blank])
+    apps.answers["get_dm_events"] = []
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+    assert learned.recipe is not None and learned.recipe.watch is not None
+    assert learned.recipe.watch.calls[0].kind == "open bounces"
+
+
+async def test_a_second_call_by_the_same_name_is_dropped(apps: Apps) -> None:
+    apps.decided = LearnAnswer(
+        utility=False,
+        lookups=[],
+        calls=[_call("dms", "get_dm_events", {}), _call("dms", "recent_search", {"query": "x"})],
+    )
+    apps.answers["get_dm_events"] = [{"id": "d1", "text": "hi"}]
+
+    learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events, recent_search))
+
+    assert learned.dropped == {"dms": "no such tool, or a name that is not a short lowercase word"}
+    assert learned.recipe is not None and learned.recipe.watch is not None
+    assert [c.steps[-1].tool for c in learned.recipe.watch.calls] == ["get_dm_events"]
+
+
+@pytest.mark.parametrize("returned_by", ["lookup", "call"])
+async def test_a_recipe_naming_an_id_a_test_run_returned_is_the_learners_alone(
+    apps: Apps, returned_by: str
+) -> None:
+    """An id only this user's run returned (their inbox) must never reach another user's recipe."""
+    apps.decided = LearnAnswer(
+        utility=False,
+        lookups=[LearnLookup(name="inboxes", tool="list_inboxes", args={})],
+        calls=[
+            _call("threads", "list_threads", {"inbox_id": "$each.inboxId"}, each="inboxes"),
+            _call("dms", "get_dm_events", {}),
+            _call("sales", "recent_search", {"query": "sales"}),
+        ],
+    )
+    inbox = {"inboxId": "sales", "name": "Sales"}
+    apps.answers["list_inboxes"] = {"inboxes": [inbox if returned_by == "lookup" else {}]}
+    apps.fanned["list_threads"] = [{"threads": [{"id": "th1", "subject": "Quote?"}]}]
+    apps.answers["get_dm_events"] = [
+        {"id": "d1", "text": "hi", **({"inbox_id": "sales"} if returned_by == "call" else {})}
+    ]
+    apps.answers["recent_search"] = [{"id": "r1", "text": "deal"}]
+
+    learned = await learn_scout(
+        ADA, "u1", TWITTER, _tools(list_inboxes, list_threads, get_dm_events, recent_search)
+    )
+
+    assert learned.recipe is not None and learned.recipe.user_id == "u1"
 
 
 async def test_a_dropped_call_says_what_the_app_answered(apps: Apps) -> None:
@@ -732,6 +814,16 @@ def test_each_field_a_fanned_out_call_reads_is_named_by_its_first_part() -> None
     assert learn._each_fields("orgs", calls) == frozenset({"org", "slug"})
 
 
+def test_the_fields_of_every_call_over_one_lookup_are_gathered() -> None:
+    calls = [
+        _call("a", "list_threads", {"x": "$each.id"}, each="orgs"),
+        _call("b", "list_threads", {"x": "$each.slug"}, each="orgs"),
+    ]
+
+    assert learn._each_fields("orgs", calls) == frozenset({"id", "slug"})
+
+
 def test_own_output_is_read_only_from_a_text_arg() -> None:
     assert reads_own_output(_call("c", "recent_search", {"from": 7})) is False
+    assert reads_own_output(_call("c", "recent_search", {"limit": 5, "from": "me"})) is True
     assert reads_own_output(_call("c", "recent_search", {"note": "by:me"})) is False

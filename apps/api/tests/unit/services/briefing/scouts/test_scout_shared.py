@@ -3,13 +3,11 @@
 import pytest
 
 from app.models.playbook_models import ToolStep
-from app.services.briefing.scouts.shared import LearnCall, is_shared
+from app.services.briefing.scouts.shared import is_shared
 from app.services.workflow.playbook.evaluator import PlaybookUser
 
 ADA = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
-_TEAMS = LearnCall(
-    tool_name="list_teams", args={}, result={"data": [{"id": "team-7f3", "name": "Core"}]}
-)
+_TEAMS = {"data": [{"id": "team-7f3", "name": "Core"}]}
 
 
 def test_calls_of_plain_words_and_placeholders_are_shared() -> None:
@@ -52,29 +50,21 @@ def test_a_slots_own_text_is_never_read_as_the_learners_data(slot: dict[str, str
 def test_a_returned_id_inside_a_number_or_a_list_arg_is_the_learners_alone(
     arg: dict[str, object],
 ) -> None:
-    calls = [LearnCall(tool_name="list_projects", args={}, result={"data": [{"id": 4417}]}), _TEAMS]
+    answers = [{"data": [{"id": 4417}]}, _TEAMS]
     steps = [ToolStep(id="team", tool="list_issues", args=arg)]
 
-    assert is_shared(steps, calls, ADA, {}) is False
+    assert is_shared(steps, answers, ADA, {}) is False
 
 
 def test_an_id_listed_under_an_id_key_is_one_the_app_returned() -> None:
-    calls = [LearnCall(tool_name="get_team", args={}, result={"member_id": ["u-91", "u-92"]})]
+    answers = [{"member_id": ["u-91", "u-92"]}]
     steps = [ToolStep(id="mine", tool="list_issues", args={"assignee": "u-92"})]
 
-    assert is_shared(steps, calls, ADA, {}) is False
+    assert is_shared(steps, answers, ADA, {}) is False
 
 
-_SLACK_DMS = LearnCall(
-    tool_name="SLACK_LIST_CONVERSATIONS",
-    args={"types": "im"},
-    result={"channels": [{"id": "D04ABC123XY", "user": "U05ZZZ999QQ"}]},
-)
-_SLACK_USERS = LearnCall(
-    tool_name="SLACK_LIST_ALL_USERS",
-    args={},
-    result={"members": [{"id": "U05ZZZ999QQ", "real_name": "Benjamin Ortiz"}]},
-)
+_SLACK_DMS = {"channels": [{"id": "D04ABC123XY", "user": "U05ZZZ999QQ"}]}
+_SLACK_USERS = {"members": [{"id": "U05ZZZ999QQ", "real_name": "Benjamin Ortiz"}]}
 
 
 def _slack_steps(step_id: str = "dms", channel: object = "$item.id") -> list[ToolStep]:
@@ -107,9 +97,7 @@ def test_a_literal_that_looks_like_an_entity_id_is_the_learners_alone_even_if_no
 
 
 def test_an_id_returned_in_a_result_that_came_back_as_text_is_the_learners_alone() -> None:
-    text = LearnCall(
-        tool_name="SLACK_LIST_CONVERSATIONS", args={}, result='{"channels": [{"id": "dm-ben"'
-    )
+    text = '{"channels": [{"id": "dm-ben"'
 
     assert is_shared(_slack_steps(channel="dm-ben"), [text], ADA, {}) is False
 
@@ -134,7 +122,7 @@ def test_a_person_a_result_names_is_not_a_literal_of_a_shared_recipe() -> None:
 
 
 def test_a_json_boolean_under_an_id_key_is_not_an_id() -> None:
-    flag = LearnCall(tool_name="get_me", args={}, result={"id": True, "key": None})
+    flag = {"id": True, "key": None}
     steps = [ToolStep(id="open", tool="search", args={"query": "true"})]
 
     assert is_shared(steps, [flag], ADA, {}) is True
@@ -157,10 +145,10 @@ def test_dates_words_and_small_numbers_are_not_entity_ids(arg: object) -> None:
 def test_a_query_that_mentions_the_learner_or_a_returned_id_is_the_learners_alone(
     query: str,
 ) -> None:
-    calls = [LearnCall(tool_name="get_team", args={}, result={"member_id": ["u-92"]})]
+    answers = [{"member_id": ["u-92"]}]
     steps = [ToolStep(id="found", tool="search", args={"query": query})]
 
-    assert is_shared(steps, calls, ADA, {}) is False
+    assert is_shared(steps, answers, ADA, {}) is False
 
 
 def test_a_word_that_only_contains_a_personal_value_is_still_shared() -> None:
