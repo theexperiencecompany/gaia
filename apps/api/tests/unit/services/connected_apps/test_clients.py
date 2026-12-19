@@ -283,3 +283,19 @@ async def test_a_document_fetch_forgets_apps_unused_past_the_retention(
         await clients.get_client(DOCUMENT)
 
     assert set(client_store.rows) == {DOCUMENT}
+
+
+@pytest.mark.regression
+async def test_a_document_is_asked_for_uncompressed_and_a_compressed_one_is_refused_unread() -> None:
+    asked: list[str | None] = []
+
+    def compressed(request: httpx.Request) -> httpx.Response:
+        asked.append(request.headers.get("accept-encoding"))
+        return httpx.Response(
+            200, headers={"content-encoding": "gzip"}, stream=httpx.ByteStream(b"not gzip")
+        )
+
+    with _host(compressed):
+        assert await clients.get_client(DOCUMENT) is None
+
+    assert asked == ["identity"]

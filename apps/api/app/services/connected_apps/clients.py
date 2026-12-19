@@ -45,6 +45,7 @@ class RedirectUriRefused(Exception):
 
 
 _GRANTED_SCOPES = frozenset(scope.value for scope in ConnectedAppScope)
+_IDENTITY = "identity"
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +212,8 @@ async def _read_document(url: str) -> bytes | None:
         async with (
             # Any caller can name a document, so the fetch reaches public addresses only, on self-host too.
             endpoint_http_client(allow_private=False) as http,
-            http.stream(HTTPMethod.GET, url) as response,
+            # Identity only: httpx decodes a compressed chunk before the size cap could see it.
+            http.stream(HTTPMethod.GET, url, headers={"Accept-Encoding": _IDENTITY}) as response,
         ):
             if response.status_code >= 500:
                 raise ClientMetadataUnavailable(f"document host answered {response.status_code}")
@@ -220,6 +222,12 @@ async def _read_document(url: str) -> bytes | None:
                     "[connected_apps] client metadata document not served",
                     document_host=urlparse(url).hostname,
                     status=response.status_code,
+                )
+                return None
+            if response.headers.get("Content-Encoding", _IDENTITY).lower() != _IDENTITY:
+                log.warning(
+                    "[connected_apps] client metadata document compressed",
+                    document_host=urlparse(url).hostname,
                 )
                 return None
             body = bytearray()
