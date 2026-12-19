@@ -946,6 +946,15 @@ class TestAppStates:
         [result] = await service.run_scouts(USER)
         assert (result.state, scouts.stored["linear"].down_since) == (AppState.OK, None)
 
+    async def test_an_outage_is_counted_in_the_users_own_days(self, scouts: Scouts) -> None:
+        """20:00 UTC yesterday is 01:30 today in Kolkata: the outage is one day old, not two."""
+        scouts.keep(_scout(LINEAR).model_copy(update={"down_since": _NOW - timedelta(hours=10)}))
+        scouts.watch.side_effect = ScoutSourceFailed(message="stopped", why="timed out")
+
+        [result] = await service.run_scouts(USER)
+
+        assert result.down_days == 1
+
     async def test_an_object_not_shared_with_gaia_asks_to_share_it_and_never_relearns(
         self, scouts: Scouts
     ) -> None:
@@ -958,7 +967,7 @@ class TestAppStates:
 
         [result] = await service.run_scouts(USER)
 
-        assert result.state is AppState.NOT_SHARED
+        assert (result.state, result.down_days) == (AppState.NOT_SHARED, 0)
         scouts.learn.assert_not_awaited()
         assert scouts.read_issues == {"linear": ReadIssue.NOT_SHARED}
 
@@ -977,6 +986,31 @@ class TestAppStates:
         )
         assert scouts.read_issues == {"linear": None}
 
+    async def test_a_relearn_keeps_its_recipe_as_the_users_own_even_when_shareable(
+        self, scouts: Scouts
+    ) -> None:
+        """A replay that broke for this user may be their account, so its fix is never shared."""
+        scouts.keep(_scout(LINEAR))
+        scouts.watch.side_effect = PlaceholderError(message="no longer fits")
+        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+            signals=[_signal(integration, "learned-1")],
+            recipe=_shared_recipe(integration, fingerprint=tools.fingerprint),
+        )
+
+        await service.run_scouts(USER)
+
+        assert scouts.stored["linear"].recipe_id == _recipe_id("linear", "fp-1", USER_ID)
+        assert _recipe_id("linear", "fp-1", None) not in scouts.recipes
+
+    async def test_a_learn_that_reads_no_record_is_quiet(self, scouts: Scouts) -> None:
+        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+            signals=[], recipe=_recipe(integration, fingerprint=tools.fingerprint)
+        )
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, result.state) == (ScoutOutcome.LEARNED, AppState.QUIET)
+
     async def test_a_relearn_that_finds_nothing_is_broken_and_waits_for_a_change(
         self, scouts: Scouts
     ) -> None:
@@ -985,9 +1019,13 @@ class TestAppStates:
         scouts.learn.side_effect = lambda *_: Learned(signals=[], recipe=None, problem="none")
 
         [result] = await service.run_scouts(USER)
-        assert (result.state, scouts.stored["linear"].status) == (
+        broken = scouts.stored["linear"]
+        assert (result.state, result.error, result.down_days, broken.status, broken.user_id) == (
             AppState.BROKEN,
+            "none",
+            0,
             ScoutStatus.BROKEN,
+            USER_ID,
         )
 
         scouts.learn.reset_mock()
@@ -1013,8 +1051,9 @@ class TestAppStates:
 
         [result] = await service.run_scouts(USER)
 
-        assert (result.state, unread_sources([result])) == (
+        assert (result.state, result.error, unread_sources([result])) == (
             AppState.DOWN,
+            "ConnectionError: connection reset",
             [UnreadSource(app="Linear", reason=ReadReason.DOWN, down_days=1)],
         )
 

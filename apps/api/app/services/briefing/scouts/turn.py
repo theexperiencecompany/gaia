@@ -46,10 +46,7 @@ def skipped(integration: ScoutIntegration, reason: ScoutSkipReason) -> ScoutResu
 
 
 def read(
-    integration: ScoutIntegration,
-    outcome: ScoutOutcome,
-    signals: list[Signal],
-    complete: bool = False,
+    integration: ScoutIntegration, outcome: ScoutOutcome, signals: list[Signal]
 ) -> ScoutResult:
     """Return the result of an app that was read: OK with records, QUIET with none."""
     return ScoutResult(
@@ -58,7 +55,6 @@ def read(
         outcome=outcome,
         signals=signals,
         state=AppState.OK if signals else AppState.QUIET,
-        complete=complete,
     )
 
 
