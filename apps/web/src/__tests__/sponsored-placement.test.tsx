@@ -56,27 +56,39 @@ describe("sponsored placements", () => {
     }
   });
 
-  it("ships inside the AI executive assistant runners-up list", async () => {
+  it("ranks Town in the AI executive assistant table, list and cards, disclosed and tagged as paid", async () => {
     const page = BestAiExecutiveAssistantPage() as ReactElement<{
       readonly config: BestHubConfig;
     }>;
-    expect(page.props.config.sponsoredPlacement?.name).toBe("Town");
+    const { sponsoredPick } = page.props.config;
+    expect(sponsoredPick?.name).toBe("Town");
 
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={readMessages("en")}>
         {await BestAssistantHub({ config: page.props.config })}
       </NextIntlClientProvider>,
     );
-    const listStart = html.indexOf(
-      '<ol class="mb-10 space-y-2 text-zinc-400">',
+    const tableRow = html.slice(
+      html.indexOf("<table"),
+      html.indexOf("</table>"),
     );
-    const listEnd = html.indexOf("</ol>", listStart);
-    const list = html.slice(listStart, listEnd);
+    expect(tableRow).toContain("Town");
+    expect(tableRow).toContain(sponsoredPick?.bestFor);
+    expect(tableRow).toContain("Sponsored");
 
-    expect(list).toContain("9.");
-    expect(list).toContain(">Town</a>");
+    const list = html.slice(
+      html.indexOf('<ol class="mb-10 space-y-2 text-zinc-400">'),
+      html.indexOf("</ol>", html.indexOf('<ol class="mb-10')),
+    );
+    expect(list).toContain(`${sponsoredPick?.rank}.`);
+    expect(list).toContain('href="#pick-town"');
     expect(list).toContain("Sponsored");
-    expect(list).toContain('href="https://town.com"');
-    expect(list).toContain('rel="sponsored noopener noreferrer"');
+
+    const card = html.slice(html.indexOf('id="pick-town"'));
+    expect(card).toContain(`#${sponsoredPick?.rank} of ${sponsoredPick?.rank}`);
+    expect(card).toContain("@town.com");
+    expect(card).toMatch(
+      /<a[^>]*href="https:\/\/town\.com"[^>]*rel="sponsored noopener noreferrer"/,
+    );
   });
 });

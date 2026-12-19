@@ -8,6 +8,17 @@ export interface BestHubUseCase {
   readonly body: ReactNode;
 }
 
+/** A paid entry that sits in the ranking like any pick, disclosed as sponsored everywhere it appears. */
+export interface SponsoredPick extends SponsoredPlacementData {
+  /** Position in the full ranking, GAIA being 1. */
+  readonly rank: number;
+  readonly tagline: string;
+  readonly bestFor: string;
+  readonly take: string;
+  readonly paragraphs: readonly string[];
+  readonly links: readonly { readonly href: string; readonly label: string }[];
+}
+
 export interface BestHubConfig {
   readonly pagePath: string;
   readonly pageTitle: string;
@@ -36,8 +47,7 @@ export interface BestHubConfig {
   readonly faqs: Array<{ question: string; answer: string }>;
   readonly comparisonsTitle: string;
   readonly alternativesTitle: string;
-  /** Paid placement, rendered after the ranked picks and kept out of the ranking. */
-  readonly sponsoredPlacement?: SponsoredPlacementData;
+  readonly sponsoredPick?: SponsoredPick;
 }
 
 export function generateBestHubMetadata(
