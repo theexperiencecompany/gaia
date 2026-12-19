@@ -379,10 +379,9 @@ class SignalMemoryDocument(UserScopedDocument):
 
     @model_validator(mode="after")
     def _gaias_own_item_holds_an_item_state(self) -> "SignalMemoryDocument":
-        if (
-            self.integration_id is None
-            and self.last_state is not None
-            and self.last_state not in set(ItemState)
+        if self.integration_id is None and any(
+            state is not None and state not in set(ItemState)
+            for state in (self.last_state, self.gone_state)
         ):
             raise ValueError("an item no integration owns holds an ItemState")
         return self
