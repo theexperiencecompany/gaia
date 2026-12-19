@@ -646,6 +646,15 @@ class TestReadingText:
             {"id": "2", "title": "Deploy ok", "status": "ready"},
         ]
 
+    def test_a_line_of_two_pairs_ends_the_block_above_it_and_starts_a_new_one(self) -> None:
+        text = "ID: a\nSubject: x\nID: 1 | Title: y\nNote: z"
+
+        assert text_records(text) == [
+            {"id": "a", "subject": "x"},
+            {"id": "1", "title": "y"},
+            {"note": "z"},
+        ]
+
     def test_a_bullet_is_a_record_titled_by_its_text(self) -> None:
         assert text_records("Open items:\n- Sign the agreement\n* Review the delivery") == [
             {"title": "Sign the agreement"},
@@ -694,6 +703,7 @@ class TestFigures:
             (12, {"used": 12.0}),
             ("12.5", {"used": 12.5}),
             ("12 / 50", {"used": 12.0, "used_percent": 24.0}),
+            ("1 / 3", {"used": 1.0, "used_percent": 33.3}),
             ("34%", {"used_percent": 34.0}),
             ("12 / 0", {"used": 12.0}),
             ("twelve", {}),
@@ -777,9 +787,9 @@ class TestReadingProse:
         records = answer_of(text)
 
         assert isinstance(records, list)
-        assert [r["title"] for r in records] == [
-            "Nike ran 4 new ads.",
-            "Allbirds paused its campaign.",
+        assert [(r["title"], r["text"]) for r in records] == [
+            ("Nike ran 4 new ads.", "Nike ran 4 new ads. Two are video."),
+            ("Allbirds paused its campaign.", "Allbirds paused its campaign."),
         ]
 
     def test_one_paragraph_is_no_list_of_things_and_stays_text(self) -> None:
@@ -810,3 +820,74 @@ def test_a_lone_wrapper_holding_a_message_is_no_record() -> None:
     )
 
     assert answer_of(text) == text
+
+
+def test_a_unit_spanning_lines_is_one_record() -> None:
+    text = '<meeting title="Weekly sync">Send\nthe deck</meeting><meeting title="Pricing">Annual</meeting>'
+
+    assert answer_of(text) == [
+        {"title": "Weekly sync", "text": "Send the deck", "id": "Weekly sync"},
+        {"title": "Pricing", "text": "Annual", "id": "Pricing"},
+    ]
+
+
+def test_one_unit_named_apart_from_its_text_is_a_record() -> None:
+    """One meeting this week is still a meeting: its title is its own, not its words."""
+    assert answer_of('<meeting title="Weekly sync">Send the deck</meeting>') == [
+        {"title": "Weekly sync", "text": "Send the deck", "id": "Weekly sync"}
+    ]
+
+
+def test_units_named_only_by_their_text_are_titled_by_it() -> None:
+    assert answer_of("<brand>Nike</brand><brand>Allbirds</brand>") == [
+        {"text": "Nike", "title": "Nike", "id": "Nike"},
+        {"text": "Allbirds", "title": "Allbirds", "id": "Allbirds"},
+    ]
+
+
+def test_a_unit_with_a_name_keeps_its_text_out_of_the_title() -> None:
+    [brand, _] = answer_of(
+        '<brand name="Nike">4 new ads</brand><brand name="Allbirds">paused</brand>'
+    )
+
+    assert brand == {"name": "Nike", "text": "4 new ads", "id": "Nike"}
+
+
+def test_of_two_repeated_units_the_one_that_repeats_most_is_read() -> None:
+    text = (
+        '<meeting title="A">a</meeting><meeting title="B">b</meeting><meeting title="C">c</meeting>'
+        '<brand name="X">x</brand><brand name="Y">y</brand>'
+    )
+
+    records = answer_of(text)
+
+    assert isinstance(records, list) and [r.get("title") for r in records] == ["A", "B", "C"]
+
+
+def test_an_account_answer_and_a_list_are_both_read() -> None:
+    usage = {"remaining_credits": 480}
+    tasks = [{"id": "t1", "title": "Pay rent"}]
+    sources = [auto_source(usage, "credits", "credits"), auto_source(tasks, "tasks", "tasks")]
+
+    signals = read_records(
+        GITHUB, [s for s in sources if s is not None], {"credits": usage, "tasks": tasks}
+    )
+
+    assert [s.external_id for s in signals] == ["credits", "t1"]
+
+
+def test_an_answers_own_figures_skip_unlabelled_and_dotted_keys_and_read_nested_ones() -> None:
+    answer = {"": 3, "a.b": 5, "used": 2, "plan": {"limit": 10}}
+
+    source = auto_source(answer, "usage", "usage")
+
+    assert source is not None
+    assert source.fields.figures == {"used": "used", "plan.limit": "plan.limit"}
+
+
+def test_an_empty_person_field_is_passed_over_for_the_next() -> None:
+    answer = [{"id": "T-1", "title": "Pay invoice", "assignees": [], "assignee": "ana"}]
+
+    source = auto_source(answer, "tasks", "tasks")
+
+    assert source is not None and source.fields.people == "assignee"
