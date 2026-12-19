@@ -31,6 +31,7 @@ from app.constants.conversation import (
     WORK_CARD_MAKER,
     WORK_CARDS_NOTE,
     WORK_DONE_NOTE,
+    WORK_FILES_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
@@ -128,6 +129,8 @@ def absorbed_messages(
         if isinstance(logged.entry, StopRequested):
             break
         messages.extend(entry_messages(logged, said))
+        if isinstance(logged.entry, WorkFinished) and (note := work_files_note(logged.entry)):
+            messages.append(HumanMessage(content=note))
         joined.append(logged)
     said_by_user = [logged for logged in joined if isinstance(logged.entry, UserMessage)]
     if said_by_user:
@@ -203,12 +206,28 @@ def work_cards_note(finished: WorkFinished) -> str | None:
     return WORK_CARDS_NOTE.format(cards="\n".join(lines))
 
 
+def work_files_note(finished: WorkFinished) -> str | None:
+    """Return the note naming the files a work's result wrote and still holds; None when it wrote none."""
+    written: list[str] = []
+    for artifact in map(_artifact_of, finished.tool_data):
+        if artifact is None:
+            continue
+        if artifact.event == "upsert" and artifact.path not in written:
+            written.append(artifact.path)
+        elif artifact.event != "upsert" and artifact.path in written:
+            written.remove(artifact.path)
+    return WORK_FILES_NOTE.format(paths=", ".join(written)) if written else None
+
+
+def _artifact_of(card: ToolDataEntry) -> ArtifactCard | None:
+    """Return the file card a tool-data entry holds; None for any other card."""
+    return ArtifactCard.model_validate(card["data"]) if card["tool_name"] == ARTIFACT_CARD else None
+
+
 def _retracts_a_file(card: ToolDataEntry) -> bool:
     """Return whether card is a deleted file's remove card, which shows nothing itself."""
-    return (
-        card["tool_name"] == ARTIFACT_CARD
-        and ArtifactCard.model_validate(card["data"]).event == "remove"
-    )
+    artifact = _artifact_of(card)
+    return artifact is not None and artifact.event == "remove"
 
 
 def _subagent_names(cards: Sequence[ToolDataEntry]) -> dict[str, str]:

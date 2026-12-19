@@ -1,0 +1,31 @@
+# gaia-planetscale-cpu-high: the database cpu is running hot.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-planetscale-cpu-high fires past its threshold
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pods_cpu_util_percentages{planetscale_container="postgres"}'
+        values: '95x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-cpu-high
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                At full CPU every query queues, so chat replies, page loads and background jobs all slow down together. Open PlanetScale Insights and sort queries by CPU time: one new or unindexed query is the usual cause. Short bursts after a large load or vacuum are normal and stay under the 15-minute window.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-cpu-high'
+
+  - name: gaia-planetscale-cpu-high stays quiet at normal load
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pods_cpu_util_percentages{planetscale_container="postgres"}'
+        values: '50x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-cpu-high
+        exp_alerts: []

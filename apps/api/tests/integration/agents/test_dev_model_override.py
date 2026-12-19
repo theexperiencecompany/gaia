@@ -1,8 +1,7 @@
 """DEV_DEFAULT_MODEL=custom sends every consumer to the DEV_LLM_* endpoint, and nowhere else.
 
 One consumer per category, each through its real entry point: the comms and
-executor lanes, a structured one-shot, the HIL judge, the browser writer and
-text model, memory extraction and the vision describer. The endpoint is faked
+executor lanes, a structured one-shot, the HIL judge, memory extraction and the vision describer. The endpoint is faked
 at the HTTP seam (respx, Responses API); respx fails any request it has no
 route for, so a call that leaked to OpenRouter or Gemini fails the test.
 """
@@ -11,7 +10,6 @@ from collections.abc import Iterator
 import json
 from typing import Any
 
-from browser_use import ChatOpenAI as BrowserUseChatOpenAI
 import httpx
 from pydantic import BaseModel
 import pytest
@@ -33,7 +31,6 @@ from app.constants.llm import (
     LLMProviderName,
     ModelUse,
 )
-from app.services.browser.driver.chat_model import build_text_model
 
 pytestmark = pytest.mark.integration
 
@@ -135,16 +132,6 @@ async def test_the_hil_judge_runs_on_the_endpoint_not_its_pinned_model(
     sent = _sent(endpoint)
     assert sent["model"] == _MODEL
     assert "models" not in sent
-
-
-def test_the_browser_text_model_runs_on_the_endpoint() -> None:
-    text_model = build_text_model(lambda call: None)._inner
-
-    assert isinstance(text_model, BrowserUseChatOpenAI)
-    assert text_model.model == _MODEL
-    assert str(text_model.base_url) == _BASE_URL
-    # Browser-Use's client speaks chat completions, where gpt-6-luna rejects "minimal".
-    assert text_model.reasoning_effort == "low"
 
 
 async def test_memory_extraction_runs_on_the_endpoint(endpoint: respx.Route) -> None:

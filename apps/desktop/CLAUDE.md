@@ -1,17 +1,17 @@
 # apps/desktop
 
-Electron desktop wrapper for the GAIA web app. It embeds the Next.js app (from `apps/web`) as a standalone server and loads it in a BrowserWindow. Built with electron-vite.
+Electron desktop wrapper for the GAIA web app. It loads GAIA Cloud (heygaia.io) or the user's self-hosted server in its windows and bundles no web build. Built with electron-vite.
 
 ## Key Commands
 
 ```bash
-# Dev (starts web app + Electron in parallel)
+# Dev (starts the web dev server + Electron in parallel)
 nx dev desktop
 
 # Build Electron main/preload only
 nx build desktop
 
-# Package for distribution (builds web first, then packages)
+# Package for distribution
 nx dist:mac desktop
 nx dist:win desktop
 nx dist:linux desktop
@@ -27,19 +27,20 @@ nx type-check desktop
 
 - `src/main/` — Electron main process only. No renderer code lives here.
   - `index.ts` — Entry point: startup sequence, single-instance lock, lifecycle
-  - `server.ts` — Spawns the embedded Next.js server in production
   - `ipc.ts` — All IPC handler registrations
-  - `windows/` — BrowserWindow creation (main window + splash screen)
-  - `auto-updater.ts`, `deep-link.ts`, `protocol.ts`, `session.ts` — Single-responsibility modules
-  - `server-address.ts`, `server-switch.ts` — Self-hosted server: validate an address, persist it as `selfHostOrigin` in desktop settings, relaunch. When set, every app route loads from that origin (its web app, its `gaia_session` cookie); the bundled app only serves the server form
+  - `windows/` — BrowserWindow creation (main window, assistant popup, wake listener)
+  - `server-config.ts` — Origins: `getAppOrigin()` (self-host or Cloud), `getCloudOrigin()`; dev uses the local Next.js dev server
+  - `updater.ts` — Background updates and the sidebar's "Restart to update" (electron-updater; Squirrel.Mac on macOS, which only installs builds signed by the same Developer ID)
+  - `deep-link.ts`, `protocol.ts`, `resources.ts` — Single-responsibility modules
+  - `server-address.ts`, `server-switch.ts` — Self-hosted server: validate an address, persist it as `selfHostOrigin` in desktop settings, relaunch. When set, every app route loads from that origin (its web app, its `gaia_session` cookie); GAIA Cloud only serves the server form
 - `src/preload/` — Preload scripts (context bridge between main and renderer)
 - The renderer UI is the `apps/web` Next.js app — do not add UI code here
 
-**Startup order**: protocol registration → single-instance lock → splash screen → IPC/session setup → Next.js server start + main window creation (parallel) → splash-to-main swap on `window-ready` IPC or 10 s fallback.
+**Startup order**: protocol registration → single-instance lock → IPC setup → main window shown at once (the web app paints into it) → background surfaces after `window-ready` IPC or a 10 s fallback.
 
 **`gaia://` deep link** protocol is registered before `app.ready`. Deep links received before the window is ready are queued via `setPendingDeepLink`.
 
-**Production vs dev**: In dev, Electron loads the Next.js dev server URL directly. In production, `server.ts` starts the embedded Next.js standalone server.
+**Production vs dev**: In dev, Electron loads the local Next.js dev server. In production it loads heygaia.io; a failed main-frame load shows `resources/offline.html`, which retries when the network returns.
 
 ## Code Style
 
@@ -53,8 +54,9 @@ nx type-check desktop
 
 ## Gotchas
 
-- `implicitDependencies: ["web"]` — the desktop app depends on `apps/web`; a web build is required before packaging
-- Distribution targets (`dist:mac`, `dist:win`, `dist:linux`) run `nx build web --skip-nx-cache` and a `prepare-next-server` script before packaging; do not skip these steps
-- `NEXT_PUBLIC_API_BASE_URL` is set to `https://api.heygaia.io/api/v1/` during packaging — override via env if targeting a different backend
+- Desktop-facing web features (`window.api` in `apps/web/src/lib/electron/api.ts`) ship with the web deploy, while the preload ships with a desktop release. Make new `window.api` methods optional and feature-detect them, since older installs load the newest web app
+- Runtime deps are bundled by electron-vite (they are `devDependencies`); only native modules stay in `dependencies`. Use `import.meta.dirname`, not `__dirname` (the main bundle is ESM)
+- macOS releases are Developer ID signed and notarized in `desktop-release.yml` (secrets `MAC_DEVELOPER_ID_P12_BASE64`, `MAC_DEVELOPER_ID_P12_PASSWORD`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`); a missing secret fails the release. PR and local builds stay ad-hoc signed (`CSC_IDENTITY_AUTO_DISCOVERY=false`, `scripts/mac-sign.cjs`)
+- The API origin is `https://api.heygaia.io` in a packaged build and `http://localhost:8000` in dev; `NEXT_PUBLIC_API_BASE_URL` in the main process environment overrides both (`api-origin.ts`)
 - Path alias `@/*` maps to `./src/*`
-- Output dirs: `out/` (electron-vite build), `dist/` (electron-builder packages)
+- Output dirs: `out/` (electron-vite build), `release/<version>/` (electron-builder packages)

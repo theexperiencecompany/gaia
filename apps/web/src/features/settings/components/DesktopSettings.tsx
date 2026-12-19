@@ -1,5 +1,6 @@
 "use client";
 
+import { Switch } from "@heroui/react";
 import type { DesktopSettingsSnapshot } from "@shared/desktop-tools";
 import { useCallback, useEffect, useState } from "react";
 import { AppIconPicker } from "@/features/settings/components/desktop/AppIconPicker";
@@ -83,6 +84,28 @@ export default function DesktopSettings() {
     }
   }, []);
 
+  const handleWakeWordChange = useCallback(async (enabled: boolean) => {
+    const setWakeWordEnabled = getElectronAPI()?.setWakeWordEnabled;
+    if (!setWakeWordEnabled) return;
+    try {
+      await setWakeWordEnabled(enabled);
+      track("settings:desktop_preference_changed", {
+        setting: "wake_word",
+        enabled,
+      });
+      setSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              settings: { ...prev.settings, wakeWordEnabled: enabled },
+            }
+          : prev,
+      );
+    } catch {
+      toast.error("Could not change the wake word");
+    }
+  }, []);
+
   if (!isElectron) {
     return (
       <SettingsPage>
@@ -99,13 +122,10 @@ export default function DesktopSettings() {
   return (
     <SettingsPage>
       <SettingsSection
-        title="Shortcuts"
+        title="Assistant"
         description="Summon the assistant popup from anywhere."
       >
-        <SettingsRow
-          label="Toggle assistant popup"
-          description='Works alongside the "Hey GAIA" wake word.'
-        >
+        <SettingsRow label="Toggle assistant popup">
           {snapshot && (
             <ShortcutRecorder
               value={snapshot.settings.popupShortcut}
@@ -113,6 +133,27 @@ export default function DesktopSettings() {
             />
           )}
         </SettingsRow>
+        {snapshot && getElectronAPI()?.setWakeWordEnabled && (
+          <SettingsRow
+            label='"Hey GAIA" wake word'
+            description="Open the assistant by saying Hey GAIA. Keeps the microphone listening."
+          >
+            <Switch
+              size="sm"
+              aria-label="Hey GAIA wake word"
+              isSelected={snapshot.settings.wakeWordEnabled}
+              onChange={(enabled) => {
+                handleWakeWordChange(enabled);
+              }}
+            >
+              <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
+              </Switch.Content>
+            </Switch>
+          </SettingsRow>
+        )}
       </SettingsSection>
 
       <SettingsSection

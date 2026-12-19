@@ -20,7 +20,7 @@ export interface paths {
         post?: never;
         /**
          * Delete File Endpoint
-         * @description Delete a file from the blob store, MongoDB, and the vector index.
+         * @description Delete a file from the blob store, Postgres, and the vector index.
          */
         delete: operations["file_delete_file_endpoint"];
         options?: never;
@@ -237,8 +237,9 @@ export interface paths {
          *
          *     The first account administers the instance. Its gate is an ATOMIC CLAIM (a
          *     partial unique index on slot=admin), not check-then-create: two concurrent
-         *     first signups both read no admin, Mongo lets precisely one insert land, and
-         *     the loser gets 403 registration_closed with its half-created user row removed.
+         *     first signups both read no admin, Postgres lets precisely one insert land, and
+         *     the loser gets 403 registration_closed. The account's rows and the invite it
+         *     spends are one transaction, so a refused or failed signup leaves nothing behind.
          *
          *     Every later account is a member, admitted by a valid invite or, when the
          *     administrator has opened signup, by anyone; otherwise 403 registration_closed.
@@ -267,66 +268,6 @@ export interface paths {
          * @description Return a blob the caller may read (BLOB_AUDIENCE); local blobs honour Range requests.
          */
         get: operations["blob_get_blob"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/blogs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Blogs
-         * @description Get all blog posts with pagination and populated author details.
-         */
-        get: operations["blog_get_blogs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/blogs/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Blog
-         * @description Get a specific blog post with populated author details.
-         */
-        get: operations["blog_get_blog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/blogs/count": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Blog Count
-         * @description Get total count of blog posts.
-         */
-        get: operations["blog_get_blog_count"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2637,6 +2578,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/link-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Link Preview
+         * @description Return the preview of one link on the public allowlist; no login needed.
+         */
+        get: operations["search_link_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/oauth/callback": {
         parameters: {
             query?: never;
@@ -3876,6 +3837,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/customer-portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Customer Portal Endpoint
+         * @description Mint a Dodo customer-portal session (invoices, payment method, cancel, reactivation).
+         */
+        post: operations["payments_create_customer_portal_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/discount-codes": {
         parameters: {
             query?: never;
@@ -3888,6 +3869,46 @@ export interface paths {
          * @description Get the discount codes the clients advertise.
          */
         get: operations["payments_get_discount_codes_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/invoices/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Invoice Endpoint
+         * @description Download one of this user's invoice PDFs.
+         */
+        get: operations["payments_download_invoice_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/payment-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payment History Endpoint
+         * @description This user's charges, newest first (Dodo is the ledger).
+         */
+        get: operations["payments_get_payment_history_endpoint"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6476,7 +6497,10 @@ export interface components {
             cached_tokens: number;
             /** Count */
             count: number;
-            /** Date */
+            /**
+             * Date
+             * Format: date
+             */
             date: string;
             /** Input Tokens */
             input_tokens: number;
@@ -6542,12 +6566,6 @@ export interface components {
             status?: "success";
         };
         /**
-         * AgentType
-         * @description Agent type handling the reminder task.
-         * @enum {string}
-         */
-        AgentType: "static";
-        /**
          * ApiCallConfig
          * @description Configuration for an action that issues an HTTP request when invoked.
          */
@@ -6589,6 +6607,7 @@ export interface components {
          * @description Body for a button approval decision (approve/deny, with scope and feedback).
          */
         ApprovalDecisionRequest: {
+            args?: components["schemas"]["DraftedWorkflow"] | null;
             /**
              * Decision
              * @enum {string}
@@ -6655,9 +6674,9 @@ export interface components {
          */
         ApprovalNotification: {
             /** Approval Id */
-            approval_id: string;
+            approval_id: string | null;
             /** Conversation Id */
-            conversation_id: string;
+            conversation_id: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -7106,8 +7125,6 @@ export interface components {
             email_memory_processed?: boolean | null;
             /** Email Memory Processed At */
             email_memory_processed_at?: string | null;
-            /** First Name */
-            first_name?: string | null;
             first_steps?: components["schemas"]["FirstStepsState"] | null;
             /** Hil Preferences */
             hil_preferences?: {
@@ -7118,12 +7135,6 @@ export interface components {
             impersonator?: components["schemas"]["Impersonator"] | null;
             /** Inactive Email Count */
             inactive_email_count?: number | null;
-            /** Integration Scan States */
-            integration_scan_states?: {
-                [key: string]: unknown;
-            } | null;
-            /** Is Active */
-            is_active?: boolean | null;
             /** Last Active At */
             last_active_at?: string | null;
             /** Last Inactive Email Sent */
@@ -7136,18 +7147,18 @@ export interface components {
             name?: string | null;
             /** Notification Channel Prefs */
             notification_channel_prefs?: {
-                [key: string]: unknown;
+                [key: string]: boolean;
             } | null;
             onboarding: components["schemas"]["OnboardingStatusResponse"];
             /** Picture */
             picture?: string | null;
             /** Platform Links */
             platform_links?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["PlatformLinkRecord"];
             } | null;
             /** Platform Links Connected At */
             platform_links_connected_at?: {
-                [key: string]: unknown;
+                [key: string]: string;
             } | null;
             role?: components["schemas"]["InstanceRole"] | null;
             /** Selected Voice Id */
@@ -7162,24 +7173,6 @@ export interface components {
             user_id: string;
         } & {
             [key: string]: unknown;
-        };
-        /**
-         * AuthorDetails
-         * @description Author details model for populated team member information.
-         */
-        AuthorDetails: {
-            /** Avatar */
-            avatar?: string | null;
-            /** Id */
-            id?: string | null;
-            /** Linkedin */
-            linkedin?: string | null;
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
-            /** Twitter */
-            twitter?: string | null;
         };
         /**
          * AuthoredGateView
@@ -7384,41 +7377,6 @@ export interface components {
          * @enum {string}
          */
         BlobStoreKind: "local" | "cloudinary" | "s3";
-        /**
-         * BlogCountResponse
-         * @description Response for the total count of blog posts.
-         */
-        BlogCountResponse: {
-            /** Count */
-            count: number;
-        };
-        /**
-         * BlogPost
-         * @description Blog post response model.
-         */
-        BlogPost: {
-            /** Author Details */
-            author_details?: components["schemas"]["AuthorDetails"][] | null;
-            /** Authors */
-            authors: string[];
-            /** Category */
-            category: string;
-            /** Content */
-            content: string;
-            /** Date */
-            date: string;
-            /**
-             * Id
-             * @description Unique identifier for the blog post
-             */
-            id: string;
-            /** Image */
-            image?: string | null;
-            /** Slug */
-            slug: string;
-            /** Title */
-            title: string;
-        };
         /** Body_bot_transcribe_bot_audio */
         Body_bot_transcribe_bot_audio: {
             /** File */
@@ -7744,7 +7702,8 @@ export interface components {
             briefing_id: string;
             /**
              * Date
-             * @description User-local YYYY-MM-DD.
+             * Format: date
+             * @description The user-local day.
              */
             date: string;
             /** @description The edition image; None for a quiet note. */
@@ -8011,7 +7970,10 @@ export interface components {
             calendar: components["schemas"]["BriefingEvent"][];
             /** Caption */
             caption: string;
-            /** Date */
+            /**
+             * Date
+             * Format: date
+             */
             date: string;
             /** @default edition */
             form: components["schemas"]["BriefForm"];
@@ -8165,7 +8127,7 @@ export interface components {
              */
             created_at: string;
             /** Delivered Channels */
-            delivered_channels: string[];
+            delivered_channels: (components["schemas"]["NotificationChannel"] | ("push" | "conversation"))[];
             left_out: components["schemas"]["EditionLeftOut"];
             /** Opened At */
             opened_at: string | null;
@@ -8323,8 +8285,7 @@ export interface components {
             domain: string;
             /** Expires At */
             expires_at: string | null;
-            /** Source */
-            source: string | null;
+            source: components["schemas"]["BrowserLoginSource"] | null;
             /** Source Browser */
             source_browser: string | null;
             /** Source Ip */
@@ -8332,6 +8293,15 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /**
+         * BrowserLoginSource
+         * @description Where a saved login came from.
+         *
+         *     Absent for logins acquired by browsing; stamped on the per-host docs the
+         *     gaia connect CLI import writes.
+         * @enum {string}
+         */
+        BrowserLoginSource: "import";
         /**
          * BrowserResultSnapshot
          * @description Immutable snapshot of the final result for the task record.
@@ -8510,8 +8480,7 @@ export interface components {
             frames: components["schemas"]["BrowserTaskFrame"][];
             /** Id */
             id: string;
-            /** Source */
-            source: string;
+            source: components["schemas"]["ConversationSource"] | null;
             status: components["schemas"]["BrowserSessionStatus"];
             /** Steps */
             steps: number;
@@ -8958,7 +8927,7 @@ export interface components {
          */
         ChannelConfig: {
             /** Channel Type */
-            channel_type: string;
+            channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Config */
             config?: {
                 [key: string]: unknown;
@@ -8982,16 +8951,11 @@ export interface components {
          */
         ChannelDeliveryStatus: {
             /** Channel Type */
-            channel_type: string;
+            channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Delivered At */
             delivered_at?: string | null;
             /** Error Message */
             error_message?: string | null;
-            /**
-             * Retry Count
-             * @default 0
-             */
-            retry_count?: number;
             /**
              * Skipped
              * @default false
@@ -9661,15 +9625,10 @@ export interface components {
              */
             is_onboarding_demo?: boolean;
             /**
-             * Is System Generated
-             * @default false
-             */
-            is_system_generated?: boolean | null;
-            /**
              * Is Unread
              * @default false
              */
-            is_unread?: boolean | null;
+            is_unread?: boolean;
             source: components["schemas"]["ConversationSource"];
             system_purpose?: components["schemas"]["SystemPurpose"] | null;
         };
@@ -9708,13 +9667,22 @@ export interface components {
             createdAt: string | null;
             /** Description */
             description: string | null;
-            /** Is System Generated */
-            is_system_generated: boolean | null;
-            /** Is Unread */
-            is_unread: boolean | null;
+            /**
+             * Is System Generated
+             * @description Whether GAIA created this conversation itself: exactly when it has a system purpose.
+             */
+            readonly is_system_generated: boolean;
+            /**
+             * Is Unread
+             * @default false
+             */
+            is_unread: boolean;
             source: components["schemas"]["ConversationSource"] | null;
-            /** Starred */
-            starred: boolean | null;
+            /**
+             * Starred
+             * @default false
+             */
+            starred: boolean;
             system_purpose: components["schemas"]["SystemPurpose"] | null;
             /** Updatedat */
             updatedAt: string | null;
@@ -9763,17 +9731,26 @@ export interface components {
              * @default false
              */
             has_older: boolean;
-            /** Is System Generated */
-            is_system_generated: boolean | null;
-            /** Is Unread */
-            is_unread: boolean | null;
+            /**
+             * Is System Generated
+             * @description Whether GAIA created this conversation itself: exactly when it has a system purpose.
+             */
+            readonly is_system_generated: boolean;
+            /**
+             * Is Unread
+             * @default false
+             */
+            is_unread: boolean;
             /** Items */
             items: (components["schemas"]["UserItem"] | components["schemas"]["ReplyItem"] | components["schemas"]["WorkItem"] | components["schemas"]["NoticeItem"] | components["schemas"]["WorkflowFiredItem"] | components["schemas"]["TodoWokeItem"])[];
             /** Listed */
             listed: boolean;
             source: components["schemas"]["ConversationSource"] | null;
-            /** Starred */
-            starred: boolean | null;
+            /**
+             * Starred
+             * @default false
+             */
+            starred: boolean;
             state: components["schemas"]["StateFrame"];
             system_purpose: components["schemas"]["SystemPurpose"] | null;
             /** Todo Id */
@@ -9953,14 +9930,12 @@ export interface components {
          * @description Request model for creating a new reminder.
          */
         CreateReminderRequest: {
-            /** @description Agent handling the reminder task (static only) */
-            agent: components["schemas"]["AgentType"];
             /**
              * Max Occurrences
              * @description Maximum number of executions (optional)
              */
             max_occurrences?: number | null;
-            /** @description Task-specific data for static reminder */
+            /** @description The title and body the user reads */
             payload: components["schemas"]["StaticReminderPayload"];
             /**
              * Repeat
@@ -10063,11 +10038,6 @@ export interface components {
              */
             description?: string | null;
             /**
-             * Draft Id
-             * @description The chat draft this workflow was created from, so what waited on it resumes.
-             */
-            draft_id?: string | null;
-            /**
              * Generate Immediately
              * @description Generate steps immediately vs background
              * @default false
@@ -10085,15 +10055,9 @@ export interface components {
             icon_color?: string | null;
             /**
              * Integration Ids
-             * @description Integration ids this workflow uses — picked by the user or identified from intent. Scopes the tool palette when generating steps.
+             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
              */
             integration_ids?: string[] | null;
-            /**
-             * Is System Workflow
-             * @description Auto-provisioned by GAIA when an integration is connected.
-             * @default false
-             */
-            is_system_workflow?: boolean;
             /**
              * Prompt
              * @description Detailed execution instructions for the AI
@@ -10166,6 +10130,17 @@ export interface components {
              * @description Whether the expression is an acceptable recurring schedule
              */
             valid: boolean;
+        };
+        /**
+         * CustomerPortalLink
+         * @description A hosted Dodo portal session: invoices, payment method, cancel, reactivation.
+         */
+        CustomerPortalLink: {
+            /**
+             * Url
+             * @description Dodo customer portal URL
+             */
+            url: string;
         };
         /**
          * CustomIntegrationConnectionResult
@@ -10872,6 +10847,51 @@ export interface components {
             todo_count: number;
         };
         /**
+         * DraftedWorkflow
+         * @description A workflow as the user reviews it before it is created: what an approval of a draft may carry.
+         */
+        DraftedWorkflow: {
+            /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
+            delivery: components["schemas"]["WorkflowDelivery"];
+            /**
+             * Description
+             * @description Short optional display description (1-2 sentences)
+             */
+            description?: string | null;
+            /**
+             * Icon
+             * @description User-chosen icon slug (gaia-icons component name)
+             */
+            icon?: string | null;
+            /**
+             * Icon Color
+             * @description Hex color for the user-chosen icon
+             */
+            icon_color?: string | null;
+            /**
+             * Integration Ids
+             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
+             */
+            integration_ids?: string[] | null;
+            /**
+             * Prompt
+             * @description Detailed execution instructions for the AI
+             */
+            prompt: string;
+            /**
+             * Runs Only When
+             * @description GAIA's drafted condition for an integration trigger, stored as GAIA's gate
+             */
+            runs_only_when?: string | null;
+            /**
+             * Title
+             * @description Title of the workflow
+             */
+            title: string;
+            /** @description Trigger configuration */
+            trigger_config: components["schemas"]["TriggerConfig"];
+        };
+        /**
          * EditionChoice
          * @description Where the user put a daily edition family: in the rotation, out of it, or a favourite.
          * @enum {string}
@@ -11499,7 +11519,7 @@ export interface components {
         };
         /**
          * FileDeletedResponse
-         * @description Result of removing a file from Mongo, Cloudinary, and the vector index.
+         * @description Result of removing a file from Postgres, Cloudinary, and the vector index.
          */
         FileDeletedResponse: {
             /**
@@ -11520,11 +11540,10 @@ export interface components {
         };
         /**
          * FileDocument
-         * @description An uploaded file's metadata as stored in the ``files`` collection.
+         * @description An uploaded file's metadata as stored in the ``files`` table.
          *
-         *     User-scoped and addressed by the business ``file_id`` (a UUID); the Mongo
-         *     ``_id`` (ObjectId) rides along as ``id`` because the update endpoint still
-         *     returns it. ``updated_at`` is stamped by the base on every write.
+         *     User-scoped and addressed by the business ``file_id`` (a UUID), which keys the
+         *     row. The touch_updated_at trigger stamps ``updated_at`` on every write.
          */
         FileDocument: {
             /** Conversation Id */
@@ -11540,11 +11559,6 @@ export interface components {
             file_id: string;
             /** Filename */
             filename: string;
-            /**
-             * Id
-             * @default
-             */
-            id?: string;
             /** Page Wise Summary */
             page_wise_summary?: {
                 [key: string]: unknown;
@@ -11837,11 +11851,6 @@ export interface components {
              * @default false
              */
             is_unread: boolean;
-            /**
-             * Isthread
-             * @default false
-             */
-            isThread: boolean;
             /** Labelids */
             labelIds: string[];
             /**
@@ -12679,8 +12688,6 @@ export interface components {
          * @description The integration_list_data card: the marketplace integrations a list search suggested.
          */
         IntegrationListCard: {
-            /** Hassuggestions */
-            hasSuggestions: boolean;
             /** Suggested */
             suggested: components["schemas"]["SuggestedIntegrationCard"][];
         };
@@ -13200,6 +13207,12 @@ export interface components {
             task_id: string;
         };
         /**
+         * LiveViewCloseCode
+         * @description Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.
+         * @enum {integer}
+         */
+        LiveViewCloseCode: 4404;
+        /**
          * LiveViewTokenResponse
          * @description A short-lived takeover token for opening the cross-origin live view.
          */
@@ -13209,6 +13222,11 @@ export interface components {
              * @description Seconds until the token expires.
              */
             expires_in: number;
+            /**
+             * @description The close code the live view ends with once the session is gone: never redial it.
+             * @default 4404
+             */
+            session_gone_code: components["schemas"]["LiveViewCloseCode"];
             /** Token */
             token: string;
         };
@@ -13236,30 +13254,28 @@ export interface components {
              */
             has_older: boolean;
             /**
-             * Id
-             * @default
-             */
-            id: string;
-            /**
              * Is Onboarding Demo
              * @default false
              */
             is_onboarding_demo: boolean;
             /**
              * Is System Generated
-             * @default false
+             * @description Whether GAIA created this conversation itself: exactly when it has a system purpose.
              */
-            is_system_generated: boolean | null;
+            readonly is_system_generated: boolean;
             /**
              * Is Unread
              * @default false
              */
-            is_unread: boolean | null;
+            is_unread: boolean;
             /** Items */
             items: (components["schemas"]["UserItem"] | components["schemas"]["ReplyItem"] | components["schemas"]["WorkItem"] | components["schemas"]["NoticeItem"] | components["schemas"]["WorkflowFiredItem"] | components["schemas"]["TodoWokeItem"])[];
             source: components["schemas"]["ConversationSource"];
-            /** Starred */
-            starred: boolean | null;
+            /**
+             * Starred
+             * @default false
+             */
+            starred: boolean;
             state: components["schemas"]["StateFrame"];
             system_purpose: components["schemas"]["SystemPurpose"] | null;
             /** Todo Id */
@@ -13890,10 +13906,10 @@ export interface components {
              */
             root_id: string | null;
             /**
-             * Source Id
-             * @description Source identifier (conversation ID, email ID, ...)
+             * Source Conversation Id
+             * @description The conversation this memory was learned from, while it exists
              */
-            source_id: string | null;
+            source_conversation_id: string | null;
             /**
              * @description Where this memory was ingested from
              * @default conversation
@@ -14464,6 +14480,8 @@ export interface components {
             isFeatured?: boolean;
             /** Ispublic */
             isPublic?: boolean | null;
+            /** Lastverifiedat */
+            lastVerifiedAt?: string | null;
             /**
              * Managedby
              * @enum {string}
@@ -14479,6 +14497,7 @@ export interface components {
             origin?: "code" | "instance" | "user";
             /** Publishedat */
             publishedAt?: string | null;
+            readIssue?: components["schemas"]["ReadIssue"] | null;
             /**
              * Requiresauth
              * @default false
@@ -14555,21 +14574,12 @@ export interface components {
         };
         /** NoteResponse */
         NoteResponse: {
-            /**
-             * Auto Created
-             * @default false
-             */
-            auto_created?: boolean;
             /** Content */
             content: string;
-            /** Description */
-            description?: string | null;
             /** Id */
             id: string;
             /** Plaintext */
             plaintext: string;
-            /** Title */
-            title?: string | null;
             /** User Id */
             user_id?: string | null;
         };
@@ -14580,8 +14590,6 @@ export interface components {
         NoteSearchResult: {
             /** Id */
             id: string;
-            /** Note Id */
-            note_id?: string | null;
             /** Plaintext */
             plaintext: string;
             /** Snippet */
@@ -14679,15 +14687,24 @@ export interface components {
             type: components["schemas"]["ActionType"];
         };
         /**
+         * NotificationChannel
+         * @description Every surface a notification can be delivered on.
+         *
+         *     Single source of truth: the preference model, the endpoint, the repository
+         *     writes and the delivery-time preference lookup all derive from these members,
+         *     so a channel cannot be honoured by delivery while staying invisible in the API.
+         * @enum {string}
+         */
+        NotificationChannel: "inapp" | "telegram" | "discord" | "whatsapp" | "slack" | "imessage" | "email";
+        /**
          * NotificationChannelView
          * @description One channel's delivery outcome as it appears on the wire.
          *
-         *     A narrower projection of ``ChannelDeliveryStatus``: ``retry_count`` is
-         *     internal and deliberately not serialized.
+         *     A narrower projection of ``ChannelDeliveryStatus``.
          */
         NotificationChannelView: {
             /** Channel Type */
-            channel_type: string;
+            channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Delivered At */
             delivered_at?: string | null;
             /** Error Message */
@@ -14765,12 +14782,10 @@ export interface components {
          * NotificationRecord
          * @description Persisted notification with its original request and per-channel statuses.
          *
-         *     Identity is the UUID ``id`` (not Mongo's ``_id``); the notification repository
-         *     sets ``identity_field = "id"``.
+         *     Identity is the UUID ``id``, stored in the ``notification_id`` column; the notification
+         *     repository sets ``identity_field = "notification_id"``.
          */
         NotificationRecord: {
-            /** Archived At */
-            archived_at?: string | null;
             /** Channels */
             channels?: components["schemas"]["ChannelDeliveryStatus"][];
             /**
@@ -14823,8 +14838,6 @@ export interface components {
              * @default 3
              */
             priority?: number;
-            /** Scheduled For */
-            scheduled_for?: string | null;
             source: components["schemas"]["NotificationSourceEnum"];
             /** @default info */
             type?: components["schemas"]["NotificationType"];
@@ -15435,6 +15448,33 @@ export interface components {
             /** Reply Id */
             reply_id: string;
         };
+        /**
+         * PaymentHistoryEntry
+         * @description One charge from Dodo's payment ledger, flattened for display.
+         *
+         *     Dodo is the ledger — nothing local records individual charges — so these are
+         *     read live from ``payments.list`` rather than a collection.
+         */
+        PaymentHistoryEntry: {
+            /**
+             * Amount
+             * @description Charged amount in the currency's minor unit
+             */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Payment Id */
+            payment_id: string;
+            /** Payment Method */
+            payment_method?: string | null;
+            /** Status */
+            status?: string | null;
+        };
         /** PaymentVerificationResponse */
         PaymentVerificationResponse: {
             /** Message */
@@ -15579,8 +15619,6 @@ export interface components {
             description: string | null;
             /** Id */
             id: string;
-            /** Source Email */
-            source_email: string | null;
             /** Title */
             title: string;
         };
@@ -15803,6 +15841,20 @@ export interface components {
              * @description Username on the platform
              */
             username: string | null;
+        };
+        /**
+         * PlatformLinkRecord
+         * @description One linked chat-platform account (a user_platform_links row); profile keys only when supplied.
+         */
+        PlatformLinkRecord: {
+            /** Display Name */
+            display_name?: string;
+            /** Id */
+            id: string;
+            /** Username */
+            username?: string;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * PlatformType
@@ -16172,7 +16224,10 @@ export interface components {
          *     The edition image draws every item, so it stays with the owner (BriefingView) too.
          */
         PublicBriefing: {
-            /** Date */
+            /**
+             * Date
+             * Format: date
+             */
             date: string;
             /** Full Url */
             full_url?: string | null;
@@ -16555,7 +16610,7 @@ export interface components {
          */
         QuestionNotification: {
             /** Conversation Id */
-            conversation_id: string;
+            conversation_id: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -16708,6 +16763,18 @@ export interface components {
             status: "ready" | "not_ready";
         };
         /**
+         * ReadIssue
+         * @description Why GAIA could not read a signed-in integration the last time it tried; stored on its record.
+         * @enum {string}
+         */
+        ReadIssue: "connect_failed" | "read_failed" | "no_read_tools";
+        /**
+         * ReadReason
+         * @description Why GAIA cannot read an integration now: a dead sign-in, or the record's read issue.
+         * @enum {string}
+         */
+        ReadReason: "signed_out" | "connect_failed" | "read_failed" | "no_read_tools";
+        /**
          * RecentlyCompletedBucket
          * @description The todos completed today; the summary card never offers to expand it.
          */
@@ -16726,51 +16793,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-        };
-        /**
-         * RecordedCall
-         * @description One tool call as it actually ran, recorded by app.agents.tools.invocation.
-         *
-         *     args is what makes this useful: it is the material an agent reads to author
-         *     a playbook, and the cursor a later run picks up from.
-         */
-        RecordedCall: {
-            /** Account */
-            account?: string | null;
-            /** Args */
-            args?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Failed
-             * @default false
-             */
-            failed?: boolean;
-            /**
-             * Proxied
-             * @default false
-             */
-            proxied?: boolean;
-            /**
-             * Replayed
-             * @default false
-             */
-            replayed?: boolean;
-            /**
-             * Result Digest
-             * @description Bounded result summary
-             * @default
-             */
-            result_digest?: string;
-            /** Subagent Id */
-            subagent_id?: string | null;
-            /**
-             * Tool Category
-             * @default
-             */
-            tool_category?: string;
-            /** Tool Name */
-            tool_name: string;
         };
         /**
          * RecordTarget
@@ -17130,11 +17152,6 @@ export interface components {
              */
             force_different_tools?: boolean;
             /**
-             * Instruction
-             * @description Instruction for how to modify the workflow
-             */
-            instruction: string;
-            /**
              * Integration Ids
              * @description Integration ids to scope regeneration; falls back to the workflow's own.
              */
@@ -17213,7 +17230,7 @@ export interface components {
              */
             kind: "reminder";
             /** Reminder Id */
-            reminder_id: string;
+            reminder_id: string | null;
         };
         /**
          * ReminderResponse
@@ -17224,8 +17241,6 @@ export interface components {
          *     call site: it is a property of this model, not of one conversion.
          */
         ReminderResponse: {
-            /** @description Agent responsible for this reminder task */
-            agent: components["schemas"]["AgentType"];
             /**
              * Created At
              * @description Creation timestamp
@@ -17246,13 +17261,8 @@ export interface components {
              * @description Number of times this reminder has been executed
              */
             occurrence_count: number;
-            /**
-             * Payload
-             * @description Task-specific data
-             */
-            payload: components["schemas"]["StaticReminderPayload"] | {
-                [key: string]: unknown;
-            };
+            /** @description What the reminder says */
+            payload: components["schemas"]["StaticReminderPayload"];
             /**
              * Repeat
              * @description Cron expression for recurring tasks
@@ -17287,6 +17297,22 @@ export interface components {
          * @enum {string}
          */
         RenderMode: "frame_active" | "image" | "image_svg" | "pdf" | "text" | "media" | "download";
+        /**
+         * RepeatCooldown
+         * @description Hold off a repeat of one subject: an event whose key fields match one that fired within seconds.
+         */
+        RepeatCooldown: {
+            /**
+             * Key Fields
+             * @description Payload fields from the trigger's matchable catalog that name what an event is about
+             */
+            key_fields: string[];
+            /**
+             * Seconds
+             * @description How long one subject's fire holds off its repeats
+             */
+            seconds: number;
+        };
         /**
          * ReplyDeltaFrame
          * @description Streamed content of one comms attempt; reply_id is None until its reply entry exists.
@@ -17448,6 +17474,24 @@ export interface components {
             /** Target */
             target: string;
         };
+        /**
+         * RunEndReason
+         * @description Why a run that did not succeed ended; a successful or running one has none.
+         * @enum {string}
+         */
+        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "playbook_fallback_failed";
+        /**
+         * RunMode
+         * @description Which path carried a run: the agent, a playbook replay, or a system pipeline.
+         * @enum {string}
+         */
+        RunMode: "replay" | "agent" | "heal" | "replay_fallback" | "system";
+        /**
+         * RunPathReason
+         * @description Why a run took its path: the playbook check's verdict, stored on the run and on its wide event.
+         * @enum {string}
+         */
+        RunPathReason: "wait_met" | "lookup_failed" | "no_playbook" | "stale_workflow_hash" | "heal_attempts_exhausted" | "heal" | "stopped_by_user" | "workflow_hash_match" | "replay_stopped" | "replay_suspect";
         /** SandboxExecuteRequest */
         SandboxExecuteRequest: {
             /** Data */
@@ -17515,12 +17559,6 @@ export interface components {
          * @enum {string}
          */
         ScheduleRejection: "wrong_field_count" | "unparseable" | "too_frequent" | "never_fires";
-        /**
-         * ScoutSkipReason
-         * @description Why a scout contributed nothing to this brief.
-         * @enum {string}
-         */
-        ScoutSkipReason: "failed" | "budget" | "learn_deferred" | "backoff" | "source_failed" | "no_read_only_tools" | "unknown_integration" | "signed_out" | "out_of_time" | "free_plan" | "dormant";
         /**
          * ScreenFrame
          * @description The screen a connection opens on: its newest page, or only what is new or changed since the client's after.
@@ -18044,7 +18082,7 @@ export interface components {
          */
         SentNotificationCard: {
             /** Delivered Channels */
-            delivered_channels: string[];
+            delivered_channels: (components["schemas"]["NotificationChannel"] | ("push" | "conversation"))[];
             /** Message */
             message: string;
             /** Notification Id */
@@ -18212,12 +18250,9 @@ export interface components {
         };
         /**
          * Skill
-         * @description A skill tracked in MongoDB with a flat schema.
+         * @description An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
          *
-         *     All metadata fields (name, description, target, etc.) live at the
-         *     top level alongside ownership and installation tracking fields.
-         *     System skills use user_id="system"; user skills use the actual user ID.
-         *     ``id`` (the stringified ``_id``, a UUID) is inherited from ``MongoDocument``.
+         *     A system skill has no owner. The id is a UUID, not an ObjectId.
          */
         Skill: {
             /**
@@ -18251,13 +18286,15 @@ export interface components {
              * @description List of files in the skill folder (e.g., SKILL.md, scripts/run.py)
              */
             files: string[];
-            /**
-             * Id
-             * @default
-             */
+            /** Id */
             id: string;
             /** Installed At */
-            installed_at: string | null;
+            installed_at: string;
+            /**
+             * Integration Id
+             * @description The integration whose agent runs this skill; None for the executor
+             */
+            integration_id: string | null;
             /**
              * License
              * @description License name or reference
@@ -18285,16 +18322,15 @@ export interface components {
             /**
              * Target
              * @description Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)
-             * @default executor
              */
-            target: string;
+            readonly target: string;
             /** Updated At */
-            updated_at: string | null;
+            updated_at: string;
             /**
              * User Id
-             * @description User who installed this skill, or 'system' for system skills
+             * @description The user who installed this skill; None for a system skill
              */
-            user_id: string;
+            user_id: string | null;
             /**
              * Vfs Path
              * @description Logical storage path for this skill
@@ -18605,7 +18641,7 @@ export interface components {
         };
         /**
          * StaticReminderPayload
-         * @description Payload for STATIC agent reminders.
+         * @description What a reminder delivers: the message the user reads.
          */
         StaticReminderPayload: {
             /**
@@ -18728,22 +18764,31 @@ export interface components {
         };
         /**
          * SubscriptionDocument
-         * @description A subscription as stored in the ``subscriptions`` collection.
+         * @description A subscription as stored in the subscriptions table.
          *
-         *     Global (webhook updates key on ``dodo_subscription_id`` with no user in scope);
-         *     ``user_id`` is a plain field. ``id`` is the stringified Mongo ``_id`` — kept so
-         *     the status endpoint returns the same id it did before the repository.
-         *     ``extra="allow"`` preserves the many Dodo billing fields verbatim in responses.
+         *     Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
+         *     plain field. id is the row id the status endpoint has always returned. Every field Dodo
+         *     hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
          */
         SubscriptionDocument: {
-            /** Cancel At Next Billing Date */
-            cancel_at_next_billing_date?: boolean | null;
+            /**
+             * Cancel At Next Billing Date
+             * @default false
+             */
+            cancel_at_next_billing_date?: boolean;
             /** Cancelled At */
             cancelled_at?: string | null;
-            /** Created At */
-            created_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
             /** Currency */
             currency?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Discount Id */
+            discount_id?: string | null;
             /** Dodo Subscription Id */
             dodo_subscription_id: string;
             /**
@@ -18755,6 +18800,8 @@ export interface components {
             last_event_at?: string | null;
             /** Next Billing Date */
             next_billing_date?: string | null;
+            /** Payment Frequency Count */
+            payment_frequency_count?: number | null;
             /** Payment Frequency Interval */
             payment_frequency_interval?: string | null;
             /** Previous Billing Date */
@@ -18765,17 +18812,16 @@ export interface components {
             quantity?: number | null;
             /** Recurring Pre Tax Amount */
             recurring_pre_tax_amount?: number | null;
-            /**
-             * Status
-             * @default pending
-             */
-            status?: string;
+            /** @default pending */
+            status?: components["schemas"]["SubscriptionStatus"];
+            /** Subscription Period Count */
+            subscription_period_count?: number | null;
+            /** Subscription Period Interval */
+            subscription_period_interval?: string | null;
             /** Updated At */
             updated_at?: string | null;
             /** User Id */
             user_id: string;
-        } & {
-            [key: string]: unknown;
         };
         /**
          * SubscriptionResolution
@@ -18813,7 +18859,6 @@ export interface components {
             /**
              * Id
              * @description Unique identifier for the subtask
-             * @default
              */
             id?: string;
             /**
@@ -18838,7 +18883,6 @@ export interface components {
             /**
              * Id
              * @description Unique identifier for the subtask
-             * @default
              */
             id: string;
             /**
@@ -19042,12 +19086,6 @@ export interface components {
             total: number;
         };
         /**
-         * SupportRequestPriority
-         * @description Priority levels for support requests.
-         * @enum {string}
-         */
-        SupportRequestPriority: "low" | "medium" | "high" | "urgent";
-        /**
          * SupportRequestResponse
          * @description Response model for support requests.
          */
@@ -19074,32 +19112,10 @@ export interface components {
              */
             id: string;
             /**
-             * Metadata
-             * @description Additional metadata
-             */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /**
-             * @description Priority level
-             * @default medium
-             */
-            priority?: components["schemas"]["SupportRequestPriority"];
-            /**
-             * Resolved At
-             * @description Resolution timestamp
-             */
-            resolved_at?: string | null;
-            /**
              * @description Current status
              * @default open
              */
             status?: components["schemas"]["SupportRequestStatus"];
-            /**
-             * Tags
-             * @description Tags for categorization
-             */
-            tags?: string[];
             /**
              * Ticket Id
              * @description Human-readable ticket ID
@@ -19250,7 +19266,7 @@ export interface components {
          * @description Why a system-generated conversation was created.
          * @enum {string}
          */
-        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "other";
+        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "holo_card" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
          * @description Connecting an integration set up its system workflows.
@@ -19447,7 +19463,7 @@ export interface components {
             /** Retry Count */
             retry_count: number;
             /** Todo Id */
-            todo_id: string;
+            todo_id: string | null;
         };
         /**
          * TodoistNewTaskCreatedConfig
@@ -19540,6 +19556,12 @@ export interface components {
              */
             project_id?: string | null;
             /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps?: boolean;
+            /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
              */
@@ -19591,7 +19613,7 @@ export interface components {
              */
             kind: "todo";
             /** Todo Id */
-            todo_id: string;
+            todo_id: string | null;
         };
         /**
          * TodoProgressCard
@@ -19732,6 +19754,12 @@ export interface components {
              * @description Project ID the todo belongs to
              */
             project_id: string | null;
+            /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps: boolean;
             /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
@@ -19878,7 +19906,7 @@ export interface components {
             /** Subscription Id */
             subscription_id: string;
             /** Todo Id */
-            todo_id: string;
+            todo_id: string | null;
         };
         /**
          * TodoUpdateRequest
@@ -20270,12 +20298,6 @@ export interface components {
              */
             cron_expression?: string | null;
             /**
-             * Enabled
-             * @description Whether the trigger is enabled
-             * @default true
-             */
-            enabled?: boolean;
-            /**
              * Next Run
              * @description Next scheduled execution time
              */
@@ -20411,6 +20433,8 @@ export interface components {
              * @description The subscription ends after this many fires; None for no limit
              */
             max_fires: number | null;
+            /** @description Drops an event about a subject that already fired this watch recently */
+            repeat_cooldown: components["schemas"]["RepeatCooldown"] | null;
             resolution: components["schemas"]["SubscriptionResolution"];
             /** @default active */
             status: components["schemas"]["TriggerSubscriptionStatus"];
@@ -20644,7 +20668,7 @@ export interface components {
         UnreadSource: {
             /** App */
             app: string;
-            reason: components["schemas"]["ScoutSkipReason"];
+            reason: components["schemas"]["ReadReason"];
         };
         /**
          * UpdateCustomIntegrationRequest
@@ -20805,8 +20829,6 @@ export interface components {
          * @description Request model for updating an existing reminder.
          */
         UpdateReminderRequest: {
-            /** @description Agent handling the reminder task (optional) */
-            agent?: components["schemas"]["AgentType"] | null;
             /**
              * Max Occurrences
              * @description Maximum number of executions
@@ -21145,6 +21167,8 @@ export interface components {
              * @default false
              */
             is_subscribed: boolean;
+            /** @description Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null */
+            latest_subscription: components["schemas"]["SubscriptionDocument"] | null;
             /** @description Legacy field - check current_plan */
             plan_type: components["schemas"]["PlanType"] | null;
             /** @description Legacy field - check subscription */
@@ -21512,14 +21536,14 @@ export interface components {
          */
         WorkflowCompletedNotification: {
             /** Conversation Id */
-            conversation_id: string;
+            conversation_id: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "workflow_completed";
             /** Workflow Id */
-            workflow_id: string;
+            workflow_id: string | null;
         };
         /**
          * WorkflowCreatedCard
@@ -21572,8 +21596,6 @@ export interface components {
         WorkflowCreatedTriggerConfig: {
             /** Cron Expression */
             cron_expression: string | null;
-            /** Enabled */
-            enabled: boolean;
             /** Timezone */
             timezone: string | null;
             /** Trigger Name */
@@ -21635,7 +21657,7 @@ export interface components {
         };
         /**
          * WorkflowDraftData
-         * @description The workflow_draft card the user reviews before the workflow is created.
+         * @description A workflow_draft card from before drafts were asked as approvals; kept so old chats still render.
          */
         WorkflowDraftData: {
             /** Cron Expression */
@@ -21643,8 +21665,6 @@ export interface components {
             delivery: components["schemas"]["WorkflowDelivery"];
             /** Direct Create */
             direct_create: boolean;
-            /** Draft Id */
-            draft_id: string;
             /** Integration Ids */
             integration_ids: string[];
             /** Prompt */
@@ -21674,11 +21694,15 @@ export interface components {
              * @description Conversation containing the full execution
              */
             conversation_id: string | null;
+            /** @description How the result reached the user; None when nothing was delivered */
+            delivery: components["schemas"]["WorkflowDelivery"] | null;
             /**
              * Duration Seconds
              * @description Execution duration in seconds
              */
             duration_seconds: number | null;
+            /** @description Why the run failed or was skipped; None while it runs or succeeded */
+            end_reason: components["schemas"]["RunEndReason"] | null;
             /**
              * Error Message
              * @description Error message if execution failed
@@ -21689,6 +21713,28 @@ export interface components {
              * @description Unique execution identifier
              */
             execution_id: string;
+            /**
+             * Notification Id
+             * @description The notification that carried the result
+             */
+            notification_id: string | null;
+            /**
+             * Playbook Id
+             * @description The playbook the run replayed or healed
+             */
+            playbook_id: string | null;
+            /** @description Why the run took its path, as the playbook check decided */
+            playbook_reason: components["schemas"]["RunPathReason"] | null;
+            /**
+             * @description Which path carried the run; agent until one is chosen
+             * @default agent
+             */
+            run_mode: components["schemas"]["RunMode"];
+            /**
+             * Scheduled For
+             * @description The schedule occurrence the run fired for
+             */
+            scheduled_for: string | null;
             /**
              * Started At
              * Format: date-time
@@ -21707,14 +21753,11 @@ export interface components {
              * @description Brief summary of what the execution accomplished
              */
             summary: string | null;
-            /** Trace */
-            trace: components["schemas"]["RecordedCall"][];
             /**
-             * Trigger Type
-             * @description What triggered the execution: manual, schedule, or integration name
+             * @description What triggered the execution: manual, schedule, integration, or a tracked todo
              * @default manual
              */
-            trigger_type: string;
+            trigger_type: components["schemas"]["TriggerType"];
             /**
              * User Id
              * @description ID of the user who owns the workflow
@@ -21791,7 +21834,7 @@ export interface components {
              */
             kind: "workflow_failed";
             /** Workflow Id */
-            workflow_id: string;
+            workflow_id: string | null;
         };
         /**
          * WorkflowFiredItem
@@ -21846,7 +21889,7 @@ export interface components {
             /** Missing Integrations */
             missing_integrations: string[];
             /** Workflow Id */
-            workflow_id: string;
+            workflow_id: string | null;
         };
         /**
          * WorkflowResponse
@@ -21867,8 +21910,6 @@ export interface components {
         WorkflowStatusResponse: {
             /** Activated */
             activated: boolean;
-            /** Current Step Index */
-            current_step_index: number;
             /** Error Message */
             error_message?: string | null;
             /**
@@ -21876,8 +21917,6 @@ export interface components {
              * Format: date-time
              */
             last_updated: string;
-            /** Logs */
-            logs?: string[];
             /** Progress Percentage */
             progress_percentage: number;
             /** Total Steps */
@@ -21903,8 +21942,7 @@ export interface components {
             description: string;
             /**
              * Id
-             * @description Unique identifier for the step
-             * @default
+             * @description Identifies the step within its workflow
              */
             id?: string;
             /**
@@ -21931,8 +21969,7 @@ export interface components {
             description: string;
             /**
              * Id
-             * @description Unique identifier for the step
-             * @default
+             * @description Identifies the step within its workflow
              */
             id: string;
             /**
@@ -21993,12 +22030,6 @@ export interface components {
             created_by: string | null;
             /** @description Creator info hydrated for public workflow lookups. */
             creator: components["schemas"]["WorkflowCreator"] | null;
-            /**
-             * Current Step Index
-             * @description Index of currently executing step
-             * @default 0
-             */
-            current_step_index: number;
             /** @description Why the workflow is not activated. None means the user turned it off themselves — only system-paused workflows may be resumed automatically. */
             deactivated_reason: components["schemas"]["DeactivationReason"] | null;
             /** @description How a finished run's result reaches the user: pushed now, held for the next brief, or kept silent in the workflow's conversation. Failures always notify. */
@@ -22014,11 +22045,6 @@ export interface components {
              * @description Error message if workflow failed
              */
             error_message: string | null;
-            /**
-             * Execution Logs
-             * @description Execution logs
-             */
-            execution_logs: string[];
             /**
              * Gate
              * @description The check a fired integration event must pass before this workflow runs
@@ -22059,9 +22085,8 @@ export interface components {
             /**
              * Is System Workflow
              * @description Auto-provisioned by GAIA when an integration is connected.
-             * @default false
              */
-            is_system_workflow: boolean;
+            readonly is_system_workflow: boolean;
             /**
              * Is Todo Workflow
              * @description Whether this workflow was auto-generated for a todo item
@@ -22093,20 +22118,10 @@ export interface components {
              */
             prompt: string;
             /**
-             * Repeat
-             * @description Cron expression for recurring tasks
-             */
-            repeat: string | null;
-            /**
              * Required Integrations
              * @description Integration IDs required by the workflow's steps.
              */
             required_integrations: components["schemas"]["IntegrationRef"][] | null;
-            /**
-             * Scheduled At
-             * @description Next scheduled execution time; None when the task has no schedule (e.g. a manual/integration workflow). A null value never matches the due-scan.
-             */
-            scheduled_at: string | null;
             /**
              * Slug
              * @description Human-readable URL slug derived from title. Unique among public workflows.
@@ -22168,9 +22183,9 @@ export interface components {
             updated_at: string | null;
             /**
              * User Id
-             * @description User ID who owns this workflow
+             * @description The user who owns this workflow; None for a GAIA template
              */
-            user_id: string;
+            user_id: string | null;
         };
         /**
          * WorkItem
@@ -22294,7 +22309,6 @@ export type ActivityDay = components['schemas']['ActivityDay'];
 export type AddIntegrationResponse = components['schemas']['AddIntegrationResponse'];
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
-export type AgentType = components['schemas']['AgentType'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
 export type ApprovalDecider = components['schemas']['ApprovalDecider'];
 export type ApprovalDecisionRequest = components['schemas']['ApprovalDecisionRequest'];
@@ -22324,7 +22338,6 @@ export type ArtifactStatus = components['schemas']['ArtifactStatus'];
 export type AsanaTaskTriggerConfig = components['schemas']['AsanaTaskTriggerConfig'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
 export type AuthenticatedUserResponse = components['schemas']['AuthenticatedUserResponse'];
-export type AuthorDetails = components['schemas']['AuthorDetails'];
 export type AuthoredGateView = components['schemas']['AuthoredGateView'];
 export type BargeInAccepted = components['schemas']['BargeInAccepted'];
 export type BargeInRequest = components['schemas']['BargeInRequest'];
@@ -22344,8 +22357,6 @@ export type BatchEventUpdateResponse = components['schemas']['BatchEventUpdateRe
 export type BatchSyncRequest = components['schemas']['BatchSyncRequest'];
 export type BatchSyncResponse = components['schemas']['BatchSyncResponse'];
 export type BlobStoreKind = components['schemas']['BlobStoreKind'];
-export type BlogCountResponse = components['schemas']['BlogCountResponse'];
-export type BlogPost = components['schemas']['BlogPost'];
 export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_transcribe_bot_audio'];
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
@@ -22402,6 +22413,7 @@ export type BrowserHandoffSnapshot = components['schemas']['BrowserHandoffSnapsh
 export type BrowserImportRequest = components['schemas']['BrowserImportRequest'];
 export type BrowserImportResponse = components['schemas']['BrowserImportResponse'];
 export type BrowserLoginResponse = components['schemas']['BrowserLoginResponse'];
+export type BrowserLoginSource = components['schemas']['BrowserLoginSource'];
 export type BrowserResultSnapshot = components['schemas']['BrowserResultSnapshot'];
 export type BrowserSessionSnapshot = components['schemas']['BrowserSessionSnapshot'];
 export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus'];
@@ -22502,6 +22514,7 @@ export type CreateWorkflowRequest = components['schemas']['CreateWorkflowRequest
 export type CredentialProviderName = components['schemas']['CredentialProviderName'];
 export type CredentialSource = components['schemas']['CredentialSource'];
 export type CronValidationResponse = components['schemas']['CronValidationResponse'];
+export type CustomerPortalLink = components['schemas']['CustomerPortalLink'];
 export type CustomIntegrationConnectionResult = components['schemas']['CustomIntegrationConnectionResult'];
 export type DailyBriefDays = components['schemas']['DailyBriefDays'];
 export type DailyBriefSettings = components['schemas']['DailyBriefSettings'];
@@ -22544,6 +22557,7 @@ export type DispatchErrorKind = components['schemas']['DispatchErrorKind'];
 export type DisplayState = components['schemas']['DisplayState'];
 export type DodoWebhookAckResponse = components['schemas']['DodoWebhookAckResponse'];
 export type DormantTodosNotification = components['schemas']['DormantTodosNotification'];
+export type DraftedWorkflow = components['schemas']['DraftedWorkflow'];
 export type EditionChoice = components['schemas']['EditionChoice'];
 export type EditionFamily = components['schemas']['EditionFamily'];
 export type EditionImage = components['schemas']['EditionImage'];
@@ -22681,6 +22695,7 @@ export type LinkSettings = components['schemas']['LinkSettings'];
 export type LinkSettingsUpdate = components['schemas']['LinkSettingsUpdate'];
 export type LinkTokenInfoResponse = components['schemas']['LinkTokenInfoResponse'];
 export type LiveTask = components['schemas']['LiveTask'];
+export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
 export type LiveViewTokenResponse = components['schemas']['LiveViewTokenResponse'];
 export type LoadedConversation = components['schemas']['LoadedConversation'];
 export type LoginRequest = components['schemas']['LoginRequest'];
@@ -22759,6 +22774,7 @@ export type NoteSearchResult = components['schemas']['NoteSearchResult'];
 export type NoticeItem = components['schemas']['NoticeItem'];
 export type NotificationAction = components['schemas']['NotificationAction'];
 export type NotificationActionView = components['schemas']['NotificationActionView'];
+export type NotificationChannel = components['schemas']['NotificationChannel'];
 export type NotificationChannelView = components['schemas']['NotificationChannelView'];
 export type NotificationContent = components['schemas']['NotificationContent'];
 export type NotificationContentView = components['schemas']['NotificationContentView'];
@@ -22801,6 +22817,7 @@ export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
+export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
@@ -22821,6 +22838,7 @@ export type PlanTier = components['schemas']['PlanTier'];
 export type PlanType = components['schemas']['PlanType'];
 export type PlatformConversationResponse = components['schemas']['PlatformConversationResponse'];
 export type PlatformLinkEntry = components['schemas']['PlatformLinkEntry'];
+export type PlatformLinkRecord = components['schemas']['PlatformLinkRecord'];
 export type PlatformType = components['schemas']['PlatformType'];
 export type PollPairingRequest = components['schemas']['PollPairingRequest'];
 export type PollPairingResponse = components['schemas']['PollPairingResponse'];
@@ -22866,9 +22884,10 @@ export type RateLimitDataGroupCard = components['schemas']['RateLimitDataGroupCa
 export type Reaction = components['schemas']['Reaction'];
 export type ReactionBy = components['schemas']['ReactionBy'];
 export type ReadinessResponse = components['schemas']['ReadinessResponse'];
+export type ReadIssue = components['schemas']['ReadIssue'];
+export type ReadReason = components['schemas']['ReadReason'];
 export type RecentlyCompletedBucket = components['schemas']['RecentlyCompletedBucket'];
 export type ReconnectAccount = components['schemas']['ReconnectAccount'];
-export type RecordedCall = components['schemas']['RecordedCall'];
 export type RecordTarget = components['schemas']['RecordTarget'];
 export type RecurrenceData = components['schemas']['RecurrenceData'];
 export type RecurrenceRule = components['schemas']['RecurrenceRule'];
@@ -22897,6 +22916,7 @@ export type RegistrationPolicyResponse = components['schemas']['RegistrationPoli
 export type ReminderNotification = components['schemas']['ReminderNotification'];
 export type ReminderResponse = components['schemas']['ReminderResponse'];
 export type RenderMode = components['schemas']['RenderMode'];
+export type RepeatCooldown = components['schemas']['RepeatCooldown'];
 export type ReplyDeltaFrame = components['schemas']['ReplyDeltaFrame'];
 export type ReplyFile = components['schemas']['ReplyFile'];
 export type ReplyItem = components['schemas']['ReplyItem'];
@@ -22907,6 +22927,9 @@ export type ResetSessionResponse = components['schemas']['ResetSessionResponse']
 export type ResetWorkflowResponse = components['schemas']['ResetWorkflowResponse'];
 export type RetractFrame = components['schemas']['RetractFrame'];
 export type RetryMessageRequest = components['schemas']['RetryMessageRequest'];
+export type RunEndReason = components['schemas']['RunEndReason'];
+export type RunMode = components['schemas']['RunMode'];
+export type RunPathReason = components['schemas']['RunPathReason'];
 export type SandboxExecuteRequest = components['schemas']['SandboxExecuteRequest'];
 export type SandboxExecuteResponse = components['schemas']['SandboxExecuteResponse'];
 export type SandboxToolSchemaRequest = components['schemas']['SandboxToolSchemaRequest'];
@@ -22915,7 +22938,6 @@ export type SaveSocialProfilesResponse = components['schemas']['SaveSocialProfil
 export type SaveWritingStyleResponse = components['schemas']['SaveWritingStyleResponse'];
 export type ScheduledTaskStatus = components['schemas']['ScheduledTaskStatus'];
 export type ScheduleRejection = components['schemas']['ScheduleRejection'];
-export type ScoutSkipReason = components['schemas']['ScoutSkipReason'];
 export type ScreenFrame = components['schemas']['ScreenFrame'];
 export type ScreenInsertFrame = components['schemas']['ScreenInsertFrame'];
 export type ScreenPatchFrame = components['schemas']['ScreenPatchFrame'];
@@ -23000,7 +23022,6 @@ export type SupportRateLimitWindow = components['schemas']['SupportRateLimitWind
 export type SupportRequestCreate = components['schemas']['SupportRequestCreate'];
 export type SupportRequestListResponse = components['schemas']['SupportRequestListResponse'];
 export type SupportRequestPagination = components['schemas']['SupportRequestPagination'];
-export type SupportRequestPriority = components['schemas']['SupportRequestPriority'];
 export type SupportRequestResponse = components['schemas']['SupportRequestResponse'];
 export type SupportRequestStatus = components['schemas']['SupportRequestStatus'];
 export type SupportRequestSubmissionResponse = components['schemas']['SupportRequestSubmissionResponse'];
@@ -23792,158 +23813,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    blog_get_blogs: {
-        parameters: {
-            query?: {
-                /** @description Include blog content in response (for list views, set to false for better performance) */
-                include_content?: boolean;
-                /** @description Number of blogs per page (1-100) */
-                limit?: number;
-                /** @description Page number (starting from 1) */
-                page?: number;
-                /** @description Search query for title, content, or tags */
-                search?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlogPost"][];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    blog_get_blog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlogPost"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    blog_get_blog_count: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlogCountResponse"];
-                };
             };
             /** @description Unprocessable Entity */
             422: {
@@ -30631,6 +30500,56 @@ export interface operations {
             };
         };
     };
+    search_link_preview: {
+        parameters: {
+            query: {
+                /** @description An https link to an allowlisted host. */
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["URLResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     mcp_mcp_oauth_callback: {
         parameters: {
             query: {
@@ -32250,7 +32169,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Filter by channel type (e.g., email, sms) */
-                channel_type?: string | null;
+                channel_type?: components["schemas"]["NotificationChannel"] | ("push" | "conversation") | null;
                 /** @description Number of notifications to return */
                 limit?: number;
                 /** @description Number of notifications to skip */
@@ -32509,7 +32428,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only mark notifications on this channel */
-                channel_type?: string | null;
+                channel_type?: components["schemas"]["NotificationChannel"] | ("push" | "conversation") | null;
             };
             header?: never;
             path?: never;
@@ -33209,6 +33128,7 @@ export interface operations {
         parameters: {
             query?: {
                 code?: string | null;
+                state?: string | null;
             };
             header?: never;
             path?: never;
@@ -33303,10 +33223,7 @@ export interface operations {
     onboarding_complete_user_onboarding: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description User's timezone identifier */
-                "x-timezone"?: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -33897,6 +33814,53 @@ export interface operations {
             };
         };
     };
+    payments_create_customer_portal_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPortalLink"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_get_discount_codes_endpoint: {
         parameters: {
             query?: never;
@@ -33931,6 +33895,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscountCodesResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_download_invoice_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_get_payment_history_endpoint: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentHistoryEntry"][];
                 };
             };
             /** @description Unprocessable Entity */

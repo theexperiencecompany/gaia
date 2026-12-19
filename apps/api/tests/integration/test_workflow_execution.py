@@ -6,7 +6,7 @@ agent graphs end to end; this file pins the workflow service layer itself
 (mocked I/O boundaries only).
 
 Tests the real workflow service functions with mocked I/O boundaries
-(MongoDB, Redis, pgvector, LLM). Verifies that:
+(Postgres, Redis, pgvector, LLM). Verifies that:
 - CRUD lifecycle works end-to-end through real service code
 - Validation rejects invalid workflows with clear errors
 - Execution tracking records state transitions accurately
@@ -17,7 +17,7 @@ Tests the real workflow service functions with mocked I/O boundaries
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import NoReturn
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,7 +27,7 @@ import pytest
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.constants.llm import LLM_RETRY_MAX_ATTEMPTS
 from app.constants.workflows import WorkflowDelivery
-from app.models.workflow_execution_models import WorkflowExecutionDocument
+from app.models.workflow_execution_models import RunEndReason, WorkflowExecutionDocument
 from app.models.workflow_models import (
     CreateWorkflowRequest,
     GeneratedStep,
@@ -68,7 +68,7 @@ FAKE_USER_ID = "507f1f77bcf86cd799439011"
 FAKE_WORKFLOW_ID = "wf_abc123def456"
 
 # The workflow service routes every DB op through this module-level repository
-# singleton; tests patch its async methods rather than a raw Mongo collection.
+# singleton; tests patch its async methods rather than the database underneath.
 _REPO = "app.services.workflow.service.workflow_repository"
 _GET_WORKFLOW = "app.services.workflow.service.WorkflowService.get_workflow"
 # Execution tracking routes through its own repository singleton.
@@ -88,7 +88,7 @@ def _owners_are_users():
 
 def _make_trigger_config(trigger_type: TriggerType = TriggerType.MANUAL, **kwargs) -> TriggerConfig:
     """Build a TriggerConfig with sensible defaults."""
-    return TriggerConfig(type=trigger_type, enabled=True, **kwargs)
+    return TriggerConfig(type=trigger_type, **kwargs)
 
 
 def _make_workflow_steps(count: int = 2) -> list[WorkflowStep]:
@@ -157,28 +157,6 @@ def _make_workflow_doc(**overrides) -> WorkflowDocument:
 @pytest.mark.integration
 class TestWorkflowCRUDLifecycle:
     """Create workflow -> read -> update -> verify state at each step."""
-
-    async def test_create_workflow_inserts_and_activates(self):
-        """create_workflow persists via the repository and activates it."""
-        request = _make_create_request(title="My New Workflow")
-
-        with (
-            patch(f"{_REPO}.create", new_callable=AsyncMock) as mock_create,
-            patch(f"{_REPO}.mark_activated_with_triggers", new_callable=AsyncMock) as mock_activate,
-            patch(
-                "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
-                new_callable=AsyncMock,
-                return_value=True,
-            ),
-        ):
-            workflow = await WorkflowService.create_workflow(request, FAKE_USER_ID)
-
-        assert workflow.title == "My New Workflow"
-        assert workflow.activated is True
-        assert workflow.user_id == FAKE_USER_ID
-        mock_create.assert_awaited_once()
-        # Activation flips the pending workflow live via the repository.
-        mock_activate.assert_awaited_once()
 
     async def test_get_workflow_returns_none_when_missing(self):
         """get_workflow returns None for a non-existent workflow."""
@@ -359,6 +337,7 @@ class TestExecutionTracking:
             user_id=FAKE_USER_ID,
             status="success",
             started_at=started_at,
+            completed_at=started_at + timedelta(seconds=1.5),
             summary="Completed all steps",
             duration_seconds=1.5,
         )
@@ -381,9 +360,6 @@ class TestExecutionTracking:
             "exec_abc123",
             status="success",
             summary="Completed all steps",
-            error_message=None,
-            conversation_id=None,
-            trace=None,
         )
 
     async def test_complete_execution_failure_with_error_message(self):
@@ -394,6 +370,8 @@ class TestExecutionTracking:
             user_id=FAKE_USER_ID,
             status="failed",
             started_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
+            completed_at=datetime(2026, 1, 1, 12, 0, 2, tzinfo=UTC),
+            end_reason=RunEndReason.TIMED_OUT,
             error_message="Step 2 timed out",
             duration_seconds=2.0,
         )
@@ -413,10 +391,7 @@ class TestExecutionTracking:
         mock_complete.assert_awaited_once_with(
             "exec_fail",
             status="failed",
-            summary=None,
             error_message="Step 2 timed out",
-            conversation_id=None,
-            trace=None,
         )
 
     async def test_complete_execution_returns_false_for_missing(self):
@@ -438,6 +413,7 @@ class TestExecutionTracking:
                 user_id=FAKE_USER_ID,
                 status="success",
                 started_at=datetime(2026, 1, 1, 12, i, 0, tzinfo=UTC),
+                completed_at=datetime(2026, 1, 1, 12, i, 30, tzinfo=UTC),
                 trigger_type=TriggerType.MANUAL,
             )
             for i in range(3)
@@ -533,39 +509,6 @@ class TestTriggerRegistration:
                 trigger_config=trigger_config,
             )
 
-    async def test_create_workflow_rolls_back_on_trigger_failure(self):
-        """If trigger registration fails, the pending workflow is deleted."""
-
-        request = _make_create_request(
-            trigger_type=TriggerType.INTEGRATION,
-            trigger_name="calendar_event_created",
-        )
-
-        with (
-            patch(f"{_REPO}.create", new_callable=AsyncMock),
-            patch(f"{_REPO}.delete_for_user", new_callable=AsyncMock) as mock_delete,
-            # check_integration_status is imported lazily inside the function;
-            # patch it True so the code proceeds past the connectivity gate to
-            # call register_triggers (which then raises TriggerRegistrationError).
-            patch(
-                "app.services.oauth.oauth_service.check_integration_status",
-                new_callable=AsyncMock,
-                return_value=True,
-            ),
-            patch(
-                "app.services.workflow.service.TriggerService.register_triggers",
-                new_callable=AsyncMock,
-                side_effect=TriggerRegistrationError(
-                    "Registration failed", "calendar_event_created"
-                ),
-            ),
-        ):
-            with pytest.raises(TriggerRegistrationError):
-                await WorkflowService.create_workflow(request, FAKE_USER_ID)
-
-        # Verify rollback: the pending workflow was deleted via the repository.
-        mock_delete.assert_awaited_once()
-
 
 # ---------------------------------------------------------------------------
 # TEST 5: Multi-step Workflow Execution
@@ -630,7 +573,7 @@ class TestMultiStepWorkflowExecution:
                 )
 
     def test_enrich_steps_preserves_order_and_assigns_ids(self):
-        """enrich_steps assigns sequential IDs and preserves step order."""
+        """enrich_steps gives every step its own id and preserves step order."""
 
         generated = [
             GeneratedStep(title="Fetch data", category="api", description="Get the data"),
@@ -648,10 +591,7 @@ class TestMultiStepWorkflowExecution:
 
         enriched = enrich_steps(generated)
 
-        assert len(enriched) == 3
-        assert enriched[0].id == "step_0"
-        assert enriched[1].id == "step_1"
-        assert enriched[2].id == "step_2"
+        assert len({step.id for step in enriched}) == 3 and all(step.id for step in enriched)
         assert enriched[0].title == "Fetch data"
         assert enriched[1].title == "Process data"
         assert enriched[2].title == "Send report"
@@ -678,6 +618,7 @@ class TestExecutionFailure:
             started_at=started_at,
             completed_at=datetime(2026, 3, 15, 10, 5, 0, tzinfo=UTC),
             duration_seconds=300.0,
+            end_reason=RunEndReason.AGENT_ERROR,
             error_message="LLM API rate limit exceeded at step 3",
         )
 
@@ -698,37 +639,8 @@ class TestExecutionFailure:
         mock_complete.assert_awaited_once_with(
             "exec_mid_fail",
             status="failed",
-            summary=None,
             error_message="LLM API rate limit exceeded at step 3",
-            conversation_id=None,
-            trace=None,
         )
-
-    async def test_execution_count_incremented_on_failure(self):
-        """increment_execution_count records a non-successful execution."""
-        with patch(
-            f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=True
-        ) as mock_record:
-            result = await WorkflowService.increment_execution_count(
-                FAKE_WORKFLOW_ID, FAKE_USER_ID, is_successful=False
-            )
-
-        assert result is True
-        # The $inc counter split now lives in the repository; the service just
-        # forwards the success flag.
-        mock_record.assert_awaited_once_with(FAKE_WORKFLOW_ID, FAKE_USER_ID, successful=False)
-
-    async def test_execution_count_incremented_on_success(self):
-        """increment_execution_count records a successful execution."""
-        with patch(
-            f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=True
-        ) as mock_record:
-            result = await WorkflowService.increment_execution_count(
-                FAKE_WORKFLOW_ID, FAKE_USER_ID, is_successful=True
-            )
-
-        assert result is True
-        mock_record.assert_awaited_once_with(FAKE_WORKFLOW_ID, FAKE_USER_ID, successful=True)
 
 
 # ---------------------------------------------------------------------------

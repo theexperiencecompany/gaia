@@ -14,6 +14,7 @@ __all__ = [
     "TodosChatOpened",
     "TodosCreated",
     "TodosDeleted",
+    "TodosAppLearnerProvisioned",
     "TodosInboxDeskProvisioned",
     "TodosOpenStateRepaired",
     "TodosRefReopened",
@@ -178,6 +179,14 @@ class TodosInboxDeskProvisioned(ServerEvent):
 
     event: ClassVar[str] = "todos:inbox_desk_provisioned"
     # One desk per user: provisioning repeats only on a reconnect race the insert dedupes.
+    budget_per_user_day: ClassVar[int] = 2
+
+
+class TodosAppLearnerProvisioned(ServerEvent):
+    """The user's app learner tracked todo exists and watches for app accounts connecting."""
+
+    event: ClassVar[str] = "todos:app_learner_provisioned"
+    # One learner per user: provisioning repeats only on a connect race the insert dedupes.
     budget_per_user_day: ClassVar[int] = 2
 
 

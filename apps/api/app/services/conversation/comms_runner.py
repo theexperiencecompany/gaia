@@ -26,6 +26,7 @@ from app.agents.middleware.summarization import (
 )
 from app.constants.conversation import (
     COMMS_CANCEL_CONFIRM_SECONDS,
+    DECIDED_NOTE_SUFFIX,
     STILL_OPEN_NOTE_SUFFIX,
     TURN_CONTEXT_ID_SUFFIX,
     WORKFLOW_RUN_REQUEST,
@@ -240,6 +241,7 @@ class CommsGraphRunner:
         messages = [
             *_turn_context(turn.opening, batch, 0),
             *attempt_messages(batch, context, thread, said),
+            *([] if batch.decided is None else [_decided_message(batch, batch.decided)]),
             *_turn_context(turn.closing, batch, len(turn.opening)),
             *([] if note is None else [_still_open_message(batch, note)]),
         ]
@@ -290,6 +292,11 @@ async def _thread(graph: CompiledAgentGraph, config: AgentRunnableConfig) -> lis
     snapshot = await graph.aget_state(config)
     values: _ThreadValues = cast(_ThreadValues, snapshot.values or {})
     return values.get("messages", [])
+
+
+def _decided_message(batch: Batch, decided: str) -> HumanMessage:
+    anchor = entry_message_id(batch.waking[0].entry.id)
+    return HumanMessage(content=decided, id=f"{anchor}{DECIDED_NOTE_SUFFIX}")
 
 
 def _still_open_message(batch: Batch, note: str) -> HumanMessage:

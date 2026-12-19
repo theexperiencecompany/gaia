@@ -1,0 +1,111 @@
+{
+  "slug": "open-assistant",
+  "name": "Open Assistant",
+  "domain": "open-assistant.io",
+  "tagline": "LAION's community chat assistant project, completed and shut down in October 2023",
+  "description": "Open Assistant was LAION's community project to build a free chat-based language model. It was declared completed on October 25, 2023 and its hosted demo is gone. GAIA is a maintained assistant that works in your email, calendar and todos, with workflows, editable memory and noncommercial self-hosting.",
+  "metaTitle": "Open Assistant Alternative: A Maintained AI Assistant",
+  "metaDescription": "Open Assistant ended in October 2023 and its demo is gone. GAIA is an active assistant for your Gmail, calendar and todos. See what replaces it.",
+  "keywords": [
+    "Open Assistant alternative",
+    "Open Assistant LAION shutdown",
+    "what happened to Open Assistant",
+    "OpenAssistant alternative",
+    "Open Assistant vs GAIA",
+    "GAIA vs Open Assistant",
+    "self-hosted AI assistant",
+    "open source chat assistant alternative"
+  ],
+  "intro": "Open Assistant was a LAION project that set out to give everyone access to a great chat-based language model, built with crowd-sourced data collection. It was released publicly in April 2023, and on October 25, 2023 its co-founder announced \"OpenAssistant is Completed!\" The repository README now says the project is finished, the online demonstration is no longer available, and the final oasst2 dataset and models remain downloadable from Hugging Face. So if you are looking for Open Assistant today, the hosted chat is gone and there is no active development to follow. GAIA is a different kind of product, and it is worth being clear about what it does and does not replace. It is not a downloadable open model. It is a maintained assistant that works inside your Gmail or Outlook, calendar, todos and 30+ other tools, runs workflows on a schedule or when something happens in a connected app, keeps a memory you can view, edit and delete, and can be self-hosted with your choice of model, including a local Ollama model, for noncommercial use.",
+  "rows": [
+    {
+      "feature": "Status",
+      "gaia": "Actively developed. Web, desktop and chat apps are available today",
+      "competitor": "Discontinued. The project was announced as completed on October 25, 2023, and the repository README says it is finished"
+    },
+    {
+      "feature": "What it is",
+      "gaia": "A proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "A community project to build an open chat-based language model, with a data collection site and a chat frontend"
+    },
+    {
+      "feature": "Hosted chat",
+      "gaia": "A hosted web app, desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+      "competitor": "The online demonstration is no longer available"
+    },
+    {
+      "feature": "Models and data",
+      "gaia": "Does not ship its own model. Hosted GAIA picks the model for you; self-hosters choose OpenAI, OpenRouter, Google Gemini, any OpenAI-compatible gateway or a local Ollama model",
+      "competitor": "The models remain available to download, and the final oasst2 dataset is published on Hugging Face"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail. It never sends mail",
+      "competitor": "Not an email product. Nothing on the project pages describes inbox handling"
+    },
+    {
+      "feature": "Calendar and todos",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook, tracks todos, and works with Todoist, Linear, Asana, ClickUp, Trello and Google Tasks",
+      "competitor": "Not described on the project pages"
+    },
+    {
+      "feature": "Workflows and memory",
+      "gaia": "Workflows run on a schedule or on new Gmail, calendar, GitHub, Slack or Linear events. Long-term memory you can view, edit and delete",
+      "competitor": "The GitHub description says it can interact with third-party systems and retrieve information dynamically. Scheduled workflows and editable memory are not described"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and any MCP server",
+      "competitor": "Not available as a maintained set of integrations"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license. Needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
+      "competitor": "The repository can be run locally with Docker for development, but the project is no longer maintained"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams. No free hosted plan and no free trial",
+      "competitor": "No hosted service to buy. Models and data can be downloaded from Hugging Face; license terms are not stated on the pages we reviewed"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Actively maintained, with a hosted app you can use today",
+    "Works inside your Gmail, Outlook, calendar and todos instead of only chatting",
+    "Runs workflows on its own, on a schedule or when something happens in a connected app",
+    "Memory you can view, edit and delete one item at a time",
+    "Source-available and self-hostable for personal and other noncommercial use, with a local model option through Ollama"
+  ],
+  "competitorAdvantages": [
+    "A community-built open dataset and downloadable models, with no vendor or subscription involved",
+    "A research project whose data collection approach and oasst2 dataset remain useful to model builders",
+    "Nothing to pay for if you only want the downloadable models, though they will not be updated"
+  ],
+  "verdict": "Open Assistant is finished, so there is nothing to sign up for and no one maintaining it. If you want its downloadable models or the oasst2 dataset for research or your own experiments, they are still on Hugging Face. If you want a working assistant that handles your email, calendar and todos, GAIA is a maintained option, with a paid hosted plan and a noncommercial self-host path.",
+  "faqs": [
+    {
+      "question": "What happened to Open Assistant?",
+      "answer": "LAION's Open Assistant was released publicly in April 2023. On October 25, 2023 the project announced \"OpenAssistant is Completed!\", and its README says the project is finished. The online demonstration is no longer available, but the models can still be downloaded and the final oasst2 dataset is on Hugging Face."
+    },
+    {
+      "question": "Can I still use Open Assistant?",
+      "answer": "The hosted chat is gone. You can download the published models and the oasst2 dataset, or run the repository locally with Docker for development, but the project is no longer maintained."
+    },
+    {
+      "question": "What is the best Open Assistant alternative?",
+      "answer": "It depends on what you wanted. For a downloadable open model, you would look at current open-weight models rather than a chat product. For a maintained assistant that handles your email, calendar and todos, GAIA works inside Gmail, Outlook and Google Calendar, runs workflows and keeps editable memory."
+    },
+    {
+      "question": "Is GAIA as open as Open Assistant was?",
+      "answer": "GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license. Self-hosting is free only for personal and other noncommercial use, plus your own model costs. A business running it needs an enterprise license."
+    },
+    {
+      "question": "Can GAIA run on a local model?",
+      "answer": "Yes, when self-hosted. GAIA supports a local Ollama model with no API key, as well as OpenAI, OpenRouter, Google Gemini and any OpenAI-compatible gateway. Voice and browser automation are not available on a self-hosted install."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "indie-hackers"
+  ]
+}

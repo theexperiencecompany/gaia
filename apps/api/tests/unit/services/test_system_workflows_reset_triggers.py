@@ -17,7 +17,7 @@ from app.services.system_workflows.provisioner import (
 MODULE = "app.services.system_workflows.provisioner"
 
 
-def _integration_trigger(trigger_name: str | None = "gmail_new_email") -> TriggerConfig:
+def _integration_trigger(trigger_name: str | None = "gmail_new_message") -> TriggerConfig:
     return TriggerConfig(type=TriggerType.INTEGRATION, trigger_name=trigger_name)
 
 
@@ -49,7 +49,7 @@ class TestReregisterTriggersForReset:
         _patch_log.error.assert_not_called()
 
     async def test_successful_registration_returns_the_new_ids(self, _patch_log: MagicMock) -> None:
-        trigger_config = _integration_trigger("gmail_new_email")
+        trigger_config = _integration_trigger("gmail_new_message")
         register = AsyncMock(return_value=["trig-1", "trig-2"])
         with patch(f"{MODULE}.TriggerService.register_triggers", register):
             result = await _reregister_triggers_for_reset(trigger_config, "wf-1", "user-1")
@@ -58,7 +58,7 @@ class TestReregisterTriggersForReset:
         register.assert_awaited_once_with(
             user_id="user-1",
             owner_id="wf-1",
-            trigger_name="gmail_new_email",
+            trigger_name="gmail_new_message",
             trigger_config=trigger_config,
         )
         _patch_log.error.assert_not_called()
@@ -66,7 +66,7 @@ class TestReregisterTriggersForReset:
     async def test_registration_exception_aborts_with_none_and_logs(
         self, _patch_log: MagicMock
     ) -> None:
-        trigger_config = _integration_trigger("gmail_new_email")
+        trigger_config = _integration_trigger("gmail_new_message")
         register = AsyncMock(side_effect=RuntimeError("composio unreachable"))
         with patch(f"{MODULE}.TriggerService.register_triggers", register):
             result = await _reregister_triggers_for_reset(trigger_config, "wf-1", "user-1")
@@ -83,7 +83,7 @@ class TestReregisterTriggersForReset:
     async def test_empty_registration_result_aborts_with_none_and_logs(
         self, _patch_log: MagicMock
     ) -> None:
-        trigger_config = _integration_trigger("gmail_new_email")
+        trigger_config = _integration_trigger("gmail_new_message")
         register = AsyncMock(return_value=[])
         with patch(f"{MODULE}.TriggerService.register_triggers", register):
             result = await _reregister_triggers_for_reset(trigger_config, "wf-1", "user-1")
@@ -101,7 +101,7 @@ class TestUnregisterOldTriggersForReset:
     async def test_no_old_trigger_ids_is_a_no_op(self, _patch_log: MagicMock) -> None:
         unregister = AsyncMock()
         with patch(f"{MODULE}.TriggerService.unregister_triggers", unregister):
-            await _unregister_old_triggers_for_reset([], "gmail_new_email", "wf-1", "user-1")
+            await _unregister_old_triggers_for_reset([], "gmail_new_message", "wf-1", "user-1")
 
         unregister.assert_not_awaited()
         _patch_log.warning.assert_not_called()
@@ -118,12 +118,12 @@ class TestUnregisterOldTriggersForReset:
         unregister = AsyncMock()
         with patch(f"{MODULE}.TriggerService.unregister_triggers", unregister):
             await _unregister_old_triggers_for_reset(
-                ["old-1", "old-2"], "gmail_new_email", "wf-1", "user-1"
+                ["old-1", "old-2"], "gmail_new_message", "wf-1", "user-1"
             )
 
         unregister.assert_awaited_once_with(
             user_id="user-1",
-            trigger_name="gmail_new_email",
+            trigger_name="gmail_new_message",
             trigger_ids=["old-1", "old-2"],
             workflow_id="wf-1",
         )
@@ -135,7 +135,7 @@ class TestUnregisterOldTriggersForReset:
         unregister = AsyncMock(side_effect=RuntimeError("composio timeout"))
         with patch(f"{MODULE}.TriggerService.unregister_triggers", unregister):
             await _unregister_old_triggers_for_reset(
-                ["old-1"], "gmail_new_email", "wf-1", "user-1"
+                ["old-1"], "gmail_new_message", "wf-1", "user-1"
             )  # must not raise
 
         _patch_log.warning.assert_called_once_with(

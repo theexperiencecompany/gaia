@@ -186,7 +186,7 @@ describe("legacy email distinct_id", () => {
     expect(posthogMock.reset).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves a Mongo-id identity alone", () => {
+  it("leaves a user-id identity alone", () => {
     posthogMock.__loaded = true;
     posthogMock.get_distinct_id.mockReturnValue(SIGNED_IN_USER.user_id);
 

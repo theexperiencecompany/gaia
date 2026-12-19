@@ -17,7 +17,7 @@ import pytest
 import time_machine
 
 from app.agents.prompts import todo_prompts
-from app.agents.tools.coding.query_json_tool import _apply_query
+from app.agents.tools.coding.query_json_tool import _apply_query, _Query
 from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.constants.desk_buckets import DeskBucket
 from app.constants.email import DEFAULT_SUMMARY_FIELDS, MessageFieldLiteral
@@ -470,9 +470,20 @@ class TestFetchInputsModelsSend:
         request = FetchMessagesInput.model_validate({"fields": ["id", "subject", "bucket"]})
         assert request.fields == ["id", "subject", "bucket"]
 
-    def test_an_unknown_field_is_still_refused(self):
-        with pytest.raises(ValueError, match="isImportant"):
-            FetchMessagesInput.model_validate({"fields": ["from", "isImportant"]})
+    @pytest.mark.regression
+    def test_an_unknown_field_is_dropped_not_refused(self):
+        # Projection is a hint: one invented field name must not fail the whole fetch.
+        request = FetchMessagesInput.model_validate({"fields": ["from", "isImportant", "body"]})
+        assert request.fields == ["from", "body"]
+
+    @pytest.mark.regression
+    def test_fields_that_are_all_unknown_fall_back_to_the_default_set(self):
+        request = FetchMessagesInput.model_validate({"fields": ["isImportant", "tab"]})
+        assert request.fields == list(DEFAULT_SUMMARY_FIELDS)
+
+    def test_an_explicit_empty_field_list_still_means_every_field(self):
+        request = FetchMessagesInput.model_validate({"fields": []})
+        assert request.fields == []
 
 
 # ---------------------------------------------------------------------------
@@ -900,15 +911,17 @@ class TestTheDesksSweep:
 
         counts = _apply_query(
             records,
-            where=[],
-            match="all",
-            fields=None,
-            sort_by=None,
-            order="desc",
-            limit=50,
-            count_only=False,
-            unique_by=None,
-            group_count_by="from_address",
+            _Query(
+                where=[],
+                match="all",
+                fields=None,
+                sort_by=None,
+                order="desc",
+                limit=50,
+                count_only=False,
+                unique_by=None,
+                group_count_by="from_address",
+            ),
         )
         assert counts == [
             {"value": "notifications@github.com", "count": 6},
@@ -1970,3 +1983,24 @@ class TestTheScopedAccountReachesEveryRequest:
             )
 
         assert requested == [FETCH_CONCURRENCY] * 2
+
+
+@pytest.mark.regression
+def test_fetch_fields_accept_the_synonyms_models_actually_send() -> None:
+    """is_unread/from_name/draft_id are spellings the model sends; canonicalize them."""
+    request = FetchMessagesInput.model_validate({"fields": ["is_unread", "from_name", "draft_id"]})
+
+    assert request.fields == ["isRead", "from", "id"]
+    thread_request = FetchThreadInput.model_validate(
+        {"thread_ids": ["t1"], "fields": ["is_unread"]}
+    )
+    assert thread_request.fields == ["isRead"]
+
+
+@pytest.mark.regression
+def test_fetch_fields_accept_camel_case_and_attachment_spellings_models_send() -> None:
+    request = FetchMessagesInput.model_validate(
+        {"fields": ["draftId", "attachmentList", "messageTimestamp"]}
+    )
+
+    assert request.fields == ["id", "attachments", "time"]

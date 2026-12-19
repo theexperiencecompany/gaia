@@ -1,4 +1,4 @@
-"""Write .env.worktree: this worktree's own ports, Mongo and Postgres databases, Redis and RabbitMQ vhost.
+"""Write .env.worktree: this worktree's own ports, Postgres database, Redis and RabbitMQ vhost.
 
 The main checkout keeps the defaults (8000/3000, the shared GAIA database). A linked
 worktree gets a slot no other worktree holds, and every port, name and URL derives from it.
@@ -30,9 +30,11 @@ TEST_SERVICES = REPO_ROOT / "scripts" / "ci" / "test-services.sh"
 DEV_COMPOSE = REPO_ROOT / "infra" / "docker" / "docker-compose.yml"
 SLOT_COUNT = 199
 PORT_STEP = 10
-# The default host side of a published port: `- "[ip:]${VAR:-8083}:8081"` or `- "8083:8081"`.
+# The default host side of a published port, behind an optional bind address given literally
+# or as a variable: `- "${BIND:-127.0.0.1}:${VAR:-8083}:8081"`, `- "ip:8083:8081"`, `- "8083:8081"`.
 _COMPOSE_HOST_PORT = re.compile(
-    r'^\s*-\s*"(?:[\d.]+:)?(?:\$\{\w+:-(\d+)\}|(\d+)):\d+"', re.MULTILINE
+    r'^\s*-\s*"(?:(?:[\d.]+|\$\{\w+:-[\d.]+\}):)?(?:\$\{\w+:-(\d+)\}|(\d+)):\d+"',
+    re.MULTILINE,
 )
 
 
@@ -109,7 +111,6 @@ class Allocation:
             # Named by offset, so a worktree keeps the databases it already filled.
             name = f"gaia_wt{self.offset}"
             lines += [
-                f"MONGO_DB_NAME={name}",
                 f"POSTGRES_URL={postgres_url_for(os.environ.get('POSTGRES_URL', DEV_POSTGRES_URL), name)}",
                 f"REDIS_URL=redis://localhost:{ports['WT_REDIS_PORT']}/0",
                 f"RABBITMQ_VHOST={name}",

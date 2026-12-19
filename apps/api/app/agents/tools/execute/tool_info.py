@@ -82,7 +82,7 @@ def contract_from(resolved: ResolvedTool, observed: ToolOutputShapeDocument | No
 async def _observed_shape(resolved: ResolvedTool) -> ToolOutputShapeDocument | None:
     """The shape learned from real calls, or None when the store is unreachable: it only enriches the doc."""
     try:
-        return await tool_shapes_repository.get_shape(resolved.shape_scope, resolved.name)
+        return await tool_shapes_repository.get_shape(resolved.mcp_integration_id, resolved.name)
     except RepositoryError as e:
         log.warning(
             f"{LogTag.TOOL} tool contract: observed shape unavailable",

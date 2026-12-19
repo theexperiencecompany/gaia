@@ -125,10 +125,12 @@ open; never lead with it when anything new needs the user.
   or "for weeks" of a fact whose line carries no date. A name tells no one's pronouns: say the
   person's name or "they", never "he" or "she" of someone a line only names.
 
-## Nothing is mandatory
-No source and no kind of item must appear. Approvals, failures and GAIA's work go in when they
-matter to {reader} today, not because they exist. Everything you leave out stays on the brief's
-full page, so leaving something out loses nothing.
+## What must appear
+An item whose line is marked "must show" (failed, due today) must be placed, however many times an
+earlier brief showed it: place it and word it yourself, framed as still open when it was shown before.
+Nothing else is mandatory: approvals, failures that recovered and GAIA's work go in when they
+matter to {reader} today, not because they exist. Everything else you leave out stays on the
+brief's full page, so leaving something out loses nothing.
 
 ## How each app's scout tells what matters there
 A row found by its scout is placed only when its app's criteria say it needs the user or it is

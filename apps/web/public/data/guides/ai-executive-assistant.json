@@ -1,0 +1,106 @@
+{
+  "slug": "ai-executive-assistant",
+  "metaTitle": "AI Executive Assistant: What It Can Take Off You",
+  "metaDescription": "What an AI executive assistant handles today: inbox triage, scheduling, follow-ups and a daily briefing, and the judgment calls it leaves to you.",
+  "keywords": [
+    "ai executive assistant",
+    "ai powered executive assistant",
+    "ai assistant for executives",
+    "virtual executive assistant ai",
+    "ai admin assistant",
+    "ai administrative assistant",
+    "ai office assistant",
+    "ai personal assistant for executives"
+  ],
+  "breadcrumbName": "AI Executive Assistant",
+  "heading": "An AI executive assistant for the operational half of the job",
+  "answer": "An AI executive assistant does the routine half of an EA's work: triaging email, scheduling, chasing follow-ups and briefing you each morning. GAIA does those across Gmail or Outlook, your calendar and task apps, and leaves the judgment calls to you.",
+  "sections": [
+    {
+      "heading": "What an executive assistant actually does",
+      "paragraphs": [
+        "Most of an EA's day is operational: keeping the inbox under control, keeping the calendar workable, tracking who owes what, and making sure the executive walks into each day knowing what matters. Those are the parts software can now take on."
+      ]
+    },
+    {
+      "heading": "What GAIA takes off your plate",
+      "paragraphs": [
+        "GAIA works inside the tools you already use:"
+      ],
+      "bullets": [
+        "Sorts every new Gmail message into reply, act, FYI or junk, and drafts the replies",
+        "Creates, moves and checks meetings in Google Calendar or Outlook",
+        "Turns requests and meeting follow-ups into tracked todos, in GAIA or Todoist, Linear and Asana",
+        "Sends a morning briefing with what needs your decision and what it is handling",
+        "Runs workflows on a schedule or when something happens in a connected app"
+      ]
+    },
+    {
+      "heading": "Reach it where you already are",
+      "paragraphs": [
+        "Ask from the web app, the desktop app or WhatsApp, Telegram and iMessage. A busy executive can forward an email, reply to a briefing or ask to move a meeting from a phone without opening anything else."
+      ]
+    },
+    {
+      "heading": "You stay in charge",
+      "paragraphs": [
+        "You decide what GAIA may do on its own. By default it goes ahead with actions that match what you asked for and checks with you before anything else, and you can set your own rules per tool."
+      ]
+    }
+  ],
+  "limits": {
+    "heading": "Where a human EA still wins",
+    "items": [
+      "It does not make phone calls, book travel in person or handle physical errands.",
+      "It does not negotiate or make judgment calls on your behalf; those wait for you.",
+      "It is one subscription per account, not a shared assistant for a whole team.",
+      "Hosted GAIA is a paid Pro plan; there is no free hosted plan."
+    ]
+  },
+  "faqs": [
+    {
+      "question": "Can AI replace an executive assistant?",
+      "answer": "It can take over the operational work: inbox triage, scheduling, follow-ups and daily briefings. Relationships, judgment and anything physical still need a person."
+    },
+    {
+      "question": "What is the best AI executive assistant?",
+      "answer": "Look for one that works across email, calendar and tasks rather than one app, acts on its own within rules you set, and reaches you where you are. GAIA covers all three."
+    },
+    {
+      "question": "Can an AI executive assistant manage my calendar?",
+      "answer": "GAIA creates, moves and checks meetings in Google Calendar or Outlook from a plain request, and a weekly workflow can flag clashes and propose fixes."
+    },
+    {
+      "question": "How much does an AI executive assistant cost?",
+      "answer": "Hosted GAIA is one paid Pro plan, billed monthly or yearly, a fraction of a human EA's cost. It is source-available, so self-hosting is free for personal and other noncommercial use."
+    }
+  ],
+  "related": [
+    {
+      "href": "/best-ai-executive-assistant",
+      "label": "Best AI executive assistants",
+      "description": "GAIA, Microsoft Copilot, Superhuman, Lindy and more, ranked."
+    },
+    {
+      "href": "/ai-chief-of-staff",
+      "label": "AI chief of staff",
+      "description": "From running your day to running the operation."
+    },
+    {
+      "href": "/ai-email-assistant",
+      "label": "AI email assistant",
+      "description": "How GAIA triages your inbox and drafts replies."
+    },
+    {
+      "href": "/ai-calendar-assistant",
+      "label": "AI calendar assistant",
+      "description": "Scheduling and moving meetings from a sentence."
+    },
+    {
+      "href": "/for/executives",
+      "label": "GAIA for executives",
+      "description": "How executives use GAIA day to day."
+    }
+  ],
+  "updated": "2026-12-18"
+}

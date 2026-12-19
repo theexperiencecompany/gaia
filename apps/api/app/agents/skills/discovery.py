@@ -4,8 +4,8 @@ Implements the "progressive disclosure" model from the Agent Skills spec:
 name/description/location injected into the prompt, full SKILL.md and
 referenced files read on-demand via read/bash. Two sources merge into one
 "Available Skills:" listing: built-in skills (shipped in the repo, loaded
-into process memory, NOT in Mongo) and user/system skills (installed per
-user, MongoDB via get_skills_for_agent()).
+into process memory, NOT in Postgres) and user/system skills (installed per
+user, Postgres via get_skills_for_agent()).
 
 Not cached here: builtins must reflect each deploy immediately, and user skills
 are already cached (and invalidated on write) inside get_skills_for_agent.
@@ -24,7 +24,7 @@ from shared.py.wide_events import SkillContext, log
 def _builtin_entries(agent_name: str) -> list[tuple[str, str, str]]:
     """Return (name, description, location) for builtins targeting agent_name.
 
-    Builtins are not stored in Mongo, so get_skills_for_agent never returns
+    Builtins are not stored in Postgres, so get_skills_for_agent never returns
     them — surfaced straight from process memory instead. The location
     mirrors what storage.sessions.skills materializes on JuiceFS, so the
     agent's read(location) actually resolves.
@@ -45,14 +45,14 @@ async def get_available_skills_text(
 ) -> str:
     """Generate plain text skills listing for injection into agent system prompt.
 
-    Merges builtin skills (process memory) with user/system skills (MongoDB)
+    Merges builtin skills (process memory) with user/system skills (Postgres)
     for agent_name. Each entry includes a location the read tool can open.
     """
     log.set(user_id=user_id, agent_name=agent_name, skill=SkillContext(operation="get"))
 
     # Only the executor needs builtins merged here: activated integrations
     # already get theirs via system_docs.integration_skills_block, so merging
-    # there too would list them twice. Fetch first so a Mongo hiccup can't hide them.
+    # there too would list them twice. Fetch first so a database hiccup can't hide them.
     builtins = _builtin_entries(agent_name) if agent_name == EXECUTOR_SUBAGENT_ID else []
     try:
         user_skills = await get_skills_for_agent(user_id, agent_name)

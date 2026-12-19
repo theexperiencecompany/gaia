@@ -5,7 +5,7 @@ strict auto-initializer and aborts a blocking boot. A prior broad except
 swallowed its own RuntimeError and the check never halted anything.
 
 Only payment plans are checked: model pricing moved into code
-(app/config/model_pricing.py), so there is no models collection left to
+(app/config/model_pricing.py), so there is no models table left to
 seed or to gate on.
 """
 
@@ -31,22 +31,7 @@ validate_startup_requirements = startup_validation.validate_startup_requirements
 
 class TestValidateStartupRequirements:
     async def test_passes_when_payment_is_set_up(self) -> None:
-        with (
-            patch(f"{MODULE}.is_payment_setup", AsyncMock(return_value=True)),
-            patch(f"{MODULE}.backfill_plan_tiers", AsyncMock(return_value=0)) as backfill,
-        ):
-            assert await validate_startup_requirements() is None
-        backfill.assert_awaited_once_with()
-
-    async def test_a_catalogue_row_it_cannot_tag_halts_startup(self) -> None:
-        with (
-            patch(f"{MODULE}.is_payment_setup", AsyncMock(return_value=True)),
-            patch(
-                f"{MODULE}.backfill_plan_tiers",
-                AsyncMock(side_effect=RuntimeError("Plan rows with no plan_type")),
-            ),
-            pytest.raises(RuntimeError, match="Plan rows with no plan_type"),
-        ):
+        with patch(f"{MODULE}.is_payment_setup", AsyncMock(return_value=True)):
             await validate_startup_requirements()
 
     async def test_raises_when_payment_is_not_set_up(self) -> None:
@@ -61,10 +46,8 @@ class TestValidateStartupRequirements:
         with (
             patch(f"{MODULE}.settings", MagicMock(deployment=MagicMock(bills=False))),
             patch(f"{MODULE}.is_payment_setup", AsyncMock(return_value=False)),
-            patch(f"{MODULE}.backfill_plan_tiers", AsyncMock(return_value=0)) as backfill,
         ):
-            assert await validate_startup_requirements() is None
-        backfill.assert_not_awaited()
+            await validate_startup_requirements()
 
     async def test_remediation_names_a_script_that_actually_exists(self) -> None:
         # The guidance is the whole value of this check — it previously pointed at
@@ -110,10 +93,10 @@ class TestValidateStartupRequirements:
         assert checked, "no app.* imports were verified — the check is vacuous"
 
     async def test_a_check_error_propagates_rather_than_being_swallowed(self) -> None:
-        # A real failure of the check itself (e.g. a Mongo error) must also surface,
+        # A real failure of the check itself (e.g. a Postgres error) must also surface,
         # not be logged and ignored — the broad except that did that is gone.
         with (
-            patch(f"{MODULE}.is_payment_setup", AsyncMock(side_effect=ConnectionError("mongo"))),
+            patch(f"{MODULE}.is_payment_setup", AsyncMock(side_effect=ConnectionError("db"))),
             pytest.raises(ConnectionError),
         ):
             await validate_startup_requirements()

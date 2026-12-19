@@ -61,8 +61,6 @@ STRING_KEY_READ = "TB002"
 # reads. Keyed by path (a file, or a directory prefix ending in "/") relative
 # to the repo root; every entry states why.
 BOUNDARY_MODULES: dict[str, str] = {
-    "apps/api/app/db/repositories/base.py": "the Mongo document -> model boundary",
-    "apps/api/app/db/repositories/cached_base.py": "the cached half of the same boundary: a write filter is a Mongo document, and a cached finder's result type is any model",
     "apps/api/app/schemas/errors.py": "the error-body boundary: whatever detail a caller raised "
     "is parsed into ErrorEnvelope here once, and FastAPI types responses= as dict[str, Any]",
     "apps/api/app/override/": "vendored overrides of third-party library internals",
@@ -72,6 +70,7 @@ BOUNDARY_MODULES: dict[str, str] = {
     "apps/api/app/browser_host/engine.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/storage.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/proxy.py": "the CDP wire: Chrome owns every command and result shape",
+    "apps/api/app/browser_host/context_filter.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/screencast.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/services/conversation/tool_cards.py": "the tool-card boundary: each tool owns the "
     "JSON its card carries (ToolDataEntry.data is open), folded into FoldedCards here once",
@@ -85,6 +84,8 @@ BOUNDARY_MODULES: dict[str, str] = {
 # header name, an environment variable), so reading it by string is honest.
 PROTOCOL_MAPS = ("os.environ",)
 PROTOCOL_MAP_ATTRIBUTES = ("headers", "query_params", "path_params", "cookies")
+# Attributes that always hold a TypedDict: pydantic's ``model_config`` is a ConfigDict.
+TYPEDDICT_ATTRIBUTES = ("model_config",)
 
 # A key read on a TypedDict is a declared shape, not a guess: mypy checks the key
 # (apps/api/CLAUDE.md, Type Safety item 6). Repo TypedDicts are discovered from
@@ -120,33 +121,6 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "playwright.async_api.FloatRect",
         "playwright.sync_api.StorageState",
         "playwright.sync_api.StorageStateCookie",
-        "cdp_use.cdp.dom.commands.DescribeNodeReturns",
-        "cdp_use.cdp.dom.commands.ResolveNodeReturns",
-        "cdp_use.cdp.dom.types.Node",
-        "cdp_use.cdp.domsnapshot.commands.CaptureSnapshotReturns",
-        "cdp_use.cdp.domsnapshot.types.DocumentSnapshot",
-        "cdp_use.cdp.domsnapshot.types.NodeTreeSnapshot",
-        "cdp_use.cdp.domsnapshot.types.RareBooleanData",
-        "cdp_use.cdp.domsnapshot.types.RareStringData",
-        "cdp_use.cdp.network.events.LoadingFailedEvent",
-        "cdp_use.cdp.network.events.LoadingFinishedEvent",
-        "cdp_use.cdp.network.events.RequestWillBeSentEvent",
-        "cdp_use.cdp.page.commands.CaptureScreenshotReturns",
-        "cdp_use.cdp.page.commands.GetLayoutMetricsReturns",
-        "cdp_use.cdp.page.commands.GetNavigationHistoryReturns",
-        "cdp_use.cdp.page.events.FrameNavigatedEvent",
-        "cdp_use.cdp.page.events.FrameRequestedNavigationEvent",
-        "cdp_use.cdp.page.events.FrameStartedNavigatingEvent",
-        "cdp_use.cdp.page.events.FrameStoppedLoadingEvent",
-        "cdp_use.cdp.page.types.Frame",
-        "cdp_use.cdp.page.types.NavigationEntry",
-        "cdp_use.cdp.page.types.VisualViewport",
-        "cdp_use.cdp.runtime.commands.CallFunctionOnReturns",
-        "cdp_use.cdp.runtime.commands.EvaluateReturns",
-        "cdp_use.cdp.runtime.types.ExceptionDetails",
-        "cdp_use.cdp.runtime.types.RemoteObject",
-        "cdp_use.cdp.target.events.TargetCreatedEvent",
-        "cdp_use.cdp.target.types.TargetInfo",
     }
 )
 # Collections whose one type argument is the element a loop over them yields.
@@ -215,10 +189,13 @@ def _loose_annotations(tree: ast.AST) -> list[int]:
     return lines
 
 
-def _is_protocol_map(receiver: ast.expr) -> bool:
+def _is_declared_map(receiver: ast.expr) -> bool:
     if ast.unparse(receiver) in PROTOCOL_MAPS:
         return True
-    return isinstance(receiver, ast.Attribute) and receiver.attr in PROTOCOL_MAP_ATTRIBUTES
+    return isinstance(receiver, ast.Attribute) and receiver.attr in (
+        *PROTOCOL_MAP_ATTRIBUTES,
+        *TYPEDDICT_ATTRIBUTES,
+    )
 
 
 def _is_string_key_get(node: ast.AST) -> bool:
@@ -229,7 +206,7 @@ def _is_string_key_get(node: ast.AST) -> bool:
         and bool(node.args)
         and isinstance(node.args[0], ast.Constant)
         and isinstance(node.args[0].value, str)
-        and not _is_protocol_map(node.func.value)
+        and not _is_declared_map(node.func.value)
     )
 
 
@@ -241,7 +218,7 @@ def _is_string_key_load(node: ast.AST) -> bool:
         and isinstance(node.slice, ast.Constant)
         and isinstance(node.slice.value, str)
         and ast.unparse(node.value).split(".")[-1] != "Literal"
-        and not _is_protocol_map(node.value)
+        and not _is_declared_map(node.value)
     )
 
 

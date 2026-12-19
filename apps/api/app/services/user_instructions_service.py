@@ -13,6 +13,7 @@ import hashlib
 from app.constants.cache import USER_INSTRUCTIONS_CACHE_KEY, USER_INSTRUCTIONS_CACHE_TTL
 from app.constants.error_codes import INSTRUCTIONS_CONFLICT
 from app.db.repositories.user_instructions import user_instructions_repository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.decorators.caching import Cacheable, CacheInvalidator
 from app.models.user_instructions_models import (
     GLOBAL_INSTRUCTIONS_SCOPE,
@@ -22,7 +23,6 @@ from app.models.user_instructions_models import (
 )
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
-from app.services.integrations.user_integrations import check_user_has_integration
 from app.services.integrations_fs import schedule_user_integrations_sync
 from app.services.storage.juicefs import ensure_safe_path_id
 from app.utils.errors import AppError
@@ -74,7 +74,7 @@ async def validate_scope(user_id: str, scope: str) -> None:
             fix=f"Use '{GLOBAL_INSTRUCTIONS_SCOPE}' or a connected integration's id",
             status_code=400,
         ) from e
-    if not await check_user_has_integration(user_id, scope):
+    if not await user_integration_repository.is_connected(user_id, scope):
         raise AppError(
             message=f"'{scope}' is not one of this user's connected integrations",
             fix="Connect the integration first, or set global instructions instead",

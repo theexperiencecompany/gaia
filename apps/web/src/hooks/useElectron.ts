@@ -38,8 +38,8 @@ export function useElectron() {
   const isElectron = useIsElectron();
 
   /**
-   * Signal to the Electron main process that the renderer is ready
-   * This closes the splash screen and shows the main window
+   * Signal to the Electron main process that the renderer has hydrated,
+   * so it can hand over a queued deep link
    */
   const signalReady = useCallback(() => {
     getElectronAPI()?.signalReady();

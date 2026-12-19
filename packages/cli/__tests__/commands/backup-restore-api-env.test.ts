@@ -89,7 +89,7 @@ describe("backup and restore carry the key the stored credentials need", () => {
 
   it("explicit dump files restore the backed-up apps/api/.env given with --env", () => {
     const resolved = resolveRestoreFiles({
-      mongoFile: "/b/mongo.gz",
+      postgresFile: "/b/postgres.sql",
       apiEnvFile: "/b/api-env.env",
     });
 
@@ -100,8 +100,8 @@ describe("backup and restore carry the key the stored credentials need", () => {
     expect(restoreWarnings(resolved)).toEqual([]);
   });
 
-  it("a Mongo restore without the backup's apps/api/.env warns that credentials may not decrypt", () => {
-    const resolved = resolveRestoreFiles({ mongoFile: "/b/mongo.gz" });
+  it("a PostgreSQL restore without the backup's apps/api/.env warns that credentials may not decrypt", () => {
+    const resolved = resolveRestoreFiles({ postgresFile: "/b/postgres.sql" });
 
     expect(restoreWarnings(resolved).join("\n")).toMatch(
       /INSTANCE_SECRET[\s\S]*--env/,

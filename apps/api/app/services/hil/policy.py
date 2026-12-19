@@ -48,10 +48,6 @@ ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
         for tool, spec in GATE_COMPUTED_ARGUMENTS.items()
     },
 }
-# The same match clears the call in every mode: a browser click the rules call harmless asks nothing.
-ARGUMENT_CLEARED_TOOLS: dict[str, dict[str, object]] = {
-    tool: {spec.argument: spec.cleared_by} for tool, spec in GATE_COMPUTED_ARGUMENTS.items()
-}
 
 
 def _argument_matches(actual: object, expected: object) -> bool:
@@ -75,11 +71,6 @@ def _argument_hit(
 def asks_every_time(tool_name: str, args: Mapping[str, object] | None) -> bool:
     """Whether this call asks in every mode, beyond any per-tool override's reach."""
     return tool_name in ALWAYS_ASK_TOOLS or _argument_hit(ARGUMENT_GATED_TOOLS, tool_name, args)
-
-
-def clears_every_time(tool_name: str, args: Mapping[str, object] | None) -> bool:
-    """Whether this call has nothing to approve in any mode: its gate-read arguments say so."""
-    return _argument_hit(ARGUMENT_CLEARED_TOOLS, tool_name, args)
 
 
 async def gated_tool_object(
@@ -140,8 +131,6 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     call = unpack_tool_call(request)
     if asks_every_time(tool_name, call.args):
         return "ask"
-    if clears_every_time(tool_name, call.args):
-        return "allow"
     prefs = await _preferences(user_id)
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return "allow"  # nothing can ask, so skip resolving the tool
@@ -178,8 +167,6 @@ async def is_gated(
     """
     if asks_every_time(tool_name, args):
         return True
-    if clears_every_time(tool_name, args):
-        return False
     override = _tool_override(prefs, tool_name, tool, args)
     if override is not None:
         return override

@@ -93,22 +93,15 @@ async def publish_custom_integration(
             auth_type=auth_type,
         )
 
-    slug = await integration_repository.ensure_unique_slug(
-        name=integration.name,
-        category=category,
-        integration_id=integration_id,
-    )
-
-    published = await integration_repository.publish(
+    slug = await integration_repository.publish(
         integration_id,
         created_by=user_id,
         category=category,
-        slug=slug,
+        name=integration.name,
         content=content,
-        clone_count=integration.clone_count,
     )
 
-    if not published:
+    if slug is None:
         existing = await integration_repository.get_by_creator(integration_id, user_id)
         if existing and existing.is_public:
             raise PublishError("Integration is already published")

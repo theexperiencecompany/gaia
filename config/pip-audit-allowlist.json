@@ -1,0 +1,20 @@
+{
+  "_comment": "Advisories scripts/ci/audit.sh pip may ignore. Every entry needs id (as pip-audit names it), reason and expires (YYYY-MM-DD); an expired entry fails the lane. Only an advisory with no fixed release belongs here; anything with a fix is bumped through constraint-dependencies instead (CLAUDE.md §9). Mirror each entry in .trivyignore.yaml.",
+  "allow": [
+    {
+      "id": "PYSEC-2026-4403",
+      "reason": "orjson loads swaps a key on colliding hashes (GHSA-8w9h-qcf8-jg86); no release fixes it. GAIA never imports orjson: only langgraph's Postgres store, on items our code wrote, and langsmith tracing, on our own payloads, reach it.",
+      "expires": "2026-12-26"
+    },
+    {
+      "id": "PYSEC-2026-4405",
+      "reason": "orjson loads use-after-free on a released memoryview (GHSA-xx49-6mph-j9xm); no release fixes it. Nothing we run passes orjson a memoryview, and only our own stored items and trace payloads reach it.",
+      "expires": "2026-12-26"
+    },
+    {
+      "id": "PYSEC-2026-4406",
+      "reason": "orjson dumps heap overflow closing nested arrays (GHSA-x24x-6cph-g679); no release fixes it. Only our own stored items and trace payloads reach orjson.dumps.",
+      "expires": "2026-12-26"
+    }
+  ]
+}

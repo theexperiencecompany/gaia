@@ -23,23 +23,45 @@ import {
   getAllGlossaryTermSlugs,
   getGlossaryTerm,
 } from "@/features/glossary/data/glossaryData";
+import { getAllGuideSlugs, getGuide } from "@/features/guides/data/guidesData";
+import type { GuideData } from "@/features/guides/data/guidesData.types";
 import {
   getAllComboSlugs,
   getCombo,
   type IntegrationCombo,
 } from "@/features/integrations/data/combosData";
+import {
+  FEATURES,
+  type FeatureData,
+} from "@/features/landing/data/featuresData";
+import {
+  FEATURED_PERSONAS,
+  type FeaturedPersona,
+} from "@/features/personas/data/featuredPersonas";
+import {
+  getAllPersonaSlugs,
+  getPersona,
+  type PersonaData,
+} from "@/features/personas/data/personasData";
 import { defaultLocale } from "@/i18n/config";
 import { type BlogContentPost, getAllBlogSlugs, getBlogPost } from "@/lib/blog";
+import { siteConfig } from "@/lib/seo";
 import messages from "@/messages/en.json";
 
 import {
   bulletList,
   document,
   faqSection,
+  link,
   numberedList,
   oneLine,
   table,
 } from "./markdown";
+
+/** A site-relative marketing link as an absolute URL, so markdown readers can follow it. */
+function absoluteUrl(href: string): string {
+  return href.startsWith("http") ? href : `${siteConfig.url}${href}`;
+}
 
 const t = createTranslator({ locale: defaultLocale, messages });
 
@@ -130,9 +152,17 @@ const alternativeTo = markdownFamily<AlternativeData>({
     ]),
 });
 
-const learn = markdownFamily<GlossaryTerm>({
+interface GlossaryTermWithGuide extends GlossaryTerm {
+  readonly guide?: GuideData;
+}
+
+const learn = markdownFamily<GlossaryTermWithGuide>({
   slugs: getAllGlossaryTermSlugs,
-  load: getGlossaryTerm,
+  load: async (slug) => {
+    const term = await getGlossaryTerm(slug);
+    if (!term?.relatedGuide) return term;
+    return { ...term, guide: await getGuide(term.relatedGuide) };
+  },
   render: (data) =>
     document([
       `# ${data.term}`,
@@ -141,6 +171,11 @@ const learn = markdownFamily<GlossaryTerm>({
       data.extendedDescription,
       `## ${t("glossary.how_gaia_uses")} ${data.term}`,
       data.howGaiaUsesIt,
+      ...(data.guide && data.relatedGuide
+        ? [
+            `${link(data.guide.heading, absoluteUrl(`/${data.relatedGuide}`))}: ${oneLine(data.guide.metaDescription)}`,
+          ]
+        : []),
       faqSection(t("common.faq"), data.faqs),
     ]),
 });
@@ -186,13 +221,123 @@ const blog = markdownFamily<BlogContentPost>({
     ]),
 });
 
-/** URL family (the first path segment) to its renderer: the only pages with a markdown variant besides the homepage. */
+/** A role page: its bespoke English copy where it has one, else the persona data. */
+type PersonaPage =
+  | { readonly kind: "featured"; readonly page: FeaturedPersona }
+  | { readonly kind: "data"; readonly page: PersonaData };
+
+const persona = markdownFamily<PersonaPage>({
+  slugs: getAllPersonaSlugs,
+  load: async (slug) => {
+    const featured = FEATURED_PERSONAS[slug];
+    if (featured) return { kind: "featured", page: featured };
+    const data = await getPersona(slug);
+    return data && { kind: "data", page: data };
+  },
+  render: ({ kind, page }) =>
+    kind === "featured"
+      ? document([
+          `# ${oneLine(page.breadcrumbName)}`,
+          page.schemaDescription,
+          faqSection("FAQ", page.faqs),
+        ])
+      : document([
+          `# ${oneLine(page.title)}`,
+          page.intro,
+          "## Common challenges",
+          bulletList(page.painPoints),
+          "## How GAIA helps",
+          ...page.howGaiaHelps.map(
+            (item) => `### ${oneLine(item.title)}\n\n${item.description}`,
+          ),
+          faqSection("FAQ", page.faqs),
+        ]),
+});
+
+const feature = markdownFamily<FeatureData>({
+  slugs: async () => FEATURES.map((item) => item.slug),
+  load: async (slug) => FEATURES.find((item) => item.slug === slug),
+  render: (data) =>
+    document([
+      `# ${oneLine(data.headline)}`,
+      data.subheadline,
+      "## Benefits",
+      ...data.benefits.map(
+        (benefit) => `### ${oneLine(benefit.title)}\n\n${benefit.description}`,
+      ),
+      ...(data.howItWorks
+        ? [
+            "## How it works",
+            numberedList(
+              data.howItWorks.map(
+                (step) =>
+                  `${oneLine(step.title)}: ${oneLine(step.description)}`,
+              ),
+            ),
+          ]
+        : []),
+      ...(data.useCases
+        ? [
+            "## Use cases",
+            ...data.useCases.map(
+              (useCase) =>
+                `### ${oneLine(useCase.title)}\n\n${useCase.description}`,
+            ),
+          ]
+        : []),
+      ...(data.faqs ? [faqSection("FAQ", data.faqs)] : []),
+    ]),
+});
+
+/** Guide pages live at the site root (`/<slug>`), not under a family prefix. */
+export async function renderGuideMarkdown(
+  slug: string,
+): Promise<string | undefined> {
+  if (!(await getAllGuideSlugs()).includes(slug)) return undefined;
+  const data: GuideData = await getGuide(slug);
+  return document([
+    `# ${oneLine(data.heading)}`,
+    data.answer,
+    ...data.sections.flatMap((section) => [
+      `## ${oneLine(section.heading)}`,
+      section.paragraphs.join("\n\n"),
+      ...(section.bullets && section.bullets.length > 0
+        ? [bulletList(section.bullets)]
+        : []),
+    ]),
+    ...(data.steps
+      ? [
+          `## ${oneLine(data.steps.heading)}`,
+          numberedList(
+            data.steps.items.map(
+              (step) => `${oneLine(step.name)}: ${oneLine(step.text)}`,
+            ),
+          ),
+        ]
+      : []),
+    ...(data.limits
+      ? [`## ${oneLine(data.limits.heading)}`, bulletList(data.limits.items)]
+      : []),
+    faqSection(t("common.faq"), data.faqs),
+    "## Keep reading",
+    bulletList(
+      data.related.map(
+        (related) =>
+          `${link(related.label, absoluteUrl(related.href))}: ${oneLine(related.description)}`,
+      ),
+    ),
+  ]);
+}
+
+/** URL family (the first path segment) to its renderer. Root pages live in staticPages.ts. */
 const FAMILIES: Readonly<Record<string, FamilyRenderer>> = {
   compare,
   "alternative-to": alternativeTo,
   learn,
   automate,
   blog,
+  for: persona,
+  features: feature,
 };
 
 /** The URL families that have markdown variants. */
