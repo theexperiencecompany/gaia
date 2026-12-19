@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Literal
 
 from mcp.shared.auth import OAuthClientMetadata
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.document_models import Document, UserScopedDocument
 from app.models.field_types import NonBlankStr
@@ -85,6 +85,13 @@ class ConnectedAppGrantDocument(UserScopedDocument):
     last_seen_at: datetime
     revoked_at: datetime | None = None
     revoke_reason: ConnectedAppRevokeReason | None = None
+
+    @model_validator(mode="after")
+    def _revocation_is_whole(self) -> "ConnectedAppGrantDocument":
+        revoked = self.status is ConnectedAppGrantStatus.REVOKED
+        if revoked != (self.revoked_at is not None) or revoked != (self.revoke_reason is not None):
+            raise ValueError("a revoked grant records when and why, and only a revoked grant does")
+        return self
 
     @property
     def is_active(self) -> bool:
