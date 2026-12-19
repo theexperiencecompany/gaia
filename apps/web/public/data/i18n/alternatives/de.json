@@ -11,7 +11,7 @@
       "Notion vs GAIA",
       "KI-Produktivitätstool",
       "proaktiver KI-Assistent",
-      "Open-Source-Notion-Alternative",
+      "Source-available-Notion-Alternative",
       "selbstgehostete Notion-Alternative",
       "Notion-Alternative für Einzelpersonen",
       "Notion-Alternative {{CURRENT_YEAR}}",
@@ -19,7 +19,7 @@
       "KI-gestütztes Projektmanagement",
       "Aufgaben aus E-Mail KI",
       "KI-Zweitgehirn",
-      "Open-Source-PKM",
+      "Source-available-PKM",
       "selbstgehostete Notizen"
     ],
     "painPoints": [
@@ -40,7 +40,7 @@
     "gaiaAdvantages": [
       "Proaktiv – GAIA zeigt dir, was deine Aufmerksamkeit braucht, ohne dass du darum bitten musst",
       "Keine Einrichtung erforderlich; verbindet sich sofort mit Gmail, Google Kalender und zahlreiche Tools",
-      "Open Source und selbst hostbar – deine Daten bleiben unter deiner Kontrolle",
+      "Source-available und selbst hostbar – deine Daten bleiben unter deiner Kontrolle",
       "Ein Plan für {{PRO_MONTHLY_PRICE}} $ monatlich, keine Einzelplatzpreise für Einzelpersonen",
       "Funktioniert auf Desktop, Mobilgeräten, Web, CLI, Discord, Slack und Telegram"
     ],
@@ -271,7 +271,7 @@
       "Null Konfiguration – GAIA funktioniert direkt mit deinen bestehenden Tools",
       "Proaktive Intelligenz statt passiver Aufgabenablage",
       "Schneller auf allen Geräten: Mobil, Web, Desktop und CLI",
-      "Quelloffener Code – prüfe und erweitere GAIA nach Bedarf selbst",
+      "Source-available-Code – prüfe und erweitere GAIA nach Bedarf selbst",
       "Einheitlicher Festpreis statt Staffelungen nach Funktionen oder Nutzern"
     ],
     "migrationSteps": [
@@ -311,7 +311,7 @@
       "Kanban-KI-Tool",
       "Trello vs GAIA",
       "intelligenter Aufgabenmanager",
-      "Open-Source-Trello-Alternative",
+      "Source-available-Trello-Alternative",
       "self-hosted Trello-Alternative",
       "Trello-Alternative für Einzelpersonen",
       "Trello-Alternative {{CURRENT_YEAR}}",
@@ -400,7 +400,7 @@
     "gaiaAdvantages": [
       "Null Konfiguration – Start in Minuten statt Wochen der Jira-Einrichtung",
       "Proaktive tägliche Updates zu E-Mails, Aufgaben und Kalender in einem",
-      "Kein Atlassian-Lock-in; Open-Source-Codebasis mit Self-Hosting",
+      "Kein Atlassian-Lock-in; Source-available-Codebasis mit Self-Hosting",
       "Einheitliche Preise – keine Atlassian-Lizenzierung pro Nutzer",
       "Funktioniert auch für nicht-technische Rollen ohne DevOps-Kenntnisse"
     ],
@@ -534,7 +534,7 @@
       "Direkte Verbindung zu Gmail, Google Kalender, Todoist und zahlreiche weiteren Tools",
       "Führt echte Aktionen aus – plant Meetings, verschickt E-Mails, erstellt Aufgaben",
       "Proaktiv: Liefert wichtige Informationen, bevor Sie danach fragen",
-      "Open Source und selbsthostbar; keine Datenschutzbedenken bezüglich OpenAI-Daten"
+      "Source-available und selbsthostbar; keine Datenschutzbedenken bezüglich OpenAI-Daten"
     ],
     "migrationSteps": [
       "Erstellen Sie ein GAIA-Konto und verbinden Sie Gmail über OAuth (zwei Minuten)",
@@ -635,7 +635,7 @@
     "gaiaAdvantages": [
       "Funktioniert mit Google Workspace, nicht nur mit Microsoft 365",
       "Keine Unternehmenslizenzen nötig – ein Einzelplan für {{PRO_MONTHLY_PRICE}} $/Monat",
-      "Open-Source-Codebasis bedeutet keine Anbieterbindung",
+      "Source-available-Codebasis bedeutet keine Anbieterbindung",
       "Selbst hostbar für Organisationen mit strikten Datenschutzanforderungen",
       "Zahlreiche Tool-Integrationen außerhalb des Microsoft-Ökosystems"
     ],
@@ -659,8 +659,8 @@
         "answer": "GAIA kann über MCP-Integrationen mit einigen Microsoft-Diensten verbunden werden. Für Unternehmen, die sowohl Google Workspace als auch Microsoft-Tools nutzen, kann GAIA als Brücke für persönliche Produktivitätsaufgaben dienen."
       },
       {
-        "question": "Ist GAIA im Gegensatz zu Microsoft Copilot Open Source?",
-        "answer": "Ja. GAIA ist vollständig Open Source auf GitHub. Du kannst den Code einsehen, selbst beitragen und die Software auf deiner eigenen Infrastruktur mit eigenen API-Keys betreiben."
+        "question": "Ist GAIA im Gegensatz zu Microsoft Copilot Source-available?",
+        "answer": "Ja. GAIA ist Source-available auf GitHub. Du kannst den Code einsehen, selbst beitragen und die Software auf deiner eigenen Infrastruktur mit eigenen API-Keys betreiben."
       }
     ]
   },
@@ -702,7 +702,7 @@
     "gaiaAdvantages": [
       "Standardmäßig proaktiv – hebt wichtige Informationen ohne Aufforderung hervor",
       "Graphenbasierter Speicher behält den Kontext über Monate hinweg, nicht nur einzelne Sitzungen",
-      "Open Source und keine Bedenken wegen Google-Datenspeicherung",
+      "Source-available und keine Bedenken wegen Google-Datenspeicherung",
       "Erweitert über Google-Tools hinaus mit zahlreichen Drittanbieter-Integrationen über MCP",
       "Selbst gehostet für vollständige Datenkontrolle"
     ],
@@ -722,8 +722,8 @@
         "answer": "Ja. GAIA integriert sich nativ in Gmail und Google Kalender. Darüber hinaus unterstützt GAIA zahlreiche weitere Tools außerhalb des Google-Ökosystems, die Gemini nicht anbietet."
       },
       {
-        "question": "Ist GAIA quelloffen, während Gemini dies nicht ist?",
-        "answer": "Richtig. GAIA ist vollständig Open Source. Gemini ist ein proprietäres Google-Produkt. Mit GAIA kannst du den Quellcode einsehen, die Software auf eigenen Servern betreiben und eigene API-Schlüssel verwenden."
+        "question": "Ist GAIA Source-available, während Gemini dies nicht ist?",
+        "answer": "Richtig. GAIA ist Source-available. Gemini ist ein proprietäres Google-Produkt. Mit GAIA kannst du den Quellcode einsehen, die Software auf eigenen Servern betreiben und eigene API-Schlüssel verwenden."
       },
       {
         "question": "Kostet GAIA mehr als Google One AI Premium?",
@@ -850,7 +850,7 @@
       "Proaktive Benachrichtigungen über Kalenderkonflikte und bevorstehende Fristen",
       "Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
       "Zahlreiche Integrationen über Kalender hinaus – verwaltet Ihren gesamten digitalen Workflow",
-      "Open-Source-Codebasis im Gegensatz zu Motions geschlossenem, proprietären System"
+      "Source-available-Codebasis im Gegensatz zu Motions geschlossenem, proprietären System"
     ],
     "migrationSteps": [
       "Aufgaben aus Motion exportieren und in GAIA oder das verbundene Todoist importieren",
@@ -887,7 +887,11 @@
         "question": "Welche Motion-Alternative plant Aufgaben automatisch in meinen Kalender ein?",
         "answer": "Reclaim.ai kommt am nächsten: Es findet Zeit für Aufgaben und Gewohnheiten in Google Kalender oder Outlook und verschiebt sie, wenn sich Ihr Zeitplan ändert. GAIA plant Ihren Tag auf Anfrage und legt die gewünschten Kalenderblöcke an, sortiert Aufgaben aber nicht selbstständig laufend um."
       }
-    ]
+    ],
+    "sponsoredPlacement": {
+      "label": "Gesponsert",
+      "description": " ist ein KI-Arbeitsassistent mit eigener @town.com-Adresse. Er sortiert den Posteingang, koordiniert den Kalender und übernimmt Follow-ups; standardmäßig wird nichts ohne Ihre Freigabe versendet."
+    }
   },
   "reclaim": {
     "name": "Reclaim.ai",
@@ -926,7 +930,7 @@
       "E-Mail-Integration schließt die Lücke von Posteingang über Kalender bis zur Aufgabe",
       "Proaktive Intelligenz erkennt Probleme, bevor sie zu Konflikten werden",
       "Zahlreiche Tool-Integrationen, die über die reine Kalenderverwaltung hinausgehen",
-      "Open Source mit Option zur Selbst-Hosting",
+      "Source-available mit Option zur Selbst-Hosting",
       "Ein Plan für {{PRO_MONTHLY_PRICE}} $/Monat; keine nutzerbasierten Enterprise-Gebühren"
     ],
     "migrationSteps": [
@@ -994,7 +998,7 @@
     "gaiaAdvantages": [
       "Verwaltet E-Mails und Aufgaben zusätzlich zum Kalender für ganzheitliche Produktivität",
       "Funktioniert für Einzelpersonen, ohne dass das gesamte Team es nutzen muss",
-      "Open Source und selbst hostbar",
+      "Source-available und selbst hostbar",
       "Proaktive tägliche Zusammenfassungen für alle Ihre Tools, nicht nur den Kalender",
       "Umfangreiche Funktionen in einem Plan für Einzelpersonen"
     ],
@@ -1060,7 +1064,7 @@
       "Plattformübergreifend: Web, Desktop, Mobile und Bot-Oberflächen",
       "Proaktives Kalender-Management statt nur Kalenderanzeige",
       "E-Mail-Integration verbindet den Posteingang automatisch mit dem Kalender",
-      "Open Source und selbst hostbar, im Gegensatz zu Fantastical",
+      "Source-available und selbst hostbar, im Gegensatz zu Fantastical",
       "Keine separate Premium-Stufe: ein Plan umfasst Kalender, E-Mail und Aufgaben"
     ],
     "migrationSteps": [
@@ -1125,7 +1129,7 @@
       "Verwaltet proaktiv deinen gesamten Kalender, nicht nur eingehende Terminbuchungen",
       "E-Mail-Integration verbindet Terminplanung und Posteingang nahtlos",
       "Erstellt Aufgaben automatisch aus Meetings und Folgeaktionen",
-      "Open Source und selbst gehostet – ideal für datenschutzbewusste Nutzer",
+      "Source-available und selbst gehostet – ideal für datenschutzbewusste Nutzer",
       "Keine Branding-Einschränkungen bei Buchungslinks"
     ],
     "migrationSteps": [
@@ -1165,7 +1169,7 @@
       "KI-E-Mail-Assistent",
       "Superhuman vs. GAIA",
       "bezahlbare E-Mail-KI",
-      "Open-Source-Superhuman-Alternative",
+      "Source-available-Superhuman-Alternative",
       "Self-Hosted-Superhuman-Alternative",
       "Superhuman-Alternative für Einzelpersonen",
       "Superhuman-Alternative {{CURRENT_YEAR}}",
@@ -1192,7 +1196,7 @@
       "Verwaltet E-Mail, Kalender, Aufgaben und Workflows – nicht nur E-Mails",
       "Proaktiv: Überwacht den Posteingang und hebt wichtige E-Mails hervor, ohne dass Sie danach fragen müssen",
       "Kostet {{PRO_MONTHLY_PRICE}} $/Monat statt 30 $/Monat für Superhuman – mit deutlich mehr Funktionen",
-      "Open Source und selbst hostbar; Superhuman ist Closed Source SaaS",
+      "Source-available und selbst hostbar; Superhuman ist Closed Source SaaS",
       "Keine Einladung oder Onboarding-Anruf erforderlich, um zu starten"
     ],
     "migrationSteps": [
@@ -1286,7 +1290,7 @@
       "Ergreift Maßnahmen mit E-Mails, statt sie nur zu sortieren",
       "Komplette Kalender- und Aufgabenintegration, nicht nur E-Mail-Filterung",
       "Proaktiv: Dringende E-Mails werden angezeigt, bevor Sie suchen",
-      "Open Source und selbst gehostet für vollständigen Datenschutz",
+      "Source-available und selbst gehostet für vollständigen Datenschutz",
       "Ein Plan, der E-Mails nicht nur filtert, sondern per KI bearbeitet"
     ],
     "migrationSteps": [
@@ -1366,7 +1370,7 @@
       "Proaktive, schnittstellenübergreifende Intelligenz, die über herkömmliche E-Mail-Clients hinausgeht",
       "Aufgaben und Kalender sind nativ neben E-Mails integriert",
       "Funktioniert mit jeder Oberfläche – Web, Desktop, Mobil, CLI und Bots",
-      "Open Source und selbst hostbar für datenschutzbewusste Nutzer",
+      "Source-available und selbst hostbar für datenschutzbewusste Nutzer",
       "Keine Bindung an eine einzelne Benutzeroberfläche"
     ],
     "migrationSteps": [
@@ -1527,7 +1531,7 @@
       "Kalenderintegration setzt realistische Fristen automatisch fest",
       "Durch proaktive Empfehlungen ist es nicht notwendig, eine Aufgabenliste durchzugehen, um zu wissen, was wichtig ist",
       "Breiterer Produktivitäts­umfang inklusive E-Mail-, Kalender- und zahlreiche Tool-Integrationen",
-      "Open Source mit Self-Hosting-Option"
+      "Source-available mit Self-Hosting-Option"
     ],
     "migrationSteps": [
       "Aufgaben aus TickTick über das Export-Menü exportieren",
@@ -1566,7 +1570,7 @@
       "plattformübergreifender Aufgabenmanager KI",
       "Things 3 vs GAIA",
       "KI GTD Tool",
-      "Open-Source Things 3 Alternative",
+      "Source-available Things 3 Alternative",
       "Self-hosted Things 3 Alternative",
       "Things 3 Alternative für Einzelpersonen",
       "Things 3 Alternative {{CURRENT_YEAR}}",
@@ -1592,7 +1596,7 @@
       "Funktioniert auf Windows, Linux, Android und im Web – nicht nur auf Apple-Geräten",
       "Proaktive KI eliminiert das manuelle Sortieren und Anlegen von Aufgaben",
       "E-Mail-Integration verbindet den Posteingang automatisch mit der Aufgabenliste",
-      "Open-Source und selbst hostbar zum Schutz der Daten",
+      "Source-available und selbst hostbar zum Schutz der Daten",
       "Kein Einmalkauf im Apple-Ökosystem nötig; ein Plan für alle Plattformen"
     ],
     "migrationSteps": [
@@ -1632,7 +1636,7 @@
       "KI Tagesplaner",
       "Anydo vs Gaia",
       "proaktiver KI-Planer",
-      "Open-Source Any.do Alternative",
+      "Source-available Any.do Alternative",
       "self-hosted Any.do Alternative",
       "Any.do Alternative für Einzelpersonen",
       "Any.do Alternative {{CURRENT_YEAR}}",
@@ -1658,7 +1662,7 @@
       "Von Grund auf proaktiv – zeigt Aufgaben und Warnungen ohne tägliche Erinnerung an",
       "E-Mail-native Aufgabenerstellung ohne jegliche manuelle Eingabe",
       "Persistenter Speicher verbindet Kontext über Sitzungen und Tools hinweg",
-      "Open Source und selbst hostbar für maximale Datensicherheit",
+      "Source-available und selbst hostbar für maximale Datensicherheit",
       "Zahlreiche Tool-Integrationen – deutlich mehr als die eingeschränkte Auswahl von Any.do"
     ],
     "migrationSteps": [
@@ -1724,7 +1728,7 @@
     "gaiaAdvantages": [
       "KI-nativ: Workflows nutzen logisches Denken, nicht nur Trigger-Action-Paare",
       "Konversationelle Workflow-Erstellung – kein GUI-Drag-and-Drop notwendig",
-      "Open Source und selbst gehostet im Vergleich zu Zapiers geschlossenem SaaS-Modell",
+      "Source-available und selbst gehostet im Vergleich zu Zapiers geschlossenem SaaS-Modell",
       "Festpreis ohne Aufgaben- oder Zap-Begrenzung",
       "Persistentes Gedächtnis über Automatisierungen hinweg hält den Kontext über längere Zeit aufrecht"
     ],
@@ -1796,7 +1800,7 @@
       "visuelle Automatisierung KI",
       "make vs gaia",
       "KI-Workflow-Builder",
-      "Open-Source make.com Alternative",
+      "Source-available make.com Alternative",
       "Self-hosted make.com Alternative",
       "make.com Alternative für Einzelpersonen",
       "make.com Alternative {{CURRENT_YEAR}}",
@@ -1821,7 +1825,7 @@
     "gaiaAdvantages": [
       "Konversationelles Setup im Vergleich zum visuellen Moduleditor von Make",
       "KI-gestütztes Schlussfolgern zwischen den Workflow-Schritten statt statischer Datenweiterleitung",
-      "Open Source, sodass Sie die Workflow-Funktionen von GAIA erweitern können",
+      "Source-available, sodass Sie die Workflow-Funktionen von GAIA erweitern können",
       "Festpreis ohne Abrechnung pro Vorgang für persönliche Workflows",
       "Proaktiver persönlicher Assistent zusätzlich zu den Automatisierungsfunktionen"
     ],
@@ -1859,10 +1863,10 @@
       "n8n Alternative",
       "beste n8n Alternative",
       "n8n Ersatz",
-      "Open-Source-Automatisierung KI",
+      "Source-available-Automatisierung KI",
       "n8n vs gaia",
       "selbstgehosteter KI-Assistent",
-      "Open-Source n8n Alternative",
+      "Source-available n8n Alternative",
       "selbstgehostete n8n Alternative",
       "n8n Alternative für Privatpersonen",
       "n8n Alternative {{CURRENT_YEAR}}",
@@ -1880,7 +1884,7 @@
     "whyPeopleLook": "n8n wird von Entwicklern und technisch versierten Nutzern geschätzt, die eine Open-Source-Workflow-Automatisierung wünschen, die sie selbst hosten und anpassen können. Doch der visuelle Node-Editor, die JavaScript-Code-Nodes und die Anforderungen an das Selbsthosting machen es für nicht-technische Nutzer unzugänglich. Menschen, die nach Alternativen zu n8n suchen, möchten häufig die Offenheit und das Selbsthosting von n8n, aber mit einer benutzerfreundlicheren Oberfläche – idealerweise mit integrierter KI-Logik, statt manueller JavaScript-Programmierung.",
     "gaiaReplaces": [
       "Selbstgehostete Automatisierung für E-Mail-, Kalender- und Aufgaben-Workflows",
-      "Open-Source-Workflow-Engine mit Beiträgen aus der Community",
+      "Source-available-Workflow-Engine mit Beiträgen aus der Community",
       "KI-gesteuerte Automatisierung, die manuelle JavaScript-Logik-Knoten ersetzt",
       "Persönliche Produktivitätsautomatisierung ohne DevOps-Aufwand"
     ],
@@ -1889,7 +1893,7 @@
       "Proaktiver persönlicher Assistent, der mehr kann als nur Automationen ausführen",
       "Graphenbasierter Speicher sorgt für Kontext über mehrere Automatisierungsabläufe hinweg",
       "Komplette persönliche Produktivitäts-Suite: E-Mail, Kalender, Aufgaben und Automatisierung",
-      "Aktive Open-Source-Community mit öffentlichem GitHub-Repository"
+      "Aktive Source-available-Community mit öffentlichem GitHub-Repository"
     ],
     "migrationSteps": [
       "Identifizieren Sie n8n-Workflows, die persönliche E-Mails, Kalender- oder Aufgaben-Automatisierung abdecken",
@@ -1903,8 +1907,8 @@
         "answer": "Die JavaScript-Code-Knoten von n8n bieten Entwicklern praktisch unbegrenzte Flexibilität. Das Workflow-System von GAIA ist eingeschränkter, dafür aber deutlich zugänglicher. Für volle technische Flexibilität bleibt n8n überlegen. Für die meisten Anwendungsfälle im Bereich persönliche Automatisierung ist GAIA jedoch ausreichend."
       },
       {
-        "question": "Ist GAIA wie n8n Open Source?",
-        "answer": "Ja. GAIA ist vollständig quelloffen auf GitHub. Wie n8n können Sie GAIA auf Ihrer eigenen Infrastruktur selbst hosten."
+        "question": "Ist GAIA wie n8n Source-available?",
+        "answer": "Ja. GAIA ist Source-available auf GitHub. Wie n8n können Sie GAIA auf Ihrer eigenen Infrastruktur selbst hosten."
       },
       {
         "question": "Können GAIA und n8n zusammenarbeiten?",
@@ -1953,7 +1957,7 @@
       "Systemintegration auf Betriebssystemebene, die über den Zugriff einer Browser-Erweiterung hinausgeht",
       "Proaktiv gestaltet – arbeitet im Hintergrund, ohne dass du einen Browser öffnen musst",
       "Vollständiges persönliches Produktivitäts-Set: E-Mail, Kalender, Aufgaben und Gedächtnisfunktion",
-      "Open Source und selbst hostbar",
+      "Source-available und selbst hostbar",
       "Ein Plan zum Festpreis, ganz ohne kreditbasiertes Preismodell"
     ],
     "migrationSteps": [
@@ -1993,12 +1997,12 @@
       "KI-Wissensmanagement",
       "Obsidian vs Gaia",
       "Graphen-basierte KI-Erinnerung",
-      "Open-Source-Obsidian-Alternative",
+      "Source-available-Obsidian-Alternative",
       "self-hosted Obsidian-Alternative",
       "Obsidian-Alternative für Einzelpersonen",
       "Obsidian-Alternative {{CURRENT_YEAR}}",
       "KI-Zweitgehirn",
-      "Open-Source-PKM",
+      "Source-available-PKM",
       "self-hosted Notizen"
     ],
     "painPoints": [
@@ -2020,7 +2024,7 @@
       "Beziehungsnetzwerke werden von der KI erkannt, nicht manuell verknüpft",
       "Integriert mit E-Mail und Kalender, sodass Kontext immer vollständig ist",
       "Proaktive Erinnerungseinblendungen, ohne manuell suchen zu müssen",
-      "Open-Source und selbst hostbar wie Obsidian"
+      "Source-available und selbst hostbar wie Obsidian"
     ],
     "migrationSteps": [
       "Exportiere deinen Obsidian-Tresor als Markdown-Dateien",
@@ -2038,8 +2042,8 @@
         "answer": "Obsidian ist überlegen, wenn es um lange Texte, Markdown-Formatierung und den Aufbau eines gepflegten PKM-Tresors geht. GAIA eignet sich besser für automatische Wissensaufnahme, werkzeugübergreifenden Kontext und proaktive Unterstützung."
       },
       {
-        "question": "Ist GAIA Open-Source wie Obsidian?",
-        "answer": "Ja. GAIA ist vollständig Open-Source. Im Gegensatz zu Obsidian (dessen Kern trotz Community-Plugins geschlossen ist) ist GAIA mit dem kompletten Quellcode auf GitHub verfügbar."
+        "question": "Ist GAIA Source-available wie Obsidian?",
+        "answer": "Ja. GAIA ist Source-available. Im Gegensatz zu Obsidian (dessen Kern trotz Community-Plugins geschlossen ist) ist GAIA mit dem kompletten Quellcode auf GitHub verfügbar."
       },
       {
         "question": "Speichert GAIA Notizen lokal wie Obsidian?",
@@ -2056,15 +2060,15 @@
       "logseq alternative",
       "beste logseq alternative",
       "logseq ersatz",
-      "Open-Source-Wissens-KI",
+      "Source-available-Wissens-KI",
       "Logseq vs. Gaia",
       "KI-gestützte persönliche Wissensdatenbank",
-      "Open-Source-Logseq-Alternative",
+      "Source-available-Logseq-Alternative",
       "Selbstgehostete Logseq-Alternative",
       "Logseq-Alternative für Einzelpersonen",
       "Logseq-Alternative {{CURRENT_YEAR}}",
       "KI-Zweitgehirn",
-      "Open-Source-PKM",
+      "Source-available-PKM",
       "Selbstgehostete Notizen"
     ],
     "painPoints": [
@@ -2086,7 +2090,7 @@
       "Konsistente mobile Nutzung und Synchronisation auf allen Plattformen",
       "Proaktive Intelligenz stellt relevantes Wissen bereit, ohne dass gesucht werden muss",
       "E-Mail- und Kalenderkontext reichert automatisch den Wissensgraphen an",
-      "Open-Source und selbsthostbar wie Logseq"
+      "Source-available und selbsthostbar wie Logseq"
     ],
     "migrationSteps": [
       "Exportiere deine Logseq-Datenbank als Markdown oder JSON",
@@ -2101,7 +2105,7 @@
       },
       {
         "question": "Ist GAIA wie Logseq Open-Source?",
-        "answer": "Ja. Sowohl GAIA als auch Logseq sind vollständig Open-Source. Das GitHub-Repository von GAIA ist öffentlich zugänglich und akzeptiert Beiträge aus der Community."
+        "answer": "Nicht ganz. GAIA ist Source-available (PolyForm Noncommercial), Logseq ist Open Source. Das GitHub-Repository von GAIA ist öffentlich zugänglich und akzeptiert Beiträge aus der Community."
       },
       {
         "question": "Hat GAIA eine bessere mobile Unterstützung als Logseq?",
@@ -2130,7 +2134,7 @@
       "mem.ai-Alternative für Einzelpersonen",
       "mem.ai-Alternative {{CURRENT_YEAR}}",
       "KI-Zweitgehirn",
-      "Open-Source-PKM",
+      "Source-available-PKM",
       "Selbstgehostete Notizverwaltung"
     ],
     "painPoints": [
@@ -2151,7 +2155,7 @@
       "Wissen wird automatisch aus bestehenden Tools aufgebaut – keine manuelle Notizeingabe nötig",
       "E-Mail- und Kalenderkontext bereichern das Wissen ohne weiteren Aufwand",
       "Proaktives Anzeigen von Informationen statt rein reaktiver Suche",
-      "Open-Source und selbsthostbar – im Gegensatz zu Mem",
+      "Source-available und selbsthostbar – im Gegensatz zu Mem",
       "Größerer Produktivitätsumfang über Wissensmanagement hinaus"
     ],
     "migrationSteps": [
@@ -2191,7 +2195,7 @@
       "KI-vernetzte Notizen",
       "Reflect vs Gaia",
       "proaktive KI-Notizen",
-      "Open-Source Reflect Alternative",
+      "Source-available Reflect Alternative",
       "Self-hosted Reflect Alternative",
       "Reflect Alternative für Einzelpersonen",
       "Reflect Alternative {{CURRENT_YEAR}}",
@@ -2217,7 +2221,7 @@
       "Wissen wird passiv erfasst – kein aktives Notizen-Schreiben nötig",
       "E-Mail und Kalender werden integriert und bauen automatisch Kontext auf",
       "Proaktiv: zeigt relevante frühere Informationen entsprechend deiner aktuellen Tätigkeit an",
-      "Open-Source und selbsthostbar; Reflect ist eine geschlossene SaaS-Lösung",
+      "Source-available und selbsthostbar; Reflect ist eine geschlossene SaaS-Lösung",
       "Vollwertiger Produktivitätsassistent über eine Notiz-App hinaus"
     ],
     "migrationSteps": [
@@ -2240,8 +2244,8 @@
         "answer": "Gaias graphenbasiertes Gedächtnis erstellt automatisch Netzwerke zwischen Personen, Projekten und Ereignissen aus Ihrer digitalen Aktivität. Das ist ein anderer Ansatz für vernetztes Denken – eher emergent als manuell konstruiert."
       },
       {
-        "question": "Ist GAIA Open Source, während Reflect es nicht ist?",
-        "answer": "Ja. GAIA ist vollständig Open Source auf GitHub. Reflect ist ein proprietäres SaaS-Produkt. Mit GAIA können Sie selbst hosten und den Code prüfen."
+        "question": "Ist GAIA Source-available, während Reflect es nicht ist?",
+        "answer": "Ja. GAIA ist Source-available auf GitHub. Reflect ist ein proprietäres SaaS-Produkt. Mit GAIA können Sie selbst hosten und den Code prüfen."
       }
     ]
   },
@@ -2280,7 +2284,7 @@
     "gaiaAdvantages": [
       "Funktioniert über Gmail, Google Kalender, Todoist und zahlreiche Tools hinweg – nicht nur in einer App",
       "Von Grund auf proaktiv: erkennt von selbst, was Ihre Aufmerksamkeit braucht",
-      "Open Source und selbst zu hosten; Notion AI ist eine geschlossene, proprietäre Funktion",
+      "Source-available und selbst zu hosten; Notion AI ist eine geschlossene, proprietäre Funktion",
       "Ein Plan für Einzelpersonen; kein Business-Tarif pro Nutzer erforderlich",
       "Graph-basiertes Gedächtnis verknüpft automatisch Kontext aus all Ihren Tools"
     ],
@@ -2344,7 +2348,7 @@
     "gaiaAdvantages": [
       "Wissen wird automatisch aus deinen E-Mails und dem Kalender erstellt – kein manuelles Ausschneiden nötig",
       "Proaktives Vorschlagen sorgt dafür, dass relevante Notizen zur richtigen Zeit erscheinen",
-      "Open Source und selbst hostbar; Evernote ist proprietäre SaaS-Lösung",
+      "Source-available und selbst hostbar; Evernote ist proprietäre SaaS-Lösung",
       "Ein klarer Plan statt ständig wechselnder Tarife",
       "Vollumfänglicher Produktivitätsassistent, nicht nur ein Notizspeicher"
     ],
@@ -2409,7 +2413,7 @@
       "Funktioniert auf allen Plattformen inklusive Android, Windows, Linux und Web",
       "Wissen wird automatisch aus deinen digitalen Aktivitäten erfasst",
       "Keine Synchronisations-Bezahlschranke – alle Plattformen sind im Plan enthalten",
-      "Open-Source und selbst hostbar, im Gegensatz zur geschlossenen Bear-App",
+      "Source-available und selbst hostbar, im Gegensatz zur geschlossenen Bear-App",
       "Proaktiver Assistent, der Notizen mit E-Mails, Aufgaben und Kalender verknüpft"
     ],
     "migrationSteps": [
@@ -2472,7 +2476,7 @@
     "gaiaAdvantages": [
       "Wissen wird passiv aus E-Mails und Kalendern aufgebaut – keine manuelle Dokumentenerstellung nötig",
       "Proaktives Hervorheben relevanten Wissens basierend auf dem aktuellen Arbeitskontext",
-      "Open Source und selbst hostbar; Craft ist ein geschlossenes SaaS-Produkt",
+      "Source-available und selbst hostbar; Craft ist ein geschlossenes SaaS-Produkt",
       "Vollständiger Produktivitätsassistent inklusive E-Mails, Aufgaben und Kalender",
       "Keine Begrenzung der Dokumentenerstellung"
     ],
@@ -2537,7 +2541,7 @@
       "Null Konfigurationsaufwand – GAIA arbeitet sofort mit deinen vorhandenen Tools",
       "Proaktive KI rückt Wichtiges in den Fokus, ohne dass du ein System bauen musst",
       "E-Mail und Kalender sind nativ integriert, nicht über wartungsintensive Packs",
-      "Open Source und selbst hostbar – im Gegensatz zu Codas geschlossenem SaaS",
+      "Source-available und selbst hostbar – im Gegensatz zu Codas geschlossenem SaaS",
       "Transparente Preise ohne komplizierte Abrechnung pro Ersteller"
     ],
     "migrationSteps": [
@@ -2600,7 +2604,7 @@
       "Kein Basenaufbau erforderlich – GAIA funktioniert sofort mit vorhandenen Tools",
       "Proaktive Aufgaben- und Workflow-Verwaltung ohne nutzerbezogene Preise",
       "E-Mail und Kalender direkt integriert, nicht über Automatisierungen von Drittanbietern",
-      "Open-Source und selbst hostbar, ohne dass Daten in Datenbanken von Drittanbietern gespeichert werden",
+      "Source-available und selbst hostbar, ohne dass Daten in Datenbanken von Drittanbietern gespeichert werden",
       "Konversationsoberfläche ersetzt die manuelle Navigation in Raster- und Galerieansichten"
     ],
     "migrationSteps": [
@@ -2664,7 +2668,7 @@
       "Proaktive tägliche Zusammenfassungen ohne manuelles morgendliches Planungsritual",
       "E-Mail und Kalender nativ verbunden – kein Hinzufügen erforderlich",
       "Self-Hosting kostenlos für nicht-kommerzielle Nutzung; Sunsama hat keinen kostenlosen Plan",
-      "Open-Source und selbst hostbar; Sunsama ist Closed-Source-SaaS",
+      "Source-available und selbst hostbar; Sunsama ist Closed-Source-SaaS",
       "Funktioniert kontinuierlich im Hintergrund und nicht nur während einer morgendlichen Sitzung"
     ],
     "migrationSteps": [
@@ -2740,7 +2744,7 @@
       "Aufgaben werden automatisch aus E-Mails erstellt – keine manuelle Posteingangsüberprüfung erforderlich",
       "Proaktive Planungsvorschläge basierend auf der Kalenderverfügbarkeit",
       "Self-Hosting kostenlos für nicht-kommerzielle Nutzung; Akiflow hat keinen kostenlosen Plan",
-      "Open-Source und selbst hostbar für vollständige Datenkontrolle",
+      "Source-available und selbst hostbar für vollständige Datenkontrolle",
       "Zahlreiche Integrationen über MCP neben der nativen E-Mail- und Kalenderverwaltung"
     ],
     "migrationSteps": [
@@ -2803,7 +2807,7 @@
     "gaiaAdvantages": [
       "Verwaltet E-Mails plus Kalender, Aufgaben und zahlreiche Tools – nicht nur eine Posteingangsansicht",
       "Proaktiv: Überwacht E-Mails und zeigt, was Aufmerksamkeit benötigt, ohne zu fragen",
-      "Open-Source und selbst hostbar; Spark ist Closed-Source-SaaS",
+      "Source-available und selbst hostbar; Spark ist Closed-Source-SaaS",
       "Ein Plan ohne KI-Guthabenlimits pro Funktion",
       "Funktioniert über Web-, Desktop-, Mobile- und Bot-Schnittstellen"
     ],
@@ -2868,7 +2872,7 @@
     "gaiaAdvantages": [
       "Ein Plan für Einzelpersonen statt Teampreisen pro Benutzer",
       "Proaktive E-Mail-Intelligenz und nicht kollaborative Posteingangsverwaltung",
-      "Open-Source und selbst hostbar im Gegensatz zu Missives Closed-SaaS",
+      "Source-available und selbst hostbar im Gegensatz zu Missives Closed-SaaS",
       "Verbindet E-Mails mit Kalender, Aufgaben und zahlreiche Tools über den Posteingang hinaus",
       "Entwickelt für individuelle Power-User, nicht nur für Teams"
     ],
@@ -2933,7 +2937,7 @@
       "Nicht-technische Benutzer können Workflows über natürliche Sprache erstellen – kein Code erforderlich",
       "Proaktiver persönlicher KI-Assistent über die reine Automatisierungsausführung hinaus",
       "Graphbasierter Speicher bietet Kontext über Automatisierungsläufe hinweg",
-      "Open-Source-Codebasis, die ohne Plattformbindung inspizierbar und erweiterbar ist",
+      "Source-available-Codebasis, die ohne Plattformbindung inspizierbar und erweiterbar ist",
       "Pauschalpreise ohne Abrechnung pro Workflow oder pro Guthaben für den persönlichen Gebrauch"
     ],
     "migrationSteps": [
@@ -2956,8 +2960,8 @@
         "answer": "GAIA unterstützt geplante Automatisierungen und kann Webhook-Trigger empfangen. Für eine hochgradig angepasste Triggerlogik und den direkten API-Zugriff bleibt Pipedream flexibler."
       },
       {
-        "question": "Ist GAIA Open-Source, wie einige Pipedream-Workflows freigegeben werden können?",
-        "answer": "Ja. GAIA ist vollständig Open-Source auf GitHub. Sie können den Code einsehen, selbst hosten und zum Projekt beitragen – und so mehr Transparenz bieten als die geschlossene Cloud-Plattform von Pipedream."
+        "question": "Ist GAIA Source-available, wie einige Pipedream-Workflows freigegeben werden können?",
+        "answer": "Ja. GAIA ist Source-available auf GitHub. Sie können den Code einsehen, selbst hosten und zum Projekt beitragen – und so mehr Transparenz bieten als die geschlossene Cloud-Plattform von Pipedream."
       }
     ]
   },
@@ -3764,7 +3768,7 @@
       "Dauerhaftes Gedächtnis das sich über jede Aufgabe summiert",
       "zahlreiche Integrationen mit E-Mail, Kalender, Aufgaben und Chat",
       "Proaktives Verhalten statt fragen-und-warten",
-      "Vollständig Open Source und selbst hostbar mit Docker",
+      "Source-available und selbst hostbar mit Docker",
       "Läuft in WhatsApp und Telegram, nicht in einer Chatfläche"
     ],
     "migrationSteps": [
@@ -3840,7 +3844,7 @@
       "Nur iPhone ohne Web, Desktop oder Messenger",
       "Alle Erinnerung lebte auf deren Servern und ging mit ihnen"
     ],
-    "whyPeopleLook": "Dot-Nutzer verloren mehr als eine App: sie verloren eine tägliche Gewohnheit und eine Erinnerung an alte Gespräche. Die Abschaltung lehrte die echte Lektion, nämlich auf Boden neu zu bauen den niemand wegziehen kann. Wer eine Dot-Alternative sucht, will die Gesellschaft zurück plus eine Garantie dass sie nicht wieder verschwinden kann, und genau das gibt Open Source.",
+    "whyPeopleLook": "Dot-Nutzer verloren mehr als eine App: sie verloren eine tägliche Gewohnheit und eine Erinnerung an alte Gespräche. Die Abschaltung lehrte die echte Lektion, nämlich auf Boden neu zu bauen den niemand wegziehen kann. Wer eine Dot-Alternative sucht, will die Gesellschaft zurück plus eine Garantie dass sie nicht wieder verschwinden kann, und genau das geben einsehbarer Quellcode und Self-Hosting.",
     "gaiaReplaces": [
       "Tägliche Check-in-Chats die Sie mit Dot hatten",
       "Kontext erinnern über Gespräche hinweg",
@@ -3851,7 +3855,7 @@
       "Lebendiges, aktiv entwickeltes Produkt mit öffentlicher Roadmap",
       "Gedächtnis das Gespräche und alle verbundenen Tools umfasst",
       "Handelt auf Erinnerung: entwirft, plant und verwaltet Aufgaben",
-      "Open Source und selbst hostbar, abschaltsicher per Design",
+      "Source-available und selbst hostbar, abschaltsicher per Design",
       "Zahlreiche Integrationen in einem Plan"
     ],
     "migrationSteps": [
@@ -3866,7 +3870,7 @@
         "question": "Warum brauche ich eine Dot-Alternative?"
       },
       {
-        "answer": "GAIA ist vollständig Open Source und selbst hostbar mit Docker. Keine Firmenentscheidung kann es Ihnen nehmen.",
+        "answer": "GAIA ist Source-available und selbst hostbar mit Docker. Keine Firmenentscheidung kann es Ihnen nehmen.",
         "question": "Kann GAIA abgeschaltet werden wie Dot?"
       },
       {
@@ -4051,7 +4055,7 @@
     "comparisonRows": [
       {
         "feature": "Kernansatz",
-        "gaia": "Open-Source-Produktivitäts-OS das erinnert und dann handelt",
+        "gaia": "Source-available-Produktivitäts-OS das erinnert und dann handelt",
         "competitor": "Open-Source-Anhänger der Audio fängt und erinnert"
       },
       {
@@ -4171,8 +4175,8 @@
   "siri": {
     "name": "Siri",
     "tagline": "Siri fährt Ihr Gerät. GAIA fährt Ihren Tag.",
-    "metaTitle": "Beste Siri-Alternative: KI die die Arbeit macht",
-    "metaDescription": "Brauchen Sie mehr als Sprachbefehle? GAIA ist die offene Siri-Alternative die Postfach, Kalender und Aufgaben für Sie führt.",
+    "metaTitle": "Beste Siri-Alternative: KI, die die Arbeit erledigt",
+    "metaDescription": "Brauchen Sie mehr als Sprachbefehle? GAIA ist eine Siri-Alternative, die Postfach, Kalender und Aufgaben für Sie übernimmt. So funktioniert der Wechsel.",
     "keywords": [
       "siri alternative",
       "beste siri alternative",
@@ -4250,7 +4254,7 @@
       },
       {
         "feature": "Offenheit",
-        "gaia": "Vollständig Open Source und selbst hostbar via Docker",
+        "gaia": "Source-available und selbst hostbar via Docker",
         "competitor": "Geschlossen, Apple gibt die Roadmap vor"
       }
     ]
@@ -4337,8 +4341,8 @@
         "competitor": "Vor allem entwicklergerichtete Oberflächen"
       },
       {
-        "feature": "Open Source",
-        "gaia": "Vollständig Open Source und selbst hostbar mit Docker",
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar mit Docker",
         "competitor": "Open Source mit Community-Beiträgen"
       },
       {
@@ -4464,7 +4468,7 @@
       "Kein Exportweg gedacht für einen sanften Ausstieg",
       "Vertrauen in die KI-Pläne einer Firma, gebrochen"
     ],
-    "whyPeopleLook": "Atlas-Nutzer machten nichts falsch und verloren ihr Setup trotzdem. Das ist die ganze Geschichte des August 2026. Wer eine ChatGPT Atlas Alternative sucht, vergleicht nicht; er erholt sich. Sie wollen zwei Dinge: die Hilfsschicht schnell zurück, und eine Garantie dass sie nicht wieder genommen werden kann. Open Source ist diese Garantie.",
+    "whyPeopleLook": "Atlas-Nutzer machten nichts falsch und verloren ihr Setup trotzdem. Das ist die ganze Geschichte des August 2026. Wer eine ChatGPT Atlas Alternative sucht, vergleicht nicht; er erholt sich. Sie wollen zwei Dinge: die Hilfsschicht schnell zurück, und eine Garantie dass sie nicht wieder genommen werden kann. Source-available mit Self-Hosting ist diese Garantie.",
     "gaiaReplaces": [
       "Tägliche Hilfsroutinen die Atlas früher übernahm",
       "Kontext und Gewohnheiten aufgebaut in Atlas",
@@ -4473,7 +4477,7 @@
     ],
     "gaiaAdvantages": [
       "Lebendiges Produkt mit aktiver Entwicklung",
-      "Open Source und selbst hostbar: abschaltsicher",
+      "Source-available und selbst hostbar: abschaltsicher",
       "E-Mail-, Kalender- und Aufgaben-Automatisierung an einem Ort",
       "Graphbasiertes Gedächtnis das Ihren Kontext schnell neu aufbaut",
       "Zahlreiche Integrationen die abdecken was Atlas berührte"
@@ -4490,7 +4494,7 @@
         "question": "Was wurde aus ChatGPT Atlas?"
       },
       {
-        "answer": "GAIA ist vollständig Open Source und selbst hostbar, also kann keine Abschaltung es Ihnen nehmen. Es deckt E-Mail, Kalender, Aufgaben und Gedächtnis zahlreiche plus Tools ab.",
+        "answer": "GAIA ist Source-available und selbst hostbar, also kann keine Abschaltung es Ihnen nehmen. Es deckt E-Mail, Kalender, Aufgaben und Gedächtnis zahlreiche plus Tools ab.",
         "question": "Was ersetzt ChatGPT Atlas?"
       },
       {
@@ -4506,7 +4510,7 @@
       },
       {
         "feature": "Shutdown-Risiko",
-        "gaia": "Open Source und selbst hostbar: per Design abschaltsicher",
+        "gaia": "Source-available und selbst hostbar: per Design abschaltsicher",
         "competitor": "Geschlossene Roadmap gab keine Warnung mit der man handeln konnte"
       },
       {

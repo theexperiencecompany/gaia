@@ -3,8 +3,7 @@ import type {
   ToolProgress,
   ToolTimeline,
 } from "../api/generated";
-import { LIVE_WORK_STATUS, SCREEN_ITEM_KIND } from "./entries";
-import { DISPLAY_STATE } from "./frames";
+import { DISPLAY_STATE, LIVE_WORK_STATUS, SCREEN_ITEM_KIND } from "./kinds";
 import type {
   ConversationView,
   DisplayState,

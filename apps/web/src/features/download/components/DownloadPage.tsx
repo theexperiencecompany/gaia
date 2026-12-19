@@ -11,11 +11,11 @@ import { ChevronDown, ChevronRight } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import { appConfig } from "@/config/appConfig";
+import { GITHUB_RELEASES_BASE } from "@/features/download/constants";
 import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
 import {
   type DesktopArch,
   type DesktopOS,
-  GITHUB_RELEASES_BASE,
   usePlatformDetection,
 } from "@/hooks/ui/usePlatformDetection";
 import { track } from "@/lib/analytics";
