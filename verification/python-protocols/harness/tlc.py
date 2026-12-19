@@ -1,19 +1,13 @@
-"""Check one model with tla-py and TLC: the pinned TLC jar, a Java runtime, the verdict."""
+"""Check one model with tla-py and TLC: a Java runtime and the verdict; tla-python fetches and verifies the pinned TLC jar."""
 
 from dataclasses import dataclass
-import hashlib
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
-import urllib.request
 
-TLC_VERSION = "v1.8.0"
-TLC_SHA256 = "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7"
-TLC_URL = f"https://github.com/tlaplus/tlaplus/releases/download/{TLC_VERSION}/tla2tools.jar"
 MIN_JAVA = 11
 #: tla-py's exit codes (tla_py/cli.py): a pass, and a broken invariant.
 PASSED = 0
@@ -23,7 +17,7 @@ MODEL_TIMEOUT_SECONDS = 600
 
 
 class SetupError(Exception):
-    """TLC can't run here: no Java, or a jar that doesn't match its pinned checksum."""
+    """TLC can't run here: no Java of the version TLC needs."""
 
 
 @dataclass(frozen=True)
@@ -36,25 +30,6 @@ class Verdict:
     def violated(self, invariant: str) -> bool:
         """Say whether TLC reported this invariant broken."""
         return self.code == VIOLATED and f"Invariant {invariant} is violated." in self.output
-
-
-def tlc_jar() -> Path:
-    """Return the pinned tla2tools.jar, downloading it once into the user cache."""
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "gaia-verification"
-    jar = cache / f"tla2tools-{TLC_VERSION}.jar"
-    if not jar.is_file():
-        cache.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as partial:
-            with urllib.request.urlopen(TLC_URL, timeout=120) as response:
-                shutil.copyfileobj(response, partial)
-        Path(partial.name).replace(jar)
-    digest = hashlib.sha256(jar.read_bytes()).hexdigest()
-    if digest != TLC_SHA256:
-        jar.unlink()
-        raise SetupError(
-            f"{TLC_URL} has sha256 {digest}, not the pinned {TLC_SHA256}; refusing to run it"
-        )
-    return jar
 
 
 def require_java() -> None:

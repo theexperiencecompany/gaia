@@ -20,8 +20,9 @@ import types
 from typing import Any
 
 from harness.mutants import Mutant
-from harness.tlc import PASSED, SetupError, Verdict, check_model, require_java, tlc_jar
+from harness.tlc import PASSED, SetupError, Verdict, check_model, require_java
 from harness.traces import Behaviour, leaf_behaviours
+from tla_py.tlc_jar import TlcJarError, find_jar
 
 HERE = Path(__file__).resolve().parent
 API = HERE.parents[1] / "apps" / "api"
@@ -59,8 +60,8 @@ def main() -> None:
         areas = [area for area in areas if area in options.area]
     try:
         require_java()
-        jar = tlc_jar()
-    except SetupError as error:
+        jar = find_jar()
+    except (SetupError, TlcJarError) as error:
         print(f"verification-python-protocols can't run: {error}")
         sys.exit(1)
 

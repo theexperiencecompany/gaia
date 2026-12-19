@@ -221,7 +221,7 @@ backend = [
   "sqlalchemy[asyncio]>=2.0.45",
 ]
 # The TLA+ protocol models under verification/python-protocols: tla-py translates them and runs TLC.
-verification = ["tla-py"]
+verification = ["tla-python==0.2.0"]
 
 # CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
 contracts = ["crosshair-tool==0.0.118"]
@@ -229,8 +229,6 @@ contracts = ["crosshair-tool==0.0.118"]
 [tool.uv.sources]
 gaia-shared = { workspace = true }
 gaia-db-migration = { workspace = true }
-# Pinned to a commit: a model's verdict must not move with an unreviewed translator change.
-tla-py = { git = "https://github.com/theexperiencecompany/tla-py", rev = "8f90f03c7d069c815deed4f96ea2660a18e156b2" }
 
 [tool.uv]
 prerelease = "if-necessary-or-explicit"

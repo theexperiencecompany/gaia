@@ -12,7 +12,8 @@
 # `exclude-newer-package = { name = "..." }` or `uv lock --exclude-newer ...`.
 exclude-newer = "3 days"
 # certifi releases are CA revocations (GHSA-6q48-6c7w-9gw2): a 3-day delay keeps a compromised root trusted
-exclude-newer-package = { certifi = false }
+# tla-python is our own release (github.com/theexperiencecompany/tla-py); exempt by the founder's decision on 2026-12-19
+exclude-newer-package = { certifi = false, tla-python = false }
 # crawl4ai declares patchright (a second Playwright driver, ~127 MB with its own
 # Node) for its UndetectedAdapter path only, imported lazily inside that path.
 # GAIA never builds an UndetectedAdapter; every launch goes through playwright.
