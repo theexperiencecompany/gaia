@@ -1652,7 +1652,7 @@ export interface EventProperties {
   "todos:app_learner_provisioned": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
   };
   "todos:chat_opened": {
     "actor": "user" | "staff" | "agent";
