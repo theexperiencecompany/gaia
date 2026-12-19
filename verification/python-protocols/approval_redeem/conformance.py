@@ -164,7 +164,7 @@ async def replay(behaviour: Behaviour) -> None:
             "dispatch_tool": world.dispatch,
             "record_approved_action_ended": world.restate,
             "stamped": AsyncMock(side_effect=lambda _tool, args, *_: args),
-            "dispatch_config_for": lambda *_, **__: {},
+            "dispatch_config_for": AsyncMock(return_value={}),
             "_wake_agent": AsyncMock(),
         }.items():
             stack.enter_context(patch.object(ledger_decide, name, stub))
