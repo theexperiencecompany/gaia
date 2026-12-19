@@ -37,7 +37,7 @@
       "services": "true",
       "workers": "4",
       "serial": "false",
-      "after": [],
+      "after": ["contract-fuzz"],
       "timeout_minutes": "45",
       "engines": "false",
       "chromium": "true"
@@ -65,7 +65,7 @@
       "services": "true",
       "workers": "0",
       "serial": "true",
-      "after": ["contract-fuzz"],
+      "after": [],
       "timeout_minutes": "45",
       "engines": "false",
       "chromium": "false"

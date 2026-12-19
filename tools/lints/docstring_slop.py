@@ -236,11 +236,7 @@ def _runtime_base_resolver(files: list[Path], app_root: Path) -> RuntimeBase:
     Built once per run and queried against different target-base sets (see ``RuntimeBase``), so
     the (often large) ``files`` scan happens only once regardless of how many sets are checked.
     """
-    modules = dict(_app_modules(app_root))
-    for path in files:
-        module = _module_name(path)
-        if module not in modules:
-            modules[module] = _scan(path)
+    modules = {**_app_modules(app_root), **{_module_name(path): _scan(path) for path in files}}
     owners: dict[str, list[str]] = {}
     for module, scanned in modules.items():
         for name in scanned.classes:
