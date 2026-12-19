@@ -154,6 +154,12 @@ def reason_refusal(
             f"That isn't recorded: that reason fits more than one item ({named}), so ask "
             "them which they meant."
         )
+    if refused is not None and len(shared) == 1:
+        (meant,) = shared
+        return (
+            f"{refused} Their words fit “{meant.summary}” instead: call answer_open_item again "
+            f"with item_id={meant.id!r} if that is the one they answered."
+        )
     if refused is not None:
         holding = [
             a
