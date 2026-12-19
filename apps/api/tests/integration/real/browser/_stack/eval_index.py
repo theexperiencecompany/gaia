@@ -14,7 +14,9 @@ import json
 from pathlib import Path
 import re
 
-from app.db.repositories.llm_calls import LLMCallsRepository
+from sqlalchemy import func, select
+
+from app.db.tables.usage import LLMCallRow
 from tests.integration.real.browser._stack.stack import BrowserStack
 from tests.integration.real.browser._stack.transcript import Transcript
 
@@ -55,16 +57,16 @@ def outcome(
 
 async def model_cost(stack: BrowserStack, user_id: str) -> dict[str, float]:
     """Sum what the user's model calls cost, as the API metered them, by the lane that made each."""
-    if stack.mongo is None:
-        raise RuntimeError("the stack's Mongo client is made when it starts")
-    calls = stack.mongo.get_collection(LLMCallsRepository.collection_name)
-    totals = await calls.aggregate(
-        [
-            {"$match": {"user_id": user_id}},
-            {"$group": {"_id": "$agent_name", "cost": {"$sum": "$cost_usd"}}},
-        ]
-    ).to_list(None)
-    return {str(row["_id"]): float(row["cost"]) for row in totals}
+    if stack.engine is None:
+        raise RuntimeError("the stack's Postgres engine is made when it starts")
+    statement = (
+        select(LLMCallRow.agent_name, func.sum(LLMCallRow.cost_usd))
+        .where(LLMCallRow.user_id == user_id)
+        .group_by(LLMCallRow.agent_name)
+    )
+    async with stack.engine.connect() as connection:
+        totals = (await connection.execute(statement)).all()
+    return {str(agent): float(cost) for agent, cost in totals}
 
 
 def _slug(name: str) -> str:

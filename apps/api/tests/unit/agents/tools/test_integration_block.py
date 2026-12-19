@@ -25,15 +25,15 @@ from app.constants import cache
 from app.constants.integrations import ConnectMode
 from app.db.repositories.user_integrations import user_integration_repository
 from app.services.integrations import integration_accounts
+from app.services.integrations.integration_checker import request_integration_connection
 from app.utils import errors
-from app.utils.integration_checker import request_integration_connection
 
 STREAM_ID = "stream-block"
 USER_ID = "user-block"
 CONFIG: RunnableConfig = {
     "configurable": {"stream_id": STREAM_ID, "user_id": USER_ID, "source_category": "ui"}
 }
-CHECKER = "app.utils.integration_checker"
+CHECKER = "app.services.integrations.integration_checker"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
 RESOLUTION = "app.agents.core.subagents.integration_resolution"
 INVOCATION = "app.agents.tools.invocation"

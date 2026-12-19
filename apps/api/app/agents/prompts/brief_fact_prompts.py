@@ -31,6 +31,9 @@ CALENDAR_LISTED_IN = "Calendar {span}: {count} event(s), every one listed below.
 BACKLOG_STATE = "on their list, undated"
 #: How an item an earlier brief already showed, unchanged, is marked: still open, not news.
 REPEAT_MARK = "already shown, still open"
+#: How an item the brief must show is marked, by why.
+MUST_SHOW_FAILED = "must show: failed"
+MUST_SHOW_DUE_TODAY = "must show: due today"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.
@@ -130,11 +133,12 @@ RECENT_OPENINGS = (
 
 UNREAD_NOTE = (
     "Not read this time: {apps}. Nothing is known about what they hold today: never say "
-    "they hold nothing, or that nothing there needs the user."
+    "they hold nothing, or that nothing there needs the user. Name every one of them in the "
+    "message, in one short plain line near the end."
 )
 SIGNED_OUT_NOTE = (
     " Signed out: {apps}. Their sign-in expired, so they stay unread until the user reconnects "
-    "them in Settings, Integrations: say so in one short line."
+    "them in Settings, Integrations: say so in that line."
 )
 
 #: Said after a day or week whose facts hold no item.

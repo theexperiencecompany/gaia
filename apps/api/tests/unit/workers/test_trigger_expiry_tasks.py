@@ -38,8 +38,9 @@ pytestmark = pytest.mark.unit
 
 _TASK = "app.workers.tasks.trigger_expiry_tasks"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-TODO_ID = "todo-1"
-DEADLINE = datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+TODO_ID = "d7071d09ca908f903e13d1b4"
+# Relative, not a fixed date: a pinned deadline silently becomes the past.
+DEADLINE = (datetime.now(UTC) + timedelta(hours=1)).replace(microsecond=0)
 AFTER_DEADLINE = DEADLINE + timedelta(minutes=1)
 
 
@@ -71,6 +72,7 @@ def _todo(*watches: TriggerSubscription, **overrides: object) -> TodoDocument:
             "trigger_subscriptions": list(watches),
             **overrides,
         }
+        | ({"completed_at": datetime.now(UTC)} if overrides.get("completed") else {})
     )
 
 
@@ -120,7 +122,7 @@ class TestAWatchThatNeverFired:
         assert origin.payload == {
             "trigger_name": "gmail_new_message",
             "conditions": "sender contains acme.com",
-            "expired_at": "2026-12-02T17:30:00Z",
+            "expired_at": DEADLINE.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         seams.unregister.assert_awaited_once_with(
             TODO_ID, USER_ID, "sub-1", reason="its deadline passed"
@@ -137,7 +139,7 @@ class TestAWatchThatNeverFired:
 
     async def test_a_retry_after_a_failed_delete_queues_no_second_wake(self, seams) -> None:
         seams.repo.get_by_id.return_value = _todo(_watch())
-        seams.unregister.side_effect = [RuntimeError("mongo down"), None]
+        seams.unregister.side_effect = [RuntimeError("database down"), None]
 
         with pytest.raises(RuntimeError):
             await _expire()

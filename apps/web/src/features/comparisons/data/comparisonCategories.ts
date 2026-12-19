@@ -12,6 +12,7 @@ type ComparisonCategoryKey = ComparisonCategory | typeof OTHER_CATEGORY;
 /** Each category's comparisons message key: the category key stays English, its label is the page's locale. */
 const CATEGORY_LABEL_KEYS = {
   "AI Assistants": "category_ai_assistants",
+  "Self-Hosted AI": "category_self_hosted_ai",
   Automation: "category_automation",
   "Task Management": "category_task_management",
   "Project Management": "category_project_management",

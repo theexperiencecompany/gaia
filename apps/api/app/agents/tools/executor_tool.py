@@ -2,7 +2,7 @@
 
 Non-blocking: spawns executor as a background asyncio task and returns
 immediately. The executor saves its terminal text as a new bot message
-in MongoDB and pushes it via WebSocket when it completes — see
+in Postgres and pushes it via WebSocket when it completes — see
 run_executor_background.
 """
 

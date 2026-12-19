@@ -1,7 +1,7 @@
 /**
- * Backup flow — dump MongoDB and PostgreSQL via Docker Compose, archive the
- * storage volumes, and copy apps/api/.env: it holds INSTANCE_SECRET, the key
- * the Mongo dump's stored credentials are encrypted under.
+ * Backup flow — dump PostgreSQL via Docker Compose, archive the storage
+ * volumes, and copy apps/api/.env: it holds INSTANCE_SECRET, the key the
+ * dump's stored credentials are encrypted under.
  *
  * Two tiers:
  *  - `getBackupCommands` returns the exact shell commands for docs / --dry-run
@@ -38,8 +38,8 @@ import {
 } from "../../lib/paths.js";
 import { VOLUME_BACKUPS, type VolumeFile } from "../../lib/volume-backups.js";
 
-/** The compose services whose databases a backup dumps. */
-const DUMPED_SERVICES = ["mongo", "postgres"];
+/** The compose service whose database a backup dumps. */
+const DUMPED_SERVICE = "postgres";
 
 export interface BackupOptions {
   outputDir?: string;
@@ -51,7 +51,6 @@ export interface BackupOptions {
 /** What a backup saves, in the order it saves them: the lines under its step. */
 export const BACKUP_PARTS: readonly { id: string; label: string }[] = [
   { id: "settings", label: "Settings" },
-  { id: "mongo", label: "MongoDB" },
   { id: "postgres", label: "PostgreSQL" },
   ...VOLUME_BACKUPS.map((v) => ({ id: v.volume, label: v.label })),
 ];
@@ -69,7 +68,6 @@ export function getBackupCommands(
   const files = backupFileSet(outputDir, stamp);
   return [
     `mkdir -p ${outputDir}`,
-    `docker compose -f docker-compose.selfhost.yml exec -T mongo mongodump --archive --gzip > ${files.mongoFile}`,
     `docker compose -f docker-compose.selfhost.yml exec -T postgres pg_dump -U postgres -d langgraph > ${files.postgresFile}`,
     `install -m 600 ../../apps/api/.env ${files.apiEnvFile}`,
     ...files.volumeFiles.map(
@@ -79,13 +77,13 @@ export function getBackupCommands(
   ];
 }
 
-/** Whether both databases a backup dumps are running; a dump runs inside their containers. */
-async function databasesRunning(): Promise<boolean> {
+/** Whether the database a backup dumps is running; the dump runs inside its container. */
+async function databaseRunning(): Promise<boolean> {
   const containers = await getComposeProjectContainers(
     COMPOSE_PROJECT_BY_MODE.selfhost,
   );
-  return DUMPED_SERVICES.every((service) =>
-    containers.some((c) => c.service === service && c.state === "running"),
+  return containers.some(
+    (c) => c.service === DUMPED_SERVICE && c.state === "running",
   );
 }
 
@@ -138,9 +136,9 @@ export async function runBackup(
       `${problem.summary}, so the databases can't be backed up.\n${problem.fix}`,
     );
   }
-  if (!(await databasesRunning())) {
+  if (!(await databaseRunning())) {
     throw new Error(
-      "GAIA isn't running, so its databases can't be backed up.\nStart it with 'gaia start', then try again.",
+      "GAIA isn't running, so its database can't be backed up.\nStart it with 'gaia start', then try again.",
     );
   }
 
@@ -155,7 +153,6 @@ export async function runBackup(
   // Every file is written under its partial name and renamed only once the
   // whole run succeeded, so a failed run never shadows the last good one.
   const allFiles = [
-    files.mongoFile,
     files.postgresFile,
     files.apiEnvFile,
     ...files.volumeFiles.map((v) => v.file),
@@ -174,7 +171,6 @@ export async function runBackup(
     throw e;
   }
   for (const file of [
-    files.mongoFile,
     files.postgresFile,
     files.apiEnvFile,
     ...written.volumeFiles.map((v) => v.file),
@@ -197,24 +193,11 @@ async function writeBackupFiles(
   onPart("settings");
   backupApiEnv(repoPath, partialPath(files.apiEnvFile));
 
-  onPart("mongo");
-  try {
-    await streamCommandToFile(
-      "docker",
-      composeExecArgs("mongo", ["mongodump", "--archive", "--gzip"]),
-      dockerDir,
-      partialPath(files.mongoFile),
-    );
-  } catch (e) {
-    throw new Error(
-      `MongoDB wasn't backed up: ${commandFailure(e)}\n'gaia status' shows whether it is running.`,
-    );
-  }
   onPart("postgres");
   try {
     await streamCommandToFile(
       "docker",
-      composeExecArgs("postgres", [
+      composeExecArgs(DUMPED_SERVICE, [
         "pg_dump",
         "-U",
         "postgres",

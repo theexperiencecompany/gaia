@@ -35,6 +35,10 @@ import pytest
 import repository_boundaries
 import route_contract
 import run as lint_runner
+import sql_boundary
+import sql_reserved_words
+import table_registry
+import timezone_parse_display_only
 import tool_dump_boundary
 import wide_events_logging
 
@@ -157,11 +161,9 @@ def test_allowlisted_service_is_clean(tmp_path: Path) -> None:
     assert no_service_classes.check([path]) == []
 
 
-def test_service_class_with_an_injected_mongo_handle_is_flagged(tmp_path: Path) -> None:
+def test_service_class_with_an_injected_engine_is_flagged(tmp_path: Path) -> None:
     src = (
-        "class DeviceTokenService:\n"
-        "    def __init__(self, mongodb):\n"
-        "        self.collection = mongodb.database.get_collection('device_tokens')\n"
+        "class DeviceTokenService:\n    def __init__(self, engine):\n        self.engine = engine\n"
     )
     path = _write(tmp_path, f"{_SERVICES_DIR}/device_token_service.py", src)
     violations = no_service_classes.check([path])
@@ -214,133 +216,142 @@ def test_allowlisted_sentry_path_is_clean(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# repository-boundaries
+# sql-boundary
 # --------------------------------------------------------------------------- #
 
 
-def test_collections_import_outside_repository_is_flagged(tmp_path: Path) -> None:
-    src = "from app.db.mongodb.collections import todos_collection\n"
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert len(violations) == 1
-    assert "collections outside the repository layer" in violations[0].detail
-
-
-def test_collections_import_allowlisted_is_clean(tmp_path: Path) -> None:
-    # The one-shot backfill script is the allowlist's last remaining entry.
-    src = "from app.db.mongodb.collections import get_async_collection\n"
-    path = _write(tmp_path, "app/scripts/backfill_public_workflow_descriptions.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
-def test_collections_import_inside_repositories_is_clean(tmp_path: Path) -> None:
-    src = "from app.db.mongodb.collections import get_async_collection\n"
-    path = _write(tmp_path, "app/db/repositories/notes.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
 @pytest.mark.parametrize(
     "src",
     [
-        "from app.db.mongodb.mongodb import MongoDB\n",
-        "from app.db.mongodb import mongodb\n",
-        "import app.db.mongodb.mongodb\n",
-        # The lazy-singleton shape: a function-scope import is still an import.
-        "def get_service():\n    from app.db.mongodb.mongodb import init_mongodb\n",
+        "from sqlalchemy import select\n",
+        "import asyncpg\n",
+        "from psycopg_pool import AsyncConnectionPool\n",
+        "from app.db.postgresql import get_db_session\n",
     ],
 )
-def test_mongo_client_import_outside_db_is_flagged(tmp_path: Path, src: str) -> None:
+def test_sql_outside_app_db_is_flagged(tmp_path: Path, src: str) -> None:
     path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
+    violations = sql_boundary.check([path])
     assert len(violations) == 1
-    assert "imports the Mongo client outside app/db/" in violations[0].detail
+    assert "outside app/db/" in violations[0].detail
 
 
 @pytest.mark.parametrize(
     "rel",
-    [
-        "app/db/mongodb/collections.py",
-        "app/scripts/migrate_integration_accounts.py",
-        # Startup is the one caller outside app/db/ that opens the connection.
-        "app/helpers/lifespan_helpers.py",
-    ],
+    ["app/db/repositories/subscriptions.py", "app/scripts/one_shot.py", "app/models/device.py"],
 )
-def test_mongo_client_import_in_its_allowed_homes_is_clean(tmp_path: Path, rel: str) -> None:
-    path = _write(tmp_path, rel, "from app.db.mongodb.mongodb import init_mongodb\n")
-    assert repository_boundaries.check([path]) == []
+def test_sql_inside_app_db_scripts_or_allowlist_is_clean(tmp_path: Path, rel: str) -> None:
+    path = _write(tmp_path, rel, "from sqlalchemy import select\n")
+    assert sql_boundary.check([path]) == []
 
 
-def test_get_collection_call_outside_db_is_flagged(tmp_path: Path) -> None:
+def test_unit_of_work_and_startup_hooks_are_not_sql(tmp_path: Path) -> None:
     src = (
-        "class Tokens:\n"
-        "    def __init__(self, mongodb):\n"
-        "        self.collection = mongodb.database.get_collection('device_tokens')\n"
+        "from app.db.unit_of_work import unit_of_work\n"
+        "from app.db.postgresql import close_postgresql_db\n"
     )
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert [v.line for v in violations] == [3]
-    assert "calls .get_collection() outside app/db/" in violations[0].detail
+    path = _write(tmp_path, "app/services/payments/subscription_events.py", src)
+    assert sql_boundary.check([path]) == []
+
+
+# --------------------------------------------------------------------------- #
+# table-registry
+# --------------------------------------------------------------------------- #
+
+_REGISTRY_SRC = (
+    "from app.db.tables import billing\n"
+    "from app.models import device\n"
+    "TABLE_MODULES = (billing, device)\n"
+)
+_TABLE_SRC = "class Row(Base):\n    __tablename__ = 'rows'\n"
+
+
+@pytest.mark.parametrize("rel", ["app/db/tables/payouts.py", "app/models/payout_models.py"])
+def test_table_module_missing_from_the_registry_is_flagged(tmp_path: Path, rel: str) -> None:
+    _write(tmp_path, "app/db/tables/__init__.py", _REGISTRY_SRC)
+    table = _write(tmp_path, rel, _TABLE_SRC)
+    violations = table_registry.check([table])
+    assert [(v.path, v.line) for v in violations] == [(table, 1)]
+    assert "not in TABLE_MODULES" in violations[0].detail
+
+
+def test_registered_table_modules_and_helpers_are_clean(tmp_path: Path) -> None:
+    registry = _write(tmp_path, "app/db/tables/__init__.py", _REGISTRY_SRC)
+    billing = _write(tmp_path, "app/db/tables/billing.py", _TABLE_SRC)
+    device = _write(tmp_path, "app/models/device.py", "rows = Table('rows', metadata)\n")
+    helpers = _write(tmp_path, "app/db/tables/columns.py", "def one_of(): ...\n")
+    assert table_registry.check([registry, billing, device, helpers]) == []
+
+
+def test_a_tree_without_the_registry_is_not_judged(tmp_path: Path) -> None:
+    table = _write(tmp_path, "app/db/tables/payouts.py", _TABLE_SRC)
+    assert table_registry.check([table]) == []
+
+
+# --------------------------------------------------------------------------- #
+# sql-reserved-words
+# --------------------------------------------------------------------------- #
 
 
 @pytest.mark.parametrize(
-    "rel",
+    "sql",
     [
-        "app/db/mongodb/mongodb.py",
-        "app/scripts/reset_admin_password.py",
+        'CheckConstraint("end > start", name="ordered")',
+        'Index("ix", "id", postgresql_where=text("end IS NOT NULL"))',
+        'Index("ix", "id", postgresql_where=sql_text(WINDOW_OPEN))',
+        'CheckConstraint(f"end > {START}", name="ordered")',
     ],
 )
-def test_get_collection_call_in_its_allowed_homes_is_clean(tmp_path: Path, rel: str) -> None:
-    path = _write(tmp_path, rel, "handle = client.get_collection('name')\n")
-    assert repository_boundaries.check([path]) == []
-
-
-def test_bson_import_outside_db_is_flagged(tmp_path: Path) -> None:
-    src = "from bson import ObjectId\n"
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
+def test_unquoted_reserved_word_column_in_raw_sql_is_flagged(tmp_path: Path, sql: str) -> None:
+    src = (
+        "from sqlalchemy import text as sql_text\n"
+        "WINDOW_OPEN = 'end IS NULL'\n"
+        "class Slot(Base):\n"
+        "    start: Mapped[int] = mapped_column(Integer)\n"
+        "    end: Mapped[int] = mapped_column(Integer)\n"
+        f"    __table_args__ = ({sql},)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/slots.py", src)
+    violations = sql_reserved_words.check([path])
     assert len(violations) == 1
-    assert "bson/ObjectId outside app/db/" in violations[0].detail
-
-
-def test_bson_import_inside_db_is_clean(tmp_path: Path) -> None:
-    src = "from bson import ObjectId\n"
-    path = _write(tmp_path, "app/db/repositories/base.py", src)
-    assert repository_boundaries.check([path]) == []
-
-
-def test_bson_import_in_scripts_is_exempt(tmp_path: Path) -> None:
-    # Operational one-shot scripts work on raw documents across every store by
-    # design (run manually, never on a request path) — the boundary is exempt.
-    src = "from bson import ObjectId\n"
-    path = _write(tmp_path, "app/scripts/delete_user_account.py", src)
-    assert repository_boundaries.check([path]) == []
+    assert "reserved-word column end" in violations[0].detail
 
 
 @pytest.mark.parametrize(
-    "src",
+    "sql",
     [
-        "from pymongo.errors import PyMongoError\n",
-        "import pymongo.errors\n",
-        "from motor.motor_asyncio import AsyncIOMotorCollection\n",
+        'CheckConstraint(\'"end" > start\', name="ordered")',
+        'CheckConstraint(f"{_identifier(\'end\')} > start", name="ordered")',
+        "CheckConstraint(\"start > 0 AND kind IN ('end', 'order')\", name=\"kinds\")",
     ],
 )
-def test_driver_import_outside_db_is_flagged(tmp_path: Path, src: str) -> None:
-    path = _write(tmp_path, "app/services/brand_new_service.py", src)
-    violations = repository_boundaries.check([path])
-    assert len(violations) == 1
-    assert "pymongo/motor outside app/db/" in violations[0].detail
+def test_quoted_or_literal_reserved_words_are_clean(tmp_path: Path, sql: str) -> None:
+    src = (
+        "class Slot(Base):\n"
+        "    start: Mapped[int] = mapped_column(Integer)\n"
+        "    kind: Mapped[str] = mapped_column(Text)\n"
+        "    end: Mapped[int] = mapped_column(Integer)\n"
+        f"    __table_args__ = ({sql},)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/slots.py", src)
+    assert sql_reserved_words.check([path]) == []
 
 
-def test_driver_import_inside_repositories_is_clean(tmp_path: Path) -> None:
-    src = "from pymongo.errors import DuplicateKeyError\n"
-    path = _write(tmp_path, "app/db/repositories/hil.py", src)
-    assert repository_boundaries.check([path]) == []
+def test_reserved_word_named_by_an_explicit_column_name_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "class Ledger(Base):\n"
+        "    ends_at: Mapped[int] = mapped_column('order', Integer)\n"
+        "    __table_args__ = (CheckConstraint('order >= 0', name='order_positive'),)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/ledger.py", src)
+    assert [v.detail.split(":")[0] for v in sql_reserved_words.check([path])] == [
+        "reserved-word column order is unquoted in raw SQL"
+    ]
 
 
-def test_driver_import_in_scripts_is_exempt(tmp_path: Path) -> None:
-    src = "from pymongo import UpdateOne\n"
-    path = _write(tmp_path, "app/scripts/delete_user_account.py", src)
-    assert repository_boundaries.check([path]) == []
+# --------------------------------------------------------------------------- #
+# repository-boundaries
+# --------------------------------------------------------------------------- #
 
 
 def test_repository_public_method_returning_any_is_flagged(tmp_path: Path) -> None:
@@ -513,7 +524,7 @@ def test_rule_crash_reports_rule_and_file_and_remaining_rules_still_run(
     _write(
         tmp_path,
         "app/services/leaky.py",
-        "from app.db.mongodb.collections import todos_collection\n",
+        "from app.db.redis import get_cache\n",
     )  # repository-boundaries violation — a rule that runs AFTER the crash
     _write(
         tmp_path,
@@ -593,10 +604,54 @@ def test_dynamic_mode_kwargs_in_tool_is_flagged(tmp_path: Path) -> None:
 
 
 def test_bare_model_dump_outside_tools_scope_is_clean(tmp_path: Path) -> None:
-    # Service/repository dumps persist as BSON dates — python mode is correct there.
+    # Service/repository dumps persist as timestamptz values — python mode is correct there.
     src = "async def create(doc):\n    return await repo.insert(doc.model_dump())\n"
     path = _write(tmp_path, "app/services/reminders/service.py", src)
     assert tool_dump_boundary.check([path]) == []
+
+
+# --------------------------------------------------------------------------- #
+# timezone-parse-display-only
+# --------------------------------------------------------------------------- #
+
+
+def test_timezone_parse_on_a_schedule_path_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "def next_fire(cron: str, zone: str | None) -> datetime:\n"
+        "    return get_next_run_time(cron, tz=Timezone.parse(zone))\n"
+    )
+    path = _write(tmp_path, "app/services/reminder_service.py", src)
+    violations = timezone_parse_display_only.check([path])
+    assert [v.line for v in violations] == [2]
+    assert "parse_strict" in violations[0].fix
+
+
+def test_timezone_parse_at_module_level_is_flagged(tmp_path: Path) -> None:
+    path = _write(tmp_path, "app/constants/zones.py", 'HOME = Timezone.parse("Asia/Kolkata")\n')
+    assert len(timezone_parse_display_only.check([path])) == 1
+
+
+def test_timezone_parse_in_a_nested_non_text_function_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "def label(zone: str) -> str:\n"
+        "    def clock() -> datetime:\n"
+        "        return Timezone.parse(zone).now()\n"
+        "    return str(clock())\n"
+    )
+    path = _write(tmp_path, "app/services/label.py", src)
+    assert [v.line for v in timezone_parse_display_only.check([path])] == [3]
+
+
+def test_timezone_parse_in_a_function_that_renders_text_is_clean(tmp_path: Path) -> None:
+    src = "def label(at: datetime, zone: str | None) -> str:\n    return Timezone.parse(zone).format(at)\n"
+    path = _write(tmp_path, "app/utils/labels.py", src)
+    assert timezone_parse_display_only.check([path]) == []
+
+
+def test_timezone_parse_strict_is_clean(tmp_path: Path) -> None:
+    src = "def zone(raw: str | None) -> Timezone:\n    return Timezone.parse_strict(raw)\n"
+    path = _write(tmp_path, "app/services/zone.py", src)
+    assert timezone_parse_display_only.check([path]) == []
 
 
 def test_nested_helper_function_still_scoped_by_module(tmp_path: Path) -> None:
@@ -801,7 +856,7 @@ def test_a_subclass_of_a_non_runtime_twin_is_still_checked(tmp_path: Path) -> No
     row = _write(
         tmp_path,
         "app/models/rows.py",
-        "from app.models.memory_db_models import MemoryDocument\n\n\n"
+        "from app.db.tables.memory import MemoryDocument\n\n\n"
         'class Row(MemoryDocument):\n    """Row with ``markup``."""\n',
     )
     violations = docstring_slop.check([*_same_named_bases(tmp_path), row])
@@ -832,7 +887,7 @@ def test_a_base_named_through_an_aliased_module_import_is_still_checked(tmp_path
     row = _write(
         tmp_path,
         "app/models/rows.py",
-        "import app.models.memory_db_models as db_models\n\n\n"
+        "import app.db.tables.memory as db_models\n\n\n"
         'class Row(db_models.MemoryDocument):\n    """Row with ``markup``."""\n',
     )
     violations = docstring_slop.check([*_same_named_bases(tmp_path), row])
@@ -879,7 +934,7 @@ def test_summary_restating_the_name_is_ds5(tmp_path: Path) -> None:
 
 
 def test_summary_saying_more_than_the_name_is_clean(tmp_path: Path) -> None:
-    src = 'def get_user_profile(user_id):\n    """Read the profile through the per-user cache; misses hit Mongo."""\n'
+    src = 'def get_user_profile(user_id):\n    """Read the profile through the per-user cache; misses hit Postgres."""\n'
     assert _docstring_codes(tmp_path, "app/x.py", src) == []
 
 
@@ -1207,7 +1262,7 @@ def test_runner_hands_test_files_only_to_rules_that_opt_in(
     _write(
         tmp_path,
         "tests/unit/test_y.py",
-        "from app.db.mongodb.collections import todos_collection\n",
+        "from app.db.redis import get_cache\n",
     )
     code = lint_runner.main([str(tmp_path)])
     err = capsys.readouterr().err
@@ -1250,6 +1305,16 @@ def test_a_start_or_end_inside_brackets_is_flagged(tmp_path: Path) -> None:
         "x = [\n    # pragma: no mutate start\n    {'$limit': 1},\n    # pragma: no mutate end\n]\n"
     )
     assert _pragma_lines(tmp_path, src) == [2, 4]
+
+
+def test_an_end_with_no_open_start_is_flagged(tmp_path: Path) -> None:
+    src = "def f(a):\n    y = g(a, 1)\n    # pragma: no mutate end\n    return y\n"
+    assert _pragma_lines(tmp_path, src) == [3]
+
+
+def test_a_start_never_ended_is_flagged(tmp_path: Path) -> None:
+    src = "def f(a):\n    # pragma: no mutate start\n    return g(a, 1)\n"
+    assert _pragma_lines(tmp_path, src) == [2]
 
 
 def test_a_bare_comment_only_pragma_is_flagged(tmp_path: Path) -> None:

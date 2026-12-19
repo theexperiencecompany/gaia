@@ -1,8 +1,8 @@
-"""`selfhost.sh` boots the checkout under test and freezes exactly the stack's MongoDB.
+"""`selfhost.sh` boots the checkout under test and freezes exactly the stack's PostgreSQL.
 
 `gaia up` boots the CLI's recorded install, so `prepare` must record THIS
-checkout or the lane would clone master and test that instead. `mongo` must
-target the self-host project's mongo container, never another project's.
+checkout or the lane would clone master and test that instead. `postgres` must
+target the self-host project's postgres container, never another project's.
 """
 
 from __future__ import annotations
@@ -17,14 +17,14 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "ci" / "selfhost.sh"
 
-# `docker ps -aq --filter ...` answers the mongo container id only for the
-# gaia-selfhost project's mongo service; every call is recorded in $DOCKER_CALLS.
+# `docker ps -aq --filter ...` answers the postgres container id only for the
+# gaia-selfhost project's postgres service; every call is recorded in $DOCKER_CALLS.
 DOCKER_STUB = """#!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >> "$DOCKER_CALLS"
 if [[ "$1" == "ps" ]]; then
   [[ "$*" == *"com.docker.compose.project=gaia-selfhost"* \\
-    && "$*" == *"com.docker.compose.service=mongo"* ]] && echo "mongo-cid"
+    && "$*" == *"com.docker.compose.service=postgres"* ]] && echo "postgres-cid"
   exit 0
 fi
 """
@@ -63,15 +63,15 @@ def test_prepare_records_this_checkout_as_the_install(env: dict[str, str]) -> No
     assert config == {"repoPath": str(REPO_ROOT)}
 
 
-def test_mongo_pause_freezes_the_selfhost_mongo_container(env: dict[str, str]) -> None:
-    result = _run(env, "mongo", "pause")
+def test_postgres_pause_freezes_the_selfhost_postgres_container(env: dict[str, str]) -> None:
+    result = _run(env, "postgres", "pause")
 
     assert result.returncode == 0, result.stderr
-    assert Path(env["DOCKER_CALLS"]).read_text().splitlines()[-1] == "pause mongo-cid"
+    assert Path(env["DOCKER_CALLS"]).read_text().splitlines()[-1] == "pause postgres-cid"
 
 
-def test_mongo_refuses_an_unknown_action(env: dict[str, str]) -> None:
-    result = _run(env, "mongo", "stop")
+def test_postgres_refuses_an_unknown_action(env: dict[str, str]) -> None:
+    result = _run(env, "postgres", "stop")
 
     assert result.returncode != 0
     assert not Path(env["DOCKER_CALLS"]).exists()

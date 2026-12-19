@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.briefing import BriefItemSource
 from app.models.document_models import UserScopedDocument
@@ -12,17 +12,33 @@ class PendingBriefItemDocument(UserScopedDocument):
     """A result that can wait, held for the user's next brief instead of being pushed.
 
     Written by a workflow whose delivery is brief, or by a tracked todo's run. The
-    brief collects the items written since it last ran; source_id and source_title
-    name the workflow or todo, text is the already-written result and
+    brief collects the items written since it last ran; workflow_id or todo_id and
+    source_title name the workflow or todo, text is the already-written result and
     conversation_id is where the full run lives.
     """
 
     source: BriefItemSource
-    source_id: str
+    #: None once the workflow is deleted; its title still names it.
+    workflow_id: str | None = None
+    #: None once the todo is deleted; its title still names it.
+    todo_id: str | None = None
     source_title: str
     conversation_id: str
     text: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def _only_the_source_names_its_item(self) -> "PendingBriefItemDocument":
+        if self.workflow_id is not None and self.source is not BriefItemSource.WORKFLOW:
+            raise ValueError("workflow_id belongs to a workflow's item")
+        if self.todo_id is not None and self.source is not BriefItemSource.TODO:
+            raise ValueError("todo_id belongs to a todo's item")
+        return self
+
+    @property
+    def source_id(self) -> str | None:
+        """Return the id of the workflow or todo that held the item, while it exists."""
+        return self.workflow_id or self.todo_id
 
 
 class PendingBriefItemUpdate(BaseModel):

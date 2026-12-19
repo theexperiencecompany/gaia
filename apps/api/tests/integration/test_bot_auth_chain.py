@@ -4,7 +4,7 @@ Integration tests for Bot-to-API Authentication Chain.
 Tests the full bot authentication flow: API key verification, JWT session
 tokens, platform header extraction, and middleware integration. Uses the
 real BotAuthMiddleware, bot_token_service, and bot endpoints with mocked
-I/O boundaries (MongoDB, Redis).
+I/O boundaries (Postgres, Redis).
 """
 
 from __future__ import annotations

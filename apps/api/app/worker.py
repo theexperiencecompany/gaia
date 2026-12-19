@@ -9,17 +9,23 @@ from app.constants.delivery_alerts import (
     RECORD_DELIVERY_FAILURE_TASK,
     REFRESH_DELIVERY_INCIDENT_TASK,
 )
-from app.constants.email import SIGNUP_EMAIL_TASK
+from app.constants.email import (
+    SIGNUP_EMAIL_TASK,
+    SUPPORT_EMAIL_MAX_TRIES,
+    SUPPORT_TEAM_EMAIL_TASK,
+    SUPPORT_USER_EMAIL_TASK,
+)
+from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.constants.notifications import (
     DEFERRED_CHAT_MESSAGE_TASK,
 )
 from app.constants.onboarding import INTELLIGENCE_TASK
-from app.constants.payments import PAID_PERSON_SYNC_TASK, SUBSCRIPTION_WORKFLOW_SYNC_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
 from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
     EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
+    PROVISION_APP_LEARNER_TASK,
     PROVISION_INBOX_DESK_TASK,
     TODO_RUN_FINISH_MAX_TRIES,
     TODO_RUN_FINISH_TASK,
@@ -45,6 +51,7 @@ from app.workers.tasks import (
     promote_usage_badges,
     prune_checkpoint_versions,
     prune_inactive_sessions,
+    reconcile_integrations,
     refresh_lab_sandboxes,
     regenerate_workflow_steps,
     run_nurture_sequence_task,
@@ -53,6 +60,7 @@ from app.workers.tasks import (
     sweep_idle_sandboxes,
     sweep_undelivered_signup_emails,
 )
+from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
@@ -70,13 +78,15 @@ from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
 from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
-from app.workers.tasks.paid_person_tasks import sync_paid_person_properties_task
+from app.workers.tasks.mcp_grant_tasks import renew_mcp_grant, renew_mcp_grants
+from app.workers.tasks.outbox_tasks import outbox_drain_cron
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
+from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
-from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
+from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
     execute_tracked_todo,
@@ -105,7 +115,9 @@ _reactivate_user = func(
     arq_task(reactivate_user_task), name=REACTIVATE_USER_TASK, max_tries=REACTIVATE_USER_MAX_TRIES
 )
 _process_workflow_generation_task = arq_task(process_workflow_generation_task)
-_execute_workflow_by_id = arq_task(execute_workflow_by_id)
+# max_tries=2: one crash redelivery (admission + batch drain dedupe it);
+# in-body failures never raise, so attempt 2 only follows process loss.
+_execute_workflow_by_id = func(arq_task(execute_workflow_by_id), max_tries=2)
 _regenerate_workflow_steps = arq_task(regenerate_workflow_steps)
 _generate_workflow_steps = arq_task(generate_workflow_steps)
 _process_gmail_emails_to_memory = arq_task(process_gmail_emails_to_memory)
@@ -118,15 +130,26 @@ _process_onboarding_intelligence_task = func(
     keep_result=0,
 )
 _cleanup_stuck_personalization = arq_task(cleanup_stuck_personalization)
+_reconcile_integrations = arq_task(reconcile_integrations)
 _backfill_active_users = arq_task(backfill_active_users)
 _backfill_user_memories = arq_task(backfill_user_memories)
 _sweep_idle_sandboxes = arq_task(sweep_idle_sandboxes)
 _refresh_lab_sandboxes = arq_task(refresh_lab_sandboxes)
 _prune_inactive_sessions = arq_task(prune_inactive_sessions)
+_renew_mcp_grants = arq_task(renew_mcp_grants)
+# max_tries=1: the hourly job queues it again, and a repeat would spend a rotating refresh token twice.
+# keep_result=0: the per-grant job id would otherwise block that next hour's re-queue.
+_renew_mcp_grant = func(
+    arq_task(renew_mcp_grant),
+    name=RENEW_MCP_GRANT_TASK,
+    max_tries=1,
+    keep_result=0,
+)
 _prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
 # Named from the constant its per-occurrence job ids are built from.
 _execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKED_TODO_TASK)
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
+_provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
 _forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
@@ -152,6 +175,7 @@ _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_regi
 _sweep_expired_memories = arq_task(sweep_expired_memories)
 _fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
+_purge_expired_rows = arq_task(purge_expired_rows)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
 _send_day_zero_hello = func(arq_task(send_day_zero_hello), name=DAY_ZERO_HELLO_TASK)
@@ -164,6 +188,17 @@ _deliver_signup_emails = func(
     keep_result=0,
 )
 _sweep_undelivered_signup_emails = arq_task(sweep_undelivered_signup_emails)
+# Named from the constants the support service enqueues by; each retries itself, bounded by max_tries.
+_send_support_team_email = func(
+    arq_task(send_support_team_email),
+    name=SUPPORT_TEAM_EMAIL_TASK,
+    max_tries=SUPPORT_EMAIL_MAX_TRIES,
+)
+_send_support_user_email = func(
+    arq_task(send_support_user_email),
+    name=SUPPORT_USER_EMAIL_TASK,
+    max_tries=SUPPORT_EMAIL_MAX_TRIES,
+)
 _warm_device_servers = arq_task(warm_device_servers)
 # Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
 _finish_tracked_todo_run = func(
@@ -174,15 +209,6 @@ _finish_tracked_todo_run = func(
 # Named from the constant post_to_platform_chat schedules quiet-hours deliveries by.
 _deliver_deferred_chat_message = func(
     arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK
-)
-# Named from the constant the webhook enqueues by, so the two cannot drift.
-_sync_workflows_for_subscription_state = func(
-    arq_task(sync_workflows_for_subscription_state),
-    name=SUBSCRIPTION_WORKFLOW_SYNC_TASK,
-)
-_sync_paid_person_properties = func(
-    arq_task(sync_paid_person_properties_task),
-    name=PAID_PERSON_SYNC_TASK,
 )
 # Named from the constants their producers enqueue by.
 _record_delivery_failure = func(
@@ -210,9 +236,12 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _process_gmail_emails_to_memory,
     _process_onboarding_intelligence_task,
     _cleanup_stuck_personalization,
+    _reconcile_integrations,
     _sweep_idle_sandboxes,
     _refresh_lab_sandboxes,
     _prune_inactive_sessions,
+    _renew_mcp_grants,
+    _renew_mcp_grant,
     _prune_checkpoint_versions,
     _execute_tracked_todo,
     _resume_tracked_todo,
@@ -231,13 +260,15 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_expired_memories,
     _fill_missing_vectors,
     _sweep_expired_briefings,
+    _purge_expired_rows,
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
     _sweep_undelivered_signup_emails,
+    _send_support_team_email,
+    _send_support_user_email,
     _warm_device_servers,
-    _sync_workflows_for_subscription_state,
-    _sync_paid_person_properties,
     _provision_inbox_desk,
+    _provision_app_learner,
     _learn_scout,
     _forget_scout,
     _resume_waiter,
@@ -250,6 +281,8 @@ WorkerSettings.cron_jobs = [
     # Every minute: a reply whose turn died mid-stream reads as failed, not in progress forever.
     # Every 15s: a step-run conversation a dead process left is answered, and its lost work reported.
     conversation_sweep_cron(),
+    # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
+    outbox_drain_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight
@@ -274,6 +307,14 @@ WorkerSettings.cron_jobs = [
         minute={0, 30},  # Every 30 minutes
         second=0,
     ),
+    # Daily, off the top of the hour: heal lost OAuth callbacks and confirm
+    # everything else against its provider.
+    cron(
+        _reconcile_integrations,
+        hour=4,
+        minute=15,
+        second=0,
+    ),
     cron(
         cast(WorkerCoroutine, _sweep_idle_sandboxes),
         minute=0,  # Hourly
@@ -291,6 +332,12 @@ WorkerSettings.cron_jobs = [
     cron(
         cast(WorkerCoroutine, _sweep_abandoned_imessage_registrations),
         minute=20,
+        second=0,
+    ),
+    # Hourly: a grant is refreshed before its access token dies, not by the call that finds it dead.
+    cron(
+        cast(WorkerCoroutine, _renew_mcp_grants),
+        minute=35,
         second=0,
     ),
     cron(
@@ -369,6 +416,9 @@ WorkerSettings.cron_jobs = [
         minute=45,
         second=0,
     ),
+    # Rows past their table's retention (app/db/retention.py). Hourly,
+    # so no table holds more than an hour past its retention.
+    cron(cast(WorkerCoroutine, _purge_expired_rows), minute=50, second=0),
     # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between
     # the 03:00 session prune and the 04:00 backfill.
     cron(

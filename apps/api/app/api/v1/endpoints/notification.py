@@ -19,6 +19,7 @@ from app.constants.log_tags import LogTag
 from app.constants.notifications import (
     EXPO_TOKEN_PATTERN,
     MAX_DEVICES_PER_USER,
+    DeliveryChannelType,
     NotificationChannel,
 )
 from app.db.repositories.users import user_repository
@@ -47,9 +48,9 @@ from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES
 from app.services import device_token_service
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
+from app.services.notification.channel_preferences import fetch_channel_preferences
+from app.services.notification.unsubscribe import verify_unsubscribe_token
 from app.services.notification_service import notification_service
-from app.utils.notification.channel_preferences import fetch_channel_preferences
-from app.utils.notification.unsubscribe import verify_unsubscribe_token
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import (
     NotificationActionExecuted,
@@ -131,7 +132,9 @@ async def get_notifications(
     status: NotificationStatus | None = Query(None, description="Filter by status"),
     limit: int = Query(50, ge=1, le=100, description="Number of notifications to return"),
     offset: int = Query(default=0, ge=0, description="Number of notifications to skip"),
-    channel_type: str | None = Query(None, description="Filter by channel type (e.g., email, sms)"),
+    channel_type: DeliveryChannelType | None = Query(
+        None, description="Filter by channel type (e.g., email, sms)"
+    ),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> PaginatedNotificationsResponse:
     """Get user's notifications with pagination."""
@@ -400,7 +403,9 @@ async def bulk_actions(
 
 @router.post("/notifications/mark-all-read")
 async def mark_all_read(
-    channel_type: str | None = Query(None, description="Only mark notifications on this channel"),
+    channel_type: DeliveryChannelType | None = Query(
+        None, description="Only mark notifications on this channel"
+    ),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> NotificationResponse[MarkAllReadSummary]:
     """Mark every delivered notification for the user as read, server-side.

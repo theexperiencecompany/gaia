@@ -16,6 +16,7 @@ from app.constants.briefing import (
     BriefAction,
     BriefOutcome,
 )
+from app.constants.integrations import ReadReason
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, HeldResult
 from app.models.brief_composition_models import BriefBlock, ChartBlock, ChartKind, SectionBlock
 from app.models.brief_item_models import ItemState
@@ -33,7 +34,6 @@ from app.models.brief_pool_models import (
 )
 from app.models.brief_slot_models import CountName, SeriesField
 from app.models.scout_models import (
-    ScoutSkipReason,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
@@ -61,7 +61,7 @@ pytestmark = pytest.mark.unit
 
 _TZ = ZoneInfo("Asia/Kolkata")
 _NOW = datetime(2026, 11, 11, 2, 30, tzinfo=UTC)
-_CLOCK = UserClock(tz=_TZ, now_local=_NOW.astimezone(_TZ), date_str="2026-11-11", day_of_year=315)
+_CLOCK = UserClock(tz=_TZ, now_local=_NOW.astimezone(_TZ))
 _SERIES = DataSeries(
     id="gmail_sorted",
     label="Mail sorted",
@@ -123,7 +123,7 @@ def _sources(
     blocks: list[BriefBlock] | None = None,
 ) -> FactSources:
     read = calendar if isinstance(calendar, CalendarRead) else CalendarRead(events=calendar or [])
-    events = calendar_candidates(read.events, _CLOCK.date_str)
+    events = calendar_candidates(read.events, _CLOCK.today)
     return FactSources(
         artifacts=artifacts or {},
         open_todos=open_todos,
@@ -616,7 +616,7 @@ class TestTheAppsBlock:
 class TestARepeatIsSaidAsStillOpen:
     _SHOWN = SignalMemoryDocument(
         user_id=make_user_id(),
-        integration_id="gaia",
+        integration_id=None,
         external_id="todo:t1",
         first_seen=datetime(2026, 11, 8, 3, tzinfo=UTC),
         times_shown=3,
@@ -917,7 +917,7 @@ class TestTheClosingLines:
             span=WEEK_AHEAD,
             todos_note="The user's own todo list is empty.",
             recap=WeekRecap(series=[TestTheWeekRecap._FINISHED], goals=[]),
-            unread=[UnreadSource(app="Linear", reason=ScoutSkipReason.FAILED)],
+            unread=[UnreadSource(app="Linear", reason=ReadReason.READ_FAILED)],
         )
 
         facts = _facts(Chosen(sections=[], picked=[]), sources)
@@ -926,7 +926,8 @@ class TestTheClosingLines:
             "The digest holds no items from this week. Do not claim anything ran, finished, or "
             "is pending beyond what is stated here.",
             "Not read this time: Linear. Nothing is known about what they hold today: never say "
-            "they hold nothing, or that nothing there needs the user.",
+            "they hold nothing, or that nothing there needs the user. Name every one of them in "
+            "the message, in one short plain line near the end.",
             "[THE WEEK IN NUMBERS] (voice these as one grouped recap of the week, never as a list)",
             "- Tasks GAIA finished: [[series:gaia_finished.total]] (6 tasks)",
             "The user's own todo list is empty.",

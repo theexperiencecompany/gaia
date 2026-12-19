@@ -30,12 +30,16 @@ from app.agents.tools.execute.effect_claims import (
     EffectKeyReused,
     StoredEffect,
     call_digest,
+    claimed_doc_create,
+    doc_create_key,
+    keep_doc_create,
 )
 from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
 from app.constants.execute import (
+    DOC_CREATE_TOOLS,
     TICKET_APPROVE_NAME,
     TICKET_EXECUTED_RECEIPT,
     TICKET_NAMES,
@@ -54,6 +58,7 @@ from app.models.execute_models import (
     DispatchErrorKind,
     Exposure,
 )
+from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
@@ -213,6 +218,20 @@ async def _refusal(
     return await effect_refusal(space.effect, resolved.name, resolved)
 
 
+async def _ticket_or_refuse(
+    tool_name: str,
+    user_id: str | None,
+    data: dict[str, object],
+    config: RunnableConfig,
+    space: ToolSpace,
+) -> ToolExecutionResult:
+    """Run a ticket call, or refuse it to a caller that may not redeem one."""
+    refusal = await _ticket_refusal(tool_name, space)
+    if refusal is not None:
+        return _failure(user_id, tool_name, refusal)
+    return await _dispatch_ticket(user_id=user_id, tool_name=tool_name, data=data, config=config)
+
+
 async def _ticket_refusal(tool_name: str, space: ToolSpace) -> DispatchError | None:
     """Refuse a ticket operation to a caller with no conversation, or one that may only read."""
     if space.exposure is Exposure.EXTERNAL:
@@ -251,6 +270,40 @@ class _Call:
     config: RunnableConfig
 
 
+def _doc_account_segment(choice: AccountChoice | None) -> str:
+    """The producing account's segment of a doc-create key ("" when unresolved)."""
+    if choice is None:
+        return ""
+    return choice.selection.connected_account_id
+
+
+async def _doc_create_guard(
+    user_id: str | None,
+    resolved_name: str,
+    validated: dict[str, object],
+    config: RunnableConfig,
+    account_id: str = "",
+) -> tuple[str | None, ToolExecutionResult | None]:
+    """Return (create key, earlier result): a re-fired workflow reuses its document.
+
+    The earlier result is an ok result, so the call's own claim keeps it like a run.
+    """
+    if resolved_name not in DOC_CREATE_TOOLS or not user_id:
+        return None, None
+    workflow_id = read_agent_configurable(config).workflow_id
+    if not workflow_id:
+        return None, None
+    doc_key = doc_create_key(user_id, workflow_id, resolved_name, validated, account_id)
+    prior = await claimed_doc_create(doc_key)
+    if prior is None:
+        return doc_key, None
+    log.set_ns("execute", tool=resolved_name, outcome="doc_create_reused")
+    result = ToolExecutionResult(
+        ok=True, resolved_name=resolved_name, output=prior.output, account=prior.account
+    )
+    return doc_key, result
+
+
 async def dispatch_tool(
     *,
     user_id: str | None,
@@ -265,15 +318,7 @@ async def dispatch_tool(
     space is the caller's reach and allowed effect (see ToolSpace).
     """
     if tool_name in TICKET_NAMES:
-        refusal = await _ticket_refusal(tool_name, space)
-        if refusal is not None:
-            return _failure(user_id, tool_name, refusal)
-        return await _dispatch_ticket(
-            user_id=user_id,
-            tool_name=tool_name,
-            data=data,
-            config=config,
-        )
+        return await _ticket_or_refuse(tool_name, user_id, data, config, space)
     resolved = await resolve_tool(user_id, tool_name)
     if resolved is None:
         log.warning(f"{LogTag.TOOL} execute: unknown tool", tool_name=tool_name)
@@ -335,6 +380,14 @@ async def _run(call: _Call) -> ToolExecutionResult:
     if call.space.app is not None and (answered := await _app_approval(call)):
         return answered
 
+    # Logical create-once: a re-fired workflow re-asks for the same document
+    # under a fresh call id, which the per-call claim cannot see.
+    doc_key, prior_result = await _doc_create_guard(
+        user_id, resolved_name, call.data, call.config, _doc_account_segment(choice)
+    )
+    if prior_result is not None:
+        return prior_result
+
     # Named before the run so a propagated infrastructure failure still says
     # which tool it was; the ok outcome is stamped only once the invoke has
     # actually returned.
@@ -372,7 +425,9 @@ async def _run(call: _Call) -> ToolExecutionResult:
         # it can never slow or fail the dispatch it learns from.
         spawn_logged_task(
             "record_tool_output_shape",
-            record_observed_shape(resolved_name, output, scope=call.resolved.shape_scope),
+            record_observed_shape(
+                resolved_name, output, integration_id=call.resolved.mcp_integration_id
+            ),
             tool_name=resolved_name,
         )
 
@@ -384,7 +439,32 @@ async def _run(call: _Call) -> ToolExecutionResult:
         capture(UserId(user_id), tool_used(resolved_name, choice))
 
     account = choice.display_name if choice is not None and choice.account_count > 1 else None
+    if doc_key is not None:
+        await _keep_completed_create(
+            doc_key, StoredEffect.of(resolved_name, output, account), output
+        )
     return ToolExecutionResult(ok=True, resolved_name=resolved_name, output=output, account=account)
+
+
+async def _keep_completed_create(doc_key: str, effect: StoredEffect, output: object) -> None:
+    """Keep a completed create under its logical key; a failure envelope is not one.
+
+    A provider failure returned as a normal result (a dead account answers
+    {"successful": false, ...}) kept here would answer later re-fires with the
+    failure for the claim's whole TTL. A failed keep is logged loud but never
+    fails the call: the document exists, and failing would invite a duplicate.
+    """
+    if envelope_failure(output) is not None:
+        return
+    try:
+        await keep_doc_create(doc_key, effect)
+    except Exception as e:
+        log.error(
+            f"{LogTag.TOOL} execute: doc-create claim could not be kept",
+            tool_name=effect.resolved_name,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
 
 
 async def _invoke_bounded(

@@ -63,9 +63,9 @@ describe("bundleAssetUrls", () => {
   it("reads the assets from GAIA_BUNDLE_BASE_URL when it is set", () => {
     expect(
       bundleAssetUrls("v0.7.0", {
-        GAIA_BUNDLE_BASE_URL: "http://192.168.1.5:8790/",
+        GAIA_BUNDLE_BASE_URL: "https://192.168.1.5:8790/",
       }).bundle,
-    ).toBe("http://192.168.1.5:8790/gaia-selfhost-0.7.0.tar.gz");
+    ).toBe("https://192.168.1.5:8790/gaia-selfhost-0.7.0.tar.gz");
   });
 
   it("refuses an image tag that is not a release", () => {
@@ -163,7 +163,7 @@ describe("placeBundle", () => {
     );
     write(install, "apps/api/.env", "INSTANCE_SECRET=keep");
     write(install, "infra/docker/.env", "GAIA_VERSION=v1.0.0");
-    write(install, "backups/2026-10-01/mongo.archive", "data");
+    write(install, "backups/2026-10-01/postgres.sql", "data");
 
     const previous = readBundleManifest(install)?.files ?? [];
     const staging = path.join(root, "s2");
@@ -181,12 +181,27 @@ describe("placeBundle", () => {
     expect(read("infra/docker/docker-compose.selfhost.yml")).toBe("new");
     expect(read("apps/api/.env")).toBe("INSTANCE_SECRET=keep");
     expect(read("infra/docker/.env")).toBe("GAIA_VERSION=v1.0.0");
-    expect(read("backups/2026-10-01/mongo.archive")).toBe("data");
+    expect(read("backups/2026-10-01/postgres.sql")).toBe("data");
     expect(
       fs.existsSync(path.join(install, "infra/docker/selfhost/retired.yml")),
     ).toBe(false);
     expect(readBundleManifest(install)?.version).toBe("v1.1.0");
     expect(fs.existsSync(staging)).toBe(false);
+  });
+
+  it("refuses manifest paths that escape the install root", async () => {
+    const install = path.join(root, "gaia");
+    const staging = path.join(root, "staging-escape");
+    fs.mkdirSync(staging, { recursive: true });
+
+    await expect(
+      placeBundle(
+        { version: "v1.1.0", files: ["../outside"] },
+        staging,
+        install,
+        [],
+      ),
+    ).rejects.toThrow(/Refusing unsafe bundle path/);
   });
 });
 
@@ -259,13 +274,13 @@ describe("releaseSourceNotes", () => {
       releaseSourceNotes(
         {
           GAIA_VERSION: "v0.7.0-beta.3",
-          GAIA_BUNDLE_BASE_URL: "http://host.orb.internal:8790",
+          GAIA_BUNDLE_BASE_URL: "https://host.orb.internal:8790",
         },
         "0.7.0-beta.4",
       ),
     ).toEqual([
       "Installing GAIA v0.7.0-beta.3's images, not v0.7.0-beta.4's (GAIA_VERSION)",
-      "Setup files from http://host.orb.internal:8790 (GAIA_BUNDLE_BASE_URL)",
+      "Setup files from https://host.orb.internal:8790 (GAIA_BUNDLE_BASE_URL)",
     ]);
   });
 });

@@ -32,7 +32,7 @@ EXECUTE_REQUEST = MagicMock()
 
 @pytest.fixture(autouse=True)
 def scoped_account() -> Iterator[MagicMock]:
-    """Pin the account the call is scoped to; resolving it reads Mongo, not the subject here."""
+    """Pin the account the call is scoped to; resolving it reads the database, not the subject here."""
     with patch(
         "app.agents.tools.integrations.notion_tool.scoped_connected_account_id",
         MagicMock(return_value="ca_scoped"),
@@ -158,7 +158,7 @@ def test_google_docs_share_doc_routes_through_proxy() -> None:
         result = tools["CUSTOM_SHARE_DOC"](
             ShareDocInput(
                 document_id="doc-1",
-                recipients=[ShareRecipient(email="x@y.z", role="writer")],  # type: ignore[call-arg]  # docs model declares send_notification with a positional Field default invisible to dataclass_transform
+                recipients=[ShareRecipient(email="x@y.z", role="writer")],
             ),
             EXECUTE_REQUEST,
             AUTH_CREDS,

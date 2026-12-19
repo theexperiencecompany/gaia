@@ -10,7 +10,7 @@ never a top-level navigation, so this has to be enforced in the proxy itself.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 import copy
 import json
 from types import SimpleNamespace
@@ -18,22 +18,31 @@ from typing import Any, cast
 from unittest.mock import AsyncMock
 
 from fastapi import WebSocketDisconnect
+from pydantic import JsonValue
 import pytest
 from starlette.websockets import WebSocketState
 
-from app.browser_host import proxy
-from app.browser_host.proxy import (
-    _filter_downstream,
+from app.browser_host import context_filter, proxy
+from app.browser_host.cdp_mux import CdpCommandError
+from app.browser_host.context_filter import (
     _navigation_url,
-    _refusal_reason,
-    _refusal_reply,
     _refused_navigation_url,
-    _refused_private_target,
-    _rewrite_upstream,
-    run_cdp_proxy,
+    filter_downstream,
+    refusal_reason,
+    refused_private_target,
+    rewrite_upstream,
+    without_secrets,
 )
+from app.browser_host.gate_records import GateRecord, SecretDocument
+from app.browser_host.page_inspector import URL_SCRIPT
+from app.browser_host.proxy import run_cdp_proxy
+from app.browser_host.proxy_gate import SECRET_PAGE_READ, refusal_reply
+from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY, RefusalKind
+from app.config.browser_host_settings import browser_host_settings
+from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
 from tests.helpers import captured_wide_event
+from tests.unit.browser_host.conftest import FakeMux
 
 
 @pytest.mark.unit
@@ -82,7 +91,7 @@ def test_setdownloadbehavior_is_refused(method: str) -> None:
         "params": {"behavior": "allow", "downloadPath": "/tmp/browser-use-downloads"},
     }
 
-    reason = _refusal_reason(message, _OWN)
+    reason = refusal_reason(message)
 
     assert reason is not None
     assert "downloads are denied" in reason
@@ -91,10 +100,10 @@ def test_setdownloadbehavior_is_refused(method: str) -> None:
 @pytest.mark.unit
 def test_ordinary_command_is_forwarded() -> None:
     """The refusal check must not block anything browser-use legitimately sends."""
-    assert _refusal_reason({"id": 8, "method": "Page.enable", "params": {}}, _OWN) is None
+    assert refusal_reason({"id": 8, "method": "Page.enable", "params": {}}) is None
     assert (
-        _refusal_reason(
-            {"id": 9, "method": "Page.navigate", "params": {"url": "https://example.com"}}, _OWN
+        refusal_reason(
+            {"id": 9, "method": "Page.navigate", "params": {"url": "https://example.com"}}
         )
         is None
     )
@@ -103,8 +112,8 @@ def test_ordinary_command_is_forwarded() -> None:
 def test_context_lifecycle_is_refused() -> None:
     """A session must not mint or dispose contexts itself — the host owns the context lifecycle so untracked contexts can't escape capacity/reaper math."""
     for method in ("Target.createBrowserContext", "Target.disposeBrowserContext"):
-        msg = {"id": 1, "method": method, "params": {}}
-        reason = _refusal_reason(msg, _OWN)
+        msg: dict[str, Any] = {"id": 1, "method": method, "params": {}}
+        reason = refusal_reason(msg)
         assert reason is not None
         assert "context lifecycle" in reason
 
@@ -115,37 +124,36 @@ def test_context_lifecycle_is_refused() -> None:
 )
 def test_a_browser_wide_command_is_refused(method: str) -> None:
     """Listing contexts leaks every tenant's ids; closing or crashing ends every tenant's browser."""
-    assert _refusal_reason({"id": 1, "method": method}, _OWN) == (
+    assert refusal_reason({"id": 1, "method": method}) == (
         f"{method} refused: it reaches past this session's browser context"
     )
 
 
-def test_a_command_naming_another_context_is_refused() -> None:
-    message = {
-        "id": 1,
-        "method": "Browser.getWindowForTarget",
-        "params": {"browserContextId": _FOREIGN},
-    }
-
-    assert _refusal_reason(message, _OWN) == (
-        f"Browser.getWindowForTarget refused: browser context {_FOREIGN} is not this session's"
-    )
-    message["params"]["browserContextId"] = _OWN
-    assert _refusal_reason(message, _OWN) is None
-
-
 @pytest.mark.parametrize(
     "method",
-    ["Storage.getCookies", "Storage.setCookies", "Storage.clearCookies", "Browser.setPermission"],
+    [
+        "Storage.getCookies",
+        "Network.getCookies",
+        "Browser.setPermission",
+        "Browser.getWindowForTarget",
+        "Page.addScriptToEvaluateOnNewDocument",
+        "Fetch.enable",
+    ],
 )
-def test_a_context_scoped_command_acts_on_this_context_whatever_it_names(method: str) -> None:
-    """Without a context it reads the browser's default jar, which every tenant shares."""
-    named = {"id": 1, "method": method, "params": {"browserContextId": _FOREIGN}}
-    bare = {"id": 2, "method": method}
+def test_a_command_off_the_allowlist_is_refused(method: str) -> None:
+    """Cookie jars, permissions and page-wide hooks are not the sandbox's to touch, in any context."""
+    assert refusal_reason({"id": 1, "method": method}) == (
+        f"{method} refused: not available to the sandbox"
+    )
 
-    assert _refusal_reason(named, _OWN) is None
-    assert _rewrite_upstream(named, _OWN, set())["params"]["browserContextId"] == _OWN
-    assert _rewrite_upstream(bare, _OWN, set())["params"] == {"browserContextId": _OWN}
+
+def test_a_new_page_opens_in_this_context_whatever_it_names() -> None:
+    """Without a context it opens in the browser's default one, whose jar every tenant shares."""
+    named = {"id": 1, "method": "Target.createTarget", "params": {"browserContextId": _FOREIGN}}
+    bare = {"id": 2, "method": "Target.createTarget"}
+
+    assert rewrite_upstream(named, _OWN, set())["params"]["browserContextId"] == _OWN
+    assert rewrite_upstream(bare, _OWN, set())["params"] == {"browserContextId": _OWN}
 
 
 # ---------------------------------------------------------------------------
@@ -157,9 +165,9 @@ async def test_a_target_resolving_to_a_private_address_is_refused(monkeypatch) -
     guard = AsyncMock(
         side_effect=ValueError("refusing to connect to non-public address 169.254.169.254")
     )
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
 
-    reason = await _refused_private_target(
+    reason = await refused_private_target(
         {"id": 3, "method": "Page.navigate", "params": {"url": "http://metadata.internal/latest"}}
     )
 
@@ -172,10 +180,10 @@ async def test_a_target_resolving_to_a_private_address_is_refused(monkeypatch) -
 
 async def test_a_public_target_is_forwarded(monkeypatch) -> None:
     guard = AsyncMock()
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
 
     assert (
-        await _refused_private_target(
+        await refused_private_target(
             {"id": 3, "method": "Target.createTarget", "params": {"url": "https://example.com"}}
         )
         is None
@@ -186,17 +194,17 @@ async def test_a_public_target_is_forwarded(monkeypatch) -> None:
 async def test_only_an_allowed_private_origin_skips_the_resolver(monkeypatch) -> None:
     """The test stack's fixture site is reachable on its exact origin; its host on another port is not."""
     guard = AsyncMock(side_effect=ValueError("refusing to connect to non-public address 127.0.0.1"))
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
     monkeypatch.setattr(
-        proxy.browser_host_settings,
+        browser_host_settings,
         "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
         frozenset({"http://localhost:8123"}),
     )
 
-    allowed = await _refused_private_target(
+    allowed = await refused_private_target(
         {"id": 1, "method": "Page.navigate", "params": {"url": "HTTP://LocalHost:8123/form?x=1"}}
     )
-    other_port = await _refused_private_target(
+    other_port = await refused_private_target(
         {"id": 2, "method": "Page.navigate", "params": {"url": "http://localhost:8124/form"}}
     )
 
@@ -210,13 +218,13 @@ async def test_only_an_allowed_private_origin_skips_the_resolver(monkeypatch) ->
 
 async def test_non_navigations_and_the_blank_page_skip_the_resolver(monkeypatch) -> None:
     guard = AsyncMock()
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
 
     for message in (
         {"id": 1, "method": "Page.enable", "params": {}},
         {"id": 4, "method": "Page.navigate", "params": {"url": "about:blank"}},
     ):
-        assert await _refused_private_target(message) is None
+        assert await refused_private_target(message) is None
     guard.assert_not_awaited()
 
 
@@ -233,8 +241,8 @@ def test_navigation_url_is_the_target_or_none_for_blank_missing_or_non_string() 
 
 def test_refusal_reason_names_the_foreign_scheme_navigation_it_refuses() -> None:
     assert (
-        _refusal_reason(
-            {"id": 1, "method": "Page.navigate", "params": {"url": "file:///etc/passwd"}}, _OWN
+        refusal_reason(
+            {"id": 1, "method": "Page.navigate", "params": {"url": "file:///etc/passwd"}}
         )
         == "navigation to file:///etc/passwd refused: only http and https URLs are allowed"
     )
@@ -256,9 +264,9 @@ def _target(context_id: str | None, target_id: str) -> dict[str, Any]:
 
 def test_a_gettargets_reply_lists_only_this_sessions_targets() -> None:
     asked: set[int] = set()
-    _rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
+    rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
 
-    reply = _filter_downstream(
+    reply = filter_downstream(
         {
             "id": 5,
             "result": {
@@ -280,17 +288,17 @@ def test_a_gettargets_reply_lists_only_this_sessions_targets() -> None:
 
 def test_a_reply_to_a_command_that_was_not_gettargets_is_passed_untouched() -> None:
     asked: set[int] = set()
-    _rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
+    rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
     other = {"id": 6, "result": {"targetInfos": [_target(_FOREIGN, "theirs")]}}
 
-    assert _filter_downstream(copy.deepcopy(other), _OWN, asked) == other
+    assert filter_downstream(copy.deepcopy(other), _OWN, asked) == other
     assert asked == {5}
 
 
 def test_a_gettargets_id_that_is_not_an_int_is_never_tracked() -> None:
     asked: set[int] = set()
 
-    _rewrite_upstream({"id": "5", "method": "Target.getTargets"}, _OWN, asked)
+    rewrite_upstream({"id": "5", "method": "Target.getTargets"}, _OWN, asked)
 
     assert asked == set()
 
@@ -307,7 +315,7 @@ def test_a_malformed_gettargets_reply_is_passed_on_rather_than_crashing(result: 
         reply["result"] = result
     expected = json.loads(json.dumps(reply))
 
-    assert _filter_downstream(reply, _OWN, asked) == expected
+    assert filter_downstream(reply, _OWN, asked) == expected
     assert asked == set()
 
 
@@ -317,7 +325,7 @@ def test_a_malformed_gettargets_reply_is_passed_on_rather_than_crashing(result: 
 def test_a_target_event_from_another_context_is_dropped(method: str) -> None:
     event = {"method": method, "params": {"targetInfo": _target(_FOREIGN, "theirs")}}
 
-    assert _filter_downstream(event, _OWN, set()) is None
+    assert filter_downstream(event, _OWN, set()) is None
 
 
 @pytest.mark.parametrize(
@@ -326,7 +334,7 @@ def test_a_target_event_from_another_context_is_dropped(method: str) -> None:
 def test_a_target_event_from_this_context_is_delivered(method: str) -> None:
     event = {"method": method, "params": {"targetInfo": _target(_OWN, "mine")}}
 
-    assert _filter_downstream(event, _OWN, set()) == event
+    assert filter_downstream(event, _OWN, set()) == event
 
 
 @pytest.mark.parametrize(
@@ -342,20 +350,20 @@ def test_a_target_event_from_this_context_is_delivered(method: str) -> None:
 def test_a_target_event_naming_no_context_is_delivered(params: dict[str, Any]) -> None:
     event = {"method": "Target.targetCreated", "params": params}
 
-    assert _filter_downstream(event, _OWN, set()) == event
+    assert filter_downstream(event, _OWN, set()) == event
 
 
 def test_a_target_event_without_params_is_delivered() -> None:
     event = {"method": "Target.targetInfoChanged"}
 
-    assert _filter_downstream(dict(event), _OWN, set()) == event
+    assert filter_downstream(dict(event), _OWN, set()) == event
 
 
 def test_a_non_target_event_naming_another_context_is_delivered() -> None:
     """Only the target lifecycle events are context-scoped; everything else is session-routed already."""
     event = {"method": "Page.frameNavigated", "params": {"targetInfo": _target(_FOREIGN, "t")}}
 
-    assert _filter_downstream(event, _OWN, set()) == event
+    assert filter_downstream(event, _OWN, set()) == event
 
 
 def test_createtarget_is_pinned_to_this_context_even_when_the_client_names_another() -> None:
@@ -365,13 +373,13 @@ def test_createtarget_is_pinned_to_this_context_even_when_the_client_names_anoth
         "params": {"url": "https://a.test", "browserContextId": _FOREIGN},
     }
 
-    rewritten = _rewrite_upstream(message, _OWN, set())
+    rewritten = rewrite_upstream(message, _OWN, set())
 
     assert rewritten["params"] == {"url": "https://a.test", "browserContextId": _OWN}
 
 
 def test_createtarget_without_params_is_still_pinned_to_this_context() -> None:
-    rewritten = _rewrite_upstream({"id": 1, "method": "Target.createTarget"}, _OWN, set())
+    rewritten = rewrite_upstream({"id": 1, "method": "Target.createTarget"}, _OWN, set())
 
     assert rewritten["params"] == {"browserContextId": _OWN}
 
@@ -379,11 +387,11 @@ def test_createtarget_without_params_is_still_pinned_to_this_context() -> None:
 def test_other_commands_are_forwarded_unchanged() -> None:
     message = {"id": 1, "method": "Page.navigate", "params": {"url": "https://a.test"}}
 
-    assert _rewrite_upstream(copy.deepcopy(message), _OWN, set()) == message
+    assert rewrite_upstream(copy.deepcopy(message), _OWN, set()) == message
 
 
 def test_a_refusal_is_a_cdp_error_reply_to_the_callers_id() -> None:
-    assert json.loads(_refusal_reply(9, "no")) == {
+    assert refusal_reply(9, "no") == {
         "id": 9,
         "error": {"code": -32000, "message": "no"},
     }
@@ -427,38 +435,6 @@ class _FakeClient:
         return await asyncio.wait_for(self.received.get(), timeout=1.0)
 
 
-class _FakeMux:
-    """The session's engine connection: records what reaches the engine, emits engine frames."""
-
-    def __init__(self) -> None:
-        self.forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
-        self.sinks: list[Callable[[dict[str, Any]], None]] = []
-        self._closed = asyncio.Event()
-
-    def subscribe(self, sink: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
-        self.sinks.append(sink)
-        return lambda: self.sinks.remove(sink)
-
-    async def forward(
-        self, message: dict[str, Any], sink: Callable[[dict[str, Any]], None]
-    ) -> None:
-        self.forwarded.put_nowait(message)
-        self.reply_to = sink
-
-    def emit(self, frame: dict[str, Any]) -> None:
-        for sink in list(self.sinks):
-            sink(frame)
-
-    def close(self) -> None:
-        self._closed.set()
-
-    async def wait_closed(self) -> None:
-        await self._closed.wait()
-
-    async def next_forwarded(self) -> dict[str, Any]:
-        return await asyncio.wait_for(self.forwarded.get(), timeout=1.0)
-
-
 class _FakeHost:
     """Records the navigation, page and focus bookkeeping the proxy reports."""
 
@@ -484,15 +460,22 @@ class _FakeHost:
 @pytest.fixture
 def public_targets(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every navigation target resolves public; the SSRF guard has its own tests above."""
-    monkeypatch.setattr(proxy, "assert_public_http_url", AsyncMock())
+    monkeypatch.setattr(context_filter, "assert_public_http_url", AsyncMock())
 
 
 class _Proxy:
     def __init__(self) -> None:
         self.host = _FakeHost()
-        self.mux = _FakeMux()
+        self.mux = FakeMux()
         self.client = _FakeClient()
-        self.session = SimpleNamespace(session_id="s1", context_id=_OWN, mux=self.mux)
+        self.session = SimpleNamespace(
+            session_id="s1",
+            context_id=_OWN,
+            mux=self.mux,
+            gate=GateRecord(),
+            typed_secrets=set(),
+            secret_documents=set(),
+        )
         self.task: asyncio.Task[None] | None = None
         self.event: dict[str, Any] = {}
 
@@ -511,12 +494,20 @@ class _Proxy:
 async def running(public_targets: None) -> AsyncIterator[_Proxy]:
     """Start a proxy inside a wide-event boundary, so what it logs is observable on bridge.event."""
     bridge = _Proxy()
-    async with captured_wide_event() as event:
-        bridge.event = event
-        bridge.start()
-        yield bridge
-        if bridge.task is not None and not bridge.task.done():
-            await bridge.stop()
+    loop = asyncio.get_running_loop()
+    escaped: list[dict[str, Any]] = []
+    loop.set_exception_handler(lambda _loop, context: escaped.append(context))
+    try:
+        async with captured_wide_event() as event:
+            bridge.event = event
+            bridge.start()
+            yield bridge
+            if bridge.task is not None and not bridge.task.done():
+                await bridge.stop()
+            await asyncio.sleep(0)
+    finally:
+        loop.set_exception_handler(None)
+    assert escaped == [], "an error escaped the proxy's tasks into the event loop"
 
 
 async def test_a_client_command_reaches_the_engine_pinned_and_the_reply_comes_back(
@@ -525,13 +516,28 @@ async def test_a_client_command_reaches_the_engine_pinned_and_the_reply_comes_ba
     running.client.send({"id": 1, "method": "Target.getTargets"})
     assert await running.mux.next_forwarded() == {"id": 1, "method": "Target.getTargets"}
 
-    running.mux.reply_to(
+    running.mux.reply(
         {"id": 1, "result": {"targetInfos": [_target(_OWN, "mine"), _target(_FOREIGN, "theirs")]}}
     )
 
     assert await running.client.next_frame() == {
         "id": 1,
         "result": {"targetInfos": [_target(_OWN, "mine")]},
+    }
+
+
+async def test_a_reply_carrying_a_secret_gaia_typed_reaches_the_sandbox_masked(
+    running: _Proxy,
+) -> None:
+    running.session.typed_secrets.add("hunter2-long")
+    running.client.send({"id": 1, "method": "Target.getTargets"})
+    await running.mux.next_forwarded()
+
+    running.mux.reply({"id": 1, "result": {"targetInfos": [_target(_OWN, "hunter2-long")]}})
+
+    assert await running.client.next_frame() == {
+        "id": 1,
+        "result": {"targetInfos": [_target(_OWN, SECRET_MASK)]},
     }
 
 
@@ -639,20 +645,14 @@ async def test_a_refused_command_is_answered_and_never_reaches_the_engine(
     ]
 
 
-async def test_a_command_reaching_into_another_context_never_reaches_the_engine(
-    running: _Proxy,
-) -> None:
-    running.client.send(
-        {"id": 9, "method": "Browser.getWindowForTarget", "params": {"browserContextId": _FOREIGN}}
-    )
+async def test_a_command_off_the_allowlist_never_reaches_the_engine(running: _Proxy) -> None:
+    running.client.send({"id": 9, "method": "Storage.getCookies", "params": {}})
 
     reply = await running.client.next_frame()
-    running.client.send(
-        {"id": 10, "method": "Browser.getWindowForTarget", "params": {"browserContextId": _OWN}}
-    )
+    running.client.send({"id": 10, "method": "Page.enable", "params": {}})
 
     assert reply["id"] == 9
-    assert _FOREIGN in reply["error"]["message"]
+    assert reply["error"]["message"] == "Storage.getCookies refused: not available to the sandbox"
     assert (await running.mux.next_forwarded())["id"] == 10
 
 
@@ -660,7 +660,9 @@ async def test_a_navigation_to_a_private_address_is_refused(
     running: _Proxy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        proxy, "assert_public_http_url", AsyncMock(side_effect=ValueError("private address"))
+        context_filter,
+        "assert_public_http_url",
+        AsyncMock(side_effect=ValueError("private address")),
     )
 
     running.client.send({"id": 6, "method": "Page.navigate", "params": {"url": "http://10.0.0.1/"}})
@@ -672,7 +674,7 @@ async def test_a_navigation_to_a_private_address_is_refused(
             "message": "navigation to http://10.0.0.1/ refused: private address",
         },
     }
-    assert running.mux.forwarded.empty()
+    assert running.mux.forwarded == []
 
 
 @pytest.mark.parametrize("closed_under_read", [False, True])
@@ -691,8 +693,308 @@ async def test_the_client_hanging_up_ends_the_proxy_and_releases_the_engine_stre
 
 
 async def test_the_engine_closing_ends_the_proxy(running: _Proxy) -> None:
-    running.mux.close()
+    await running.mux.close()
 
     assert running.task is not None
     await asyncio.wait_for(running.task, timeout=1.0)
     assert running.mux.sinks == []
+
+
+def test_a_secret_gaia_typed_is_masked_in_every_string_a_frame_carries() -> None:
+    """A page script read a typed password's value back; the sandbox must never see it."""
+    frame: JsonValue = {
+        "id": 7,
+        "result": {"result": {"type": "string", "value": "hunter2-long"}},
+        "params": {"args": [{"value": "user hunter2-long!"}, 42]},
+    }
+
+    masked = without_secrets(frame, {"hunter2-long"})
+
+    assert masked == {
+        "id": 7,
+        "result": {"result": {"type": "string", "value": SECRET_MASK}},
+        "params": {"args": [{"value": f"user {SECRET_MASK}!"}, 42]},
+    }
+    assert "hunter2-long" not in json.dumps(masked)
+
+
+_SIDE_EFFECT = {
+    "result": {"result": {"description": "EvalError: Possible side-effect in debug-evaluate"}}
+}
+_WRITE = {
+    "id": 41,
+    "method": "Runtime.evaluate",
+    "sessionId": "page-1",
+    "params": {"expression": "document.title = 'x'"},
+}
+
+
+async def test_a_reload_is_a_fresh_load_of_the_pages_address_never_a_form_re_post(
+    running: _Proxy,
+) -> None:
+    running.mux.evaluations[URL_SCRIPT] = {"result": {"value": "https://shop.test/thanks"}}
+    running.client.send({"id": 7, "method": "Page.reload", "sessionId": "page-1", "params": {}})
+
+    reply = await running.client.next_frame()
+
+    assert reply["id"] == 7
+    (sent,) = running.mux.exchanged
+    assert (sent["method"], sent["sessionId"], sent["params"]) == (
+        "Page.navigate",
+        "page-1",
+        {"url": "https://shop.test/thanks"},
+    )
+
+
+async def test_a_reload_of_a_page_whose_address_cannot_be_read_is_refused_never_sent(
+    running: _Proxy,
+) -> None:
+    running.mux.send_error = CdpCommandError({"message": "gone"})
+    running.client.send({"id": 7, "method": "Page.reload", "sessionId": "page-1", "params": {}})
+
+    reply = await running.client.next_frame()
+
+    assert reply["id"] == 7
+    refusal = running.session.gate.refusals[
+        json.loads(reply["error"]["data"])[REFUSAL_KEY]["refusal_id"]
+    ]
+    assert refusal.kind is RefusalKind.FORBIDDEN
+    assert reply["error"]["message"] == f"{refusal.summary}: forbidden"
+    assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
+    assert running.mux.exchanged == []
+
+
+async def test_page_javascript_runs_side_effect_free_and_its_reply_comes_back_on_the_clients_id(
+    running: _Proxy,
+) -> None:
+    running.client.send(_WRITE)
+
+    reply = await running.client.next_frame()
+
+    assert reply == {"id": 41, "result": {"result": {"value": 1}}}
+    (sent,) = running.mux.exchanged
+    assert sent["params"] == {"expression": "document.title = 'x'", "throwOnSideEffect": True}
+
+
+async def test_page_javascript_with_a_side_effect_is_held_in_the_sessions_record(
+    running: _Proxy,
+) -> None:
+    running.mux.exchange_reply = _SIDE_EFFECT
+    running.mux.evaluations[URL_SCRIPT] = {"result": {"value": "https://shop.test/"}}
+    running.client.send(_WRITE)
+
+    reply = await running.client.next_frame()
+
+    assert reply["id"] == 41
+    held = json.loads(reply["error"]["data"])
+    refusal = running.session.gate.refusals[held[REFUSAL_KEY]["refusal_id"]]
+    assert refusal.kind.value == "needs_check"
+    assert refusal.url == "https://shop.test/"
+    assert refusal.permit.page == "page-1"
+    assert reply["error"]["message"] == f"{refusal.summary}: needs_check"
+    assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
+
+
+async def test_page_javascript_on_a_page_holding_a_typed_secret_never_reaches_the_engine(
+    running: _Proxy,
+) -> None:
+    running.session.secret_documents.add(SecretDocument("frame-1", "loader-1"))
+    running.mux.responses["Page.getFrameTree"] = {
+        "frameTree": {"frame": {"id": "frame-1", "loaderId": "loader-1"}}
+    }
+    running.mux.evaluations[URL_SCRIPT] = {"result": {"value": "https://shop.test/"}}
+    running.client.send({**_WRITE, "params": {"expression": "pw.value.length"}})
+
+    reply = await running.client.next_frame()
+
+    held = json.loads(reply["error"]["data"])[REFUSAL_KEY]
+    assert held["summary"] == SECRET_PAGE_READ
+    assert reply["error"]["message"] == f"{SECRET_PAGE_READ}: {held['kind']}"
+    assert running.event["warnings"][0]["browser"]["reason"] == SECRET_PAGE_READ
+    assert running.mux.exchanged == []
+
+
+_RELEASE = {"method": "Input.dispatchKeyEvent", "params": {"type": "keyUp", "key": "a"}}
+
+
+def _batch(*commands: Any) -> dict[str, Any]:
+    return {
+        "id": 50,
+        "method": BATCH_METHOD,
+        "sessionId": "page-1",
+        "params": {"commands": list(commands)},
+    }
+
+
+async def test_a_batch_runs_each_command_on_the_page_it_was_sent_to_and_answers_once(
+    running: _Proxy,
+) -> None:
+    running.mux.exchange_replies = [{"id": 900, "result": {}}, {"id": 901, "result": {"n": 2}}]
+    running.client.send(_batch(_RELEASE, {**_RELEASE, "sessionId": "frame-9"}))
+
+    reply = await running.client.next_frame()
+
+    assert reply == {"id": 50, "result": {"replies": [{"result": {}}, {"result": {"n": 2}}]}}
+    assert [frame.get("sessionId") for frame in running.mux.exchanged] == ["page-1", "frame-9"]
+    assert [frame["method"] for frame in running.mux.exchanged] == [_RELEASE["method"]] * 2
+    assert running.mux.exchanged[0]["params"] == _RELEASE["params"]
+
+
+async def test_a_batch_stops_at_the_first_command_that_fails(running: _Proxy) -> None:
+    failed = {"error": {"code": -32000, "message": "No node"}}
+    running.mux.exchange_replies = [failed]
+    running.client.send(_batch(_RELEASE, _RELEASE))
+
+    reply = await running.client.next_frame()
+
+    assert reply == {"id": 50, "result": {"replies": [failed]}}
+    assert len(running.mux.exchanged) == 1
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        (
+            {"commands": [{"method": "Page.navigate", "params": {"url": "https://x.test"}}]},
+            "Page.navigate cannot run in a batch",
+        ),
+        ({"commands": "click"}, f"{BATCH_METHOD} needs a list of commands"),
+    ],
+)
+async def test_a_batch_carrying_what_it_may_not_is_refused_without_reaching_the_engine(
+    running: _Proxy, params: dict[str, Any], message: str
+) -> None:
+    running.client.send({"id": 51, "method": BATCH_METHOD, "params": params})
+
+    reply = await running.client.next_frame()
+
+    error = reply if "error" in reply else reply["result"]["replies"][0]
+    assert reply["id"] == 51
+    assert error["error"]["message"] == message
+    assert running.mux.exchanged == []
+
+
+async def test_ok_to_an_open_confirm_dialog_is_held_for_the_user(running: _Proxy) -> None:
+    running.mux.emit(
+        {
+            "method": "Page.javascriptDialogOpening",
+            "sessionId": "page-1",
+            "params": {"type": "confirm", "message": "Delete?"},
+        }
+    )
+    await running.client.next_frame()
+    running.client.send(
+        {
+            "id": 12,
+            "method": "Page.handleJavaScriptDialog",
+            "sessionId": "page-1",
+            "params": {"accept": True},
+        }
+    )
+
+    reply = await running.client.next_frame()
+
+    held = json.loads(reply["error"]["data"])
+    refusal = running.session.gate.refusals[held[REFUSAL_KEY]["refusal_id"]]
+    assert reply["id"] == 12
+    assert reply["error"]["message"] == f"{refusal.summary}: {refusal.kind.value}"
+    assert running.event["warnings"][0]["browser"]["reason"] == refusal.summary
+    assert running.mux.exchanged == []
+
+
+async def test_a_gated_command_still_running_when_the_client_leaves_is_cancelled(
+    running: _Proxy,
+) -> None:
+    running.mux.answer = asyncio.Event()
+    running.client.send(_WRITE)
+    await running.mux.exchange_started.wait()
+
+    await running.stop()
+
+    assert running.mux.cancelled == 1
+
+
+async def test_a_dialog_a_batch_command_opens_answers_the_batch_and_stops_it(
+    running: _Proxy,
+) -> None:
+    running.mux.answer = asyncio.Event()
+    running.client.send(_batch(_RELEASE, _RELEASE))
+    await running.mux.exchange_started.wait()
+
+    running.mux.emit(
+        {
+            "method": "Page.javascriptDialogOpening",
+            "sessionId": "page-1",
+            "params": {"type": "alert", "message": "Saved"},
+        }
+    )
+    frames = [await running.client.next_frame(), await running.client.next_frame()]
+    running.mux.answer.set()
+
+    reply = next(frame for frame in frames if frame.get("id") == 50)
+    assert reply["result"] == {"replies": [{"dialog": {"type": "alert", "message": "Saved"}}]}
+    assert len(running.mux.exchanged) == 1
+
+
+def test_a_secret_gaia_typed_is_masked_in_the_url_encoded_form_a_request_carries() -> None:
+    frame: JsonValue = {"params": {"request": {"url": "https://x.test/in?pw=p%40ss+w0rd"}}}
+
+    masked = json.dumps(without_secrets(frame, {"p@ss w0rd"}))
+
+    assert "p%40ss" not in masked
+
+
+@pytest.mark.parametrize(
+    "method", ["Network.requestWillBeSentExtraInfo", "Network.responseReceivedExtraInfo"]
+)
+def test_raw_request_and_response_headers_never_reach_the_sandbox(method: str) -> None:
+    """Their headers carry the context's cookies, HttpOnly ones included."""
+    event = {"method": method, "params": {"headers": {"Cookie": "session=s3cret"}}}
+
+    assert filter_downstream(event, _OWN, set()) is None
+
+
+def test_a_request_body_never_reaches_the_sandbox() -> None:
+    """A sign-in posts the typed password in its body, in encodings no mask can list (base64)."""
+    event = {
+        "method": "Network.requestWillBeSent",
+        "params": {
+            "request": {
+                "url": "https://x.test/login",
+                "method": "POST",
+                "hasPostData": True,
+                "postData": "pw=hunter2",
+                "postDataEntries": [{"bytes": "cHc9aHVudGVyMg=="}],
+            }
+        },
+    }
+
+    forwarded = filter_downstream(copy.deepcopy(event), _OWN, set())
+
+    assert forwarded is not None
+    request = forwarded["params"]["request"]
+    assert "postData" not in request
+    assert "postDataEntries" not in request
+    assert request["url"] == "https://x.test/login"
+
+
+def test_a_request_with_no_body_reaches_the_sandbox_whole() -> None:
+    event = {
+        "method": "Network.requestWillBeSent",
+        "params": {"request": {"url": "https://x.test/", "method": "GET"}},
+    }
+
+    assert filter_downstream(copy.deepcopy(event), _OWN, set()) == event
+
+
+def test_auto_attach_across_the_browser_never_pauses_other_sessions_pages() -> None:
+    """Sessionless, it reaches every tenant's new page: paused there, nobody would resume it."""
+    browser_wide = {
+        "id": 6,
+        "method": "Target.setAutoAttach",
+        "params": {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True},
+    }
+    on_page = {**copy.deepcopy(browser_wide), "sessionId": "page-1"}
+
+    assert rewrite_upstream(browser_wide, _OWN, set())["params"]["waitForDebuggerOnStart"] is False
+    assert rewrite_upstream(on_page, _OWN, set())["params"]["waitForDebuggerOnStart"] is True

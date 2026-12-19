@@ -6,13 +6,14 @@ flow that spawned them, so total failure returns an empty batch / all-NEW
 decisions instead of raising.
 """
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import TypeVar
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app.agents.llm.client import ainvoke_structured_gemini, silent_metered_config
 from app.agents.llm.exceptions import LLM_FALLBACK_EXCEPTIONS, LLMNotConfiguredError
@@ -82,6 +83,16 @@ class SimilarMemory(BaseModel):
     age_days: int = Field(description="How many days ago this memory was stored")
 
 
+class _Turn(BaseModel):
+    """One conversation turn as the extractor renders it."""
+
+    role: str = "user"
+    content: str = ""
+
+
+_TURNS = TypeAdapter(list[_Turn])
+
+
 def format_transcript(messages: list[dict[str, str]]) -> str:
     """Render conversation messages as a plain-text transcript for the LLM.
 
@@ -90,9 +101,7 @@ def format_transcript(messages: list[dict[str, str]]) -> str:
     is dropped.
     """
     lines = [
-        f"{message.get('role', 'user')}: {message.get('content', '')}"
-        for message in messages
-        if message.get("content")
+        f"{turn.role}: {turn.content}" for turn in _TURNS.validate_python(messages) if turn.content
     ]
     transcript = "\n".join(lines)
     if len(transcript) <= EXTRACTION_TRANSCRIPT_MAX_CHARS:
@@ -132,16 +141,20 @@ async def _invoke_structured(
         return None
 
 
+@dataclass(frozen=True)
+class ExtractionContext:
+    """What the extractor knows about the user and their memory besides the transcript."""
+
+    user_name: str
+    folder_tree: str
+    recent_facts: list[str]
+    current_date: datetime
+    journaled_today: list[str] | None = None
+    extraction_hints: str | None = None
+
+
 async def extract_memories(
-    messages: list[dict[str, str]],
-    *,
-    user_id: str,
-    user_name: str,
-    folder_tree: str,
-    recent_facts: list[str],
-    journaled_today: list[str] | None = None,
-    extraction_hints: str | None = None,
-    current_date: datetime,
+    messages: list[dict[str, str]], *, user_id: str, context: ExtractionContext
 ) -> ExtractedMemoryBatch:
     """Extract durable facts, episode entries and agenda updates from a conversation.
 
@@ -151,12 +164,16 @@ async def extract_memories(
     if not transcript:
         return ExtractedMemoryBatch()
 
-    hints_section = f"\n{extraction_hints}\n" if extraction_hints else ""
+    hints_section = f"\n{context.extraction_hints}\n" if context.extraction_hints else ""
     recent_facts_section = (
-        "\n".join(f"- {fact}" for fact in recent_facts) if recent_facts else "(none yet)"
+        "\n".join(f"- {fact}" for fact in context.recent_facts)
+        if context.recent_facts
+        else "(none yet)"
     )
     journal_section = (
-        "\n".join(f"- {line}" for line in journaled_today) if journaled_today else "(empty)"
+        "\n".join(f"- {line}" for line in context.journaled_today)
+        if context.journaled_today
+        else "(empty)"
     )
     # The system prompt is deliberately user-agnostic (formatting the name in
     # meant no user's traffic could warm another's: measured 87% zero cache
@@ -166,12 +183,12 @@ async def extract_memories(
     # doesn't break; within it, order is by churn rate slowest-first, so one
     # new fact doesn't re-send the whole journal on every extraction.
     volatile_context = (
-        f"The user in this transcript (`user:`) is {user_name}. "
+        f"The user in this transcript (`user:`) is {context.user_name}. "
         "Write every fact using this real name.\n"
-        f"Today is {current_date:%A, %d %B %Y}.\n"
+        f"Today is {context.current_date:%A, %d %B %Y}.\n"
         "## Today's journal so far (do NOT repeat these events, even reworded)\n"
         f"{journal_section}\n"
-        + EXTRACTION_FOLDER_TREE_BLOCK.format(folder_tree=folder_tree or "(no folders yet)")
+        + EXTRACTION_FOLDER_TREE_BLOCK.format(folder_tree=context.folder_tree or "(no folders yet)")
         + f"\n## Recently stored facts (do NOT re-extract these)\n{recent_facts_section}"
         + hints_section
     )

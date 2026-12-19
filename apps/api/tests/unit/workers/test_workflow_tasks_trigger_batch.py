@@ -40,14 +40,17 @@ def _workflow() -> MagicMock:
     wf = MagicMock()
     wf.user_id = "6812f0b3c9a14e2b7d5a91cc"
     wf.steps = []
-    wf.repeat = None
+    wf.recurrence = None
+    wf.due_at = None
     wf.activated = True
     wf.gate = None
     return wf
 
 
 def _onboarded_user() -> UserDocument:
-    return UserDocument.model_validate({"onboarding": {"completed": True}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
 
 
 async def _run_task(
@@ -77,7 +80,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ) as run_chat,
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         workflow = _workflow()
@@ -189,9 +191,6 @@ class TestRefillOnEveryExit:
                     return_value=("conv-1", []),
                 ),
                 patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-                patch(
-                    f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock
-                ),
                 patch(f"{MODULE}.capture"),
                 patch(f"{MODULE}.log") as log_mock,
             ):
@@ -319,7 +318,6 @@ def _live_stack(workflow: Workflow, runs: list[tuple[datetime, int]]) -> Iterato
         patch(f"{MODULE}.execute_workflow_as_chat", AsyncMock(side_effect=run_chat)),
         patch(f"{MODULE}.complete_execution", AsyncMock()),
         patch(f"{MODULE}.distrust_fresh_playbook", AsyncMock()),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", AsyncMock()),
         patch(f"{MODULE}.capture"),
     ):
         gate.jev.mock(return_value=httpx.Response(200, json=_CAN_WAIT))

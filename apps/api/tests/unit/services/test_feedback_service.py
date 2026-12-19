@@ -42,9 +42,10 @@ class TestCreateMessageFeedback:
         )
 
         assert response.scored is True
-        assert response.trace_id == "trace-abc"
+        assert response.trace_id is None
         score = m_get_client.return_value.create_score.call_args
-        assert score.kwargs["trace_id"] == "trace-abc"
+        assert "trace_id" not in score.kwargs
+        assert score.kwargs["session_id"] == CONVERSATION_ID
         assert score.kwargs["name"] == "user_feedback"
         assert score.kwargs["value"] == 1
         assert score.kwargs["data_type"] == "NUMERIC"

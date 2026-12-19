@@ -326,12 +326,13 @@ function trackDockerInstall(
 async function installDocker(
   report: (progress: InstallProgress) => void,
 ): Promise<void> {
-  const scriptPath = path.join(os.tmpdir(), "gaia-docker-install.sh");
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gaia-docker-"));
+  const scriptPath = path.join(tempDir, "gaia-docker-install.sh");
   const logPath = newLogPath("docker-install");
   report({ stage: "prepare", note: "Docker's script" });
-  await execa("curl", ["-fsSL", DOCKER_INSTALL_SCRIPT_URL, "-o", scriptPath]);
   const tracker = trackDockerInstall(report, logPath);
   try {
+    await execa("curl", ["-fsSL", DOCKER_INSTALL_SCRIPT_URL, "-o", scriptPath]);
     await runAsRoot("sh", [scriptPath], logPath, tracker.onLine);
   } catch (e) {
     throw new Error(
@@ -340,6 +341,7 @@ async function installDocker(
     );
   } finally {
     tracker.stop();
+    fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
 

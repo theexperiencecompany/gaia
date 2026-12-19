@@ -34,13 +34,14 @@ PAIRING_POLL_INTERVAL_SECONDS: Final[int] = 5  # RFC 8628 poll cadence hint
 # both browser-approval and desktop self-pair reject creation past it.
 MAX_ACTIVE_DEVICES_PER_USER: Final[int] = 20
 
+# Redis key of a rotation's retry record (app/services/refresh_credential.py), keyed by the consumed token's hash.
+DEVICE_REFRESH_RETRY_PREFIX: Final[str] = "device:refreshretry:"
+
 # --- Redis keys / channels ---
 # Pending pairing request, keyed by the opaque device_code.
 DEVICE_PAIRING_PREFIX: Final[str] = "device:pairing:"
 # Reverse lookup so the browser approval page can resolve a typed user_code.
 DEVICE_USER_CODE_PREFIX: Final[str] = "device:usercode:"
-# A retry within the grace window of a lost refresh response is handed the same replacement.
-DEVICE_REFRESH_RETRY_PREFIX: Final[str] = "device:refreshretry:"
 # Presence: which pod currently holds the device's socket (heartbeat TTL).
 DEVICE_PRESENCE_PREFIX: Final[str] = "device:presence:"
 DEVICE_PRESENCE_TTL_SECONDS: Final[int] = 90

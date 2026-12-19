@@ -1,0 +1,36 @@
+# gaia-bot-inbound-silent: fires when a platform that had traffic this week goes 48h without an inbound message; quiet while messages keep arriving.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-bot-inbound-silent fires when the last inbound message is over 48 hours old despite traffic this week
+    interval: 1m
+    input_series:
+      - series: 'gaia_bot_last_inbound_timestamp_seconds{job="bots",instance="discord-bot:3200",platform="discord"}'
+        values: '3600x4320'
+      - series: 'gaia_bot_inbound_total{job="bots",instance="discord-bot:3200",platform="discord",outcome="ok"}'
+        values: '0+1x4320'
+    alert_rule_test:
+      - eval_time: 72h
+        alertname: gaia-bot-inbound-silent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: bots
+              platform: discord
+            exp_annotations:
+              description: >-
+                A platform that was receiving messages has stopped. The process may be healthy while the webhook is dead: a rotated webhook secret, a provider outage, or a network path that drops deliveries. Check the bot's webhook signature rejections and the provider status before restarting anything.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-inbound-failing
+
+  - name: gaia-bot-inbound-silent stays quiet while messages keep arriving
+    interval: 1m
+    input_series:
+      - series: 'gaia_bot_last_inbound_timestamp_seconds{job="bots",instance="discord-bot:3200",platform="discord"}'
+        values: '255600x4320'
+      - series: 'gaia_bot_inbound_total{job="bots",instance="discord-bot:3200",platform="discord",outcome="ok"}'
+        values: '0+1x4320'
+    alert_rule_test:
+      - eval_time: 72h
+        alertname: gaia-bot-inbound-silent
+        exp_alerts: []

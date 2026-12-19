@@ -1,6 +1,6 @@
 """Which of the user's todos the /workspace/todos/ projection carries, and what each one says.
 
-The finder itself is contract-tested against real Mongo; this pins the glue that
+The finder itself is contract-tested against real Postgres; this pins the glue that
 decides the window it asks for and the shape it hands the VFS, which is where a
 wrong label or a dropped subtask would land on disk unnoticed.
 """
@@ -31,11 +31,11 @@ def _doc(**overrides: object) -> TodoDocument:
         "updated_at": datetime(2026, 9, 2, tzinfo=UTC),
     }
     data.update(overrides)
-    return TodoDocument(**data)
+    return TodoDocument.model_validate(data)
 
 
 def _finder_returning(*docs: TodoDocument) -> tuple[AsyncMock, dict[str, object]]:
-    """Patch the todos collection and record the window it was asked for."""
+    """Patch the todos repository and record the window it was asked for."""
     asked: dict[str, object] = {}
 
     async def _list(user_id: str, *, completed_since: datetime) -> list[TodoDocument]:

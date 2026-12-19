@@ -15,12 +15,16 @@ vi.mock("@/lib/toast", () => ({
   },
 }));
 
-vi.mock("@/stores/loginModalStore", () => ({
-  useLoginModalStore: { getState: () => ({ openModal: vi.fn() }) },
-}));
+vi.mock("@/stores/loginModalStore", () => {
+  const openModal = vi.fn();
+  return { useLoginModalStore: { getState: () => ({ openModal }) } };
+});
 
 import { getSubscriptionRequiredDetail } from "@shared/types/subscription";
+import { isMaintenanceResponse } from "@/lib/api/errorCodes";
 import { toast } from "@/lib/toast";
+import { useLoginModalStore } from "@/stores/loginModalStore";
+import { useMaintenanceStore } from "@/stores/maintenanceStore";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import { processAxiosError } from "@/utils/interceptorUtils";
 
@@ -177,6 +181,22 @@ describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
     expect(push).toHaveBeenCalledWith("/integrations?connect=googlecalendar");
   });
 
+  it("decodes a binary 401 body so the login modal still opens", () => {
+    const body = new TextEncoder().encode(
+      JSON.stringify({
+        code: "NOT_AUTHENTICATED",
+        message: "Sign in required",
+      }),
+    );
+    const error = {
+      response: { status: 401, data: body.buffer },
+    } as unknown as Parameters<typeof processAxiosError>[0];
+
+    processAxiosError(error, { router: {} as never });
+
+    expect(useLoginModalStore.getState().openModal).toHaveBeenCalled();
+  });
+
   it("falls back to the integrations page when the integration is unknown", () => {
     const push = vi.fn();
     processAxiosError(
@@ -186,5 +206,48 @@ describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
 
     pressToastAction(push);
     expect(push).toHaveBeenCalledWith("/integrations");
+  });
+});
+
+describe("maintenance 503", () => {
+  const failure = (status: number, data: unknown) =>
+    ({ response: { status, data } }) as unknown as Parameters<
+      typeof processAxiosError
+    >[0];
+
+  beforeEach(() => {
+    useMaintenanceStore.setState({ active: false });
+    vi.clearAllMocks();
+  });
+
+  it("recognises 503 with the MAINTENANCE code only", () => {
+    expect(isMaintenanceResponse(503, "MAINTENANCE")).toBe(true);
+    expect(isMaintenanceResponse(503, undefined)).toBe(false);
+    expect(isMaintenanceResponse(503, "entitlement_unavailable")).toBe(false);
+    expect(isMaintenanceResponse(500, "MAINTENANCE")).toBe(false);
+  });
+
+  it("raises the maintenance screen and marks the error handled", () => {
+    const error = failure(503, {
+      code: "MAINTENANCE",
+      message: "GAIA is being upgraded. It will be back in a few minutes.",
+    });
+
+    processAxiosError(error, { router: {} as never });
+
+    expect(useMaintenanceStore.getState().active).toBe(true);
+    expect(error.handled).toBe(true);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("leaves a plain 503 to the generic server-error toast", () => {
+    const error = failure(503, { message: "Service Unavailable" });
+
+    processAxiosError(error, { router: {} as never });
+
+    expect(useMaintenanceStore.getState().active).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Server error. Please try again later.",
+    );
   });
 });

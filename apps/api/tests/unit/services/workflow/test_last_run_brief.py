@@ -42,7 +42,7 @@ class TestLastRunBriefFailsOpen:
 
     async def test_a_failed_lookup_yields_no_brief_and_a_warning(self) -> None:
         """The brief is read before the executor dispatches; a store hiccup here must cost the run its history, not itself."""
-        lookup = AsyncMock(side_effect=RuntimeError("mongo unavailable"))
+        lookup = AsyncMock(side_effect=RuntimeError("db unavailable"))
         with (
             patch(f"{MODULE}.workflow_executions_repository.find_recent_with_trace", lookup),
             patch(f"{MODULE}.log") as log,
@@ -54,7 +54,7 @@ class TestLastRunBriefFailsOpen:
 
     async def test_the_warning_names_the_workflow_and_the_real_error(self) -> None:
         """The swallow's whole point is that the wide event still names what broke and for which workflow — nothing else records it."""
-        lookup = AsyncMock(side_effect=RuntimeError("mongo unavailable"))
+        lookup = AsyncMock(side_effect=RuntimeError("db unavailable"))
         with (
             patch(f"{MODULE}.workflow_executions_repository.find_recent_with_trace", lookup),
             patch(f"{MODULE}.log") as log,
@@ -66,7 +66,7 @@ class TestLastRunBriefFailsOpen:
         )
         assert log.warning.call_args.kwargs == {
             "workflow_id": "wf_1",
-            "error": "mongo unavailable",
+            "error": "db unavailable",
             "error_type": "RuntimeError",
         }
 

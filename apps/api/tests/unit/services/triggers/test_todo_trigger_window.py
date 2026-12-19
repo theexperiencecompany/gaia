@@ -40,7 +40,7 @@ from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
 
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 WINDOW_KEY = f"todo_trigger_window:{TODO_ID}"
 BATCH_KEY = f"trigger_batch:todo:{TODO_ID}"
 HOLD_KEY = f"trigger_hold:todo:{TODO_ID}"

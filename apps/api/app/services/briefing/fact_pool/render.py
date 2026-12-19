@@ -25,15 +25,17 @@ from app.agents.prompts.brief_fact_prompts import (
     UNREAD_NOTE,
     WAITING_ON_YOU,
 )
+from app.constants.integrations import ReadReason
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import UnreadSource
 from app.models.brief_pool_models import DataSeries, GoalState, QuoteSpan, SeriesShape
 from app.models.brief_slot_models import FactField, FactSlot
-from app.models.scout_models import ScoutSkipReason, SignalImportance
+from app.models.scout_models import SignalImportance
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, due_on
+from app.services.briefing.fact_pool.must_show import must_show_reason
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.formats import dated, day, moment
 from app.services.briefing.scouts.facts import people_note, seen_note
@@ -142,6 +144,8 @@ def item_line(
         parts.append(f"also found by {', '.join(item.also_in)}")
     if (repeat := repeat_note(item, clock)) is not None:
         parts.append(repeat)
+    if item.must_show and voiced is None:
+        parts.append(must_show_reason(item))
     if voiced is not None and (art := voiced.artifact) is not None:
         parts += _deliverable(art)
     return " | ".join(parts)
@@ -270,7 +274,7 @@ def unread_note(unread: list[UnreadSource]) -> str | None:
     if not unread:
         return None
     note = UNREAD_NOTE.format(apps=", ".join(dict.fromkeys(source.app for source in unread)))
-    signed_out = [s.app for s in unread if s.reason is ScoutSkipReason.SIGNED_OUT]
+    signed_out = [s.app for s in unread if s.reason is ReadReason.SIGNED_OUT]
     if signed_out:
         note += SIGNED_OUT_NOTE.format(apps=", ".join(dict.fromkeys(signed_out)))
     return note

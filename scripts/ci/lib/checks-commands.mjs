@@ -2,9 +2,16 @@
 // only once node_modules is installed, because its imports resolve packages
 // from it; never run directly.
 import { execFileSync, execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkDocComments } from "./doc-comments.mjs";
 import { explicitFileList } from "./explicit-file-list.mjs";
 import {
@@ -451,6 +458,7 @@ function typesFiles(args) {
     "libs/**/*.tsx",
     "packages/**/*.ts",
     "packages/**/*.tsx",
+    "tests/**/*.ts",
   ]);
 }
 
@@ -559,6 +567,13 @@ const JSCPD_HEAP_MB = 4096;
 
 const DUPLICATION_THRESHOLD = 3;
 
+// The jscpd this script's own checkout installed, so the gate runs the same way
+// from any working directory.
+const JSCPD_BIN = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../node_modules/.bin/jscpd",
+);
+
 function cmdDuplication() {
   // GAIA_PR_BASE first: a stacked PR's payload names the trunk, not its parent,
   // and a merge_group's base is a commit, not a branch — `changes.sh base-rev`
@@ -573,7 +588,8 @@ function cmdDuplication() {
   const sh = (cmd) =>
     execSync(cmd, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
-  const repoRoot = sh("git rev-parse --show-toplevel").trim();
+  // jscpd reports resolved paths (macOS /private/var, not /var), so compare against the resolved root.
+  const repoRoot = realpathSync(sh("git rev-parse --show-toplevel").trim());
   const rel = (p) =>
     p.startsWith(`${repoRoot}/`) ? p.slice(repoRoot.length + 1) : p;
 
@@ -613,10 +629,34 @@ function cmdDuplication() {
     }
   }
 
-  // Run jscpd (reuses config/.jscpd.json) and load the JSON report.
+  // jscpd honours .gitignore alone, so a scratch copy excluded through
+  // .git/info/exclude would be scanned and could become the reference source of
+  // a real clone. Ignore every path git would not ship before detection.
+  const gitIgnored = execFileSync(
+    "git",
+    ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  )
+    .split("\0")
+    .filter(Boolean)
+    .map((p) => `${repoRoot}/${p}${p.endsWith("/") ? "**" : ""}`);
   const outDir = mkdtempSync(join(tmpdir(), "jscpd-"));
-  sh(
-    `NODE_OPTIONS=--max-old-space-size=${JSCPD_HEAP_MB} pnpm exec jscpd -c config/.jscpd.json --reporters json --output ${outDir} --silent .`,
+  const config = JSON.parse(
+    readFileSync(join(repoRoot, "config/.jscpd.json"), "utf8"),
+  );
+  const configPath = join(outDir, "jscpd.json");
+  writeFileSync(
+    configPath,
+    JSON.stringify({ ...config, ignore: [...config.ignore, ...gitIgnored] }),
+  );
+  execFileSync(
+    JSCPD_BIN,
+    ["-c", configPath, "--reporters", "json", "--output", outDir, "--silent", "."],
+    {
+      cwd: repoRoot,
+      env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=${JSCPD_HEAP_MB}` },
+      stdio: ["ignore", "ignore", "inherit"],
+    },
   );
   const report = JSON.parse(
     readFileSync(join(outDir, "jscpd-report.json"), "utf8"),
@@ -717,6 +757,11 @@ function cmdApiSchemaTypes(argv) {
   const fieldSets = schemaFieldSets(schemas);
   const declaredBaseline = readBaseline(DECLARED_BASELINE);
   const shapeBaseline = readBaseline(SHAPE_BASELINE);
+  // A line names the declaration that twins a model; the model it is labelled with is the
+  // first one it matched, which moves as models change, so the declaration is the key.
+  const baselinedShape = new Map(
+    [...shapeBaseline].map((line) => [line.split("=")[0], line]),
+  );
   // existsSync: `git ls-files` still lists a file deleted but not yet staged.
   const scanned = typesFiles(argv).filter(
     (file) =>
@@ -745,8 +790,9 @@ function cmdApiSchemaTypes(argv) {
     if (!isTestFile(file)) {
       for (const twin of shapeTwinsIn(src, fieldSets)) {
         const entry = `${file}:${twin.name}=${twin.schema}`;
-        shapeSeen.add(entry);
-        if (!shapeBaseline.has(entry)) shaped.push({ entry, ...twin });
+        const baselined = baselinedShape.get(`${file}:${twin.name}`);
+        if (baselined) shapeSeen.add(baselined);
+        else shaped.push({ entry, ...twin });
       }
     }
     if (isWebFeatureFile(file)) {

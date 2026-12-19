@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import Field
 
-from app.models.connected_app import ConnectedAppAccess
+from app.models.connected_app_models import ConnectedAppAccess
 from app.schemas.common import ResponseModel
 
 

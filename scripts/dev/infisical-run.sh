@@ -3,7 +3,7 @@
 # environment wins.
 #
 # `infisical run` overwrites every variable it holds, so a value set in this shell or
-# in .env.worktree (this worktree's REDIS_URL, MONGO_DB_NAME, ports) silently lost to
+# in .env.worktree (this worktree's REDIS_URL, POSTGRES_URL, ports) silently lost to
 # the shared development value and pointed a sim run at another stack. The caller's
 # environment is captured before infisical runs and re-applied inside it.
 #

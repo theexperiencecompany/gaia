@@ -11,10 +11,11 @@ behind them against un-mocked production code; this file covers the branching,
 the ordering, and the failure paths that never reach a service at all.
 """
 
+import asyncio
 from dataclasses import replace
 from functools import partial
 from typing import Any, TypedDict, Unpack
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from tests.helpers import captured_wide_event
@@ -55,6 +56,7 @@ class _CtxOverrides(TypedDict, total=False):
     writing_style: dict[str, Any] | None
     subagent_id: str | None
     source: str | None
+    skill_integration_ids: tuple[str, ...]
 
 
 def ctx(tier: AgentTier = AgentTier.COMMS, **overrides: Unpack[_CtxOverrides]) -> SectionContext:
@@ -104,6 +106,8 @@ class TestTheTableIsWellFormed:
             "new_user_guidance",
             "integrations_manifest",
             "connected_devices",
+            # What waits on the user: comms answers it with answer_open_item.
+            "open_items",
         ]
         # core_memory sits in the volatile TAIL: consolidation runs DURING a conversation,
         # so leaving it in the prefix pushed the conversation out of cache. Moving it
@@ -141,7 +145,7 @@ class TestTheTableIsWellFormed:
             "integrations_manifest",
             "connected_devices",
             "skills",
-            "open_pendings",
+            "open_items",
         ]
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.MEMORY_RECALL)] == [
             "core_memory",
@@ -480,7 +484,7 @@ class TestGlobalInstructions:
         async with captured_wide_event() as event:
             with patch(
                 "app.agents.context.sections.get_instructions",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ):
                 rendered = await section("global_instructions").fetch(ctx(AgentTier.COMMS))
 
@@ -489,7 +493,7 @@ class TestGlobalInstructions:
         assert warning["msg"] == f"{LogTag.AGENT} Failed to fetch user instructions"
         assert warning["scope"] == "global"
         assert warning["user_id"] == "user1"
-        assert warning["error"] == "mongo down"
+        assert warning["error"] == "database down"
         assert warning["error_type"] == "RuntimeError"
 
 
@@ -549,6 +553,44 @@ class TestSkills:
         block.assert_called_once_with("docgen")
         assert rendered == "## Available skills\n- inbox-triage\n\n## Gmail skills\n- archive"
 
+    async def test_spawn_skill_integration_ids_are_appended(self) -> None:
+        block = MagicMock(side_effect=lambda skill_id: f"## {skill_id} skills")
+        with (
+            patch(
+                "app.agents.context.sections.get_available_skills_text",
+                AsyncMock(return_value=""),
+            ),
+            patch("app.agents.context.sections.integration_skills_block", block),
+        ):
+            rendered = await section("skills").fetch(
+                ctx(AgentTier.SPAWN, skill_integration_ids=("gmail", "notion", "gmail"))
+            )
+
+        assert rendered == "## gmail skills\n\n## notion skills"
+        assert [call.args[0] for call in block.call_args_list] == ["gmail", "notion"]
+
+    async def test_a_seed_id_already_appended_for_the_subagent_is_not_duplicated(self) -> None:
+        block = MagicMock(side_effect=lambda skill_id: f"## {skill_id} skills")
+        with (
+            patch(
+                "app.agents.context.sections.get_available_skills_text",
+                AsyncMock(return_value="## Available skills\n- inbox-triage"),
+            ),
+            patch("app.agents.context.sections.integration_skills_block", block),
+        ):
+            rendered = await section("skills").fetch(
+                ctx(
+                    AgentTier.SPAWN,
+                    subagent_id="docgen_agent",
+                    skill_integration_ids=("docgen", "gmail"),
+                )
+            )
+
+        assert [call.args[0] for call in block.call_args_list] == ["docgen", "gmail"]
+        assert rendered == (
+            "## Available skills\n- inbox-triage\n\n## docgen skills\n\n## gmail skills"
+        )
+
     async def test_integration_skills_stand_alone_when_there_are_no_installable_ones(self) -> None:
         with (
             patch(
@@ -588,6 +630,26 @@ class TestSkills:
         assert warning["user_id"] == "user1"
         assert warning["error"] == "workspace down"
         assert warning["error_type"] == "RuntimeError"
+
+    async def test_a_slow_lookup_still_yields_the_integration_ones(self) -> None:
+        """The inner deadline keeps a slow remote lookup from eating the section budget."""
+
+        async def slow(user_id: str, agent_name: str) -> str:
+            await asyncio.sleep(1.2)
+            return "slow"
+
+        with (
+            patch("app.agents.context.sections.get_available_skills_text", slow),
+            patch(
+                "app.agents.context.sections.integration_skills_block",
+                return_value="## Gmail skills\n- archive",
+            ),
+        ):
+            rendered = await section("skills").fetch(
+                ctx(AgentTier.SPAWN, skill_integration_ids=("gmail",))
+            )
+
+        assert rendered == "## Gmail skills\n- archive"
 
     async def test_a_failed_skills_read_with_no_integration_ones_yields_empty_text(self) -> None:
         """Exactly "", not None — a section's contract is text, and None would reach the assembler as a non-string."""

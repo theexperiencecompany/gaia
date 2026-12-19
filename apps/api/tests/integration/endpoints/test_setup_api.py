@@ -146,6 +146,7 @@ class TestStatus:
             "gaia_support",
             "instance_toolkits",
             "private_network_endpoints",
+            "mcp_server_url",
         }
         assert body["registration_policy"] == "invite_only"
         assert set(body["providers"]) == {
@@ -234,6 +235,23 @@ class TestStatus:
             "discord_client_id": None,
             "slack_workspace_url": None,
         }
+
+    @pytest.mark.parametrize(
+        ("host", "mcp_server_url"),
+        [("https://api.example", "https://api.example/mcp"), ("http://gaia.lan:8000", None)],
+    )
+    async def test_status_names_the_mcp_server_only_on_a_host_clients_accept_as_issuer(
+        self,
+        anon_client: AsyncClient,
+        serve_at: Callable[[str], None],
+        host: str,
+        mcp_server_url: str | None,
+    ) -> None:
+        serve_at(host)
+
+        resp = await anon_client.get(f"{API}/status")
+
+        assert resp.json()["deployment"]["mcp_server_url"] == mcp_server_url
 
     async def test_status_has_no_auth_dependency(self) -> None:
         assert not _requires("/status", get_current_user)

@@ -151,6 +151,36 @@ describe("a send to a chat that no longer exists", () => {
     expect(liveSent.at(-1)).toBe("Your flight is booked.");
   });
 
+  it("reports a permanently refused send as a lost reply", async () => {
+    const reported: Array<{ kind: string; destination_id?: string }> = [];
+    const source: ConversationEventSource = async function* () {
+      yield* conversation("r1", "Reminder: call mom.");
+    };
+    const followers = new ConversationFollowers(
+      source,
+      TELEGRAM,
+      NOT_KEPT,
+      (failure) => {
+        reported.push(failure);
+      },
+    );
+
+    followers.follow(
+      { platform: "telegram", platformUserId: "1" },
+      "stale",
+      1,
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
+      surface([], chatNotFound),
+    );
+    await followers.idle();
+    await flushTimers();
+
+    expect(unhandled).toEqual([]);
+    expect(reported).toHaveLength(1);
+    expect(reported[0].kind).toBe("reply_failed");
+    expect(reported[0].destination_id).toBe("1");
+  });
+
   it("ends the follow on a send the platform refuses for good, instead of reopening the stream into a closed follow", async () => {
     let opened = 0;
     const source: ConversationEventSource = async function* () {
