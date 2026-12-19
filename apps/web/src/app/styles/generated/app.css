@@ -236,7 +236,7 @@
 @source "../../../features/first-steps/index.ts";
 @source "../../../features/instructions/index.ts";
 @source "../../../features/memory/constants.ts";
-@source "../../../features/mobile-connect/LinkMobileButton.tsx";
+@source "../../../features/mobile-connect/LinkMobileQr.tsx";
 @source "../../../features/notification/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";

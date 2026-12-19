@@ -3,7 +3,7 @@ import { test } from "./support/fixtures";
 import { apiBaseUrl, apiUrl } from "./support/flows/api";
 
 test.describe("link mobile from settings", () => {
-  test("shows a one-time QR modal in Settings and the landing page hands the code to the app", async ({
+  test("shows the QR inline, regenerates it, and the landing page hands the code to the app", async ({
     account,
     app,
     request,
@@ -11,22 +11,19 @@ test.describe("link mobile from settings", () => {
   }) => {
     await app.open("/settings/mobile");
 
-    // The page shows the Link mobile row; the QR opens in the modal on Show QR.
-    const trigger = screen.getByTestId("connect-phone-button");
-    await trigger.waitFor();
-    await expect(screen.getByTestId("connect-phone-modal")).toHaveCount(0);
-    await trigger.tap();
-
-    await expect(screen.getByTestId("connect-phone-modal")).toBeVisible();
+    // The page shows the QR inline as soon as it opens; no modal, no extra click.
     await expect(screen.getByTestId("connect-phone-qr")).toBeVisible();
+    await expect(screen.getByTestId("connect-phone-modal")).toHaveCount(0);
     await expect(screen.getByTestId("connect-phone-countdown")).toContainText(
       "Expires in",
     );
 
-    await screen.getByTestId("connect-phone-close").tap();
-    await expect(screen.getByTestId("connect-phone-modal")).toHaveCount(0);
+    await screen.getByTestId("connect-phone-refresh").tap();
+    await expect(screen.getByTestId("connect-phone-countdown")).toContainText(
+      "Expires in",
+    );
 
-    // Mint a code like the modal does and open the page the QR points at.
+    // Mint a code like the QR does and open the page it points at.
     const created = await request.post(apiUrl("/api/v1/mobile-auth/qr"), {
       headers: account.headers,
     });

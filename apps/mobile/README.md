@@ -88,7 +88,7 @@ stim ci run --platform ios --project apps/mobile \
    ```
    (Or open the `.app` through Xcode's Devices window.) The build is signed with the wildcard team profile that already includes this iPhone.
 4. On the phone, open Gaia:
-   - **QR (local stack)**: open `http://localhost:3120/settings/mobile` on the Mac → **Show QR** → scan the QR with the iPhone Camera → tap **Open in Gaia** (and **Open** if iOS asks). You land signed in as the local dev user with the seeded chats.
+   - **QR (local stack)**: open `http://localhost:3120/settings/mobile` on the Mac (or tap the QR card in the app's login screen to open the in-app scanner) → scan the QR with the iPhone Camera → tap **Open in Gaia** (and **Open** if iOS asks). The QR refreshes itself when it expires or with **New code**. You land signed in as the local dev user with the seeded chats.
    - **Google (cloud account)**: tap **Continue with Google** → sign in to `api.heygaia.io` (WorkOS) → redirected back via `gaiamobile://auth/callback?token=...`.
 5. Try a new chat: tap the compose button (or pick **New chat** in the drawer), type, send, open the drawer to switch chats, sign out from the drawer footer.
 
