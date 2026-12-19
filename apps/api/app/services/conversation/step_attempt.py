@@ -225,6 +225,7 @@ def settled_entry(
         failure=failure,
         narrates=_narrated(attempt),
         answered_seqs=tuple(logged.seq for logged in attempt.covers),
+        attached=(),
     )
 
 

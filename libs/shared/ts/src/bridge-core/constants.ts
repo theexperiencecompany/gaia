@@ -41,6 +41,12 @@ export const RECONNECT_MAX_MS = 60_000;
 // /device/token within ~500ms and hammering its Postgres pool.
 export const RECONNECT_SPREAD_MS = 5_000;
 
+// The pod pings every 30s (DEVICE_HEARTBEAT_INTERVAL_SECONDS in device_bridge.py).
+// Silence past this means the socket died without a close (network switch, sleep),
+// so the tunnel drops it and redials instead of waiting forever.
+export const SERVER_SILENCE_TIMEOUT_MS = 75_000;
+export const SILENCE_CHECK_INTERVAL_MS = 15_000;
+
 // Cap read_file responses so a huge file can't blow up the tunnel.
 export const MAX_READ_BYTES = 1_000_000;
 // Images ride the tunnel as base64 MCP image blocks; allow them a larger cap —

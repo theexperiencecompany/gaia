@@ -71,9 +71,9 @@ class TestRunNurtureSequenceTask:
         with patch(
             "app.workers.tasks.nurture_tasks.run_nurture_sequence",
             new_callable=AsyncMock,
-            side_effect=RuntimeError("MongoDB unavailable"),
+            side_effect=RuntimeError("database unavailable"),
         ):
-            with pytest.raises(RuntimeError, match="MongoDB unavailable"):
+            with pytest.raises(RuntimeError, match="database unavailable"):
                 await run_nurture_sequence_task(ctx)
 
     async def test_ctx_is_unused_and_never_forwarded(self):

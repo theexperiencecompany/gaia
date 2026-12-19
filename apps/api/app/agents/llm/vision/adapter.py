@@ -6,19 +6,19 @@ from typing import TypeGuard, cast
 from langchain_core.messages import AnyMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 
+from app.agents.llm.multimodal import (
+    ContentItem,
+    extract_text_content,
+    has_media_blocks,
+    is_media_block,
+    text_content_block,
+)
 from app.agents.llm.vision.capability import MediaDelivery, resolve_media_delivery
 from app.constants.media import (
     MAX_INLINE_MEDIA_BLOCKS,
     MEDIA_DESCRIPTIONS_KEY,
     MEDIA_EVICTED_NOTICE,
     MEDIA_OMITTED_NOTICE,
-)
-from app.utils.multimodal import (
-    ContentItem,
-    extract_text_content,
-    has_media_blocks,
-    is_media_block,
-    text_content_block,
 )
 
 # Where one media block sits in a message list: (message index, block index).

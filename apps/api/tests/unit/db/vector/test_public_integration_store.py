@@ -54,11 +54,11 @@ class TestUpsert:
         sql, params = compiled(statement)
         assert sql == (
             "INSERT INTO public_integration_embeddings "
-            "(integration_id, model, embedding, updated_at) VALUES "
-            "(%(integration_id_m0)s, %(model_m0)s, %(embedding_m0)s, now()), "
-            "(%(integration_id_m1)s, %(model_m1)s, %(embedding_m1)s, now()) "
+            "(integration_id, model, embedding) VALUES "
+            "(%(integration_id_m0)s, %(model_m0)s, %(embedding_m0)s), "
+            "(%(integration_id_m1)s, %(model_m1)s, %(embedding_m1)s) "
             "ON CONFLICT (integration_id, model) DO UPDATE SET "
-            "embedding = excluded.embedding, updated_at = now()"
+            "embedding = excluded.embedding"
         )
         assert params == {
             "integration_id_m0": "a",

@@ -18,7 +18,6 @@ from app.config.rate_limits import (
     FEATURE_LIMITS,
     RateLimitConfig,
     RateLimitPeriod,
-    get_feature_info,
     get_feature_limits,
     get_limits_for_plan,
     get_reset_time,
@@ -42,9 +41,7 @@ from app.services.limit_upsell import (
     current_limit_origin,
     schedule_limit_upsell,
 )
-from app.services.usage_activity import count_daily_actions, counts_as_activity
 from app.services.usage_service import UsageService
-from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.wide_events import log, spawn_logged_task
 
@@ -299,10 +296,6 @@ class TieredRateLimiter:
             feature_key=feature_key,
         )
 
-        # Durable daily rollup for the activity heatmap (meaningful actions only).
-        if counts_as_activity(feature_key):
-            spawn_background_task(count_daily_actions(user_id))
-
         return usage_info
 
     async def _sync_usage_real_time(
@@ -320,7 +313,7 @@ class TieredRateLimiter:
             if all_feature_usage:
                 snapshot = UserUsageSnapshot(
                     user_id=user_id,
-                    plan_type=(user_plan.value if hasattr(user_plan, "value") else str(user_plan)),
+                    plan_type=user_plan,
                     features=all_feature_usage,
                 )
                 await UsageService.save_usage_snapshot(snapshot)
@@ -376,10 +369,8 @@ class TieredRateLimiter:
 
                 if current_usage > 0:
                     reset_time = get_reset_time(period)
-                    feature_info = get_feature_info(check_feature_key)
                     feature_usage = FeatureUsage(
                         feature_key=check_feature_key,
-                        feature_title=feature_info.title,
                         period=UsagePeriod(period.value),
                         used=current_usage,
                         limit=limit,

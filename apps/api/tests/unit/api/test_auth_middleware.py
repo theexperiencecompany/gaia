@@ -706,7 +706,7 @@ class TestPostHogRequestContextIdentity:
     async def test_authenticated_request_is_identified_by_gaia_user_id(
         self, posthog_provider
     ) -> None:
-        """A capture in the route handler is attributed to the stable Mongo user id, with no call site repeating it."""
+        """A capture in the route handler is attributed to the stable user id, with no call site repeating it."""
         posthog_provider(available=True, client=object())
 
         response, downstream = await _dispatch(
@@ -1032,8 +1032,8 @@ class TestActivityRecording:
         recorded_activity.assert_not_awaited()
 
 
-class TestDevBypassWithoutAMongoUser:
-    """A bypass target with no Mongo user fails loud, as the one envelope."""
+class TestDevBypassWithoutAUser:
+    """A bypass target with no user row fails loud, as the one envelope."""
 
     def test_the_401_names_the_target_and_how_to_mint_it(self, monkeypatch) -> None:
         from app.config.settings import settings
@@ -1055,7 +1055,7 @@ class TestDevBypassWithoutAMongoUser:
         }
 
 
-class TestDevBypassWithAMongoUser:
+class TestDevBypassWithAUser:
     """The bypass resolves the requested user and hands the route a dev-bypass context."""
 
     _USER = UserDocument.model_validate(
@@ -1320,11 +1320,11 @@ class TestLocalSessionDispatch:
             ),
             (
                 AsyncMock(return_value=LOCAL_USER.id),
-                AsyncMock(side_effect=ConnectionError("mongo down")),
+                AsyncMock(side_effect=ConnectionError("database down")),
                 {
                     "msg": f"{LogTag.API} local session account lookup error",
                     "error_type": "ConnectionError",
-                    "error": "mongo down",
+                    "error": "database down",
                 },
             ),
         ],

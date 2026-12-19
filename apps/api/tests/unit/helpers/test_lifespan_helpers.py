@@ -1,6 +1,6 @@
 """Tests for app/helpers/lifespan_helpers.py."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -17,7 +17,6 @@ from app.helpers.lifespan_helpers import (
     close_reminder_scheduler,
     close_websocket_async,
     close_workflow_scheduler,
-    init_mongodb_async,
     init_reminder_service,
     init_websocket_broadcast_listener,
     init_workflow_service,
@@ -29,6 +28,13 @@ from tests.helpers import captured_wide_event
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def background_work_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "BACKGROUND_WORK", True)
+    monkeypatch.setattr(settings, "MAINTENANCE_MODE", False)
+
+
+@pytest.mark.usefixtures("background_work_on")
 class TestInitReminderService:
     @pytest.mark.asyncio
     async def test_success(self) -> None:
@@ -47,6 +53,7 @@ class TestInitReminderService:
                 await init_reminder_service()
 
 
+@pytest.mark.usefixtures("background_work_on")
 class TestInitWorkflowService:
     @pytest.mark.asyncio
     async def test_success(self) -> None:
@@ -55,6 +62,7 @@ class TestInitWorkflowService:
             mock_sched.scan_and_schedule_pending_tasks = AsyncMock()
             await init_workflow_service()
             mock_sched.initialize.assert_awaited_once()
+            mock_sched.scan_and_schedule_pending_tasks.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_error_reraises(self) -> None:
@@ -62,6 +70,28 @@ class TestInitWorkflowService:
             mock_sched.initialize = AsyncMock(side_effect=RuntimeError("workflow fail"))
             with pytest.raises(RuntimeError):
                 await init_workflow_service()
+
+
+class TestBootScanning:
+    @pytest.mark.asyncio
+    async def test_background_work_off_schedules_nothing_at_boot(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "BACKGROUND_WORK", False)
+        with (
+            patch("app.helpers.lifespan_helpers.reminder_scheduler") as reminders,
+            patch("app.helpers.lifespan_helpers.workflow_scheduler") as workflows,
+        ):
+            for sched in (reminders, workflows):
+                sched.initialize = AsyncMock()
+                sched.scan_and_schedule_pending_tasks = AsyncMock()
+            await init_reminder_service()
+            await init_workflow_service()
+
+        reminders.initialize.assert_awaited_once()
+        workflows.initialize.assert_awaited_once()
+        reminders.scan_and_schedule_pending_tasks.assert_not_awaited()
+        workflows.scan_and_schedule_pending_tasks.assert_not_awaited()
 
 
 class TestInitWebsocketBroadcastListener:
@@ -85,30 +115,6 @@ class TestInitWebsocketBroadcastListener:
         assert error["msg"] == "Failed to start WebSocket broadcast listener"
         assert error["error"] == "ws fail"
         assert error["error_type"] == "RuntimeError"
-
-
-class TestInitMongodbAsync:
-    @pytest.mark.asyncio
-    async def test_success(self) -> None:
-        mock_client = MagicMock()
-        mock_client._initialize_indexes = AsyncMock()
-
-        # The function does `from app.db.mongodb.mongodb import init_mongodb` locally
-        with patch(
-            "app.db.mongodb.mongodb.init_mongodb",
-            return_value=mock_client,
-        ):
-            await init_mongodb_async()
-            mock_client._initialize_indexes.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_error_reraises(self) -> None:
-        with patch(
-            "app.db.mongodb.mongodb.init_mongodb",
-            side_effect=RuntimeError("mongo fail"),
-        ):
-            with pytest.raises(RuntimeError):
-                await init_mongodb_async()
 
 
 # ---------------------------------------------------------------------------

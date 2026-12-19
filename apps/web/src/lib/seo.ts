@@ -28,6 +28,7 @@ import {
   ADVERTISED_PRO_MONTHLY_PRICE,
 } from "@/features/pricing/advertisedPrice";
 import { localizePath } from "@/i18n/config";
+import { markdownPath } from "@/lib/pageMarkdown/markdownPath";
 
 const GLOSSARY_PATH = "/learn";
 
@@ -49,6 +50,9 @@ export const siteConfig = {
     discord: BOT_URLS.discord,
     linkedin: "https://www.linkedin.com/company/heygaia",
     whatsapp: "https://whatsapp.heygaia.io",
+    youtube: "https://www.youtube.com/@heygaia_io",
+    instagram: "https://www.instagram.com/heygaia_io/",
+    productHunt: "https://www.producthunt.com/products/heygaia",
   },
   founders: [
     {
@@ -180,6 +184,8 @@ export interface PageMetadataOptions {
   authors?: string[];
   noIndex?: boolean;
   section?: string;
+  /** The page serves a markdown variant at `<path>.md`; advertised as a `text/markdown` alternate for agents. */
+  markdown?: boolean;
 }
 
 /** Longest title a result snippet shows without truncating it. */
@@ -256,6 +262,7 @@ export function generatePageMetadata({
   authors,
   noIndex = false,
   section,
+  markdown = false,
 }: PageMetadataOptions): Metadata {
   const url = getCanonicalUrl(path);
 
@@ -287,6 +294,7 @@ export function generatePageMetadata({
     keywords: allKeywords,
     alternates: {
       canonical: url,
+      ...(markdown && { types: { "text/markdown": markdownPath(path) } }),
     },
     openGraph: {
       title: fullTitle,
@@ -379,6 +387,9 @@ export function generateOrganizationSchema(): WithContext<Organization> {
       siteConfig.links.github,
       siteConfig.links.repo,
       siteConfig.links.linkedin,
+      siteConfig.links.youtube,
+      siteConfig.links.instagram,
+      siteConfig.links.productHunt,
     ],
     contactPoint: {
       "@type": "ContactPoint",
@@ -409,8 +420,8 @@ export function generateWebSiteSchema(): WithContext<WebSite> {
 
 /** When the content a page shows was published and last changed; the sitemap lastmod reads the same date. */
 export interface ContentDates {
-  readonly published: string;
-  readonly modified: string;
+  readonly published?: string;
+  readonly modified?: string;
 }
 
 /** WebPage JSON-LD; dates only when the content has them, never the render time. */
@@ -428,10 +439,8 @@ export function generateWebPageSchema(
     description,
     url,
     author: organizationRef,
-    ...(dates && {
-      datePublished: dates.published,
-      dateModified: dates.modified,
-    }),
+    ...(dates?.published && { datePublished: dates.published }),
+    ...(dates?.modified && { dateModified: dates.modified }),
     isPartOf: websiteRef,
   };
 

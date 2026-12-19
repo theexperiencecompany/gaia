@@ -1,7 +1,7 @@
 """Unit tests for the device token service functions.
 
 The repository singleton is patched where the service imports it; what the
-repository does with Mongo is proven in tests/contracts/test_device_tokens_repository.py.
+repository does with Postgres is proven in tests/contracts/test_device_tokens_repository.py.
 """
 
 from unittest.mock import AsyncMock, patch

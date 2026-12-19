@@ -1,0 +1,31 @@
+# gaia-planetscale-postgres-restarted: the database restarted.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-planetscale-postgres-restarted fires past its threshold
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pods_container_status_restarts_total{planetscale_container="postgres"}'
+        values: '0x25 1x5'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-postgres-restarted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                A Postgres restart drops every open connection, so in-flight chat turns, jobs and requests fail and retry. One restart during PlanetScale maintenance is expected; check the branch's maintenance history (pscale maintenance list) and the PlanetScale status page, and look for out-of-memory events if it repeats.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-postgres-restarted'
+
+  - name: gaia-planetscale-postgres-restarted stays quiet at normal load
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pods_container_status_restarts_total{planetscale_container="postgres"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-postgres-restarted
+        exp_alerts: []

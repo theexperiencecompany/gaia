@@ -41,13 +41,7 @@ class _FakeCursor:
             assert isinstance(candidates, list)
             self._rows = [(tid,) for tid in candidates if self.threads[tid]]
             return
-        conversation_id, executor_thread, suffix_len, suffix = params
-        # Postgres right(x, n) is x[-n:] for n > 0.
-        self._rows = [
-            (tid,)
-            for tid in self.threads
-            if tid in (conversation_id, executor_thread) or tid[-int(str(suffix_len)) :] == suffix
-        ]
+        self._rows = [(tid,) for tid in self.threads if tid in params]
 
     async def fetchall(self) -> list[tuple[str]]:
         return self._rows
@@ -113,7 +107,6 @@ class TestKeepingTheConversationThread:
         threads = {
             CONV: False,
             f"executor_{CONV}": False,
-            f"gmail_executor_{CONV}": False,
             OTHER_CONV: False,
         }
 
@@ -123,8 +116,8 @@ class TestKeepingTheConversationThread:
         ):
             result = await reset_conversation_threads(CONV, keep_conversation_thread=True)
 
-        assert _deleted(checkpointer) == {f"executor_{CONV}", f"gmail_executor_{CONV}"}
-        assert result == ThreadReset(reset=2, skipped_inflight=0)
+        assert _deleted(checkpointer) == {f"executor_{CONV}"}
+        assert result == ThreadReset(reset=1, skipped_inflight=0)
 
     async def test_a_chat_with_only_its_own_thread_resets_nothing(self) -> None:
         checkpointer = _checkpointer()
@@ -148,10 +141,9 @@ class TestThreadDerivation:
         threads = {
             CONV: False,
             f"executor_{CONV}": False,
+            # Not reset: another conversation, a spawn the nightly sweep owns, an id
+            # that merely contains ours, and a thread the removed handoff tool left.
             f"gmail_executor_{CONV}": False,
-            f"notion_executor_{CONV}": False,
-            # Not ours: another conversation, a spawn the nightly sweep owns, and
-            # an id that merely contains ours somewhere in the middle.
             OTHER_CONV: False,
             f"executor_{OTHER_CONV}": False,
             f"spawn_{CONV}_a1b2": False,
@@ -168,13 +160,8 @@ class TestThreadDerivation:
             conversations.is_workflow_execution = AsyncMock(return_value=True)
             deleted_count = await reset_workflow_threads(CONV)
 
-        assert _deleted(checkpointer) == {
-            CONV,
-            f"executor_{CONV}",
-            f"gmail_executor_{CONV}",
-            f"notion_executor_{CONV}",
-        }
-        assert deleted_count == 4
+        assert _deleted(checkpointer) == {CONV, f"executor_{CONV}"}
+        assert deleted_count == 2
 
     async def test_it_leaves_a_thread_whose_run_is_still_in_flight(self) -> None:
         checkpointer = _checkpointer()
@@ -293,8 +280,7 @@ class TestResetWideEvent:
         checkpointer = _checkpointer()
         threads = {
             CONV: False,
-            f"executor_{CONV}": False,
-            f"gmail_executor_{CONV}": True,
+            f"executor_{CONV}": True,
         }
 
         with (
@@ -308,22 +294,21 @@ class TestResetWideEvent:
             conversations.is_workflow_execution = AsyncMock(return_value=True)
             deleted_count = await reset_workflow_threads(CONV)
 
-        assert deleted_count == 2
-        log.set_ns.assert_called_once_with("workflow", threads_reset=2, threads_skipped_inflight=1)
+        assert deleted_count == 1
+        log.set_ns.assert_called_once_with("workflow", threads_reset=1, threads_skipped_inflight=1)
 
 
 class TestTheQueriesItSends:
     """The two statements, exactly as Postgres receives them.
 
     This function deletes checkpoint rows, so the predicate is the whole safety
-    argument: an anchored right() comparison rather than a LIKE (the ids are
-    full of underscores, and an unescaped _ matches any character), and an
-    in-flight check anchored to each thread's own head checkpoint. A predicate
+    argument: an exact key match on the two owned ids (a key lookup, and never a
+    pattern that could reach another conversation's threads), and an in-flight check anchored to each thread's own head checkpoint. A predicate
     that drifts is silent in production and takes another conversation's history
     with it, so both statements are pinned character for character.
     """
 
-    async def test_the_thread_query_matches_ids_by_anchored_suffix_not_by_pattern(self) -> None:
+    async def test_the_thread_query_matches_the_two_owned_ids_exactly(self) -> None:
         checkpointer = _checkpointer()
         cursor = _FakeCursor({CONV: False})
 
@@ -338,8 +323,7 @@ class TestTheQueriesItSends:
             await reset_workflow_threads(CONV)
 
         assert cursor.statements[0] == (
-            "SELECT DISTINCT thread_id FROM checkpoints "
-            "WHERE thread_id IN (%s, %s) OR right(thread_id, %s) = %s"
+            "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id IN (%s, %s)"
         )
 
     async def test_the_in_flight_query_looks_at_each_threads_own_head_checkpoint(self) -> None:

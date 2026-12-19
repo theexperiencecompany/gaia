@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from app.config.settings import settings
+from app.db.postgresql import run_with_postgres
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.services.browser import host_client
@@ -69,6 +70,12 @@ class _FeedFrame(BaseModel):
     """A card-feed frame: tool_data is one entry, or a list when several cards rode together."""
 
     tool_data: list[_CardEntry] | _CardEntry | None = None
+
+
+@dataclass(frozen=True)
+class _HostedSession:
+    session_id: str
+    host_url: str
 
 
 @dataclass
@@ -138,7 +145,7 @@ async def _release_session(session_id: str) -> bool:
     """Dispose the session on whichever host holds it; False when neither does."""
     for host_url in dict.fromkeys((chrome_host_url(), settings.BROWSER_HOST_URL)):
         try:
-            await host_client.delete_session(session_id, host_url)
+            await host_client.delete_session(_HostedSession(session_id, host_url))
         except BrowserSessionGone:
             continue
         return True
@@ -210,4 +217,4 @@ def _render(report: DrainReport) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(migrate(apply=apply_requested(__doc__)))
+    asyncio.run(run_with_postgres(migrate(apply=apply_requested(__doc__))))

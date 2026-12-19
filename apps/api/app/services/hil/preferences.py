@@ -52,7 +52,7 @@ def _require_well_formed(keys: Iterable[str]) -> None:
 async def get_hil_preferences(user_id: str) -> HILPreferences:
     """Return a user's HIL preferences (defaults when unset or the user is gone)."""
     user = await user_repository.get(user_id)
-    return HILPreferences(**((user.hil_preferences if user else None) or {}))
+    return (user.hil_preferences if user else None) or HILPreferences()
 
 
 async def update_hil_preferences(

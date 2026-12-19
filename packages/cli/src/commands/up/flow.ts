@@ -104,6 +104,7 @@ import {
 } from "../../lib/start-steps.js";
 import { CLI_VERSION, GAIA_RELEASE_IMAGE_TAG } from "../../lib/version.js";
 import type { CLIStore } from "../../ui/store.js";
+import { UPGRADE_STEP, upgradeData } from "../../upgrades/upgrade-row.js";
 import { checkHostResources, domainDnsWarning } from "./preflight.js";
 import type { UpOutcome } from "./summary.types.js";
 
@@ -177,6 +178,7 @@ function upSteps(
     ...(options.noStart
       ? []
       : [
+          UPGRADE_STEP,
           imagesStep(options.build === true),
           START_STEP,
           ...(publicDomain
@@ -363,8 +365,9 @@ export async function runUpFlow(
     return;
   }
 
-  // 4. Start, then wait for GAIA to answer (a timeout still exits 0).
+  // 4. Upgrade the data an older release left, start, then wait for GAIA to answer (a timeout still exits 0).
   try {
+    await upgradeData(store, targetPath, { build: options.build });
     outcome.startedServices = await startSelfhostServices(
       store,
       targetPath,

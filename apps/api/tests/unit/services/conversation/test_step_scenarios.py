@@ -10,7 +10,6 @@ import pytest
 from app.agents.core.comms_ledger import Closing
 from app.constants.chat import TOOL_CALLS_CARD, ConversationSource
 from app.constants.general import CALL_EXECUTOR_NAME
-from app.constants.hil import HIL_ACK_APPROVED
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import (
     EntryFrame,
@@ -33,13 +32,11 @@ from app.models.conversation_log_models import (
     UserMessage,
     WorkStarted,
 )
-from app.models.message_models import MessageDict
 from app.models.stream_events import MessageBoundaryPayload, ToolOutputPayload
 from app.services.conversation.composition import PostHogTurnAnalytics
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
     Answered,
-    ApprovalAnswer,
     CancelReason,
     EntryRejected,
     Finished,
@@ -53,7 +50,6 @@ from app.services.conversation.ports import (
 )
 from app.services.conversation.screen import project_screen
 from app.services.conversation.step import advance
-from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import (
     NEW_MESSAGE_BREAKER,
     BubbleTextDelta,
@@ -924,129 +920,86 @@ class StepScenarios:
         assert (await settles(rt))[-1].quote_target is None
         await assert_quiet(rt)
 
-    async def test_an_approval_answer_on_a_buttonless_surface_settles_with_an_ack_and_no_run(
-        self, rt: Runtime
-    ) -> None:
+    async def test_a_plain_yes_sends_one_message_the_works_result(self, rt: Runtime) -> None:
+        """Regression: a plain yes got an acknowledgement and then the result, two messages for one answer."""
         await start_work(rt)
         await send(rt, asked("ask", "t1", "ap1"))
         rt.approvals.decision = "approve"
-        await send(rt, bot_user("u6"))
-        await run(rt)
-        assert rt.runner.calls == []
-        assert rt.approvals.asked == ["yes do it"]
-        assert rt.approvals.histories == [
-            [
-                {"role": "user", "content": "text of u0"},
-                {"role": "assistant", "content": "on it"},
-            ]
-        ]
-        decided = [
-            item.entry for item in await rt.entries() if isinstance(item.entry, ApprovalDecided)
-        ]
-        assert [(item.approval_id, item.outcome) for item in decided] == [("ap1", "approved")]
-        assert (await replies(rt))[-1].text == HIL_ACK_APPROVED
-        assert (await answered(rt))[-1] == (ReplyOutcome.ANSWERED, ("u6",))
-        state = await rt.log.state(CONVERSATION, USER)
-        assert [item.pending_approvals for item in state.work] == [()]
-        await assert_quiet(rt)
-
-    async def test_a_typed_answer_behind_another_message_is_read_as_a_decision_not_run(
-        self, rt: Runtime, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        await start_work(rt)
-        await send(rt, asked("ask", "t1", "ap1"))
-        rt.approvals.decision = "approve"
-        resolve = rt.approvals.resolve
-
-        async def only_a_yes(
-            conversation_id: str, user_id: str, text: str, history: list[MessageDict]
-        ) -> ApprovalAnswer | None:
-            if not text.startswith("yes"):
-                return None
-            return await resolve(conversation_id, user_id, text, history)
-
-        monkeypatch.setattr(rt.approvals, "resolve", only_a_yes)
-        question = UserMessage(
-            id="u5", text="what's the weather", surface=ConversationSource.TELEGRAM
-        )
-        rt.runner.script([Finished(Replied("sunny"))])
-        await send(rt, question, bot_user("u6"))
-        await run(rt)
-        [asked_seq] = [item.seq for item in await rt.entries() if item.entry.id == "u5"]
-        assert [call.batch for call in rt.runner.calls if isinstance(call, Started)] == [
-            (asked_seq,)
-        ]
-        decided = [
-            item.entry for item in await rt.entries() if isinstance(item.entry, ApprovalDecided)
-        ]
-        assert [(item.approval_id, item.outcome) for item in decided] == [("ap1", "approved")]
-        assert (await answered(rt))[-2:] == [
-            (ReplyOutcome.ANSWERED, ("u5",)),
-            (ReplyOutcome.ANSWERED, ("u6",)),
-        ]
-        await assert_quiet(rt)
-
-    async def test_a_yes_with_a_change_settles_silent_so_the_re_ask_is_the_reply(
-        self, rt: Runtime
-    ) -> None:
-        """Run 4 bug 20: no "Got it, I'll create todo." before the work asks again."""
-        await start_work(rt)
-        await send(rt, asked("ask", "t1", "ap1"))
-        rt.approvals.decision = "approve"
-        rt.approvals.amend = True
-        await send(rt, bot_user("u6"))
-        await run(rt)
-        assert rt.runner.calls == []
-        assert (await replies(rt))[-1].text == ""
-        assert (await answered(rt))[-1] == (ReplyOutcome.SILENT, ("u6",))
-        assert (await settles(rt))[-1].quote_target is None
-        await assert_quiet(rt)
-
-    async def test_a_yes_typed_at_a_card_the_users_change_just_amended_is_read_as_an_answer(
-        self, rt: Runtime
-    ) -> None:
-        await start_work(rt)
-        await send(rt, asked("ask", "t1", "ap1"))
-        amended = ApprovalDecided(
-            id="amend",
-            approval_id="ap1",
-            outcome=ApprovalOutcome.APPROVED,
-            decider=ApprovalDecider.USER,
-            feedback="use my other email",
-        )
-        rt.approvals.decision = "approve"
-        rt.runner.script([Finished(Replied("doing it"))])
-        await send(rt, amended)
         await send(rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM))
         await run(rt)
         assert rt.approvals.asked == ["yes"]
-        assert rt.runner.calls == []
+        decided = [
+            item.entry for item in await rt.entries() if isinstance(item.entry, ApprovalDecided)
+        ]
+        assert [(item.approval_id, item.outcome) for item in decided] == [("ap1", "approved")]
+        assert not [call for call in rt.runner.calls if isinstance(call, Started)]
+        assert (await answered(rt))[-1] == (ReplyOutcome.SILENT, ("u6",))
+        rt.runner.script([Finished(Replied("Sent."))])
+        await send(rt, finished("f", "t1", continued_by_decision=True))
+        await run(rt)
+        sent = [reply.text for reply in await replies(rt) if reply.text]
+        assert sent == ["on it", "Sent."]
+        await assert_quiet(rt)
 
-    async def test_a_mixed_typed_answer_logs_each_approval_once_with_its_own_decision(
-        self, rt: Runtime
-    ) -> None:
+    async def test_a_plain_no_sends_one_message_written_by_the_turn(self, rt: Runtime) -> None:
         await start_work(rt)
-        await send(rt, asked("ask1", "t1", "ap1"), asked("ask2", "t1", "ap2"))
-        rt.approvals.decision = "approve"
-        rt.approvals.each = {"ap2": "deny"}
-        await send(rt, bot_user("u6"))
+        await send(rt, asked("ask", "t1", "ap1"))
+        rt.approvals.decision = "deny"
+        rt.runner.script([Finished(Replied("Okay, I won't send it."))])
+        await send(rt, UserMessage(id="u6", text="no", surface=ConversationSource.TELEGRAM))
         await run(rt)
         decided = [
             item.entry for item in await rt.entries() if isinstance(item.entry, ApprovalDecided)
         ]
-        assert sorted((item.approval_id, item.outcome, item.decider) for item in decided) == [
-            ("ap1", "approved", "user"),
-            ("ap2", "denied", "user"),
-        ]
+        assert [(item.approval_id, item.outcome) for item in decided] == [("ap1", "denied")]
+        [yes_seq] = [item.seq for item in await rt.entries() if item.entry.id == "u6"]
+        [started] = [call for call in rt.runner.calls if isinstance(call, Started)]
+        assert (started.batch, started.decided) == ((yes_seq,), "decided ap1: deny")
+        sent = [reply.text for reply in await replies(rt) if reply.text]
+        assert sent == ["on it", "Okay, I won't send it."]
+        assert (await answered(rt))[-1] == (ReplyOutcome.ANSWERED, ("u6",))
         await assert_quiet(rt)
 
-    async def test_a_typed_approval_answer_publishes_each_decision_it_logs(
+    async def test_a_reply_that_decides_nothing_runs_with_no_fact(self, rt: Runtime) -> None:
+        await start_work(rt)
+        await send(rt, asked("ask1", "t1", "ap1"), asked("ask2", "t1", "ap2"))
+        rt.runner.script([Finished(Replied("Sending the first, skipping the second."))])
+        await send(rt, UserMessage(id="u6", text="1 yes 2 no", surface=ConversationSource.TELEGRAM))
+        await run(rt)
+        assert rt.approvals.asked == ["1 yes 2 no"]
+        [started] = [call for call in rt.runner.calls if isinstance(call, Started)]
+        assert started.decided is None
+        assert not any(isinstance(item.entry, ApprovalDecided) for item in await rt.entries())
+        await assert_quiet(rt)
+
+    async def test_a_plain_answer_is_read_alone_so_its_fact_never_covers_the_next_message(
         self, rt: Runtime
     ) -> None:
         await start_work(rt)
         await send(rt, asked("ask", "t1", "ap1"))
+        rt.approvals.decision = "deny"
+        rt.runner.script([Finished(Replied("Okay."))], [Finished(Replied("Sunny."))])
+        weather = UserMessage(id="u7", text="and the weather?", surface=ConversationSource.TELEGRAM)
+        await send(
+            rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM), weather
+        )
+        await run(rt)
+        seqs = {item.entry.id: item.seq for item in await rt.entries()}
+        assert [
+            (call.batch, call.decided) for call in rt.runner.calls if isinstance(call, Started)
+        ] == [((seqs["u6"],), "decided ap1: deny"), ((seqs["u7"],), None)]
+        assert (await answered(rt))[-2:] == [
+            (ReplyOutcome.ANSWERED, ("u6",)),
+            (ReplyOutcome.ANSWERED, ("u7",)),
+        ]
+        await assert_quiet(rt)
+
+    async def test_a_plain_answer_publishes_the_decision_it_logs_once(self, rt: Runtime) -> None:
+        await start_work(rt)
+        await send(rt, asked("ask", "t1", "ap1"))
         rt.approvals.decision = "approve"
-        await send(rt, bot_user("u6"))
+        rt.runner.script([Finished(Replied("On it."))])
+        await send(rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM))
         await run(rt)
         decided = [item for item in await rt.entries() if isinstance(item.entry, ApprovalDecided)]
         published = [
@@ -1057,27 +1010,27 @@ class StepScenarios:
         assert published == [(item.seq, item.entry) for item in decided]
         assert len(published) == 1
 
-    async def test_a_buttonless_message_that_is_not_an_approval_answer_runs_normally(
-        self, rt: Runtime
-    ) -> None:
+    async def test_the_web_surface_answers_plainly_too(self, rt: Runtime) -> None:
+        """A typed no on the web answers the card the same way a bot reply does."""
         await start_work(rt)
         await send(rt, asked("ask", "t1", "ap1"))
-        rt.runner.script([Finished(Replied("sure"))])
-        await send(rt, bot_user("u6"))
-        await run(rt)
-        assert rt.approvals.asked == ["yes do it"]
-        assert [type(call) for call in rt.runner.calls] == [Started]
-        assert not any(isinstance(item.entry, ApprovalDecided) for item in await rt.entries())
-
-    async def test_the_web_surface_never_classifies_an_approval_answer(self, rt: Runtime) -> None:
-        await start_work(rt)
-        await send(rt, asked("ask", "t1", "ap1"))
-        rt.approvals.decision = "approve"
-        rt.runner.script([Finished(Replied("use the button"))])
+        rt.approvals.decision = "deny"
+        rt.runner.script([Finished(Replied("Okay."))])
         await send(rt, user("u6"))
         await run(rt)
+        assert rt.approvals.asked == ["text of u6"]
+        [started] = [call for call in rt.runner.calls if isinstance(call, Started)]
+        assert started.decided == "decided ap1: deny"
+
+    async def test_nothing_is_read_as_an_answer_while_no_approval_waits(self, rt: Runtime) -> None:
+        await start_work(rt)
+        rt.approvals.decision = "approve"
+        rt.runner.script([Finished(Replied("Not sure what you mean."))])
+        await send(rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM))
+        await run(rt)
         assert rt.approvals.asked == []
-        assert [type(call) for call in rt.runner.calls] == [Started]
+        [started] = [call for call in rt.runner.calls if isinstance(call, Started)]
+        assert started.decided is None
 
     async def test_a_work_result_before_commit_restarts_into_one_reply(self, rt: Runtime) -> None:
         await start_work(rt)

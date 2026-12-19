@@ -22,7 +22,6 @@ from app.models.conversation_log_models import (
     ReplySettled,
     StopBy,
     StopRequested,
-    TodoReportForm,
     TodoRun,
     TodoWoke,
     UserMessage,
@@ -94,7 +93,7 @@ def fired(entry_id: str, execution_id: str = "ex_1") -> WorkflowFired:
     return WorkflowFired(id=entry_id, run=workflow_run(execution_id))
 
 
-def todo_run(report_form: TodoReportForm = TodoReportForm.WRITE_UP) -> TodoRun:
+def todo_run() -> TodoRun:
     return TodoRun(
         todo_id="todo_1",
         run_id="run_1",
@@ -102,7 +101,6 @@ def todo_run(report_form: TodoReportForm = TodoReportForm.WRITE_UP) -> TodoRun:
         trigger_type=TriggerType.SCHEDULED_TODO,
         runs_once=False,
         wake=TodoRunWake(kind=TodoWakeKind.SCHEDULE, trigger_names=[], approval_summary=None),
-        report_form=report_form,
         attribution=worker_context(Trigger.SCHEDULE).attribution,
     )
 

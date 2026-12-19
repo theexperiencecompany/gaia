@@ -1,11 +1,13 @@
 """Request/response schemas for HIL approval + preference endpoints."""
 
 from enum import StrEnum
+from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.constants.hil import ApprovalDecision
 from app.models.hil_models import ApprovalScope, HILMode, HILPreferences
+from app.models.workflow_models import DraftedWorkflow
 from app.schemas.common import ResponseModel
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
@@ -16,6 +18,15 @@ class ApprovalDecisionRequest(BaseModel):
     decision: ApprovalDecision
     feedback: str | None = Field(default=None, max_length=2000)
     scope: ApprovalScope = "once"
+    # The call as the user edited it before approving: a drafted workflow, the one tool that takes edits.
+    args: DraftedWorkflow | None = None
+
+    @model_validator(mode="after")
+    def edits_only_an_approval(self) -> Self:
+        """Refuse changed args on anything but a one-time approval: a denial runs nothing to change."""
+        if self.args is not None and (self.decision != "approve" or self.scope != "once"):
+            raise ValueError("args ride only a one-time approve")
+        return self
 
 
 class DecisionRefusal(StrEnum):

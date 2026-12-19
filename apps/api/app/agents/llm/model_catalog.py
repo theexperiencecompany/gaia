@@ -16,9 +16,10 @@ its caching rules are load-bearing rather than an optimization:
 """
 
 import time
-from typing import Any, cast
+from typing import cast
 
 import httpx
+from pydantic import BaseModel
 
 from app.constants.llm import (
     OPENROUTER_MODEL_CATALOG_RETRY_SECONDS,
@@ -31,6 +32,21 @@ from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from shared.py.wide_events import log
 
 _IMAGE_MODALITY = "image"
+
+
+class _CatalogArchitecture(BaseModel):
+    input_modalities: list[object] | None = None
+
+
+class _CatalogEntry(BaseModel):
+    id: object = None
+    architecture: _CatalogArchitecture | None = None
+
+
+class _Catalog(BaseModel):
+    """The slice of OpenRouter's /models response this module reads."""
+
+    data: list[_CatalogEntry] | None = None
 
 
 class OpenRouterModelCatalog:
@@ -105,15 +121,13 @@ class OpenRouterModelCatalog:
         )
 
     @staticmethod
-    def _parse(payload: dict[str, Any]) -> dict[str, bool]:
+    def _parse(payload: object) -> dict[str, bool]:
         models: dict[str, bool] = {}
-        for entry in payload.get("data") or []:
-            model_id = entry.get("id")
-            if not isinstance(model_id, str):
+        for entry in _Catalog.model_validate(payload).data or []:
+            if not isinstance(entry.id, str):
                 continue
-            architecture = entry.get("architecture") or {}
-            modalities = architecture.get("input_modalities") or []
-            models[model_id] = _IMAGE_MODALITY in modalities
+            architecture = entry.architecture or _CatalogArchitecture()
+            models[entry.id] = _IMAGE_MODALITY in (architecture.input_modalities or [])
         return models
 
 

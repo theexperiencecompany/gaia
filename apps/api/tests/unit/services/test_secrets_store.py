@@ -1,6 +1,6 @@
 """Unit tests for the instance secret store.
 
-Covers the contract: INSTANCE_SECRET env wins, else the Mongo secrets doc,
+Covers the contract: INSTANCE_SECRET env wins, else the Postgres secrets doc,
 else generate and persist atomically; plus Fernet key derivation from the
 instance secret.
 """
@@ -95,7 +95,7 @@ class TestGetInstanceSecretEnvOverride:
 
 
 # ---------------------------------------------------------------------------
-# get_instance_secret — Mongo persistence
+# get_instance_secret — Postgres persistence
 # ---------------------------------------------------------------------------
 
 

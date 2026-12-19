@@ -1,5 +1,8 @@
 """One scout's turn in a brief: adopt a shared recipe, learn, relearn or replay, by what it last froze.
 
+A turn the recipe could not read (no learn yet, a failed learn, a failed replay) reads the app
+by its baseline call instead, so a connected app is read every brief.
+
 Each turn runs under its own timeout and the brief's cap. Any failure is that scout's typed
 skipped result and an error on the wide event, never a failed brief.
 """
@@ -19,10 +22,18 @@ from app.models.scout_models import (
     ScoutStatus,
 )
 from app.models.user_models import UserDocument
-from app.services.briefing.scouts.learning import LearnSlot, learn_on_brief, relearn, skipped
+from app.services.briefing.scouts.baseline import baseline_read
+from app.services.briefing.scouts.learning import (
+    LearnSlot,
+    learn_on_brief,
+    playbook_user,
+    relearn,
+    skipped,
+)
 from app.services.briefing.scouts.recipes import adopt
 from app.services.briefing.scouts.replay import replay
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools, scout_tools
+from app.services.briefing.scouts.watch import ScoutSourceFailed
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS, MCPIntegrationNotFoundError
 from shared.py.wide_events import log
 
@@ -61,7 +72,35 @@ async def run_scout(
     if not tools.read_only:
         return skipped(integration, ScoutSkipReason.NO_READ_ONLY_TOOLS)
     result = await _scouted(user, integration, tools, slot)
+    if result.outcome is ScoutOutcome.SKIPPED:
+        result = await _baseline(user, integration, tools, result)
     return result.model_copy(update={"can_write": tools.total > len(tools.read_only)})
+
+
+async def _baseline(
+    user: UserDocument, integration: ScoutIntegration, tools: ScoutTools, missed: ScoutResult
+) -> ScoutResult:
+    """Read the app by its baseline call instead of the recipe that missed it; missed when that fails too."""
+    try:
+        signals = await baseline_read(playbook_user(user), user.id, integration, tools.read_only)
+    except ScoutSourceFailed as exc:
+        log.warning(
+            "briefing.scout_baseline_failed",
+            integration_id=integration.integration_id,
+            missed=missed.skip_reason,
+            reason=exc.why,
+        )
+        return missed
+    if signals is None:
+        return missed
+    return ScoutResult(
+        integration_id=integration.integration_id,
+        app=integration.name,
+        outcome=ScoutOutcome.BASELINE,
+        signals=signals,
+        missed=missed.skip_reason,
+        error=missed.error,
+    )
 
 
 async def _scouted(

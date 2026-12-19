@@ -107,7 +107,7 @@ def _backend(
 class TestBackfillUserMemoriesIdempotency:
     async def test_double_invocation_does_not_double_process_or_double_notify(self):
         """A retried job must be a no-op: second run skips, side effects stay at one."""
-        user = UserDocument(name="Arya", memory_backfilled=None)
+        user = UserDocument(email="user@example.com", name="Arya", memory_backfilled=None)
         conversations = [
             _conversation("c1", "plan the launch"),
             _conversation("c2", "review the deck"),
@@ -127,7 +127,11 @@ class TestBackfillUserMemoriesIdempotency:
 
     async def test_user_already_marked_is_skipped_with_zero_side_effects(self):
         """Without the marker guard, this second run would re-extract and re-notify."""
-        user = UserDocument(name="Arya", memory_backfilled=datetime(2026, 1, 1, tzinfo=UTC))
+        user = UserDocument(
+            email="user@example.com",
+            name="Arya",
+            memory_backfilled=datetime(2026, 1, 1, tzinfo=UTC),
+        )
 
         with _backend(user, [_conversation("c1", "hi")]) as b:
             result = await backfill_user_memories({}, "user-1")
@@ -139,7 +143,7 @@ class TestBackfillUserMemoriesIdempotency:
 
     async def test_zero_fact_backfill_still_marks_but_does_not_notify(self):
         """The marker is set even for a no-op so the cron stops re-selecting the user."""
-        user = UserDocument(name="Arya", memory_backfilled=None)
+        user = UserDocument(email="user@example.com", name="Arya", memory_backfilled=None)
 
         with _backend(user, [_conversation("c1", "hi")], facts=0) as b:
             result = await backfill_user_memories({}, "user-1")

@@ -11,8 +11,6 @@ import anyio
 import httpx
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata
 from pydantic import ValidationError
-from sqlalchemy import delete, exists, select
-from sqlalchemy.dialects.postgresql import insert
 
 from app.constants.connected_apps import (
     CIMD_DOCUMENT_MAX_BYTES,
@@ -22,11 +20,10 @@ from app.constants.connected_apps import (
     REFUSED_REDIRECT_SCHEMES,
     UNUSED_CLIENT_RETENTION,
 )
-from app.db.postgresql import get_db_session
-from app.models.connected_app import (
-    ConnectedAppClient,
-    ConnectedAppGrant,
-    ConnectedAppGrantStatus,
+from app.db.repositories.connected_app_clients import connected_app_client_repository
+from app.db.unit_of_work import unit_of_work
+from app.models.connected_app_models import (
+    ConnectedAppClientDocument,
     ConnectedAppRegistration,
     ConnectedAppScope,
 )
@@ -60,17 +57,19 @@ class ClientIdentity:
     redirect_host: str
 
 
-async def get_client(client_id: str) -> ConnectedAppClient | None:
+async def get_client(client_id: str) -> ConnectedAppClientDocument | None:
     """Look an app up by its id, fetching an https id's document when absent or past its TTL.
 
     An invalid document is no client. An unreachable host raises ClientMetadataUnavailable,
     unless a stored copy exists: then the stored copy is served and the failure logged.
     """
     if ConnectedAppRegistration.of(client_id) is ConnectedAppRegistration.DCR:
-        return await _stored(client_id)
+        return await connected_app_client_repository.get(client_id)
     fresh_after = datetime.now(UTC) - CIMD_DOCUMENT_TTL
-    stored = await _stored(client_id)
-    if stored is not None and await _is_fresh(client_id, fresh_after):
+    stored = await connected_app_client_repository.get(client_id)
+    if stored is not None and await connected_app_client_repository.is_fresh(
+        client_id, fresh_after
+    ):
         return stored
     try:
         metadata = await _fetch_document(client_id)
@@ -92,6 +91,7 @@ async def get_client(client_id: str) -> ConnectedAppClient | None:
     )
 
 
+@unit_of_work
 async def register_dcr_client(client: OAuthClientInformationFull) -> None:
     """Store a registration the library validated and minted, then prune unused clients.
 
@@ -121,29 +121,11 @@ async def prune_unused_clients() -> list[str]:
     """Delete clients with no ACTIVE grant whose last registration or fetch is past the retention.
 
     A pruned DCR app re-registers (invalid_client); a pruned CIMD document is fetched again on
-    its next use. Returns how many were deleted.
+    its next use. Returns the ids it deleted.
     """
-    active_grant = exists().where(
-        ConnectedAppGrant.client_id == ConnectedAppClient.client_id,
-        ConnectedAppGrant.status == ConnectedAppGrantStatus.ACTIVE,
+    pruned = await connected_app_client_repository.prune_unused(
+        datetime.now(UTC) - UNUSED_CLIENT_RETENTION
     )
-    async with get_db_session() as session:
-        pruned = (
-            (
-                await session.execute(
-                    delete(ConnectedAppClient)
-                    .where(
-                        ConnectedAppClient.refreshed_at
-                        < datetime.now(UTC) - UNUSED_CLIENT_RETENTION,
-                        ~active_grant,
-                    )
-                    .returning(ConnectedAppClient.client_id)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        await session.commit()
     if pruned:
         log.set(connected_app={"clients_pruned": len(pruned)})
     return list(pruned)
@@ -154,7 +136,9 @@ def hash_client_secret(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def client_identity(client: ConnectedAppClient, redirect_uri: str | None = None) -> ClientIdentity:
+def client_identity(
+    client: ConnectedAppClientDocument, redirect_uri: str | None = None
+) -> ClientIdentity:
     """Describe an app for the consent page and Settings.
 
     A CIMD app is verified and known by its document's host; a DCR app's name is self-asserted
@@ -182,52 +166,24 @@ def _host_of(url: str) -> str:
     return parsed.hostname or parsed.scheme
 
 
-async def _stored(client_id: str) -> ConnectedAppClient | None:
-    async with get_db_session() as session:
-        return await session.get(ConnectedAppClient, client_id)
-
-
-async def _is_fresh(client_id: str, fresh_after: datetime) -> bool:
-    # Compared in SQL: SQLite hands back naive instants, so a Python comparison would not run there.
-    async with get_db_session() as session:
-        return (
-            await session.execute(
-                select(ConnectedAppClient.client_id).where(
-                    ConnectedAppClient.client_id == client_id,
-                    ConnectedAppClient.refreshed_at > fresh_after,
-                )
-            )
-        ).scalar_one_or_none() is not None
-
-
 async def _store(
     client_id: str,
     metadata: OAuthClientMetadata,
     *,
     client_secret_hash: str | None,
     issued_at: datetime,
-) -> ConnectedAppClient:
+) -> ConnectedAppClientDocument:
     now = datetime.now(UTC)
-    insertion = insert(ConnectedAppClient).values(
-        client_id=client_id,
-        client_metadata=metadata,
-        client_secret_hash=client_secret_hash,
-        client_id_issued_at=issued_at,
-        refreshed_at=now,
+    # Two first fetches of one document race to the same row; the upsert keeps the first issue time.
+    return await connected_app_client_repository.store(
+        ConnectedAppClientDocument(
+            client_id=client_id,
+            client_metadata=metadata,
+            client_secret_hash=client_secret_hash,
+            client_id_issued_at=issued_at,
+            refreshed_at=now,
+        )
     )
-    # Two first fetches of one document race to the same row.
-    upsert = insertion.on_conflict_do_update(
-        index_elements=[ConnectedAppClient.client_id],
-        set_={
-            "client_metadata": insertion.excluded.client_metadata,
-            "client_secret_hash": insertion.excluded.client_secret_hash,
-            "refreshed_at": insertion.excluded.refreshed_at,
-        },
-    )
-    async with get_db_session() as session:
-        await session.execute(upsert)
-        await session.commit()
-        return await session.get_one(ConnectedAppClient, client_id)
 
 
 def _as_metadata(client: OAuthClientInformationFull) -> OAuthClientMetadata:

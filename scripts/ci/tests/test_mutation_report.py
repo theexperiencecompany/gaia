@@ -42,7 +42,9 @@ SURVIVOR_LOG = FIXTURES / "mutation_shard_survivors.txt"
 # The survivors the grouping tests key on, and the source line each one mutates
 # as `mutation_classify.py` resolved it against the real module.
 BOT_MODULE = "app/api/v1/endpoints/bot.py"
-BOT_SLUG = "app_api_v1_endpoints_bot"
+#: mutation.py names a module's record and its sidecar after the module path, ".py" kept.
+BOT_SLUG = BOT_MODULE.replace("/", "_")
+BOT_RECORD = report_lib.record_name(BOT_MODULE)
 BOT_PREFIX = "app.api.v1.endpoints.bot.x__may_mint_bot_upgrade_link__mutmut_"
 BOT_SOURCE = '''def _may_mint_bot_upgrade_link(user_id: str) -> bool:
     """Claim the once-a-day window."""
@@ -83,7 +85,7 @@ def _module_record(
 ) -> dict[str, object]:
     """Write the bot module's record the way mutation.py does and read it back."""
     verdict = _bot_verdict(tmp_path, rows, status)
-    out = tmp_path / "records" / f"{BOT_SLUG}.json"
+    out = tmp_path / "records" / BOT_RECORD
     report_lib.write_record(out, verdict)
     data = mapping(json.loads(out.read_text()))
     data["_report"] = report_lib.render_report(verdict) if verdict.survivors else ""
@@ -193,7 +195,7 @@ def _record_dir(tmp_path: Path, rows: list[tuple[str, str]]) -> Path:
     """Write the bot module's record into a directory, the way a shard's records land."""
     verdict = _bot_verdict(tmp_path, rows)
     out = tmp_path / "records"
-    report_lib.write_record(out / f"{BOT_SLUG}.json", verdict)
+    report_lib.write_record(out / BOT_RECORD, verdict)
     return out
 
 
@@ -245,7 +247,7 @@ def test_survivors_reads_a_raw_shard_log_and_replays_by_mutant_id() -> None:
 def test_survivors_says_when_nothing_needs_work(tmp_path: Path) -> None:
     verdict = _bot_verdict(tmp_path, [], status="pass")
     out = tmp_path / "records"
-    report_lib.write_record(out / f"{BOT_SLUG}.json", verdict)
+    report_lib.write_record(out / BOT_RECORD, verdict)
 
     result = _run(["survivors", str(out)])
 
@@ -302,6 +304,31 @@ def test_survivors_names_the_foreign_file_in_a_record_directory(tmp_path: Path) 
     assert "runner-health.json" in result.stderr
     assert "not a mutation record" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_survivors_reads_the_record_directory_mutation_one_writes(tmp_path: Path) -> None:
+    """mutation:one leaves each module's durations sidecar beside its record; that is not foreign."""
+    records = _record_dir(tmp_path, [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")])
+    sidecar = records / f"{BOT_SLUG}{report_lib.DURATIONS_SUFFIX}"
+    sidecar.write_text(json.dumps({BOT_MODULE: 12.5}))
+
+    result = _run(["survivors", str(records)])
+
+    assert result.returncode == 0, result.stderr
+    assert f"{BOT_MODULE}:{BOT_ARGS_LINE}" in result.stdout
+
+
+def test_survivors_reads_the_record_of_a_module_named_like_a_sidecar(tmp_path: Path) -> None:
+    """A shard names a cache.durations.py record so the sidecar filter cannot drop it."""
+    records = _record_dir(tmp_path, [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")])
+    (records / BOT_RECORD).rename(
+        records / report_lib.record_name("app/services/cache.durations.py")
+    )
+
+    result = _run(["survivors", str(records)])
+
+    assert result.returncode == 0, result.stderr
+    assert f"{BOT_MODULE}:{BOT_ARGS_LINE}" in result.stdout
 
 
 def test_survivors_names_unreadable_json_in_a_record_directory(tmp_path: Path) -> None:
@@ -487,6 +514,9 @@ def _sandbox(tmp_path: Path, mutmut_behaviour: str) -> Path:
         (REPORT, "lib/mutation_report.py"),
     ):
         (scripts_ci / name).write_bytes(source.read_bytes())
+    # The shard sizes its mutant workers from the test suite's Redis DB block.
+    redis_dbs = REPO_ROOT / "apps" / "api" / "tests" / "redis_dbs.py"
+    (api / "tests" / "redis_dbs.py").write_bytes(redis_dbs.read_bytes())
 
     venv_python = root / ".venv" / "bin" / "python"
     venv_python.parent.mkdir(parents=True)

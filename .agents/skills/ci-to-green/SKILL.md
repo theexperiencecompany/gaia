@@ -121,7 +121,7 @@ The lane's own runner on only the modules that failed, one at a time. Detach it:
 harness-managed background job was killed mid-run (exit 144).
 
 ```bash
-MONGO_DB=mongodb://localhost:27017/gaia_test REDIS_URL=redis://localhost:6479/0 \
+POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/gaia_test REDIS_URL=redis://localhost:6479/0 \
 USE_REAL_SERVICES=1 MUTATION_JOBS=1 MUTMUT_MAX_CHILDREN=4 \
 nohup python3 scripts/ci/mutation.py local app/x.py app/y.py > /tmp/mut.out 2>&1 < /dev/null &
 ```
@@ -131,7 +131,7 @@ nohup python3 scripts/ci/mutation.py local app/x.py app/y.py > /tmp/mut.out 2>&1
 - Watch `/tmp/mut.out` for `pass` / `SURVIVORS` / `ERROR`. Per-module logs are in
   `verify-logs/mutation/`; `mise mutation:survivors verify-logs/mutation/<module>.verdict.json`
   re-prints any of them.
-- Contract-mapped modules refuse to run without `MONGO_DB` and `REDIS_URL`. That refusal
+- Contract-mapped modules refuse to run without `POSTGRES_URL` and `REDIS_URL`. That refusal
   is correct: without them every contract test would skip.
 - The local run can find **more** survivors than CI reported. Trust it; it's the same
   engine over the same diff.
@@ -171,7 +171,7 @@ Then `mise ci:remote <PR#>` to confirm.
 
 - zsh doesn't word-split `$VAR`. Use `${=VAR}` or an array:
   `T=(${(f)"$(git diff --name-only)"})`.
-- A stale venv (`No module named bson/bubus`): `cd apps/api && uv sync --frozen --group backend --group dev`.
+- A stale venv (`No module named bubus`): `cd apps/api && uv sync --frozen --group backend --group dev`.
 - A fresh worktree needs `mise trust` and `pnpm install` before hooks or `mise` tasks run.
 - `git worktree add` fails when the branch name is already taken. Check it with
   `git ls-remote --heads origin <name>` first, and never chain `&& cd` after it: a failed add

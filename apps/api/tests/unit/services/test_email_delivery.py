@@ -6,6 +6,7 @@ and the support/pro senders (per-recipient isolation).
 """
 
 from datetime import UTC, datetime
+import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -37,7 +38,6 @@ def _support_notification(**overrides: object) -> SupportEmailNotification:
         "title": "Cannot log in",
         "description": "It says invalid credentials",
         "created_at": datetime.now(UTC),
-        "support_emails": [SUPPORT_EMAIL],
         "attachments": [],
     }
     data.update(overrides)
@@ -49,7 +49,7 @@ def mock_resend():
     """Fresh Resend module seams per test — call-history isolation matters.
 
     The credential-store resolver is bound to a stored key so no test touches
-    Mongo; the provider applies it before every send/contact call.
+    Postgres; the provider applies it before every send/contact call.
     """
     with (
         patch(f"{PROVIDER_MOD}.settings") as m_settings,
@@ -248,7 +248,7 @@ class TestServiceDelegation:
 
 
 class TestSendSupportTeamNotification:
-    async def test_sends_to_every_support_email(self):
+    async def test_message_contract(self):
         with (
             patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send,
             patch(
@@ -258,45 +258,29 @@ class TestSendSupportTeamNotification:
             from app.services.email.senders import send_support_team_notification
 
             await send_support_team_notification(
-                _support_notification(support_emails=["support@a.io", "ops@a.io"])
+                _support_notification(type=SupportRequestType.FEATURE), SUPPORT_EMAIL
             )
 
-        assert m_send.await_count == 2
-        m_render.assert_called_once()
         assert m_render.call_args.args[0] == "support_to_admin.html"
-
-    async def test_message_contract(self):
-        with (
-            patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send,
-            patch(f"{SENDERS_MOD}.render_email_template", return_value="<h1>ticket</h1>"),
-        ):
-            from app.services.email.senders import send_support_team_notification
-
-            await send_support_team_notification(
-                _support_notification(type=SupportRequestType.FEATURE)
-            )
-
         message: EmailMessage = m_send.await_args.args[0]
         assert message.to == [SUPPORT_EMAIL]
         assert message.subject == "[TKT-1] New Feature Request: Cannot log in"
         assert message.reply_to == "alice@example.com"
+        assert message.idempotency_key == f"support-email:TKT-1:{SUPPORT_EMAIL}"
 
-    async def test_recipient_failure_does_not_block_others(self):
+    async def test_send_failure_propagates_so_the_job_can_retry(self):
         with (
             patch(
                 f"{SENDERS_MOD}.send_email",
                 new_callable=AsyncMock,
-                side_effect=[RuntimeError("smtp down"), None],
-            ) as m_send,
+                side_effect=RuntimeError("smtp down"),
+            ),
             patch(f"{SENDERS_MOD}.render_email_template", return_value="<h1>ticket</h1>"),
         ):
             from app.services.email.senders import send_support_team_notification
 
-            await send_support_team_notification(
-                _support_notification(support_emails=["support@a.io", "ops@a.io"])
-            )
-
-        assert m_send.await_count == 2
+            with pytest.raises(RuntimeError, match="smtp down"):
+                await send_support_team_notification(_support_notification(), SUPPORT_EMAIL)
 
     async def test_template_failure_propagates(self):
         with (
@@ -309,9 +293,45 @@ class TestSendSupportTeamNotification:
             from app.services.email.senders import send_support_team_notification
 
             with pytest.raises(RuntimeError, match="jinja boom"):
-                await send_support_team_notification(_support_notification())
+                await send_support_team_notification(_support_notification(), SUPPORT_EMAIL)
 
         m_send.assert_not_awaited()
+
+    async def test_rendered_body_carries_every_ticket_field(self):
+        notification = _support_notification(
+            type=SupportRequestType.FEATURE,
+            ticket_id="TKT-77",
+            title="Dark mode please",
+            description="Eyes hurt at night",
+            user_name="Zed Zephyr",
+            user_email="zed@example.com",
+        )
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_team_notification
+
+            await send_support_team_notification(notification, SUPPORT_EMAIL)
+
+        html = m_send.await_args.args[0].html
+        for expected in (
+            "Feature Request",
+            "[TKT-77]",
+            "Dark mode please",
+            "Eyes hurt at night",
+            "Zed Zephyr",
+            "zed@example.com",
+            f"{settings.FRONTEND_URL}/admin/support/TKT-77",
+        ):
+            assert expected in html
+
+    async def test_support_type_is_labelled_support_request(self):
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_team_notification
+
+            await send_support_team_notification(_support_notification(), SUPPORT_EMAIL)
+
+        html = m_send.await_args.args[0].html
+        assert "Support Request" in html
+        assert "Feature Request" not in html
 
 
 class TestSendSupportToUserEmail:
@@ -328,6 +348,7 @@ class TestSendSupportToUserEmail:
         assert message.to == ["alice@example.com"]
         assert message.subject == "[TKT-1] Your support request has been received"
         assert message.reply_to is None
+        assert message.idempotency_key == "support-email:TKT-1:user"
 
     async def test_failure_propagates(self):
         with (
@@ -343,6 +364,38 @@ class TestSendSupportToUserEmail:
             with pytest.raises(RuntimeError, match="down"):
                 await send_support_to_user_email(_support_notification())
 
+    async def test_rendered_body_carries_every_ticket_field(self):
+        notification = _support_notification(
+            type=SupportRequestType.FEATURE,
+            ticket_id="TKT-88",
+            title="Dark mode please",
+            description="Eyes hurt at night",
+            user_name="Zed Zephyr",
+        )
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_to_user_email
+
+            await send_support_to_user_email(notification)
+
+        html = m_send.await_args.args[0].html
+        for expected in (
+            "Feature Request #TKT-88",
+            "Dark mode please",
+            "Eyes hurt at night",
+            "Zed Zephyr",
+        ):
+            assert expected in html
+        assert re.search(r"within\s+24 hours\s*<", html)
+
+    async def test_support_type_is_labelled_support_request(self):
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_to_user_email
+
+            await send_support_to_user_email(_support_notification())
+
+        html = m_send.await_args.args[0].html
+        assert "Support Request #TKT-1" in html
+
 
 class TestSendProSubscriptionEmail:
     async def test_welcome_message_contract(self):
@@ -352,9 +405,12 @@ class TestSendProSubscriptionEmail:
         ):
             from app.services.email.senders import send_pro_subscription_email
 
-            await send_pro_subscription_email("Alice", "alice@example.com", user_id=PRO_USER_ID)
+            await send_pro_subscription_email(
+                "Alice", "alice@example.com", user_id=PRO_USER_ID, idempotency_key="pro:sub_1"
+            )
 
         message: EmailMessage = m_send.await_args.args[0]
+        assert message.idempotency_key == "pro:sub_1"
         assert message.to == ["alice@example.com"]
         assert message.subject == "Welcome to GAIA Pro! 🚀"
         assert message.reply_to == "aryan@heygaia.io"
@@ -375,7 +431,10 @@ class TestSendProSubscriptionEmail:
             async with captured_wide_event() as event:
                 with pytest.raises(RuntimeError, match="down"):
                     await send_pro_subscription_email(
-                        "Alice", "alice@example.com", user_id=PRO_USER_ID
+                        "Alice",
+                        "alice@example.com",
+                        user_id=PRO_USER_ID,
+                        idempotency_key="pro:sub_1",
                     )
 
         assert event["errors"] == [

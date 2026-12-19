@@ -298,7 +298,6 @@ def _discovery_with_endpoints(base: str) -> OAuthDiscovery:
             }
         ),
         resource=PUBLIC_HTTP,
-        discovery_method="direct",
     )
 
 

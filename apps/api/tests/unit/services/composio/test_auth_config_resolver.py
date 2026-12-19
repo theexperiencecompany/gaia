@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 import json
 
+from pydantic import JsonValue
 import pytest
 
 from app.config.oauth_config import get_integration_by_id, set_user_toolkit_integrations
@@ -32,7 +33,7 @@ class FakeInstanceSettings:
     """In-memory instance_settings with the two calls the resolver makes."""
 
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
         self.reads = 0
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
@@ -41,7 +42,7 @@ class FakeInstanceSettings:
             return None
         return InstanceSettingsDocument(key=key, value=self.values[key])
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 
@@ -281,7 +282,6 @@ def user_toolkit(store: FakeInstanceSettings) -> Iterator[OAuthIntegration]:
         description="A user-added toolkit",
         category="productivity",
         provider="splitwise",
-        scopes=[],
         managed_by="composio",
         origin="user",
         composio_config=ComposioConfig(auth_config_id=USER_AUTH_CONFIG_ID, toolkit="SPLITWISE"),

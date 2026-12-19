@@ -19,13 +19,21 @@ QUERY_JSON_TOOL_NAME = "query_json"
 GREP_TOOL_NAME = "grep"
 OFFLOAD_JSON_FORMATS = frozenset({"json", "jsonl"})
 
-# Leads every spill message: bulk work over an offloaded file is one code-mode
-# script (the code-mode-scripting skill), never a call per item or per page.
+# Leads every spill message: reading/summarizing is mining with the format's
+# tool ({mining}: query_json for structured records, grep otherwise); only bulk
+# ACTING on many matches is one code-mode script, never a call per item.
 OFFLOAD_BULK_SCRIPT_INSTRUCTION = (
-    "To process the whole file, write ONE `bash` script (skill: code-mode-scripting) "
-    "that loads {path}, filters it, acts on each match through `gaia.execute`, and "
-    "prints counts; never one tool call per item or one query per page"
+    "To READ or SUMMARIZE the whole file, mine it with {mining}. "
+    "Only to ACT on many matches (send/draft/delete each), write ONE `bash` script "
+    "(skill: code-mode-scripting) that loads {path}, filters it, acts on each match "
+    "through `gaia.execute` and prints counts — one script for the whole file. "
+    "When mining reports truncation or cannot express the computation, a bounded "
+    "script printing only aggregates works too"
 )
+
+# Spill-pointer field listing bounds: first records sampled, total chars capped.
+RECORD_FIELD_BUDGET_CHARS = 500
+RECORD_FIELD_SAMPLE_RECORDS = 20
 
 # In-process bounds for `query_json`: cap how much of an offloaded file we read,
 # how many records we parse, and how many queries run at once — so a huge file

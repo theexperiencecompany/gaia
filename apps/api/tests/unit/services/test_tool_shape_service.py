@@ -12,7 +12,8 @@ from app.services import tool_shape_service
 from app.services.tool_shape_service import record_observed_shape
 
 REPO = "app.services.tool_shape_service.tool_shapes_repository"
-SCOPE = "global"
+#: A catalog tool: its shape is shared by every user.
+CATALOG = None
 
 
 def _repo(existing_schema: dict | None = None) -> MagicMock:
@@ -34,23 +35,23 @@ class TestRecordObservedShape:
             await record_observed_shape(
                 "GMAIL_FETCH_EMAILS",
                 {"data": {"messages": [{"id": "msg_8842", "subject": "salary review"}]}},
-                scope=SCOPE,
+                integration_id=CATALOG,
             )
-        (scope, tool_name, schema), _ = repo.record.await_args
-        assert (scope, tool_name) == (SCOPE, "GMAIL_FETCH_EMAILS")
+        (integration_id, tool_name, schema), _ = repo.record.await_args
+        assert (integration_id, tool_name) == (CATALOG, "GMAIL_FETCH_EMAILS")
         items = schema["properties"]["data"]["properties"]["messages"]["items"]
         assert items["properties"]["id"] == {"type": "string"}
         # No value from the real response may reach the store.
         assert "msg_8842" not in str(schema)
         assert "salary review" not in str(schema)
 
-    async def test_the_record_lands_in_the_resolved_scope(self) -> None:
+    async def test_an_mcp_tools_record_lands_under_its_integration(self) -> None:
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("MY_CRM_LOOKUP", {"hit": True}, scope="mcp:crm-123")
-        repo.get_shape.assert_awaited_once_with("mcp:crm-123", "MY_CRM_LOOKUP")
-        (scope, _, _), _ = repo.record.await_args
-        assert scope == "mcp:crm-123"
+            await record_observed_shape("MY_CRM_LOOKUP", {"hit": True}, integration_id="crm-123")
+        repo.get_shape.assert_awaited_once_with("crm-123", "MY_CRM_LOOKUP")
+        (integration_id, _, _), _ = repo.record.await_args
+        assert integration_id == "crm-123"
 
     async def test_new_observation_merges_with_the_stored_schema(self) -> None:
         stored = {
@@ -60,7 +61,7 @@ class TestRecordObservedShape:
         }
         repo = _repo(existing_schema=stored)
         with patch(REPO, repo):
-            await record_observed_shape("T", {"b": 1}, scope=SCOPE)
+            await record_observed_shape("T", {"b": 1}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert set(schema["properties"]) == {"a", "b"}
         # "a" was absent this time, so it is no longer required.
@@ -73,7 +74,7 @@ class TestRecordObservedShape:
         items: list[dict] = [{"i": n} for n in range(400)]
         items.append({"i": 400, "beyond_sample": "x"})
         with patch(REPO, repo):
-            await record_observed_shape("T", {"items": items}, scope=SCOPE)
+            await record_observed_shape("T", {"items": items}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         item_props = schema["properties"]["items"]["items"]["properties"]
         assert "i" in item_props
@@ -83,7 +84,7 @@ class TestRecordObservedShape:
         repo = _repo()
         wide = {f"k{n}": {"count": n} for n in range(40)}
         with patch(REPO, repo):
-            await record_observed_shape("T", {"per_key": wide}, scope=SCOPE)
+            await record_observed_shape("T", {"per_key": wide}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert "k0" not in str(schema)
         per_key = schema["properties"]["per_key"]
@@ -113,7 +114,9 @@ class TestRecordObservedShape:
         # the key pattern guard is what keeps PII out of schema property names.
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("T", {"per_user": {leaky_key: {"n": 1}}}, scope=SCOPE)
+            await record_observed_shape(
+                "T", {"per_user": {leaky_key: {"n": 1}}}, integration_id=CATALOG
+            )
         (_, _, schema), _ = repo.record.await_args
         assert leaky_key not in str(schema)
         per_user = schema["properties"]["per_user"]
@@ -128,7 +131,7 @@ class TestRecordObservedShape:
             "recipient": {"name": "b", "email": "b@x.com"},
         }
         with patch(REPO, repo):
-            await record_observed_shape("T", response, scope=SCOPE)
+            await record_observed_shape("T", response, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert set(schema["properties"]) == {"sender", "recipient"}
         assert "additionalProperties" not in schema
@@ -141,7 +144,7 @@ class TestRecordObservedShape:
             "bob@example.com": {"name": "B", "email": "b@example.com"},
         }
         with patch(REPO, repo):
-            await record_observed_shape("T", {"per_user": per_user}, scope=SCOPE)
+            await record_observed_shape("T", {"per_user": per_user}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         value_shape = schema["properties"]["per_user"]["additionalProperties"]
         assert set(value_shape["properties"]) == {"name", "email"}
@@ -166,7 +169,7 @@ class TestRecordObservedShape:
         repo = _repo(existing_schema=stored)
         with patch(REPO, repo):
             await record_observed_shape(
-                "T", {"per_user": {"bob@x.com": {"n": 2, "flag": True}}}, scope=SCOPE
+                "T", {"per_user": {"bob@x.com": {"n": 2, "flag": True}}}, integration_id=CATALOG
             )
         (_, _, schema), _ = repo.record.await_args
         assert "bob@x.com" not in str(schema)
@@ -184,7 +187,7 @@ class TestRecordObservedShape:
         """The allowlist must not collapse the shapes the feature exists to learn: provider field names are identifier-shaped in every casing convention."""
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("T", {"record": {field_name: "v"}}, scope=SCOPE)
+            await record_observed_shape("T", {"record": {field_name: "v"}}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert field_name in schema["properties"]["record"]["properties"]
 
@@ -198,20 +201,20 @@ class TestRecordObservedShape:
             patch.object(tool_shape_service, "TOOL_SHAPE_MAX_KEYS_PER_OBJECT", 10_000),
             patch.object(tool_shape_service, "TOOL_SHAPE_MAX_CHARS", 500),
         ):
-            await record_observed_shape("T", wide, scope=SCOPE)
+            await record_observed_shape("T", wide, integration_id=CATALOG)
         repo.record.assert_not_awaited()
 
     async def test_a_non_dict_output_records_nothing(self) -> None:
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("T", "plain text result", scope=SCOPE)
+            await record_observed_shape("T", "plain text result", integration_id=CATALOG)
         repo.get_shape.assert_not_awaited()
         repo.record.assert_not_awaited()
 
     async def test_the_stored_shape_carries_no_schema_dialect_marker(self) -> None:
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("T", {"a": 1}, scope=SCOPE)
+            await record_observed_shape("T", {"a": 1}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert schema == {
             "type": "object",
@@ -227,7 +230,7 @@ class TestRecordObservedShape:
         )
         repo = _repo()
         with patch(REPO, repo), patch.object(tool_shape_service, "TOOL_SHAPE_MAX_CHARS", exact):
-            await record_observed_shape("T", {"a": 1}, scope=SCOPE)
+            await record_observed_shape("T", {"a": 1}, integration_id=CATALOG)
         repo.record.assert_awaited_once()
 
     async def test_an_oversized_shape_is_reported_for_its_tool(self) -> None:
@@ -237,7 +240,7 @@ class TestRecordObservedShape:
             patch.object(tool_shape_service, "TOOL_SHAPE_MAX_CHARS", 10),
             patch.object(tool_shape_service, "log") as mock_log,
         ):
-            await record_observed_shape("GMAIL_FETCH_EMAILS", {"a": 1}, scope=SCOPE)
+            await record_observed_shape("GMAIL_FETCH_EMAILS", {"a": 1}, integration_id=CATALOG)
         mock_log.warning.assert_called_once_with(
             f"{LogTag.TOOL} observed shape exceeds the size cap; keeping the stored one",
             tool_name="GMAIL_FETCH_EMAILS",
@@ -247,14 +250,16 @@ class TestRecordObservedShape:
         record = {f"field_{n}": n for n in range(TOOL_SHAPE_MAX_KEYS_PER_OBJECT)}
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("T", {"record": record}, scope=SCOPE)
+            await record_observed_shape("T", {"record": record}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert set(schema["properties"]["record"]["properties"]) == set(record)
 
     async def test_a_map_node_keeps_no_required_list_for_its_data_keys(self) -> None:
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("T", {"per_user": {"a@x.com": {"n": 1}}}, scope=SCOPE)
+            await record_observed_shape(
+                "T", {"per_user": {"a@x.com": {"n": 1}}}, integration_id=CATALOG
+            )
         (_, _, schema), _ = repo.record.await_args
         assert set(schema["properties"]["per_user"]) == {"type", "additionalProperties"}
 
@@ -267,7 +272,7 @@ class TestRecordObservedShape:
         }
         repo = _repo(existing_schema=stored)
         with patch(REPO, repo):
-            await record_observed_shape("T", {"total": 3}, scope=SCOPE)
+            await record_observed_shape("T", {"total": 3}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert schema["required"] == ["total"]
         assert schema["additionalProperties"] == {"type": "integer"}
@@ -289,7 +294,7 @@ class TestRecordObservedShape:
         repo = _repo(existing_schema=stored)
         with patch(REPO, repo):
             await record_observed_shape(
-                "T", {"per_user": {"bob@x.com": {"flag": True}}}, scope=SCOPE
+                "T", {"per_user": {"bob@x.com": {"flag": True}}}, integration_id=CATALOG
             )
         (_, _, schema), _ = repo.record.await_args
         value_shape = schema["properties"]["per_user"]["additionalProperties"]
@@ -317,7 +322,7 @@ class TestRecordObservedShape:
         repo = _repo(existing_schema=stored)
         with patch(REPO, repo):
             await record_observed_shape(
-                "T", {"per_user": {"bob@x.com": {"flag": True}}}, scope=SCOPE
+                "T", {"per_user": {"bob@x.com": {"flag": True}}}, integration_id=CATALOG
             )
         (_, _, schema), _ = repo.record.await_args
         assert "*" not in json.dumps(schema)
@@ -328,6 +333,6 @@ class TestRecordObservedShape:
     async def test_non_json_scalars_become_string_typed_not_errors(self) -> None:
         repo = _repo()
         with patch(REPO, repo):
-            await record_observed_shape("T", {"ts": datetime.now(UTC)}, scope=SCOPE)
+            await record_observed_shape("T", {"ts": datetime.now(UTC)}, integration_id=CATALOG)
         (_, _, schema), _ = repo.record.await_args
         assert schema["properties"]["ts"] == {"type": "string"}

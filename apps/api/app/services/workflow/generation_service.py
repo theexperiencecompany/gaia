@@ -167,13 +167,8 @@ def _build_available_triggers(
 def enrich_steps(generated_steps: list[GeneratedStep]) -> list[WorkflowStep]:
     """Convert minimal generated steps to the full step schema with ids."""
     return [
-        WorkflowStep(
-            id=f"step_{i}",
-            title=step.title,
-            category=step.category,
-            description=step.description,
-        )
-        for i, step in enumerate(generated_steps)
+        WorkflowStep(title=step.title, category=step.category, description=step.description)
+        for step in generated_steps
     ]
 
 

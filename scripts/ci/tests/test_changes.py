@@ -291,9 +291,9 @@ def test_files_scopes_to_the_resolved_base_not_the_payload(repo: Path) -> None:
 
 # ---------------------------------------------------------------------------
 # The merge queue: a merge_group run has no PR number and no GITHUB_BASE_REF.
-# Its base is `merge_group.base_sha`, the commit the queued group was built on
-# — for the second PR in the queue that is the FIRST PR's group commit, not
-# master, so a branch name would charge it with the PR ahead of it.
+# Its base is the queue's target branch (`merge_group.base_ref`), not the group
+# it was built on: the queue merges every group below a green head, so the head's
+# run must cover the PRs ahead of it too.
 # ---------------------------------------------------------------------------
 
 
@@ -341,22 +341,25 @@ def _run(repo: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]
     )
 
 
-def test_base_on_a_merge_group_is_the_group_base_sha(repo: Path, tmp_path: Path) -> None:
-    ahead = _queue(repo)
+def test_base_on_a_merge_group_is_the_queues_target_branch(repo: Path, tmp_path: Path) -> None:
+    """Regression: a green head vouched for a queued PR its run had scoped out (#2265)."""
+    _queue(repo)
 
-    resolved, output = _base(repo, tmp_path, _fake_gh(tmp_path, PARENT), MERGE_GROUP_BASE_SHA=ahead)
+    resolved, output = _base(
+        repo, tmp_path, _fake_gh(tmp_path, PARENT), MERGE_GROUP_BASE_REF="refs/heads/master"
+    )
 
-    assert resolved == ahead
-    assert output.strip() == f"base_ref={ahead}"
+    assert resolved == "master"
+    assert output.strip() == "base_ref=master"
 
 
-def test_files_on_a_merge_group_is_only_this_prs_diff(repo: Path) -> None:
-    ahead = _queue(repo)
+def test_files_on_a_merge_group_covers_the_prs_ahead_in_the_queue(repo: Path) -> None:
+    _queue(repo)
 
-    proc = _run(repo, "files", "py", GAIA_PR_BASE=ahead)
+    proc = _run(repo, "files", "py", GAIA_PR_BASE="master")
 
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.split() == ["ours.py"]
+    assert proc.stdout.split() == ["ahead.py", "ours.py"]
 
 
 def test_base_rev_names_a_branch_by_its_remote_and_a_commit_as_itself(repo: Path) -> None:
@@ -597,3 +600,20 @@ def test_shipped_base_fails_when_the_mark_cannot_be_read(repo: Path, tmp_path: P
     assert result.returncode != 0
     assert "Shipped mark unreadable" in result.stdout
     assert env == ""
+
+
+def test_base_rev_for_a_change_on_a_merge_group_is_the_commit_the_group_was_built_on(
+    repo: Path,
+) -> None:
+    """Regression: regression-proof diffed a queued PR against master and charged it with #2288's tests."""
+    ahead = _queue(repo)
+    env = {"GAIA_PR_BASE": "master", "MERGE_GROUP_BASE_SHA": ahead}
+
+    assert _run(repo, "base-rev", "--change", **env).stdout.strip() == ahead
+    assert _run(repo, "base-rev", **env).stdout.strip() == "origin/master"
+
+
+def test_base_rev_for_a_change_off_a_merge_group_is_the_ordinary_base(repo: Path) -> None:
+    assert (
+        _run(repo, "base-rev", "--change", GAIA_PR_BASE="master").stdout.strip() == "origin/master"
+    )

@@ -18,30 +18,6 @@ import copy
 from typing import NoReturn, TypedDict, cast
 
 from langchain_core.tools import BaseTool
-
-# Module import (not a direct symbol import) so this adapter picks up the
-# memoized jsonschema_to_pydantic that resilient_adapter patches onto the module.
-import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
-from mcp_use.agents.adapters.langchain_adapter import LangChainAdapter
-from mcp_use.client.connectors.base import BaseConnector
-from mcp_use.errors.error_formatting import format_error
-from pydantic import BaseModel, JsonValue, TypeAdapter
-
-from app.constants.mcp import (
-    EMPTY_TOOL_RESULT,
-    MCP_MEDIA_DROPPED_NOTICE,
-    MCP_UNSUPPORTED_CONTENT_NOTICE,
-)
-from app.constants.media import MAX_MEDIA_BLOCKS_PER_TOOL_RESULT
-from app.models.json_schema_models import JsonSchemaNode
-from app.services.mcp.mcp_errors import McpToolResultError
-from app.utils.image_codec import ImageCodec, InvalidImageError
-from app.utils.multimodal import (
-    ContentBlock,
-    extract_text_content,
-    has_media_blocks,
-    text_content_block,
-)
 from mcp.types import (
     CallToolResult,
     ContentBlock as McpContentBlock,
@@ -51,6 +27,30 @@ from mcp.types import (
     TextResourceContents,
     Tool as MCPTool,
 )
+
+# Module import (not a direct symbol import) so this adapter picks up the
+# memoized jsonschema_to_pydantic that resilient_adapter patches onto the module.
+import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
+from mcp_use.agents.adapters.langchain_adapter import LangChainAdapter
+from mcp_use.client.connectors.base import BaseConnector
+from mcp_use.errors.error_formatting import format_error
+from pydantic import BaseModel, JsonValue, TypeAdapter
+
+from app.agents.llm.image_codec import ImageCodec, InvalidImageError
+from app.agents.llm.multimodal import (
+    ContentBlock,
+    extract_text_content,
+    has_media_blocks,
+    text_content_block,
+)
+from app.constants.mcp import (
+    EMPTY_TOOL_RESULT,
+    MCP_MEDIA_DROPPED_NOTICE,
+    MCP_UNSUPPORTED_CONTENT_NOTICE,
+)
+from app.constants.media import MAX_MEDIA_BLOCKS_PER_TOOL_RESULT
+from app.models.json_schema_models import JsonSchemaNode
+from app.services.mcp.mcp_errors import McpToolResultError
 
 
 class _FormattedToolError(TypedDict):
