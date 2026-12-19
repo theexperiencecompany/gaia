@@ -17,6 +17,7 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
+    ValidationError,
     model_validator,
 )
 
@@ -67,6 +68,8 @@ class Signal(BaseModel):
     amount: float | None = None
     #: What the amount counts, as the app's values read ("USD", "USD cents", "points").
     amount_unit: str | None = None
+    #: Labelled figures the item or the account holds (credits_left, error_rate_percent).
+    figures: dict[str, float] = Field(default_factory=dict)
     #: What due_at is to the user when it is no plain deadline ("next follow-up scheduled").
     due_label: str | None = None
     #: The item's own words (a message, a comment), verbatim; None when it has none.
@@ -101,6 +104,8 @@ class SignalFields(BaseModel):
     updated_at: str | None = None
     #: The path to the channel, conversation or thread the item belongs to.
     thread: str | None = None
+    #: Each figure's label and its path: "credits_left": "data.remaining".
+    figures: dict[str, str] = Field(default_factory=dict)
 
 
 class SignalSource(BaseModel):
@@ -121,6 +126,8 @@ class SignalSource(BaseModel):
         default=None,
         description="What each item's due date is to the user when it is no plain deadline",
     )
+    #: The answer is one account-wide record (usage, balance): its figures, named by the step.
+    account: bool = False
 
 
 class LearnedSignal(BaseModel):
@@ -213,8 +220,44 @@ class ScoutCriteria(BaseModel):
         )
 
 
+class _ReportedFields(BaseModel):
+    """The two paths a source needs, as the learner reported them: either may be null."""
+
+    external_id: str | None = None
+    title: str | None = None
+
+
+class _ReportedSource(BaseModel):
+    """A source as reported, read only for whether its fields name an id and a title path."""
+
+    fields: _ReportedFields | None = None
+
+    @property
+    def is_mapped(self) -> bool:
+        """Report whether the source names both an id and a title path, or reports no fields to judge."""
+        return self.fields is None or bool(self.fields.external_id and self.fields.title)
+
+
+def _is_mapped(source: object) -> bool:
+    try:
+        return _ReportedSource.model_validate(source).is_mapped
+    except ValidationError:
+        return True  # a malformed source stays in for SignalSource to reject with its own error
+
+
+def _mapped_sources(value: object) -> object:
+    """Drop the reported sources that name no id or title path: a list empty at learn shows no item."""
+    if not isinstance(value, list):
+        return value
+    return [source for source in value if _is_mapped(source)]
+
+
 class ScoutReport(BaseModel):
-    """The learn run's final answer: what it watches, how to repeat it, what it found today."""
+    """The learn run's final answer: what it watches, how to repeat it, what it found today.
+
+    A step whose list was empty at learn has no item to map, so the source the learner
+    reports for it, with null paths, is left out; the step still freezes and replays.
+    """
 
     watching: str = Field(description="One line: what in this app can need the user")
     criteria: ScoutCriteria | None = Field(
@@ -223,7 +266,9 @@ class ScoutReport(BaseModel):
     )
     nothing_to_watch: bool = False
     steps: list[ScoutStep] = Field(default_factory=list)
-    sources: list[SignalSource] = Field(default_factory=list)
+    sources: Annotated[list[SignalSource], BeforeValidator(_mapped_sources)] = Field(
+        default_factory=list
+    )
     signals: list[LearnedSignal] = Field(default_factory=list)
 
 

@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from app.constants.scouts import SCOUT_PAGE_SIZE_ARGS, SCOUT_SIGNAL_CEILING
 from app.models.playbook_models import ForEachStep, PlaybookBody
 from app.models.scout_models import SignalSource
-from app.services.briefing.scouts.extract import source_items
+from app.services.briefing.scouts.reader import source_items
 
 
 def read_is_complete(
