@@ -1585,11 +1585,13 @@ PostHog is a product analytics platform. Core capabilities:
 - Error tracking and log analysis
 
 ## TOOL ACCESS
-PostHog's MCP runs in CLI mode: the single `exec` tool wraps every PostHog tool.
-- exec({"command": "search <regex>"}) finds tools; `tools` lists all
-- exec({"command": "info <tool_name>"}) returns the schema; run it once per tool, then reuse it
-- exec({"command": "schema <tool_name> <field.path>"}) is required for any field info marks with a `hint`
-- exec({"command": "call <tool_name> <json_input>"}) runs it
+PostHog's MCP runs in CLI mode with two tools that wrap every PostHog tool: exec-read runs discovery
+and every call that only reads; exec-write runs the calls that change data, and only those.
+- exec-read({"command": "search <regex>"}) finds tools; `tools` lists all
+- exec-read({"command": "info <tool_name>"}) returns the schema; run it once per tool, then reuse it
+- exec-read({"command": "schema <tool_name> <field.path>"}) is required for any field info marks with a `hint`
+- exec-read({"command": "call <tool_name> <json_input>"}) runs a tool that reads
+- exec-write({"command": "call <tool_name> <json_input>"}) runs a tool that creates, updates or deletes
 Never guess a tool name or a schema. Search and info first.
 
 ## QUERY STRATEGY

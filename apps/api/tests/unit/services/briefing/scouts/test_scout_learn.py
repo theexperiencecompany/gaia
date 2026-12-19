@@ -316,6 +316,23 @@ class TestLearnFreezeReplay:
         assert learned.recipe.watch is not None
         assert learned.recipe.user_id == owner
 
+    @pytest.mark.regression
+    async def test_a_recipe_stays_private_when_the_recorded_call_names_the_learners_data(
+        self,
+    ) -> None:
+        """The report named only the operation; the call it stood for carries the learner's email."""
+        app = _App([_ISSUE])
+        steps = [{"id": "assigned", "tool": "assignee", "args": {}}]
+        model = _Learner(
+            script=[ScriptedCall("list_issues", {"assignee": "ada@example.com"})],
+            report=_report(steps=steps),
+        )
+        with _seams(app, "", model=model):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.user_id == USER_ID
+
     async def test_a_frozen_learn_reports_the_rows_its_replay_reads(self) -> None:
         """Replay: the learn model wrote checked=false, the replay checked: false, so every item moved."""
         reported = {
@@ -453,6 +470,36 @@ class TestLearnFreezeReplay:
             ("ENG-12", ["Priya"]),
             ("ENG-13", []),
         ]
+
+    @pytest.mark.regression
+    async def test_a_step_naming_what_a_call_carried_freezes_as_the_recorded_call(
+        self,
+    ) -> None:
+        # The step names "me", which only the list_issues call's args carry: a wrapper's shape.
+        app = _App([_ISSUE])
+        steps = [{"id": "assigned", "tool": "me", "args": {}}]
+        with _seams(app, _report(steps=steps)):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        assert learned.recipe.watch.playbook.steps == [
+            ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"})
+        ]
+
+    async def test_a_learn_through_a_command_style_server_has_the_calls_to_reach_data(
+        self,
+    ) -> None:
+        """Regression: PostHog's learn ran out of steps on discovery (12 calls) before its data call."""
+        app = _App([_ISSUE])
+        discovery = [ScriptedCall("list_issues", {"assignee": f"probe-{n}"}) for n in range(14)]
+        learner = _Learner(
+            script=[*discovery, ScriptedCall("list_issues", {"assignee": "me"})], report=_report()
+        )
+        with _seams(app, _report(), model=learner):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
 
     async def test_a_quiet_day_still_freezes_the_watch(self) -> None:
         app = _App([])
