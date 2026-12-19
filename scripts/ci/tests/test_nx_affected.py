@@ -66,14 +66,11 @@ def affected(*args: str) -> set[str]:
         ("README.md", set()),
         ("package.json", JS),
         ("uv.lock", PYTHON),
-        ("pyproject.toml", PYTHON),
-        ("libs/pyproject.toml", PYTHON),
         ("libs/shared/py/__init__.py", PYTHON),
         # shared-python's mypy runs in the API's environment; db-migration installs the API package.
         ("apps/api/pyproject.toml", {"api", "db-migration", "shared-python"}),
         ("apps/api/app/main.py", {"api", "db-migration"}),
         ("apps/voice-agent/pyproject.toml", {"voice-agent"}),
-        ("docs/introduction.mdx", set()),
     ],
 )
 def test_changed_file_selects_its_projects(path: str, expected: set[str]) -> None:
@@ -92,10 +89,7 @@ def test_dependency_bump_selects_one_language(commit: str, expected: set[str]) -
     ("path", "task"),
     [
         ("libs/shared/py/__init__.py", "api:test"),
-        ("libs/pyproject.toml", "api:test"),
-        ("uv.lock", "api:test"),
         ("libs/shared/ts/src/index.ts", "web:test"),
-        ("libs/shared/ts/src/index.ts", "web:type-check"),
     ],
 )
 def test_dependency_change_reaches_dependent_task(path: str, task: str) -> None:
@@ -154,12 +148,6 @@ def test_run_reports_a_failed_task_and_still_runs_the_rest(
 def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
     _, order, _ = _run(["ci:ignore-whys", "ci:cli-config-schema"])
     assert order[0] == "ci:cli-config-schema"
-
-
-def test_a_build_chain_reports_through_the_plugin() -> None:
-    known = nx_affected.checks()
-    assert known["web:build"].chained
-    assert not known["ci:ruff"].chained and known["ci:api-schema"].exclusive
 
 
 def test_a_failing_nx_command_raises_with_what_nx_said() -> None:

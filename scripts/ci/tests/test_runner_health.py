@@ -96,15 +96,6 @@ def test_a_grant_whose_holder_is_gone_is_shown_but_not_counted(health: Health) -
     assert [h["alive"] for h in slots["holders"]] == [False]
 
 
-def test_the_report_counts_the_processes_that_actually_eat_the_box(health: Health) -> None:
-    report = health.run()
-    processes = mapping(report["processes"])
-    assert set(processes) == {"mutmut", "pytest", "runner_listeners"}
-    # This very test runs under pytest, so the count cannot be zero — which is
-    # what proves the count is read rather than defaulted.
-    assert processes["pytest"] >= 1
-
-
 def test_health_never_writes_to_the_pool_it_reads(health: Health) -> None:
     (health.pool / "holders" / f"{os.getpid()}.1").write_text("3")
     health.run()

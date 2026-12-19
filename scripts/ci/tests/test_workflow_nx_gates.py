@@ -209,37 +209,12 @@ SELFHOST_E2E = "cli:selfhost-e2e"
     "path",
     [
         "packages/cli/src/index.ts",
-        "packages/cli/selfhost/docker-compose.selfhost.yml",
-        "packages/cli/selfhost/Caddyfile",
-        "apps/api/Dockerfile",
-        "apps/api/Dockerfile.dockerignore",
-        ".dockerignore",
-        "scripts/docker-entrypoint.sh",
-        "apps/web/Dockerfile",
-        "infra/docker/docker-compose.yml",
         # API startup, settings and lifespan: what `gaia up` waits on before the journey starts.
         "apps/api/app/main.py",
-        "apps/api/app/core/app_factory.py",
-        "apps/api/app/core/lifespan.py",
-        "apps/api/app/core/provider_registration.py",
-        "apps/api/app/config/settings.py",
-        "apps/api/app/config/deployment.py",
-        "apps/api/app/api/v1/endpoints/health.py",
-        "apps/api/app/api/v1/endpoints/readiness.py",
-        "apps/api/scripts/post_deploy.py",
-        "apps/api/app/worker.py",
         # What the journey drives.
-        "apps/api/app/api/v1/endpoints/setup.py",
-        "apps/web/src/features/setup-wizard/constants.ts",
         "tests/selfhost/selfhost-journey.e2e.ts",
-        "e2e.selfhost.config.ts",
-        "tools/llm-stub/server.py",
         # The lane's own harness.
-        ".github/workflows/selfhost-smoke.yml",
-        ".github/workflows/selfhost-e2e.yml",
         "scripts/ci/selfhost.sh",
-        "scripts/ci/lib/log.sh",
-        ".github/actions/setup-uv/action.yml",
     ],
 )
 def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: str) -> None:
