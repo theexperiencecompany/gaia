@@ -1,6 +1,6 @@
 """The client registry on an in-memory store: document fetches, DCR registrations, redirect rules and identities."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from contextlib import AbstractContextManager
 from datetime import timedelta
 import hashlib
@@ -8,12 +8,17 @@ import json
 import socket
 from unittest.mock import patch
 
+import anyio
 import httpx
 from mcp.shared.auth import OAuthClientInformationFull
 import pytest
 
 from app.config.settings import settings
-from app.constants.connected_apps import CIMD_DOCUMENT_TTL, UNUSED_CLIENT_RETENTION
+from app.constants.connected_apps import (
+    CIMD_DOCUMENT_MAX_BYTES,
+    CIMD_DOCUMENT_TTL,
+    UNUSED_CLIENT_RETENTION,
+)
 from app.models.connected_app_models import ConnectedAppClientDocument
 from app.services.connected_apps import clients
 from app.services.connected_apps.clients import (
@@ -37,7 +42,10 @@ REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 FIRST_ISSUED = NOON_UTC - timedelta(days=9)
 
 
-def _host(handler: Callable[[httpx.Request], httpx.Response]) -> AbstractContextManager[object]:
+def _host(
+    handler: Callable[[httpx.Request], httpx.Response]
+    | Callable[[httpx.Request], Coroutine[None, None, httpx.Response]],
+) -> AbstractContextManager[object]:
     return patch.object(
         clients,
         "endpoint_http_client",
@@ -287,10 +295,14 @@ async def test_a_document_fetch_forgets_apps_unused_past_the_retention(
 async def test_a_document_is_asked_for_uncompressed_and_a_compressed_one_is_refused_unread() -> (
     None
 ):
-    asked: list[str | None] = []
+    asked: list[tuple[bytes, bytes]] = []
 
     def compressed(request: httpx.Request) -> httpx.Response:
-        asked.append(request.headers.get("accept-encoding"))
+        asked.extend(
+            (name, value)
+            for name, value in request.headers.raw
+            if name.lower() == b"accept-encoding"
+        )
         return httpx.Response(
             200, headers={"content-encoding": "gzip"}, stream=httpx.ByteStream(b"not gzip")
         )
@@ -298,4 +310,159 @@ async def test_a_document_is_asked_for_uncompressed_and_a_compressed_one_is_refu
     with _host(compressed):
         assert await clients.get_client(DOCUMENT) is None
 
-    assert asked == ["identity"]
+    assert asked == [(b"Accept-Encoding", b"identity")]
+
+
+def _document_bytes(**fields: object) -> bytes:
+    return json.dumps(
+        {
+            "client_id": DOCUMENT,
+            "client_name": "Claude",
+            "redirect_uris": [REDIRECT],
+            **fields,
+        }
+    ).encode()
+
+
+def _answering(status: int, body: bytes = b"") -> AbstractContextManager[object]:
+    return _host(lambda _: httpx.Response(status, content=body))
+
+
+class TestDocumentFetch:
+    async def test_a_registration_without_a_client_id_names_what_is_missing(self) -> None:
+        with pytest.raises(
+            ClientNotRegistrable, match="^registration has no client_id or issue time$"
+        ):
+            await clients.register_dcr_client(_registration(client_id=None))
+
+    async def test_an_app_used_inside_the_retention_survives_a_document_fetch(
+        self, client_store: InMemoryConnectedAppClients
+    ) -> None:
+        recent = "https://recent.example/oauth/client.json"
+        client_store.add(client_row(recent).model_copy(update={"refreshed_at": NOON_UTC}))
+
+        with _serving("Claude"):
+            await clients.get_client(DOCUMENT)
+
+        assert set(client_store.rows) == {DOCUMENT, recent}
+
+    async def test_a_host_that_stalls_past_the_timeout_is_unavailable(self) -> None:
+        async def stalled(_: httpx.Request) -> httpx.Response:
+            await anyio.sleep(1)
+            return httpx.Response(200, content=_document_bytes())
+
+        with (
+            patch.object(clients, "CIMD_FETCH_TIMEOUT_SECONDS", 0.01),
+            _host(stalled),
+            pytest.raises(
+                ClientMetadataUnavailable, match="^document host did not finish in time$"
+            ),
+        ):
+            await clients.get_client(DOCUMENT)
+
+    async def test_the_fetch_never_reaches_a_private_address(self) -> None:
+        allowed: list[object] = []
+
+        def recording(*, allow_private: object) -> httpx.AsyncClient:
+            allowed.append(allow_private)
+            return httpx.AsyncClient(
+                transport=httpx.MockTransport(
+                    lambda _: httpx.Response(200, content=_document_bytes())
+                )
+            )
+
+        with patch.object(clients, "endpoint_http_client", recording):
+            await clients.get_client(DOCUMENT)
+
+        assert allowed == [False]
+        assert allowed[0] is False
+
+    @pytest.mark.parametrize("status", [500, 503])
+    async def test_a_server_error_is_an_outage_that_names_the_status(self, status: int) -> None:
+        with (
+            _answering(status),
+            pytest.raises(ClientMetadataUnavailable, match=f"^document host answered {status}$"),
+        ):
+            await clients.get_client(DOCUMENT)
+
+    async def test_a_client_error_is_no_client_rather_than_an_outage(self) -> None:
+        with _answering(499):
+            assert await clients.get_client(DOCUMENT) is None
+
+    async def test_a_document_of_exactly_the_size_limit_is_read(self) -> None:
+        body = _document_bytes()
+        body += b" " * (CIMD_DOCUMENT_MAX_BYTES - len(body))
+
+        with _answering(200, body):
+            fetched = await clients.get_client(DOCUMENT)
+
+        assert fetched is not None
+
+    async def test_a_document_one_byte_over_the_size_limit_is_refused(self) -> None:
+        body = _document_bytes()
+        body += b" " * (CIMD_DOCUMENT_MAX_BYTES + 1 - len(body))
+
+        with _answering(200, body):
+            assert await clients.get_client(DOCUMENT) is None
+
+    async def test_an_unresolved_host_is_an_outage_carrying_the_lookup_failure(self) -> None:
+        with (
+            patch.object(url_safety, "_resolve", side_effect=socket.gaierror("temporary failure")),
+            pytest.raises(ClientMetadataUnavailable) as raised,
+        ):
+            await clients.get_client(DOCUMENT)
+
+        assert str(raised.value) == str(raised.value.__cause__)
+        assert str(raised.value)
+
+    async def test_an_unreachable_host_is_an_outage_carrying_the_transport_failure(self) -> None:
+        with _host(_unreachable), pytest.raises(ClientMetadataUnavailable) as raised:
+            await clients.get_client(DOCUMENT)
+
+        assert str(raised.value) == "unreachable"
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"client_id": "https://other.example/oauth/client.json"},
+            {"client_secret": "s3cret"},
+            {"token_endpoint_auth_method": "client_secret_basic"},
+            {"redirect_uris": ["http://app.example/callback"]},
+        ],
+        ids=["another_id", "a_secret", "a_secret_method", "plain_web_redirect"],
+    )
+    async def test_a_document_that_is_not_a_public_client_for_its_url_is_no_client(
+        self, fields: dict[str, object]
+    ) -> None:
+        with _answering(200, _document_bytes(**fields)):
+            assert await clients.get_client(DOCUMENT) is None
+
+    async def test_a_document_app_authenticates_as_a_public_client(self) -> None:
+        with _answering(200, _document_bytes()):
+            fetched = await clients.get_client(DOCUMENT)
+
+        assert fetched is not None
+        assert fetched.client_metadata.token_endpoint_auth_method == "none"
+
+    @pytest.mark.parametrize(
+        ("asked", "kept"),
+        [
+            ("gaia:read gaia:write", "gaia:read gaia:write"),
+            ("gaia:read profile", "gaia:read"),
+            ("profile email", None),
+        ],
+    )
+    async def test_a_document_keeps_only_the_scopes_gaia_grants(
+        self, asked: str, kept: str | None
+    ) -> None:
+        with _answering(200, _document_bytes(scope=asked)):
+            fetched = await clients.get_client(DOCUMENT)
+
+        assert fetched is not None
+        assert fetched.client_metadata.scope == kept
+
+
+def test_an_app_with_no_redirect_has_no_redirect_host() -> None:
+    app = client_row(DCR_CLIENT, redirect_uris=None)
+
+    assert clients.client_identity(app).redirect_host == ""

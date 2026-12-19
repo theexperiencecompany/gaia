@@ -2,7 +2,9 @@
 
 One area per folder beside this file (model.py, mutants.py, conformance.py). Folders under
 awaiting_founder hold models that fail on a known bug the founder has not decided on; they are not
-run here. Exits 1 on any failure, printing each one.
+run here. Exits 1 on any failure, printing each one. A conformance that replays Postgres
+statements (harness/postgres.py) needs DATABASE_URL to reach one: run under
+`bash scripts/ci/test-services.sh exec --`, as the nx target does.
 """
 
 import argparse
@@ -66,12 +68,14 @@ def main() -> None:
         sys.exit(1)
 
     started = time.monotonic()
-    failures = _check_models(areas, jar)
-    # The replays import the app: boot it the way the API's tests do, hermetic and vault-free.
-    sys.path.insert(0, str(API))
-    importlib.import_module("tests.offline_env")
-    for area in areas:
-        failures += _check_conformance(area)
+    # TLC runs in JVMs while the replays mostly wait on their stores, so the two overlap.
+    with ThreadPoolExecutor(1) as background:
+        models = background.submit(_check_models, areas, jar)
+        # The replays import the app: boot it the way the API's tests do, hermetic and vault-free.
+        sys.path.insert(0, str(API))
+        importlib.import_module("tests.offline_env")
+        failures = [failure for area in areas for failure in _check_conformance(area)]
+        failures = models.result() + failures
     print(f"\n{len(areas)} areas in {time.monotonic() - started:.1f}s.")
     if failures:
         for failure in failures:
@@ -93,8 +97,13 @@ def _check_models(areas: list[str], jar: Path) -> list[Failure]:
     failures = []
     for (area, check, mutant), (verdict, seconds) in zip(jobs, verdicts, strict=True):
         held = verdict.code == PASSED if mutant is None else verdict.violated(mutant.breaks)
-        expected = "holds" if mutant is None else f"breaks {mutant.breaks}"
-        print(f"{'ok ' if held else 'BAD'} {area} {check}: {expected} ({seconds:.1f}s)")
+        if mutant is None:
+            outcome = "holds" if held else "VIOLATED"
+        else:
+            outcome = (
+                f"breaks {mutant.breaks}" if held else f"NOT caught (should break {mutant.breaks})"
+            )
+        print(f"{'ok ' if held else 'BAD'} {area} {check}: {outcome} ({seconds:.1f}s)")
         if not held:
             failures.append(Failure(area, check, verdict.output))
     return failures

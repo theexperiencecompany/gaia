@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Literal
 
 from mcp.shared.auth import OAuthClientMetadata
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.document_models import Document, UserScopedDocument
 from app.models.execute_models import AllowedEffect
@@ -91,6 +91,11 @@ class ConnectedAppGrantDocument(UserScopedDocument):
     last_seen_at: datetime
     revoked_at: datetime | None = None
     revoke_reason: ConnectedAppRevokeReason | None = None
+
+    @field_validator("scopes")
+    @classmethod
+    def _in_scope_order(cls, scopes: list[ConnectedAppScope]) -> list[ConnectedAppScope]:
+        return [scope for scope in ConnectedAppScope if scope in scopes]
 
     @model_validator(mode="after")
     def _revocation_is_whole(self) -> "ConnectedAppGrantDocument":
