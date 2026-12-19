@@ -217,7 +217,9 @@ class TestExecuteToolScope:
         """The executor's space is the whole registry — scoping it would refuse every tool it is supposed to run."""
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await _invoke(execute)
-        assert dispatch.await_args.kwargs["space"].tool_names is None
+        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL, tool_names=None
+        )
 
     async def test_a_scoped_instance_passes_its_live_tool_set(self) -> None:
         """Read at CALL time, not build time: a subagent keeps adding to its dict (todo tools, finish_task) after execute is put in it, and a snapshot taken then would refuse every tool added afterwards."""
@@ -256,17 +258,19 @@ class TestExecuteToolScope:
 class TestAConnectedAppsAsk:
     """A run answering an app's ask_gaia reaches tools through execute in the app's own space."""
 
+    GRANT = ConnectedAppGrant(
+        id="grant-1",
+        user_id=USER_ID,
+        client_id="client-1",
+        scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+    )
+
     async def test_the_call_dispatches_in_the_asking_apps_space(self) -> None:
-        grant = ConnectedAppGrant(
-            id="grant-1",
-            user_id=USER_ID,
-            client_id="client-1",
-            scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
-        )
         with (
             patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch,
             patch(
-                "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=grant)
+                "app.services.connected_apps.grants.get_active_grant",
+                AsyncMock(return_value=self.GRANT),
             ),
             patch("app.services.connected_apps.clients.get_client", AsyncMock()),
             patch(
@@ -284,6 +288,67 @@ class TestAConnectedAppsAsk:
         space = dispatch.await_args.kwargs["space"]
         assert space.exposure is Exposure.EXTERNAL
         assert space.app == ConnectedApp(grant_id="grant-1", name="Claude")
+
+    async def test_a_scoped_read_only_ask_keeps_its_tools_and_effect_in_the_apps_space(
+        self,
+    ) -> None:
+        scoped_tools = {
+            "create_todo": StructuredTool.from_function(
+                func=lambda: None, name="create_todo", description="Add a todo."
+            )
+        }
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant",
+                AsyncMock(return_value=self.GRANT),
+            ) as active,
+            patch("app.services.connected_apps.clients.get_client", AsyncMock()) as client,
+            patch(
+                "app.services.connected_apps.clients.client_identity",
+                MagicMock(return_value=SimpleNamespace(name="Claude")),
+            ),
+        ):
+            await build_execute_tool(scoped_tools).ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={
+                    "configurable": {
+                        "user_id": USER_ID,
+                        "connected_app_grant_id": "grant-1",
+                        "read_only": True,
+                    }
+                },
+            )
+
+        active.assert_awaited_once_with("grant-1")
+        client.assert_awaited_once_with("client-1")
+        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_ONLY,
+            exposure=Exposure.EXTERNAL,
+            tool_names={"create_todo"},
+            app=ConnectedApp(grant_id="grant-1", name="Claude"),
+        )
+
+    async def test_an_ask_whose_grant_ended_runs_nothing_and_says_the_app_disconnected(
+        self,
+    ) -> None:
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=None)
+            ),
+        ):
+            answer = await execute.ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": "grant-1"}},
+            )
+
+        dispatch.assert_not_awaited()
+        assert "no longer connected to GAIA with write access" in str(answer.content)
 
 
 @pytest.mark.unit

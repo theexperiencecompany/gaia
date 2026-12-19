@@ -79,6 +79,14 @@ class TestResolvePolicy:
         ):
             assert await resolve_policy(make_request(), USER_ID, "send_email") == expected
 
+    async def test_auto_mode_asks_in_a_conversation_a_connected_app_opened(self) -> None:
+        request = make_request(configurable={"user_id": USER_ID, "connected_app_grant_id": "g1"})
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
+        ):
+            assert await resolve_policy(request, USER_ID, "send_email") == "ask"
+
     async def test_always_allow_short_circuits_before_paying_for_classification(self) -> None:
         with (
             patch(
