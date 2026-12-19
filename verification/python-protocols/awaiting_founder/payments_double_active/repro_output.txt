@@ -1,0 +1,8 @@
+activation sub_first: processed
+activation sub_second: processed
+rows after two paid checkouts: [('sub_first', 'active', False), ('sub_second', 'active', False)]
+Dodo told to cancel: ['sub_first']
+rows after cancel: [('sub_first', 'active', True), ('sub_second', 'active', False)]
+still renewing (and billing the user): [('sub_second',)]
+FAILED tests/contracts/postgres/test_repro_payments_double_active.py::test_two_paid_checkouts_two_active_rows_cancel_stops_one
+1 failed, 1 warning in 11.71s

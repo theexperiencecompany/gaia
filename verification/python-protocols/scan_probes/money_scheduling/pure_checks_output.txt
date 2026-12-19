@@ -1,0 +1,3 @@
+Pro allowance reset for billing day 17 on 2026-12-19: 2027-01-17; no billing day: 2027-01-01
+count-limit monthly reset today (get_reset_time MONTH): 2027-01-01
+daily-cron sweep: 5054 (zone, transition, cron) cases, 0 with a day lost or doubled
