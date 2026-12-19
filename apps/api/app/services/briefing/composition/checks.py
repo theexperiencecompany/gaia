@@ -219,14 +219,6 @@ def _block_problems(index: int, block: ComposedBlock, pool: FactPool) -> list[st
     ]
 
 
-def block_problems(
-    index: int, block: ComposedBlock, pool: FactPool, values: SlotValues
-) -> list[str]:
-    """Return what breaks one block's contract on its own: its kind's rules, its items' and its slots'."""
-    alone = BriefComposition(blocks=[block])
-    return _block_problems(index, block, pool) + _slot_problems(alone, values)
-
-
 def _placed_ids(composition: BriefComposition) -> Iterator[str]:
     """Yield every id a block places, named by its kind, so a repeat is caught across kinds of block."""
     for block in composition.blocks:
