@@ -17,9 +17,6 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
-_REVOKE_REASON_CHECK = op.f("connected_app_grants_revoke_reason_check")
-
-
 def upgrade() -> None:
     # No default: nothing before this revision creates a grant, so the table is empty here.
     op.add_column(
@@ -30,12 +27,6 @@ def upgrade() -> None:
         op.f("connected_app_grants_scopes_check"),
         "connected_app_grants",
         "scopes <@ ARRAY['gaia:read', 'gaia:write']::text[]",
-    )
-    op.drop_constraint(_REVOKE_REASON_CHECK, "connected_app_grants", type_="check")
-    op.create_check_constraint(
-        _REVOKE_REASON_CHECK,
-        "connected_app_grants",
-        "revoke_reason IN ('client', 'idle', 'member_removed', 'refresh_reuse', 'user')",
     )
     op.create_unique_constraint(
         op.f("connected_app_grants_id_user_id_key"), "connected_app_grants", ["id", "user_id"]
@@ -156,12 +147,6 @@ def downgrade() -> None:
     )
     op.drop_constraint(
         op.f("connected_app_grants_id_user_id_key"), "connected_app_grants", type_="unique"
-    )
-    op.drop_constraint(_REVOKE_REASON_CHECK, "connected_app_grants", type_="check")
-    op.create_check_constraint(
-        _REVOKE_REASON_CHECK,
-        "connected_app_grants",
-        "revoke_reason IN ('idle', 'member_removed', 'refresh_reuse', 'user')",
     )
     op.drop_constraint(
         op.f("connected_app_grants_scopes_check"), "connected_app_grants", type_="check"

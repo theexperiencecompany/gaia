@@ -38,7 +38,7 @@ def upgrade() -> None:
             "id ~ '^[0-9a-f]{24}$'", name=op.f("connected_app_grants_id_object_id_check")
         ),
         sa.CheckConstraint(
-            "revoke_reason IN ('idle', 'member_removed', 'refresh_reuse', 'user')",
+            "revoke_reason IN ('client', 'idle', 'member_removed', 'refresh_reuse', 'user')",
             name=op.f("connected_app_grants_revoke_reason_check"),
         ),
         sa.CheckConstraint(
