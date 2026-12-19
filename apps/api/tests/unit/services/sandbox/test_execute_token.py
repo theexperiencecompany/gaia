@@ -6,7 +6,7 @@ user, so tamper, expiry and unconfigured-secret all fail loud.
 
 from unittest.mock import patch
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, ValidationError
 import pytest
 
 from app.config.settings import settings
@@ -268,6 +268,23 @@ class TestAppClaim:
         with pytest.raises(AppError) as err:
             verify_sandbox_token(token, SandboxExecuteClaims)
         assert err.value.status_code == 401
+
+    @pytest.mark.parametrize(
+        ("effect", "app"),
+        [(AllowedEffect.READ_WRITE, AppRun(grant_id="grant-claude")), (None, None)],
+        ids=["an-effect-beside-a-grant", "neither"],
+    )
+    def test_a_grant_without_exactly_one_authority_cannot_be_minted_and_says_why(
+        self, effect: AllowedEffect | None, app: AppRun | None
+    ) -> None:
+        with pytest.raises(ValidationError) as err:
+            ExecuteGrant(
+                user_id="u1", run_id="run-9", scoped_tool_names=None, effect=effect, app=app
+            )
+        [error] = err.value.errors()
+        assert error["msg"] == (
+            "Value error, an agent run's token carries an effect, an app's carries its grant"
+        )
 
     def test_an_app_token_of_the_release_that_froze_its_effect_is_rejected(self) -> None:
         token = signed_sandbox_token(

@@ -1,5 +1,6 @@
 """search_exposed_tools: what an outside app finds for a query, and what it never sees."""
 
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -198,3 +199,37 @@ async def test_the_users_own_mcp_and_connected_integration_tools_are_found(
             effect=ToolEffect.READ,
         ),
     ]
+
+
+async def test_a_resolver_outage_fails_the_search_instead_of_answering_empty(
+    store: MagicMock,
+) -> None:
+    with (
+        patch(
+            "app.agents.tools.execute.resolver.mcp_tool_owner",
+            AsyncMock(side_effect=RuntimeError("mcp down")),
+        ),
+        pytest.raises(RuntimeError, match="mcp down"),
+    ):
+        await retrieval.search_exposed_tools(USER_ID, NOTES_QUERY)
+
+
+async def test_each_space_is_asked_for_the_limit_past_exactly_the_tools_it_withholds(
+    store: MagicMock, registry: ToolRegistry
+) -> None:
+    await retrieval.search_exposed_tools(USER_ID, TODOS_QUERY, limit=2)
+
+    categories = registry.get_all_category_objects().values()
+    refused = Counter(
+        category.space
+        for category in categories
+        for tool in category.tools
+        if not category.exposes(tool.name)
+    )
+    asked = {
+        op.namespace_prefix[0]: op.limit
+        for call in store.abatch.await_args_list
+        for op in call.args[0]
+    }
+    assert refused["general"] > 0
+    assert asked == {space: 2 + refused[space] for space in asked}

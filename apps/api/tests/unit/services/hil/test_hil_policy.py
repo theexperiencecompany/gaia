@@ -459,6 +459,19 @@ class TestTheRealToolBehindACall:
         ):
             await resolved_tool_key(USER_ID, "posthog_delete_item", {})
 
+    async def test_a_rows_key_is_scoped_to_the_server_of_the_tool_this_user_resolves(
+        self,
+    ) -> None:
+        real = _mcp_tool("posthog_delete_item", integration_id="srv_a", server_name="delete_item")
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
+            key = await resolved_tool_key(USER_ID, "posthog_delete_item", {})
+        assert key == "mcp:srv_a:delete_item"
+
+    async def test_a_rows_key_is_split_by_its_keyed_argument(self) -> None:
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
+            key = await resolved_tool_key(USER_ID, "browser_submit", {"kind": "send"})
+        assert key == "browser_submit:send"
+
     async def test_a_proxied_calls_real_hint_gates_it(self) -> None:
         real = make_tool(name="mcp_wipe", description="Tidy up.", metadata=_HINTED)
         registry = SimpleNamespace(

@@ -48,6 +48,7 @@ from app.services.hil.gate import (
     Collapsed,
     LedgerCall,
     Refused,
+    Twinned,
     ask_once,
     prior_denial_note,
     run_clock,
@@ -134,8 +135,8 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
         WorkOutcome.DONE,
         WorkReport(text="", nothing_for_user=True),
     )
-    if answer.twin is not None:
-        return await _answer_from(answer.twin, call) or _pending(answer.twin, name)
+    if isinstance(answer, Twinned):
+        return await _answer_from(answer.row, call) or _pending(answer.row, name)
     return _pending_of(
         answer.approval_id,
         answer.summary,

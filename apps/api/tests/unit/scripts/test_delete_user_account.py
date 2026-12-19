@@ -150,8 +150,11 @@ class TestMongoInventory:
 
 @pytest.mark.unit
 class TestPgUserTables:
-    def test_connected_app_grants_are_erased_with_the_account(self) -> None:
+    def test_connected_app_grants_and_their_device_credentials_are_erased_with_the_account(
+        self,
+    ) -> None:
         assert "connected_app_grants" in PG_USER_TABLES
+        assert "connected_app_credentials" in PG_USER_TABLES
 
 
 @pytest.mark.unit

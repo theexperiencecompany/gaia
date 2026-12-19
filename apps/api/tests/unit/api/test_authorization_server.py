@@ -18,9 +18,15 @@ from app.api.authorization_server import authorization_server_routes
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.config.settings import settings
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
-from app.models.connected_app import ConnectedAppAccess, ConnectedAppGrant, ConnectedAppScope
+from app.models.connected_app import (
+    ConnectedAppAccess,
+    ConnectedAppCredential,
+    ConnectedAppGrant,
+    ConnectedAppScope,
+)
 from app.services.connected_apps import access, clients, consent, grants
 from app.services.connected_apps.access import AccessTokenRecord
+from app.services.connected_apps.grants import HeldCredential
 from app.services.refresh_credential import RetryRecordNotStored
 from tests.unit.services.connected_apps.conftest import client_row
 
@@ -39,20 +45,30 @@ METADATA = "/.well-known/oauth-authorization-server"
 APP_ORIGIN = "https://claude.ai"
 
 
-def _grant(client_id: str) -> ConnectedAppGrant:
-    return ConnectedAppGrant(
-        id="grant-1",
-        user_id="507f1f77bcf86cd799439011",
-        client_id=client_id,
-        scopes=[ConnectedAppScope.READ],
-        refresh_token_hash="h",
+def _device(client_id: str) -> HeldCredential:
+    user_id = "507f1f77bcf86cd799439011"
+    return HeldCredential(
+        credential=ConnectedAppCredential(
+            id="credential-1",
+            grant_id="grant-1",
+            user_id=user_id,
+            scopes=[ConnectedAppScope.READ],
+            refresh_token_hash="h",
+        ),
+        grant=ConnectedAppGrant(
+            id="grant-1", user_id=user_id, client_id=client_id, scopes=[ConnectedAppScope.READ]
+        ),
     )
 
 
-GRANT = _grant(CLIENT)
+DEVICE = _device(CLIENT)
 PUBLIC_CLIENT = client_row(CLIENT, token_endpoint_auth_method="none", scope="gaia:read")
 ACCESS_RECORD = AccessTokenRecord(
-    grant_id="grant-1", client_id=CLIENT, ceiling=ConnectedAppAccess.READ, expires_at=1
+    grant_id="grant-1",
+    credential_id="credential-1",
+    client_id=CLIENT,
+    ceiling=ConnectedAppAccess.READ,
+    expires_at=1,
 )
 
 
@@ -200,9 +216,9 @@ class TestTokenEndpointFailures:
         """An invalid_grant would make the app discard a refresh token that still works."""
         with (
             patch.object(clients, "get_client", AsyncMock(return_value=PUBLIC_CLIENT)),
-            patch.object(grants, "grant_for_refresh_token", AsyncMock(return_value=GRANT)),
+            patch.object(grants, "credential_for_refresh_token", AsyncMock(return_value=DEVICE)),
             patch.object(grants, "rotate", AsyncMock(side_effect=RetryRecordNotStored)),
-            patch.object(grants, "revoke_grant_by_app", AsyncMock()) as revoke,
+            patch.object(grants, "revoke_credential_by_app", AsyncMock()) as revoke,
         ):
             response = await client.post(
                 "/token",
@@ -220,8 +236,10 @@ class TestRevocation:
         """RFC 7009's form from a public client carries token and client_id only."""
         with (
             patch.object(clients, "get_client", AsyncMock(return_value=PUBLIC_CLIENT)),
-            patch.object(grants, "grant_for_refresh_token", AsyncMock(return_value=GRANT)),
-            patch.object(grants, "revoke_grant_by_app", AsyncMock(return_value=True)) as revoke,
+            patch.object(grants, "credential_for_refresh_token", AsyncMock(return_value=DEVICE)),
+            patch.object(
+                grants, "revoke_credential_by_app", AsyncMock(return_value=True)
+            ) as revoke,
         ):
             response = await server.post(
                 "/revoke",
@@ -231,7 +249,7 @@ class TestRevocation:
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["pragma"] == "no-cache"
-        revoke.assert_awaited_once_with("grant-1")
+        revoke.assert_awaited_once_with("credential-1")
 
     async def test_revoking_an_access_token_forgets_it_and_keeps_the_connection(
         self, server: AsyncClient
@@ -240,7 +258,7 @@ class TestRevocation:
             patch.object(clients, "get_client", AsyncMock(return_value=PUBLIC_CLIENT)),
             patch.object(access, "load_access_token", AsyncMock(return_value=ACCESS_RECORD)),
             patch.object(access, "forget_access_token", AsyncMock()) as forget,
-            patch.object(grants, "revoke_grant_by_app", AsyncMock()) as revoke,
+            patch.object(grants, "revoke_credential_by_app", AsyncMock()) as revoke,
         ):
             response = await server.post("/revoke", data={"token": "a", "client_id": CLIENT})
 
@@ -250,7 +268,7 @@ class TestRevocation:
 
     @pytest.mark.parametrize(
         ("hint", "forgotten", "revoked"),
-        [("refresh_token", [], ["grant-1"]), ("access_token", ["t"], []), (None, ["t"], [])],
+        [("refresh_token", [], ["credential-1"]), ("access_token", ["t"], []), (None, ["t"], [])],
     )
     async def test_the_hint_names_the_kind_of_token_looked_up_first(
         self,
@@ -265,9 +283,9 @@ class TestRevocation:
         with (
             patch.object(clients, "get_client", AsyncMock(return_value=PUBLIC_CLIENT)),
             patch.object(access, "load_access_token", AsyncMock(return_value=ACCESS_RECORD)),
-            patch.object(grants, "grant_for_refresh_token", AsyncMock(return_value=GRANT)),
+            patch.object(grants, "credential_for_refresh_token", AsyncMock(return_value=DEVICE)),
             patch.object(access, "forget_access_token", AsyncMock()) as forget,
-            patch.object(grants, "revoke_grant_by_app", AsyncMock()) as revoke,
+            patch.object(grants, "revoke_credential_by_app", AsyncMock()) as revoke,
         ):
             response = await server.post("/revoke", data=form)
 
@@ -289,11 +307,11 @@ class TestRevocation:
             ),
             patch.object(
                 grants,
-                "grant_for_refresh_token",
-                AsyncMock(return_value=_grant(theirs)),
+                "credential_for_refresh_token",
+                AsyncMock(return_value=_device(theirs)),
             ),
             patch.object(access, "forget_access_token", AsyncMock()) as forget,
-            patch.object(grants, "revoke_grant_by_app", AsyncMock()) as revoke,
+            patch.object(grants, "revoke_credential_by_app", AsyncMock()) as revoke,
         ):
             response = await server.post(
                 "/revoke", data={"token": "t", "token_type_hint": hint, "client_id": CLIENT}
@@ -309,9 +327,9 @@ class TestRevocation:
         with (
             patch.object(clients, "get_client", AsyncMock(return_value=PUBLIC_CLIENT)),
             patch.object(access, "load_access_token", AsyncMock(return_value=None)),
-            patch.object(grants, "grant_for_refresh_token", AsyncMock(return_value=None)),
+            patch.object(grants, "credential_for_refresh_token", AsyncMock(return_value=None)),
             patch.object(access, "forget_access_token", AsyncMock()) as forget,
-            patch.object(grants, "revoke_grant_by_app", AsyncMock()) as revoke,
+            patch.object(grants, "revoke_credential_by_app", AsyncMock()) as revoke,
         ):
             response = await server.post("/revoke", data={"token": "t", "client_id": CLIENT})
 

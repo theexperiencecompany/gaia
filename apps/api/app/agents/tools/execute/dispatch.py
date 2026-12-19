@@ -14,7 +14,7 @@ model's mistake to correct.
 
 import asyncio
 from collections.abc import Container
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -34,7 +34,7 @@ from app.agents.tools.execute.effect_claims import (
     interrupted,
     key_reused,
 )
-from app.agents.tools.execute.exposure import exposure_refusal
+from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
@@ -229,11 +229,7 @@ async def _ticket_refusal(
             f"{LogTag.TOOL} execute: ticket operation refused to an outside app",
             tool_name=tool_name,
         )
-        return DispatchError(
-            kind=DispatchErrorKind.NOT_EXPOSED,
-            detail=f"'{tool_name}' is a GAIA conversation ticket, not a tool.",
-            hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
-        )
+        return ticket_refusal(tool_name)
     if space.integration_only:
         # Tickets need a conversation (owner/caller checks) the sandbox
         # route deliberately withholds: without it every ticket call
@@ -298,7 +294,6 @@ async def dispatch_tool(
                 hint=_FIND_TOOL_HINT[_caller(space, config)],
             ),
         )
-    call = _Call(user_id, resolved, data, account, space, config)
     refusal = await _refusal(user_id, resolved, space)
     if refusal is not None:
         return _failure(user_id, resolved.name, refusal)
@@ -308,7 +303,7 @@ async def dispatch_tool(
             f"{LogTag.TOOL} execute: args failed schema validation", tool_name=resolved.name
         )
         return _failure(user_id, resolved.name, validated)
-    call = replace(call, data=validated)
+    call = _Call(user_id, resolved, validated, account, space, config)
     claim = _effect_claim(call)
     if claim is None:
         return await _run(call)

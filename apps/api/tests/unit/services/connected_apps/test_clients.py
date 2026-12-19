@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import timedelta
+import hashlib
 import json
 from unittest.mock import patch
 
@@ -108,7 +109,8 @@ class TestDynamicRegistration:
 
         assert stored is not None
         assert stored.registration is ConnectedAppRegistration.DCR
-        assert stored.client_secret == "s3cret"
+        assert stored.client_secret_hash == hashlib.sha256(b"s3cret").hexdigest()
+        assert stored.client_secret_hash == clients.hash_client_secret("s3cret")
         assert stored.client_metadata.client_name == "Cursor"
         assert stored.client_metadata.token_endpoint_auth_method == "client_secret_post"
         assert stored.client_id_issued_at == NOON
@@ -144,7 +146,7 @@ class TestMetadataDocuments:
 
         assert first is not None and again is not None
         assert first.registration is ConnectedAppRegistration.CIMD
-        assert first.client_secret is None
+        assert first.client_secret_hash is None
         assert first.client_metadata.token_endpoint_auth_method == "none"
         assert first.client_metadata.client_name == "Claude"
         assert first.client_id_issued_at == NOON

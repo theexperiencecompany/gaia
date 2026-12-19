@@ -34,6 +34,7 @@ from app.constants.sandbox import (
 )
 from app.services.sandbox import local_sandbox
 from app.services.sandbox.local_sandbox import (
+    EphemeralDockerSandbox,
     LocalDockerSandbox,
     LocalSandboxError,
     container_name_for,
@@ -1092,6 +1093,29 @@ async def test_an_init_process_reaps_the_agents_orphaned_children(
 ) -> None:
     run = await _create(recorder, "userB")
     assert "--init" in run
+
+
+async def test_an_ephemeral_container_mounts_nothing_and_ends_itself_after_its_lifetime(
+    recorder: SpawnRecorder,
+) -> None:
+    recorder._responses = [
+        FakeProcess(stderr=b"No such object", returncode=1),
+        _image_present(),
+        FakeProcess(returncode=0),
+        FakeProcess(returncode=0),
+        _inspect_response(),
+    ]
+    sandbox = EphemeralDockerSandbox("userB", lifetime_seconds=420)
+
+    await sandbox.ensure_started()
+
+    run = next(argv for argv in recorder.argvs if argv[:2] == ["docker", "run"])
+    assert _flag(run, "--name") == sandbox.container_name
+    assert sandbox.container_name.startswith("gaia-run-sandbox-")
+    assert "--rm" in run
+    assert "--mount" not in run
+    assert "--restart" not in run
+    assert run[-3:] == [local_sandbox.LOCAL_SANDBOX_IMAGE, "sleep", "420"]
 
 
 async def test_ensure_started_reports_a_create_but_not_a_reuse_or_restart(

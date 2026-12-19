@@ -1,41 +1,54 @@
-"""The root routes of the connected-apps authorization server: the library's, plus GAIA's metadata and revocation."""
+"""The root routes of the connected-apps authorization server: the library's, plus GAIA's metadata, token and revocation."""
 
+import base64
 from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from functools import partial
+import hmac
 from http import HTTPMethod
-from typing import Literal
+from typing import Literal, override
+from urllib.parse import unquote
 
 from mcp.server.auth.errors import stringify_pydantic_error
 from mcp.server.auth.handlers.metadata import MetadataHandler
+from mcp.server.auth.handlers.token import TokenHandler
 from mcp.server.auth.json_response import PydanticJSONResponse
 from mcp.server.auth.middleware.client_auth import AuthenticationError, ClientAuthenticator
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.routes import (
     REVOCATION_PATH,
+    TOKEN_PATH,
     build_metadata,
     cors_middleware,
     create_auth_routes,
     create_protected_resource_routes,
 )
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
+from mcp.server.streamable_http import MCP_PROTOCOL_VERSION_HEADER
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, RequestBodyLimitMiddleware
-from mcp.shared.auth import OAuthMetadata
+from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata
 from pydantic import BaseModel, ValidationError
+from starlette.datastructures import FormData
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import Route
+from starlette.routing import Route, request_response
+from starlette.types import ASGIApp
 
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import (
     AUTHORIZATION_SERVER_METADATA_PATH,
     AUTHORIZATION_SERVER_PATHS,
+    CLIENT_SECRET_BASIC_AUTH_METHOD,
+    CLIENT_SECRET_POST_AUTH_METHOD,
     PUBLIC_CLIENT_AUTH_METHOD,
 )
 from app.models.connected_app import ConnectedAppScope
+from app.services.connected_apps import clients
 from app.services.connected_apps.provider import (
     GaiaAuthorizationServerProvider,
     GrantRefreshToken,
+    client_information,
 )
 
 _SCOPES = [scope.value for scope in ConnectedAppScope]
@@ -53,6 +66,7 @@ def authorization_server_routes(addresses: AuthorizationServerAddresses) -> list
     )
     revocation = RevocationOptions(enabled=True)
     provider = GaiaAuthorizationServerProvider(addresses)
+    authenticator = GaiaClientAuthenticator(provider)
     routes = create_auth_routes(
         provider,
         addresses.issuer,
@@ -67,15 +81,21 @@ def authorization_server_routes(addresses: AuthorizationServerAddresses) -> list
         ),
         methods=[HTTPMethod.GET, HTTPMethod.OPTIONS],
     )
-    revoke = Route(
-        REVOCATION_PATH,
-        endpoint=RequestBodyLimitMiddleware(
-            cors_middleware(_revocation(provider), [HTTPMethod.POST, HTTPMethod.OPTIONS]),
-            DEFAULT_MAX_REQUEST_BODY_SIZE,
-        ),
+    token = Route(
+        TOKEN_PATH,
+        endpoint=_client_endpoint(TokenHandler(provider, authenticator).handle),
         methods=[HTTPMethod.POST, HTTPMethod.OPTIONS],
     )
-    replaced = {AUTHORIZATION_SERVER_METADATA_PATH: metadata, REVOCATION_PATH: revoke}
+    revoke = Route(
+        REVOCATION_PATH,
+        endpoint=_client_endpoint(_revocation(provider, authenticator)),
+        methods=[HTTPMethod.POST, HTTPMethod.OPTIONS],
+    )
+    replaced = {
+        AUTHORIZATION_SERVER_METADATA_PATH: metadata,
+        TOKEN_PATH: token,
+        REVOCATION_PATH: revoke,
+    }
     routes = [replaced.get(route.path, route) for route in routes]
     routes.extend(
         create_protected_resource_routes(
@@ -92,6 +112,71 @@ def authorization_server_routes(addresses: AuthorizationServerAddresses) -> list
             f"AUTHORIZATION_SERVER_PATHS {sorted(AUTHORIZATION_SERVER_PATHS)}"
         )
     return routes
+
+
+def _client_endpoint(handler: Callable[[Request], Awaitable[Response]]) -> ASGIApp:
+    """Serve an endpoint an app's client posts to as the library serves its own: CORS outermost, so a 413 carries it."""
+    return CORSMiddleware(
+        app=RequestBodyLimitMiddleware(request_response(handler), DEFAULT_MAX_REQUEST_BODY_SIZE),
+        allow_origins=["*"],
+        allow_methods=[HTTPMethod.POST, HTTPMethod.OPTIONS],
+        allow_headers=[MCP_PROTOCOL_VERSION_HEADER],
+    )
+
+
+class GaiaClientAuthenticator(ClientAuthenticator):
+    """The library's client authentication, checking a registered secret against its stored SHA-256."""
+
+    @override
+    async def authenticate_request(self, request: Request) -> OAuthClientInformationFull:
+        form = await request.form()
+        client_id = form.get("client_id")
+        if not client_id:
+            raise AuthenticationError("Missing client_id")
+        stored = await clients.get_client(str(client_id))
+        if stored is None:
+            raise AuthenticationError("Invalid client_id")
+        client = client_information(stored)
+        presented = _presented_secret(request, form, client)
+        if stored.client_secret_hash is not None:
+            if not presented:
+                raise AuthenticationError("Client secret is required")
+            if not hmac.compare_digest(
+                stored.client_secret_hash, clients.hash_client_secret(presented)
+            ):
+                raise AuthenticationError("Invalid client_secret")
+        return client
+
+
+def _presented_secret(
+    request: Request, form: FormData, client: OAuthClientInformationFull
+) -> str | None:
+    """Read the secret from where the app registered to send it; None for a public client."""
+    method = client.token_endpoint_auth_method
+    if method == CLIENT_SECRET_BASIC_AUTH_METHOD:
+        return _basic_secret(request.headers.get("Authorization", ""), str(client.client_id))
+    if method == CLIENT_SECRET_POST_AUTH_METHOD:
+        secret = form.get("client_secret")
+        return secret if isinstance(secret, str) else None
+    if method == PUBLIC_CLIENT_AUTH_METHOD:
+        return None
+    raise AuthenticationError(f"Unsupported auth method: {method}")
+
+
+def _basic_secret(header: str, client_id: str) -> str:
+    """Read the secret of an RFC 6749 section 2.3.1 Basic header, whose id must be the form's client_id."""
+    if not header.startswith("Basic "):
+        raise AuthenticationError("Missing or invalid Basic authentication in Authorization header")
+    try:
+        decoded = base64.b64decode(header.removeprefix("Basic ")).decode()
+    except ValueError as malformed:
+        raise AuthenticationError("Invalid Basic authentication header") from malformed
+    basic_id, separator, secret = decoded.partition(":")
+    if not separator:
+        raise AuthenticationError("Invalid Basic authentication header")
+    if unquote(basic_id) != client_id:
+        raise AuthenticationError("Client ID mismatch in Basic auth")
+    return unquote(secret)
 
 
 def _metadata(
@@ -128,10 +213,9 @@ class _RevocationRequest(BaseModel):
 
 
 def _revocation(
-    provider: GaiaAuthorizationServerProvider,
+    provider: GaiaAuthorizationServerProvider, authenticator: GaiaClientAuthenticator
 ) -> Callable[[Request], Awaitable[Response]]:
     """Build the library's revocation handler with a form model public clients can satisfy."""
-    authenticator = ClientAuthenticator(provider)
 
     async def revoke(request: Request) -> Response:
         try:

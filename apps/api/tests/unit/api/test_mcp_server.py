@@ -1,8 +1,8 @@
 """The /mcp tools, driven by the real MCP client through the real FastMCP app, for one injected app."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 import json
-import re
 from types import MethodType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -548,8 +548,13 @@ async def test_a_script_past_its_deadline_is_a_timeout_the_model_checks_before_r
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "timeout"
-    assert f"{BASH_DEFAULT_TIMEOUT_SECONDS}s" in _text(result)
-    assert "check before you retry" in _text(result)
+    assert result.structuredContent["detail"] == (
+        f"The script was still running after {BASH_DEFAULT_TIMEOUT_SECONDS}s and was stopped."
+    )
+    assert result.structuredContent["hint"] == (
+        "Tool calls it made before then may have run, so check before you retry. "
+        "Split long work into shorter scripts."
+    )
 
 
 @pytest.mark.usefixtures("seams", "code_mode")
@@ -619,10 +624,12 @@ async def test_run_code_past_the_users_quota_runs_nothing_and_says_so(
     assert result.structuredContent["detail"] == (
         "The user has used up the run_code scripts their GAIA plan allows for now."
     )
-    assert re.fullmatch(
-        r"Nothing ran\. Until \d{4}-\d{2}-\d{2}T\S+, run each tool with execute\.",
-        result.structuredContent["hint"],
+    until = (
+        result.structuredContent["hint"]
+        .removeprefix("Nothing ran. Until ")
+        .removesuffix(", run each tool with execute.")
     )
+    assert datetime.fromisoformat(until) > datetime.now(UTC)
 
 
 @pytest.mark.usefixtures("seams", "code_mode", "fake_redis", "free_plan", "real_limiter")
@@ -662,4 +669,7 @@ async def test_run_code_on_a_spent_cost_budget_creates_no_sandbox_and_says_so(
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "limit_reached"
-    assert spent.message in _text(result)
+    assert result.structuredContent["detail"] == spent.message
+    assert result.structuredContent["hint"] == (
+        "Nothing ran. Until the allowance resets, run each tool with execute."
+    )
