@@ -32,6 +32,7 @@ async def test_a_connect_queues_one_learn_per_user_and_integration(
             account=None,
             newly_connected=True,
             reconnected=False,
+            primary_live=True,
         )
     )
 
