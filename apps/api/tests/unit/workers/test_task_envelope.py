@@ -249,7 +249,7 @@ async def test_enqueue_hands_arq_the_job_and_every_control_unchanged() -> None:
 
 
 async def _fails_outright(ctx: Mapping[str, object]) -> str:
-    raise RuntimeError("mongo unreachable")
+    raise RuntimeError("database unreachable")
 
 
 @pytest.fixture

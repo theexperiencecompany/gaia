@@ -286,10 +286,14 @@ def call(name: str, args: dict[str, Any] | None = None, call_id: str = "c1") -> 
     return {"name": name, "args": call_args, "id": call_id}
 
 
-def asked(question: str = "Anything else?", call_id: str | None = None) -> ToolCall:
+def asked(
+    question: str = "Anything else?", call_id: str | None = None, about: str = "the task"
+) -> ToolCall:
     """Return an ask_user call: the ending that needs no work, as the run waits on the user."""
     return call(
-        ASK_USER_TOOL_NAME, {"question": question}, call_id=call_id or f"ask-{uuid4().hex[:8]}"
+        ASK_USER_TOOL_NAME,
+        {"question": question, "about": about},
+        call_id=call_id or f"ask-{uuid4().hex[:8]}",
     )
 
 
@@ -371,7 +375,7 @@ async def executor_graph(
     """Build the REAL executor graph, with only the model and the I/O seams replaced.
 
     Patched: get_catalog_store (InjectedStore rejects a MagicMock; exact_tool_names never
-    searches it), get_checkpointer_manager, and ask_user's Mongo and notification writes.
+    searches it), get_checkpointer_manager, and ask_user's wait and notification writes.
     Not patched: get_tool_registry and create_executor_middleware, whose stub would drop
     spawn_subagent. model overrides script when given.
     """

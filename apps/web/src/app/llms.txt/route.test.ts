@@ -19,13 +19,14 @@ describe("GET /llms.txt", () => {
       .filter((line) => line.startsWith("- ["));
     expect(entryLines.length).toBeGreaterThan(500);
 
-    // Spot-checks: a learn term, a comparison, an alternative, a combo, a persona.
+    // Spot-checks: a learn term, a comparison, an alternative, a combo, a persona, a feature.
     for (const url of [
       "https://heygaia.io/learn/ai-agent",
       "https://heygaia.io/compare/chatgpt",
       "https://heygaia.io/alternative-to/notion",
       "https://heygaia.io/automate/gmail-slack",
       "https://heygaia.io/for/startup-founders",
+      "https://heygaia.io/features/mobile",
     ]) {
       expect(entryLines.some((line) => line.includes(`](${url})`))).toBe(true);
     }

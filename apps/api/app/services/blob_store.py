@@ -27,7 +27,6 @@ from fastapi import HTTPException
 import httpx
 from pydantic import BaseModel, Field
 
-from app.config.cloudinary import require_cloudinary
 from app.config.deployment import BlobStoreKind
 from app.config.settings import settings
 from app.constants.files import (
@@ -48,6 +47,7 @@ from app.constants.files import (
 )
 from app.constants.vfs import SAFE_PATH_ID_PATTERN
 from app.models.integrations.cloudinary import CloudinaryDestroyResult, CloudinaryUploadResult
+from app.services.cloudinary_config import require_cloudinary
 from app.utils.errors import AppError
 from shared.py.wide_events import log
 

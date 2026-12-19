@@ -58,7 +58,12 @@ class TestActivateMcpTools:
         client.ensure_connected.assert_awaited_once_with("abc123")
         render.assert_awaited_once_with("abc123", "user1", ["tool_0", "tool_1"])
         assert activated == ActivatedTools(
-            total=2, bind=[], preload=["tool_0", "tool_1"], docs="DOCS", preload_capped=False
+            total=2,
+            bind=[],
+            preload=["tool_0", "tool_1"],
+            docs="DOCS",
+            preload_capped=False,
+            tool_names=["tool_0", "tool_1"],
         )
 
     async def test_a_server_with_no_tools_is_not_reported_as_capped(self) -> None:
@@ -147,6 +152,20 @@ class TestActivationHeader:
             "Integration 'posthog' is now active with 11 tools. "
             f"It exposes more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded — "
             "find the ones this task needs with retrieve_tools. "
+            "Anything you spawn inherits the bound tools.\n\n"
+        )
+
+    def test_remaining_tool_names_under_the_cap_have_no_overflow_suffix(self) -> None:
+        header = _activation_header(
+            "gmail",
+            ActivatedTools(5, [], [], "", tool_names=[f"TOOL_{i}" for i in range(5)]),
+            True,
+        )
+
+        assert header == (
+            "Integration 'gmail' is now active with 5 tools. "
+            "Use retrieve_tools to bind the ones this task needs. "
+            "Other gmail tools by name: TOOL_0, TOOL_1, TOOL_2, TOOL_3, TOOL_4. "
             "Anything you spawn inherits the bound tools.\n\n"
         )
 

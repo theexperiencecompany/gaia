@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
@@ -82,7 +82,9 @@ def _user(
     briefs: BriefingSchedule | None = None,
 ) -> UserDocument:
     """Store a user and their briefing schedule, as the repositories hold them; return the user."""
-    seams.user = UserDocument(id=USER_ID, timezone=timezone, quiet_hours=quiet_hours)
+    seams.user = UserDocument(
+        email="user@example.com", id=USER_ID, timezone=timezone, quiet_hours=quiet_hours
+    )
     seams.store.schedule = briefs or BriefingSchedule()
     return seams.user
 
@@ -117,7 +119,9 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[Seams]:
         is_paid=AsyncMock(return_value=True),
         capture=MagicMock(),
         store=BriefingStateDocument(user_id=USER_ID),
-        user=UserDocument(id=USER_ID, timezone=_TZ, quiet_hours=DEFAULT_QUIET_HOURS),
+        user=UserDocument(
+            email="user@example.com", id=USER_ID, timezone=_TZ, quiet_hours=DEFAULT_QUIET_HOURS
+        ),
     )
 
     async def state_for(user_id: str) -> BriefingStateDocument:
@@ -172,9 +176,16 @@ class TestBriefsAreSpreadAcrossTheirHour:
         """Every brief fired at minute 0 of its hour, the whole hour's users in one second."""
         crons = {
             run_times.briefing_cron(
-                DAILY_BRIEFING_WORKFLOW_KEY, UserDocument(id=u), BriefingSchedule()
+                DAILY_BRIEFING_WORKFLOW_KEY,
+                UserDocument(email="user@example.com", id=u),
+                BriefingSchedule(),
             )
-            for u in ("user-a", "user-b", "user-c", "user-d")
+            for u in (
+                "fc95297aa4f56781f0decb7d",
+                "eb1c58aa404f0ada5e83d6c2",
+                "737504aa40700b13a13fb064",
+                "7544d32245b8a800eaefb7aa",
+            )
         }
 
         assert len(crons) > 1
@@ -215,7 +226,7 @@ class TestResyncBriefingSchedules:
             _user(seams, QuietHours(enabled=True, start_hour=0, end_hour=10))
         )
 
-        seams.was_delivered.assert_awaited_once_with(USER_ID, "2026-10-14", "daily")
+        seams.was_delivered.assert_awaited_once_with(USER_ID, date(2026, 10, 14), "daily")
         assert _moves(seams.update)["wf-daily_briefing"][2] == _TOMORROW_START
 
     async def test_a_brief_already_in_place_does_not_stop_the_other_moving(

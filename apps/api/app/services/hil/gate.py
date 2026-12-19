@@ -25,10 +25,11 @@ from pydantic_core import to_jsonable_python
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
-from app.agents.tools.execute.effect import effect_refusal, run_effect
+from app.agents.tools.execute.effect import effect_refusal, run_effect, tool_effect
 from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.browser import BROWSER_TOOLS
 from app.constants.hil import (
     ASK_DRAFT_UNREADABLE,
     ASK_INSTRUCTIONS_UNREADABLE,
@@ -38,6 +39,7 @@ from app.constants.hil import (
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
     RULE_SETTING_TOOLS,
+    BackgroundOwner,
     HILToolMessageStatus,
     PermissionScope,
 )
@@ -46,7 +48,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository, new_
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
-from app.models.execute_models import AllowedEffect, DispatchError
+from app.models.execute_models import AllowedEffect, DispatchError, ToolEffect
 from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
@@ -91,6 +93,7 @@ from app.services.hil.policy import (
 )
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
+    APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     RULE_NOT_ASKED_REFUSAL,
@@ -154,10 +157,10 @@ class GateContext:
     # A background run has no live client watching: its cards publish at once, not at the run's end.
     background: bool
     # Background owner parked on any approval this run registers, for the resume
-    # driver: ("workflow"|"todo", the workflow/todo id). Empty on live runs,
+    # driver: ("workflow"|"todo", the workflow/todo id). None on live runs,
     # which resume through the executor inbox instead of re-enqueueing.
-    owner_run_type: str = ""
-    owner_id: str = ""
+    owner_run_type: BackgroundOwner | None = None
+    owner_id: str | None = None
     # The chat the user lived before and in their turn, in order, inherited from comms:
     # what a bare "send it" answers, which a run started by that turn never said itself.
     conversation: tuple[ConversationLine, ...] = ()
@@ -215,7 +218,28 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             tool_name=call.name,
         )
         return _gate_error_message(call)
+    if (refusal := await _app_write_refusal(configurable, context, call)) is not None:
+        return refusal
+    return await _policy_verdict(request, configurable, context, call)
 
+
+async def _app_write_refusal(
+    configurable: AgentConfigurable, context: GateContext, call: GatedCall
+) -> ToolMessage | None:
+    """Refuse every call that could change an app when the run only reads from them; None clears it."""
+    if not configurable.get("apps_read_only") or not await _changes_an_app(context.user_id, call):
+        return None
+    log.info(f"{LogTag.HIL} Apps-read-only run refused an app write", tool_name=call.name)
+    return _tool_message(call, APPS_READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+
+
+async def _policy_verdict(
+    request: ToolCallRequest,
+    configurable: AgentConfigurable,
+    context: GateContext,
+    call: GatedCall,
+) -> ToolMessage | None:
+    """Decide the rule and policy verdict for a call no run-level restriction refused."""
     if call.name in RULE_SETTING_TOOLS and not await _user_asked_for_a_rule(request, context, call):
         log.info(
             f"{LogTag.HIL} Run refused a standing rule the user never asked for",
@@ -322,6 +346,7 @@ async def _decide_ledger(
             account=call.account,
             summary=summary,
             preview=clip_text(json.dumps(call.args, default=str), 500),
+            about=integration_name,
             owner_agent=str(owner),
             proposing_run_id=context.stream_id,
             owner_run_type=context.owner_run_type,
@@ -410,7 +435,7 @@ async def _user_asked_for_a_rule(
     A bare approval word answers a card and asks for nothing, whatever a grant quotes. Only the
     user's own turns count, with no standing permission or history: nothing grants a rule but them.
     """
-    if not context.user_messages or read_plain_reply(context.user_messages[-1], ()) is not None:
+    if not context.user_messages or read_plain_reply(context.user_messages[-1]) is not None:
         return False
     try:
         # pragma: no mutate start — a rule tool's headline names no account and no time
@@ -465,8 +490,9 @@ def read_gate_context(request: ToolCallRequest) -> GateContext | None:
     conversation = _conversation_of(configurable.get("recent_conversation"))
     # Background owner for the resume driver: stamped on any approval this run
     # registers so the verdict can wake the right unit of work. Live runs leave
-    # it empty — they resume through the executor inbox, never re-enqueueing.
-    owner_run_type, owner_id = "", ""
+    # it unset — they resume through the executor inbox, never re-enqueueing.
+    owner_run_type: BackgroundOwner | None = None
+    owner_id: str | None = None
     if background:
         workflow_id = configurable.get("workflow_id") or ""
         todo_id = configurable.get("active_todo_id") or ""
@@ -619,6 +645,25 @@ def _judged_call(
             tool_schema=tool_schema(tool),
         )
     return draft_send_call(sent.draft, summary)
+
+
+async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
+    """Whether the call could write to, send from or change an app the user connected.
+
+    A browser tool drives the user's signed-in web apps and its page actions never come
+    back through this gate, so a restricted run refuses every one of them. An app's own
+    tool (Composio or MCP) counts unless it is classified read-only; a name nothing
+    resolves cannot run either, so it changes nothing.
+    """
+    if call.name in BROWSER_TOOLS:
+        return True
+    resolved = await resolve_tool(user_id, call.name)
+    if resolved is None:
+        return False
+    # Resolution canonicalizes aliases such as browser-open, so the name it reports is the check.
+    return resolved.name in BROWSER_TOOLS or (
+        resolved.is_integration and await tool_effect(resolved) is ToolEffect.WRITE
+    )
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:
@@ -833,7 +878,7 @@ def _tool_message(call: GatedCall, content: str, status: HILToolMessageStatus) -
 def _user_clock(request: ToolCallRequest) -> UserClock:
     """Return the run's home clock, so a description says "tomorrow" on the user's calendar."""
     configurable: AgentConfigurable = configurable_of(request)
-    return UserClock.current(Timezone.parse(configurable.get("user_timezone")))
+    return UserClock.current(Timezone.parse_strict(configurable.get("user_timezone")))
 
 
 async def _integration_name_for(

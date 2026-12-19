@@ -27,7 +27,7 @@ from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY
 from app.constants.email import MessageFieldLiteral
 from app.constants.log_tags import LogTag
 from app.constants.offload import OFFLOAD_MIN_MESSAGES
-from app.models.agent_config import read_agent_configurable
+from app.models.agent_config import home_timezone_from_config, read_agent_configurable
 from app.models.agent_models import current_run_config, current_stream_writer
 from app.models.common_models import GatherContextInput
 from app.models.composio_schemas.gmail import (
@@ -76,7 +76,7 @@ from app.services.composio.proxy_client import ProxyMethod, ProxyRequest, proxy_
 from app.services.contact_service import build_contact_index
 from app.utils.concurrency import ContextThreadPoolExecutor, run_on_captured_loop
 from app.utils.errors import AppError
-from app.utils.timezone import Timezone, home_timezone_from_config
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 # =============================================================================

@@ -26,6 +26,7 @@ from app.agents.prompts.playbook_prompts import (
 )
 from app.agents.tools.playbook_tools import read_run_record as read_run_record_tool
 from app.agents.tools.run_record import append_call
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.constants.agents import (
     PLAYBOOK_FALLBACK_CONTEXT_KEY,
     PLAYBOOK_HEAL_ATTEMPT_LIMIT,
@@ -55,7 +56,13 @@ from app.models.playbook_models import (
     ToolStep,
 )
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.models.workflow_execution_models import RecordedCall
+from app.models.workflow_execution_models import (
+    RecordedCall,
+    RunEndReason,
+    RunMode,
+    RunPathReason,
+    WorkflowExecutionDocument,
+)
 from app.models.workflow_models import (
     PlaybookDiscard,
     TriggerConfig,
@@ -101,6 +108,7 @@ from app.workers.tasks.workflow_tasks import (
 )
 from shared.py.conversation_wire import ReplyOutcome, ToolDataEntry
 from tests.unit.services.conversation.log_helpers import EMPTY
+from tests.workflow_run_ledger import RunLedger
 
 MODULE = "app.workers.tasks.workflow_tasks"
 EXECUTION_SERVICE = "app.services.workflow.execution_service"
@@ -109,7 +117,9 @@ USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
 @pytest.fixture(autouse=True)
 def _onboarded_user() -> Iterator[None]:
-    user = UserDocument.model_validate({"onboarding": {"completed": True}})
+    user = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with patch(f"{MODULE}.user_repository.get", AsyncMock(return_value=user)):
         yield
 
@@ -125,6 +135,9 @@ def _no_run_link() -> Iterator[None]:
     """Mint no run link: these assert the delivered text as the run wrote it."""
     with patch(f"{MODULE}.attach_link", AsyncMock(return_value=None)):
         yield
+
+
+_EVERY_FIVE_MINUTES = TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="*/5 * * * *")
 
 
 def _workflow() -> Workflow:
@@ -143,7 +156,7 @@ def _workflow() -> Workflow:
                 category="calendar",
             )
         ],
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
     )
 
 
@@ -192,6 +205,8 @@ class _Harness:
         self.execution.execution_id = "exec_1"
         self.complete_execution = AsyncMock()
         self.create_execution = AsyncMock(return_value=self.execution)
+        #: The one insert that records a fire that never ran, already closed.
+        self.skipped_row = AsyncMock(side_effect=lambda document: document)
         self.chat = _agent_run("agent_tool")
         self.playbook_run = AsyncMock()
         self.get_for_workflow = AsyncMock(return_value=None)
@@ -250,11 +265,9 @@ class _Harness:
             patch(f"{MODULE}.create_execution", self.create_execution),
             patch(f"{MODULE}.complete_execution", self.complete_execution),
             # A fire that never ran is recorded through execution_service's own helper.
-            patch(f"{EXECUTION_SERVICE}.create_execution", self.create_execution),
-            patch(f"{EXECUTION_SERVICE}.complete_execution", self.complete_execution),
             patch(
-                f"{MODULE}.WorkflowService",
-                MagicMock(increment_execution_count=AsyncMock()),
+                f"{EXECUTION_SERVICE}.workflow_executions_repository.record_skipped",
+                self.skipped_row,
             ),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.execute_workflow_as_playbook", self.playbook_run),
@@ -323,7 +336,14 @@ class _Harness:
 
     def summary(self) -> str:
         """Report what the execution record says this fire did."""
+        if self.skipped_row.await_args:
+            return str(self.skipped().summary)
         return str(self.complete_execution.await_args.kwargs["summary"])
+
+    def skipped(self) -> WorkflowExecutionDocument:
+        """Return the row recorded for a fire that never ran."""
+        self.skipped_row.assert_awaited_once()
+        return self.skipped_row.await_args.args[0]
 
     def discard_record(self) -> PlaybookDiscard:
         """Report what this fire wrote onto the workflow about the shortcut it dropped."""
@@ -369,6 +389,55 @@ async def test_replay_runs_when_the_workflow_hash_matches() -> None:
     harness.chat.assert_not_awaited()
     trace = harness.complete_execution.call_args.kwargs["trace"]
     assert [call.tool_name for call in trace] == ["list_events"]
+
+
+async def test_a_replay_is_recorded_on_its_run_with_the_playbook_it_replayed(
+    run_ledger: RunLedger,
+) -> None:
+    workflow = _workflow()
+    harness = _Harness(workflow)
+    harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+    harness.playbook_run = AsyncMock(
+        return_value=("conv_1", PlaybookRunResult(ok=True, text="Agenda sent.", llm_calls=1))
+    )
+
+    await _fire(harness)
+
+    assert run_ledger.run_path.await_args_list == [
+        call(
+            "exec_1",
+            run_mode=RunMode.REPLAY,
+            playbook_id="pb_1",
+            playbook_reason=RunPathReason.WORKFLOW_HASH_MATCH,
+        )
+    ]
+    assert harness.complete_execution.await_args.kwargs.get("end_reason") is None
+
+
+async def test_a_run_with_no_playbook_is_recorded_as_the_agents(run_ledger: RunLedger) -> None:
+    harness = _Harness(_workflow())
+
+    await _fire(harness)
+
+    assert run_ledger.run_path.await_args_list == [
+        call(
+            "exec_1",
+            run_mode=RunMode.AGENT,
+            playbook_id=None,
+            playbook_reason=RunPathReason.NO_PLAYBOOK,
+        )
+    ]
+
+
+async def test_a_run_the_agent_fails_is_closed_as_the_agents_error(run_ledger: RunLedger) -> None:
+    harness = _Harness(_workflow())
+    harness.chat = AsyncMock(side_effect=RuntimeError("gmail exploded"))
+
+    with pytest.raises(RuntimeError, match="^gmail exploded$"):
+        await _fire(harness)
+
+    closed = harness.complete_execution.await_args.kwargs
+    assert (closed["status"], closed["end_reason"]) == ("failed", RunEndReason.AGENT_ERROR)
 
 
 async def test_the_agent_runs_when_the_workflow_hash_no_longer_matches() -> None:
@@ -436,9 +505,9 @@ async def test_a_distrusted_playbook_sends_the_fire_to_the_agent_to_heal(
 
 
 async def test_a_playbook_lookup_failure_still_runs_the_workflow() -> None:
-    """A playbooks-collection outage must cost the replay, never the user's run."""
+    """A playbook store outage must cost the replay, never the user's run."""
     harness = _Harness(_workflow())
-    harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("mongo down"))
+    harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("database down"))
 
     await _fire(harness)
 
@@ -636,17 +705,17 @@ async def test_a_failed_outcome_write_after_a_replay_still_records_its_calls() -
     harness = _Harness(workflow)
     harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
     harness.playbook_run = AsyncMock(return_value=_stopped_replay())
-    harness.record_run_outcome = AsyncMock(side_effect=ConnectionError("mongo away"))
+    harness.record_run_outcome = AsyncMock(side_effect=ConnectionError("database away"))
 
     with (
         patch(f"{MODULE}.notification_service.notify", AsyncMock()),
-        pytest.raises(PlaybookFallbackFailed, match="^mongo away$"),
+        pytest.raises(PlaybookFallbackFailed, match="^database away$"),
     ):
         await _fire(harness)
 
     kwargs = harness.complete_execution.await_args.kwargs
     assert kwargs["status"] == "failed"
-    assert kwargs["error_message"] == "mongo away"
+    assert kwargs["error_message"] == "database away"
     assert [call.tool_name for call in kwargs["trace"]] == ["list_events"]
     harness.chat.assert_not_awaited()
 
@@ -925,7 +994,7 @@ class TestPlaybookWideEvent:
     ) -> None:
         """Both fall back to the agent, so only the reason tells them apart."""
         harness = _Harness(_workflow())
-        harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("mongo down"))
+        harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("database down"))
 
         await _fire(harness)
 
@@ -1166,7 +1235,7 @@ class TestReplayCompletionNotification:
         assert (
             item.user_id,
             item.source,
-            item.source_id,
+            item.workflow_id,
             item.source_title,
             item.conversation_id,
             item.text,
@@ -1267,7 +1336,7 @@ class TestStalePlaybookIsDiscarded:
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
-        harness.delete_revision = AsyncMock(side_effect=RuntimeError("mongo away"))
+        harness.delete_revision = AsyncMock(side_effect=RuntimeError("database away"))
 
         result = await _fire(harness)
 
@@ -1499,7 +1568,6 @@ class _LockedReplayHarness(_Harness):
         self.work_finished = AsyncMock()
         self.cards = AsyncMock(return_value=[])
         self.notify = AsyncMock()
-        self.increment = AsyncMock()
         self.get_user = AsyncMock(
             return_value=AuthenticatedUser(user_id=workflow.user_id, timezone="UTC")
         )
@@ -1526,10 +1594,6 @@ class _LockedReplayHarness(_Harness):
             for patcher in super().patches()
             if patcher.attribute not in {"execute_workflow_as_playbook", "WorkflowService"}
         ] + [
-            patch(
-                f"{MODULE}.WorkflowService",
-                MagicMock(increment_execution_count=self.increment),
-            ),
             patch(f"{MODULE}.run_playbook", self.run_playbook),
             patch(f"{MODULE}.accept", self.fire_logged),
             patch(f"{MODULE}.record_work_carried", self.work_started),
@@ -1598,24 +1662,11 @@ class TestTheFireIsAdmittedToItsConversation:
 
         await _fire(harness)
 
-        harness.complete_execution.assert_awaited_once()
-        kwargs = harness.complete_execution.await_args.kwargs
-        assert kwargs["status"] == "skipped"
-        assert kwargs["summary"] == OVERLAPPED_SUMMARY
-        assert kwargs["conversation_id"] == "conv_1"
-        assert kwargs.get("trace") is None, "nothing ran, so there is nothing to replay from"
-        assert "stream_9:task_9" not in kwargs["summary"]
-
-    async def test_a_held_lock_counts_as_an_unsuccessful_fire(self) -> None:
-        workflow = _workflow()
-        harness = _LockedReplayHarness(workflow, lock_free=False, holder="stream_9:task_9")
-        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
-
-        await _fire(harness)
-
-        harness.increment.assert_awaited_once_with(
-            workflow.id, workflow.user_id, is_successful=False
-        )
+        skipped = harness.skipped()
+        assert (skipped.status, skipped.summary) == ("skipped", OVERLAPPED_SUMMARY)
+        assert skipped.conversation_id == "conv_1"
+        assert skipped.trace == [], "nothing ran, so there is nothing to replay from"
+        harness.complete_execution.assert_not_awaited()
 
     async def test_a_held_lock_tells_the_user_nothing(self) -> None:
         """The run holding the lock delivers the result; a second notification of either kind would be the very duplicate this lock exists to stop."""
@@ -1664,7 +1715,9 @@ class TestTheFireIsAdmittedToItsConversation:
         assert all(call.kwargs.get("conversation_id") == "conv_1" for call in warnings)
 
     async def test_a_held_lock_still_arms_the_next_occurrence(self) -> None:
-        workflow = _workflow().model_copy(update={"repeat": "*/5 * * * *", "activated": True})
+        workflow = _workflow().model_copy(
+            update={"trigger_config": _EVERY_FIVE_MINUTES, "activated": True}
+        )
         harness = _LockedReplayHarness(workflow, lock_free=False, holder="stream_9:task_9")
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
         harness.scheduler.claim_task_for_execution = AsyncMock(return_value=True)
@@ -1990,6 +2043,26 @@ class TestEveryFireIsChargedAndLookedUpForItsOwnOwner:
             call(USER_ID, "trigger_workflow_executions")
         ]
 
+    async def test_a_fire_over_its_run_quota_records_no_failed_run_and_keeps_its_batch(
+        self,
+    ) -> None:
+        """222k quota refusals were stored as failed runs, and each one had already drained its trigger events."""
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.tiered_limit = AsyncMock(
+            side_effect=RateLimitExceededException(
+                feature="trigger_workflow_executions", plan_required="pro"
+            )
+        )
+
+        result = await _fire_with_context(harness, {"trigger_batch_key": "batch_1"})
+
+        assert "skipped" in result
+        harness.create_execution.assert_not_awaited()
+        harness.complete_execution.assert_not_awaited()
+        harness.drain.assert_not_awaited()
+        harness.chat.assert_not_awaited()
+
     async def test_the_shortcut_is_looked_up_for_this_workflow_and_this_user(
         self,
     ) -> None:
@@ -2006,7 +2079,7 @@ class TestEveryFireIsChargedAndLookedUpForItsOwnOwner:
     ) -> None:
         workflow = _workflow()
         harness = _Harness(workflow)
-        harness.get_for_workflow = AsyncMock(side_effect=ConnectionError("mongo away"))
+        harness.get_for_workflow = AsyncMock(side_effect=ConnectionError("database away"))
 
         await _fire(harness)
 
@@ -2014,7 +2087,7 @@ class TestEveryFireIsChargedAndLookedUpForItsOwnOwner:
             f"{LogTag.WORKFLOW} playbook lookup failed; running the workflow agentically",
             workflow_id="wf_1",
             error_type="ConnectionError",
-            error="mongo away",
+            error="database away",
         )
         assert harness.chat.await_args_list == [_agent_call(harness)]
         assert harness.summary() == AGENT_RUN_SUMMARY
@@ -2061,12 +2134,12 @@ class TestDiscardingAShortcutSaysWhichOneAndWhy:
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
-        harness.delete_revision = AsyncMock(side_effect=ConnectionError("mongo away"))
+        harness.delete_revision = AsyncMock(side_effect=ConnectionError("database away"))
 
         await _fire(harness)
 
         harness.log.warning.assert_any_call(
-            f"{LogTag.WORKER} Playbook delete failed; it stays on file for now",
+            f"{LogTag.WORKER} Playbook discard failed; it stays on file for now",
             workflow_id="wf_1",
             playbook_id="pb_1",
             reason="stale_workflow_hash",
@@ -2484,14 +2557,12 @@ class TestTheReplayRunsAsTheWorkflowsOwnerInItsOwnConversation:
             lock_holder="stream_9:task_9",
             holder_awaiting_approval=False,
         )
-        assert harness.complete_execution.await_args_list == [
-            call(
-                execution_id="exec_1",
-                status="skipped",
-                summary=OVERLAPPED_SUMMARY,
-                conversation_id="conv_1",
-            )
-        ]
+        skipped = harness.skipped()
+        assert (skipped.status, skipped.summary, skipped.conversation_id) == (
+            "skipped",
+            OVERLAPPED_SUMMARY,
+            "conv_1",
+        )
 
 
 @pytest.mark.asyncio
@@ -2517,28 +2588,21 @@ class TestTheZoneAWorkflowRunsIn:
 
 @pytest.mark.asyncio
 class TestAFailureAfterAReplayIsStillTheWorkflowsOwn:
-    async def test_the_failed_fire_is_counted_for_this_workflow_and_user(self) -> None:
-        """The wrapped-with-trace failure path has its own call into the bookkeeping; a blank workflow there loses the count and the notice."""
+    async def test_the_failed_fire_notifies_for_this_workflow(self) -> None:
+        """The wrapped-with-trace failure path has its own call into the bookkeeping; a blank workflow there loses the notice."""
         workflow = _workflow()
         harness = _Harness(workflow)
-        increment = AsyncMock()
-        harness.extra = [
-            patch(
-                f"{MODULE}.WorkflowService",
-                MagicMock(increment_execution_count=increment),
-            )
-        ]
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
         harness.playbook_run = AsyncMock(return_value=_stopped_replay())
         harness.chat = AsyncMock(side_effect=RuntimeError("agent exploded"))
 
         with (
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+            patch(f"{MODULE}.notification_service.notify", AsyncMock()) as notify,
             pytest.raises(PlaybookFallbackFailed, match="^agent exploded$"),
         ):
             await _fire(harness)
 
-        assert increment.await_args_list == [call("wf_1", USER_ID, is_successful=False)]
+        notify.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -2562,7 +2626,7 @@ class TestTheDisabledFlagStartsFalseNotUnset:
 def _recurring(workflow: Workflow) -> Workflow:
     """Build the workflow shape a re-arm actually acts on: repeating and live."""
     return workflow.model_copy(
-        update={"repeat": "*/5 * * * *", "activated": True, "occurrence_count": 0}
+        update={"trigger_config": _EVERY_FIVE_MINUTES, "activated": True, "occurrence_count": 0}
     )
 
 
@@ -2618,15 +2682,6 @@ class TestTheScheduleZoneIsTheFallbackForABlankProfile:
             )
 
         assert resolved.timezone == Timezone.parse("Europe/Lisbon").value
-
-    async def test_a_blank_schedule_zone_is_not_treated_as_a_zone(self) -> None:
-        """A stored "   " must read as "never picked one", not as a name to parse."""
-        workflow = _workflow()
-        workflow.trigger_config.timezone = "   "
-        with patch(f"{MODULE}.log", MagicMock()):
-            resolved = _in_run_timezone(workflow, AuthenticatedUser(user_id=USER_ID))
-
-        assert resolved.timezone == Timezone.utc().value
 
 
 def _narration_failed_replay(reason: str) -> tuple[str, PlaybookRunResult]:
@@ -2772,19 +2827,19 @@ class TestADiscardedShortcutLeavesARecordOnTheWorkflow:
             "suspect_reason": "the mail body was empty",
         }
 
-    async def test_a_write_that_fails_is_named_and_never_fails_the_fire(self) -> None:
-        """The record is an explanation, not a precondition: losing it costs the answer six months from now, never the run happening today."""
+    async def test_a_record_that_fails_keeps_the_shortcut_and_never_fails_the_fire(self) -> None:
+        """The delete and its record land together, so a failed record leaves the shortcut on file; the run goes on."""
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
-        harness.update_workflow = AsyncMock(side_effect=ConnectionError("mongo away"))
+        harness.update_workflow = AsyncMock(side_effect=ConnectionError("database away"))
 
         await _fire(harness)
 
         harness.chat.assert_awaited_once()
         assert harness.summary() == SHORTCUT_DISCARDED_SUMMARY
         harness.log.warning.assert_any_call(
-            f"{LogTag.WORKER} Playbook discard not recorded on the workflow",
+            f"{LogTag.WORKER} Playbook discard failed; it stays on file for now",
             workflow_id="wf_1",
             playbook_id="pb_1",
             reason="stale_workflow_hash",
@@ -2811,7 +2866,7 @@ class TestAnAgentFireOverlapsToo:
 
         harness.chat.assert_not_awaited()
         harness.playbook_run.assert_not_awaited()
-        assert harness.complete_execution.await_args.kwargs["status"] == "skipped"
+        assert harness.skipped().status == "skipped"
 
     async def test_two_fires_admitted_at_once_take_turns(self) -> None:
         """The log refuses an overlapping run only after the quota charge; the admission key stops it before."""
@@ -2825,7 +2880,7 @@ class TestAnAgentFireOverlapsToo:
         assert harness.acquire.await_args.kwargs["nx"] is True
         harness.chat.assert_not_awaited()
         harness.tiered_limit.assert_not_awaited()
-        assert harness.complete_execution.await_args.kwargs["status"] == "skipped"
+        assert harness.skipped().status == "skipped"
 
     async def test_a_busy_conversation_gives_the_admission_back_at_once(self) -> None:
         workflow = _workflow()
@@ -2873,18 +2928,18 @@ class TestAnAgentFireOverlapsToo:
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.hold("task_9")
-        create = AsyncMock(return_value=harness.execution)
-        harness.extra.append(patch(f"{EXECUTION_SERVICE}.create_execution", create))
 
         await _fire(harness)
 
-        create.assert_awaited_once_with(
-            workflow_id="wf_1",
-            user_id=USER_ID,
-            trigger_type=TriggerType.MANUAL.value,
-            execution_id=None,
+        row = harness.skipped()
+        assert (row.workflow_id, row.user_id, row.trigger_type, row.status) == (
+            "wf_1",
+            USER_ID,
+            TriggerType.MANUAL.value,
+            "skipped",
         )
-        assert harness.complete_execution.await_args.kwargs["execution_id"] == "exec_1"
+        assert row.completed_at == row.started_at
+        harness.complete_execution.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -3201,12 +3256,10 @@ class TestTheAdmissionNamesWhatHoldsTheConversation:
     async def test_a_manual_fire_that_overlaps_keeps_the_id_it_answered_with(self) -> None:
         harness = _Harness(_workflow())
         harness.hold("task_9")
-        create = AsyncMock(return_value=harness.execution)
-        harness.extra.append(patch(f"{EXECUTION_SERVICE}.create_execution", create))
 
         await _fire_with_context(harness, {"execution_id": "exec_manual"})
 
-        assert create.await_args.kwargs["execution_id"] == "exec_manual"
+        assert harness.skipped().execution_id == "exec_manual"
 
 
 def _cancelled_replay() -> tuple[str, PlaybookRunResult]:
@@ -3238,3 +3291,98 @@ async def test_a_replay_never_checks_its_own_playbook_as_freshly_frozen(
     await _fire(harness)
 
     assert distrust.await_args.kwargs == {"healing": True}
+
+
+def _recorded_paths(run_ledger: RunLedger) -> list[tuple[RunMode, RunPathReason]]:
+    """Return the (mode, reason) pairs a fire wrote onto its run, in order."""
+    return [
+        (recorded.kwargs["run_mode"], recorded.kwargs["playbook_reason"])
+        for recorded in run_ledger.run_path.await_args_list
+    ]
+
+
+class TestEveryPathIsRecordedOnItsRun:
+    async def test_a_wait_met_fire_is_recorded_as_the_agents(self, run_ledger: RunLedger) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+
+        await _fire_with_context(harness, {"wait_met": "The user just connected Gmail."})
+
+        assert _recorded_paths(run_ledger) == [(RunMode.AGENT, RunPathReason.WAIT_MET)]
+
+    async def test_a_playbook_lookup_failure_is_recorded_as_the_agents(
+        self, run_ledger: RunLedger
+    ) -> None:
+        harness = _Harness(_workflow())
+        harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("database down"))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [(RunMode.AGENT, RunPathReason.LOOKUP_FAILED)]
+
+    async def test_a_stale_playbook_is_recorded_as_the_agents(self, run_ledger: RunLedger) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [(RunMode.AGENT, RunPathReason.STALE_WORKFLOW_HASH)]
+
+    async def test_a_playbook_out_of_heal_attempts_is_recorded_as_the_agents(
+        self, run_ledger: RunLedger
+    ) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(
+            return_value=_distrusted(workflow, PLAYBOOK_HEAL_ATTEMPT_LIMIT)
+        )
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [
+            (RunMode.AGENT, RunPathReason.HEAL_ATTEMPTS_EXHAUSTED)
+        ]
+
+    async def test_a_heal_run_is_recorded_as_a_heal(self, run_ledger: RunLedger) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_distrusted(workflow))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [(RunMode.HEAL, RunPathReason.HEAL)]
+
+    @pytest.mark.parametrize(
+        ("result", "reason"),
+        [
+            (
+                PlaybookRunResult(ok=False, failure="stopped at step 2", llm_calls=0),
+                RunPathReason.REPLAY_STOPPED,
+            ),
+            (
+                PlaybookRunResult(
+                    ok=True,
+                    text="t",
+                    suspect="empty",
+                    suspect_source="record",
+                    trace=[],
+                    llm_calls=1,
+                ),
+                RunPathReason.REPLAY_SUSPECT,
+            ),
+        ],
+        ids=["stopped", "suspect"],
+    )
+    async def test_a_replay_handed_to_the_agent_is_recorded_as_a_replay_fallback(
+        self, run_ledger: RunLedger, result: PlaybookRunResult, reason: RunPathReason
+    ) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+        harness.playbook_run = AsyncMock(return_value=("conv_1", result))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger)[-1] == (RunMode.REPLAY_FALLBACK, reason)

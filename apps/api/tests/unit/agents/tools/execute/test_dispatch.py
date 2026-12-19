@@ -22,20 +22,28 @@ import pytest
 from app.agents.tools.execute.dispatch import (
     ToolExecutionResult,
     ToolSpace,
+    _doc_account_segment,
+    _doc_create_guard,
     dispatch_config_for,
     dispatch_tool,
 )
-from app.agents.tools.execute.effect_claims import StoredEffect
+from app.agents.tools.execute.effect_claims import (
+    EffectClaim,
+    StoredEffect,
+    doc_create_key,
+)
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind
+from app.models.agent_config import ComposioAccountSelection
+from app.models.execute_models import AccountChoice, AllowedEffect, DispatchError, DispatchErrorKind
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
 from tests.helpers import captured_wide_event
+from tests.integration_account_factories import EXPIRED_AT
 
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -208,7 +216,7 @@ class TestAccountChoice:
     async def test_an_expired_account_is_refused_and_offered_back_while_another_works(
         self, account_record: AsyncMock, reconnect_prompt: AsyncMock
     ) -> None:
-        dead = PERSONAL.model_copy(update={"status": "expired"})
+        dead = PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})
         account_record.return_value = _gmail_accounts(WORK, dead)
         tool = _tool()
 
@@ -226,7 +234,7 @@ class TestAccountChoice:
         self, account_record: AsyncMock
     ) -> None:
         """No alternative exists, so the tool's own dead-account handling shows the connect card."""
-        dead = WORK.model_copy(update={"status": "expired"})
+        dead = WORK.model_copy(update={"expired_at": EXPIRED_AT})
         account_record.return_value = _gmail_accounts(dead)
         tool = _tool()
 
@@ -549,8 +557,30 @@ class TestObservedShapeRecording:
                 config=CONFIG,
                 space=ToolSpace(effect=AllowedEffect.READ_WRITE),
             )
-        record.assert_called_once_with("GMAIL_SEND_EMAIL", {"status": "sent"}, scope="global")
+        record.assert_called_once_with("GMAIL_SEND_EMAIL", {"status": "sent"}, integration_id=None)
         spawn.assert_called_once()
+
+    async def test_an_mcp_tools_shape_is_recorded_under_its_integration(self) -> None:
+        tool = _tool()
+        resolved = ResolvedTool(
+            tool.name, tool, is_integration=True, mcp_integration_id="custom-notes"
+        )
+        with (
+            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.record_observed_shape") as record,
+            patch(f"{MODULE}.spawn_logged_task"),
+        ):
+            await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="GMAIL_SEND_EMAIL",
+                data={"recipient": "a@b.c", "subject": "hi"},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE),
+            )
+        record.assert_called_once_with(
+            "GMAIL_SEND_EMAIL", {"status": "sent"}, integration_id="custom-notes"
+        )
 
     async def test_internal_tools_and_failures_record_nothing(self) -> None:
         tool = _tool(name="create_todo")
@@ -980,7 +1010,7 @@ REFUSALS = {
         warning="execute: account not usable",
         data={"recipient": "a@b.c", "subject": "hi"},
         account="boss@acme.com",
-        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"status": "expired"})),
+        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})),
     ),
     "expired_account": _Refusal(
         tool_name="GMAIL_SEND_EMAIL",
@@ -993,7 +1023,7 @@ REFUSALS = {
         warning="execute: account not usable",
         data={"recipient": "a@b.c", "subject": "hi"},
         account="Personal",
-        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"status": "expired"})),
+        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})),
     ),
 }
 
@@ -1326,6 +1356,304 @@ class TestASideEffectRunsOncePerCall:
         await _send_in_graph(tool, CONFIG)
 
         assert tool.ainvoke.await_count == 2
+
+
+class _CreateDocArgs(BaseModel):
+    title: str = Field(min_length=1)
+    markdown_text: str = Field(min_length=1)
+
+
+def _doc_tool() -> MagicMock:
+    tool = MagicMock()
+    tool.name = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
+    tool.tool_call_schema = _CreateDocArgs
+    tool.ainvoke = AsyncMock(
+        return_value={"document_id": "doc_1", "url": "https://docs.test/doc_1"}
+    )
+    return tool
+
+
+async def _create_in_graph(
+    tool: MagicMock,
+    config: RunnableConfig,
+    data: dict[str, object],
+    account: str | None = None,
+) -> ToolExecutionResult:
+    with (
+        patch(
+            f"{MODULE}.resolve_tool",
+            new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+        ),
+        patch(f"{MODULE}.capture"),
+    ):
+        return await dispatch_tool(
+            user_id=USER_ID,
+            tool_name="GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
+            data=data,
+            config=config,
+            account=account,
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE),
+        )
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestDocCreateOnce:
+    """The logical guard: a re-fired workflow must not create the same document twice."""
+
+    async def test_a_second_run_with_a_new_call_id_reuses_the_document(self) -> None:
+        tool = _doc_tool()
+        first_config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+        second_config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t2",
+                "execute_call_id": "call-2",
+                "workflow_id": "wf_1",
+            }
+        }
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        first = await _create_in_graph(tool, first_config, data)
+        second = await _create_in_graph(tool, second_config, data)
+
+        assert tool.ainvoke.await_count == 1
+        assert (
+            second.output
+            == first.output
+            == {
+                "document_id": "doc_1",
+                "url": "https://docs.test/doc_1",
+            }
+        )
+
+    async def test_different_content_creates_a_new_document(self) -> None:
+        tool = _doc_tool()
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+
+        await _create_in_graph(tool, config, {"title": "A", "markdown_text": "one"})
+        other: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t2",
+                "execute_call_id": "call-2",
+                "workflow_id": "wf_1",
+            }
+        }
+        await _create_in_graph(tool, other, {"title": "A", "markdown_text": "two"})
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_a_failed_provider_envelope_is_not_kept_as_a_create(self) -> None:
+        """A dead account answers {"successful": false} as a normal result; keeping it would serve the failure on every re-fire for a week."""
+        tool = _doc_tool()
+        tool.ainvoke = AsyncMock(return_value={"successful": False, "error": None, "data": None})
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+        other: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t2",
+                "execute_call_id": "call-2",
+                "workflow_id": "wf_1",
+            }
+        }
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        await _create_in_graph(tool, config, data)
+        await _create_in_graph(tool, other, data)
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_the_same_document_in_another_account_is_a_new_create(
+        self, account_record: AsyncMock
+    ) -> None:
+        """The logical key carries the non-primary account: Work's document must not answer for Personal."""
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL)
+        tool = _doc_tool()
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        def _config(thread: str, call: str) -> RunnableConfig:
+            return {
+                "configurable": {
+                    "user_id": USER_ID,
+                    "thread_id": thread,
+                    "execute_call_id": call,
+                    "workflow_id": "wf_1",
+                }
+            }
+
+        await _create_in_graph(tool, _config("t1", "call-1"), data)
+        await _create_in_graph(tool, _config("t2", "call-2"), data, account="Personal")
+        await _create_in_graph(tool, _config("t3", "call-3"), data, account="Personal")
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_switching_the_primary_recreates_in_the_new_primary(
+        self, account_record: AsyncMock
+    ) -> None:
+        """A primary change must not serve the former primary's document under the new primary."""
+        tool = _doc_tool()
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        def _config(thread: str, call: str) -> RunnableConfig:
+            return {
+                "configurable": {
+                    "user_id": USER_ID,
+                    "thread_id": thread,
+                    "execute_call_id": call,
+                    "workflow_id": "wf_1",
+                }
+            }
+
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL)
+        await _create_in_graph(tool, _config("t1", "call-1"), data)
+        await _create_in_graph(tool, _config("t2", "call-2"), data)
+        assert tool.ainvoke.await_count == 1
+
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL, primary="ca_personal")
+        await _create_in_graph(tool, _config("t3", "call-3"), data)
+        await _create_in_graph(tool, _config("t4", "call-4"), data)
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_without_a_workflow_the_create_is_not_guarded(self) -> None:
+        tool = _doc_tool()
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        await _create_in_graph(tool, CONFIG, data)
+        await _create_in_graph(tool, CONFIG, data)
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_dispatch_hands_its_call_claim_to_the_guard(self) -> None:
+        tool = _doc_tool()
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+
+        with patch(
+            f"{MODULE}._doc_create_guard",
+            new_callable=AsyncMock,
+            side_effect=_doc_create_guard,
+        ) as guard:
+            await _create_in_graph(tool, config, {"title": "Scope Doc", "markdown_text": "b"})
+
+        assert guard.await_args.args[0] == USER_ID
+        assert guard.await_args.args[1] == "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
+        assert isinstance(guard.await_args.args[4], EffectClaim)
+
+
+_DOC_TOOL = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
+_DOC_ARGS: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+_WF_CONFIG: RunnableConfig = {"configurable": {"workflow_id": "wf_1"}}
+
+
+def _choice(account_id: str, *, primary: bool) -> AccountChoice:
+    return AccountChoice(
+        selection=ComposioAccountSelection(toolkit="gmail", connected_account_id=account_id),
+        display_name=account_id,
+        is_primary=primary,
+        account_count=2,
+    )
+
+
+class TestDocAccountSegment:
+    def test_the_primary_account_keys_by_its_connected_id(self) -> None:
+        assert _doc_account_segment(None) == ""
+        assert _doc_account_segment(_choice("ca_work", primary=True)) == "ca_work"
+
+    def test_a_non_primary_account_keys_by_its_connected_id(self) -> None:
+        assert _doc_account_segment(_choice("ca_personal", primary=False)) == "ca_personal"
+
+
+class TestDocCreateGuard:
+    """The guard's keying and reuse, read directly off its return values."""
+
+    async def test_the_key_is_the_logical_document_identity(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None):
+            key, prior = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, None)
+
+        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS)
+        assert prior is None
+
+    async def test_the_account_segment_is_part_of_the_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            claimed.return_value = None
+            key, prior = await _doc_create_guard(
+                USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, None, "ca_personal"
+            )
+
+        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS, "ca_personal")
+        assert prior is None
+        claimed.assert_awaited_once_with(key)
+
+    async def test_no_user_means_no_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            key, prior = await _doc_create_guard(None, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, None)
+
+        assert (key, prior) == (None, None)
+        claimed.assert_not_awaited()
+
+    async def test_a_non_doc_tool_means_no_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            key, prior = await _doc_create_guard(
+                USER_ID, "GMAIL_SEND_EMAIL", _DOC_ARGS, _WF_CONFIG, None
+            )
+
+        assert (key, prior) == (None, None)
+        claimed.assert_not_awaited()
+
+    async def test_no_workflow_means_no_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            key, prior = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, {}, None)
+
+        assert (key, prior) == (None, None)
+        claimed.assert_not_awaited()
+
+    async def test_a_prior_create_is_reused_and_kept_under_the_call_claim(self) -> None:
+        prior_effect = StoredEffect(
+            resolved_name=_DOC_TOOL, output={"document_id": "doc_1"}, account="Personal"
+        )
+        claim = MagicMock()
+        claim.keep = AsyncMock()
+
+        with patch(
+            f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=prior_effect
+        ):
+            key, result = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, claim)
+
+        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS)
+        assert result is not None
+        assert result.ok is True
+        assert result.resolved_name == _DOC_TOOL
+        assert result.output == {"document_id": "doc_1"}
+        assert result.account == "Personal"
+        claim.keep.assert_awaited_once_with(prior_effect)
 
 
 @pytest.mark.usefixtures("fake_redis")

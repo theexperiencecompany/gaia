@@ -69,8 +69,8 @@ class MemoryEntry(ResponseModel):
     source_type: MemorySourceType = Field(
         default=MemorySourceType.CONVERSATION, description="Where this memory was ingested from"
     )
-    source_id: str | None = Field(
-        default=None, description="Source identifier (conversation ID, email ID, ...)"
+    source_conversation_id: str | None = Field(
+        default=None, description="The conversation this memory was learned from, while it exists"
     )
     created_at: datetime | None = Field(default=None, description="When the memory was created")
     updated_at: datetime | None = Field(

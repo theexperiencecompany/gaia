@@ -70,15 +70,15 @@ class TestPromoteUsageBadges:
             patch("shared.py.wide_events._loguru", recorder),
             patch(
                 f"{MODULE}.sync_activity_tiers",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
         ):
-            with pytest.raises(RuntimeError, match="mongo down"):
+            with pytest.raises(RuntimeError, match="database down"):
                 await promote_usage_badges({})
 
         event = recorder.events[0]
         assert event["task"] == "promote_usage_badges"
         assert event["outcome"] == "failed"
         assert event["final_level"] == "ERROR"
-        assert event["errors"][0]["error"] == "mongo down"
+        assert event["errors"][0]["error"] == "database down"
         assert event["errors"][0]["error_type"] == "RuntimeError"

@@ -10,7 +10,7 @@
 // alone would miss it until the tunnel is next started.
 
 import { session } from "electron";
-import { getSessionCookieName } from "../session";
+import { getSessionCookieName } from "../server-config";
 import { getBridgeHost } from "./host";
 
 /** Cookie-change causes that are NOT a sign-out: an "overwrite" (and its

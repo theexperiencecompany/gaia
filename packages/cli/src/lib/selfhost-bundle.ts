@@ -42,9 +42,39 @@ const RELEASE_BASE =
 
 const HTTP_NOT_FOUND = 404;
 
+function isSafeBundlePath(file: string): boolean {
+  if (!file || file.includes("\\") || file.includes("\0")) return false;
+  if (path.isAbsolute(file) || file.startsWith("/")) return false;
+  const segments = file.split("/");
+  return segments.every(
+    (segment) => segment !== "" && segment !== "." && segment !== "..",
+  );
+}
+
+function assertBundlePath(file: string): void {
+  if (!isSafeBundlePath(file)) {
+    throw new Error(`Refusing unsafe bundle path: ${JSON.stringify(file)}`);
+  }
+}
+
+function assertPathInside(root: string, relative: string): string {
+  assertBundlePath(relative);
+  const resolvedRoot = path.resolve(root);
+  const target = path.resolve(resolvedRoot, relative);
+  if (
+    target !== resolvedRoot &&
+    !target.startsWith(`${resolvedRoot}${path.sep}`)
+  ) {
+    throw new Error(`Refusing bundle path outside install root: ${relative}`);
+  }
+  return target;
+}
+
 const ManifestSchema = z.object({
   version: z.string(),
-  files: z.array(z.string()),
+  files: z.array(z.string()).refine((files) => files.every(isSafeBundlePath), {
+    message: "bundle manifest contains an unsafe path",
+  }),
 });
 
 export type BundleManifest = z.infer<typeof ManifestSchema>;
@@ -81,6 +111,18 @@ export function bundleAssetUrls(
   const base = (
     env[BUNDLE_BASE_URL_ENV] ?? `${RELEASE_BASE}/${gitTag}`
   ).replace(/\/+$/, "");
+  const parsed = new URL(base);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(
+    parsed.hostname,
+  );
+  if (
+    parsed.protocol !== "https:" &&
+    !(parsed.protocol === "http:" && loopback)
+  ) {
+    throw new Error(
+      `${BUNDLE_BASE_URL_ENV} must use https:// (plain http is allowed only for loopback)`,
+    );
+  }
   return {
     asset,
     bundle: `${base}/${asset}`,
@@ -124,6 +166,44 @@ export function readBundleManifest(dir: string): BundleManifest | null {
  * Unpack a verified bundle into an empty staging directory.
  * @throws Error when the bundle is for another release or misses a file it lists.
  */
+async function assertArchiveEntriesSafe(archive: Buffer): Promise<void> {
+  const listing = await execa("tar", ["-tzf", "-"], { input: archive });
+  for (const entry of listing.stdout.split("\n")) {
+    if (!entry) continue;
+    const withoutSlash = entry.endsWith("/") ? entry.slice(0, -1) : entry;
+    assertBundlePath(withoutSlash);
+  }
+}
+
+function findMissingOrUnsafeEntries(
+  stagingDir: string,
+  files: string[],
+): string[] {
+  const missing: string[] = [];
+  for (const file of files) {
+    const target = assertPathInside(stagingDir, file);
+    const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (!stat) {
+      missing.push(file);
+      continue;
+    }
+    if (!stat.isFile()) {
+      throw new Error(`Refusing non-regular bundle entry: ${file}`);
+    }
+    for (
+      let parent = path.dirname(target);
+      parent !== path.resolve(stagingDir);
+      parent = path.dirname(parent)
+    ) {
+      const parentStat = fs.lstatSync(parent, { throwIfNoEntry: false });
+      if (parentStat && !parentStat.isDirectory()) {
+        throw new Error(`Refusing symlinked bundle directory: ${file}`);
+      }
+    }
+  }
+  return missing;
+}
+
 export async function unpackBundle(
   archive: Buffer,
   stagingDir: string,
@@ -131,6 +211,7 @@ export async function unpackBundle(
 ): Promise<BundleManifest> {
   await fsp.rm(stagingDir, { recursive: true, force: true });
   await fsp.mkdir(stagingDir, { recursive: true });
+  await assertArchiveEntriesSafe(archive);
   await execa("tar", ["-xzf", "-", "-C", stagingDir], { input: archive });
   const manifest = readBundleManifest(stagingDir);
   if (!manifest) {
@@ -141,9 +222,7 @@ export async function unpackBundle(
       `The setup files downloaded for GAIA ${imageTag} are for GAIA ${manifest.version}, not ${imageTag}.`,
     );
   }
-  const missing = manifest.files.filter(
-    (file) => !fs.existsSync(path.join(stagingDir, file)),
-  );
+  const missing = findMissingOrUnsafeEntries(stagingDir, manifest.files);
   if (missing.length > 0) {
     throw new Error(
       `The setup files for GAIA ${imageTag} are missing ${missing.join(", ")}.`,
@@ -179,14 +258,15 @@ export async function placeBundle(
   await fsp.mkdir(installDir, { recursive: true });
   const next = new Set(manifest.files);
   for (const entry of previouslyOwned.filter((file) => !next.has(file))) {
-    const target = path.join(installDir, entry);
+    const target = assertPathInside(installDir, entry);
     await fsp.rm(target, { recursive: true, force: true });
     await pruneEmptyParents(installDir, path.dirname(target));
   }
   for (const file of manifest.files) {
-    const target = path.join(installDir, file);
+    const target = assertPathInside(installDir, file);
+    const source = assertPathInside(stagingDir, file);
     await fsp.mkdir(path.dirname(target), { recursive: true });
-    await fsp.rename(path.join(stagingDir, file), target);
+    await fsp.rename(source, target);
   }
   await fsp.rm(stagingDir, { recursive: true, force: true });
 }

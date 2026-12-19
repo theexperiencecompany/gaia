@@ -20,6 +20,7 @@ from app.constants.briefing import (
     BriefOutcome,
 )
 from app.constants.desk_buckets import DeskBucket
+from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
 from app.db.repositories.email_verdicts import email_verdict_repository
 from app.db.repositories.todos import todo_repository
@@ -31,20 +32,19 @@ from app.models.brief_payload_models import UnreadSource
 from app.models.brief_pool_models import (
     DataSeries,
     GoalState,
+    RunsPerDay,
     SeriesPoint,
     SeriesShape,
+    ThreadActivity,
 )
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
-from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.scout_models import (
     PeopleRole,
-    ScoutSkipReason,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
 )
-from app.models.todo_models import ExternalRef, ExternalRefSource
-from app.models.workflow_execution_models import RunMoment
+from app.models.todo_models import ExternalRefSource
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import DayWindow
@@ -117,35 +117,23 @@ class Stores:
             ]
         )
         self.threads = AsyncMock(
-            return_value=[
-                make_todo(
-                    "Re: offsite",
-                    GAIA_TRACKED_LABEL,
-                    created_at=_at(10, 8),
-                    external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t1"),
-                )
-            ]
+            return_value=ThreadActivity(taken=[0, 0, 0, 0, 0, 1, 0], closed=[0] * 7)
         )
-        self.verdicts = AsyncMock(
-            return_value=[
-                EmailVerdictDocument(
-                    user_id=USER_ID, message_id=f"m{i}", answers={}, bucket=DeskBucket.JUNK
-                )
-                for i in range(3)
-            ]
-        )
+        self.verdicts = AsyncMock(return_value={DeskBucket.JUNK: 3})
         self.rhythm = AsyncMock(return_value=[SimpleNamespace(id="wf-daily-brief")])
-        self.runs = AsyncMock(return_value=[RunMoment(started_at=_at(9, 6), status="failed")])
+        self.runs = AsyncMock(
+            return_value=RunsPerDay(succeeded=[0] * 7, failed=[0, 0, 0, 0, 1, 0, 0])
+        )
         self.open_todos = AsyncMock(return_value=[make_todo("GAIA beta invite email")])
         self.tracked = AsyncMock(return_value=[])
         for owner, name, mock in (
             (todo_repository, "list_completed_since", self.completed),
-            (todo_repository, "list_external_ref_activity_since", self.threads),
+            (todo_repository, "count_external_ref_activity_by_day", self.threads),
             (todo_repository, "list_open_user_todos", self.open_todos),
             (todo_repository, "list_active_tracked", self.tracked),
-            (email_verdict_repository, "list_since", self.verdicts),
+            (email_verdict_repository, "count_by_bucket_since", self.verdicts),
             (workflow_repository, "find_system_workflows", self.rhythm),
-            (workflow_executions_repository, "list_run_moments_since", self.runs),
+            (workflow_executions_repository, "count_runs_by_day", self.runs),
         ):
             monkeypatch.setattr(owner, name, mock)
 
@@ -229,13 +217,13 @@ class TestTheFactPool:
 
         stores.completed.assert_awaited_once_with(USER_ID, since=WINDOW.start)
         stores.threads.assert_awaited_once_with(
-            USER_ID, ExternalRefSource.GMAIL_THREAD, since=WINDOW.start
+            USER_ID, ExternalRefSource.GMAIL_THREAD, day_starts=WINDOW.day_starts
         )
         stores.verdicts.assert_awaited_once_with(
             USER_ID, since=datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
         )
         stores.runs.assert_awaited_once_with(
-            USER_ID, WINDOW.start, exclude_workflow_ids=["wf-daily-brief"]
+            USER_ID, WINDOW.day_starts, exclude_workflow_ids=["wf-daily-brief"]
         )
         stores.rhythm.assert_awaited_once_with(USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
         stores.open_todos.assert_awaited_once_with(USER_ID, limit=0)
@@ -243,8 +231,8 @@ class TestTheFactPool:
 
     async def test_a_goals_open_work_untouched_a_week_by_now_is_stuck(self, stores: Stores) -> None:
         stores.open_todos.return_value = [
-            make_todo("GAIA beta invite email", updated_at=_at(10, 9)),
-            make_todo("GAIA store listing", updated_at=_at(3, 9)),
+            make_todo("GAIA beta invite email", activity_at=_at(10, 9)),
+            make_todo("GAIA store listing", activity_at=_at(3, 9)),
         ]
 
         [goal] = (await _pool()).goals
@@ -256,11 +244,45 @@ class TestTheFactPool:
 
         assert pool.criteria == {"Gmail": "a person waiting on a reply"}
 
+    async def test_a_failure_and_a_deadline_today_reach_the_composer_marked_must_show(
+        self, stores: Stores
+    ) -> None:
+        reads = await _reads()
+        failed = BriefCandidate(
+            origin=CandidateOrigin.FAILED_RUN,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.FAILED,
+            title="Nightly sync failed",
+        )
+        due = BriefCandidate(
+            origin=CandidateOrigin.OWN_TODO,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.YOU,
+            title="File the return",
+            due_at=datetime(2026, 11, 11, 9, tzinfo=UTC),
+        )
+        with_failure = PoolReads(
+            items={**reads.items, 4: failed, 5: due},
+            signals=[],
+            calendar=[],
+            goals=[],
+            criteria={},
+            work=reads.work,
+        )
+
+        pool = await build_fact_pool(USER_ID, WINDOW, with_failure, CONTEXT, NOW)
+
+        assert [i for i, c in pool.items.items() if c.must_show] == [4, 5]
+
     async def test_a_pool_of_only_the_calendar_has_nothing_to_compose(
         self, stores: Stores, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        for mock in (stores.completed, stores.threads, stores.verdicts, stores.runs):
-            mock.return_value = []
+        stores.completed.return_value = []
+        stores.threads.return_value = ThreadActivity(taken=[0] * 7, closed=[0] * 7)
+        stores.verdicts.return_value = {}
+        stores.runs.return_value = RunsPerDay(succeeded=[0] * 7, failed=[0] * 7)
         reads = await _reads()
         only_event = PoolReads(
             items={3: reads.items[3]},
@@ -371,9 +393,9 @@ class TestTheContextBlock:
         unread = replace(
             CONTEXT,
             unread=[
-                UnreadSource(app="Slack", reason=ScoutSkipReason.FAILED),
-                UnreadSource(app="Notion", reason=ScoutSkipReason.BUDGET),
-                UnreadSource(app="Slack", reason=ScoutSkipReason.SOURCE_FAILED),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="Notion", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
             ],
         )
 
@@ -381,25 +403,27 @@ class TestTheContextBlock:
             "Wed Nov 11, 2026, Asia/Kolkata.",
             "Calendar today: 2 event(s), every one listed below.",
             "Not read this time: Slack, Notion. Nothing is known about what they hold today:"
-            " never say they hold nothing, or that nothing there needs the user.",
+            " never say they hold nothing, or that nothing there needs the user. Name every one"
+            " of them in the message, in one short plain line near the end.",
         ]
 
     def test_an_app_whose_sign_in_died_is_named_for_a_reconnect(self) -> None:
         unread = replace(
             CONTEXT,
             unread=[
-                UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-                UnreadSource(app="Slack", reason=ScoutSkipReason.FAILED),
-                UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-                UnreadSource(app="Linear", reason=ScoutSkipReason.SIGNED_OUT),
+                UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+                UnreadSource(app="Slack", reason=ReadReason.READ_FAILED),
+                UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+                UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT),
             ],
         )
 
         assert context_block(unread).splitlines()[2] == (
             "Not read this time: GitHub, Slack, Linear. Nothing is known about what they hold"
-            " today: never say they hold nothing, or that nothing there needs the user. Signed"
+            " today: never say they hold nothing, or that nothing there needs the user. Name"
+            " every one of them in the message, in one short plain line near the end. Signed"
             " out: GitHub, Linear. Their sign-in expired, so they stay unread until the user"
-            " reconnects them in Settings, Integrations: say so in one short line."
+            " reconnects them in Settings, Integrations: say so in that line."
         )
 
 
@@ -427,6 +451,17 @@ class TestTheVoicesLine:
             "7. [GAIA] waiting on you: Maya's term sheet | at [[fact:7.time]] (3:00 PM)"
             " | [[fact:7.count]] (3) todos on this one subject | linkable"
         )
+
+    def test_a_must_show_item_says_why_to_the_composition_and_the_voice_does_not_hear_it(
+        self,
+    ) -> None:
+        failed = self._item(state=ItemState.FAILED, must_show=True)
+        due = self._item(must_show=True)
+
+        assert item_line(1, failed, CONTEXT.clock).endswith(" | must show: failed")
+        assert item_line(1, due, CONTEXT.clock).endswith(" | must show: due today")
+        assert "must show" not in item_line(1, self._item(), CONTEXT.clock)
+        assert "must show" not in item_line(1, due, CONTEXT.clock, Voiced(BriefFact(title="Reply")))
 
     def test_a_due_item_says_its_due_day_by_its_slot(self) -> None:
         item = self._item(due_at=datetime(2026, 11, 11, 19, 30, tzinfo=UTC))
@@ -571,7 +606,7 @@ class TestAnItemLine:
     def test_an_item_an_earlier_brief_showed_as_it_stands_is_marked_still_open(self) -> None:
         shown = SignalMemoryDocument(
             user_id=USER_ID,
-            integration_id="gaia",
+            integration_id=None,
             external_id="todo:t1",
             first_seen=datetime(2026, 11, 8, 3, tzinfo=UTC),
             times_shown=2,

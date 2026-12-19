@@ -1,7 +1,7 @@
 """
 Integration tests for Background Worker Task Lifecycle (ARQ).
 
-Tests the real ARQ task functions with mocked I/O boundaries (MongoDB,
+Tests the real ARQ task functions with mocked I/O boundaries (Postgres,
 Redis, external services). Verifies that each task function:
 - Calls the correct service/DB methods
 - Handles success and error paths
@@ -15,7 +15,6 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from freezegun import freeze_time as _freeze_time
 import pytest
 
@@ -36,8 +35,10 @@ from app.workers.tasks.workflow_tasks import (
     execute_workflow_by_id,
     process_workflow_generation_task,
 )
+from shared.py.ids import new_object_id
 from tests.helpers import users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
+from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
 
 # freezegun's module-restore logic collides with the transformers library
 # (references to torch at class-definition scope). Ignoring transformers
@@ -56,7 +57,7 @@ def freeze_time(*args, **kwargs):
 # ---------------------------------------------------------------------------
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
-FAKE_REMINDER_ID = str(ObjectId())
+FAKE_REMINDER_ID = new_object_id()
 ARQ_CTX: dict = {}
 
 # ---------------------------------------------------------------------------
@@ -197,8 +198,9 @@ class TestCleanupTaskSafety:
     async def test_cleanup_requeues_stuck_users(self):
         """Stuck users at PERSONALIZATION_PENDING phase should be re-queued."""
 
-        stuck_user_id = str(ObjectId())
+        stuck_user_id = new_object_id()
         stuck_user = UserDocument(
+            email="user@example.com",
             id=stuck_user_id,
             onboarding={"phase": OnboardingPhase.PERSONALIZATION_PENDING.value},
             updated_at=datetime(2026, 3, 31, 10, 0, 0, tzinfo=UTC),
@@ -245,7 +247,8 @@ class TestCleanupTaskSafety:
         """If enqueue_gmail_personalization returns None for a user, count it as an error."""
 
         stuck_user = UserDocument(
-            id=str(ObjectId()),
+            email="user@example.com",
+            id=new_object_id(),
             onboarding={"phase": OnboardingPhase.PERSONALIZATION_PENDING.value},
             updated_at=datetime(2026, 3, 30, tzinfo=UTC),
         )
@@ -278,12 +281,12 @@ class TestCleanupTaskSafety:
         with patch(
             "app.workers.tasks.cleanup_tasks.user_repository.find_stuck_personalization",
             new_callable=AsyncMock,
-            side_effect=RuntimeError("MongoDB down"),
+            side_effect=RuntimeError("Postgres down"),
         ):
             result = await cleanup_stuck_personalization(ARQ_CTX, max_age_minutes=30)
 
             assert "Error" in result
-            assert "MongoDB down" in result
+            assert "Postgres down" in result
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +355,12 @@ class TestWorkflowTaskExecution:
             yield
 
     @pytest.fixture(autouse=True)
+    def _run_ledger(self) -> Iterator[RunLedger]:
+        """Stand in for the fire's ledger writes, which need Postgres."""
+        with stubbed_run_ledger() as ledger:
+            yield ledger
+
+    @pytest.fixture(autouse=True)
     def closed_question(self) -> Iterator[AsyncMock]:
         """Stand in for the waits store: the workflow's last run asked nothing, so no fire waits."""
         with (
@@ -366,7 +375,7 @@ class TestWorkflowTaskExecution:
 
     @pytest.fixture(autouse=True)
     def _owners_are_users(self):
-        """Answer the owner check the way the real users collection does: a user seen just now."""
+        """Answer the owner check the way the real users table does: a user seen just now."""
         seen = UserActivityDates(last_active_at=datetime.now(UTC))
         with (
             patch("app.utils.auth_utils.user_repository.get", new=users_get),
@@ -426,7 +435,6 @@ class TestWorkflowTaskExecution:
                 new_callable=AsyncMock,
                 return_value=("conv-789", []),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_service,
             # The fire claims its workflow's conversation before it spends
             # anything; its log holds no live work here.
             patch(
@@ -451,8 +459,6 @@ class TestWorkflowTaskExecution:
                 ),
             ),
         ):
-            mock_wf_service.increment_execution_count = AsyncMock()
-
             result = await execute_workflow_by_id(ARQ_CTX, "wf-123")
 
             # Verify execution record created
@@ -460,11 +466,6 @@ class TestWorkflowTaskExecution:
             create_kwargs = mock_create_exec.call_args[1]
             assert create_kwargs["workflow_id"] == "wf-123"
             assert create_kwargs["user_id"] == FAKE_USER_ID
-
-            # Verify execution count incremented with success=True
-            mock_wf_service.increment_execution_count.assert_awaited_once_with(
-                "wf-123", FAKE_USER_ID, is_successful=True
-            )
 
             # Verify execution completed with the conversation_id returned by execute_workflow_as_chat
             mock_complete_exec.assert_awaited_once()
@@ -513,7 +514,6 @@ class TestWorkflowTaskExecution:
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("Agent crashed"),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_service,
             patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
             patch(
                 "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
@@ -537,7 +537,6 @@ class TestWorkflowTaskExecution:
                 ),
             ),
         ):
-            mock_wf_service.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
 
             with pytest.raises(RuntimeError, match="^Agent crashed$"):
@@ -548,11 +547,6 @@ class TestWorkflowTaskExecution:
             complete_kwargs = mock_complete_exec.call_args[1]
             assert complete_kwargs["status"] == "failed"
             assert "Agent crashed" in complete_kwargs["error_message"]
-
-            # Verify failure count incremented
-            mock_wf_service.increment_execution_count.assert_awaited_once_with(
-                "wf-fail", FAKE_USER_ID, is_successful=False
-            )
 
             # Verify failure notification sent
             mock_notif.notify.assert_awaited_once()
@@ -572,11 +566,10 @@ class TestUserTasks:
         """Inactive users older than 7 days should receive an email."""
 
         inactive_user = UserDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             email="inactive@example.com",
             name="Inactive User",
-            last_active_at=datetime(2026, 3, 20, tzinfo=UTC).replace(tzinfo=None),
-            is_active=True,
+            last_active_at=datetime(2026, 3, 20, tzinfo=UTC),
         )
 
         with (
@@ -620,16 +613,16 @@ class TestUserTasks:
 
         users = [
             UserDocument(
-                id=str(ObjectId()),
+                id=new_object_id(),
                 email="fail@example.com",
                 name="Fail User",
-                last_active_at=datetime(2026, 3, 15).replace(tzinfo=None),
+                last_active_at=datetime(2026, 3, 15, tzinfo=UTC),
             ),
             UserDocument(
-                id=str(ObjectId()),
+                id=new_object_id(),
                 email="ok@example.com",
                 name="OK User",
-                last_active_at=datetime(2026, 3, 15).replace(tzinfo=None),
+                last_active_at=datetime(2026, 3, 15, tzinfo=UTC),
             ),
         ]
 

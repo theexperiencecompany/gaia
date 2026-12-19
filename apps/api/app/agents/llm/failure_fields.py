@@ -11,7 +11,7 @@ from google.genai.errors import APIError as GeminiAPIError
 import openai
 from openrouter.errors import OpenRouterError
 
-from app.db.repositories.llm_calls import ErrorFamily
+from app.models.llm_call_models import ErrorFamily
 from app.services.llm_metering import classify_error_family
 
 #: A provider's code is an identifier (rate_limit_exceeded, 3040, RESOURCE_EXHAUSTED); anything else is dropped.

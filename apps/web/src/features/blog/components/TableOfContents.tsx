@@ -40,10 +40,11 @@ export default function TableOfContents({ headings }: TableOfContentsProps) {
   if (headings.length === 0) return null;
 
   return (
-    <nav aria-label="Table of contents" className="sticky top-28 w-56">
-      <p className="mb-3 text-[11px] font-medium uppercase tracking-widest text-zinc-600">
-        On this page
-      </p>
+    <nav
+      aria-label="Table of contents"
+      className="sticky top-28 w-full max-w-56"
+    >
+      <p className="mb-3 text-sm font-medium text-zinc-500">On this page</p>
       <ul className="space-y-0.5">
         {headings.map((heading) => {
           const isActive = activeId === heading.id;

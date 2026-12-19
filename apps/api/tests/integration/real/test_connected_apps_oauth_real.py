@@ -19,7 +19,6 @@ from fastapi.middleware.cors import CORSMiddleware
 import httpx
 import pytest
 from redis.asyncio import Redis
-from sqlalchemy import select
 
 from app.api.v1.middleware.auth import (
     PostHogRequestContextMiddleware,
@@ -32,11 +31,11 @@ from app.api.v1.middleware.unhandled_exception import UnhandledExceptionMiddlewa
 from app.config.settings import settings
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX
 from app.constants.connected_apps import CONNECTED_APP_REFRESH_RETRY_PREFIX
-from app.db.postgresql import get_db_session
+from app.db.repositories.connected_app_clients import connected_app_client_repository
+from app.db.repositories.connected_app_grants import connected_app_grant_repository
 from app.db.repositories.users import user_repository
-from app.models.connected_app import (
-    ConnectedAppClient,
-    ConnectedAppGrant,
+from app.models.connected_app_models import (
+    ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRegistration,
     ConnectedAppRevokeReason,
@@ -50,7 +49,7 @@ from tests.helpers import pick_free_port
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("pg_engine", "real_redis", "mongo_db"),
+    pytest.mark.usefixtures("pg_engine", "real_redis"),
 ]
 
 REDIRECT = "http://127.0.0.1:33418/callback"
@@ -226,11 +225,10 @@ async def _mcp(api: httpx.AsyncClient, access_token: str) -> httpx.Response:
     return await api.post("/mcp", headers={"Authorization": f"Bearer {access_token}"})
 
 
-async def _grant_row(grant_id: str) -> ConnectedAppGrant:
-    async with get_db_session() as session:
-        return (
-            await session.execute(select(ConnectedAppGrant).where(ConnectedAppGrant.id == grant_id))
-        ).scalar_one()
+async def _grant_row(grant_id: str) -> ConnectedAppGrantDocument:
+    grant = await connected_app_grant_repository.get_any(grant_id)
+    assert grant is not None
+    return grant
 
 
 class TestDynamicRegistrationJourney:
@@ -510,8 +508,7 @@ class TestClientMetadataDocumentJourney:
 
         assert called.status_code == 200, called.text
         assert called.json()["scopes"] == ["gaia:read", "gaia:write"]
-        async with get_db_session() as session:
-            stored = await session.get(ConnectedAppClient, document_url)
+        stored = await connected_app_client_repository.get(document_url)
         assert stored is not None
         assert stored.registration is ConnectedAppRegistration.CIMD
         assert stored.client_secret_hash is None

@@ -12,7 +12,7 @@ from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 MODULE = "app.workers.tasks.workflow_tasks"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 QUESTION = WaitDocument(
-    id="question-1",
+    id="3187f6f0c9a8a087131fdcd8",
     user_id=USER_ID,
     condition=WaitCondition.QUESTION_ANSWERED,
     subject_id="wf-conv",
@@ -27,7 +27,8 @@ def _workflow() -> MagicMock:
     wf = MagicMock()
     wf.user_id = USER_ID
     wf.steps = []
-    wf.repeat = "0 9 * * *"
+    wf.recurrence = "0 9 * * *"
+    wf.due_at = None
     wf.activated = True
     wf.occurrence_count = 4
     return wf
@@ -39,7 +40,9 @@ async def _fire(
     rearm_error: Exception | None = None,
     budget_error: Exception | None = None,
 ) -> tuple[str, MagicMock, AsyncMock, AsyncMock, AsyncMock]:
-    onboarded = UserDocument.model_validate({"onboarding": {"completed": True}})
+    onboarded = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
         patch(f"{MODULE}.user_repository.get", AsyncMock(return_value=onboarded)),
@@ -49,7 +52,6 @@ async def _fire(
         patch(f"{MODULE}.create_execution", AsyncMock()) as create,
         patch(f"{MODULE}.execute_workflow_as_chat", AsyncMock(return_value=("conv-1", []))) as run,
         patch(f"{MODULE}.complete_execution", AsyncMock()),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", AsyncMock()),
         patch(f"{MODULE}.capture"),
         patch(f"{MODULE}.open_question_of", AsyncMock(return_value=QUESTION)) as opened,
         patch(f"{MODULE}.take_question_of", AsyncMock(return_value=QUESTION)) as take,

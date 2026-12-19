@@ -16,7 +16,6 @@ from langchain_core.tools import BaseTool
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
 from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
-from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
@@ -30,7 +29,6 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.browser import SNAPSHOT_TOOLS
 from app.constants.general import COMMS_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
@@ -243,16 +241,11 @@ def create_executor_middleware(
         accounting=AccountingOptions(recursion_limit=EXECUTOR_SEGMENT_STEPS),
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
-        context=ContextOptions(
-            # The newest page is what the next action's element numbers come from: compacted
-            # to a file under context pressure, every fresh snapshot would be too.
-            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES | SNAPSHOT_TOOLS,
-        ),
+        context=ContextOptions(compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES),
     )
     # Outermost tool-call wrappers: they rewrite the thread only after every other
     # middleware (HIL, compaction, the loop guard) has handled the raw result.
     return [
-        BrowserSnapshotMiddleware(),
         BrowserSessionToolsMiddleware(),
         BrowserStopMiddleware(),
         *stack,

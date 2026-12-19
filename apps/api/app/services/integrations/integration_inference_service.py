@@ -27,11 +27,10 @@ from app.constants.integrations import (
     USE_CASES_COUNT,
 )
 from app.constants.log_tags import LogTag
-from app.models.db_oauth import MCPAuthType
 from app.models.integration_models import Integration, StoredIntegrationTool
 from app.models.mcp_config import AuthType
-from app.models.oauth_models import IntegrationContent
-from app.services.integrations.integration_content_fallback import first_sentence, named_tools
+from app.models.oauth_models import IntegrationContent, MCPAuthType
+from app.services.integrations.integration_content_fallback import first_sentence
 from shared.py.wide_events import log
 
 # Best-effort caps so a slow upstream LLM never stalls the inline publish flow.
@@ -48,19 +47,18 @@ _AUTH_DESCRIPTIONS: dict[MCPAuthType, str] = {
 
 
 def _tools_catalog(tools: list[StoredIntegrationTool]) -> str:
-    """One line per named tool: every name, plus as much description as the budget allows.
+    """One line per tool: every name, plus as much description as the budget allows.
 
     The space the names leave is shared only among tools that have a description.
     """
-    named = named_tools(tools)
-    if not named:
+    if not tools:
         return "None"
-    described = [tool for tool in named if first_sentence(tool.description)]
-    name_chars = sum(len(tool.name) + len("- : ") for tool in named)
-    share = (TOOLS_PROMPT_CHAR_BUDGET - name_chars) // len(described or named)
+    described = [tool for tool in tools if first_sentence(tool.description)]
+    name_chars = sum(len(tool.name) + len("- : ") for tool in tools)
+    share = (TOOLS_PROMPT_CHAR_BUDGET - name_chars) // len(described or tools)
     description_chars = min(TOOL_DESCRIPTION_MAX_CHARS, share)
     lines = []
-    for tool in named:
+    for tool in tools:
         summary = (
             first_sentence(tool.description, max_len=description_chars)
             if description_chars >= TOOL_DESCRIPTION_MIN_CHARS
@@ -159,7 +157,7 @@ async def infer_integration_content(
         category=category,
         description=integration.description or "No description provided",
         auth=_auth_description(auth_type),
-        tool_count=len(named_tools(tools)),
+        tool_count=len(tools),
         tools=_tools_catalog(tools),
         domain=_server_domain(config.server_url) if config else _UNKNOWN_DOMAIN,
         use_cases_count=USE_CASES_COUNT,

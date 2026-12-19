@@ -38,6 +38,7 @@ from app.constants.hil import (
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import AllowedEffect, DispatchErrorKind
 from app.models.hil_models import ApprovalLedgerDocument
@@ -60,6 +61,7 @@ from app.services.conversation.work_log import (
     stopped_since_decided,
 )
 from app.services.hil.draft_send import draft_digest
+from app.services.hil.editable_args import edited_args
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -137,7 +139,11 @@ async def decide_ledger(
 async def decide_ledger_card(
     approval_id: str, *, user_id: str, tap: ApprovalDecisionRequest
 ) -> LedgerDecision:
-    """Commit a card tap; an approved "always" tap also stops asking for the tool."""
+    """Commit a card tap; an approved "always" tap also stops asking for the tool.
+
+    A tap carrying the user's edit of the call checks it with the tool's own model first, so a
+    bad edit commits nothing; the edit replaces the pending call, and the approval runs it.
+    """
     row = await _owned_row(approval_id, user_id)
     if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
         raise ToolAlwaysAsksError()
@@ -152,6 +158,10 @@ async def decide_ledger_card(
         if stops_asking
         else None
     )
+    if tap.args is not None:
+        await approval_ledger_repository.amend_args(
+            approval_id, edited_args(row.tool_name, tap.args)
+        )
     decision = await _commit_decision(
         row, user_id=user_id, kind=tap.decision, feedback=tap.feedback, via="card"
     )
@@ -199,9 +209,7 @@ async def _commit_decision(
     # Server-owned funnel event: exactly once per committed decision (stale-v
     # and lost-CAS returns above emit nothing). Explicit user_id: the decide
     # path resolves its user from the row, not a session.
-    card_age_seconds: float | None = None
-    if row.created_at is not None:
-        card_age_seconds = (datetime.now(UTC) - row.created_at).total_seconds()
+    card_age_seconds = (datetime.now(UTC) - row.created_at).total_seconds()
     capture(
         UserId(user_id),
         HilDecisionSubmitted(
@@ -657,20 +665,30 @@ async def _carry_out(
 
     The ledger follows the log: a row holding another outcome has drifted from it, a bug said loudly.
     """
-    if leased.outcome is None:
-        decided_by = leased.user_id if stands.decider is ApprovalDecider.USER else None
-        if not await approval_ledger_repository.settle(
-            leased.approval_id, stands.outcome, decided_by=decided_by, feedback=stands.feedback
-        ):
-            raise LedgerDriftError(leased.approval_id, stands.outcome)
-        leased.outcome, leased.feedback = stands.outcome, stands.feedback
-    elif leased.outcome is not stands.outcome:
-        raise LedgerDriftError(leased.approval_id, stands.outcome)
     # A Stop logged after the decision ended the work it would carry on.
-    if stands.action is None and not await stopped_since_decided(
+    due = stands.action is None and not await stopped_since_decided(
         leased.conversation_id, leased.user_id, leased.approval_id
-    ):
-        await _hand_off(leased, stands)
+    )
+
+    # Reads leased without changing it: a re-run after a lost conflict must see it as it was.
+    @unit_of_work
+    async def settle() -> None:
+        if leased.outcome is None:
+            decided_by = leased.user_id if stands.decider is ApprovalDecider.USER else None
+            if not await approval_ledger_repository.settle(
+                leased.approval_id, stands.outcome, decided_by=decided_by, feedback=stands.feedback
+            ):
+                raise LedgerDriftError(leased.approval_id, stands.outcome)
+        elif leased.outcome is not stands.outcome:
+            raise LedgerDriftError(leased.approval_id, stands.outcome)
+        if not due:
+            await approval_ledger_repository.finish_delivery(leased.approval_id, since)
+
+    await settle()
+    leased.outcome, leased.feedback = stands.outcome, stands.feedback
+    if not due:
+        return
+    await _hand_off(leased, stands)
     await approval_ledger_repository.finish_delivery(leased.approval_id, since)
 
 
@@ -703,16 +721,24 @@ async def hand_off_stale_decision(row: ApprovalLedgerDocument, now: datetime) ->
 
     A lease with no decision in the log is a decide whose log write failed: nothing was decided.
     """
-    leased = await approval_ledger_repository.claim_delivery(
-        row.approval_id, now, DECISION_HANDOFF_LEASE
-    )
-    if leased is None:
+
+    @unit_of_work
+    async def claim() -> tuple[ApprovalLedgerDocument, ApprovalDecided] | None:
+        leased = await approval_ledger_repository.claim_delivery(
+            row.approval_id, now, DECISION_HANDOFF_LEASE
+        )
+        if leased is None:
+            return None
+        stands = await logged_decision(leased.conversation_id, leased.user_id, leased.approval_id)
+        if stands is None:
+            await approval_ledger_repository.finish_delivery(leased.approval_id, now)
+            return None
+        return leased, stands
+
+    claimed = await claim()
+    if claimed is None:
         return False
-    stands = await logged_decision(leased.conversation_id, leased.user_id, leased.approval_id)
-    if stands is None:
-        await approval_ledger_repository.finish_delivery(leased.approval_id, now)
-        return False
-    await _carry_out(leased, stands, now)
+    await _carry_out(*claimed, now)
     return True
 
 

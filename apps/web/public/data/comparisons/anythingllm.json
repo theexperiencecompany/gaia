@@ -1,0 +1,114 @@
+{
+  "slug": "anythingllm",
+  "name": "AnythingLLM",
+  "domain": "anythingllm.com",
+  "tagline": "Private all-in-one AI app that runs on your own computer",
+  "description": "AnythingLLM is an MIT-licensed AI app for chatting with your documents, running agents and using local or cloud models, as a free desktop app, a Docker server or a paid cloud. GAIA is a proactive assistant that triages Gmail, manages your calendar and todos and runs workflows on its own.",
+  "metaTitle": "AnythingLLM Alternative: AI That Runs Your Inbox",
+  "metaDescription": "AnythingLLM is a private app for chatting with documents and running agents. GAIA works on its own in Gmail and your calendar and can be self-hosted too.",
+  "keywords": [
+    "AnythingLLM alternative",
+    "GAIA vs AnythingLLM",
+    "AnythingLLM vs GAIA",
+    "self-hosted AI assistant",
+    "self-hosted AI inbox triage",
+    "AnythingLLM Gmail agent",
+    "AnythingLLM scheduled jobs",
+    "self-hosted AI calendar assistant",
+    "source-available AI assistant"
+  ],
+  "intro": "AnythingLLM is one of the most approachable ways to run a private AI app. It installs as a desktop app or a Docker server, chats with your documents with citations, connects to local or cloud models, supports MCP, and has agent skills that include Gmail, Google Calendar and Outlook agents plus scheduled jobs. It is MIT licensed and the desktop app is a free download. The email and calendar skills are worth a close look: they work when you ask, or on a schedule you define, and the docs say they are available in single-user mode only. GAIA takes a different route. Once Gmail is connected, GAIA goes through every new email each day without a prompt, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and starts workflows when something happens in a connected app. AnythingLLM is a private workspace you operate. GAIA is an assistant that keeps working in your inbox and calendar between your visits.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "Private all-in-one AI app: chat with documents, agents with skills, MCP, a built-in local model engine, as desktop, Docker or cloud"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail",
+      "competitor": "Gmail Agent skill can search, read, draft, send and reply to email and archive or trash threads; actions that change your inbox need your approval; set up through a Google Apps Script you deploy; single-user mode only"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can propose which overlapping meetings to move, and you approve",
+      "competitor": "Google Calendar Agent skill can read, create and update events and set RSVP; changes need your approval; set up through a Google Apps Script; single-user mode only. An Outlook agent skill is also listed"
+    },
+    {
+      "feature": "Automation",
+      "gaia": "Workflows run on a schedule or when something happens in Gmail, Calendar, GitHub, Slack or Linear",
+      "competitor": "Scheduled Jobs run a prompt with chosen tools on a schedule; opt-in skill, single-user mode only; Agent Flows build custom multi-step tools"
+    },
+    {
+      "feature": "Documents and knowledge",
+      "gaia": "Long-term memory of preferences, people and plans across chats that you can view, edit and delete; Google Docs, Drive and Notion connections",
+      "competitor": "Chat with PDF, TXT, DOCX and other documents with source citations, plus web scraping and search"
+    },
+    {
+      "feature": "Models",
+      "gaia": "OpenAI, OpenRouter, Google Gemini, any OpenAI-compatible gateway or local Ollama when self-hosted",
+      "competitor": "Local or cloud LLMs, with a built-in local engine that runs models on CPU or GPU"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server; app integrations go through your own Composio project when self-hosted",
+      "competitor": "MCP servers and custom agent skills; built-in skills include Gmail, Google Calendar, Outlook, SQL, file system and document generation"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted web app, desktop app for macOS, Windows and Linux, and chat on WhatsApp, Telegram and iMessage; self-host adds Telegram, Discord and Slack bots",
+      "competitor": "Desktop app, Docker self-host with multi-user roles, managed cloud, and an Android app listed on the homepage"
+    },
+    {
+      "feature": "Licence and self-hosting",
+      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license. Install with `curl -fsSL https://heygaia.io/install.sh | sh` then `gaia up`; needs Docker, 8 GB RAM, 2+ cores and 20 GB disk",
+      "competitor": "MIT licence; desktop download, Docker, bare metal and one-click deploys to several clouds"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free for noncommercial use, plus your own model costs",
+      "competitor": "Desktop and Docker self-host are free downloads; AnythingLLM Cloud lists Basic at $50/month, Pro at $99/month and custom Enterprise pricing, monthly billing, as of 2026-12-19"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Works on your inbox without being asked: every new Gmail message is sorted into reply, act, FYI or junk before your morning briefing",
+    "Starts workflows when something happens in Gmail, Calendar, GitHub, Slack or Linear, not only on a timer",
+    "Self-hosted GAIA supports several members invited by an admin, while AnythingLLM's email, calendar and scheduled-job skills are single-user mode only",
+    "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings",
+    "Hosted Pro plan at ${{PRO_MONTHLY_PRICE}}/month, below AnythingLLM Cloud's listed $50/month Basic plan"
+  ],
+  "competitorAdvantages": [
+    "MIT licence with no noncommercial restriction, plus a free desktop app and free Docker self-host",
+    "Runs entirely on your computer with a built-in local model engine, no account or API key needed",
+    "Strong document chat: PDFs, Word files and more with source citations, plus a local meeting assistant",
+    "Gmail, Google Calendar and Outlook agent skills with approval prompts for anything that changes your mailbox or calendar"
+  ],
+  "verdict": "Pick AnythingLLM if you want a private, local-first app for chatting with your documents and running agents, with an MIT licence and a free desktop download. It can also read and draft email and manage calendar events when you ask or on a schedule. Pick GAIA if you want inbox triage and calendar work to happen on their own, with triggers from your apps. GAIA can be self-hosted too, but only free for noncommercial use.",
+  "faqs": [
+    {
+      "question": "Can AnythingLLM read my Gmail and manage my calendar?",
+      "answer": "Yes, with agent skills. Its docs list a Gmail Agent that can search, read, draft, send and reply to email, and a Google Calendar Agent that can read, create and update events. Anything that changes your mailbox or calendar needs your approval, setup uses a Google Apps Script you deploy, and both are single-user mode only. GAIA's inbox desk goes through new Gmail messages on its own each day, without a prompt."
+    },
+    {
+      "question": "Can AnythingLLM run scheduled tasks?",
+      "answer": "Yes. Scheduled Jobs run a prompt with chosen tools on a schedule, and an opt-in agent skill can create them from a plain-language description. The docs say the skill is available in single-user mode only. GAIA workflows also run on a schedule and can start when something happens in Gmail, Google Calendar, GitHub, Slack or Linear."
+    },
+    {
+      "question": "Is AnythingLLM free, and what does it cost to host?",
+      "answer": "The desktop app is a free download and Docker self-hosting is free. AnythingLLM Cloud lists Basic at $50/month and Pro at $99/month, with Enterprise on request, as of 2026-12-19. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month and there is no free hosted plan. Self-hosting GAIA is free only for personal and other noncommercial use."
+    },
+    {
+      "question": "Is AnythingLLM open source, and is GAIA?",
+      "answer": "AnythingLLM is MIT licensed. GAIA is source-available under the PolyForm Noncommercial license, which is not open source: a business that self-hosts it needs an enterprise license."
+    },
+    {
+      "question": "Which is better for chatting with my own documents?",
+      "answer": "AnythingLLM. Document chat with source citations is a core feature, and it can run fully on your computer. GAIA connects to Google Docs, Drive and Sheets, and its memory search runs locally, but it is built around acting in your email, calendar and todos."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "solopreneurs",
+    "researchers"
+  ]
+}

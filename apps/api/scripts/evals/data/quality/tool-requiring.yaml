@@ -4,7 +4,7 @@
 # Verified against the live SSE stream (Aug 2026): for delegated turns the
 # stream carries the comms ack (response frames) plus the executor's tool
 # activity (tool_data / tool_output / subagent frames), then [DONE] — the
-# executor's final synthesized answer arrives out-of-band (WebSocket + Mongo).
+# executor's final synthesized answer arrives out-of-band (WebSocket + Postgres).
 # Consequences baked into the expectations below:
 # - `communicate` strings are matched against the ack, which confirms the topic
 #   but rarely carries the final answer's content (e.g. the weather case has no
