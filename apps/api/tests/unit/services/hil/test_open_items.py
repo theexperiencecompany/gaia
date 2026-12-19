@@ -21,10 +21,12 @@ from app.constants.hil import (
 )
 from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, UserMessage
 from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
 from app.services.conversation.ports import PlainReplyAnswer
+from app.services.hil import open_items as open_items_module
 from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import LedgerDecision
@@ -35,7 +37,6 @@ from app.services.hil.open_items import (
     OpenItemKind,
     answer_open_item,
     answer_plain_reply,
-    chat_question_answered,
     open_items,
 )
 from app.services.hil.pending import PendingApproval
@@ -127,8 +128,8 @@ def seams() -> Iterator[Seams]:
     with (
         patch(f"{MODULE}.conversation_repository.get_source", _telegram_chat),
         patch(f"{QUESTIONS}.questions_sent_to", AsyncMock(return_value=[])) as sent,
-        patch(
-            f"{MODULE}.approval_ledger_repository.list_addressed", AsyncMock(return_value=[])
+        patch.object(
+            approval_ledger_repository, "list_addressed", AsyncMock(return_value=[]), create=True
         ) as addressed,
         patch(f"{QUESTIONS}.questions_asked_in", AsyncMock(return_value=[])) as asked,
         patch(f"{MODULE}.decide_ledger", AsyncMock(side_effect=_committed)) as decide,
@@ -754,7 +755,9 @@ class TestAChatQuestionAnsweredByTheHandOff:
     ) -> WaitDocument | None:
         seams.asked.return_value = questions
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=said)) as load, _waiting():
-            found = await chat_question_answered(USER, CHAT, 9, words, choice, requests)
+            found = await open_items_module.chat_question_answered(
+                USER, CHAT, 9, words, choice, requests
+            )
         load.assert_awaited_once_with(CHAT, USER, 9)
         seams.asked.assert_awaited_with(USER, CHAT)
         return found
@@ -833,4 +836,7 @@ class TestAChatQuestionAnsweredByTheHandOff:
     async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
         seams.asked.return_value = [_chat_question()]
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=None)):
-            assert await chat_question_answered(USER, CHAT, 9, "yes", None, ()) is None
+            assert (
+                await open_items_module.chat_question_answered(USER, CHAT, 9, "yes", None, ())
+                is None
+            )
