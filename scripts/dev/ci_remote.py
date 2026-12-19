@@ -1600,8 +1600,9 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     workflow_runs, workflows_truncated = fetch_pages(
         repo, "actions/runs", "workflow_runs", f"head_sha={head}&"
     )
-    runs, runs_truncated = fetch_pages(repo, f"commits/{head}/check-runs", "check_runs")
+    # Statuses before checks: a job posts one only once started, so its check is in the later read.
     statuses, statuses_truncated = fetch_pages(repo, f"commits/{head}/status", "statuses")
+    runs, runs_truncated = fetch_pages(repo, f"commits/{head}/check-runs", "check_runs")
     if pr_meta:
         gate = fetch_merge_gate(repo, pr_meta["baseRefName"], workflow_runs)
     else:
