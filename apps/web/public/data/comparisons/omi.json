@@ -4,7 +4,7 @@
     "Cheap entry: budget open-source hardware"
   ],
   "description": "OMI is a source-available pendant for recall. GAIA shares the open ethos and adds action across email and calendar.",
-  "domain": "",
+  "domain": "omi.me",
   "faqs": [
     {
       "answer": "Yes. Both are source-available (PolyForm Noncommercial). GAIA is self-hostable via Docker, and OMI publishes its code for inspection and self-hosting.",

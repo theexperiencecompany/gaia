@@ -38,6 +38,7 @@ JS = {
     "shared-typescript",
     "tests",
     "usercontent-worker",
+    "verification-typescript",
     "wake-word",
     "web",
 }

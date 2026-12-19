@@ -1,0 +1,221 @@
+# GAIA correctness rules: plan limits (per-feature count limits, USD cost budgets, per-request
+# token ceiling, heads-up and upsell notices).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'limits.exactly_the_limit'
+  rule: 'A user with a count limit of N for a feature in a window gets exactly N uses, and the N+1th is refused with a 429 naming the feature and its reset time.'
+  source: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:144'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:199'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - an off-by-one either steals a paid use or gives free ones'
+  status: 'covered-by:apps/api/tests/integration/real/test_rate_limiter_real.py'
+
+- id: 'limits.concurrent_requests_never_exceed'
+  rule: 'Concurrent requests for one user and feature never take the counter past its limit.'
+  source: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:254'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:265'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - parallel tabs bypassing the cap'
+  status: 'covered-by:apps/api/tests/integration/real/test_rate_limiter_real.py'
+
+- id: 'limits.refused_request_spends_nothing'
+  rule: 'A request refused by any window (day or month) increments no window''s counter.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (Unproven: "Daily quota spent by requests refused at the monthly cap")'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:240'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - the day counter is incremented before the month check raises, so a capped user''s refused requests eat tomorrow''s view of today''s quota'
+  status: 'unchecked'
+
+- id: 'limits.zeroed_plan_blocked'
+  rule: 'A plan with zero day and zero month allowance for a feature blocks it with an upgrade prompt instead of reading as unlimited.'
+  source: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:222'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:224'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - a zeroed paid-only feature would be free for everyone'
+  status: 'covered-by:apps/api/tests/unit/api/test_tiered_rate_limiter.py'
+
+- id: 'limits.unlimited_still_counted'
+  rule: 'A window with no cap (limit 0) is still counted so usage charts have data, and never refuses.'
+  source: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:237'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:249'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - empty usage charts for Pro'
+  status: 'covered-by:apps/api/tests/unit/api/test_tiered_rate_limiter.py'
+
+- id: 'limits.users_isolated'
+  rule: 'One user''s usage never counts against another user''s limit or budget.'
+  source: 'apps/api/tests/integration/real/test_rate_limiter_real.py:224'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:129'
+  kind: permission
+  tool: crosshair
+  harm: 'high - one heavy user locking out others'
+  status: 'covered-by:apps/api/tests/integration/real/test_rate_limiter_real.py'
+
+- id: 'limits.daily_reset_midnight_utc'
+  rule: 'Daily limits reset at midnight UTC, as the usage guide states, and the reset time shown in a 429 is that instant.'
+  source: 'docs/guides/usage-subscription.mdx:29'
+  code: 'apps/api/app/config/rate_limits.py:414'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a reset time the user reads that is not when it resets'
+  status: 'covered-by:apps/api/tests/integration/test_rate_limiting.py'
+
+- id: 'limits.monthly_reset_matches_docs'
+  rule: 'The reset day the product tells a Pro user for their monthly allowance matches what the usage guide promises.'
+  source: 'docs/guides/usage-subscription.mdx:29'
+  code: 'apps/api/app/config/rate_limits.py:438'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - the guide says the first of the month; the Pro cost allowance runs billing day to billing day'
+  status: 'unchecked'
+
+- id: 'limits.billing_month_window'
+  rule: 'A Pro user''s monthly cost allowance runs from their billing day to the next, falling back to the calendar month only when no billing day is known.'
+  source: 'apps/api/app/config/rate_limits.py:439'
+  code: 'apps/api/app/config/rate_limits.py:445'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a month that resets on the wrong day strands or over-grants usage'
+  status: 'unchecked'
+
+- id: 'limits.billing_day_short_month'
+  rule: 'A billing day of 29-31 maps to a real instant in every month (February included), so the allowance month always has an end.'
+  source: 'apps/api/app/config/rate_limits.py:447'
+  code: 'apps/api/app/config/rate_limits.py:433'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a crash or a never-ending month for users who subscribed on the 31st'
+  status: 'unchecked'
+
+- id: 'limits.daily_budget_exact'
+  rule: 'A run is let through one cent short of the daily cost budget and stopped once spend reaches it.'
+  source: 'apps/api/tests/unit/services/test_cost_budget_stop_reason.py:206'
+  code: 'apps/api/app/services/cost_budget.py:377'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - the wall is the only thing bounding LLM cost per user'
+  status: 'covered-by:apps/api/tests/unit/services/test_cost_budget_stop_reason.py'
+
+- id: 'limits.wall_priority'
+  rule: 'When several walls bind, the daily wall is reported first, then the monthly, then the per-request token ceiling.'
+  source: 'apps/api/app/services/cost_budget.py:357'
+  code: 'apps/api/app/services/cost_budget.py:354'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - the user is told the wrong reset time'
+  status: 'covered-by:apps/api/tests/unit/services/test_cost_budget_stop_reason.py'
+
+- id: 'limits.free_has_no_monthly_wall'
+  rule: 'The monthly cost wall and its heads-up apply to Pro only.'
+  source: 'apps/api/app/services/cost_budget.py:380'
+  code: 'apps/api/app/services/cost_budget.py:381'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - a spurious notice to free users'
+  status: 'covered-by:apps/api/tests/unit/services/test_cost_budget_stop_reason.py'
+
+- id: 'limits.endpoint_and_middleware_agree'
+  rule: 'The chat endpoint''s 429 and the agent middleware''s budget wall decide exhaustion with the same function, so a request let in is never walled at its first model call for the same spend.'
+  source: 'apps/api/app/services/cost_budget.py:369'
+  code: 'apps/api/app/services/cost_budget.py:368'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - an accepted message that dies with an empty reply'
+  status: 'unchecked'
+
+- id: 'limits.background_spend_not_charged'
+  rule: 'Auxiliary one-shot model calls (background work) are priced but never charged to the user''s allowance.'
+  source: 'apps/api/app/services/cost_budget.py:5'
+  code: 'apps/api/app/services/cost_budget.py:212'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - background work eating a user''s daily budget'
+  status: 'covered-by:apps/api/tests/unit/services/test_cost_budget_metering.py'
+
+- id: 'limits.cached_tokens_not_request_ceiling'
+  rule: 'Cached prompt tokens do not count toward the per-request token ceiling.'
+  source: 'apps/api/app/services/cost_budget.py:205'
+  code: 'apps/api/app/services/cost_budget.py:155'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - ordinary multi-call turns tripping the task-size wall'
+  status: 'covered-by:apps/api/tests/unit/services/test_cost_budget_billable_math.py'
+
+- id: 'limits.metering_fails_open_after_call'
+  rule: 'A failure to record a finished model call''s spend never fails that call.'
+  source: 'apps/api/app/services/cost_budget.py:225'
+  code: 'apps/api/app/services/cost_budget.py:226'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a Redis blip erasing an answer the user already paid for'
+  status: 'covered-by:apps/api/tests/unit/services/test_cost_budget_metering.py'
+
+- id: 'limits.missing_plan_still_walls'
+  rule: 'A model call whose configurable lacks the plan still has the wall enforced from the cached plan; only a failing plan lookup fails open.'
+  source: 'apps/api/app/services/cost_budget.py:307'
+  code: 'apps/api/app/services/cost_budget.py:310'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - an unenforced path is unbounded LLM spend'
+  status: 'unchecked'
+
+- id: 'limits.unenforced_deploy_counts_only'
+  rule: 'On a deployment that does not enforce usage limits (self-host), usage and cost are still recorded but nothing is ever refused.'
+  source: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:182'
+  code: 'apps/api/app/services/cost_budget.py:297'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - a self-hoster paywalled by their own instance'
+  status: 'unchecked'
+
+- id: 'limits.heads_up_once_per_month'
+  rule: 'The monthly heads-up is sent the first time a month enters the heads-up band, and at most once per allowance month.'
+  source: 'apps/api/app/services/usage_heads_up.py:24'
+  code: 'apps/api/app/services/usage_heads_up.py:31'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'low - repeated or missing notice'
+  status: 'unchecked'
+
+- id: 'limits.heads_up_gate_released_on_failure'
+  rule: 'When the heads-up notification fails, its once-per-month gate is given back so a later call can still send it.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (Unproven: "Monthly usage heads-up gate is taken before notify")'
+  code: 'apps/api/app/services/usage_heads_up.py:31'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'low - no heads-up that month'
+  status: 'unchecked'
+
+- id: 'limits.limit_hit_captured_once_per_request'
+  rule: 'A refused request captures exactly one limit-hit event and schedules at most one upsell, under the refused user''s own id.'
+  source: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:159'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:160'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'low - inflated paywall funnels'
+  status: 'unchecked'
+
+- id: 'limits.free_plan_required_named'
+  rule: 'A free user refused a feature only Pro can reach is told Pro is required; a refusal of a feature their own plan allows is not an upsell.'
+  source: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:166'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:165'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - wrong upgrade copy'
+  status: 'covered-by:apps/api/tests/unit/api/test_tiered_rate_limiter.py'

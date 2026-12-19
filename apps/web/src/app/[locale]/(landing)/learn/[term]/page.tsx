@@ -19,6 +19,7 @@ import {
   getAllGlossaryTermSlugs,
   getAllGlossaryTerms,
 } from "@/features/glossary/data/glossaryData";
+import { getGuide } from "@/features/guides/data/guidesData";
 import { getTranslatedCombo } from "@/features/integrations/data/getTranslatedCombo";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import { localizePath } from "@/i18n/config";
@@ -66,6 +67,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/learn/${term}`,
+    markdown: true,
     keywords: data.keywords,
     locale,
   });
@@ -126,7 +128,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
   const docsGuides = LEARN_DOCS_LINKS[term] ?? [];
 
-  const [relatedTerms, relatedAutomations] = await Promise.all([
+  const [relatedTerms, relatedAutomations, relatedGuide] = await Promise.all([
     Promise.all(
       data.relatedTerms.map((slug) => getTranslatedGlossaryTerm(slug)),
     ).then((results) =>
@@ -142,6 +144,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
         (combo): combo is NonNullable<typeof combo> => combo !== undefined,
       ),
     ),
+    data.relatedGuide ? getGuide(data.relatedGuide) : undefined,
   ]);
 
   return (
@@ -193,6 +196,15 @@ export default async function GlossaryTermPage({ params }: PageProps) {
             text={data.howGaiaUsesIt}
             className="text-lg leading-relaxed text-zinc-300"
           />
+          {relatedGuide && data.relatedGuide && (
+            <div className="mt-6">
+              <LinkCard
+                href={`/${data.relatedGuide}`}
+                title={relatedGuide.heading}
+                description={relatedGuide.metaDescription}
+              />
+            </div>
+          )}
         </section>
 
         {/* Related Terms */}

@@ -5,8 +5,8 @@
   "toolB": "Google Calendar",
   "toolBSlug": "google-calendar",
   "tagline": "Schedule sprint reviews from milestones and track PR deadlines in Google Calendar",
-  "metaTitle": "GitHub Google Calendar Integration: Milestones as Events",
-  "metaDescription": "Turn GitHub milestones and PR review deadlines into Google Calendar events. GAIA schedules sprint reviews and on-call blocks. See the setup steps.",
+  "metaTitle": "Connect GitHub to Google Calendar: Milestones as Events",
+  "metaDescription": "Turn GitHub milestone due dates and PR review deadlines into Google Calendar events and schedule sprint reviews from milestones. Covers shared calendars.",
   "keywords": [
     "GitHub Google Calendar integration",
     "GitHub Google Calendar automation",

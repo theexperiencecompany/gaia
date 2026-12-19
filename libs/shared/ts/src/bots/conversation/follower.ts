@@ -41,11 +41,12 @@ import type {
 import { APPROVAL_REQUEST_TOOL_NAME } from "../../chat/approvals";
 import type { ApprovalRequestData } from "../../chat/approvals.types";
 import {
+  DISPLAY_STATE,
+  FRAME_KIND,
   LIVE_WORK_STATUS,
   SCREEN_ITEM_KIND,
   WORK_STATUS,
-} from "../../conversation/entries";
-import { DISPLAY_STATE, FRAME_KIND } from "../../conversation/frames";
+} from "../../conversation/kinds";
 import type {
   ConversationFrame,
   ConversationView,

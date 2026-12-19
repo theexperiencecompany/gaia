@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GET as getFeed } from "@/app/feed/route";
 import { GET as getLlms } from "@/app/llms.txt/route";
+import { getAllGuides } from "@/features/guides/data/guidesData";
 import { MARKETING_PAGES } from "@/lib/marketingPages";
 import { siteConfig } from "@/lib/seo";
 
@@ -50,6 +51,23 @@ describe("MARKETING_PAGES", () => {
       );
       expect(body).toContain(
         `<description><![CDATA[${page.description}]]></description>`,
+      );
+    }
+  });
+
+  it("leaves guides to their own section of /llms.txt and /feed", async () => {
+    const [guides, llms, feed] = await Promise.all([
+      getAllGuides(),
+      getLlms().then((response) => response.text()),
+      getFeed().then((response) => response.text()),
+    ]);
+    const section = llms.split("## Guides\n\n")[1].split("\n\n")[0];
+    for (const guide of guides) {
+      const url = `${siteConfig.url}/${guide.slug}`;
+      expect(section).toContain(`- [${guide.metaTitle}](${url}): `);
+      expect(feed).toContain(`<link>${url}</link>`);
+      expect(MARKETING_PAGES.map((page) => page.path)).not.toContain(
+        `/${guide.slug}`,
       );
     }
   });

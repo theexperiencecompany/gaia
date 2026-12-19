@@ -1,0 +1,103 @@
+{
+  "slug": "clara",
+  "name": "Clara",
+  "domain": "claralabs.com",
+  "tagline": "AI scheduling assistant you copy on email",
+  "description": "Clara is an AI scheduling assistant: copy Clara on an email and she proposes times, handles every reply and confirms the meeting. GAIA is a proactive assistant that also sorts your inbox, runs workflows and chats on WhatsApp, Telegram and iMessage.",
+  "metaTitle": "Clara Alternative: CC Scheduling Plus Inbox and Chat",
+  "metaDescription": "Clara books meetings when you copy her on email. GAIA also sorts your Gmail inbox and runs workflows from chat. Compare scheduling, pricing and self-hosting.",
+  "keywords": [
+    "Clara alternative",
+    "Clara Labs alternative",
+    "GAIA vs Clara",
+    "Clara AI scheduling alternative",
+    "AI scheduling assistant",
+    "CC an AI to schedule meetings",
+    "AI meeting scheduler email",
+    "self-hosted AI assistant",
+    "source-available AI assistant"
+  ],
+  "intro": "Clara, from Clara Labs, is an AI scheduling assistant that works by email. You copy Clara on a thread and she reads it, proposes times, handles every reply and confirms the meeting, including group meetings and reschedules. If scheduling over email is the one job you want to hand off, that single-purpose focus is the point. GAIA is a broader assistant: it moves meetings and checks your calendar from plain requests, but it also sorts every new Gmail message, drafts replies, runs workflows when something happens in your tools and answers in chat on WhatsApp, Telegram and iMessage.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal AI assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "AI scheduling assistant: copy Clara once and she reads the thread, proposes times, handles every reply and confirms the meeting"
+    },
+    {
+      "feature": "Calendar and scheduling",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests. A scheduled workflow can list overlapping meetings and propose which to move, and you approve. It does not auto-schedule a task list into time blocks",
+      "competitor": "Works with Google Workspace and Microsoft Outlook and Exchange, plus Zoom and Teams; handles group meetings, multi-timezone calls and reschedules (she cancels the original invite and sends an updated one); you set scheduling windows, buffers and priority contacts"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk, ahead of the morning briefing. It never sends mail; drafts wait in Gmail. With Outlook, GAIA reads, searches and drafts on request",
+      "competitor": "Email is the whole interface: you copy Clara on a thread. Inbox sorting is not described on claralabs.com as of 2026-12-19"
+    },
+    {
+      "feature": "Proactive work and workflows",
+      "gaia": "Runs workflows on a schedule or when something happens in a connected app (a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket), plus a morning briefing of what needs your decision",
+      "competitor": "Tracks responses and follows up for each meeting she is coordinating; general correspondence and follow-ups cost no credits"
+    },
+    {
+      "feature": "Privacy and data",
+      "gaia": "Self-hosted data stays in your own Docker volumes; hosted or not, you can view, edit and delete each memory",
+      "competitor": "No human at Clara reads your emails; Clara does not sell your data or train models on it, and AI providers process email content under agreements that bar training"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of your preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Follows the preferences you set (scheduling windows, buffers, meeting types, priority contacts, communication style); a wider memory is not described"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "competitor": "Google Workspace, Outlook and Exchange, Zoom and Microsoft Teams, with multiple calendar connections"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "competitor": "Web and email; on Pro Custom, Team Custom and Enterprise, Clara runs as your own assistant on your company domain. A self-hosted version is not described on claralabs.com as of 2026-12-19"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "competitor": "Free: 8 credits a month per person (up to 20 per organization). Pro $50/month for 30 shared credits and up to 3 members; Team $100/month for 60 credits and up to 10 members; Pro Custom $80 and Team Custom $150 add your own domain; Enterprise is custom. One credit is one meeting coordinated, moved or cancelled. Checked 2026-12-19"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
+    "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+    "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
+    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+  ],
+  "competitorAdvantages": [
+    "Gets a meeting booked from a single CC, handling replies from everyone on the thread, group meetings and reschedules",
+    "Can run on your own domain under a name you choose (Custom and Enterprise plans)",
+    "Priced per organization rather than per seat, with a free plan to try her"
+  ],
+  "verdict": "Choose Clara if you want to hand off one job, scheduling over email, and keep working in your existing Google or Outlook setup. Choose GAIA if you also want your Gmail inbox sorted each day, workflows that run on events in your tools and a chat assistant, with the option to self-host for personal use.",
+  "faqs": [
+    {
+      "question": "Is Clara better than GAIA for scheduling meetings?",
+      "answer": "For scheduling with other people over email, yes: you copy Clara and she handles the proposals, replies, group coordination and reschedules. GAIA creates, moves and checks events in Google Calendar and Outlook from plain requests and can flag double-bookings in a workflow for you to approve, but it does not coordinate times across an email thread the way Clara does."
+    },
+    {
+      "question": "Can I self-host Clara?",
+      "answer": "No self-hosted version of Clara is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+    },
+    {
+      "question": "How does Clara's credit pricing compare with GAIA?",
+      "answer": "As of 2026-12-19, claralabs.com lists a free plan with 8 credits a month per person, Pro at $50/month for 30 shared credits and Team at $100/month for 60, where one credit is one meeting coordinated, moved or cancelled. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no per-meeting credits, and self-hosting is free for personal and other noncommercial use only."
+    },
+    {
+      "question": "Is Clara still operating?",
+      "answer": "Yes. claralabs.com was live on 2026-12-19 with current pricing, a 2026 copyright notice and a Try Clara Free signup. Clara AI, Inc. describes Clara as the original AI scheduling assistant."
+    }
+  ],
+  "relatedPersonas": [
+    "executives",
+    "recruiters",
+    "chiefs-of-staff"
+  ]
+}
