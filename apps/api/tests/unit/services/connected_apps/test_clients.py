@@ -5,15 +5,18 @@ from contextlib import AbstractContextManager
 from datetime import timedelta
 import hashlib
 import json
+import socket
 from unittest.mock import patch
 
 import httpx
 from mcp.shared.auth import OAuthClientInformationFull
 import pytest
 
+from app.config.settings import settings
 from app.constants.connected_apps import CIMD_DOCUMENT_TTL
 from app.models.connected_app_models import ConnectedAppClientDocument
 from app.services.connected_apps import clients
+from app.utils import url_safety
 from app.services.connected_apps.clients import (
     ClientMetadataUnavailable,
     ClientNotRegistrable,
@@ -37,8 +40,8 @@ FIRST_ISSUED = NOON_UTC - timedelta(days=9)
 def _host(handler: Callable[[httpx.Request], httpx.Response]) -> AbstractContextManager[object]:
     return patch.object(
         clients,
-        "mcp_http_client",
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        "endpoint_http_client",
+        lambda *, allow_private: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
 
 
@@ -244,3 +247,22 @@ async def test_the_copy_returned_is_the_copy_whose_freshness_was_checked(
 
     assert fetched is not None
     assert fetched.client_metadata.client_name == "Claude v2"
+
+
+@pytest.mark.regression
+async def test_a_document_on_a_private_address_is_refused_before_any_request_where_endpoints_may_be_private() -> (
+    None
+):
+    assert settings.deployment.private_network_endpoints
+
+    assert await clients.get_client("https://127.0.0.1:9/oauth/client.json") is None
+
+
+@pytest.mark.regression
+async def test_a_failed_dns_lookup_is_an_outage_that_serves_the_stored_copy(
+    client_store: InMemoryConnectedAppClients,
+) -> None:
+    stored = _stale(client_store)
+
+    with patch.object(url_safety, "_resolve", side_effect=socket.gaierror("temporary failure")):
+        assert await clients.get_client(DOCUMENT) == stored

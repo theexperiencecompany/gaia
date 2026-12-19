@@ -27,7 +27,8 @@ from app.models.connected_app_models import (
     ConnectedAppRegistration,
     ConnectedAppScope,
 )
-from app.utils.mcp_oauth_utils import is_localhost_url, mcp_http_client
+from app.utils.mcp_oauth_utils import is_localhost_url
+from app.utils.url_safety import DnsResolutionFailed, endpoint_http_client
 from shared.py.wide_events import log
 
 
@@ -192,7 +193,7 @@ async def _fetch_document(url: str) -> OAuthClientMetadata | None:
     """GET a client metadata document; None when it is not a valid public client for this id.
 
     No redirects (the document lives at its client_id or nowhere), CIMD_FETCH_TIMEOUT_SECONDS in all,
-    at most CIMD_DOCUMENT_MAX_BYTES. The deployment's endpoint policy refuses private addresses.
+    at most CIMD_DOCUMENT_MAX_BYTES, public addresses only.
     """
     try:
         with anyio.fail_after(CIMD_FETCH_TIMEOUT_SECONDS):
@@ -207,7 +208,8 @@ async def _fetch_document(url: str) -> OAuthClientMetadata | None:
 async def _read_document(url: str) -> bytes | None:
     try:
         async with (
-            mcp_http_client() as http,
+            # Any caller can name a document, so the fetch reaches public addresses only, on self-host too.
+            endpoint_http_client(allow_private=False) as http,
             http.stream(HTTPMethod.GET, url) as response,
         ):
             if response.status_code >= 500:
@@ -228,6 +230,8 @@ async def _read_document(url: str) -> bytes | None:
                         document_host=urlparse(url).hostname,
                     )
                     return None
+    except DnsResolutionFailed as unresolved:
+        raise ClientMetadataUnavailable(str(unresolved)) from unresolved
     except ValueError as refused:
         # The endpoint policy refused the address before dialing: a bad client, not an outage.
         log.warning(
