@@ -98,7 +98,7 @@ from app.services.hil.prompts import (
     READ_ONLY_REFUSAL_TEMPLATE,
     RULE_NOT_ASKED_REFUSAL,
 )
-from app.services.hil.read_only import is_read_only
+from app.services.hil.read_only import is_read_only, writes_to_an_app
 from app.services.hil.reply_grammar import read_plain_reply
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
@@ -641,12 +641,10 @@ async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
     if call.name in BROWSER_TOOLS:
         return True
     resolved = await resolve_tool(user_id, call.name)
-    if resolved is None:
-        return False
     # Resolution canonicalizes aliases such as browser-open, so the name it reports is the check.
-    return resolved.name in BROWSER_TOOLS or (
-        resolved.is_integration and not await is_read_only(resolved.tool)
-    )
+    if resolved is not None and resolved.name in BROWSER_TOOLS:
+        return True
+    return await writes_to_an_app(resolved)
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:

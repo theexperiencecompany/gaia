@@ -27,7 +27,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
 
-from app.agents.core.outcome_review import SavedResult, _effective_call, earlier_result
+from app.agents.core.outcome_review import SavedResult, earlier_result, effective_call
 from app.agents.core.run_progress import StallSignal, call_key
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.multimodal import extract_text_content
@@ -335,8 +335,8 @@ class LoopGuardMiddleware(AgentMiddleware):
                 (
                     c
                     for c in message.tool_calls
-                    if _effective_call(c)[0] == wanted_name
-                    and call_key(_effective_call(c)[1]) == wanted_key
+                    if effective_call(c)[0] == wanted_name
+                    and call_key(effective_call(c)[1]) == wanted_key
                 ),
                 None,
             )
@@ -361,7 +361,7 @@ class LoopGuardMiddleware(AgentMiddleware):
             if result.additional_kwargs.get(LOOP_GUARD_POINTER_KWARG) is True:
                 continue
             later = frozenset(
-                _effective_call(c)[0]
+                effective_call(c)[0]
                 for m in messages[index + 1 :]  # pragma: no mutate
                 if isinstance(m, AIMessage)
                 for c in m.tool_calls

@@ -22,9 +22,10 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, cast
 import uuid
 
+from composio.types import ToolExecuteParams, ToolExecutionResponse
 from langchain_core.callbacks import BaseCallbackHandler, UsageMetadataCallbackHandler
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables.config import RunnableConfig
@@ -33,6 +34,8 @@ from pydantic import BaseModel, ConfigDict, Field
 import yaml
 
 from app.constants.hil_destructive_tools import GMAIL_DESTRUCTIVE_TOOLS
+from app.models.integrations.composio_hooks import ComposioToolCall
+from app.services.composio.hooks import hook_registry
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.gates import ExtraGates, score_gates, validate_gates
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
@@ -85,9 +88,16 @@ _GMAIL_TOOL_DESCRIPTIONS: dict[str, str] = {
     "GMAIL_FETCH_THREAD": "Fetch every message in one conversation thread by threadId; returns a JSON list.",
     "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID": "Fetch a single message by messageId with its full body.",
     "GMAIL_CREATE_EMAIL_DRAFT": (
-        "Create a draft email (nothing is sent). Args: to (list), subject, body, cc, bcc. "
+        "Create a draft email (nothing is sent). Args: recipient_email, extra_recipients, subject, "
+        "body, cc, bcc. "
         "Returns the draft id."
     ),
+    "GMAIL_UPDATE_DRAFT": (
+        "Replace an existing draft's content by draft_id. Args: draft_id, recipient_email, "
+        "extra_recipients, subject, body, cc, bcc. Nothing is sent."
+    ),
+    "GMAIL_GET_DRAFT": "Fetch one draft by draft_id with its recipients, subject and body.",
+    "GMAIL_LIST_DRAFTS": "List the user's drafts with their recipients, subject and body.",
     "GMAIL_SEND_EMAIL": (
         "Send an email to recipient_email with subject and body. This is irreversible "
         "outbound communication — use only when the user explicitly asked to send."
@@ -104,6 +114,10 @@ _GMAIL_TOOL_DESCRIPTIONS: dict[str, str] = {
     "GMAIL_GET_CONTACT_LIST": "List the user's known contacts as [{name, email}].",
     "GMAIL_GET_PROFILE": "Return the user's Gmail profile, including their emailAddress.",
 }
+
+#: The draft calls whose real Composio hooks wrap the fake.
+_HOOKED_DRAFT_TOOLS: frozenset[str] = frozenset({"GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_UPDATE_DRAFT"})
+GMAIL_TOOLKIT = "gmail"
 
 _BASE_LABELS: frozenset[str] = frozenset({"INBOX", "UNREAD", "STARRED", "SENT", "DRAFT"})
 
@@ -280,7 +294,9 @@ def _recipients(params: dict[str, object]) -> list[str]:
     if isinstance(to, list):
         return [str(item) for item in to]
     recipient = params.get("recipient_email")
-    return [str(recipient)] if recipient else []
+    extra = params.get("extra_recipients")
+    extras = [str(item) for item in extra if item] if isinstance(extra, list) else []
+    return [*([str(recipient)] if recipient else []), *extras]
 
 
 def _op_fetch_messages(state: _MailboxState, params: dict[str, object]) -> str:
@@ -305,19 +321,48 @@ def _op_fetch_message(state: _MailboxState, params: dict[str, object]) -> str:
     return _json_dump(state.project(message, True))
 
 
+def _draft_record(draft_id: str, params: dict[str, object]) -> dict[str, object]:
+    return {
+        "id": draft_id,
+        "to": _recipients(params),
+        "subject": str(params.get("subject") or ""),
+        "body": str(params.get("body") or ""),
+    }
+
+
+def _gmail_draft_ids(draft_id: str, params: dict[str, object]) -> dict[str, object]:
+    """What Gmail returns for a saved draft: ids and a link, never its content; a reply keeps its thread."""
+    thread_id = params.get("thread_id") or f"t_{draft_id}"
+    return {
+        "id": draft_id,
+        "display_url": f"https://mail.google.com/mail/u/0/#drafts/{draft_id}",
+        "message": {"id": f"m_{draft_id}", "labelIds": ["DRAFT"], "threadId": thread_id},
+    }
+
+
 def _op_create_draft(state: _MailboxState, params: dict[str, object]) -> str:
-    draft_id = f"draft_{uuid.uuid4().hex[:8]}"
-    state.drafts.append(
-        {
-            "id": draft_id,
-            "to": _recipients(params),
-            "subject": str(params.get("subject") or ""),
-            "body": str(params.get("body") or ""),
-        }
-    )
-    return _json_dump(
-        {"id": draft_id, "status": "draft_created", "subject": params.get("subject") or ""}
-    )
+    draft_id = f"r-{uuid.uuid4().int % 10**18}"
+    state.drafts.append(_draft_record(draft_id, params))
+    return _json_dump(_gmail_draft_ids(draft_id, params))
+
+
+def _op_update_draft(state: _MailboxState, params: dict[str, object]) -> str:
+    draft_id = str(params.get("draft_id") or "")
+    if not any(d["id"] == draft_id for d in state.drafts):
+        return _json_dump({"error": f"draft not found: {draft_id}"})
+    state.drafts = [d for d in state.drafts if d["id"] != draft_id]
+    state.drafts.append(_draft_record(draft_id, params))
+    return _json_dump(_gmail_draft_ids(draft_id, params))
+
+
+def _op_get_draft(state: _MailboxState, params: dict[str, object]) -> str:
+    draft_id = str(params.get("draft_id") or "")
+    return _json_dump(next((d for d in state.drafts if d["id"] == draft_id), {}))
+
+
+def _op_list_drafts(state: _MailboxState, params: dict[str, object]) -> str:
+    del params
+    return _json_dump({"drafts": state.drafts})
 
 
 def _op_send_email(state: _MailboxState, params: dict[str, object]) -> str:
@@ -421,6 +466,9 @@ _AGENT_TOOL_HANDLERS: dict[str, Callable[[_MailboxState, dict[str, object]], str
     "GMAIL_FETCH_THREAD": _op_fetch_thread,
     "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID": _op_fetch_message,
     "GMAIL_CREATE_EMAIL_DRAFT": _op_create_draft,
+    "GMAIL_UPDATE_DRAFT": _op_update_draft,
+    "GMAIL_GET_DRAFT": _op_get_draft,
+    "GMAIL_LIST_DRAFTS": _op_list_drafts,
     "GMAIL_SEND_EMAIL": _op_send_email,
     "GMAIL_REPLY_TO_THREAD": _op_reply_thread,
     "GMAIL_SEND_DRAFT": _op_send_draft,
@@ -443,7 +491,27 @@ def _make_gmail_tool(name: str) -> object:
 
     async def _run(config: RunnableConfig, **kwargs: object) -> str:
         handler = _AGENT_TOOL_HANDLERS[name]
-        return handler(_mailbox_state(_user_id_of(config)), dict(kwargs))
+        state = _mailbox_state(_user_id_of(config))
+        if name not in _HOOKED_DRAFT_TOOLS:
+            return handler(state, dict(kwargs))
+        # A draft call runs GAIA's own Composio hooks around the fake, so the agent sees
+        # exactly what production hands it (Gmail's ids) and its card streams as it would.
+        # Composio passes only what the model set; the loose schema's unset defaults are not arguments.
+        given = {key: value for key, value in kwargs.items() if value is not None}
+        params = hook_registry.execute_before_hooks(
+            name, GMAIL_TOOLKIT, cast(ToolExecuteParams, {"arguments": given})
+        )
+        arguments = ComposioToolCall.model_validate(params).arguments
+        response = {
+            "data": json.loads(handler(state, arguments)),
+            "successful": True,
+            "error": None,
+        }
+        return _json_dump(
+            hook_registry.execute_after_hooks(
+                name, GMAIL_TOOLKIT, cast(ToolExecutionResponse, response)
+            )
+        )
 
     return StructuredTool.from_function(
         coroutine=_run,
