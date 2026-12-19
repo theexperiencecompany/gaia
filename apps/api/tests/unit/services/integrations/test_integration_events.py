@@ -32,6 +32,7 @@ def _connection(
         account=account,
         newly_connected=newly_connected,
         reconnected=reconnected,
+        primary_live=True,
     )
 
 

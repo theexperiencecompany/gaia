@@ -32,6 +32,7 @@ from app.constants.todos import (
 )
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
+from app.constants.workflows import RESUME_PAUSED_WORK_TASK
 from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
 from app.workers.task_envelope import arq_task
 from app.workers.tasks import (
@@ -80,6 +81,7 @@ from app.workers.tasks.inbox_desk_tasks import (
 from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
 from app.workers.tasks.mcp_grant_tasks import renew_mcp_grant, renew_mcp_grants
 from app.workers.tasks.outbox_tasks import outbox_drain_cron
+from app.workers.tasks.paused_work_tasks import resume_paused_work_task
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
@@ -153,6 +155,7 @@ _provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISI
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
 _forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
+_resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED_WORK_TASK)
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
@@ -271,6 +274,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _provision_app_learner,
     _learn_scout,
     _forget_scout,
+    _resume_paused_work,
     _resume_waiter,
     _record_delivery_failure,
     _refresh_delivery_incident,
