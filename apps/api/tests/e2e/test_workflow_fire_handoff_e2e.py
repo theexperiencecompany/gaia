@@ -16,24 +16,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.workflows import WorkflowDelivery
-from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
-from app.db.repositories.workflows import workflow_repository
 from app.models.conversation_log_models import Reply
-from app.models.scheduler_models import ScheduledTaskStatus
-from app.models.user_models import (
-    AuthenticatedUser,
-    BioStatus,
-    OnboardingPhase,
-    OnboardingPreferences,
-)
-from app.models.workflow_models import (
-    TriggerConfig,
-    TriggerType,
-    WorkflowDocument,
-    WorkflowStep,
-)
+from app.models.user_models import AuthenticatedUser
+from app.models.workflow_models import TriggerType, WorkflowDocument
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from tests.e2e._harness.background import drain_background_runs
@@ -58,33 +44,6 @@ def _comms() -> list[Any]:
         HANDED_OFF,
         NARRATED,
     ]
-
-
-@pytest.fixture
-async def workflow(owner: AuthenticatedUser) -> WorkflowDocument:
-    """Return a scheduled workflow of an onboarded owner, idle and due; the owner's teardown deletes it."""
-    await user_repository.complete_onboarding(
-        owner.user_id,
-        phase=OnboardingPhase.COMPLETED,
-        bio_status=BioStatus.COMPLETED,
-        preferences=OnboardingPreferences(),
-    )
-    created = await workflow_repository.create(
-        WorkflowDocument(
-            user_id=owner.user_id,
-            title="Morning digest",
-            description="Summarize overnight mail.",
-            prompt="Summarize overnight mail.",
-            trigger_config=TriggerConfig(
-                type=TriggerType.SCHEDULE, cron_expression="0 9 * * *", timezone="UTC"
-            ),
-            steps=[WorkflowStep(id="s1", title="Summarize", category="general", description="a")],
-            activated=True,
-            delivery=WorkflowDelivery.NOW,
-            status=ScheduledTaskStatus.SCHEDULED,
-        )
-    )
-    return created
 
 
 @pytest.mark.regression

@@ -229,6 +229,8 @@ HILToolMessageStatus = Literal["denied", "error", "pending"]
 # timeout. Set by how long a human plausibly takes to answer a push
 # notification, NOT infrastructure — HIL gates irreversible, third-party-visible actions.
 HIL_APPROVAL_TIMEOUT_SECONDS = 6 * 60 * 60
+#: The workflow run context key carrying the approval a resumed run redeems.
+APPROVAL_TICKET_CONTEXT_KEY: Final = "approval_ticket"
 #: The most open items an agent's context lists; the rest are counted.
 OPEN_ITEMS_SHOWN = 10
 
