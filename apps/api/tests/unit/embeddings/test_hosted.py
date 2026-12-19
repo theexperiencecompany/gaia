@@ -17,6 +17,7 @@ from app.constants.memory import (
     MEMORY_VECTOR_MODEL,
 )
 from app.embeddings import hosted
+from app.services.providers.provider_credentials_service import ProviderConfig
 
 
 class _WordEncoding:
@@ -187,9 +188,17 @@ async def test_outside_sim_the_embeddings_go_to_openai_on_its_key(
 
     await hosted.embed_query("hi")
 
-    assert [(str(r.url), r.headers["Authorization"]) for r in sent] == [
-        ("https://api.openai.com/v1/embeddings", "Bearer sk-real")
-    ]
+    assert [str(r.url) for r in sent] == ["https://api.openai.com/v1/embeddings"]
+    assert (b"Authorization", b"Bearer sk-real") in sent[0].headers.raw
+
+
+def test_a_stored_openai_credential_without_a_key_is_not_embedded_with(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(hosted, "resolved_config", lambda _provider: ProviderConfig(api_key=""))
+
+    assert not hosted.configured()
 
 
 @pytest.mark.regression
@@ -199,16 +208,15 @@ async def test_sim_mode_embeds_on_the_stub_whatever_openai_key_the_launcher_left
 ) -> None:
     """Regression: a sim launcher without the stub's embeddings env embedded nothing, or on real OpenAI."""
     monkeypatch.setattr(settings, "GAIA_SIM_MODE", True)
-    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", "http://127.0.0.1:9810/api/v1/")
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", "http://stub.local/api/vX/")
     monkeypatch.setattr(settings, "OPENAI_API_KEY", openai_key)
     sent = _sent_to(monkeypatch)
 
     await hosted.embed_query("hi")
 
     assert hosted.configured()
-    assert [(str(r.url), r.headers["Authorization"]) for r in sent] == [
-        ("http://127.0.0.1:9810/api/v1/embeddings", f"Bearer {SIM_STUB_API_KEY}")
-    ]
+    assert [str(r.url) for r in sent] == ["http://stub.local/api/vX/embeddings"]
+    assert (b"Authorization", f"Bearer {SIM_STUB_API_KEY}".encode()) in sent[0].headers.raw
 
 
 async def test_a_refusal_quotes_a_bounded_slice_of_the_providers_body() -> None:

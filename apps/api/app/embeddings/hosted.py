@@ -54,9 +54,7 @@ def _api_key() -> str | None:
     if settings.GAIA_SIM_MODE:
         return SIM_STUB_API_KEY
     config = resolved_config(CredentialProviderName.OPENAI)
-    if config is None or not is_usable(CredentialProviderName.OPENAI, config):
-        return None
-    return config.api_key
+    return config.api_key if config and is_usable(CredentialProviderName.OPENAI, config) else None
 
 
 def _base_url() -> str:
