@@ -268,10 +268,14 @@ class TestRunScript:
             await _run_script(AsyncMock(), script="   ")
         charge.assert_not_awaited()
 
-    async def test_code_mode_off_runs_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(f"{MODULE}.is_code_mode_enabled", AsyncMock(return_value=False))
+    async def test_code_mode_off_for_the_scripts_user_runs_nothing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        flag = AsyncMock(return_value=False)
+        monkeypatch.setattr(f"{MODULE}.is_code_mode_enabled", flag)
         refused = await _refused(CodeModeDisabledError)
         assert refused.status_code == 403
+        flag.assert_awaited_once_with(USER_ID)
 
 
 @pytest.mark.unit

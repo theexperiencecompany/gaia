@@ -321,5 +321,5 @@ def _refusal(payload: _ToolError) -> CallToolResult:
     return CallToolResult(
         isError=True,
         content=[TextContent(type="text", text=f"{payload.detail} {payload.hint}")],
-        structuredContent=payload.model_dump(mode="json", exclude_none=True),
+        structuredContent=payload.model_dump(exclude_none=True),
     )

@@ -14,6 +14,7 @@ from app.constants.execute import (
     SANDBOX_CLIENT_DIR,
     SANDBOX_EXECUTE_CLIENT_TIMEOUT_BUFFER_SECONDS,
     SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS,
+    SANDBOX_SCHEMA_CACHE_TTL_SECONDS,
 )
 from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS
 from app.models.execute_models import AllowedEffect
@@ -64,6 +65,7 @@ class TestExecuteClient:
         assert "def schema(" in source
         assert "GAIA_EXECUTE_TOKEN" in source
         assert f'_TOOL_DOCS_DIR = "{layout.tool_docs_dir}"' in source
+        assert f"_SCHEMA_CACHE_TTL_SECONDS = {SANDBOX_SCHEMA_CACHE_TTL_SECONDS}" in source
 
     def test_the_app_layout_keeps_everything_off_the_users_workspace(self) -> None:
         assert SANDBOX_CLIENT_DIR.startswith("/workspace/")

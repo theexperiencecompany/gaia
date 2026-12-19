@@ -5,6 +5,8 @@ formatter and the analytics dedupe — one constant so the five sites cannot
 drift (root CLAUDE.md, Type Safety item 18).
 """
 
+from app.constants.sandbox import SANDBOX_USER_HOME
+
 EXECUTE_TOOL_NAME = "execute"
 # The tool that loads an integration into a run; the executor graph, the display
 # formatter and the blocked-run claim check all name it.
@@ -107,8 +109,8 @@ TOOL_SHAPE_MAX_CHARS = 20000
 SANDBOX_TOOL_DOCS_DIR = f"{SANDBOX_CLIENT_DIR}/tools"
 SANDBOX_SCHEMA_CACHE_TTL_SECONDS = 900
 # An outside app's run_code script runs in a sandbox of its own, deleted after the call;
-# its client, schema cache, workdir and log live here, writable on both backends.
-APP_RUN_DIR = "/tmp/gaia-run"
+# its client, schema cache, workdir and log live in the sandbox user's own home.
+APP_RUN_DIR = f"{SANDBOX_USER_HOME}/gaia-run"
 
 # Exactly-once proxied calls (agents/tools/execute/effect_claims.py): a call is claimed
 # per (thread, tool call id) before it runs and its result kept under the claim, so a
