@@ -16,8 +16,10 @@ from langchain_core.tools import BaseTool, StructuredTool, tool
 import pytest
 import time_machine
 
+from app.agents.llm.client import StructuredCallOptions
 from app.agents.prompts.scout_prompts import SCOUT_LISTING, SCOUT_PREFERENCES
-from app.constants.llm import ModelUse
+from app.constants.llm import ModelUse, ReasoningLevel
+from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
 from app.models.scout_models import LearnQuestion
 from app.services.briefing.scouts import learn
@@ -832,7 +834,9 @@ def test_own_output_is_read_only_from_a_text_arg() -> None:
     assert reads_own_output(_call("c", "recent_search", {"note": "by:me"})) is False
 
 
-async def test_the_learn_call_is_metered_to_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_learn_is_one_light_helper_call_metered_to_the_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     asked = AsyncMock(return_value=LearnAnswer(utility=True, lookups=[], calls=[]))
     monkeypatch.setattr(learn, "ainvoke_structured", asked)
     monkeypatch.setattr(learn, "metered_config", lambda user_id: {"metered": user_id})
@@ -840,4 +844,10 @@ async def test_the_learn_call_is_metered_to_the_user(monkeypatch: pytest.MonkeyP
 
     await learn._decide(run, "the prompt")
 
-    assert asked.await_args is not None and asked.await_args.kwargs["config"] == {"metered": "u1"}
+    asked.assert_awaited_once_with(
+        LearnAnswer,
+        "the prompt",
+        label=SCOUT_LEARN_LABEL,
+        config={"metered": "u1"},
+        options=StructuredCallOptions(use=ModelUse.HELPER, reasoning=ReasoningLevel.LIGHT),
+    )
