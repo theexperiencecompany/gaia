@@ -156,7 +156,9 @@ class ConversationRow(Base):
             postgresql_where=sql_text("todo_id IS NOT NULL"),
         ),
         Index("ix_conversations_todo_id", "todo_id"),
-        Index("ix_conversations_connected_app_grant_id", "connected_app_grant_id"),
+        Index(
+            "ix_conversations_connected_app_grant_id_user_id", "connected_app_grant_id", "user_id"
+        ),
         Index("ix_conversations_sweep_due", "conversation_id", postgresql_where=SWEEP_DUE),
     )
 
