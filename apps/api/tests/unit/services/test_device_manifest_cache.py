@@ -296,6 +296,23 @@ class TestWritersInvalidateTheManifest:
 
         invalidate.assert_awaited_once_with("u1")
 
+    async def test_revoking_another_users_device_is_refused_and_tears_nothing_down(
+        self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
+    ) -> None:
+        monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session()))
+        monkeypatch.setattr(
+            device_service,
+            "bridge_device_repository",
+            InMemoryDeviceStore(device_document(id="d1", user_id="u2")),
+        )
+        teardown = AsyncMock()
+        monkeypatch.setattr(device_service, "_teardown_revoked_device", teardown)
+
+        assert await device_service.revoke_device("u1", "d1") is False
+
+        teardown.assert_not_awaited()
+        invalidate.assert_not_awaited()
+
     async def test_invalidation_survives_a_post_commit_failure(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
