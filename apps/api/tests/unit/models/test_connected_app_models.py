@@ -9,6 +9,7 @@ from app.models.connected_app_models import (
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
+    ConnectedAppScope,
 )
 
 AT = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
@@ -17,7 +18,13 @@ _HALF_RECORDED = "a revoked grant records when and why, and only a revoked grant
 
 def _grant(**fields: object) -> ConnectedAppGrantDocument:
     return ConnectedAppGrantDocument.model_validate(
-        {"user_id": "u", "client_id": "c", "last_seen_at": AT, **fields}
+        {
+            "user_id": "u",
+            "client_id": "c",
+            "scopes": [ConnectedAppScope.READ],
+            "last_seen_at": AT,
+            **fields,
+        }
     )
 
 
@@ -33,7 +40,7 @@ class TestRevocationIsWhole:
             revoke_reason=ConnectedAppRevokeReason.USER,
         )
 
-        assert grant.status is ConnectedAppGrantStatus.REVOKED
+        assert not grant.is_active
 
     @pytest.mark.parametrize(
         "fields",
@@ -59,3 +66,11 @@ class TestRevocationIsWhole:
             ValidationError, match=rf"Value error, {_HALF_RECORDED} \[type=value_error"
         ):
             _grant(**fields)
+
+
+@pytest.mark.unit
+class TestScopeOrder:
+    def test_scopes_are_held_in_scope_order_whatever_order_they_arrive_in(self) -> None:
+        grant = _grant(scopes=[ConnectedAppScope.WRITE, ConnectedAppScope.READ])
+
+        assert grant.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]

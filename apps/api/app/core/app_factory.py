@@ -12,10 +12,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from app.api.authorization_server import authorization_server_routes
 from app.api.v1.endpoints.dev import router as dev_router
 from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.readiness import router as readiness_router
 from app.api.v1.routes import router as api_router
+from app.config.connected_apps import authorization_server_addresses
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.core.exception_handlers import register_exception_handlers
@@ -111,5 +113,10 @@ def create_app() -> FastAPI:
         )
 
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+    # The OAuth endpoints live at the root by spec; extend, not add_route, keeps them off
+    # OpenAPI and is safe because nothing has matched a route yet.
+    if (addresses := authorization_server_addresses()) is not None:
+        app.router.routes.extend(authorization_server_routes(addresses))
 
     return app

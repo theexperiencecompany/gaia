@@ -18,6 +18,7 @@ metadata and link-local addresses stay refused. ``OLLAMA_BASE_URL``
 server-side env still works as a fallback for deployments that prefer it.
 """
 
+from dataclasses import asdict
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -25,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.dependencies.instance_admin import require_instance_admin
 from app.api.v1.middleware.rate_limiter import limiter
+from app.config.connected_apps import authorization_server_addresses
 from app.config.deployment import BlobStoreKind, DeploymentKind
 from app.config.settings import settings
 from app.constants.auth import RegistrationPolicy
@@ -100,6 +102,10 @@ class DeploymentStatus(BaseModel):
     )
     private_network_endpoints: bool = Field(
         description="Whether a configured endpoint such as an MCP server may be a private address"
+    )
+    mcp_server_url: str | None = Field(
+        description="The URL outside AI apps connect to (HOST/mcp); null when connected apps "
+        "cannot run here because the instance has no https address"
     )
 
 
@@ -220,7 +226,7 @@ async def get_setup_status() -> SetupStatusResponse:
         registration_policy=await get_registration_policy(),
         needs_setup=_needs_setup(has_admin_account, configured),
         wizard_dismissed=await is_setup_wizard_dismissed(),
-        deployment=DeploymentStatus.model_validate(settings.deployment, from_attributes=True),
+        deployment=_deployment_status(),
         providers={
             p: ProviderConfiguredState(
                 configured=configured[p], source=r.source, env_shadowed=r.shadows_env
@@ -234,6 +240,16 @@ async def get_setup_status() -> SetupStatusResponse:
             discord_client_id=settings.DISCORD_CLIENT_ID,
             slack_workspace_url=settings.SLACK_WORKSPACE_URL,
         ),
+    )
+
+
+def _deployment_status() -> DeploymentStatus:
+    addresses = authorization_server_addresses()
+    return DeploymentStatus.model_validate(
+        {
+            **asdict(settings.deployment),
+            "mcp_server_url": None if addresses is None else str(addresses.resource),
+        }
     )
 
 

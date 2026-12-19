@@ -42,7 +42,6 @@ from app.constants.cache import (
     SUBSCRIPTION_PLAN_CACHE_PREFIX,
     SUBSCRIPTION_PLAN_CACHE_TTL,
 )
-from app.db.postgresql import get_postgresql_engine
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.subscriptions import subscription_repository
@@ -304,13 +303,13 @@ def make_conversation(
 
 
 @pytest.fixture
-async def make_pro_subscription(real_redis: Redis):
+async def make_pro_subscription(real_redis: Redis, pg_engine: AsyncEngine):
     """Make a user PRO for the paid-only gate, in real storage.
 
     Writes both halves of PRO state: the subscriptions row in Postgres (what production reads, with the bare users row its foreign key needs) and the Redis plan-cache entry get_cached_plan_type checks first — required because the root conftest.py patches payment_service.get_user_subscription_status to a FREE stub session-wide, which is what a cache miss falls through to. Both are removed afterward so a later test can't inherit a stale PRO.
     """
     seeded: list[str] = []
-    engine = await get_postgresql_engine()
+    engine = pg_engine
 
     async def _make(user_id: str) -> None:
         await ensure_postgres_user(engine, user_id)

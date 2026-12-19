@@ -15,6 +15,7 @@ from typing import get_args, get_type_hints
 
 import pytest
 from sqlalchemy import CheckConstraint, Enum as SqlEnum, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.postgresql import Base
@@ -103,6 +104,11 @@ def _enum_of(annotation: object) -> type[Enum] | None:
     return enums[0] if len(enums) == 1 and len(members) == 1 else None
 
 
+def _loaded_as(column_type: object) -> object:
+    """Return the type each value loads as: an array's item type, so a list of an enum loads its members."""
+    return column_type.item_type if isinstance(column_type, ARRAY) else column_type
+
+
 def test_every_enum_annotated_column_loads_as_its_enum() -> None:
     plain = sorted(
         f"{mapper.local_table}.{column.key}"
@@ -110,6 +116,6 @@ def test_every_enum_annotated_column_loads_as_its_enum() -> None:
         for column in mapper.columns
         if (hint := get_type_hints(mapper.class_).get(column.key)) is not None
         and _enum_of(get_args(hint)[0]) is not None
-        and not isinstance(column.type, EnumText)
+        and not isinstance(_loaded_as(column.type), EnumText)
     )
     assert plain == []
