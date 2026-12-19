@@ -13,14 +13,15 @@ export function useConnectedApps() {
     queryFn: async () => (await connectedAppsApi.list()).apps,
   });
 
+  // On failure too: the server may have applied the change before the response was lost.
   const disconnect = useMutation({
     mutationFn: connectedAppsApi.disconnect,
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 
   const makeReadOnly = useMutation({
     mutationFn: connectedAppsApi.makeReadOnly,
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 
   return {

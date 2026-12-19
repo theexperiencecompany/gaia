@@ -66,7 +66,15 @@ describe("ConnectedAppsList", () => {
 
     expect(await screen.findByText("Read and change")).toBeTruthy();
     expect(screen.getByText("Read only")).toBeTruthy();
-    expect(screen.getAllByText(/Not used yet/)).toHaveLength(2);
+    expect(screen.queryByText(/used/)).toBeNull();
+  });
+
+  it("says when the app was last active, from its last token refresh", async () => {
+    renderWith([{ ...CLAUDE, last_used_at: new Date().toISOString() }]);
+
+    expect(
+      await screen.findByText(/Last active less than a minute ago/),
+    ).toBeTruthy();
   });
 
   it("offers read only only to an app that can change things", async () => {
@@ -105,6 +113,30 @@ describe("ConnectedAppsList", () => {
         expect.objectContaining({ path: { grant_id: "grant_cursor" } }),
       ),
     );
+  });
+
+  it("reloads the list when a disconnect fails, since the server may have done it", async () => {
+    vi.mocked(api.delete).mockRejectedValue(new Error("network"));
+    renderWith([CURSOR]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: /^Disconnect/ }),
+    );
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  });
+
+  it("reloads the list when making an app read only fails", async () => {
+    vi.mocked(api.patch).mockRejectedValue(new Error("network"));
+    renderWith([CLAUDE]);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Make read only" }),
+    );
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
   });
 
   it("says when no app is connected", async () => {

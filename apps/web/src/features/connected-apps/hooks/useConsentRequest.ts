@@ -1,6 +1,11 @@
 import { ApiError } from "@shared/api";
-import { useIsRestoring, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import {
+  keepPreviousData,
+  useIsRestoring,
+  useMutation,
+  useQuery,
+} from "@tanstack/react-query";
+import { useState } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useIsSignedOut } from "@/features/auth/hooks/useCurrentUser";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
@@ -20,19 +25,14 @@ export function useConsentRequest(requestId: string | null) {
   const { isPaid } = useIsPaid();
   const [allowWriteChoice, setAllowWrite] = useState<boolean | null>(null);
 
+  // The plan is in the key: an upgrade made from this page asks the server again.
   const query = useQuery({
-    queryKey: ["connected-apps", "consent", requestId],
+    queryKey: ["connected-apps", "consent", requestId, isPaid],
     queryFn: () => connectedAppsApi.getConsentPrompt(requestId ?? ""),
     enabled: Boolean(requestId) && isAuthenticated,
+    placeholderData: keepPreviousData,
     retry: false,
   });
-
-  // An upgrade made from this page changes the server's answer; ask it again.
-  const needsUpgrade = query.data?.requires_upgrade;
-  const { refetch } = query;
-  useEffect(() => {
-    if (isPaid && needsUpgrade) void refetch();
-  }, [isPaid, needsUpgrade, refetch]);
 
   const canOfferWrite = query.data?.offered === "read_write";
   // Starts at what the app asked for; the person can narrow it.

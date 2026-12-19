@@ -15,10 +15,12 @@ import { AppLogo } from "./AppLogo";
 
 function appDescription(app: ConnectedAppResponse): string {
   const connected = `Connected ${formatDate(app.connected_at, "long", { locale: FIXED_LOCALE })}`;
-  const lastUsed = app.last_used_at
-    ? `Last used ${formatDistanceToNow(new Date(app.last_used_at), { addSuffix: true })}`
-    : "Not used yet";
-  return `${connected}. ${lastUsed}.`;
+  // last_used_at is the last connect or token refresh, not the last request, so it reads as activity.
+  if (!app.last_used_at) return `${connected}.`;
+  const lastActive = formatDistanceToNow(new Date(app.last_used_at), {
+    addSuffix: true,
+  });
+  return `${connected}. Last active ${lastActive}.`;
 }
 
 export function ConnectedAppsList() {
