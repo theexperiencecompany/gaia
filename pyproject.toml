@@ -746,6 +746,7 @@ module = [
   "app.models.brief_view_models",
   "app.models.platform_models",
   "app.models.device_token_models",
+  "app.models.device_models",
   "app.models.short_link_models",
 ]
 disallow_untyped_defs = true

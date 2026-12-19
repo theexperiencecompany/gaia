@@ -17,7 +17,7 @@ from app.db.tables.devices import Device
 from app.models.device_models import DeviceStatus
 from app.models.user_models import AuthenticatedUser
 from app.schemas.device.requests import SelfPairRequest
-from app.services.device.device_auth import hash_refresh_token
+from app.services.refresh_credential import hash_refresh_token
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.devices import DeviceSelfPaired
 from shared.py.wide_events import log as wide_log
