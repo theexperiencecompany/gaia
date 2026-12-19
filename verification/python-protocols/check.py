@@ -93,8 +93,13 @@ def _check_models(areas: list[str], jar: Path) -> list[Failure]:
     failures = []
     for (area, check, mutant), (verdict, seconds) in zip(jobs, verdicts, strict=True):
         held = verdict.code == PASSED if mutant is None else verdict.violated(mutant.breaks)
-        expected = "holds" if mutant is None else f"breaks {mutant.breaks}"
-        print(f"{'ok ' if held else 'BAD'} {area} {check}: {expected} ({seconds:.1f}s)")
+        if mutant is None:
+            outcome = "holds" if held else "VIOLATED"
+        else:
+            outcome = (
+                f"breaks {mutant.breaks}" if held else f"NOT caught (should break {mutant.breaks})"
+            )
+        print(f"{'ok ' if held else 'BAD'} {area} {check}: {outcome} ({seconds:.1f}s)")
         if not held:
             failures.append(Failure(area, check, verdict.output))
     return failures
