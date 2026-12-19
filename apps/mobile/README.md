@@ -4,7 +4,7 @@ The rebuilt GAIA iOS app: a clean Expo SDK 57 (React Native 0.86) client focused
 
 ## What is where
 
-- `src/app/` — expo-router routes: `index` (chat), `login`, `auth/qr` (QR claim), `auth/callback` (OAuth token callback).
+- `src/app/` — expo-router routes: `index` (chat), `login`, `auth/scan` (in-app QR scanner opened from the login screen's "Sign in from your computer" card), `auth/qr` (QR deep-link claim), `auth/callback` (OAuth token callback).
 - `src/features/auth/` — session store + Google/QR login.
 - `src/features/chat/` — chat API, live store wired to `@gaia/shared/conversation` (`createLiveConversationStore` + `createConversationFollower`), row models, and components (`ChatScreen`, `ChatThread`, `ChatSidebar`, `ChatHeader`, `Composer`, `AiMessage`, `UserBubble`, `TimelineSteps`, ...).
 - `src/features/chat/tool-cards/` — the ported GAIA tool-card registry (`renderers.tsx`) and cards, driven by the server's `ToolTimeline` cards.

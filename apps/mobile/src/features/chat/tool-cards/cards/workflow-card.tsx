@@ -1,7 +1,5 @@
 import type { WorkflowCreatedData, WorkflowDraftData } from "@gaia/shared";
-import { useRouter } from "expo-router";
-import { useCallback } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import {
   AppIcon,
   Calendar03Icon,
@@ -9,9 +7,8 @@ import {
   Clock01Icon,
   FlashIcon,
   FlowIcon,
-  PencilEdit01Icon,
 } from "@/components/icons";
-import { Button, Chip } from "@/components/ui/native-kit";
+import { Chip } from "@/components/ui/native-kit";
 import { Text } from "@/components/ui/text";
 import { cronToHumanReadable } from "@/features/workflows/utils/cronUtils";
 
@@ -101,23 +98,14 @@ function TriggerChip({ display }: { display: TriggerDisplay }) {
 // shell, FlowIcon avatar, trigger chip, description, and a "Review & Create" button that navigates to the workflows screen.
 
 export function WorkflowDraftCard({ data }: { data: WorkflowDraftData }) {
-  const router = useRouter();
   const trigger = getTriggerDisplay(
     data.trigger_type,
     data.cron_expression,
     data.trigger_slug,
   );
 
-  const handleOpen = useCallback(() => {
-    router.push("/(app)/workflows");
-  }, [router]);
-
   return (
-    <Pressable
-      onPress={handleOpen}
-      android_ripple={{ color: "rgba(255,255,255,0.05)" }}
-      className="mx-4 my-1 rounded-2xl bg-zinc-800 p-4"
-    >
+    <View className="mx-4 my-1 rounded-2xl bg-zinc-800 p-4">
       {/* Amber tonal fill — draft affordance (replaces web's dashed border) */}
       <View
         className="absolute inset-0 rounded-2xl"
@@ -169,17 +157,7 @@ export function WorkflowDraftCard({ data }: { data: WorkflowDraftData }) {
           Configure trigger settings to complete setup
         </Text>
       ) : null}
-
-      {/* CTA — Review & Create */}
-      <View className="mt-4">
-        <Button size="sm" variant="primary" onPress={handleOpen}>
-          <View className="flex-row items-center gap-1.5">
-            <AppIcon icon={PencilEdit01Icon} size={14} color="#000000" />
-            <Button.Label>Review & Create</Button.Label>
-          </View>
-        </Button>
-      </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -188,30 +166,14 @@ export function WorkflowDraftCard({ data }: { data: WorkflowDraftData }) {
 // success-green icon, trigger chip, description, and a "View & Edit" button to /workflows/[id].
 
 export function WorkflowCreatedCard({ data }: { data: WorkflowCreatedData }) {
-  const router = useRouter();
   const trigger = getTriggerDisplay(
     data.trigger_config?.type,
     data.trigger_config?.cron_expression,
     data.trigger_config?.trigger_name,
   );
 
-  const handleOpen = useCallback(() => {
-    if (!data.id) {
-      router.push("/(app)/workflows");
-      return;
-    }
-    router.push({
-      pathname: "/(app)/workflows/[id]",
-      params: { id: data.id },
-    });
-  }, [router, data.id]);
-
   return (
-    <Pressable
-      onPress={handleOpen}
-      android_ripple={{ color: "rgba(255,255,255,0.05)" }}
-      className="mx-4 my-1 rounded-2xl bg-zinc-800 p-4"
-    >
+    <View className="mx-4 my-1 rounded-2xl bg-zinc-800 p-4">
       {/* Subtle outline — matches web's outline-1 outline-zinc-800/50 */}
       <View className="absolute inset-0 rounded-2xl border border-zinc-700/40" />
 
@@ -261,16 +223,6 @@ export function WorkflowCreatedCard({ data }: { data: WorkflowCreatedData }) {
       <View className="mt-3">
         <TriggerChip display={trigger} />
       </View>
-
-      {/* CTA — View & Edit */}
-      <View className="mt-4">
-        <Button size="sm" variant="primary" onPress={handleOpen}>
-          <View className="flex-row items-center gap-1.5">
-            <AppIcon icon={PencilEdit01Icon} size={14} color="#000000" />
-            <Button.Label>View & Edit</Button.Label>
-          </View>
-        </Button>
-      </View>
-    </Pressable>
+    </View>
   );
 }

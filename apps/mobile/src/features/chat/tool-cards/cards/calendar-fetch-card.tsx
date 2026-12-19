@@ -3,11 +3,10 @@ import {
   formatDateWithRelative,
   formatTimeRange,
 } from "@gaia/shared";
-import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { ScrollView, View } from "react-native";
 import { Calendar03Icon } from "@/components/icons";
-import { Chip, PressableFeedback } from "@/components/ui/native-kit";
+import { Chip } from "@/components/ui/native-kit";
 import { Text } from "@/components/ui/text";
 import {
   ToolCardHeader,
@@ -130,8 +129,6 @@ function EventRow({ event }: EventRowProps) {
 // -- Calendar fetch card -----------------------------------------------------
 
 export function CalendarFetchCard({ data }: CalendarFetchCardProps) {
-  const router = useRouter();
-
   const eventsByDay = useMemo(() => {
     if (!data || data.length === 0) return {};
     return groupFetchDataByDate(data);
@@ -160,46 +157,34 @@ export function CalendarFetchCard({ data }: CalendarFetchCardProps) {
       {data.length === 0 ? (
         <Text className="text-muted text-sm">No events found</Text>
       ) : (
-        <>
-          <ScrollView
-            style={{ maxHeight: 400 }}
-            nestedScrollEnabled
-            showsVerticalScrollIndicator={false}
-          >
-            {dayEntries.map(([dateString, dayEvents]) => (
-              <View key={dateString} className="mb-3">
-                {/* Date divider */}
-                <View className="flex-row items-center mb-2">
-                  <View className="flex-1 h-px bg-white/8" />
-                  <Text className="px-3 text-xs text-muted">
-                    {formatDateWithRelative(dateString)}
-                  </Text>
-                  <View className="flex-1 h-px bg-white/8" />
-                </View>
-
-                {/* Events for this day */}
-                <View className="gap-2">
-                  {dayEvents.map((event) => (
-                    <EventRow
-                      key={`${event.start_time}-${event.summary}`}
-                      event={event}
-                    />
-                  ))}
-                </View>
+        <ScrollView
+          style={{ maxHeight: 400 }}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+        >
+          {dayEntries.map(([dateString, dayEvents]) => (
+            <View key={dateString} className="mb-3">
+              {/* Date divider */}
+              <View className="flex-row items-center mb-2">
+                <View className="flex-1 h-px bg-white/8" />
+                <Text className="px-3 text-xs text-muted">
+                  {formatDateWithRelative(dateString)}
+                </Text>
+                <View className="flex-1 h-px bg-white/8" />
               </View>
-            ))}
-          </ScrollView>
 
-          {/* Open Calendar button */}
-          <PressableFeedback
-            onPress={() => router.push("/(app)/calendar")}
-            className="mt-2 rounded-xl bg-[#00bbff]/15 py-2.5 items-center"
-          >
-            <Text className="text-sm font-medium text-[#00bbff]">
-              Open Calendar
-            </Text>
-          </PressableFeedback>
-        </>
+              {/* Events for this day */}
+              <View className="gap-2">
+                {dayEvents.map((event) => (
+                  <EventRow
+                    key={`${event.start_time}-${event.summary}`}
+                    event={event}
+                  />
+                ))}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
       )}
     </ToolCardShell>
   );

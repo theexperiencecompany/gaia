@@ -29,6 +29,14 @@
       "expo-font",
       "expo-secure-store",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "GAIA uses the camera to scan the sign-in QR code from Settings → Link mobile.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/icons/gaialogo-mark.png",

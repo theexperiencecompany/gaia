@@ -1,5 +1,3 @@
-import { useRouter } from "expo-router";
-import { useCallback } from "react";
 import { View } from "react-native";
 import {
   AlertCircleIcon,
@@ -7,7 +5,7 @@ import {
   ConnectIcon,
 } from "@/components/icons";
 import { AppIcon } from "@/components/icons/app-icon";
-import { Button, Chip } from "@/components/ui/native-kit";
+import { Chip } from "@/components/ui/native-kit";
 import { Text } from "@/components/ui/text";
 import {
   ToolCardInner,
@@ -193,12 +191,7 @@ function IntegrationStatusRow({ item }: { item: NormalizedItem }) {
 // (zinc-800 shell, zinc-900 inner rows, no borders) via heroui-native primitives.
 
 export function ConnectionStatusCard({ data }: { data: ConnectionStatusData }) {
-  const router = useRouter();
   const items = normalize(data);
-
-  const handleManage = useCallback(() => {
-    router.push("/(app)/integrations");
-  }, [router]);
 
   if (items.length === 0) {
     return null;
@@ -272,12 +265,6 @@ export function ConnectionStatusCard({ data }: { data: ConnectionStatusData }) {
           ))}
         </View>
       )}
-
-      {/* Manage button — heroui-native Button keeps the CTA surface
-          consistent with other tool cards. */}
-      <Button size="sm" variant="secondary" onPress={handleManage}>
-        <Button.Label>Manage Integrations</Button.Label>
-      </Button>
     </ToolCardShell>
   );
 }

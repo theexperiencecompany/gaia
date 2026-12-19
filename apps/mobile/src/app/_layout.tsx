@@ -64,6 +64,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="login" />
             <Stack.Screen name="auth/qr" />
+            <Stack.Screen name="auth/scan" />
             <Stack.Screen name="auth/callback" />
           </Stack>
           <StatusBar style="light" />

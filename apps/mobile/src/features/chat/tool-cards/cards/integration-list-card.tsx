@@ -1,11 +1,6 @@
-import { useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import {
-  ArrowRight02Icon,
-  ConnectIcon,
-  InformationCircleIcon,
-} from "@/components/icons";
+import { ScrollView, View } from "react-native";
+import { ConnectIcon, InformationCircleIcon } from "@/components/icons";
 import { AppIcon } from "@/components/icons/app-icon";
 import { Button, Chip } from "@/components/ui/native-kit";
 import { Text } from "@/components/ui/text";
@@ -194,7 +189,6 @@ export function IntegrationListCard({
   onConnect,
   onDisconnect: _onDisconnect,
 }: IntegrationListCardProps) {
-  const router = useRouter();
   const { integrations, connect, refetch } = useIntegrations();
   const bearerSheetRef = useRef<BearerTokenSheetRef>(null);
   const [addingIds, setAddingIds] = useState<Set<string>>(new Set());
@@ -333,20 +327,6 @@ export function IntegrationListCard({
                   ))}
                 </View>
               </ScrollView>
-              <Pressable
-                onPress={() => {
-                  // Web links to /marketplace; mobile routes to the
-                  // integrations tab where the marketplace lives.
-                  router.push("/(app)/integrations");
-                }}
-                android_ripple={{ color: "rgba(255,255,255,0.05)" }}
-                className="flex-row items-center justify-center gap-1 py-3"
-              >
-                <Text className="text-primary text-xs font-medium">
-                  Go to Marketplace
-                </Text>
-                <AppIcon icon={ArrowRight02Icon} size={14} color="#00bbff" />
-              </Pressable>
             </View>
           ) : null}
 

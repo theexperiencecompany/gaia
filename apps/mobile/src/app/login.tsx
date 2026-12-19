@@ -120,30 +120,43 @@ export default function LoginScreen() {
             <View style={styles.dividerLine} />
           </View>
 
-          <GlassSurface glassStyle="regular" style={styles.qrCard}>
-            <View style={styles.qrRow}>
-              <GlassSurface
-                glassStyle="clear"
-                style={styles.qrIconWrap}
-                fallbackColor="rgba(0,187,255,0.12)"
-              >
-                <SymbolView
-                  name="qrcode.viewfinder"
-                  size={24}
-                  tintColor={colors.accent}
-                  weight="medium"
-                />
-              </GlassSurface>
-              <View style={styles.qrCopy}>
-                <Text style={styles.qrTitle} testID="login-qr-title">
-                  Sign in from your computer
-                </Text>
-                <Text style={styles.qrBody} testID="login-qr-hint">
-                  Web → Settings → Link mobile → scan QR
-                </Text>
+          <Pressable
+            testID="login-qr-scan-button"
+            accessibilityRole="button"
+            onPress={() => {
+              haptics.tap();
+              router.push("/auth/scan");
+            }}
+            style={({ pressed }) => [
+              styles.qrPressable,
+              pressed && styles.pressed,
+            ]}
+          >
+            <GlassSurface glassStyle="regular" style={styles.qrCard}>
+              <View style={styles.qrRow}>
+                <GlassSurface
+                  glassStyle="clear"
+                  style={styles.qrIconWrap}
+                  fallbackColor="rgba(0,187,255,0.12)"
+                >
+                  <SymbolView
+                    name="qrcode.viewfinder"
+                    size={24}
+                    tintColor={colors.accent}
+                    weight="medium"
+                  />
+                </GlassSurface>
+                <View style={styles.qrCopy}>
+                  <Text style={styles.qrTitle} testID="login-qr-title">
+                    Sign in from your computer
+                  </Text>
+                  <Text style={styles.qrBody} testID="login-qr-hint">
+                    Tap to scan → Settings → Link mobile
+                  </Text>
+                </View>
               </View>
-            </View>
-          </GlassSurface>
+            </GlassSurface>
+          </Pressable>
         </View>
       </ScrollView>
     </View>
@@ -229,6 +242,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 6,
   },
+  qrPressable: { borderRadius: radii.lg + 2 },
   qrCard: {
     borderRadius: radii.lg + 2,
     padding: 16,
