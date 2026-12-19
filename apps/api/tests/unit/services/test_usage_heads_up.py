@@ -105,12 +105,12 @@ class TestMonthlyHeadsUp:
         created.assert_not_awaited()
 
     async def test_a_failed_write_is_reported_with_its_cause(self, created: AsyncMock) -> None:
-        created.side_effect = RuntimeError("mongo down")
+        created.side_effect = RuntimeError("db down")
         with patch.object(usage_heads_up, "log") as log:
             await notify_monthly_heads_up_once(USER)
 
         assert log.warning.call_args.args == (f"{LogTag.AGENT} Monthly heads-up notice failed",)
-        assert log.warning.call_args.kwargs == {"error": "mongo down", "error_type": "RuntimeError"}
+        assert log.warning.call_args.kwargs == {"error": "db down", "error_type": "RuntimeError"}
 
 
 @pytest.mark.unit

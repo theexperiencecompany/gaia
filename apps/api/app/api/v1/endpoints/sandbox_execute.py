@@ -34,7 +34,7 @@ from app.constants.execute import (
     SANDBOX_EXECUTE_MAX_CALLS_PER_MINUTE,
     SANDBOX_EXECUTE_MAX_CALLS_PER_TOKEN,
 )
-from app.models.connected_app import ConnectedAppAccess
+from app.models.connected_app_models import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, Exposure
 from app.services.connected_apps.clients import connected_app
 from app.services.connected_apps.grants import get_active_grant

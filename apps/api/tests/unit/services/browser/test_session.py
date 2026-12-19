@@ -27,7 +27,6 @@ def _handle(session_id: str = "sess-1") -> BrowserHostSession:
         cdp_url="ws://cdp",  # NOSONAR
         host_url=_HOST,
         engine=BrowserEngine.CHROMIUM,
-        fortress=False,
         live_ws=None,
         start_domain=None,
     )
@@ -153,7 +152,6 @@ async def test_session_fields_are_mapped_from_the_host_response(
     _make_session_fakes(monkeypatch)
     host_client.ids = ["sid-x"]
     host_client.engine = BrowserEngine.OBSCURA
-    host_client.fortress = True
 
     session = await session_mod.open_host_session(
         host_url=_HOST, user_id="u1", start_url="https://x"
@@ -163,7 +161,6 @@ async def test_session_fields_are_mapped_from_the_host_response(
     assert session.cdp_url == "ws://host/cdp/sid-x"
     assert session.host_url == _HOST
     assert session.engine is BrowserEngine.OBSCURA
-    assert session.fortress is True
     assert session.live_ws == "ws://host/live/sid-x"
     # A sign-in on a page with no URL of its own is saved under this site.
     assert session.start_domain == "x"

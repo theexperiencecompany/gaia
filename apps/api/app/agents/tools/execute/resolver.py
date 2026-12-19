@@ -17,15 +17,9 @@ from typing import NamedTuple
 
 from langchain_core.tools import BaseTool
 
-from app.agents.tools.core.registry import (
-    PROVIDER_TOOLKIT_EXPOSURE,
-    ToolRegistry,
-    get_tool_registry,
-)
+from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
 from app.constants.execute import (
     COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS,
-    GLOBAL_SHAPE_SCOPE,
-    MCP_SHAPE_SCOPE_PREFIX,
     TICKET_NAMES,
     UNKNOWN_CATALOG_SLUG_CACHE_MAX,
 )
@@ -33,7 +27,7 @@ from app.constants.log_tags import LogTag
 from app.models.execute_models import ToolEffect
 from app.services.composio.composio_service import get_composio_service
 from app.services.mcp.mcp_client import mcp_tool_owner
-from app.utils.mcp_utils import canonical_tool_name_map
+from app.services.mcp.mcp_utils import canonical_tool_name_map
 from shared.py.wide_events import log
 
 
@@ -43,13 +37,13 @@ class ResolvedTool(NamedTuple):
     # True for Composio/MCP tools (the execute proxy's scope); False for
     # internal tools, which only run bound inside a graph.
     is_integration: bool
-    # Where this tool's observed shape is stored/read: "global" for catalog tools
-    # (same for every user), "mcp:<integration_id>" for MCP tools, so a private
-    # server's shapes stay visible only to users who can resolve that integration.
-    shape_scope: str = GLOBAL_SHAPE_SCOPE
+    # The MCP integration serving the tool, which its observed shape is kept under so a
+    # private server's shapes reach only users who can resolve it; None for a catalog tool,
+    # whose shape every user shares (a published MCP is one integration, shared by subscribers).
+    mcp_integration_id: str | None = None
     declared_effect: ToolEffect | None = None
-    # Whether an outside app may call it: its registry category's declaration, and
-    # PROVIDER_TOOLKIT_EXPOSURE for a per-user MCP or on-demand Composio tool.
+    # Whether an outside app may call it: its registry category's declaration; always for a
+    # per-user MCP or on-demand Composio tool, which is the user's own integration.
     exposed: bool = False
     # Whether it is the agent's own turn machinery: its registry category's declaration.
     turn_machinery: bool = False
@@ -147,8 +141,8 @@ async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool
                 name=tool.name,
                 tool=tool,
                 is_integration=True,
-                shape_scope=f"{MCP_SHAPE_SCOPE_PREFIX}{owner.integration_id}",
-                exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool.name),
+                mcp_integration_id=owner.integration_id,
+                exposed=True,
             )
     return None
 
@@ -161,7 +155,7 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
             name=tool_name,
             tool=cached,
             is_integration=True,
-            exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool_name),
+            exposed=True,
         )
     # Anything else cannot be a Composio slug, and asking Composio for it
     # costs a network round-trip per model typo.
@@ -180,7 +174,7 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
                 name=tool.name,
                 tool=tool,
                 is_integration=True,
-                exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool.name),
+                exposed=True,
             )
     if len(_unknown_composio_slugs) >= UNKNOWN_CATALOG_SLUG_CACHE_MAX:
         _unknown_composio_slugs.clear()

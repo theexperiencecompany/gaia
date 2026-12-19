@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.briefing_factories import make_brief_item, make_briefing_payload
 from tests.briefing_helpers import user_clock
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo, make_user_id, run_outcome
 
 from app.constants.briefing import WINBACK_THRESHOLD, BriefingKind
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
@@ -24,7 +24,7 @@ from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood
 from app.models.todo_models import TodoDocument
 from app.models.user_models import UserDocument
-from app.models.workflow_execution_models import WorkflowExecutionDocument
+from app.models.workflow_execution_models import WorkflowExecutionDocument, WorkflowExecutionStatus
 from app.services.briefing import lookback, wind_down
 from app.services.briefing.lookback import (
     Lookback,
@@ -37,7 +37,7 @@ from app.services.briefing.work import read_work
 USER_ID = make_user_id()
 # Tuesday 13 Oct 2026, 09:00 in Kolkata.
 CLOCK = user_clock("Asia/Kolkata", date(2026, 10, 13), 9)
-_WINBACK_USER = UserDocument(id=USER_ID)
+_WINBACK_USER = UserDocument(email="user@example.com", id=USER_ID)
 
 
 async def _lookback(last: BriefingModel | None, since: datetime) -> str:
@@ -57,7 +57,7 @@ def _finished_at_cutoff(*docs: TodoDocument) -> AsyncMock:
 def _brief(mood: BriefingMood, *, items: list[str] | None = None) -> BriefingModel:
     return BriefingModel(
         user_id=USER_ID,
-        date="2026-10-12",
+        date=date(2026, 10, 12),
         payload=make_briefing_payload(
             date="2026-10-12",
             mood=mood,
@@ -74,15 +74,17 @@ def _sent_days_ago(brief: BriefingModel, days: int) -> BriefingModel:
     return brief
 
 
-def _execution(status: str, summary: str | None) -> WorkflowExecutionDocument:
+def _execution(status: WorkflowExecutionStatus, summary: str | None) -> WorkflowExecutionDocument:
+    started_at = datetime(2026, 10, 13, tzinfo=UTC)
     return WorkflowExecutionDocument.model_validate(
         {
             "execution_id": "e1",
             "workflow_id": "w1",
             "user_id": USER_ID,
             "status": status,
-            "started_at": datetime(2026, 10, 13, tzinfo=UTC),
+            "started_at": started_at,
             "summary": summary,
+            **run_outcome(status, started_at),
         }
     )
 
@@ -109,9 +111,9 @@ class TestFormatLookbackBlock:
     ) -> None:
         reads.completed.side_effect = _finished_at_cutoff(
             make_todo("Deck", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.GAIA),
-            make_todo("", GAIA_TRACKED_LABEL, id="c2"),
+            make_todo("", GAIA_TRACKED_LABEL, id="9c0abe51c6e6655d81de2d04"),
             make_todo("Gym"),
-            make_todo("", id="c4"),
+            make_todo("", id="0012a3fa000c5dc26ee658c3"),
             # Audit: GAIA's tracked work the user closed, or an event closed, read "GAIA finished".
             make_todo("Pay Acme", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.USER),
             make_todo("Sam's yes", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.TRIGGER),
@@ -175,7 +177,7 @@ class TestFormatLookbackBlock:
         self, reads: SimpleNamespace
     ) -> None:
         friday = _brief(BriefingMood.CLEAR, items=["Finish the deck"])
-        friday.date = "2026-10-09"
+        friday.date = date(2026, 10, 9)
 
         block = await _lookback(friday, friday.created_at)
 
@@ -188,7 +190,7 @@ class TestFormatLookbackBlock:
         self, reads: SimpleNamespace
     ) -> None:
         old = _brief(BriefingMood.CLEAR, items=["Finish the deck"])
-        old.date = "2026-09-20"
+        old.date = date(2026, 9, 20)
         old.created_at = datetime(2026, 9, 20, 2, tzinfo=UTC)
         since = lookback_since(CLOCK, old)
 
@@ -313,7 +315,7 @@ async def test_the_last_brief_made_is_the_newest_of_any_kind(
     monkeypatch.setattr(briefing_repository, "get_before_date", read)
 
     assert await lookback.last_brief_made(USER_ID, CLOCK) == weekly.created_at
-    read.assert_awaited_once_with(USER_ID, kind=None, before_date=CLOCK.date_str)
+    read.assert_awaited_once_with(USER_ID, kind=None, before_date=CLOCK.today)
 
 
 async def test_before_any_brief_there_is_no_last_brief(monkeypatch: pytest.MonkeyPatch) -> None:

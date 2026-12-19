@@ -94,6 +94,12 @@ vi.mock("../../src/lib/local-name.js", async (importOriginal) => ({
   setUpLocalName: async () => undefined,
 }));
 
+// The data upgrade's own tests are in __tests__/upgrades; here it finds nothing pending.
+vi.mock("../../src/upgrades/runner.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/upgrades/runner.js")>()),
+  runUpgradeSteps: async () => ({ applied: [] }),
+}));
+
 import { runUpFlow } from "../../src/commands/up/flow.js";
 import type { UpOutcome } from "../../src/commands/up/summary.types.js";
 import type { RunStep } from "../../src/lib/run-steps.js";

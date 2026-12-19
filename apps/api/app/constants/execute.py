@@ -90,11 +90,8 @@ COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS = 15
 # gate check and replay; cleared wholesale at the cap (typos, not a working set).
 UNKNOWN_CATALOG_SLUG_CACHE_MAX = 512
 
-# Shape-store scopes: catalog tools are user-agnostic so shapes are shared; MCP
-# tools are scoped by integration so a private server's shapes never cross users
-# (a published MCP shares one integration doc, so subscribers share the scope).
-GLOBAL_SHAPE_SCOPE = "global"
-MCP_SHAPE_SCOPE_PREFIX = "mcp:"
+# An MCP tool's HIL rules key: mcp:<integration_id>:<server tool name> (services/hil/tool_key.py).
+MCP_TOOL_KEY_PREFIX = "mcp:"
 
 # Observed-shape learning (services/tool_shape_service.py): structure inferred
 # from real dispatch outputs. Arrays are sampled; a dict too wide or with
@@ -125,3 +122,10 @@ EFFECT_RESULT_MAX_CHARS = 200_000
 # how long each listed description may run before it is cut.
 EXPOSED_TOOL_SEARCH_LIMIT = 15
 EXPOSED_TOOL_DESCRIPTION_MAX_CHARS = 200
+# Logical document creates (effect_claims.py): keyed per (user, workflow,
+# tool, title, content digest); re-fires answer with the existing document.
+# A week covers the daily re-pick window for the same email.
+DOC_CREATE_CLAIM_KEY_PREFIX = "execute:doc-create:"
+DOC_CREATE_CLAIM_TTL_SECONDS = 7 * 86_400
+# The Google Docs creates the guard covers.
+DOC_CREATE_TOOLS = frozenset({"GOOGLEDOCS_CREATE_DOCUMENT", "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"})

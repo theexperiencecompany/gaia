@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import (
     AliasChoices,
     AliasPath,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -19,7 +20,10 @@ from pydantic import (
 from typing_extensions import TypedDict
 
 from app.constants.log_tags import LogTag
+from app.models.wire_models import WireModel
 from shared.py.wide_events import log
+
+PAYMENT_EVENT_PREFIX = "payment."
 
 
 class DodoSubscriptionMetadata(BaseModel):
@@ -49,6 +53,7 @@ class DodoWebhookLogFields(BaseModel):
     customer_id: str | None = None
     total_amount: int | None = None
     currency: str | None = None
+    error_code: str | None = None
     metadata: DodoSubscriptionMetadata = Field(default_factory=DodoSubscriptionMetadata)
 
 
@@ -115,7 +120,7 @@ class DodoBillingData(BaseModel):
     zipcode: str | None = None
 
 
-class DodoPaymentData(BaseModel):
+class DodoPaymentData(WireModel):
     """Payment data from payment webhook."""
 
     payment_id: str
@@ -144,7 +149,7 @@ class DodoPaymentData(BaseModel):
     error_message: str | None = None
 
 
-class DodoSubscriptionData(BaseModel):
+class DodoSubscriptionData(WireModel):
     """Subscription data from subscription webhook."""
 
     subscription_id: str
@@ -159,10 +164,10 @@ class DodoSubscriptionData(BaseModel):
     payment_frequency_interval: str
     subscription_period_count: int
     subscription_period_interval: str
-    next_billing_date: str | None = None
-    previous_billing_date: str | None = None
-    created_at: str
-    cancelled_at: str | None = None
+    next_billing_date: AwareDatetime | None = None
+    previous_billing_date: AwareDatetime | None = None
+    created_at: AwareDatetime
+    cancelled_at: AwareDatetime | None = None
     cancel_at_next_billing_date: bool = False
     tax_inclusive: bool = False
     trial_period_days: int = 0
@@ -172,7 +177,7 @@ class DodoSubscriptionData(BaseModel):
     discount_id: str | None = None
 
 
-class DodoWebhookEvent(BaseModel):
+class DodoWebhookEvent(WireModel):
     """Dodo webhook event structure."""
 
     business_id: str
@@ -190,7 +195,7 @@ class DodoWebhookEvent(BaseModel):
 
     def get_payment_data(self) -> DodoPaymentData | None:
         """Extract payment data if payment event."""
-        if self.type.startswith("payment."):
+        if self.type.startswith(PAYMENT_EVENT_PREFIX):
             try:
                 return DodoPaymentData(**self.data)
             except ValidationError as exc:

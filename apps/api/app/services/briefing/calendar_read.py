@@ -6,10 +6,9 @@ from enum import StrEnum
 
 from fastapi import HTTPException
 
-from app.constants.integrations import GOOGLE_CALENDAR_INTEGRATION_ID
+from app.constants.integrations import GOOGLE_CALENDAR_INTEGRATION_ID, ReadReason
 from app.models.brief_payload_models import EVENT_TIME_FORMAT, BriefingEvent, UnreadSource
 from app.models.calendar_models import GoogleCalendarEventResource
-from app.models.scout_models import ScoutSkipReason
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.clock import DayWindow
 from app.services.calendar_service import get_calendar_events
@@ -51,7 +50,7 @@ class CalendarRead:
             return []
         return [
             UnreadSource(
-                app=integration_name(GOOGLE_CALENDAR_INTEGRATION_ID), reason=ScoutSkipReason.FAILED
+                app=integration_name(GOOGLE_CALENDAR_INTEGRATION_ID), reason=ReadReason.READ_FAILED
             )
         ]
 

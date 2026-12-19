@@ -31,6 +31,7 @@ from tests.helpers import captured_wide_event
 
 from app.agents.prompts.briefing_prompts import VoiceSituation
 from app.constants.briefing import BriefForm, BriefingKind
+from app.constants.notifications import NotificationChannel
 from app.models.brief_payload_models import BriefingMood
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
@@ -50,7 +51,7 @@ class TestTheDailyRunReads:
     async def test_the_producers_read_this_user_since_the_last_local_day(
         self, world: World
     ) -> None:
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -72,7 +73,7 @@ class TestTheDailyRunReads:
         self, world: World, sent_days_ago: int, since: datetime
     ) -> None:
         sent = NOW - timedelta(days=sent_days_ago)
-        last = stored_brief(sent.date().isoformat(), BriefForm.EDITION)
+        last = stored_brief(sent.date(), BriefForm.EDITION)
         world.briefs_read([last.model_copy(update={"created_at": sent})])
         world.todos.rows.clear()
         world.todos.add(
@@ -131,13 +132,16 @@ class TestTheDailyRunReads:
             USER, week_start, datetime(2026, 10, 14, 18, 30, tzinfo=UTC)
         )
         assert world.todos.calls_to("list_completed_since") == [call(USER, since=week_start)]
-        assert world.todos.calls_to("list_external_ref_activity_since") == [
-            call(USER, ExternalRefSource.GMAIL_THREAD, since=week_start)
+        day_starts = [week_start + timedelta(days=n) for n in range(8)]
+        assert world.todos.calls_to("count_external_ref_activity_by_day") == [
+            call(USER, ExternalRefSource.GMAIL_THREAD, day_starts=day_starts)
         ]
-        assert world.executions.calls_to("list_run_moments_since") == [
-            call(USER, week_start, exclude_workflow_ids=[])
+        assert world.executions.calls_to("count_runs_by_day") == [
+            call(USER, day_starts, exclude_workflow_ids=[])
         ]
-        assert world.verdicts.calls_to("list_since") == [call(USER, since=NOW - timedelta(days=1))]
+        assert world.verdicts.calls_to("count_by_bucket_since") == [
+            call(USER, since=NOW - timedelta(days=1))
+        ]
 
 
 class TestWhatARunRecords:
@@ -162,8 +166,10 @@ class TestWhatARunRecords:
 
     async def test_an_email_wanted_and_not_sent_is_a_warning(self, world: World) -> None:
         world.notify.return_value = notified(
-            delivered("inapp"),
-            ChannelDeliveryStatus(channel_type="email", status=NotificationStatus.FAILED),
+            delivered(NotificationChannel.INAPP),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.EMAIL, status=NotificationStatus.FAILED
+            ),
         )
 
         async with captured_wide_event() as event:
@@ -190,10 +196,14 @@ class TestWhatARunRecords:
     ) -> None:
         world.chat = None
         world.notify.return_value = notified(
-            delivered("inapp"),
-            ChannelDeliveryStatus(channel_type="email", status=NotificationStatus.FAILED),
+            delivered(NotificationChannel.INAPP),
             ChannelDeliveryStatus(
-                channel_type="telegram", status=NotificationStatus.DELIVERED, skipped=True
+                channel_type=NotificationChannel.EMAIL, status=NotificationStatus.FAILED
+            ),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.TELEGRAM,
+                status=NotificationStatus.DELIVERED,
+                skipped=True,
             ),
         )
 

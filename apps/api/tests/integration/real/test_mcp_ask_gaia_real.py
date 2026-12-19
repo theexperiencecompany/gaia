@@ -14,7 +14,7 @@ from app.constants.analytics import AT_MOST_ONCE_TASK_NAME
 from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.conversation_log_models import Reply, ReplySettled, UserMessage
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.conversation.mongo_log import MongoConversationLog

@@ -60,6 +60,7 @@ describe("money", () => {
         updated_at: "",
       },
       subscription: null,
+      latest_subscription: null,
       is_subscribed: true,
       days_remaining: null,
       can_upgrade: true,

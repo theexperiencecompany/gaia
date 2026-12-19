@@ -11,7 +11,7 @@ never spin up the E2B sandbox. system_docs.py re-exports the per-directory
 guide bodies from here.
 
 Scale note: fine in RAM at the current scale (a handful of docs, a few KB);
-move to a Redis/Mongo read-through cache if this ever grows to thousands.
+move to a Redis read-through cache if this ever grows to thousands.
 """
 
 from __future__ import annotations
@@ -274,7 +274,7 @@ The user's own action items (the ones they see in their UI) project to:
 - `cat todos/<slug>-<shortid>/meta.json`: title, due, priority, labels,
   project_id, subtasks.
 
-These are read-only projections of MongoDB. The user normally mutates todos via
+These are read-only projections of Postgres. The user normally mutates todos via
 the UI; you can mutate them through the todo tools when explicitly asked
 ("mark my dentist todo done"); the projection re-syncs after the tool commits.
 
@@ -527,10 +527,11 @@ Offer to pause it instead, or point them to the app to delete.
 
 - `created`: created AND auto-activated immediately (carries `workflow_id`).
   Confirm to the user with the title and schedule.
-- `draft_sent`: a draft card was streamed to the app for the user to confirm or
-  fill in. Tell them to review and confirm it. ALL integration-triggered
-  workflows take this path, because their trigger config (which channels, repos,
-  calendars) can't be guessed.
+- `drafted`: the workflow is drafted, not created; the `draft` field carries it.
+  Call `create_drafted_workflow` with the draft's fields: that asks the user to
+  approve it (they can edit it first), and it is created once they do. ALL
+  integration-triggered workflows take this path, because their trigger config
+  (which channels, repos, calendars) can't be guessed: ask the user for it first.
 - `clarifying`: the assistant needs more info; the `question` field carries the
   text. Relay it, then call `create_workflow` again with the answer folded into
   `user_request`.
@@ -544,7 +545,7 @@ Offer to pause it instead, or point them to the app to delete.
 - **Integration**: fires on an external event from a CONNECTED service: Gmail
   (new mail), Google Calendar (event created / starting soon), GitHub
   (commit/PR/issue/star), Linear, Notion, Slack, Google Docs/Sheets, Todoist,
-  Asana. Integration workflows always come back `draft_sent` and only run once
+  Asana. Integration workflows always come back `drafted` and only run once
   the underlying integration is connected.
 - **Manual**: runs only when the user (or `execute_workflow`) triggers it.
 
@@ -585,7 +586,7 @@ User: "Every weekday at 8am, summarize my unread emails and text me."
    if they have a linked platform.
 
 If it returns `clarifying`, relay the question and retry with the answer. If
-`draft_sent`, tell them to confirm the card in the app.
+`drafted`, call `create_drafted_workflow` with the draft.
 
 ## Gotchas
 
@@ -596,7 +597,7 @@ If it returns `clarifying`, relay the question and retry with the answer. If
   pausing, or resuming; don't guess it.
 - Changing an integration trigger's config (which channels/repos/calendars) is
   done by the user in the app's workflow editor, not by `edit_workflow`.
-- Integration workflows never create instantly; expect `draft_sent`, and they
+- Integration workflows never create instantly; expect `drafted`, and they
   need the integration connected first.
 """
 

@@ -1,0 +1,106 @@
+{
+  "slug": "nextcloud-assistant",
+  "name": "Nextcloud Assistant",
+  "domain": "nextcloud.com",
+  "tagline": "Local AI assistant built into the Nextcloud Hub groupware platform",
+  "description": "Nextcloud Assistant is the AI assistant inside the Hub: it summarizes, rewrites, answers questions about your files and can act in its Calendar and Talk. GAIA is a standalone assistant that works in Gmail, Outlook, Google Calendar and your other tools.",
+  "metaTitle": "Nextcloud Assistant Alternative: Gmail and Calendar AI",
+  "metaDescription": "Nextcloud Assistant adds private AI to the Hub. GAIA works in Gmail, Outlook and Google Calendar without moving your data. Compare scope, license, cost.",
+  "keywords": [
+    "Nextcloud Assistant alternative",
+    "Nextcloud Assistant vs GAIA",
+    "Nextcloud AI alternative",
+    "self-hosted AI assistant",
+    "private AI assistant",
+    "local AI assistant",
+    "personal AI assistant",
+    "AI assistant for email and calendar"
+  ],
+  "intro": "Nextcloud Assistant is the AI layer of Nextcloud Hub, the self-hostable platform for files, chat, calendar, contacts and office documents. It summarizes email discussions, rewrites text, transcribes audio, answers questions about your files through Context Chat and, with its agency features, can create events in its Calendar, read and send messages in Talk and run recurring prompts such as a morning briefing. It supports local language models, so data can stay on your own server. GAIA is a standalone assistant that does not require you to move your files or calendar into a new platform: it connects to Gmail, Outlook, Google Calendar and other tools you already use, sorts your Gmail every day and handles calendar changes and todos. If your team already lives there, its Assistant is the natural fit. If your inbox and calendar are in Google or Microsoft, GAIA is.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "AI assistant integrated across the Hub: summarizing, rewriting, translating, chat, Context Chat over your files, and agency features that act inside the platform"
+    },
+    {
+      "feature": "Email and inbox",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "The Assistant page mentions summarizing email discussions inside the platform; Gmail is not named there as of 2026-12-19, and a daily inbox desk is not described"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
+      "competitor": "Its agency features can create events in its Calendar; Google Calendar and Outlook are not named on the Assistant page as of 2026-12-19"
+    },
+    {
+      "feature": "Tasks and daily briefing",
+      "gaia": "Tracked todos plus Todoist, Linear, Asana, ClickUp, Trello and Google Tasks; a morning briefing shows what needs your decision, what GAIA is handling and the day's calendar",
+      "competitor": "Can schedule tasks in advance and run recurring prompts such as a morning briefing; book meetings, message colleagues and sign files inside the platform"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Chat can keep conversations to remember across chats, and skills teach it multi-step processes to reuse; Context Chat answers from your own files"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server",
+      "competitor": "Works across the platform's apps such as Files, Talk, Calendar and Mail, plus local model apps (llm2, Whisper speech-to-text, image generation, OCR) and an OpenAI or LocalAI integration"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on WhatsApp, Telegram and iMessage. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
+      "competitor": "Runs on your own server with local models supported; clients for Windows, macOS, Linux, Android and iOS. Local models need the matching AI apps and suitable hardware"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "competitor": "The Assistant app is AGPL-3.0-or-later and the server is AGPL v3; the project describes the Assistant as open source"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "competitor": "The Assistant page says Get a quote; Enterprise starts at 100 users from 71.29 EUR per user per year (nextcloud.com/pricing, 2026-12-19), and inclusion of the Assistant per plan is not stated"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
+    "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
+    "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
+    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+  ],
+  "competitorAdvantages": [
+    "Runs on your own server with local models, so documents and chats can stay on infrastructure you control",
+    "Works across files, Talk chat, calendar and documents in one platform, with Context Chat answering from your own files and scope limited to a folder or file",
+    "AGPL open source with a large ecosystem, plus enterprise support for organizations that already run the platform"
+  ],
+  "verdict": "Choose Nextcloud Assistant if your organization already runs Nextcloud and wants private AI over its files, chat and calendar on its own server. Choose GAIA if your inbox and calendar live in Gmail, Outlook and Google Calendar and you want an assistant that sorts mail, handles calendar changes, tracks todos and runs workflows without moving your data into a new platform. GAIA's self-hosted version can also run on local Ollama models.",
+  "faqs": [
+    {
+      "question": "Is Nextcloud Assistant a personal AI assistant?",
+      "answer": "It is the AI assistant inside Nextcloud Hub, so it works on what lives there: files, Talk chats, Calendar events and documents. It can summarize, rewrite, transcribe and, with agency features, take actions there. GAIA is a standalone personal assistant that connects to Gmail, Outlook, Google Calendar and 30+ other apps."
+    },
+    {
+      "question": "Can Nextcloud Assistant triage my Gmail?",
+      "answer": "The Assistant page, read on 2026-12-19, mentions summarizing email discussions inside Nextcloud and names its Calendar and Talk for actions; it does not name Gmail or describe a daily inbox desk. GAIA's inbox desk sorts each new Gmail email every day into reply, act, FYI or junk and leaves drafts in Gmail; it never sends mail."
+    },
+    {
+      "question": "Is Nextcloud Assistant self-hosted, and can I self-host GAIA?",
+      "answer": "Yes to both. Nextcloud Assistant runs on your own server and supports local models through its AI apps. GAIA self-hosts with Docker on 8 GB RAM and 2+ cores, using OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama; voice and browser automation are not available on self-host."
+    },
+    {
+      "question": "Is Nextcloud open source and is GAIA?",
+      "answer": "Nextcloud server is AGPL v3 and the Assistant app is AGPL-3.0-or-later. GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+    },
+    {
+      "question": "How much does Nextcloud Assistant cost compared with GAIA?",
+      "answer": "The Assistant page says Get a quote, and Nextcloud Enterprise starts at 100 users from 71.29 EUR per user per year as of 2026-12-19; whether the Assistant is included per plan is not stated. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+    }
+  ],
+  "relatedPersonas": [
+    "operations-managers",
+    "small-business-owners",
+    "executives"
+  ]
+}

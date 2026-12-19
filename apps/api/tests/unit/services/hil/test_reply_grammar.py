@@ -1,33 +1,64 @@
-"""A reply that leads with an open question's number answers that question with the rest of it."""
+"""The plain-decisions grammar: which whole replies are decided in code, and which go to the AI."""
 
 import pytest
 
-from app.services.hil.reply_grammar import NumberedAnswer, read_numbered_answer
-
-OPEN = {1, 2}
+from app.constants.hil import ApprovalDecision
+from app.services.hil.reply_grammar import PlainDecisions, read_plain_decisions
 
 
 @pytest.mark.parametrize(
-    ("message", "read"),
+    ("message", "every"),
     [
-        ("2 the work one", NumberedAnswer(2, "the work one")),
-        ("2: the work one", NumberedAnswer(2, "the work one")),
-        ("#1. yes", NumberedAnswer(1, "yes")),
-        (
-            "  1) use Tasks\nand archive the rest  ",
-            NumberedAnswer(1, "use Tasks\nand archive the rest"),
-        ),
-        ("2 - no", NumberedAnswer(2, "no")),
+        ("yes", "approve"),
+        ("No.", "deny"),
+        ("yes to both", "approve"),
+        ("no to all", "deny"),
+        ("create", "approve"),
+        ("Go ahead!", "approve"),
+        ("do it", "approve"),
+        ("yes create it", "approve"),
+        ("yes do it", "approve"),
     ],
 )
-def test_a_leading_open_number_picks_the_question(message: str, read: NumberedAnswer) -> None:
-    assert read_numbered_answer(message, OPEN) == read
+def test_a_reply_of_one_plain_word_decides_every_item(
+    message: str, every: ApprovalDecision
+) -> None:
+    assert read_plain_decisions(message) == PlainDecisions(every=every)
+
+
+@pytest.mark.parametrize(
+    ("message", "numbered"),
+    [
+        ("1 yes 2 no", ((1, "approve"), (2, "deny"))),
+        ("1 yes, 2 no", ((1, "approve"), (2, "deny"))),
+        ("yes 1 and 3", ((1, "approve"), (3, "approve"))),
+        ("yes 1 no 2", ((1, "approve"), (2, "deny"))),
+        ("yes #2", ((2, "approve"),)),
+        ("1 and 3 yes, 2 no", ((1, "approve"), (2, "deny"), (3, "approve"))),
+    ],
+)
+def test_a_numbered_reply_decides_each_number_it_names(
+    message: str, numbered: tuple[tuple[int, ApprovalDecision], ...]
+) -> None:
+    assert read_plain_decisions(message) == PlainDecisions(numbered=numbered)
 
 
 @pytest.mark.parametrize(
     "message",
-    ["3 pm works", "2", "the work one", "2pm is fine", "yes 2", "12 of them"],
-    ids=["not-open", "number-alone", "no-number", "no-space", "number-trails", "longer-number"],
+    [
+        "yes but cc finance",
+        "hmm",
+        "1 yes 1 no",
+        "yes no",
+        "1 2",
+        "yes 1 2 no",
+        "both",
+        "yes to all 2",
+        "1 all",
+        "2 both yes",
+        "make it 9am",
+        "",
+    ],
 )
-def test_anything_else_is_no_numbered_answer(message: str) -> None:
-    assert read_numbered_answer(message, OPEN) is None
+def test_anything_but_plain_decisions_is_left_to_the_ai(message: str) -> None:
+    assert read_plain_decisions(message) is None

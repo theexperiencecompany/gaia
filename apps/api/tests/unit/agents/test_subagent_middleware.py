@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool
 import pytest
 
@@ -768,3 +768,59 @@ class TestLargeResultsPointToSpawns:
         command = Command(update={"messages": [ToolMessage(content="ok", tool_call_id="c1")]})
 
         assert await self._wrap(command) is command
+
+
+class TestSpawnSkillIds:
+    def _ids(self, task: str, inherited: list[str]) -> list[str]:
+        from app.agents.middleware.subagent import _spawn_skill_ids
+
+        fake = ("asana", "gmail", "notion", "slack")
+        with patch(f"{MODULE}.integration_subagent_ids", return_value=fake):
+            return _spawn_skill_ids(task, inherited)
+
+    def test_a_task_naming_an_integration_matches_it(self) -> None:
+        assert self._ids("check my gmail drafts", []) == ["gmail"]
+
+    def test_inherited_tools_match_their_integration(self) -> None:
+        assert self._ids("do the thing", ["NOTION_FETCH_DATA"]) == ["notion"]
+
+    def test_an_unrelated_spawn_matches_nothing(self) -> None:
+        assert self._ids("summarise the attachment", ["read"]) == []
+
+    def test_matches_are_capped_at_three(self) -> None:
+        matched = self._ids("gmail notion slack asana all of it", [])
+
+        assert matched == ["asana", "gmail", "notion"]
+
+
+class TestSpawnSkillInjection:
+    """Matched integrations ride the seed; the skills section renders their indexes."""
+
+    async def _seed_ids(
+        self, integration_ids: list[str], preloaded: tuple[HumanMessage, ...] = ()
+    ) -> tuple[str, ...]:
+        mw = _ready_middleware()
+        with (
+            _context_harness() as h,
+            patch(f"{MODULE}.integration_subagent_ids", return_value=("gmail",)),
+        ):
+            await mw._build_context(
+                "check my gmail drafts",
+                "",
+                _make_spawn_config(conversation_id="conv-9")["configurable"],
+                "call_skill",
+                [],
+                preloaded,
+                integration_ids,
+            )
+        return h.seed.skill_integration_ids
+
+    async def test_matched_integrations_ride_the_seed(self) -> None:
+        assert await self._seed_ids([]) == ("gmail",)
+
+    async def test_preloaded_integrations_are_not_seeded_again(self) -> None:
+        preloaded = (HumanMessage(content="## Available skills for gmail\n- archive"),)
+        assert await self._seed_ids(["gmail"], preloaded) == ()
+
+    async def test_requested_but_unrendered_integrations_are_still_seeded(self) -> None:
+        assert await self._seed_ids(["gmail"]) == ("gmail",)

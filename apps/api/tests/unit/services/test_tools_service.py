@@ -388,26 +388,6 @@ class TestBuildToolsResponse:
 
         assert result.total_count == 0
 
-    async def test_mcp_skips_tool_without_name(self):
-        global_mcp = {
-            "cust_1": {
-                "name": "Cust",
-                "icon_url": None,
-                "tools": [{"name": ""}, {"name": "valid_tool"}],
-            }
-        }
-        user_records = [
-            make_integration_record(
-                user_id="user_123", integration_id="cust_1", status=IntegrationStatus.CONNECTED
-            )
-        ]
-
-        with self._patch_deps({}, global_mcp, user_records=user_records):
-            result = await _build_tools_response("user_123")
-
-        assert result.total_count == 1
-        assert result.tools[0].name == "valid_tool"
-
     async def test_mcp_skips_duplicate_tool_names(self):
         tool = _mock_tool("shared_tool")
         cat = _mock_category(tools=[tool])
@@ -498,25 +478,6 @@ class TestBuildToolsResponse:
         mock_log.set.assert_called_once_with(
             tools={"total_count": 3, "locked_count": 1, "category_count": 2}
         )
-
-    async def test_a_nameless_mcp_tool_is_logged_against_the_asking_user(self):
-        global_mcp = {"cust_1": {"name": "Cust", "tools": [{"name": ""}]}}
-        user_records = [
-            make_integration_record(
-                user_id="user_123", integration_id="cust_1", status=IntegrationStatus.CONNECTED
-            )
-        ]
-
-        with (
-            self._patch_deps({}, global_mcp, user_records=user_records),
-            patch("app.services.tools.tools_service.log") as mock_log,
-        ):
-            await _build_tools_response("user_123")
-
-        assert mock_log.warning.call_args.kwargs == {
-            "integration_id": "cust_1",
-            "user_id": "user_123",
-        }
 
 
 # ---------------------------------------------------------------------------
@@ -739,25 +700,6 @@ class TestLockedAndFilteredTools:
             global_mcp,
         )
         assert result.total_count == 0
-
-    async def test_tool_with_no_name_skipped(self):
-        global_mcp = {
-            "m1": {
-                "name": "M1",
-                "icon_url": None,
-                "tools": [{"name": ""}, {"name": "valid"}],
-            }
-        }
-        result = await self._build(
-            [
-                make_integration_record(
-                    user_id="user_123", integration_id="m1", status=IntegrationStatus.CONNECTED
-                )
-            ],
-            global_mcp,
-        )
-        assert result.total_count == 1
-        assert result.tools[0].name == "valid"
 
 
 # ---------------------------------------------------------------------------

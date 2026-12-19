@@ -1,4 +1,4 @@
-"""Write .env.worktree: this worktree's own ports, Mongo and Postgres databases, Redis and RabbitMQ vhost.
+"""Write .env.worktree: this worktree's own ports, Postgres database, Redis and RabbitMQ vhost.
 
 The main checkout keeps the defaults (8000/3000, the shared GAIA database). A linked
 worktree gets a slot no other worktree holds, and every port, name and URL derives from it.
@@ -31,7 +31,7 @@ PORT_STEP = 10
 # Ports a linked worktree must never take: the main checkout's own, the shared docker
 # infra's, and the macOS AirPlay receiver's. reserved_test_lane_ports() adds the test lanes'.
 MAIN_CHECKOUT_PORTS = (3000, 3200, 3201, 3202, 3203, 3204, 8000, 9100, 9797)
-SHARED_INFRA_PORTS = (5432, 5672, 6379, 8080, 8765, 8888, 15672, 15692, 27017)
+SHARED_INFRA_PORTS = (5432, 5672, 6379, 8080, 8765, 8888, 15672, 15692)
 AIRPLAY_PORTS = (5000, 7000)
 RESERVED_PORTS = frozenset((*MAIN_CHECKOUT_PORTS, *SHARED_INFRA_PORTS, *AIRPLAY_PORTS))
 _SLOT_LINE = re.compile(r"^GAIA_WT_SLOT=(\d+)$", re.MULTILINE)
@@ -93,7 +93,6 @@ class Allocation:
             # Named by offset, so a worktree keeps the databases it already filled.
             name = f"gaia_wt{self.offset}"
             lines += [
-                f"MONGO_DB_NAME={name}",
                 f"POSTGRES_URL={postgres_url_for(os.environ.get('POSTGRES_URL', DEV_POSTGRES_URL), name)}",
                 f"REDIS_URL=redis://localhost:{ports['WT_REDIS_PORT']}/0",
                 f"RABBITMQ_VHOST={name}",

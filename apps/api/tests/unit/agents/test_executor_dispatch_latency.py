@@ -309,6 +309,49 @@ class TestExecutorRunLatency:
         assert event.executor_active_ms is not None
         assert event.executor_active_ms >= 0.0
 
+    async def test_watch_counters_reach_the_terminal_event_and_log(self) -> None:
+        result = _ExecutorResult(
+            "done",
+            "final",
+            turns=87,
+            segments=3,
+            spawns=2,
+            checkins=1,
+            watch_cut="turn_budget_exceeded",
+        )
+        mock_log = MagicMock()
+
+        with patch.object(er, "log", mock_log):
+            mock_capture = await self._background(_run("exec-watch"), result=result)
+
+        completed = [
+            call
+            for call in mock_capture.call_args_list
+            if isinstance(call.args[1], AgentRunCompleted)
+        ]
+        assert len(completed) == 1
+        event = completed[0].args[1]
+        assert (event.turns, event.segments, event.spawns, event.checkins, event.watch_cut) == (
+            87,
+            3,
+            2,
+            1,
+            "turn_budget_exceeded",
+        )
+        logged = [
+            call.kwargs["executor"]
+            for call in mock_log.set.call_args_list
+            if "executor" in call.kwargs
+        ]
+        assert any(
+            entry.get("turns") == 87
+            and entry.get("segments") == 3
+            and entry.get("spawns") == 2
+            and entry.get("checkins") == 1
+            and entry.get("watch_cut") == "turn_budget_exceeded"
+            for entry in logged
+        )
+
     async def test_run_without_dispatch_stamp_omits_queue_wait(self) -> None:
         """Runs predating the stamp degrade to missing timings, never zero-filled."""
         stream_id = "exec-legacy"

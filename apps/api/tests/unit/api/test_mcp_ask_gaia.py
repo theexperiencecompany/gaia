@@ -17,7 +17,7 @@ from app.api.v1.middleware.tiered_rate_limiter import (
 )
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.conversation_log_models import Entry, Reply, UserMessage
 from app.models.conversation_send_models import MessageAccepted, SendMessageRequest
 from app.models.user_models import AuthenticatedUser

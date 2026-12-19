@@ -14,6 +14,7 @@ turn, and no outside client's tool-call timeout (Claude, ChatGPT, Cursor) was me
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from time import perf_counter
 from types import SimpleNamespace
 from typing import Any
@@ -26,7 +27,7 @@ import pytest
 
 from app.api import mcp_server
 from app.constants.connected_apps import ASK_GAIA_WAIT_SECONDS
-from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
+from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.utils.artifact_utils import FILE_LINKS
@@ -67,11 +68,12 @@ def _grant(owner: AuthenticatedUser) -> ConnectedAppPrincipal:
 def live_grant(owner: AuthenticatedUser) -> Iterator[None]:
     """Answer the grant row every tool call in the app's ask re-reads (live, able to write) and its app's name."""
     principal = _grant(owner)
-    row = ConnectedAppGrant(
+    row = ConnectedAppGrantDocument(
         id=principal.grant_id,
         user_id=owner.user_id,
         client_id=principal.client_id,
         scopes=sorted(principal.scopes),
+        last_seen_at=datetime.now(UTC),
     )
     with (
         patch("app.services.connected_apps.grants.get_active_grant", return_value=row),

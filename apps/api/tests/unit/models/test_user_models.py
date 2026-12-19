@@ -20,7 +20,7 @@ from app.models.user_models import (
 
 
 class TestOnboardingRequestTimezone:
-    """The timezone field validator delegates to the canonical is_valid_timezone."""
+    """The timezone field is a ValidTimezone: canonical when known, refused when not."""
 
     def _build(self, timezone: object) -> OnboardingRequest:
         return OnboardingRequest.model_validate(
@@ -29,7 +29,7 @@ class TestOnboardingRequestTimezone:
 
     @pytest.mark.parametrize(
         "tz",
-        ["Asia/Kolkata", "America/New_York", "+05:30", "-08:00", "UTC", "utc"],
+        ["Asia/Kolkata", "America/New_York", "+05:30", "-08:00", "UTC"],
     )
     def test_valid_timezone_preserved(self, tz):
         m = self._build(tz)
@@ -41,7 +41,7 @@ class TestOnboardingRequestTimezone:
 
     @pytest.mark.parametrize(
         "tz",
-        ["Not/AZone", "Mars/Phobos", "+5:30"],
+        ["Not/AZone", "Mars/Phobos", "+5:30", ""],
     )
     def test_invalid_timezone_raises(self, tz):
         with pytest.raises(ValidationError):
@@ -51,39 +51,32 @@ class TestOnboardingRequestTimezone:
         m = self._build(None)
         assert m.timezone is None
 
-    def test_empty_timezone_allowed(self):
-        m = self._build("")
-        assert m.timezone == ""
+    def test_a_lowercase_utc_is_stored_canonical(self):
+        assert self._build("utc").timezone == "UTC"
 
 
 @pytest.mark.unit
-class TestStoredPreferencesFromBeforeTheQ2Rewrite:
-    """Users who onboarded before the pain-based Q2 hold need values that no longer exist ("todos", "briefings", "reach"), and that stored document must always load."""
+class TestOnboardingNeeds:
+    """The needs a user picks are the closed OnboardingNeed set, at most NEEDS_MAX_SELECTION of them."""
 
-    def test_unknown_need_values_are_dropped_in_order(self) -> None:
+    def test_known_needs_keep_their_order(self) -> None:
         prefs = OnboardingPreferences.model_validate(
-            {"profession": "founder", "needs": ["todos", "inbox", "briefings", "calendar"]}
+            {"profession": "founder", "needs": ["inbox", "calendar"]}
         )
 
         assert prefs.needs == [OnboardingNeed.INBOX, OnboardingNeed.CALENDAR]
 
-    def test_more_picks_than_the_cap_keep_the_first_ones(self) -> None:
-        prefs = OnboardingPreferences.model_validate(
-            {"profession": "founder", "needs": ["inbox", "calendar", "reminders", "tools"]}
-        )
+    def test_an_unknown_need_is_refused(self) -> None:
+        with pytest.raises(ValidationError):
+            OnboardingPreferences.model_validate({"profession": "founder", "needs": ["todos"]})
 
-        assert prefs.needs == [
-            OnboardingNeed.INBOX,
-            OnboardingNeed.CALENDAR,
-            OnboardingNeed.REMINDERS,
-        ]
+    def test_more_picks_than_the_cap_are_refused(self) -> None:
+        with pytest.raises(ValidationError):
+            OnboardingPreferences.model_validate(
+                {"profession": "founder", "needs": ["inbox", "calendar", "reminders", "tools"]}
+            )
 
-    def test_only_unknown_values_leaves_no_picks(self) -> None:
-        prefs = OnboardingPreferences.model_validate({"profession": "founder", "needs": ["memory"]})
-
-        assert prefs.needs == []
-
-    def test_the_request_model_still_rejects_an_unknown_need(self) -> None:
+    def test_the_request_model_rejects_an_unknown_need(self) -> None:
         with pytest.raises(ValidationError):
             OnboardingRequest.model_validate({"profession": "founder", "needs": ["todos"]})
 
@@ -95,29 +88,23 @@ class TestStoredPreferencesFromBeforeTheQ2Rewrite:
 
 @pytest.mark.unit
 class TestOnboardingSubdocument:
-    """users.onboarding typed but still open: keys written by onboarding flows that no longer exist have to survive a load/dump round trip untouched."""
+    """The onboarding row is closed: every key it holds is declared and typed."""
 
-    def test_unknown_historical_keys_round_trip(self) -> None:
-        doc = UserDocument.model_validate(
-            {
-                "_id": "user-1",
-                "onboarding": {
-                    "completed": True,
-                    "retired_wizard_step": 4,
-                    "clarify_questions": [{"id": "q1"}],
-                },
-            }
-        )
-
-        assert doc.onboarding is not None
-        dumped = doc.onboarding.model_dump()
-        assert dumped["retired_wizard_step"] == 4
-        assert dumped["clarify_questions"] == [{"id": "q1"}]
+    def test_an_unknown_key_is_refused(self) -> None:
+        with pytest.raises(ValidationError):
+            UserDocument.model_validate(
+                {
+                    "email": "user@example.com",
+                    "id": "c6c289e49e9c05b214586038",
+                    "onboarding": {"completed": True, "retired_wizard_step": 4},
+                }
+            )
 
     def test_declared_keys_are_coerced_to_their_real_types(self) -> None:
         doc = UserDocument.model_validate(
             {
-                "_id": "user-1",
+                "email": "user@example.com",
+                "id": "c6c289e49e9c05b214586038",
                 "onboarding": {
                     "phase": "getting_started",
                     "bio_status": "processing",
@@ -138,37 +125,50 @@ class TestOnboardingSubdocument:
         assert onboarding.preferences.needs == [OnboardingNeed.INBOX]
 
     def test_a_missing_subdocument_stays_none(self) -> None:
-        assert UserDocument.model_validate({"_id": "user-1"}).onboarding is None
-
-
-class TestOnboardingSubdocumentToleratesOldRows:
-    def test_an_unknown_phase_or_bio_status_reads_as_unset(self) -> None:
-        doc = UserDocument.model_validate(
-            {
-                "id": "507f1f77bcf86cd799439011",
-                "email": "old@example.com",
-                "onboarding": {"phase": "retired_phase", "bio_status": "weird"},
-            }
+        assert (
+            UserDocument.model_validate(
+                {"email": "user@example.com", "id": "c6c289e49e9c05b214586038"}
+            ).onboarding
+            is None
         )
-        assert doc.onboarding is not None
-        assert doc.onboarding.phase is None
-        assert doc.onboarding.bio_status is None
 
-    def test_a_value_from_the_other_enum_reads_as_unset_instead_of_failing(self) -> None:
-        """Each field is guarded against its OWN enum, not the union of both — "pending" is a BioStatus, not an OnboardingPhase, and "initial" the reverse."""
-        doc = UserDocument.model_validate(
-            {
-                "id": "507f1f77bcf86cd799439011",
-                "email": "old@example.com",
-                "onboarding": {"phase": "pending", "bio_status": "initial"},
-            }
-        )
-        assert doc.onboarding is not None
-        assert doc.onboarding.phase is None
-        assert doc.onboarding.bio_status is None
 
-    def test_the_value_the_two_enums_share_still_coerces_on_both_fields(self) -> None:
-        """The value "completed" is a genuine member of each — splitting must not drop it."""
+class TestOnboardingSubdocumentRefusesUnknownShapes:
+    @pytest.mark.parametrize(
+        "onboarding",
+        [
+            {"phase": "retired_phase"},
+            {"bio_status": "weird"},
+            {"phase": "pending"},
+            {"bio_status": "initial"},
+            {"phase": {"step": 3}},
+            {"bio_status": 7},
+            {"preferences": "brief"},
+            {"preferences": ["brief"]},
+        ],
+        ids=[
+            "unknown-phase",
+            "unknown-bio-status",
+            "bio-status-as-phase",
+            "phase-as-bio-status",
+            "non-string-phase",
+            "non-string-bio-status",
+            "string-preferences",
+            "list-preferences",
+        ],
+    )
+    def test_a_value_outside_its_type_fails_validation(self, onboarding: dict[str, object]) -> None:
+        with pytest.raises(ValidationError):
+            UserDocument.model_validate(
+                {
+                    "id": "507f1f77bcf86cd799439011",
+                    "email": "old@example.com",
+                    "onboarding": onboarding,
+                }
+            )
+
+    def test_the_value_the_two_enums_share_coerces_on_both_fields(self) -> None:
+        """The value "completed" is a genuine member of each enum."""
         doc = UserDocument.model_validate(
             {
                 "id": "507f1f77bcf86cd799439011",
@@ -180,19 +180,7 @@ class TestOnboardingSubdocumentToleratesOldRows:
         assert doc.onboarding.phase is OnboardingPhase.COMPLETED
         assert doc.onboarding.bio_status is BioStatus.COMPLETED
 
-    def test_a_non_string_phase_reads_as_unset_instead_of_failing(self) -> None:
-        doc = UserDocument.model_validate(
-            {
-                "id": "507f1f77bcf86cd799439011",
-                "email": "old@example.com",
-                "onboarding": {"phase": {"step": 3}, "bio_status": 7},
-            }
-        )
-        assert doc.onboarding is not None
-        assert doc.onboarding.phase is None
-        assert doc.onboarding.bio_status is None
-
-    def test_a_known_phase_still_coerces_to_the_enum(self) -> None:
+    def test_a_known_phase_coerces_to_the_enum(self) -> None:
         doc = UserDocument.model_validate(
             {
                 "id": "507f1f77bcf86cd799439011",
@@ -202,20 +190,6 @@ class TestOnboardingSubdocumentToleratesOldRows:
         )
         assert doc.onboarding is not None
         assert doc.onboarding.phase is OnboardingPhase.COMPLETED
-
-    def test_a_non_mapping_preferences_blob_reads_as_unset(self) -> None:
-        """A string or list stored in onboarding.preferences has to read as "no preferences" instead of failing the load."""
-        for blob in ("brief", ["brief"], 7):
-            doc = UserDocument.model_validate(
-                {
-                    "id": "507f1f77bcf86cd799439011",
-                    "email": "old@example.com",
-                    "onboarding": {"completed": True, "preferences": blob},
-                }
-            )
-            assert doc.onboarding is not None
-            assert doc.onboarding.preferences is None
-            assert doc.onboarding.completed is True
 
 
 class TestOnboardingPreferencesLanguage:

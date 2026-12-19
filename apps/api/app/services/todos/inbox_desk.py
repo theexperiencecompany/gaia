@@ -25,6 +25,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
 from app.models.todo_models import (
     ExternalRef,
@@ -85,6 +86,7 @@ async def provision_inbox_desk(user_id: str) -> None:
     log.set_ns("inbox_desk", outcome="armed", todo_id=desk.id, next_run=next_run.isoformat())
 
 
+@unit_of_work
 async def with_desk_notes(doc: TodoDocument) -> TodoDocument:
     """Return the todo as its run reads it: an Inbox desk gets its observations.md first.
 
@@ -173,7 +175,7 @@ async def _desk_schedule(user_id: str) -> TodoUpdate:
 
 
 def _schedule_on(recurrence: str, timezone: str | None) -> TodoUpdate:
-    next_run = get_next_run_time(recurrence, tz=Timezone.parse(timezone))
+    next_run = get_next_run_time(recurrence, tz=Timezone.parse_strict(timezone))
     return TodoUpdate(recurrence=recurrence, scheduled_at=next_run)
 
 

@@ -38,17 +38,22 @@ def _github(handler: httpx.MockTransport):
     def build(**kwargs: object) -> httpx.AsyncClient:
         return real_client(transport=handler, base_url="https://api.github.com")
 
-    return patch.object(releases_module.httpx, "AsyncClient", build)
+    return patch.object(httpx, "AsyncClient", build)
 
 
 async def _resolve():
     return await releases_module.get_latest_desktop_release.__wrapped__()
 
 
+def _other_release(tag: str) -> dict[str, str]:
+    """Return a release as GitHub lists it: every one carries its tag and page."""
+    return {"tag_name": tag, "html_url": f"https://github.com/x/releases/{tag}"}
+
+
 async def test_the_newest_desktop_tag_and_its_assets_are_returned() -> None:
     transport = httpx.MockTransport(
         lambda request: httpx.Response(
-            200, json=[{"tag_name": "api-v9"}, _RELEASE, {"tag_name": "desktop-v1.0.0"}]
+            200, json=[_other_release("api-v9"), _RELEASE, _other_release("desktop-v1.0.0")]
         )
     )
     with _github(transport):
@@ -70,7 +75,9 @@ async def test_an_unpublished_release_is_not_offered_for_download(flag: str) -> 
 
 
 async def test_no_desktop_tag_at_all_is_a_404() -> None:
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[{"tag_name": "api"}]))
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json=[_other_release("api")])
+    )
     with _github(transport), pytest.raises(AppError) as exc:
         await _resolve()
 

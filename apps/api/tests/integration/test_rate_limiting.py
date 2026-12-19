@@ -35,7 +35,7 @@ from app.config.rate_limits import (
 from app.models.payment_models import PlanType
 from tests.helpers import effective_limit, rate_limit_detail
 
-#: The limiter records each refusal against a GAIA user id, which is a Mongo ObjectId.
+#: The limiter records each refusal against a GAIA user id, which is an ObjectId.
 USER_1 = "6812f0b3c9a14e2b7d5a9101"
 USER_2 = "6812f0b3c9a14e2b7d5a9102"
 PRO_USER = "6812f0b3c9a14e2b7d5a9103"

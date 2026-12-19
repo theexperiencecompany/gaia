@@ -39,16 +39,20 @@ async def models() -> AsyncIterator[FakeModels]:
         await fake.stop()
 
 
-async def _ask_jev(models: FakeModels, goal: str) -> None:
-    """Ask Jev for its next operation on a run whose goal names goal."""
-    question: dict[str, Any] = {
-        "instructions": goal,
-        "criteria": {"CLICK": "click", "BLOCKED": "blocked"},
+async def _ask_executor(models: FakeModels, marker: str) -> None:
+    """Ask for the next turn of the browser executor whose task names marker."""
+    tool: dict[str, Any] = {
+        "type": "function",
+        "function": {"name": BrowserTool.OPEN, "parameters": {"type": "object"}},
     }
     async with httpx.AsyncClient() as client:
         await client.post(
-            f"http://127.0.0.1:{models.port}/api/alpha/decisions",
-            json={"questions": {"operation": question}},
+            f"{models.base_url}/chat/completions",
+            json={
+                "model": "fake",
+                "messages": [{"role": "user", "content": f"Open it {marker}"}],
+                "tools": [tool, {**tool, "function": {**tool["function"], "name": "other"}}],
+            },
         )
 
 
@@ -59,8 +63,8 @@ async def _unscripted_request(models: FakeModels) -> None:
 
 async def test_an_earlier_scenarios_error_is_not_the_next_scenarios(models: FakeModels) -> None:
     models.begin_scenario()
-    models.script("run-earlier", jev=[])
-    await _ask_jev(models, "run-earlier")
+    models.script_executor("run-earlier", [])
+    await _ask_executor(models, "run-earlier")
     await _unscripted_request(models)
     assert len(models.errors) == 2
 
@@ -73,14 +77,14 @@ async def test_an_earlier_scenarios_run_failing_late_is_not_the_next_scenarios(
     models: FakeModels,
 ) -> None:
     models.begin_scenario()
-    models.script("run-lingering", jev=[])
+    models.script_executor("run-lingering", [])
     models.begin_scenario()
-    models.script("run-current", jev=[])
+    models.script_executor("run-current", [])
 
-    await _ask_jev(models, "run-lingering")
+    await _ask_executor(models, "run-lingering")
     assert models.errors == []
-    await _ask_jev(models, "run-current")
-    assert models.errors == ["run-current: Jev was asked past its script"]
+    await _ask_executor(models, "run-current")
+    assert models.errors == ["run-current: the executor ran past its script"]
 
 
 async def test_auto_mode_and_the_instant_reaction_are_answered_by_the_stack(

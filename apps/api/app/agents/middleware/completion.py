@@ -13,10 +13,10 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMes
 
 from app.agents.core.delegation_window import current_delegation, is_playbook_nudge
 from app.agents.core.subagents.call_record import tool_call_failed
+from app.agents.llm.multimodal import extract_text_content
 from app.constants.agents import PLAYBOOK_CHECK_TAG, PLAYBOOK_DECISION_TOOL_NAMES
 from app.constants.general import FINISH_TASK_NAME
 from app.override.langgraph_bigtool.utils import State
-from app.utils.multimodal import extract_text_content
 
 
 def _briefed(task_text: str) -> bool:

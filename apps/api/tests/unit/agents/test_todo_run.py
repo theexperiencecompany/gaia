@@ -42,7 +42,6 @@ from app.models.conversation_log_models import (
     LoggedEntry,
     Reply,
     ReplySettled,
-    TodoReportForm,
     TodoWoke,
     WorkFinished,
     WorkOutcome,
@@ -482,7 +481,6 @@ class TestWhatTheRunsReplySettledTo:
             "written up",
             "report",
         )
-        assert finished.report_form is TodoReportForm.WRITE_UP
 
     def test_an_urgent_run_is_handed_on_as_urgent(self) -> None:
         urgent = replace(
@@ -605,6 +603,14 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert turn.user_messages == ["Tracked todo: Watch the Acme thread"]
     assert turn.user_preferences == {"profession": "engineer"}
     assert turn.writing_style == {"summary": "terse"}
+
+
+async def test_a_run_held_to_app_reads_hands_that_to_its_executor() -> None:
+    built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    with patch.object(todo_run, "build_agent_config", built):
+        await _todo_run_configurable(replace(REQUEST, apps_read_only=True), "stream-1")
+
+    assert built.await_args.kwargs["turn"].apps_read_only is True
 
 
 async def test_the_executors_memory_recall_queries_the_todo_title_not_its_brief() -> None:

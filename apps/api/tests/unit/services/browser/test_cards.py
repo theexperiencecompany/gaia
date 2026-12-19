@@ -12,23 +12,22 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.schemas.browser import (
-    BrowserAction,
     BrowserHandoffSnapshot,
     BrowserSecret,
     BrowserTaskFrame,
 )
 from app.services.browser import cards, sinks
 from app.services.browser.cards import (
-    photograph,
     show_handoff,
     show_session,
     show_step,
 )
+from app.services.browser.exceptions import BrowserAutomationError
 from app.services.browser.live import LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.sinks import CardSink
 from shared.py.conversation_wire import ToolDataEntry
-from tests.unit.services.browser.conftest import FakeDriver, live_browser
+from tests.unit.services.browser.conftest import FakeHostClient, live_browser
 
 _SECRET = "hunter22"  # nosec B105 -- a test value standing for a user's secret
 
@@ -72,7 +71,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
 
 def _browser() -> LiveBrowser:
     secrets = RunSecrets({"pw": BrowserSecret(value=_SECRET, site="shop.test")})
-    return live_browser(FakeDriver(), secrets=secrets)
+    return live_browser(secrets=secrets)
 
 
 async def _flush(browser: LiveBrowser) -> None:
@@ -80,15 +79,8 @@ async def _flush(browser: LiveBrowser) -> None:
         await asyncio.wait([browser.card_publish])
 
 
-def _step(browser: LiveBrowser, caption: str, photo: bytes | None = b"jpeg") -> None:
-    show_step(
-        browser,
-        caption=caption,
-        actions=[BrowserAction(name="type", inputs={"index": 2, "text": _SECRET}, target="pw")],
-        url=f"https://shop.test/?p={_SECRET}",
-        title="Cart",
-        photo=photo,
-    )
+def _step(browser: LiveBrowser, caption: str) -> None:
+    show_step(browser, caption=caption, url=f"https://shop.test/?p={_SECRET}", title="Cart")
 
 
 async def test_step_cards_go_out_in_order_even_when_an_earlier_upload_is_slow(
@@ -108,25 +100,23 @@ async def test_step_cards_go_out_in_order_even_when_an_earlier_upload_is_slow(
         (1, "first"),
         (2, "second"),
     ]
-    assert (browser.record.steps, browser.record.actions) == (2, 2)
+    assert browser.record.steps == 2
     assert browser.record.frames == [
         BrowserTaskFrame(url="https://shots.test/s1/1.jpg", caption="first"),
         BrowserTaskFrame(url="https://shots.test/s1/2.jpg", caption="second"),
     ]
 
 
-async def test_a_step_card_carries_its_redacted_caption_inputs_and_url_and_its_frame_digest(
-    seams: _Seams,
+async def test_a_step_card_carries_its_redacted_caption_and_url_and_its_frame_digest(
+    seams: _Seams, leases: FakeHostClient
 ) -> None:
     browser = _browser()
-    _step(browser, f"Typed {_SECRET}", photo=b"frame")
+    leases.photo = b"frame"
+    _step(browser, f"Typed {_SECRET}")
     await _flush(browser)
     [card] = seams.cards()
     assert _SECRET not in str(card)
     assert card["goal"] == "Typed [hidden]"
-    assert card["actions"] == [
-        {"name": "type", "inputs": {"index": 2, "text": "[hidden]"}, "target": "pw"}
-    ]
     assert card["url"] == "https://shop.test/?p=[hidden]"
     assert card["title"] == "Cart"
     assert card["frame_digest"] == sha256(b"frame").hexdigest()
@@ -134,9 +124,12 @@ async def test_a_step_card_carries_its_redacted_caption_inputs_and_url_and_its_f
     assert seams.uploads == [(b"frame", "s1", 1)]
 
 
-async def test_a_step_with_no_photo_publishes_none_and_has_no_digest(seams: _Seams) -> None:
+async def test_a_page_that_answers_no_photo_publishes_its_step_without_one(
+    seams: _Seams, leases: FakeHostClient
+) -> None:
     browser = _browser()
-    show_step(browser, caption="Scrolled", actions=[], url=None, title=None, photo=None)
+    leases.photo = BrowserAutomationError("navigating")
+    show_step(browser, caption="Scrolled", url=None, title=None)
     await _flush(browser)
     [card] = seams.cards()
     assert (card["url"], card["screenshot"], card["frame_digest"]) == (None, None, None)
@@ -153,22 +146,15 @@ async def test_a_shot_the_store_did_not_keep_is_left_out_of_the_recap(seams: _Se
     assert browser.record.frames == []
 
 
-@pytest.mark.parametrize("error", [RuntimeError, TimeoutError, ValueError, KeyError])
-async def test_a_page_that_answers_no_capture_yields_no_photo(error: type[Exception]) -> None:
-    driver = FakeDriver()
-    driver.photo = error("navigating")
-    assert await photograph(live_browser(driver)) is None
-
-
-async def test_a_capture_returns_the_pages_photo() -> None:
-    assert await photograph(live_browser(FakeDriver())) == b"jpeg"
-
-
-async def test_an_unexpected_capture_failure_is_raised() -> None:
-    driver = FakeDriver()
-    driver.photo = OSError("disk")
+async def test_an_unexpected_capture_failure_is_raised_from_the_publish(
+    seams: _Seams, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    leases.photo = OSError("disk")
+    _step(browser, "first")
+    assert browser.card_publish is not None
     with pytest.raises(OSError, match="disk"):
-        await photograph(live_browser(driver))
+        await browser.card_publish
 
 
 async def test_a_session_card_names_its_task_redacted_and_its_session(seams: _Seams) -> None:

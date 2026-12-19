@@ -3,6 +3,7 @@ import type {
   BrowserFrameMessage,
   BrowserLiveInputMessage,
 } from "@/types/features/browserTaskTypes";
+import { LIVE_VIEW_SESSION_GONE_CLOSE_CODE } from "../constants";
 import { useLiveInput } from "./useLiveInput";
 
 export type LiveStatus = "connecting" | "live" | "closed";
@@ -15,8 +16,8 @@ const RECONNECT_DELAY_MS = 1500;
 /**
  * Streams live-view JPEG frames onto a canvas and, when interactive, forwards
  * the user's input (see useLiveInput). A dropped socket asks `onDropped` for a
- * fresh URL and is redialled a few times; a session that refuses every redial
- * settles on "closed". A new `socketUrl` always dials at once.
+ * fresh URL and is redialled a few times; a session that ended, or one that
+ * refuses every redial, settles on "closed". A new `socketUrl` always dials at once.
  */
 export function useLiveBrowser(
   socketUrl: string | null,
@@ -86,8 +87,12 @@ export function useLiveBrowser(
       attemptsLeftRef.current = RECONNECT_ATTEMPTS;
       setStatus("live");
     };
-    ws.onclose = () => {
-      if (attemptsLeftRef.current <= 0) {
+    ws.onclose = (event: CloseEvent) => {
+      // The session ended: there is nothing left to watch or to mint a link for.
+      if (
+        event.code === LIVE_VIEW_SESSION_GONE_CLOSE_CODE ||
+        attemptsLeftRef.current <= 0
+      ) {
         setStatus("closed");
         return;
       }

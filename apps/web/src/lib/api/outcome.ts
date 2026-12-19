@@ -10,7 +10,7 @@ import { ApiError, REQUEST_ID_HEADER } from "@shared/api";
 import { SUBSCRIPTION_REQUIRED_CODE } from "@shared/types/subscription";
 import axios, { AxiosError } from "axios";
 import { track } from "@/lib/analytics";
-import { API_ERROR_CODES } from "@/lib/api/errorCodes";
+import { API_ERROR_CODES, isMaintenanceResponse } from "@/lib/api/errorCodes";
 import { toast } from "@/lib/toast";
 
 export interface ApiOptions {
@@ -87,14 +87,16 @@ export function toApiError(error: unknown): ApiError {
 
 /**
  * The states the app expects rather than suffers: a logged-out visitor's 401
- * (the same check the interceptor uses to open the login modal) and the
- * paywall's 402, which the server already records as paywall:blocked.
+ * (the same check the interceptor uses to open the login modal), the
+ * paywall's 402, which the server already records as paywall:blocked, and the
+ * maintenance 503, which the maintenance screen answers.
  */
 const isExpectedState = (error: ApiError): boolean =>
   (error.status === HTTP_UNAUTHORIZED &&
     error.code === API_ERROR_CODES.NOT_AUTHENTICATED) ||
   (error.status === HTTP_PAYMENT_REQUIRED &&
-    error.code === SUBSCRIPTION_REQUIRED_CODE);
+    error.code === SUBSCRIPTION_REQUIRED_CODE) ||
+  isMaintenanceResponse(error.status, error.code);
 
 /** The envelope's machine code, or for a request that got no response, a fixed transport code. */
 const failureCode = (error: ApiError): string | undefined => {

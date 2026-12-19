@@ -29,10 +29,6 @@ os.environ["ENABLE_CODE_MODE"] = "false"
 # The console sink enqueues to a background thread, which only races the tests that
 # assert on captured stdout/stderr. Write inline instead.
 os.environ["LOG_ENQUEUE"] = "false"
-os.environ.setdefault(
-    "MONGO_DB",
-    "mongodb://localhost:27017/gaia_test?serverSelectionTimeoutMS=100&connectTimeoutMS=100",
-)
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("WORKOS_API_KEY", "sk_test_fake")
 os.environ.setdefault("WORKOS_CLIENT_ID", "client_fake")
@@ -45,7 +41,7 @@ os.environ.setdefault(
     "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==",  # pragma: allowlist secret
 )
 os.environ.setdefault("AGENT_SECRET", "test-agent-secret-" + "x" * 32)  # pragma: allowlist secret
-# Signs brief edition URLs, which every brief view carries; env wins over the Mongo-held secret.
+# Signs brief edition URLs, which every brief view carries; env wins over the stored secret.
 os.environ.setdefault(
     "INSTANCE_SECRET", "test-instance-secret-" + "x" * 32
 )  # pragma: allowlist secret

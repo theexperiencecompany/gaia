@@ -17,6 +17,7 @@ import fakeredis.aioredis
 from langchain_core.messages import AIMessage, ToolMessage
 import pytest
 
+from app.agents.core.agent_utils import IntegrationMetadata
 from app.agents.core.background import session
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.session import RunKind
@@ -52,7 +53,6 @@ from app.services.conversation import work_log
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.tool_cards import FoldedCards
 from app.utils import background_tasks
-from app.utils.agent_utils import IntegrationMetadata
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
 from tests.helpers import WideEventRecorder, captured_wide_event
@@ -516,7 +516,7 @@ class TestABackgroundRunOwnsItsStream:
                 f"{MODULE}.execute_subagent_stream",
                 new=AsyncMock(return_value=SubagentOutcome(text="the summary")),
             ),
-            patch(f"{FOLDED}.record_work_finished", side_effect=RuntimeError("mongo down")),
+            patch(f"{FOLDED}.record_work_finished", side_effect=RuntimeError("database down")),
         ):
             await delegate(_delegation(), background=True)
             await _drain()
@@ -530,7 +530,7 @@ class TestABackgroundRunOwnsItsStream:
                 "conversation_id": CONVERSATION,
                 "stream_id": _OwnStream(),
                 "error_type": "RuntimeError",
-                "error": "mongo down",
+                "error": "database down",
             }
         ]
 

@@ -1,96 +1,32 @@
-"""One SQLite store and one skewed clock for every connected-apps service suite."""
+"""In-memory repositories, fakeredis and a clock three hours east of UTC for every connected-apps service suite."""
 
-from collections.abc import AsyncIterator, Iterator
-import contextlib
-from datetime import UTC, datetime
-from types import ModuleType
+from collections.abc import Iterator
 from unittest.mock import patch
 
-from bson import ObjectId
-from mcp.shared.auth import OAuthClientMetadata
+import fakeredis.aioredis
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
+import time_machine
 
-from app.db.sql_base import Base
-from app.models.connected_app import (
-    ConnectedAppClient,
-    ConnectedAppCredential,
-    ConnectedAppGrant,
+from app.services.connected_apps import clients, grants
+from shared.py.ids import new_object_id
+from tests.connected_app_fakes import (
+    NOON_UTC,
+    UTC_PLUS_THREE,
+    InMemoryConnectedAppClients,
+    InMemoryConnectedAppCredentials,
+    InMemoryConnectedAppGrants,
 )
-from app.services import refresh_credential
-from app.services.connected_apps import access, clients, consent, grants
-from tests.refresh_credential_fakes import ClockAtUtcPlusThree, RotationRetryCache
-
-#: Every module that opens a session or reads the clock; each suite's seams, patched together.
-STORE_MODULES: tuple[ModuleType, ...] = (access, clients, consent, grants, refresh_credential)
-
-
-def client_row(client_id: str, **metadata: object) -> ConnectedAppClient:
-    """Build a registered app with a placeholder redirect, as the registry would store it."""
-    now = datetime.now(UTC)
-    fields: dict[str, object] = {"redirect_uris": ["https://app.example/callback"], **metadata}
-    return ConnectedAppClient(
-        client_id=client_id,
-        client_metadata=OAuthClientMetadata.model_validate(fields),
-        client_id_issued_at=now,
-        refreshed_at=now,
-    )
-
-
-@pytest.fixture
-async def sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    engine = create_async_engine(
-        "sqlite+aiosqlite://",
-        poolclass=StaticPool,
-        connect_args={"check_same_thread": False},
-    )
-    async with engine.begin() as conn:
-        await conn.run_sync(
-            lambda c: Base.metadata.create_all(
-                c,
-                tables=[
-                    ConnectedAppGrant.__table__,
-                    ConnectedAppCredential.__table__,
-                    ConnectedAppClient.__table__,
-                ],
-            )
-        )
-    # The default expire_on_commit, as production's AsyncSession(engine): a row read after its
-    # commit must be refreshed inside the session or it detaches.
-    maker = async_sessionmaker(engine)
-
-    @contextlib.asynccontextmanager
-    async def _session() -> AsyncIterator[AsyncSession]:
-        async with maker() as session:
-            yield session
-
-    with contextlib.ExitStack() as patches:
-        for module in STORE_MODULES:
-            if hasattr(module, "get_db_session"):
-                patches.enter_context(patch.object(module, "get_db_session", _session))
-        yield maker
-    await engine.dispose()
-
-
-@pytest.fixture
-def cache() -> Iterator[RotationRetryCache]:
-    fake = RotationRetryCache()
-    with patch.object(refresh_credential, "redis_cache", fake):
-        yield fake
 
 
 @pytest.fixture(autouse=True)
-def stores(sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache) -> Iterator[None]:
-    with contextlib.ExitStack() as patches:
-        for module in STORE_MODULES:
-            patches.enter_context(patch.object(module, "datetime", ClockAtUtcPlusThree))
+def clock() -> Iterator[None]:
+    with time_machine.travel(NOON_UTC.astimezone(UTC_PLUS_THREE), tick=False):
         yield
 
 
 @pytest.fixture(autouse=True)
 def grant_hooks() -> Iterator[None]:
-    """Start every test with no grant hooks: the ledger's, registered on import, needs a real Mongo."""
+    """Start every test with no grant hooks: the ledger's, registered on import, writes real ledger rows."""
     with (
         patch.object(grants, "_grant_ended", []),
         patch.object(grants, "_grant_narrowed", []),
@@ -99,5 +35,38 @@ def grant_hooks() -> Iterator[None]:
 
 
 @pytest.fixture
+def grant_store(monkeypatch: pytest.MonkeyPatch) -> InMemoryConnectedAppGrants:
+    store = InMemoryConnectedAppGrants()
+    monkeypatch.setattr(grants, "connected_app_grant_repository", store)
+    return store
+
+
+@pytest.fixture
+def credential_store(monkeypatch: pytest.MonkeyPatch) -> InMemoryConnectedAppCredentials:
+    store = InMemoryConnectedAppCredentials()
+    monkeypatch.setattr(grants, "connected_app_credential_repository", store)
+    return store
+
+
+@pytest.fixture
+def client_store(
+    monkeypatch: pytest.MonkeyPatch, grant_store: InMemoryConnectedAppGrants
+) -> InMemoryConnectedAppClients:
+    store = InMemoryConnectedAppClients(grant_store)
+    monkeypatch.setattr(grants, "connected_app_client_repository", store)
+    monkeypatch.setattr(clients, "connected_app_client_repository", store)
+    return store
+
+
+@pytest.fixture(autouse=True)
+def stores(
+    client_store: InMemoryConnectedAppClients,
+    credential_store: InMemoryConnectedAppCredentials,
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    """Back every repository the services call in memory, and Redis on fakeredis."""
+
+
+@pytest.fixture
 def user_id() -> str:
-    return str(ObjectId())
+    return new_object_id()

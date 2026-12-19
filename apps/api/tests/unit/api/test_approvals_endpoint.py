@@ -233,7 +233,7 @@ class TestGetPreferences:
 
     @patch("app.api.v1.endpoints.approvals.get_hil_preferences", new_callable=AsyncMock)
     async def test_service_error_is_500(self, mock_get: AsyncMock, client: AsyncClient):
-        mock_get.side_effect = Exception("mongo down")
+        mock_get.side_effect = Exception("database down")
         resp = await client.get(f"{APPROVALS_BASE}/preferences")
         assert resp.status_code == 500
 
@@ -283,7 +283,7 @@ class TestPutPreferences:
 
     @patch("app.api.v1.endpoints.approvals.update_hil_preferences", new_callable=AsyncMock)
     async def test_service_error_is_500(self, mock_update: AsyncMock, client: AsyncClient):
-        mock_update.side_effect = Exception("mongo down")
+        mock_update.side_effect = Exception("database down")
         resp = await client.put(f"{APPROVALS_BASE}/preferences", json={"mode": "auto"})
         assert resp.status_code == 500
 
@@ -352,7 +352,7 @@ class TestSetToolOverride:
 
     @patch("app.api.v1.endpoints.approvals.set_tool_override", new_callable=AsyncMock)
     async def test_service_error_is_500(self, mock_set: AsyncMock, client: AsyncClient):
-        mock_set.side_effect = Exception("mongo down")
+        mock_set.side_effect = Exception("database down")
         resp = await client.put(f"{APPROVALS_BASE}/tools/email_send", json={"ask": False})
         assert resp.status_code == 500
 

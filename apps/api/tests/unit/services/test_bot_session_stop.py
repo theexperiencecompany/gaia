@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.bot_models import BotSessionDocument
 from app.models.user_models import AuthenticatedUser
@@ -23,7 +24,7 @@ def _session(conversation_id: str) -> BotSessionDocument:
     return BotSessionDocument(
         session_key="k",
         conversation_id=conversation_id,
-        platform="discord",
+        platform=Platform.DISCORD,
         platform_user_id="user123",
         channel_id=None,
     )

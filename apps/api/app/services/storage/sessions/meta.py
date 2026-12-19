@@ -12,8 +12,16 @@ from datetime import UTC, datetime
 import json
 from pathlib import Path
 
+from pydantic import BaseModel
+
 SESSION_META_FILENAME = ".meta.json"
 SESSION_META_SCHEMA_VERSION = 1
+
+
+class _SessionMeta(BaseModel):
+    """The .meta.json field the stale-session scanner reads."""
+
+    last_active: object = None
 
 
 def now_iso() -> str:
@@ -51,7 +59,7 @@ def parse_last_active(meta: Path) -> datetime | None:
     rather than pruning a session whose timestamp got truncated.
     """
     data = read_session_meta(meta)
-    raw = data.get("last_active")
+    raw = _SessionMeta.model_validate(data).last_active
     if not isinstance(raw, str):
         return None
     try:

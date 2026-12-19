@@ -14,7 +14,7 @@ import pytest
 from app.constants.memory import MemorySourceType
 from app.memory import pg_store
 from app.memory.engine import memory_engine
-from app.memory.pg_store import EpisodeEntry
+from app.memory.pg_store import EpisodeEntry, journal_entries
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
 from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch
 from tests.integration.real.memory.store import episode_vector_dates, fetch_episode_rows
@@ -42,14 +42,14 @@ async def test_entries_append_across_retains_same_day_in_order(
     rows = await fetch_episode_rows(memory_user)
     assert len(rows) == 1, "same-day retains must merge into one journal row"
     assert rows[0].date == datetime.now(UTC).date()
-    texts = [entry["text"] for entry in rows[0].entries]
+    texts = [entry["text"] for entry in journal_entries(rows[0])]
     assert texts == [
         "Asked GAIA to plan the week",
         "GAIA drafted the plan",
         "Reviewed the draft plan",
     ], "entries lost or reordered across same-day retains"
-    assert all(entry["source"] == "conversation" for entry in rows[0].entries)
-    assert all(entry["time"] for entry in rows[0].entries)
+    assert all(entry["source"] == "conversation" for entry in journal_entries(rows[0]))
+    assert all(entry["time"] for entry in journal_entries(rows[0]))
 
 
 async def test_day_rollover_summarizes_prior_day_exactly_once(
@@ -152,7 +152,7 @@ async def test_concurrent_same_day_appends_lose_nothing(memory_user: str) -> Non
 
     rows = await fetch_episode_rows(memory_user)
     assert len(rows) == 1, "concurrent appends must converge on one row per day"
-    texts = {entry["text"] for entry in rows[0].entries}
+    texts = {entry["text"] for entry in journal_entries(rows[0])}
     assert texts == {f"concurrent entry {index}" for index in range(4)}, (
         "concurrent journal appends lost entries"
     )

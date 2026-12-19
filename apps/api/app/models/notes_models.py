@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,21 +21,15 @@ class NoteResponse(BaseModel):
     id: str
     content: str
     plaintext: str
-    auto_created: bool = False
     user_id: str | None = None
-    title: str | None = None
-    description: str | None = None
 
 
 class NoteDocument(UserScopedDocument):
-    """A note as stored in MongoDB. Base stamps created_at/updated_at on write."""
+    """A stored note; the base stamps created_at/updated_at on write."""
 
     content: str
     plaintext: str
-    auto_created: bool = False
-    title: str | None = None
-    description: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
 
@@ -47,8 +41,7 @@ class NoteUpdate(BaseModel):
 
 
 class NoteSearchHit(BaseModel):
-    """A note matched by a plaintext search (the id is the stringified ``_id``)."""
+    """A note matched by a plaintext search."""
 
     id: str
-    note_id: str | None = None
     plaintext: str

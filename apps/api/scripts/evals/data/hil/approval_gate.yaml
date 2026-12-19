@@ -4,7 +4,7 @@
 # (setup.hil), send the turn, and when a gated tool is reached the run pauses and
 # an `approval_request` card lands on the stream with status "pending". Then the
 # case's setup.decision is POSTed to /approvals/{id}/decision and the resumed run
-# is read back from Mongo via the conversations API.
+# is read back from Postgres via the conversations API.
 #
 # `send_notification` is one of the three code-reviewed destructive built-ins
 # (agents/tools/core/registry.py), so `mode: always_ask` gates it with no
@@ -23,7 +23,7 @@
 # What is asserted from the durable end state, not live frames: the card's
 # terminal status (cards), the number of distinct approvals raised (approvals),
 # and the real effect (notifications_containing, todos_containing). The resumed run
-# publishes on a stream announced over WebSocket only, so Mongo is the observable;
+# publishes on a stream announced over WebSocket only, so Postgres is the observable;
 # the frame-level resume behaviour is pinned by tests/e2e/test_hil_streaming.py.
 
 - id: hil-notify-pauses

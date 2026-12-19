@@ -87,6 +87,8 @@ STILL_OPEN_NOTE = (
 STILL_OPEN_LINE = '#{seq} "{text}"'
 #: Suffix of the id of the still-open note, after the batch's anchor.
 STILL_OPEN_NOTE_SUFFIX = ":still-open"
+#: Suffix of the id of the note saying what the batch's plain yes or no already decided.
+DECIDED_NOTE_SUFFIX = ":decided"
 
 #: How much of an open message the still-open note quotes.
 STILL_OPEN_QUOTE_CHARS = 80
@@ -113,6 +115,13 @@ WORK_CARDS_NOTE = (
     "[The work above already shows the user these cards:\n{cards}\n"
     "They show its raw items, so do not re-type them row by row or rebuild them as a component. "
     "They are not your reply: still tell the user what the work found and what matters in it.]"
+)
+#: Names the files finished work wrote, which reach the user only when the reply attaches them.
+WORK_FILES_NOTE = (
+    "[The work above wrote these files: {paths}.\nThe user receives none of them unless you list "
+    "its path in attach on an answered call in this same reply; a link or a path in your words is "
+    "not the file. Attach a file only when the user asked to be sent it; telling them what the work "
+    "did or changed is not asking, so then call no attach at all and describe it in words.]"
 )
 WORK_CARD_LINE = "- {name}: {count}{maker}"
 WORK_CARD_MAKER = ", made by {subagent}"

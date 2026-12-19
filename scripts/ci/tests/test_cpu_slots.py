@@ -51,6 +51,8 @@ def _base_env(slots_dir: Path, tokens: int) -> dict[str, str]:
         "RUNNER_NAME": "gaia-home-1",
         "GAIA_CPU_SLOTS_DIR": str(slots_dir),
         "GAIA_CPU_TOKENS": str(tokens),
+        # The worker cap reads the Redis DB block; pin it so the caller's lane cannot move it.
+        "GAIA_REDIS_DB_BASE": "8",
     }
 
 
@@ -195,8 +197,16 @@ def test_a_smaller_explicit_worker_count_is_not_raised_back_up(tmp_path: Path) -
 
 
 def test_a_larger_explicit_worker_count_takes_matching_tokens(tmp_path: Path) -> None:
-    env = {**_base_env(tmp_path / "pool", 24), "MUTMUT_MAX_CHILDREN": "30"}
-    assert _shard_budget(tmp_path, env) == (30, 30)
+    env = {**_base_env(tmp_path / "pool", 24), "MUTMUT_MAX_CHILDREN": "20"}
+    assert _shard_budget(tmp_path, env) == (20, 20)
+
+
+def test_an_explicit_worker_count_past_the_isolated_redis_dbs_is_held_to_them(
+    tmp_path: Path,
+) -> None:
+    """Regression: a 25th mutant child shared a Redis DB another child flushes."""
+    env = {**_base_env(tmp_path / "pool", 32), "MUTMUT_MAX_CHILDREN": "30"}
+    assert _shard_budget(tmp_path, env) == (24, 24)
 
 
 # ── the real semaphore (flock required) ─────────────────────────────────────
