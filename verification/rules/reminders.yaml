@@ -109,7 +109,7 @@
   kind: boundary
   tool: crosshair
   harm: 'medium - a skipped or doubled 02:30 reminder'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/pure_checks.py'
 
 - id: 'reminders.recurrence_in_own_zone'
   rule: 'A recurring reminder is re-armed in the zone stored on it, and a workflow in the zone on its trigger_config, never in UTC by default.'
@@ -208,7 +208,7 @@
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'high - set_status writes SCHEDULED by id alone after the fire, which would revive a reminder the user just cancelled'
-  status: 'unchecked'
+  status: 'known-broken:21'
 
 - id: 'reminders.cancel_owner_only'
   rule: 'Only the owner of a reminder can cancel, pause, resume or edit it; another user''s id matches nothing.'
