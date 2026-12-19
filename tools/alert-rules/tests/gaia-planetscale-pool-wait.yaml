@@ -1,0 +1,31 @@
+# gaia-planetscale-pool-wait: pgbouncer clients are waiting for a database connection.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-planetscale-pool-wait fires past its threshold
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pgbouncer_pools_client_maxwait_seconds'
+        values: '3x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-pool-wait
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                Every server connection in PlanetScale's PgBouncer is busy, so each request queues before it reaches Postgres. Users see slow chats and pages, then timeouts. The usual cause is a long transaction or a slow query holding connections: check PlanetScale Insights for long-running queries before raising the pool size.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-pool-wait'
+
+  - name: gaia-planetscale-pool-wait stays quiet at normal load
+    interval: 1m
+    input_series:
+      - series: 'planetscale_pgbouncer_pools_client_maxwait_seconds'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-planetscale-pool-wait
+        exp_alerts: []

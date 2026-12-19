@@ -3,7 +3,7 @@
 Timezones bite because a bare str can secretly be an IANA name, a fixed
 offset, "UTC", "" or None. Timezone is always valid (constructed only via
 parse/try_parse), so .tzinfo always resolves. Bare str survives only at the
-Mongo/HTTP/LangGraph-config boundaries.
+database/HTTP/LangGraph-config boundaries.
 
 Two distinct concepts: home timezone (where the user lives; drives "now",
 notifications, todos, and the default for a new schedule; resolved by
@@ -18,10 +18,12 @@ from datetime import UTC, datetime, timedelta, timezone as _timezone, tzinfo as 
 from enum import Enum
 import functools
 import re
+from typing import Annotated
 from zoneinfo import ZoneInfo, available_timezones
 
+from pydantic import AfterValidator
+
 from app.constants.log_tags import LogTag
-from app.models.agent_config import AgentRunConfig, read_agent_configurable
 from shared.py.wide_events import log
 
 
@@ -78,12 +80,10 @@ class Timezone:
 
     @classmethod
     def parse(cls, raw: str | _tzinfo | Timezone | None) -> Timezone:
-        """Parse any reasonable input into a Timezone.
+        """Parse a zone only to render text in it; UTC (with a warning) for blank or unknown input.
 
-        Accepts an existing Timezone (idempotent), a tzinfo, an IANA
-        name, a ±HH:MM offset, "UTC", or None. Falls back to UTC
-        (with a warning) for blank/unrecognized input, so format and
-        notification paths never raise on a bad stored preference.
+        A write or a schedule uses parse_strict instead, so a bad zone never silently
+        becomes UTC; tools/lints/timezone_parse_display_only.py holds the line.
         """
         parsed = cls.try_parse(raw)
         if parsed is not None:
@@ -93,6 +93,16 @@ class Timezone:
                 f"{LogTag.STARTUP} Timezone.parse: unrecognized timezone, using UTC", timezone=raw
             )
         return cls.utc()
+
+    @classmethod
+    def parse_strict(cls, raw: str | _tzinfo | Timezone | None) -> Timezone:
+        """Parse a zone a write or a schedule depends on: None is UTC, an unknown zone raises."""
+        if raw is None:
+            return cls.utc()
+        parsed = cls.try_parse(raw)
+        if parsed is None:
+            raise ValueError(f"unknown timezone {raw!r}: use an IANA name or a ±HH:MM offset")
+        return parsed
 
     @classmethod
     def try_parse(cls, raw: str | _tzinfo | Timezone | None) -> Timezone | None:
@@ -173,8 +183,16 @@ def is_valid_timezone(raw: str | None) -> bool:
     return Timezone.try_parse(raw) is not None
 
 
+def _require_valid_timezone(raw: str) -> str:
+    return Timezone.parse_strict(raw).value
+
+
+#: A timezone field's type: an IANA name or ±HH:MM offset in its canonical form, refused otherwise.
+ValidTimezone = Annotated[str, AfterValidator(_require_valid_timezone)]
+
+
 def as_utc(dt: datetime | None) -> datetime | None:
-    """Normalize a possibly-naive datetime (MongoDB returns naive) to UTC-aware."""
+    """Normalize a possibly-naive datetime (a naive value from storage or input) to UTC-aware."""
     return dt.replace(tzinfo=UTC) if dt and dt.tzinfo is None else dt
 
 
@@ -223,24 +241,6 @@ def resolve_home_timezone(stored: str | None, header: str | None) -> ResolvedTim
     )
 
 
-def home_timezone_from_config(config: AgentRunConfig) -> Timezone:
-    """Home timezone from a LangGraph configurable (agent runs).
-
-    The agent config carries a ±HH:MM user_timezone set at run assembly.
-    Falls back to UTC with a loud warning — the silent-UTC drift that fires
-    scheduled work at the wrong hour.
-    """
-    raw = read_agent_configurable(config).user_timezone
-    if raw:
-        log.set(timezone_source=TimezoneSource.AGENT_CONFIG.value, user_timezone=raw)
-        return Timezone.parse(raw)
-    log.set(timezone_source=TimezoneSource.FALLBACK_UTC.value, user_timezone="+00:00")
-    log.warning(
-        f"{LogTag.STARTUP} home_timezone_from_config: no user_timezone in config; using UTC"
-    )
-    return Timezone.utc()
-
-
 def format_local_time(
     instant: datetime, timezone_name: str | None, fmt: str = "%I:%M %p %Z"
 ) -> str:
@@ -256,7 +256,7 @@ def is_within_local_daytime(
     instant: datetime, timezone_name: str | None, start_hour: int, end_hour: int
 ) -> bool:
     """Whether instant falls inside [start_hour, end_hour) local time."""
-    local_hour = Timezone.parse(timezone_name).localize(instant).hour
+    local_hour = Timezone.parse_strict(timezone_name).localize(instant).hour
     return start_hour <= local_hour < end_hour
 
 

@@ -1,4 +1,4 @@
-"""Unit tests for todo_canvas_storage (Mongo-backed canvas/log read/write/append).
+"""Unit tests for todo_canvas_storage (Postgres-backed canvas/log read/write/append).
 
 The storage primitives funnel every read and write through the todos
 repository — a write only succeeds when the repository confirms the update
@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.db.vector.canvas_vectors import CanvasRow
 from app.models.todo_models import TodoDocument
 from app.services.todo_canvas_storage import (
     _schedule_reindex,
@@ -23,11 +24,10 @@ from app.services.todo_canvas_storage import (
     read_canvas,
     write_canvas,
 )
-from app.utils.canvas_vector_utils import CanvasRow
 
 _MOD = "app.services.todo_canvas_storage"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 
 
 def _todo_doc(**overrides: object) -> TodoDocument:
@@ -96,11 +96,8 @@ class TestScheduleReindex:
             CanvasRow(
                 todo_id=TODO_ID,
                 user_id=USER_ID,
-                title="Ship the thing",
                 text="c\n\na",
-                revision=doc.updated_at.isoformat(),
-                completed=True,
-                completed_at=done_at,
+                revision=doc.updated_at,
             ),
         )
 

@@ -107,7 +107,6 @@ async def expire_account(
 
     dead = account.model_copy(
         update={
-            "status": IntegrationStatus.EXPIRED,
             "expired_at": datetime.now(UTC),
             "expired_reason": reason,
         }

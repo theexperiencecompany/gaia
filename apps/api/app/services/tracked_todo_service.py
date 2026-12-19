@@ -1,5 +1,5 @@
 """
-Tracked todo service — Mongo-backed lifecycle for GAIA's working memory todos.
+Tracked todo service — Postgres-backed lifecycle for GAIA's working memory todos.
 
 A tracked todo is a regular todo with:
 - vfs_path (display label) set to /workspace/gaia-tasks/{todo_id}
@@ -32,6 +32,11 @@ from app.constants.todos import (
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
+from app.db.vector.canvas_vectors import (
+    CanvasRow,
+    update_canvas_embedding,
+)
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     ExternalRef,
@@ -86,10 +91,6 @@ from app.services.todos.todo_service import (
 )
 from app.services.todos.tracked_lifecycle import complete_tracked_todo, schedule_execution
 from app.services.triggers.todo_trigger_window import release_trigger_events_held_while_paused
-from app.utils.canvas_vector_utils import (
-    CanvasRow,
-    update_canvas_embedding,
-)
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRefReopened
 from shared.py.wide_events import log
@@ -246,8 +247,8 @@ def _format_tracked_todo_line(
     questions: dict[str, str],
 ) -> str:
     """Format one tracked-todo doc as a context-injection summary line."""
-    age_days = (now - (doc.created_at or now)).days
-    last_update = (now - (doc.updated_at or now)).days
+    age_days = (now - doc.created_at).days
+    last_update = (now - (doc.activity_at or now)).days
     labels = [lbl for lbl in doc.labels if lbl != GAIA_TRACKED_LABEL]
     labels_str = f" [{', '.join(labels)}]" if labels else ""
     prefix = "⭐ ACTIVE " if doc.id == active_todo_id else ""
@@ -290,12 +291,15 @@ class TrackedTodoService:
         schedule: TodoUpdate | None = None,
         done_when: Sequence[str] = (),
         evidence: str | None = None,
+        reads_only_from_apps: bool = False,
+        reopen_completed: bool = True,
     ) -> TrackedTodoCreation:
         """Create a todo with its canvas (done_when / evidence in their sections), activity and log.
 
-        external_ref makes it that object's one open, watching todo; when the object's newest
-        todo is completed, that one is reopened instead. Raises OpenStateError, ExternalRefTakenError,
-        SubTodoParentError, CanvasShapeError and UnwatchedTodoKeptError (watch and rollback failed).
+        external_ref makes it that object's one open, watching todo; when that todo is completed
+        it is reopened instead, unless reopen_completed is False (then it stays closed and raises
+        ExternalRefTakenError). Raises OpenStateError, SubTodoParentError, CanvasShapeError and
+        UnwatchedTodoKeptError (watch and rollback failed).
         """
         if parent_todo_id is not None:
             await require_sub_todo_parent(user_id, parent_todo_id)
@@ -317,6 +321,8 @@ class TrackedTodoService:
             else None
         )
         if previous is not None and previous.completed:
+            if not reopen_completed:
+                raise ExternalRefTakenError(previous)
             # As on a new todo, a schedule field the create leaves out ends up empty; the
             # project, description, references and priority it does not give stay as they were.
             if project_id is not None:
@@ -335,6 +341,7 @@ class TrackedTodoService:
                     "title": title,
                     "labels": all_labels,
                     "delivery": delivery,
+                    "reads_only_from_apps": reads_only_from_apps,
                     "parent_todo_id": parent_todo_id,
                     **{field: value for field, value in given.items() if value is not None},
                 }
@@ -361,6 +368,7 @@ class TrackedTodoService:
             recurrence=schedule.recurrence,
             due_date=schedule.due_date,
             expires_at=schedule.expires_at,
+            reads_only_from_apps=reads_only_from_apps,
         )
         canvas_content = initial_canvas or CANVAS_TEMPLATE.format(title=title)
         # Models still compose an "## Activity Log" (or skip a section) inside
@@ -417,7 +425,6 @@ class TrackedTodoService:
             CanvasRow(
                 todo_id=todo_id,
                 user_id=user_id,
-                title=title,
                 text="\n\n".join(p for p in (canvas_content, activity_content) if p),
             )
         )
@@ -553,6 +560,7 @@ class TrackedTodoService:
         )
 
     @staticmethod
+    @unit_of_work
     async def normalize_stored_canvas(doc: TodoDocument) -> bool:
         """Repair a canvas into the template's shape (see normalize_canvas). True when it wrote.
 
@@ -599,6 +607,15 @@ class TrackedTodoService:
         await release_trigger_events_held_while_paused(todo.id)
 
     @staticmethod
+    @unit_of_work
+    async def _resume(todo: TodoDocument) -> None:
+        """Un-pause the todo and re-arm it as one unit: a failed re-arm rolls the un-pause back, so the retry finds it by reason."""
+        await todo_repository.update(
+            todo.id, user_id=todo.user_id, update=TodoUpdate(pause_reason=None)
+        )
+        await TrackedTodoService._rearm_resumed(todo)
+
+    @staticmethod
     async def resume_paused_for(user_id: str, reason: DeactivationReason) -> int:
         """Resume the user's tracked todos the system paused for reason; return the count resumed.
 
@@ -610,17 +627,7 @@ class TrackedTodoService:
         failures: list[Exception] = []
         for todo in await todo_repository.find_paused_for_reason(user_id, reason):
             try:
-                await todo_repository.update(
-                    todo.id, user_id=user_id, update=TodoUpdate(pause_reason=None)
-                )
-                try:
-                    await TrackedTodoService._rearm_resumed(todo)
-                except Exception:
-                    # Re-paused so the resume retry, which finds todos by this reason, re-arms it.
-                    await todo_repository.update(
-                        todo.id, user_id=user_id, update=TodoUpdate(pause_reason=reason)
-                    )
-                    raise
+                await TrackedTodoService._resume(todo)
             except Exception as e:  # the rest of the user's todos must still resume
                 log.warning(
                     "tracked_todo.resume_failed",

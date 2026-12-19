@@ -16,7 +16,11 @@ nested value is itself a typed model.
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
+from app.constants.triggers import (
+    GMAIL_EMAIL_SENT_TRIGGER_NAME,
+    GMAIL_NEW_MESSAGE_TRIGGER_NAME,
+    INTEGRATION_CONNECTED_TRIGGER,
+)
 from app.models.composio_schemas import (
     AsanaTaskCreatedPayload,
     GitHubCommitEventPayload,
@@ -42,6 +46,7 @@ from app.models.composio_schemas import (
     SlackReceiveMessagePayload,
     TodoistNewTaskCreatedPayload,
 )
+from app.models.integration_event_models import IntegrationConnectedPayload
 from app.models.trigger_subscription_models import (
     MatchableField,
     MatchableFieldType,
@@ -364,6 +369,28 @@ MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
             payload_model=TodoistNewTaskCreatedPayload,
             fields=(_f("event_type", _STRING, "Type of Todoist event", "item:added"),),
             excluded={"task": _NESTED_BLOB},
+        ),
+        INTEGRATION_CONNECTED_TRIGGER: MatchableTrigger(
+            payload_model=IntegrationConnectedPayload,
+            title_field="integration_name",
+            fields=(
+                _f("integration_id", _STRING, "Id of the app that connected", "splitwise"),
+                _f("integration_name", _STRING, "Name of the app", "Splitwise"),
+                _f(
+                    "gaia_account_id",
+                    _STRING,
+                    "GAIA's id for the account that signed in",
+                    "acc_7f3k",
+                ),
+                _f("gaia_account", _STRING, "The account's name as the user sees it", "Work"),
+                _f(
+                    "account_label",
+                    _STRING,
+                    "Who the account is on the app; the same person signing in again keeps it",
+                    "alice@acme.com",
+                ),
+                _f("reconnected", _BOOLEAN, "Whether it had been connected before", "false"),
+            ),
         ),
         "asana_task_trigger": MatchableTrigger(
             payload_model=AsanaTaskCreatedPayload,

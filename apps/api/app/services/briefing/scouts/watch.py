@@ -1,6 +1,6 @@
 """Replay a scout's frozen calls with no model, and read their results into signals."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -63,16 +63,19 @@ class FrozenWatch:
     sources: Sequence[SignalSource]
 
 
-async def watch(
-    user: PlaybookUser, user_id: str, frozen: FrozenWatch, tools: dict[str, BaseTool]
-) -> list[Signal]:
-    """Replay the frozen calls and return the signals their results hold.
+async def replay_scout_calls(
+    user: PlaybookUser,
+    user_id: str,
+    integration: ScoutIntegration,
+    playbook: PlaybookBody,
+    tools: dict[str, BaseTool],
+) -> Mapping[str, object]:
+    """Replay a scout's calls in its read-only space and return each step's result by its id.
 
     Raises ScoutSourceFailed when a call fails and PlaceholderError when a result changed shape.
     """
-    integration = frozen.integration
     replay = await replay_calls(
-        _ScoutReplay(user_id, integration.integration_id, frozen.playbook),
+        _ScoutReplay(user_id, integration.integration_id, playbook),
         user=user,
         conversation_id=f"scout-{integration.integration_id}-{user_id}-{uuid4().hex[:6]}",
         space=read_only_space(tools),
@@ -89,4 +92,13 @@ async def watch(
             why=replay.failure,
             fix="the scout keeps its calls and replays them on the next brief",
         )
-    return extract_signals(integration, frozen.sources, replay.values)
+    return replay.values
+
+
+async def watch(
+    user: PlaybookUser, user_id: str, frozen: FrozenWatch, tools: dict[str, BaseTool]
+) -> list[Signal]:
+    """Replay the frozen calls and return the signals their results hold; raises as replay_scout_calls."""
+    integration = frozen.integration
+    values = await replay_scout_calls(user, user_id, integration, frozen.playbook, tools)
+    return extract_signals(integration, frozen.sources, values)

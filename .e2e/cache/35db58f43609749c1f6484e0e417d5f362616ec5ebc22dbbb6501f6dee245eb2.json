@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:05:20.419Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Run\" in \"Active\"",
+        "target": {
+          "role": "button",
+          "name": "Run",
+          "within": "Active"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/workflows.e2e.ts::workflows::runs%20a%20workflow%20and%20shows%20the%20scripted%20result%20in%20chat",
+      "targetId": "web",
+      "instructionDigest": "b42e33ad1240e5c4cd2194133dc0d562aac8ca0cfba073e1cbd4e3e3c2a159ef",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Opened the workflow \"Say the marker\" (wf_579d88fb90e7) and pressed its \"Run\" button to start a manual run.",
+    "startPath": "/workflows?id=wf_579d88fb90e7",
+    "endPath": "/c/f7994ff0-9abb-4927-aa1c-3b6e29778ff4",
+    "endAnchors": [
+      {
+        "role": "link",
+        "name": "Skip to content"
+      },
+      {
+        "role": "image",
+        "name": "GAIA Logo"
+      },
+      {
+        "text": "Home"
+      },
+      {
+        "text": "Tasks"
+      },
+      {
+        "text": "Integrations"
+      },
+      {
+        "text": "Workflows"
+      },
+      {
+        "text": "Briefings"
+      },
+      {
+        "text": "Chats"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "role": "button",
+        "name": "Dismiss"
+      },
+      {
+        "role": "textbox",
+        "name": "Workflow name",
+        "placeholder": "Workflow name",
+        "value": "Say the marker"
+      },
+      {
+        "text": "Active"
+      },
+      {
+        "role": "textbox",
+        "name": "Add a short description...",
+        "placeholder": "Add a short description..."
+      },
+      {
+        "role": "heading",
+        "name": "Instructions"
+      },
+      {
+        "text": "Improve"
+      },
+      {
+        "text": "with"
+      },
+      {
+        "text": "AI"
+      }
+    ],
+    "endWaitMs": 10648,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

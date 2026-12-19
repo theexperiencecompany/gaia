@@ -65,7 +65,6 @@ class TestFindIntegrationByName:
             description="A user-added toolkit",
             category="productivity",
             provider="splitwise",
-            scopes=[],
             managed_by="composio",
             origin="user",
             composio_config=ComposioConfig(auth_config_id="ac_user", toolkit="SPLITWISE"),

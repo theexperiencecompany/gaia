@@ -13,7 +13,7 @@ from app.services.integrations.integration_accounts import (
     match_account,
     primary_account,
 )
-from app.utils.integration_checker import request_integration_connection
+from app.services.integrations.integration_checker import request_integration_connection
 from shared.py.analytics.catalog.agents import ToolUsed
 from shared.py.wide_events import log
 

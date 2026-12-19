@@ -50,7 +50,7 @@ class TestUploadFile:
             file_id="file-001",
             url="https://cdn.example.com/file.png",
             filename="test.png",
-            type="image",
+            type="image/png",
         )
         file_content = BytesIO(b"fake image data")
         response = await client.post(
@@ -62,7 +62,7 @@ class TestUploadFile:
         assert data["fileId"] == "file-001"
         assert data["url"] == "https://cdn.example.com/file.png"
         assert data["filename"] == "test.png"
-        assert data["type"] == "image"
+        assert data["type"] == "image/png"
         assert data["message"] == "File uploaded successfully"
 
     @patch(
@@ -76,7 +76,7 @@ class TestUploadFile:
             file_id="file-002",
             url="https://cdn.example.com/doc.pdf",
             filename="doc.pdf",
-            type="file",
+            type="application/octet-stream",
         )
         owned_conversations.add(("conv-123", FAKE_USER.user_id))
         file_content = BytesIO(b"fake pdf data")

@@ -10,6 +10,7 @@ const API_ERROR_CODE = {
   NOT_AUTHENTICATED: "NOT_AUTHENTICATED",
   BOT_ACCOUNT_NOT_LINKED: "BOT_ACCOUNT_NOT_LINKED",
   BOT_API_KEY_INVALID: "BOT_API_KEY_INVALID",
+  MAINTENANCE: "MAINTENANCE",
 } as const;
 
 export const BOT_FAILURE_REASON = {
@@ -17,6 +18,8 @@ export const BOT_FAILURE_REASON = {
   BOT_API_KEY_INVALID: "bot_api_key_invalid",
   UNAUTHORIZED: "unauthorized",
   PLAN_REQUIRED: "plan_required",
+  /** GAIA is switched off for an upgrade; a user's message is refused once, background calls retry. */
+  MAINTENANCE: "maintenance",
   NOT_FOUND: "not_found",
   RATE_LIMITED: "rate_limited",
   DESTINATION_NOT_FOUND: "destination_not_found",
@@ -36,12 +39,13 @@ export type BotFailureReason =
   (typeof BOT_FAILURE_REASON)[keyof typeof BOT_FAILURE_REASON];
 
 /**
- * The failures a retry can get past: the platform or network, not the request.
- * Everything else (a chat that is gone, a blocked bot, a rejected request) fails
- * the same way on every attempt.
+ * The failures a retry can get past: the platform or network, or a maintenance window
+ * that ends, not the request. Everything else (a chat that is gone, a blocked bot, a
+ * rejected request) fails the same way on every attempt.
  */
 const TRANSIENT_FAILURE_REASONS: ReadonlySet<BotFailureReason> = new Set([
   BOT_FAILURE_REASON.SERVER_ERROR,
+  BOT_FAILURE_REASON.MAINTENANCE,
   BOT_FAILURE_REASON.TIMEOUT,
   BOT_FAILURE_REASON.RATE_LIMITED,
   BOT_FAILURE_REASON.BACKEND_UNREACHABLE,
@@ -88,6 +92,7 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_REQUEST_TIMEOUT = 408;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 
 function errorText(error: unknown): string {
   if (!(error instanceof Error)) return String(error ?? "");
@@ -116,6 +121,12 @@ function reasonFromStatus(
   if (status === HTTP_FORBIDDEN) return BOT_FAILURE_REASON.UNAUTHORIZED;
   if (status === HTTP_NOT_FOUND) return BOT_FAILURE_REASON.NOT_FOUND;
   if (status === HTTP_TOO_MANY_REQUESTS) return BOT_FAILURE_REASON.RATE_LIMITED;
+  if (
+    status === HTTP_SERVICE_UNAVAILABLE &&
+    getApiErrorCode(error) === API_ERROR_CODE.MAINTENANCE
+  ) {
+    return BOT_FAILURE_REASON.MAINTENANCE;
+  }
   if (status >= HTTP_SERVER_ERROR) return BOT_FAILURE_REASON.SERVER_ERROR;
   if (status >= HTTP_BAD_REQUEST) return BOT_FAILURE_REASON.CLIENT_ERROR;
   return undefined;

@@ -15,8 +15,6 @@ tests:
         values: '0x30'
       - series: 'up{job="voice_agent",instance="voice-agent-worker:9102"}'
         values: '0x30'
-      - series: 'up{job="postgres",instance="postgres_exporter:9187"}'
-        values: '1x30'
       - series: 'up{job="redis",instance="redis_exporter:9121"}'
         values: '1x30'
       - series: 'up{job="rabbitmq",instance="rabbitmq:15692"}'

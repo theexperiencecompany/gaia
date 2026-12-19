@@ -4,7 +4,7 @@ One entry per projected file: which area it belongs to and where it lands under
 the user's workspace root. read_tool / write_tool / edit_tool / policy all read
 from here so the set cannot drift.
 
-Every file in account/ is a read-only projection of Mongo/Postgres truth —
+Every file in account/ is a read-only projection of Postgres truth —
 editing a file accomplishes nothing. Mutations go through the account mutation
 tools (app/agents/tools/account_tools.py), which ask in every HIL mode.
 """

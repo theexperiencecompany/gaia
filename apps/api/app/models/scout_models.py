@@ -17,10 +17,13 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
+    model_validator,
 )
 
 from app.constants.scouts import SCOUT_CRITERION_MAX_CHARS
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.brief_item_models import ItemState
+from app.models.document_models import StoredDocument, UserScopedDocument
+from app.models.field_types import Int32, NonBlankStr
 from app.models.playbook_models import MAX_FOR_EACH_ITEMS, ForEachStep, PlaybookBody, ToolStep
 
 
@@ -240,7 +243,7 @@ class ScoutWatch(BaseModel):
     criteria: ScoutCriteria
 
 
-class ScoutRecipeDocument(MongoDocument):
+class ScoutRecipeDocument(StoredDocument):
     """A learned watch for one integration's tool list, replayed by every user who adopts it.
 
     Keyed by (integration_id, tool_fingerprint, user_id). user_id is None on a shared recipe,
@@ -251,11 +254,11 @@ class ScoutRecipeDocument(MongoDocument):
     """
 
     integration_id: str
-    tool_fingerprint: str
+    tool_fingerprint: NonBlankStr
     user_id: str | None = None
     watch: ScoutWatch | None = None
     learned_at: datetime
-    failed_user_ids: list[str] = Field(default_factory=list)
+    failed_user_ids: set[str] = Field(default_factory=set)
 
 
 class ScoutRecipeUpdate(BaseModel):
@@ -280,9 +283,9 @@ class ScoutDocument(UserScopedDocument):
     tool_fingerprint: str
     recipe_id: str | None = None
     learned_at: datetime
-    failed_learns: int = 0
+    failed_learns: Int32 = 0
     next_learn_at: datetime | None = None
-    failed_replays: int = 0
+    failed_replays: Int32 = 0
 
 
 class ScoutUpdate(BaseModel):
@@ -299,6 +302,8 @@ class ScoutOutcome(StrEnum):
     #: Took a recipe another user's learn made, with no model call; replayed as its baseline.
     ADOPTED = "adopted"
     NOTHING_TO_WATCH = "nothing_to_watch"
+    #: Read by its baseline call: no recipe yet, or the recipe could not read it this time.
+    BASELINE = "baseline"
     SKIPPED = "skipped"
 
 
@@ -311,6 +316,8 @@ class ScoutSkipReason(StrEnum):
     LEARN_DEFERRED = "learn_deferred"
     #: Learning failed recently; the scout waits out its backoff before learning again.
     BACKOFF = "backoff"
+    #: This brief's learn raised; it backs off like a learn that froze nothing.
+    LEARN_FAILED = "learn_failed"
     #: The app did not answer the frozen calls; the scout keeps them for the next brief.
     SOURCE_FAILED = "source_failed"
     #: No tool of the integration is classified read-only, so a scout may call none.
@@ -338,6 +345,8 @@ class ScoutResult(BaseModel):
     #: A frozen scout's criteria, which the brief's selection judge reads its replayed rows by.
     criteria: ScoutCriteria | None = None
     skip_reason: ScoutSkipReason | None = None
+    #: Why the recipe did not read the app on a BASELINE turn, which its baseline call read instead.
+    missed: ScoutSkipReason | None = None
     error: str | None = None
     #: Whether the integration has tools that change things, so GAIA can act in it, not only read.
     can_write: bool = False
@@ -346,21 +355,32 @@ class ScoutResult(BaseModel):
 class SignalMemoryDocument(UserScopedDocument):
     """What the brief remembers about one signal, keyed by (user_id, integration_id, external_id)."""
 
-    integration_id: str
-    external_id: str
+    #: None for GAIA's own items (todos, workflow runs), which no integration owns.
+    integration_id: str | None
+    external_id: NonBlankStr
     first_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
     #: The latest brief that saw it; a memory not seen for SIGNAL_MEMORY_RETENTION expires.
     last_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    times_shown: int = 0
+    times_shown: Int32 = 0
     last_shown: datetime | None = None
     last_state: str | None = None
+
+    @model_validator(mode="after")
+    def _gaias_own_item_holds_an_item_state(self) -> "SignalMemoryDocument":
+        if (
+            self.integration_id is None
+            and self.last_state is not None
+            and self.last_state not in set(ItemState)
+        ):
+            raise ValueError("an item no integration owns holds an ItemState")
+        return self
 
 
 class Sighted(Protocol):
     """Anything signal memory remembers: its key, and the state it was seen in."""
 
     @property
-    def integration_id(self) -> str: ...
+    def integration_id(self) -> str | None: ...
     @property
     def external_id(self) -> str: ...
     @property
@@ -368,9 +388,9 @@ class Sighted(Protocol):
 
 
 class Sighting(NamedTuple):
-    """One brief item as signal memory keys it: GAIA's own work under GAIA's source."""
+    """One brief item as signal memory keys it: GAIA's own work under no integration."""
 
-    integration_id: str
+    integration_id: str | None
     external_id: str
     state: str | None
 

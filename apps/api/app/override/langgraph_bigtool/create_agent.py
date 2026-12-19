@@ -46,6 +46,7 @@ from app.agents.llm.client import (
     invoke_llm,
 )
 from app.agents.llm.lane import ModelLane
+from app.agents.llm.multimodal import MessageContent, extract_text_content
 from app.agents.llm.wire import bind_sticky_session
 from app.agents.middleware.completion import (
     playbook_decision_pending,
@@ -94,9 +95,8 @@ from app.override.langgraph_bigtool.utils import (
     pop_injected_messages,
     pop_pruned_tombstones,
 )
-from app.utils.mcp_utils import canonical_tool_name_map
+from app.services.mcp.mcp_utils import canonical_tool_name_map
 from app.utils.message_breaks import normalize_message_breaks, split_message_bubbles
-from app.utils.multimodal import MessageContent, extract_text_content
 from shared.py.wide_events import log
 
 #: Graph node that answers a tool call the model made without binding the
@@ -388,7 +388,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             "messages": [
                 *tombstones,
                 *injected,
-                _finalize_model_response(response, deps.agent_name),
+                _finalize_model_response(cast(AIMessage, response), deps.agent_name),
             ]
         }  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
 

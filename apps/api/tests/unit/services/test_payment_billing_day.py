@@ -15,7 +15,7 @@ from tests.unit.services.conftest import FAKE_USER_ID, SAMPLE_SUBSCRIPTION
 
 
 def _subscription(**dates: str | None) -> SubscriptionDocument:
-    return SAMPLE_SUBSCRIPTION.model_copy(update=dates)
+    return SubscriptionDocument.model_validate({**SAMPLE_SUBSCRIPTION.model_dump(), **dates})
 
 
 class TestBillingDay:

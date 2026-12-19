@@ -120,6 +120,7 @@ export default memo(function TodoItem({
       <div className="pointer-events-none relative z-20 flex h-full items-start gap-2">
         <div className="pointer-events-auto">
           <TodoCheckbox
+            label={`Mark ${todo.title} complete`}
             completed={todo.completed}
             priority={todo.priority}
             size="md"

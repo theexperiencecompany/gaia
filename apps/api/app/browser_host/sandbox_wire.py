@@ -1,0 +1,174 @@
+"""The words the user's sandbox, the host's CDP gate and the API share about a browser cell.
+
+The API ships this file into the sandbox beside the runner (sandbox_runner._install), so
+the runner, its REPL helpers and GAIA read one vocabulary. It imports only the standard
+library: the sandbox has neither GAIA nor its dependencies.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Literal, TypedDict, final
+
+
+class RefusalKind(StrEnum):
+    """Why the gate stopped a command."""
+
+    #: Page JavaScript with a side effect: the classifier decides (auto mode).
+    NEEDS_CHECK = "needs_check"
+    #: A final step (submit, send, pay, agree, delete): the user approves it.
+    NEEDS_APPROVAL = "needs_approval"
+    #: A step only the user may take: never permitted.
+    USER_ONLY = "user_only"
+    #: A command the sandbox may never send.
+    FORBIDDEN = "forbidden"
+
+
+class RunnerOp(StrEnum):
+    """What a client of the serving runner sends it: a cell to run, or a running cell's question."""
+
+    CELL = "cell"
+    ASK = "ask"
+
+
+class Question(StrEnum):
+    """What a running cell asks: the API answers the first two, the runner keeps the third."""
+
+    CHECK = "check"
+    TYPE_SECRET = "type_secret"  # nosec B105 -- a question name, not a credential
+    #: A step the gate stopped, kept for the cell's result.
+    REFUSED = "refused"
+
+
+class RefusalNote(TypedDict):
+    """A command the gate stopped, as its refused reply carries it and the sandbox relays it."""
+
+    refusal_id: str
+    kind: RefusalKind
+    summary: str
+
+
+class CheckQuestion(TypedDict):
+    """Judge the page JavaScript the gate held under refusal_id."""
+
+    type: Literal[Question.CHECK]
+    refusal_id: str
+
+
+class TypeSecretQuestion(TypedDict):
+    """Type the user's secret name into the focused field."""
+
+    type: Literal[Question.TYPE_SECRET]
+    name: str
+
+
+class RefusedQuestion(TypedDict):
+    """A step the gate stopped, told to the runner for the cell's result."""
+
+    type: Literal[Question.REFUSED]
+    refusal: RefusalNote
+
+
+class CheckAnswer(TypedDict):
+    """Whether held page JavaScript may run; GAIA records a step it may not on the host."""
+
+    permitted: bool
+
+
+class TypedAnswer(TypedDict):
+    """The page host the secret was typed on."""
+
+    typed: str
+
+
+class AnswerError(TypedDict):
+    """Why a question could not be answered."""
+
+    error: str
+
+
+#: What GAIA answers a cell's question with: one JSON line back to the cell.
+Answer = CheckAnswer | TypedAnswer | AnswerError
+
+
+#: A question the API answers for a running cell.
+Asked = CheckQuestion | TypeSecretQuestion
+
+
+class CellRequest(TypedDict):
+    """One cell the API sends: its code, and how long it may run."""
+
+    code: str
+    timeout: float
+
+
+class CellOp(CellRequest):
+    op: Literal[RunnerOp.CELL]
+
+
+class AskOp(TypedDict):
+    op: Literal[RunnerOp.ASK]
+    ask: CheckQuestion | TypeSecretQuestion | RefusedQuestion
+
+
+@final
+class ReadyLine(TypedDict):
+    """The runner serves its session."""
+
+    ready: Literal[True]
+
+
+@final
+class AskLine(TypedDict):
+    ask: Asked
+
+
+@final
+class ResultLine(TypedDict):
+    """What the cell did: browser-use's open REPL result, plus the page and any refusal."""
+
+    result: dict[str, object]
+
+
+@final
+class DownLine(TypedDict):
+    """No runner serves the session: the API starts one and sends the cell again."""
+
+    down: Literal[True]
+
+
+#: One JSON line a cell's command prints for the API.
+RunnerOutput = ReadyLine | AskLine | ResultLine | DownLine
+
+
+class Tab(TypedDict):
+    id: str
+    url: str
+    title: str
+
+
+class Page(TypedDict):
+    """The page after a cell: the tab it drives and every tab open."""
+
+    attached: Tab | None
+    tabs: list[Tab]
+    #: Why the page could not be read after the cell (the tab closed, the route dropped).
+    unread: str | None
+
+
+#: The key of a refused command's CDP error data that holds its RefusalNote.
+REFUSAL_KEY = "gaia_refusal"
+#: GAIA's own CDP method: input commands run in order on the host, one round trip.
+BATCH_METHOD = "Gaia.batch"
+#: The commands the sandbox's helpers send, which the gate inspects before they reach the page.
+MOUSE_METHOD = "Input.dispatchMouseEvent"
+KEY_METHOD = "Input.dispatchKeyEvent"
+INSERT_TEXT_METHOD = "Input.insertText"
+FOCUS_METHOD = "DOM.focus"
+DIALOG_METHOD = "Page.handleJavaScriptDialog"
+EVALUATE_METHOD = "Runtime.evaluate"
+CALL_FUNCTION_METHOD = "Runtime.callFunctionOn"
+#: The CDP methods that run page JavaScript: the gate may hold one for GAIA to check.
+PAGE_JS_METHODS = frozenset({EVALUATE_METHOD, CALL_FUNCTION_METHOD})
+#: How a cell names the stopped step the executor asks the user about.
+SUBMIT_CALL = "browser_submit(refusal_id={refusal_id!r})"

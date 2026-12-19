@@ -13,12 +13,12 @@ import uuid
 from langchain_core.embeddings import Embeddings
 from langgraph.store.base import GetOp, PutOp, SearchItem, SearchOp
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, event, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from app.db.tables.vectors import CatalogEmbedding
 from app.db.vector import catalog_store
 from app.db.vector.catalog_store import CatalogEmbedder, CatalogStore
-from app.models.vector_db_models import CatalogEmbedding
 
 pytestmark = pytest.mark.integration
 
@@ -168,6 +168,43 @@ async def test_one_batch_searches_each_namespace_from_one_embedding_of_the_query
     assert [hit.key for hit in first] == ["send_email"]
     assert [hit.key for hit in second] == ["other_email"]
     queries.assert_awaited_once_with("email")
+
+
+@pytest.mark.regression
+async def test_one_retrieval_over_many_namespaces_holds_one_connection(
+    store: CatalogStore, namespace: str, pg_engine: AsyncEngine
+) -> None:
+    # Prod 2026-12-16: one retrieve_tools over ~13 activated integrations took ~13 pool
+    # connections at once (the pool is 10), so a few agent runs starved every request.
+    namespaces = [f"{namespace}-{index}" for index in range(13)]
+    await store.abatch([_doc(ns, "send_email", "send an email") for ns in namespaces])
+    pool = pg_engine.sync_engine.pool
+    held = peak = 0
+
+    def checked_out(*_: object) -> None:
+        nonlocal held, peak
+        held += 1
+        peak = max(peak, held)
+
+    def checked_in(*_: object) -> None:
+        nonlocal held
+        held -= 1
+
+    event.listen(pool, "checkout", checked_out)
+    event.listen(pool, "checkin", checked_in)
+    try:
+        results = cast(
+            list[list[SearchItem]],
+            await store.abatch([SearchOp((ns,), None, 5, 0, "email") for ns in namespaces]),
+        )
+    finally:
+        event.remove(pool, "checkout", checked_out)
+        event.remove(pool, "checkin", checked_in)
+
+    assert peak == 1
+    assert [[(hit.namespace, hit.key) for hit in hits] for hits in results] == [
+        [((ns,), "send_email")] for ns in namespaces
+    ]
 
 
 async def test_limit_and_offset_page_the_ranking(store: CatalogStore, namespace: str) -> None:

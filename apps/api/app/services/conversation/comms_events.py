@@ -12,7 +12,9 @@ from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 
+from app.agents.core.agent_utils import NodeMessagesUpdate
 from app.agents.core.held_replies import last_ai_message
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.tools.comms_turn_tools import AnsweredArgs, ReactArgs, StaySilentArgs, turn_ending
 from app.models.agent_models import StreamChunkMetadata
 from app.models.conversation_frame_models import (
@@ -38,9 +40,7 @@ from app.services.conversation.ports import (
     Streamed,
     Summarized,
 )
-from app.utils.agent_utils import NodeMessagesUpdate
 from app.utils.message_breaks import strip_partial_message_break
-from app.utils.multimodal import extract_text_content
 from shared.py.conversation_wire import ToolDataEntry
 
 #: The comms graph node that runs the model.

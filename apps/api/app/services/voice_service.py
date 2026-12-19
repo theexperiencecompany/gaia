@@ -157,7 +157,7 @@ async def _known_voice_ids() -> set[str]:
 async def get_user_voice(user_id: str) -> str | None:
     """Return the user's selected voice id, falling back to the product default.
 
-    Plain Mongo read — deliberately NO availability validation here. This runs
+    Plain database read — deliberately NO availability validation here. This runs
     in the /token critical path (every session start), and validation would
     drag a (cached, but worst-case live) ElevenLabs lookup into it. Selections
     are validated once at set_user_voice time instead.

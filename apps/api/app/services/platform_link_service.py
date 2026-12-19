@@ -20,6 +20,7 @@ from app.constants.platform_links import (
     IMESSAGE_PENDING_REGISTRATION_TTL,
     LINK_CONFLICT_ACCOUNT_HAS_OTHER,
     LINK_CONFLICT_PLATFORM_TAKEN,
+    LINKED_USERS_PAGE_SIZE,
     Platform,
 )
 from app.db.redis import redis_cache
@@ -28,6 +29,7 @@ from app.db.repositories.pending_platform_registrations import (
     pending_platform_registration_repository,
 )
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_rate_limit
 from app.models.payment_models import PlanType
 from app.models.platform_models import (
@@ -48,6 +50,7 @@ from app.services.photon.photon_client import (
 )
 from app.utils.auth_utils import bot_user_cache_key
 from app.utils.errors import AppError, create_error
+from app.utils.log_identifiers import hash_platform_user_id
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
@@ -196,7 +199,7 @@ async def register_pending_imessage_number(user_id: str, phone_number: str) -> N
 
     recorded = await pending_platform_registration_repository.record(
         user_id=user_id,
-        platform=Platform.IMESSAGE.value,
+        platform=Platform.IMESSAGE,
         platform_user_id=phone_number,
         created_at=datetime.now(UTC),
     )
@@ -459,7 +462,7 @@ async def disconnect_platform_account(user_id: str, platform: str) -> Disconnect
     log.audit(
         "platform account unlinked",
         actor=user_id,
-        resource=platform_user_id,
+        resource=hash_platform_user_id(platform_user_id),
         provider=platform,
     )
     capture(UserId(user_id), IntegrationDisconnected(integration_id=platform))
@@ -499,7 +502,9 @@ def linked_platforms_of(user: UserDocument) -> dict[str, PlatformLinkEntry]:
                 "platformUserId": stored.id,
                 "username": stored.username,
                 "displayName": stored.display_name,
-                "connectedAt": connected_at.get(platform),
+                "connectedAt": linked_at.isoformat()
+                if (linked_at := connected_at.get(platform))
+                else None,
             }
 
     return result
@@ -509,14 +514,18 @@ class PlatformLinkService:
     """Service for platform account linking operations."""
 
     @staticmethod
-    async def list_platform_user_ids(platform: str, limit: int = 500) -> list[str]:
+    async def list_platform_user_ids(platform: str) -> list[str]:
         """List the platform_user_ids of every account linked to the given platform.
 
         Used by bots (e.g. Discord) to pre-warm DM-channel caches on startup so
-        inbound DMs resolve even on a cold restart. Bounded by limit to keep
-        startup cost predictable.
+        inbound DMs resolve even on a cold restart. Read a page at a time.
         """
-        return await user_repository.list_platform_user_ids(platform, limit=limit)
+        ids: list[str] = []
+        while page := await user_repository.list_platform_user_ids(
+            platform, limit=LINKED_USERS_PAGE_SIZE, after=ids[-1] if ids else None
+        ):
+            ids.extend(page)
+        return ids
 
     @staticmethod
     async def ensure_linkable(
@@ -561,7 +570,7 @@ class PlatformLinkService:
 
         prior_link = await PlatformLinkService.ensure_linkable(user_id, platform, platform_user_id)
 
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
 
         # Build the stored dict value
         link_value: PlatformLinkRecord = {"id": platform_user_id}
@@ -591,7 +600,7 @@ class PlatformLinkService:
             status="linked",
             platform=platform,
             platform_user_id=platform_user_id,
-            connected_at=now,
+            connected_at=now.isoformat(),
             # True only when this call created a brand-new link (not a re-link of
             # the same id) — lets the caller fire a one-off "connected" greeting.
             is_new_link=not previously_linked_same,
@@ -612,17 +621,20 @@ class PlatformLinkService:
         # A session outlives nothing but its link: left in place, the next GAIA user this
         # account links to continues this user's conversation and agent thread. Ended before
         # the $unset, because the link is the only record of which sessions are this user's.
-        if entry is not None:
-            await bot_session_repository.delete_for_platform_user(
-                platform=platform, platform_user_id=entry["platformUserId"]
-            )
+        @unit_of_work
+        async def unlink() -> None:
+            if entry is not None:
+                await bot_session_repository.delete_for_platform_user(
+                    platform=platform, platform_user_id=entry["platformUserId"]
+                )
+            if await user_repository.unlink_platform(user_id, platform) is None:
+                raise ValueError("User not found")
+            if platform != Platform.IMESSAGE.value:
+                await pending_platform_registration_repository.delete_for_user(user_id, platform)
 
-        result = await user_repository.unlink_platform(user_id, platform)
-        if result is None:
-            raise ValueError("User not found")
+        await unlink()
 
         if platform != Platform.IMESSAGE.value:
-            await pending_platform_registration_repository.delete_for_user(user_id, platform)
             return DisconnectPlatformResponse(status="disconnected", platform=platform)
 
         # Every number with a Photon seat, not just the linked one — a second
@@ -646,7 +658,7 @@ class PlatformLinkService:
         else:
             await pending_platform_registration_repository.record(
                 user_id=user_id,
-                platform=platform,
+                platform=Platform.IMESSAGE,
                 platform_user_id=unreleased[0],
                 created_at=datetime.now(UTC),
             )

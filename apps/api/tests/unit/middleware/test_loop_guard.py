@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -27,6 +28,7 @@ from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, 
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
+    LOOP_GUARD_POINTER_KWARG,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_REUSED_NOTE,
     LOOP_GUARD_SAME_RESULT_SIGNAL,
@@ -34,12 +36,15 @@ from app.constants.llm import (
     LOOP_GUARD_STOP_IDENTICAL,
     LOOP_GUARD_STOP_REPEAT,
     LOOP_GUARD_STOP_SAME_TOOL,
+    LOOP_GUARD_UNCHANGED_NOTE,
     LOOP_GUARD_WARN_IDENTICAL,
     LOOP_GUARD_WARN_REPEAT,
     LOOP_GUARD_WARN_SAME_TOOL,
 )
 from app.constants.log_tags import LogTag
-from app.models.agent_models import runtime_configurable
+from app.models.agent_models import AgentConfigurable, runtime_configurable
+from app.override.langgraph_bigtool.utils import State
+from app.services.hil.utils import GatedCall
 from shared.py.wide_events import log
 
 
@@ -60,15 +65,12 @@ def _request(
     name: str = "search",
     args: dict[str, Any] | None = None,
     call_id: str = "call-1",
-    thread_id: str | None = "thread-1",
-    root_request_id: str | None = None,
     execution_mode: str | None = None,
+    **ids: str | None,
 ) -> ToolCallRequest:
-    configurable: dict[str, str] = {}
-    if thread_id is not None:
-        configurable["thread_id"] = thread_id
-    if root_request_id is not None:
-        configurable["root_request_id"] = root_request_id
+    configurable: dict[str, str] = {key: value for key, value in ids.items() if value is not None}
+    if "thread_id" not in ids:
+        configurable["thread_id"] = "thread-1"
     if execution_mode is not None:
         configurable["execution_mode"] = execution_mode
     return ToolCallRequest(
@@ -962,19 +964,804 @@ async def test_a_side_effect_past_the_repeat_block_is_still_blocked() -> None:
     assert results[-1].additional_kwargs.get("loop_guard_stopped") is True
 
 
-async def test_a_workspace_read_after_a_fold_runs_again(reads_only: AsyncMock) -> None:
-    """A file the run reads may have changed under it since, so it is never answered stale."""
-    handler = AsyncMock(side_effect=_succeeding("current file", name="read"))
+def _folded_workspace_read_setup(
+    tmp_path: Path, *, fresh: str = "file body", has_media: bool = False
+) -> tuple[LoopGuardMiddleware, ToolCallRequest, ToolCallRequest, AsyncMock, Path]:
+    target = tmp_path / "canvas.md"
+    target.write_text("file body")
+    args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
+    mw = LoopGuardMiddleware()
+    live = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(content="", tool_calls=[{"name": "read", "args": args, "id": "c0"}]),
+            ToolMessage(content="file body", tool_call_id="c0", name="read"),
+        ]
+    }
+    read_record: WorkRecord = {
+        "request_id": "request-1",
+        "call": {"name": "read", "args": args, "id": "c0", "type": "tool_call"},
+        "result": "file body",
+    }
+    if has_media:
+        read_record["has_media"] = True
+    folded = {
+        "messages": [HumanMessage(content="check it", id="request-1")],
+        "work_log": [
+            read_record,
+            # A non-read tool ran after the read; the fingerprint, not the read-only
+            # later-tool check, is what proves this workspace file is still current.
+            WorkRecord(
+                request_id="request-1",
+                call={"name": "grep", "args": {"pattern": "x"}, "id": "g0", "type": "tool_call"},
+                result="matches",
+            ),
+        ],
+    }
+    handler = AsyncMock(side_effect=_succeeding(fresh, name="read", call_id="again"))
+    request = _request(name="read", args=args, call_id="again", user_id="u1").override(
+        state=live, tool=_tool_named("read")
+    )
+    return mw, request, request.override(state=folded), handler, target
 
-    result = await _wrap(
-        LoopGuardMiddleware(),
-        _read_request(_folded_read_state("read"), name="read"),
-        handler,
+
+@pytest.mark.regression
+async def test_a_workspace_read_after_a_fold_reuses_the_saved_result_for_an_unchanged_file(
+    tmp_path: Path,
+) -> None:
+    """A fold takes the read out of context, but the file fingerprint still proves it current."""
+    mw, request, folded_request, handler, target = _folded_workspace_read_setup(tmp_path)
+
+    with _resolve_patch(target):
+        first = await _wrap(mw, request, handler)
+        second = await _wrap(mw, folded_request, handler)
+
+    assert first.content == "file body"
+    assert second.content == f"file body{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}"
+    assert second.name == "read"
+    assert second.tool_call_id == "again"
+    assert second.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
+    assert LOOP_GUARD_POINTER_KWARG not in second.additional_kwargs
+    assert handler.await_count == 1
+
+
+async def test_a_folded_media_read_runs_again_instead_of_replaying_only_its_header(
+    tmp_path: Path,
+) -> None:
+    mw, request, folded_request, handler, target = _folded_workspace_read_setup(
+        tmp_path, fresh="image again", has_media=True
     )
 
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, folded_request, handler)
+
+    assert second.content == "image again"
+    assert handler.await_count == 2
+
+
+@pytest.mark.regression
+async def test_a_write_during_a_read_makes_the_next_repeat_run_again(tmp_path: Path) -> None:
+    mw, request, handler, target = _workspace_read_setup(tmp_path, [])
+    calls = 0
+
+    async def write_during_first_read(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            target.write_text("changed during read")
+            return ToolMessage(content="file body", tool_call_id="again", name="read")
+        return ToolMessage(content="changed body", tool_call_id="again", name="read")
+
+    handler.side_effect = write_during_first_read
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == "changed body"
+    assert handler.await_count == 2
+
+
+async def test_a_workspace_read_after_a_fold_runs_again_when_the_file_changed(
+    tmp_path: Path,
+) -> None:
+    mw, request, folded_request, handler, target = _folded_workspace_read_setup(
+        tmp_path, fresh="fresh body"
+    )
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        target.write_bytes(b"changed body, longer")
+        second = await _wrap(mw, folded_request, handler)
+
+    assert second.content == "fresh body"
+    assert handler.await_count == 2
+
+
+def _workspace_read_setup(
+    tmp_path: Path, later: list[Any]
+) -> tuple[LoopGuardMiddleware, ToolCallRequest, AsyncMock, Path]:
+    target = tmp_path / "canvas.md"
+    target.write_text("file body")
+    args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="file body", tool_call_id="c0", name="read"),
+            *later,
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("file body", name="read", call_id="again"))
+    request = _request(name="read", args=args, call_id="again", user_id="u1").override(
+        state=state, tool=_tool_named("read")
+    )
+    return LoopGuardMiddleware(), request, handler, target
+
+
+def _resolve_patch(target: Path) -> Any:
+    return patch(
+        "app.agents.middleware.loop_guard.resolve_user_file",
+        AsyncMock(return_value=target),
+    )
+
+
+async def test_a_repeated_workspace_read_with_no_write_since_gets_the_unchanged_stub(
+    tmp_path: Path,
+) -> None:
+    mw, request, handler, target = _workspace_read_setup(tmp_path, [])
+
+    with _resolve_patch(target):
+        first = await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
+
+    assert first.content == "file body"
+    assert second.content == LOOP_GUARD_UNCHANGED_NOTE
+    assert second.name == "read"
+    assert second.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
+    assert second.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
     handler.assert_awaited_once()
-    assert result.content == "current file"
-    reads_only.assert_not_awaited()
+
+
+async def test_a_workspace_read_after_the_file_changed_runs_again(tmp_path: Path) -> None:
+    mw, request, handler, target = _workspace_read_setup(tmp_path, [])
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        target.write_bytes(b"changed body, longer")
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == "file body"
+    assert handler.await_count == 2
+
+
+async def test_a_workspace_read_after_a_download_runs_again(tmp_path: Path) -> None:
+    later = [
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "download", "args": {"url": "https://x.test/f"}, "id": "d0"}],
+        ),
+        ToolMessage(content="downloaded", tool_call_id="d0", name="download"),
+    ]
+    mw, request, handler, target = _workspace_read_setup(tmp_path, later)
+
+    with _resolve_patch(target):
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == "file body"
+    assert handler.await_count == 2
+
+
+async def test_a_workspace_read_after_a_write_runs_again() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="file body", tool_call_id="c0", name="read"),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {"name": "edit", "args": {"path": "/workspace/x/canvas.md"}, "id": "e0"}
+                ],
+            ),
+            ToolMessage(content="edited", tool_call_id="e0", name="edit"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("fresh body", name="read", call_id="again"))
+    request = _request(name="read", args=args, call_id="again").override(
+        state=state, tool=_tool_named("read")
+    )
+
+    await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert second.content == "fresh body"
+    assert handler.await_count == 2
+
+
+async def test_read_fingerprint_needs_a_string_path() -> None:
+    with (
+        patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve,
+        patch("app.agents.middleware.loop_guard.log") as mock_log,
+    ):
+        result = await LoopGuardMiddleware._read_fingerprint(
+            cast(AgentConfigurable, {"user_id": "u1"}), {"path": 123}
+        )
+    assert result is None
+    resolve.assert_not_awaited()
+    mock_log.warning.assert_not_called()
+
+
+async def test_read_fingerprint_needs_a_user() -> None:
+    with patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve:
+        result = await LoopGuardMiddleware._read_fingerprint(
+            cast(AgentConfigurable, {}), {"path": "/workspace/x/canvas.md"}
+        )
+    assert result is None
+    resolve.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("ids", "expected_session"),
+    [
+        (
+            {
+                "user_id": "u1",
+                "vfs_session_id": "sess-1",
+                "conversation_id": "conv-1",
+                "thread_id": "thread-1",
+            },
+            "sess-1",
+        ),
+        ({"user_id": "u1", "conversation_id": "conv-1"}, "conv-1"),
+        ({"user_id": "u1", "thread_id": "thread-1"}, "thread-1"),
+    ],
+)
+async def test_read_fingerprint_uses_the_runs_user_and_session(
+    tmp_path: Path, ids: dict[str, str], expected_session: str
+) -> None:
+    from app.agents.tools.coding._context import canonical_rel
+
+    target = tmp_path / "canvas.md"
+    target.write_text("file body")
+    with (
+        patch("app.agents.middleware.loop_guard.canonical_rel", wraps=canonical_rel) as canonical,
+        patch(
+            "app.agents.middleware.loop_guard.resolve_user_file",
+            AsyncMock(return_value=target),
+        ) as resolve,
+    ):
+        result = await LoopGuardMiddleware._read_fingerprint(
+            cast(AgentConfigurable, ids), {"path": "/workspace/x/canvas.md"}
+        )
+
+    stat = target.stat()
+    assert result == (stat.st_mtime_ns, stat.st_size)
+    assert canonical.call_args.kwargs["session_id"] == expected_session
+    assert resolve.call_args.args[0] == "u1"
+    _, expected_rel = canonical_rel("/workspace/x/canvas.md", session_id=expected_session)
+    assert resolve.call_args.args[1] == expected_rel
+
+
+async def test_a_repeated_retrieval_with_no_activation_since_gets_the_pointer_stub(
+    reads_only: AsyncMock,
+) -> None:
+    del reads_only
+    mw = LoopGuardMiddleware()
+    args = {"query": "gmail tools"}
+    state = {
+        "messages": [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "retrieve_tools", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "retrieve_tools", "args": {"query": "other"}, "id": "c9"}],
+            ),
+            ToolMessage(content="other docs", tool_call_id="c9", name="retrieve_tools"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("docs", name="retrieve_tools", call_id="again"))
+    request = _request(name="retrieve_tools", args=args, call_id="again").override(
+        state=state, tool=_tool_named("retrieve_tools")
+    )
+
+    first = await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert first.content == "docs"
+    assert second.content == LOOP_GUARD_UNCHANGED_NOTE
+    assert second.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
+    handler.assert_awaited_once()
+
+
+async def test_a_retrieval_after_an_activation_runs_again() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"query": "gmail tools"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "retrieve_tools", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "activate_integration",
+                        "args": {"integration_id": "gmail"},
+                        "id": "a0",
+                    }
+                ],
+            ),
+            ToolMessage(content="activated", tool_call_id="a0", name="activate_integration"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("docs", name="retrieve_tools", call_id="again"))
+    request = _request(name="retrieve_tools", args=args, call_id="again").override(
+        state=state, tool=_tool_named("retrieve_tools")
+    )
+
+    def only_retrieve_is_readonly(tool: Any) -> bool:
+        return getattr(tool, "name", None) != "activate_integration"
+
+    with (
+        patch(
+            "app.agents.middleware.loop_guard.is_read_only",
+            AsyncMock(side_effect=only_retrieve_is_readonly),
+        ),
+        patch(
+            "app.agents.middleware.loop_guard._resolved_tool",
+            AsyncMock(side_effect=lambda name, _cfg=None: SimpleNamespace(name=name)),
+        ),
+    ):
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == "docs"
+    assert handler.await_count == 2
+
+
+async def test_a_retrieval_whose_latest_run_failed_runs_again(
+    reads_only: AsyncMock,
+) -> None:
+    del reads_only
+    mw = LoopGuardMiddleware()
+    args = {"query": "gmail tools"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "retrieve_tools", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(
+                content="no docs", tool_call_id="c0", name="retrieve_tools", status="error"
+            ),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("docs", name="retrieve_tools", call_id="again"))
+    request = _request(name="retrieve_tools", args=args, call_id="again").override(
+        state=state, tool=_tool_named("retrieve_tools")
+    )
+
+    await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert second.content == "docs"
+    assert handler.await_count == 2
+
+
+def _retrieval_state(*messages: Any) -> State:
+    return cast(State, {"messages": list(messages)})
+
+
+def _retrieve_call(call_id: str, query: str) -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": "retrieve_tools", "args": {"query": query}, "id": call_id}],
+    )
+
+
+def _retrieve_request(query: str = "a") -> GatedCall:
+    return GatedCall(name="retrieve_tools", id="x", args={"query": query})
+
+
+def test_earlier_retrieval_skips_other_queries_and_names_what_ran_after() -> None:
+    state = _retrieval_state(
+        _retrieve_call("c0", "a"),
+        ToolMessage(content="A", tool_call_id="c0", name="retrieve_tools"),
+        _retrieve_call("c1", "b"),
+        ToolMessage(content="B", tool_call_id="c1", name="retrieve_tools"),
+    )
+
+    found = LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a"))
+
+    assert found is not None
+    assert found.result == "A"
+    assert found.folded is False
+    assert found.later_tools == frozenset({"retrieve_tools"})
+
+
+def test_earlier_retrieval_matches_the_result_by_call_id() -> None:
+    state = _retrieval_state(
+        _retrieve_call("c0", "a"),
+        ToolMessage(content="other", tool_call_id="zz", name="retrieve_tools"),
+        ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+    )
+
+    found = LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a"))
+
+    assert found is not None
+    assert found.result == "docs"
+
+
+def test_earlier_retrieval_without_a_result_is_none() -> None:
+    state = _retrieval_state(_retrieve_call("c0", "a"))
+
+    assert LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a")) is None
+
+
+def test_earlier_retrieval_latest_failed_is_none() -> None:
+    state = _retrieval_state(
+        _retrieve_call("c0", "a"),
+        ToolMessage(content="no", tool_call_id="c0", name="retrieve_tools", status="error"),
+    )
+
+    assert LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a")) is None
+
+
+def test_earlier_retrieval_latest_unanswered_is_none() -> None:
+    state = _retrieval_state(
+        _retrieve_call("c0", "a"),
+        ToolMessage(content="old", tool_call_id="c0", name="retrieve_tools"),
+        _retrieve_call("c1", "a"),
+    )
+
+    assert LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a")) is None
+
+
+def test_earlier_live_result_skips_the_pending_call_it_is_answering() -> None:
+    state = _retrieval_state(
+        _retrieve_call("c0", "a"),
+        ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+        _retrieve_call("again", "a"),
+    )
+
+    found = LoopGuardMiddleware._earlier_live_result(
+        state, GatedCall(name="retrieve_tools", id="again", args={"query": "a"})
+    )
+
+    assert found is not None
+    assert found.result == "docs"
+
+
+def test_earlier_retrieval_finds_a_call_at_the_thread_start() -> None:
+    state = _retrieval_state(
+        _retrieve_call("c0", "a"),
+        ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+    )
+
+    found = LoopGuardMiddleware._earlier_live_result(state, _retrieve_request("a"))
+
+    assert found is not None
+    assert found.result == "docs"
+    assert found.folded is False
+
+
+async def test_a_retrieval_after_a_readonly_call_still_gets_the_pointer_stub(
+    reads_only: AsyncMock,
+) -> None:
+    del reads_only
+    mw = LoopGuardMiddleware()
+    args = {"query": "gmail tools"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "retrieve_tools", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "search_memory", "args": {"q": "x"}, "id": "s0"}],
+            ),
+            ToolMessage(content="memory", tool_call_id="s0", name="search_memory"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("docs", name="retrieve_tools", call_id="again"))
+    request = _request(name="retrieve_tools", args=args, call_id="again").override(
+        state=state, tool=_tool_named("retrieve_tools")
+    )
+
+    with patch(
+        "app.agents.middleware.loop_guard._resolved_tool",
+        AsyncMock(side_effect=lambda name, _cfg=None: SimpleNamespace(name=name)),
+    ) as resolved:
+        await _wrap(mw, request, handler)
+        second = await _wrap(mw, request, handler)
+
+    assert second.content == LOOP_GUARD_UNCHANGED_NOTE
+    handler.assert_awaited_once()
+    assert resolved.call_args.args[1] == {"thread_id": "thread-1"}
+
+
+async def test_repeated_retrieval_passes_the_run_configurable_to_the_readonly_check() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"query": "gmail tools"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "retrieve_tools", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="docs", tool_call_id="c0", name="retrieve_tools"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("docs", name="retrieve_tools", call_id="again"))
+    request = _request(name="retrieve_tools", args=args, call_id="again").override(
+        state=state, tool=_tool_named("retrieve_tools")
+    )
+
+    with patch(
+        "app.agents.middleware.loop_guard._reads_only", AsyncMock(return_value=True)
+    ) as reads_only:
+        await _wrap(mw, request, handler)
+        await _wrap(mw, request, handler)
+
+    assert reads_only.call_args.args[2] == {"thread_id": "thread-1"}
+
+
+@pytest.mark.regression
+async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(
+                content="activated",
+                tool_call_id="a0",
+                name="activate_integration",
+                artifact={"activated_integration": "gmail"},
+            ),
+            # The executor passes the current AIMessage in the tool request state.
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "again"}],
+            ),
+        ]
+    }
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=state, tool=_tool_named("activate_integration")
+    )
+
+    first = await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert first.content == "activated"
+    assert second.content == LOOP_GUARD_UNCHANGED_NOTE
+    assert second.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
+    handler.assert_awaited_once()
+
+
+@pytest.mark.regression
+async def test_a_repeated_activation_folded_into_the_work_log_is_not_run_again() -> None:
+    """A fold drops the activation reply from messages; its artifact in the work log still permits reuse."""
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    folded = {
+        "messages": [HumanMessage(content="check it", id="request-1")],
+        "work_log": [
+            WorkRecord(
+                request_id="request-1",
+                call={
+                    "name": "activate_integration",
+                    "args": args,
+                    "id": "a0",
+                    "type": "tool_call",
+                },
+                result="activated",
+                artifact={"activated_integration": "gmail"},
+            )
+        ],
+    }
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=folded, tool=_tool_named("activate_integration")
+    )
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+
+    await _wrap(mw, request, handler)
+    result = await _wrap(mw, request, handler)
+
+    handler.assert_awaited_once()
+    assert result.content == (
+        "[Loop guard: this integration is already active in this run and its tools are still "
+        "loaded — use them instead of activating it again.]"
+    )
+    assert result.name == "activate_integration"
+    assert result.tool_call_id == "again"
+    assert result.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
+    assert result.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
+
+
+@pytest.mark.regression
+async def test_activation_reuse_follows_a_pointer_to_the_loaded_reply_on_a_third_call() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state: dict[str, Any] = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(
+                content="activated",
+                tool_call_id="a0",
+                name="activate_integration",
+                artifact={"activated_integration": "gmail"},
+            ),
+        ]
+    }
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        return ToolMessage(
+            content="activated again",
+            tool_call_id="c1",
+            name="activate_integration",
+            artifact={"activated_integration": "gmail"},
+        )
+
+    handler_mock = AsyncMock(side_effect=handler)
+    result = None
+    for call_id in ("c1", "c2", "c3"):
+        state["messages"].append(
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": call_id}],
+            )
+        )
+        request = _request(name="activate_integration", args=args, call_id=call_id).override(
+            state=state, tool=_tool_named("activate_integration")
+        )
+        result = await _wrap(mw, request, handler_mock)
+        state["messages"].append(result)
+
+    assert result is not None
+    assert result.content == LOOP_GUARD_UNCHANGED_NOTE
+    assert handler_mock.await_count == 1
+
+
+async def test_a_repeated_activation_connect_prompt_is_not_reused() -> None:
+    """An unconnected activation has no ActivationRecord, so a retry must reload after the user connects."""
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(
+                content="Gmail is not connected yet",
+                tool_call_id="a0",
+                name="activate_integration",
+            ),
+        ]
+    }
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=state, tool=_tool_named("activate_integration")
+    )
+
+    await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert second.content == "activated"
+    assert handler.await_count == 2
+
+
+async def test_an_activation_after_an_account_change_runs_again() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "activate_integration", "args": args, "id": "a0"}],
+            ),
+            ToolMessage(
+                content="activated",
+                tool_call_id="a0",
+                name="activate_integration",
+                artifact={"activated_integration": "gmail"},
+            ),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "disconnect_integration",
+                        "args": {"integration_id": "gmail"},
+                        "id": "d0",
+                    }
+                ],
+            ),
+            ToolMessage(content="disconnected", tool_call_id="d0", name="disconnect_integration"),
+        ]
+    }
+    handler = AsyncMock(
+        side_effect=_succeeding("activated", name="activate_integration", call_id="again")
+    )
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=state, tool=_tool_named("activate_integration")
+    )
+
+    await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert second.content == "activated"
+    assert handler.await_count == 2
+
+
+def test_earlier_live_result_unwraps_an_execute_proxy_activation() -> None:
+    state = _retrieval_state(
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "execute",
+                    "args": {
+                        "tool_name": "activate_integration",
+                        "data": {"integration_id": "gmail"},
+                    },
+                    "id": "e0",
+                }
+            ],
+        ),
+        ToolMessage(content="activated", tool_call_id="e0", name="execute"),
+    )
+
+    found = LoopGuardMiddleware._earlier_live_result(
+        state,
+        GatedCall(
+            name="execute",
+            id="e1",
+            args={"tool_name": "activate_integration", "data": {"integration_id": "gmail"}},
+        ),
+    )
+
+    assert found is not None
+    assert found.result == "activated"
 
 
 async def test_a_repeated_call_is_signalled_identical_repeat() -> None:

@@ -28,6 +28,7 @@ from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.work_cancel_models import ConversationStopResponse, WorkCancelled
 from app.services.audio_transcription_service import AudioTooLargeError
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.bots import BotAudioTranscribed, BotSessionReset
 from shared.py.analytics.catalog.chat import ChatMessageRefused
@@ -109,7 +110,7 @@ class TestResetSession:
         mock_capture: MagicMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID)
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
         mock_reset.return_value = "new-convo-id"
         response = await client.post(
             f"{BOT_BASE}/reset-session",
@@ -186,7 +187,7 @@ class TestStopSession:
         bot_log: MagicMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID)
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
         mock_stop.return_value = ConversationStopResponse(
             conversation_id="conv-1",
             work=WorkCancelled(executor_stopped=True, executor_task_id="t1"),
@@ -255,7 +256,7 @@ class TestBotSendMessage:
     @patch(
         "app.utils.auth_utils.user_repository.get_by_platform_id",
         new_callable=AsyncMock,
-        return_value=UserDocument(id=USER_ID),
+        return_value=UserDocument(email="user@example.com", id=USER_ID),
     )
     @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
     async def test_an_entitled_message_is_accepted_for_the_linked_user(
@@ -334,7 +335,7 @@ class TestBotSendMessage:
             patch(
                 "app.utils.auth_utils.user_repository.get_by_platform_id",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=USER_ID),
+                return_value=UserDocument(email="user@example.com", id=USER_ID),
             ),
             patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.FREE),
             patch("app.api.v1.endpoints.bot.is_paid", new_callable=AsyncMock, return_value=False),
@@ -601,7 +602,7 @@ class TestCheckAuthStatus:
         mock_get_user: AsyncMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID)
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
         response = await client.get(f"{BOT_BASE}/auth-status/discord/u1")
         assert response.status_code == 200
         data = response.json()
@@ -618,14 +619,16 @@ class TestCheckAuthStatus:
         new_callable=AsyncMock,
     )
     @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
-    async def test_auth_status_falls_back_to_mongo_id(
+    async def test_auth_status_falls_back_to_user_id(
         self,
         mock_auth: AsyncMock,
         mock_get_user: AsyncMock,
         client: AsyncClient,
     ):
         """The linked document's id is the answer — the same distinct_id the chat route uses."""
-        mock_get_user.return_value = UserDocument(id="507f1f77bcf86cd799439011")
+        mock_get_user.return_value = UserDocument(
+            email="user@example.com", id="507f1f77bcf86cd799439011"
+        )
         response = await client.get(f"{BOT_BASE}/auth-status/discord/u1")
         assert response.status_code == 200
         assert response.json()["user_id"] == "507f1f77bcf86cd799439011"
@@ -685,7 +688,10 @@ class TestGetSettings:
         client: AsyncClient,
     ):
         mock_get_user.return_value = UserDocument(
-            id=USER_ID, name="Alice", picture="https://img.example.com/a.png", created_at=None
+            email="user@example.com",
+            id=USER_ID,
+            name="Alice",
+            picture="https://img.example.com/a.png",
         )
         mock_integrations.return_value = []
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
@@ -717,7 +723,9 @@ class TestGetSettings:
         client: AsyncClient,
     ):
         mock_get_user.return_value = UserDocument(
-            id=USER_ID, created_at=datetime(2025, 1, 2, 3, 4, 5, tzinfo=UTC)
+            email="user@example.com",
+            id=USER_ID,
+            created_at=datetime(2025, 1, 2, 3, 4, 5, tzinfo=UTC),
         )
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
         assert response.status_code == 200
@@ -741,7 +749,9 @@ class TestGetSettings:
         mock_details: AsyncMock,
         client: AsyncClient,
     ):
-        mock_get_user.return_value = UserDocument(id=USER_ID, name="Alice", created_at=None)
+        mock_get_user.return_value = UserDocument(
+            email="user@example.com", id=USER_ID, name="Alice"
+        )
         mock_integrations.return_value = [
             make_integration_record(
                 user_id=USER_ID, integration_id="gmail", status=IntegrationStatus.CONNECTED
@@ -756,11 +766,13 @@ class TestGetSettings:
         }
         details["gmail"].name = "Gmail"
         details["notion"].name = "Notion"
-        mock_details.side_effect = lambda integration_id: details[integration_id]
+        mock_details.side_effect = lambda integration_id, **kwargs: details[integration_id]
 
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
 
         assert response.status_code == 200
+        assert mock_details.await_args_list[0].kwargs == {"user_id": USER_ID}
+        assert mock_details.await_args_list[1].kwargs == {"user_id": USER_ID}
         assert response.json()["connected_integrations"] == [
             {"name": "Gmail", "logo_url": "https://icons/gmail.png", "status": "connected"},
             {"name": "Notion", "logo_url": "https://icons/notion.png", "status": "created"},
@@ -800,7 +812,7 @@ class TestUnlinkAccount:
     @patch(
         "app.utils.auth_utils.user_repository.get_by_platform_id",
         new_callable=AsyncMock,
-        return_value=UserDocument(id=USER_ID),
+        return_value=UserDocument(email="user@example.com", id=USER_ID),
     )
     @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
     async def test_unlink_success(
@@ -835,7 +847,10 @@ class TestUnlinkAccount:
         mock_unlink.assert_awaited_once_with(USER_ID, "discord")
         mock_redis.client.delete.assert_awaited_once_with("bot_user:discord:u1")
         mock_log.audit.assert_called_once_with(
-            "platform account unlinked", actor=USER_ID, resource="u1", provider="discord"
+            "platform account unlinked",
+            actor=USER_ID,
+            resource=hash_platform_user_id("u1"),
+            provider="discord",
         )
         mock_capture.assert_called_once_with(
             UserId(USER_ID), IntegrationDisconnected(integration_id="discord")
@@ -1231,7 +1246,7 @@ class TestBotRefusalsSayWhy:
             patch(
                 "app.utils.auth_utils.user_repository.get_by_platform_id",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=USER_ID),
+                return_value=UserDocument(email="user@example.com", id=USER_ID),
             ),
             patch(
                 "app.api.v1.endpoints.bot.reset_bot_session",
@@ -1356,3 +1371,31 @@ class TestBotChatRequestFiles:
         req = BotChatRequest(message="hi", platform="whatsapp", platform_user_id="123")
         assert req.file_ids is None
         assert req.file_data is None
+
+
+class TestBotSettingsVisibilityScope:
+    @pytest.mark.regression
+    @patch("app.api.v1.endpoints.bot.get_integration_details", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.bot.get_user_integration_records", new_callable=AsyncMock)
+    @patch("app.utils.auth_utils.user_repository.get_by_platform_id", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.bot.require_bot_api_key", new_callable=AsyncMock)
+    async def test_integration_details_are_read_for_the_bot_user(
+        self,
+        mock_auth: AsyncMock,
+        mock_get_user: AsyncMock,
+        mock_integrations: AsyncMock,
+        mock_details: AsyncMock,
+        client: AsyncClient,
+    ):
+        mock_get_user.return_value = UserDocument(email="user@example.com", id=USER_ID)
+        mock_integrations.return_value = [
+            make_integration_record(
+                user_id=USER_ID, integration_id="gmail", status=IntegrationStatus.CONNECTED
+            )
+        ]
+        mock_details.return_value = MagicMock(name="Gmail", icon_url=None)
+
+        response = await client.get(f"{BOT_BASE}/settings/discord/u1")
+
+        assert response.status_code == 200
+        mock_details.assert_awaited_once_with("gmail", user_id=USER_ID)

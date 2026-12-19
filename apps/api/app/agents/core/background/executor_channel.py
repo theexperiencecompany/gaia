@@ -265,13 +265,16 @@ async def drain_inbox_hook(state: State, config: RunnableConfig, store: BaseStor
     """Pre-model hook: pull pending work into the run that is already going.
 
     Runs before every executor model call, so work handed over mid-run lands on
-    the next reasoning step rather than the next run.
+    the next reasoning step rather than the next run. A winding-down call has no
+    tools to act on work with, so it leaves the work pending for the run that carries it.
     """
     try:
         # conversation_id, never thread_id: the executor graph runs on the WRAPPED
         # thread (executor_<conversation>), so keying the inbox on thread_id builds
         # executor:inbox:executor_<conv> and silently never matches call_executor.
         configurable: AgentConfigurable = agent_configurable(config)
+        if configurable.get("winding_down"):
+            return state
         conversation_id = configurable.get("conversation_id")
         if not conversation_id:
             log.warning(f"{LogTag.AGENT} drain_inbox_hook: run carries no conversation_id")

@@ -18,7 +18,6 @@ from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.todo_activity import record_todo_activity
 from app.services.todo_canvas_storage import build_vfs_label
 from app.services.triggers.subscription_service import teardown_subscriptions
-from app.utils.canvas_vector_utils import set_canvas_completed
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -56,8 +55,6 @@ async def complete_tracked_todo(
             vfs_path=build_vfs_label(todo_id),
         ),
     )
-
-    await set_canvas_completed(todo_id, completed=True)
 
     # A completed todo must stop watching. Teardown lives here rather than at
     # the callers (tool, sweep, worker) so no completion path can forget it.
@@ -117,7 +114,7 @@ async def schedule_execution(
     and a fire whose todo has moved off its stamp is dropped as stale, which is
     how a reschedule retires the job ARQ cannot cancel. defer_until only delays it.
     """
-    # Mongo stores a naive datetime as UTC, so the stamp must name that instant.
+    # A naive datetime is read as UTC, so the stamp must name that instant.
     armed_for = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=UTC)
     stamp = occurrence_stamp(armed_for)
     pool = await RedisPoolManager.get_pool()

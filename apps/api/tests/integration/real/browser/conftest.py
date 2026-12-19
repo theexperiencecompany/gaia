@@ -1,7 +1,7 @@
 """The browser stack tier: one whole stack per module, on that module's own event loop.
 
 The stack's servers and clients in this process (the fake models, the fixture
-site, the observer, the Redis and Motor clients its helpers use) live on the
+site, the observer, the Redis client its helpers use) live on the
 module's loop, so every test here runs on it too
 (pytest.mark.asyncio(loop_scope="module")). Real services only, like the
 rest of tests/integration/real; Chrome is required (CHROMIUM_BIN or
@@ -27,6 +27,7 @@ import pytest_asyncio
 
 from tests.integration.real.browser._stack import eval_index
 from tests.integration.real.browser._stack.progress import Progress
+from tests.integration.real.browser._stack.sandbox import install_browser_use
 from tests.integration.real.browser._stack.scenario import (
     SCENARIO_MARK,
     Play,
@@ -35,13 +36,12 @@ from tests.integration.real.browser._stack.scenario import (
 from tests.integration.real.browser._stack.stack import BROWSER_EVAL_OUT, BrowserStack
 
 #: The model credentials a real-model run may keep past the hermetic fence: the dev
-#: lane (OpenCode), the providers, Jev's and Gemini's embeddings.
+#: lane (OpenCode), the providers, Gemini's embeddings.
 _REAL_MODEL_KEYS = (
     "DEV_LLM_API_KEY",
     "OPENROUTER_API_KEY",
     "OPENAI_API_KEY",
     "GOOGLE_API_KEY",
-    "BROWSER_JEV_VERCEL_API_KEY",
 )
 if real_models():
     # Read by the root conftest's session fence, which runs after this module is imported.
@@ -55,12 +55,12 @@ _CALL_REPORT = pytest.StashKey[pytest.TestReport]()
 
 
 @pytest.fixture(autouse=True)
-def _autouse_hil_approvals_collection() -> None:
-    """Replace the real tier's per-test approvals collection, which this tier must not use.
+def _autouse_pg_engine() -> None:
+    """Replace the real tier's per-test Postgres engine, which this tier must not use.
 
-    That fixture repoints this process's repository layer at a per-worker database
-    on the test's own loop; the stack's processes use the stack's own database, which
-    the users this process seeds must share, and every scenario's user is new.
+    That fixture repoints this process's repository layer at the shared test database;
+    the stack's processes use the stack's own database, which the users this process
+    seeds must share, so the stack's engine (lent at boot) stays the seam.
     """
 
 
@@ -69,9 +69,20 @@ def progress(pytestconfig: pytest.Config) -> Progress:
     return Progress(pytestconfig)
 
 
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def sandbox_venv(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Install the pinned browser-use once per worker, for every stack's users' sandboxes."""
+    venv = tmp_path_factory.getbasetemp() / "browser-use-venv"
+    await install_browser_use(venv)
+    return venv
+
+
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def stack(
-    tmp_path_factory: pytest.TempPathFactory, progress: Progress, request: pytest.FixtureRequest
+    tmp_path_factory: pytest.TempPathFactory,
+    progress: Progress,
+    request: pytest.FixtureRequest,
+    sandbox_venv: Path,
 ) -> AsyncIterator[BrowserStack]:
     """Boot the whole browser stack once for the module, and tear every process down after it.
 
@@ -90,6 +101,7 @@ async def stack(
     browser_stack = BrowserStack(
         log_dir,
         progress,
+        sandbox_venv=sandbox_venv,
         real_models=real_models(),
         run_cap_seconds=None if real_models() else cap,
     )

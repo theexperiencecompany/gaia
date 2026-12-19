@@ -81,6 +81,8 @@ class Facts:
     deliverables: dict[int, str]
     addresses: dict[int, str]
     lead: int | None
+    #: The connected apps the brief could not read, by name: the message names every one.
+    unread: list[str]
 
 
 def work_stats(work: TrackedWork) -> list[BriefingStat]:
@@ -255,6 +257,7 @@ def build_facts(
         deliverables=deliverables,
         addresses=addresses,
         lead=_lead(chosen, sources.blocks),
+        unread=list(dict.fromkeys(source.app for source in sources.unread)),
     )
 
 

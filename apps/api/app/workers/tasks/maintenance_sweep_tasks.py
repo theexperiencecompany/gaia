@@ -38,9 +38,12 @@ from shared.py.wide_events import log
 DORMANT_DAYS = 5
 WAITING_LABEL_MAX_DAYS = 8
 MAX_HEALTH_CHECKS_PER_USER = 10  # Max agent health-check calls per user per sweep
-# Legacy-migration page size: the cursor loop pages to a short page, so the
-# scan is complete no matter how many tracked todos exist.
+# Canvas-repair page size: the cursor loop pages to a short page, so the scan is
+# complete no matter how many tracked todos changed.
 _MIGRATION_PAGE_SIZE = 200
+# The sweep runs every 2h; three runs' worth means a missed run, or a repair that lost
+# a revision race, is still retried. Every older canvas was repaired long ago.
+CANVAS_REPAIR_LOOKBACK = timedelta(hours=6)
 
 # Escalating backoff between repeat notifications for the same todo: notify, then
 # wait 1 day, then 3, then 7 before each repeat. After the schedule is exhausted
@@ -77,7 +80,7 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
     )
     away_ids = {user.id for user in away}
     todos = [todo for todo in todos if todo.user_id not in away_ids]
-    migrated = await _normalize_all_canvases()
+    migrated = await _normalize_recent_canvases(now - CANVAS_REPAIR_LOOKBACK)
     expired, overdue, dormant = await _classify_tracked_todos(pool, now, todos)
 
     # Track health-check calls per user to cap LLM usage per sweep
@@ -115,17 +118,16 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
     return summary
 
 
-async def _normalize_all_canvases() -> int:
-    """Cursor every tracked todo, active or completed, through canvas normalization.
+async def _normalize_recent_canvases(since: datetime) -> int:
+    """Cursor every tracked todo written since since, active or completed, through canvas normalization.
 
-    The tier classification scans active todos only, so this loop covers completed
-    ones too; normalization is idempotent, so re-scans are safe.
+    Normalization is idempotent, so the overlap between runs is safe.
     """
     migrated = 0
     after_id: str | None = None
     while True:
-        page = await todo_repository.list_tracked_for_legacy_migration(
-            limit=_MIGRATION_PAGE_SIZE, after_id=after_id
+        page = await todo_repository.page_tracked_changed_since(
+            since, limit=_MIGRATION_PAGE_SIZE, after_id=after_id
         )
         if not page:
             break
@@ -320,11 +322,11 @@ def _is_dormant(todo: TodoDocument, now: datetime) -> bool:
     label has sat past WAITING_LABEL_MAX_DAYS, at which point it's stuck and
     should surface anyway.
     """
-    updated_at = todo.updated_at
-    if not updated_at:
+    activity_at = todo.activity_at
+    if not activity_at:
         return False
 
-    idle_days = (now - updated_at).days
+    idle_days = (now - activity_at).days
     if idle_days <= DORMANT_DAYS:
         return False
 
@@ -336,7 +338,7 @@ def _is_dormant(todo: TodoDocument, now: datetime) -> bool:
         return True
 
     # Blocking label present: only surface if it has been stuck too long
-    # Use idle_days as proxy for label age (label changes trigger updated_at)
+    # Use idle_days as proxy for label age (label changes move activity_at)
     return idle_days > WAITING_LABEL_MAX_DAYS
 
 
@@ -404,10 +406,10 @@ async def _health_check_dormant(todo: TodoDocument, pool: ArqRedis) -> DormantOu
     todo_id = todo.id
     user_id = todo.user_id
     title = todo.title
-    updated_at = todo.updated_at
+    activity_at = todo.activity_at
     now = datetime.now(UTC)
 
-    idle_days = (now - updated_at).days if updated_at else DORMANT_DAYS
+    idle_days = (now - activity_at).days if activity_at else DORMANT_DAYS
 
     canvas = bounded_canvas(await _read_canvas(todo))
 
@@ -521,7 +523,7 @@ async def _send_user_dormant_digest(
     """Send one dormant-todo digest notification to a single user."""
     lines: list[str] = []
     for todo in user_todos:
-        idle_days = (now - todo.updated_at).days if todo.updated_at else DORMANT_DAYS
+        idle_days = (now - todo.activity_at).days if todo.activity_at else DORMANT_DAYS
         lines.append(f"- {todo.title} (idle {idle_days}d)")
 
     count = len(user_todos)

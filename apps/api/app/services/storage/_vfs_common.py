@@ -1,8 +1,8 @@
 """Shared building blocks for VFS materializers under /workspace/.
 
-The two materializers (gaia_tasks_vfs, user_todos_vfs) project MongoDB state
+The two materializers (gaia_tasks_vfs, user_todos_vfs) project Postgres state
 into JuiceFS as a hash-gated tree of folders, differing only in the per-doc
-body fields, the active-set Mongo filter, the on-disk path constants, and the
+body fields, the active-set filter, the on-disk path constants, and the
 GUIDE.md/index.md prose.
 
 Everything else — slug/shortid naming, marker read/write, the shutil.rmtree
@@ -59,7 +59,7 @@ class VfsProjection(TypedDict):
 
 
 class TodoProjectionMeta(TypedDict):
-    """The meta.json fields every todo projection carries, as its Mongo glue builds them from a TodoDocument."""
+    """The meta.json fields every todo projection carries, as its Postgres glue builds them from a TodoDocument."""
 
     title: str
     completed: bool
@@ -259,5 +259,5 @@ def meta_body(meta: TodoProjectionMeta) -> str:
 
 def updated_at_key(meta: TodoProjectionMeta) -> str:
     """Sort key for index.md — updated_at, then created_at, then ""."""
-    v = meta.get("updated_at") or meta.get("created_at") or ""
-    return v.isoformat() if isinstance(v, datetime) else str(v)
+    stamp = meta["updated_at"] or meta["created_at"]
+    return stamp.isoformat() if stamp else ""

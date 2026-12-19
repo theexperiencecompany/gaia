@@ -60,15 +60,12 @@ def mock_repo():
 @pytest.fixture
 def mock_deps():
     with (
-        patch(f"{_MOD}.set_canvas_completed", new_callable=AsyncMock) as m_mark,
         patch(f"{_MOD}.schedule_gaia_tasks_sync", new_callable=MagicMock) as m_sync,
         patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as m_pool,
         patch(f"{_MOD}.teardown_subscriptions", new_callable=AsyncMock) as m_teardown,
         patch(f"{_MOD}.record_todo_activity", new_callable=AsyncMock) as m_record,
     ):
-        yield SimpleNamespace(
-            mark=m_mark, sync=m_sync, pool=m_pool, teardown=m_teardown, record=m_record
-        )
+        yield SimpleNamespace(sync=m_sync, pool=m_pool, teardown=m_teardown, record=m_record)
 
 
 class TestCompletingAParentCompletesItsSubTodos:
@@ -287,7 +284,6 @@ class TestCompleteTrackedTodo:
         assert update.completed is True
         assert update.completed_at is not None
         assert update.vfs_path == f"/workspace/gaia-tasks/{TODO_ID}"
-        mock_deps.mark.assert_awaited_once_with(TODO_ID, completed=True)
         mock_deps.sync.assert_called_once_with(USER_ID)
 
     @pytest.mark.parametrize("by", list(TodoCompleter))
@@ -372,7 +368,7 @@ class TestScheduleExecution:
         assert kwargs["scheduled_for"] == occurrence_stamp(due)
         assert kwargs["_defer_until"] == later
 
-    async def test_a_naive_time_is_stamped_as_the_utc_instant_mongo_stores(
+    async def test_a_naive_time_is_stamped_as_the_utc_instant_the_db_stores(
         self, mock_repo, mock_deps
     ):
         pool = AsyncMock()

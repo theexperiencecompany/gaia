@@ -1,18 +1,24 @@
-"""Repository for the device_tokens collection: Expo push tokens, one document per token.
+"""Repository for the device_tokens table: Expo push tokens, one row per token.
 
-User-scoped and keyed by the token itself under a unique index. A token follows
-its device, so registering it again moves it to whoever is signed in there now.
+User-scoped and addressed by the token itself, which is UNIQUE. A token follows its device, so
+registering it again moves it to whoever is signed in there now.
 """
 
-from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from collections.abc import Sequence
 
-from app.db.repositories.base import UserScopedRepository
+from sqlalchemy import Boolean, ColumnClause, literal_column, update as sql_update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.tables.identity import DeviceTokenRow
 from app.models.device_token_models import DeviceTokenDocument, DeviceTokenUpdate, PlatformType
 
+#: True in RETURNING when the upsert inserted the row rather than updating an existing one.
+_INSERTED: ColumnClause[bool] = literal_column("xmax = 0", Boolean)
 
-class DeviceTokensRepository(UserScopedRepository[DeviceTokenDocument, DeviceTokenUpdate]):
-    collection_name = "device_tokens"
+
+class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, DeviceTokenUpdate]):
+    table = DeviceTokenRow
     document_model = DeviceTokenDocument
     update_model = DeviceTokenUpdate
     uses_object_id = True
@@ -22,27 +28,33 @@ class DeviceTokensRepository(UserScopedRepository[DeviceTokenDocument, DeviceTok
         self, *, user_id: str, token: str, platform: PlatformType, device_id: str | None
     ) -> bool:
         """Put an active token on this user, taking it from any previous holder; True when it is new."""
-        token_filter = self._identity_filter(token)
-        claim: dict[str, Mapping[str, object]] = {
-            "$set": {
-                "user_id": user_id,
-                "platform": platform.value,
-                "device_id": device_id,
-                "is_active": True,
-            },
-            "$setOnInsert": {"created_at": datetime.now(UTC)},
+        claim = {
+            "user_id": user_id,
+            "platform": platform.value,
+            "device_id": device_id,
+            "is_active": True,
         }
-        matched = await self._apply_raw_update_unfetched(token_filter, claim, upsert=True)
-        return matched == 0
+        statement = (
+            pg_insert(DeviceTokenRow)
+            .values(token=token, **claim)
+            .on_conflict_do_update(index_elements=[DeviceTokenRow.token], set_=claim)
+            .returning(_INSERTED)
+        )
+        inserted = await self._scalars(statement)
+        return bool(inserted[0])
 
     async def list_active_tokens(self, user_id: str) -> list[str]:
-        """Every active token this user holds; reads the token field alone, as a push needs nothing else."""
-        return await self._distinct("token", {"user_id": user_id, "is_active": True})
+        """Every active token this user holds; reads the token column alone, as a push needs nothing else."""
+        return await self._distinct(
+            "token", DeviceTokenRow.user_id == user_id, DeviceTokenRow.is_active.is_(True)
+        )
 
     async def deactivate(self, tokens: Sequence[str]) -> None:
         """Mark tokens inactive, whoever holds them, so list_active_tokens stops returning them."""
-        await self._raw_collection().update_many(
-            {"token": {"$in": list(tokens)}}, {"$set": {"is_active": False}}
+        await self._rowcount(
+            sql_update(DeviceTokenRow)
+            .where(DeviceTokenRow.token.in_(list(tokens)))
+            .values(is_active=False)
         )
 
 

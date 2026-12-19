@@ -56,6 +56,7 @@ class _AgentUser(BaseModel):
 
 def _build_agent_callbacks(
     usage_metadata_callback: UsageMetadataCallbackHandler | None,
+    trace_seed: str | None = None,
 ) -> list[BaseCallbackHandler]:
     """Assemble the LangChain callback list for an agent run (tracing, usage, TTFT).
 
@@ -64,7 +65,7 @@ def _build_agent_callbacks(
     """
     callbacks: list[BaseCallbackHandler] = []
 
-    langfuse_callback = build_langfuse_callback()
+    langfuse_callback = build_langfuse_callback(trace_seed)
     if langfuse_callback is not None:
         callbacks.append(langfuse_callback)
 
@@ -311,6 +312,9 @@ class AgentTurn:
     """The workflow this fire belongs to, on a top-level run only. Child runs
     inherit it from the parent's configurable."""
 
+    apps_read_only: bool = False
+    """The run may only read from the user's apps; child runs inherit it, and none clears it."""
+
     user_messages: list[str] | None = None
     """The user's own recent turns, verbatim, oldest first (see
     :func:`recent_user_messages`). Set once by comms and inherited (parent-overrides)
@@ -379,13 +383,16 @@ def _stamp_langfuse(
         configurable["langfuse_trace_id"] = effective_trace_id
     if effective_tags:
         configurable["langfuse_tags"] = effective_tags
+    # Session, user, and tags are stamped unconditionally: gating them on a
+    # trace id left production traces anonymous (no production caller passes
+    # one), and the pinned SDK groups by session regardless of trace ids.
+    metadata["langfuse_session_id"] = conversation_id
+    if user_id:
+        metadata["langfuse_user_id"] = user_id
     if effective_trace_id:
         metadata["langfuse_trace_id"] = effective_trace_id
-        metadata["langfuse_session_id"] = conversation_id
-        if user_id:
-            metadata["langfuse_user_id"] = user_id
-        if effective_tags:
-            metadata["langfuse_tags"] = effective_tags
+    if effective_tags:
+        metadata["langfuse_tags"] = effective_tags
 
 
 async def build_agent_config(
@@ -451,7 +458,9 @@ async def build_agent_config(
         else None
     )
 
-    callbacks = _build_agent_callbacks(tracing.usage_metadata_callback)
+    # One id per user turn, resolved here so Langfuse can seed its one trace.
+    root_request_id = (parent.root_request_id if parent else None) or str(uuid4())
+    callbacks = _build_agent_callbacks(tracing.usage_metadata_callback, root_request_id)
 
     # The one seam every execution path crosses: a child inherits its parent's lane
     # whole (except comms' own lane), a top-level run resolves one here. An explicit
@@ -527,10 +536,7 @@ async def build_agent_config(
     if not home_timezone:
         home_timezone = "UTC"
 
-    # One id for the WHOLE user turn: generated at the top-level call and
-    # inherited by every child agent, so the accounting middleware's aggregate
-    # token counter binds across the tree instead of resetting per graph.
-    root_request_id = inherited.root_request_id or str(uuid4())
+    # root_request_id was resolved above, before the callbacks were built.
 
     configurable: AgentConfigurable = {
         "thread_id": thread_id or conversation_id,
@@ -580,6 +586,9 @@ async def build_agent_config(
     if plan := (inherited.plan_type or (resolved_plan.value if resolved_plan else None)):
         configurable["plan_type"] = plan
 
+    if turn.apps_read_only or inherited.apps_read_only:
+        configurable["apps_read_only"] = True
+
     # A workflow fire stamps its workflow on the comms configurable; the executor
     # and its spawned subagents inherit it whole, the way root_request_id is.
     if workflow_id := inherited.workflow_id:
@@ -611,7 +620,7 @@ async def build_agent_config(
         effective_trace_id,
         effective_tags,
         acting_user.user_id,
-        conversation_id,
+        resolved.conversation_id,
     )
 
     config: AgentRunnableConfig = {

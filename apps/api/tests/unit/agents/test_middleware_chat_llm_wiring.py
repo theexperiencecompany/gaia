@@ -22,7 +22,6 @@ from pydantic import Field
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
-from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
@@ -48,7 +47,6 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.browser import SNAPSHOT_TOOLS
 from app.constants.llm import CODING_TOOL_NAMES, EXECUTOR_SEGMENT_STEPS
 from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,
@@ -61,7 +59,6 @@ from app.services.storage import JuiceFSUnavailable
 from tests.helpers import BindableToolsFakeModel, tool_call_request
 
 COMPACTION_EXCLUSIONS = SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES
-EXECUTOR_COMPACTION_EXCLUSIONS = COMPACTION_EXCLUSIONS | SNAPSHOT_TOOLS
 
 
 def _fake_llm() -> BaseChatModel:
@@ -493,7 +490,6 @@ class TestExecutorStackComposition:
         stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
 
         assert _types(stack) == [
-            BrowserSnapshotMiddleware,
             BrowserSessionToolsMiddleware,
             BrowserStopMiddleware,
             LLMAccountingMiddleware,
@@ -524,7 +520,7 @@ class TestExecutorStackComposition:
         stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
 
-        assert compactor.excluded_tools == EXECUTOR_COMPACTION_EXCLUSIONS
+        assert compactor.excluded_tools == COMPACTION_EXCLUSIONS
 
     def test_the_executor_delegates_the_exact_options(self, monkeypatch) -> None:
         captured = _spy_on_stack(monkeypatch)
@@ -546,7 +542,7 @@ class TestExecutorStackComposition:
                 tool_runtime_config=runtime,
             ),
             "context": ContextOptions(
-                compaction_excluded_tools=EXECUTOR_COMPACTION_EXCLUSIONS,
+                compaction_excluded_tools=COMPACTION_EXCLUSIONS,
             ),
         }
 

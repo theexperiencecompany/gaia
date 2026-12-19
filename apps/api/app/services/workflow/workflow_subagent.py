@@ -33,6 +33,7 @@ from app.agents.context.assemble import assemble_context
 from app.agents.context.section_context import SectionContext, SectionScope
 from app.agents.context.tiers import AgentTier
 from app.agents.core.held_replies import HeldReplies
+from app.agents.core.stream_utils import extract_tool_entries_from_update
 from app.agents.core.subagents.base_subagent import SubAgentFactory, SubAgentToolConfig
 from app.agents.llm.client import init_llm
 from app.agents.prompts.subagent_prompts import WORKFLOW_AGENT_SYSTEM_PROMPT
@@ -50,8 +51,7 @@ from app.models.agent_models import (
 )
 from app.services.workflow.knowledge import build_connected_integrations_hint
 from app.services.workflow.subagent_output import parse_subagent_response
-from app.utils.stream_utils import extract_tool_entries_from_update
-from app.utils.workflow_utils import unknown_integration_ids
+from app.services.workflow.workflow_utils import unknown_integration_ids
 from shared.py.wide_events import log
 
 # How many times to hand a validation error back to the agent and let it re-emit a

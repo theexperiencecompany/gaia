@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from pydantic import SecretStr
 import pytest
 
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.models.conversation_frame_models import MessageBoundaryEvent, ResponseEvent, StreamPayload
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
@@ -17,7 +18,6 @@ from app.models.stream_events import MessageBoundaryPayload
 from app.patches.openai_reasoning_done_patch import apply as apply_reasoning_done
 from app.services.conversation.graph_payloads import GraphStreamState, payloads_for_stream_event
 from app.services.links.placeholders import link_placeholder
-from app.utils.multimodal import extract_text_content
 
 _ACK = "I’m checking Gmail now and preparing whatever is missing, draft-only."
 

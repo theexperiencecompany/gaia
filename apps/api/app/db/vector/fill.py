@@ -1,6 +1,6 @@
 """Fill the Postgres vectors of todos, canvases, uploaded files and published integrations under the active model.
 
-Mongo is the source of truth and nothing is copied: a source row with no vector under the
+The source tables are the truth and nothing is copied: a source row with no vector under the
 model is embedded with the text the write path embeds. Idempotent and resumable; a model
 change fills beside the old model's rows. Pruning the vectors of deleted sources is opt-in,
 because a vector written while the walk runs would read as an orphan.
@@ -19,22 +19,25 @@ from app.db.postgresql import Base, get_db_session
 from app.db.repositories.files import file_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.todos import todo_repository
-from app.db.vector.public_integration_store import (
-    public_integration_text,
-    upsert_public_integrations,
-)
-from app.embeddings.engine import active_model, embed_batch
-from app.embeddings.fill import PAGE, Tally
-from app.models.vector_db_models import (
+from app.db.tables.vectors import (
     CanvasEmbedding,
     DocumentEmbedding,
     PublicIntegrationEmbedding,
     TodoEmbedding,
 )
-from app.services.files.store import build_chunks, replace_file_vectors, stored_summary
+from app.db.vector.canvas_vectors import CanvasRow, upsert_canvas_embeddings
+from app.db.vector.document_vectors import replace_file_vectors
+from app.db.vector.public_integration_store import (
+    public_integration_text,
+    upsert_public_integrations,
+)
+from app.db.vector.todo_vectors import create_todo_content_for_embedding, upsert_todo_embeddings
+from app.embeddings.engine import active_model, embed_batch
+from app.embeddings.fill import PAGE, Tally
+from app.models.files_models import FileDocument
+from app.models.todo_models import TodoDocument
+from app.services.files.store import build_chunks, stored_summary
 from app.services.todo_canvas_storage import canvas_row
-from app.utils.canvas_vector_utils import CanvasRow, upsert_canvas_embeddings
-from app.utils.todo_vector_utils import create_todo_content_for_embedding, upsert_todo_embeddings
 from shared.py.wide_events import log
 
 TODOS: Final = "todos"
@@ -107,15 +110,35 @@ async def _prune(table: VectorTable, keep: set[str], *, user_id: str | None, dry
     return len(orphans)
 
 
+async def _todo_page(
+    after: str | None, user_id: str | None, *, only_missing: bool
+) -> list[TodoDocument]:
+    if only_missing:
+        return await todo_repository.page_lacking_vectors(
+            after, limit=PAGE, user_id=user_id, model=active_model().name
+        )
+    return await todo_repository.page_after(after, limit=PAGE, user_id=user_id)
+
+
+async def _file_page(
+    after: str | None, user_id: str | None, *, only_missing: bool
+) -> list[FileDocument]:
+    if only_missing:
+        return await file_repository.page_lacking_vectors(
+            after, limit=PAGE, user_id=user_id, model=active_model().name
+        )
+    return await file_repository.page_after(after, limit=PAGE, user_id=user_id)
+
+
 async def _fill_todos_and_canvases(
-    user_id: str | None, *, dry_run: bool
+    user_id: str | None, *, dry_run: bool, only_missing: bool
 ) -> tuple[Tally, Tally, set[str], set[str]]:
     """Walk the todos once: fill the todo vectors and the canvases of tracked todos."""
     todos, canvases = Tally(), Tally()
     todo_ids: set[str] = set()
     canvas_ids: set[str] = set()
     after: str | None = None
-    while page := await todo_repository.page_after(after, limit=PAGE, user_id=user_id):
+    while page := await _todo_page(after, user_id, only_missing=only_missing):
         after = page[-1].id
         todo_ids.update(todo.id for todo in page)
         todos.seen += len(page)
@@ -148,13 +171,15 @@ async def _fill_todos_and_canvases(
     return todos, canvases, todo_ids, canvas_ids
 
 
-async def _fill_documents(user_id: str | None, *, dry_run: bool) -> tuple[Tally, set[str]]:
+async def _fill_documents(
+    user_id: str | None, *, dry_run: bool, only_missing: bool
+) -> tuple[Tally, set[str]]:
     """Fill the vectors of every uploaded file; a file missing any chunk is re-indexed whole."""
     tally = Tally()
     chunk_ids: set[str] = set()
     after: str | None = None
-    while page := await file_repository.page_after(after, limit=PAGE, user_id=user_id):
-        after = page[-1].id
+    while page := await _file_page(after, user_id, only_missing=only_missing):
+        after = page[-1].file_id
         tally.seen += len(page)
         chunks_by_file = {
             file.file_id: build_chunks(file.file_id, stored_summary(file)) for file in page
@@ -200,12 +225,26 @@ async def _fill_public_integrations(*, dry_run: bool) -> tuple[Tally, set[str]]:
 
 
 async def fill_user_vectors(
-    *, apply: bool, user_id: str | None = None, prune_orphans: bool = False
+    *,
+    apply: bool,
+    user_id: str | None = None,
+    prune_orphans: bool = False,
+    only_missing: bool = False,
 ) -> UserVectorFill:
-    """Fill the missing user-data vectors of the active model; without apply only measure."""
+    """Fill the missing user-data vectors of the active model; without apply only measure.
+
+    only_missing reads just the rows that lack a vector, so the tallies count those alone; a
+    prune needs every source row, so it refuses only_missing.
+    """
+    if prune_orphans and only_missing:
+        raise ValueError("a prune needs every source row; it cannot walk only the missing ones")
     dry_run = not apply
-    todos, canvases, todo_ids, canvas_ids = await _fill_todos_and_canvases(user_id, dry_run=dry_run)
-    documents, chunk_ids = await _fill_documents(user_id, dry_run=dry_run)
+    todos, canvases, todo_ids, canvas_ids = await _fill_todos_and_canvases(
+        user_id, dry_run=dry_run, only_missing=only_missing
+    )
+    documents, chunk_ids = await _fill_documents(
+        user_id, dry_run=dry_run, only_missing=only_missing
+    )
     integrations, integration_ids = (
         await _fill_public_integrations(dry_run=dry_run) if user_id is None else (Tally(), set())
     )

@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import fnmatch
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -94,7 +93,6 @@ NODE_LITERAL_SCAN = (
     "**/Dockerfile",
     "**/*.Dockerfile",
 )
-_NODE_SKIP = ("node_modules", ".venv", ".git", ".nx", ".next", "dist")
 UV_DOCKERFILES = (
     REPO_ROOT / "apps/api/Dockerfile",
     REPO_ROOT / "apps/voice-agent/Dockerfile",
@@ -316,24 +314,6 @@ def _rel_matches(rel: str, pattern: str) -> bool:
     return pattern.startswith("**/") and fnmatch.fnmatch(rel, pattern[3:])
 
 
-def _node_scan_files() -> list[Path]:
-    """Every file that could reintroduce a hardcoded node version.
-
-    Walks with the skip dirs pruned instead of using a ``**`` glob: a
-    ``**/Dockerfile`` glob descends node_modules, which on an installed
-    checkout is millions of files for a lint that must stay pre-commit fast.
-    """
-    out: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(REPO_ROOT):
-        dirnames[:] = [d for d in dirnames if d not in _NODE_SKIP]
-        for name in filenames:
-            path = Path(dirpath) / name
-            rel = path.relative_to(REPO_ROOT).as_posix()
-            if any(_rel_matches(rel, pattern) for pattern in NODE_LITERAL_SCAN):
-                out.append(path)
-    return sorted(out)
-
-
 def _node_declaration_violation() -> Violation:
     """Build the violation for a missing .node-version declaration."""
     return Violation(
@@ -456,7 +436,7 @@ def _node_violations() -> list[Violation]:
     found.append(_node_mise_setting_violation())
     found += [_node_mirror_violation(p, pat, version) for p, pat in NODE_MIRRORS]
     found += [_node_from_violation(d) for d in NODE_DOCKERFILES]
-    found += [_node_stray_violation(p, mirrors) for p in _node_scan_files()]
+    found += [_node_stray_violation(p, mirrors) for p in _scan_files(NODE_LITERAL_SCAN)]
     return [v for v in found if v is not None]
 
 
@@ -496,16 +476,23 @@ _MISE_IDIOMATIC = r'idiomatic_version_file_enable_tools\s*=\s*\[[^\]]*"{tool}"'
 
 
 def _scan_files(patterns: tuple[str, ...]) -> list[Path]:
-    """Walk the tree once, pruning the directories that never hold pins."""
-    out: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(REPO_ROOT):
-        dirnames[:] = [d for d in dirnames if d not in _NODE_SKIP]
-        for name in filenames:
-            path = Path(dirpath) / name
-            rel = path.relative_to(REPO_ROOT).as_posix()
-            if any(_rel_matches(rel, pattern) for pattern in patterns):
-                out.append(path)
-    return sorted(out)
+    """Every file a commit could ship whose repo-relative path matches a pattern.
+
+    Asks git rather than walking the disk: gitignored trees (node_modules, a
+    scratch clone under .context/tmp) ship nothing, so they cannot carry a pin.
+    """
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return sorted(
+        REPO_ROOT / rel
+        for rel in listed.split("\0")
+        if rel and any(_rel_matches(rel, p) for p in patterns)
+    )
 
 
 def _declared_in_file(path: Path) -> str | None:
