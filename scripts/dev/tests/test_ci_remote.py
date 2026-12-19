@@ -2190,6 +2190,90 @@ def test_a_superseded_runs_failed_gate_does_not_stop_the_watch(
     assert "FAIL" not in capsys.readouterr().out
 
 
+def test_a_running_jobs_own_red_status_still_stops_the_watch(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lane posts its statuses before it ends; a sibling job starting later must not hide them."""
+    lane = dict(
+        PENDING_CHECK,
+        name="lint-node",
+        html_url="https://github.com/o/r/actions/runs/99/job/1300",
+        started_at="2026-12-18T23:10:00Z",
+    )
+    later = dict(
+        PENDING_CHECK,
+        name="coverage",
+        html_url="https://github.com/o/r/actions/runs/99/job/1500",
+        started_at="2026-12-18T23:12:00Z",
+    )
+    fake = SequencedGh([[lane, later]], run_polls=[[ci_run(99, "in_progress")]], job_log="")
+    fake.statuses = [dict(BIOME_STATUS, updated_at="2026-12-18T23:11:00Z")]
+    wire(fake)
+
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 1
+    assert fake.check_polls == 1
+
+
+class JobStartsBetweenReads(FakeGh):
+    """Lists the lane's check only once the status endpoint has been read, as when it starts in between."""
+
+    def __init__(self, lane: dict[str, Any], **kwargs: Any) -> None:
+        super().__init__(checks=[], **kwargs)
+        self.lane = lane
+        self.check_polls = 0
+
+    def respond(self, req: Request) -> Reply:
+        if req.path.endswith("/check-runs"):
+            self.check_polls += 1
+        if req.path.endswith("/status"):
+            self.checks = [self.lane]
+        return super().respond(req)
+
+
+def test_a_job_starting_between_the_reads_keeps_its_red_status(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lane = dict(
+        PENDING_CHECK, name="lint-node", html_url="https://github.com/o/r/actions/runs/99/job/1300"
+    )
+    fake = JobStartsBetweenReads(lane, job_log="")
+    fake.workflow_runs = [ci_run(99, "in_progress")]
+    fake.statuses = [BIOME_STATUS]
+    wire(fake)
+
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 1
+    assert fake.check_polls == 1, "the first poll hid the running job's red status"
+
+
+def test_a_rerun_jobs_older_attempt_status_does_not_stop_the_watch(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: re-running a red job left its first attempt's red status on the head, and the watch stopped on it."""
+    rerun = dict(
+        PENDING_CHECK,
+        name="ts-build-test",
+        html_url="https://github.com/o/r/actions/runs/99/job/1400",
+        started_at="2026-12-18T23:20:00Z",
+    )
+    fake = SequencedGh(
+        [[rerun], [dict(rerun, status="completed", conclusion="success"), *REQUIRED_GREEN]],
+        run_polls=[[ci_run(99, "in_progress")], [ci_run(99, "completed", "success")]],
+    )
+    fake.statuses = [
+        dict(
+            BIOME_STATUS,
+            context="ci / build / seo",
+            target_url="https://github.com/o/r/actions/runs/99/job/1300",
+            updated_at="2026-12-18T23:16:00Z",
+        )
+    ]
+    wire(fake)
+
+    run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"])
+
+    assert fake.check_polls == 2, capsys.readouterr().out
+
+
 def test_the_newest_run_with_no_job_listed_yet_is_pending(
     wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

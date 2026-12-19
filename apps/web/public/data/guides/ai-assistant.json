@@ -95,6 +95,11 @@
       "href": "/ai-assistant-whatsapp-telegram-imessage",
       "label": "Chat with GAIA on WhatsApp, Telegram or iMessage",
       "description": "How GAIA works in your chat apps and how to link each one."
+    },
+    {
+      "href": "/how-to-use-ai-as-a-personal-assistant",
+      "label": "How to use AI as a personal assistant",
+      "description": "What to hand over to GAIA first, and what to keep for yourself."
     }
   ],
   "updated": "2026-12-18"
