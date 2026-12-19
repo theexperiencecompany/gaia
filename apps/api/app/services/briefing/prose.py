@@ -201,8 +201,14 @@ class Voiced:
     draft: BriefVoice
 
 
-# A sentence ends at . ! or ? (a closing quote or bracket may follow) before the next one's capital.
-_SENTENCE_BREAK = re.compile(r"(?<=[.!?])[\"”’)]?\s+(?=[A-Z\[“\"‘(])")
+# A sentence ends at . ! or ? (a closing quote or bracket may follow) before the next one's capital,
+# unless the period closes a title or company abbreviation.
+_TITLE_ABBREVIATIONS = ("Dr", "Mr", "Mrs", "Ms", "Prof", "St", "Inc", "Ltd", "vs")
+_SENTENCE_BREAK = re.compile(
+    r"(?<=[.!?])"
+    + "".join(rf"(?<!\b{abbreviation}\.)" for abbreviation in _TITLE_ABBREVIATIONS)
+    + r"[\"”’)]?\s+(?=[A-Z\[“\"‘(])"
+)
 _BULLET = re.compile(r"^\s*[-•*]\s+")
 
 
