@@ -1,0 +1,46 @@
+{
+  "name": "verification-python-contracts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "verification/python-contracts",
+  "projectType": "library",
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "find verification/python-contracts -name '*_props.py' | sort | xargs -P 4 -n 1 uv run --project apps/api --frozen --group backend --group dev --group contracts crosshair check --analysis_kind asserts --per_condition_timeout 25"
+      },
+      "inputs": [
+        "default",
+        "{workspaceRoot}/apps/api/app/config/rate_limits.py",
+        "{workspaceRoot}/apps/api/app/constants/browser.py",
+        "{workspaceRoot}/apps/api/app/constants/llm.py",
+        "{workspaceRoot}/apps/api/app/constants/openui_artifacts.py",
+        "{workspaceRoot}/apps/api/app/constants/payments.py",
+        "{workspaceRoot}/apps/api/app/constants/platform_links.py",
+        "{workspaceRoot}/apps/api/app/constants/user_activity.py",
+        "{workspaceRoot}/apps/api/app/models/payment_models.py",
+        "{workspaceRoot}/apps/api/app/models/user_activity_models.py",
+        "{workspaceRoot}/apps/api/app/utils/general_utils.py",
+        "{workspaceRoot}/apps/api/app/utils/message_breaks.py",
+        "{workspaceRoot}/apps/api/app/utils/money.py",
+        "{workspaceRoot}/apps/api/app/utils/occurrence.py",
+        "{workspaceRoot}/apps/api/app/utils/output_limiter.py",
+        "{workspaceRoot}/apps/api/app/utils/timezone.py",
+        "{workspaceRoot}/libs/shared/py/analytics/identity.py",
+        "{workspaceRoot}/libs/shared/py/ids.py",
+        "{workspaceRoot}/apps/api/pyproject.toml",
+        "{workspaceRoot}/uv.lock",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "python-contracts",
+          "area": "python"
+        }
+      }
+    }
+  }
+}

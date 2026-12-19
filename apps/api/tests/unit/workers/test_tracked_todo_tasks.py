@@ -150,6 +150,7 @@ from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todos import open_state
 from app.services.todos.open_state import next_occurrence, spread_offset
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
@@ -3528,9 +3529,7 @@ class TestOneRunPerOccurrence:
             time_machine.travel(datetime(2026, 10, 2, 2, 30, tzinfo=kolkata.tzinfo), tick=False),
         ):
             jev.post(decisions_url(None)).mock(return_value=httpx.Response(200, json=can_wait))
-            await tracked_todo_service.schedule_execution(
-                "d7071d09ca908f903e13d1b4", morning.astimezone(UTC)
-            )
+            await schedule_execution("d7071d09ca908f903e13d1b4", morning.astimezone(UTC))
             first_of_thread: dict[str, object] = {
                 "thread_id": "m-1",
                 "message_id": "m-1",
@@ -3571,9 +3570,7 @@ class TestOneRunPerOccurrence:
                 recurrence=_DEFAULT_DESK_RECURRENCE,
             )
         )
-        await tracked_todo_service.schedule_execution(
-            "d7071d09ca908f903e13d1b4", row.doc.scheduled_at
-        )
+        await schedule_execution("d7071d09ca908f903e13d1b4", row.doc.scheduled_at)
         for message_id in ("m-1", "m-2"):
             held = _GMAIL_ORIGIN.model_copy(update={"payload": {"message_id": message_id}})
             await fake_redis.rpush(
@@ -3595,9 +3592,7 @@ class TestOneRunPerOccurrence:
     ):
         """Only a desk reads what changed itself; another todo's held event is its run's content."""
         row = _TodoRow(_doc())
-        await tracked_todo_service.schedule_execution(
-            "d7071d09ca908f903e13d1b4", row.doc.scheduled_at
-        )
+        await schedule_execution("d7071d09ca908f903e13d1b4", row.doc.scheduled_at)
         await fake_redis.rpush(
             "trigger_batch:todo:d7071d09ca908f903e13d1b4", _GMAIL_ORIGIN.model_dump_json()
         )
@@ -3614,7 +3609,7 @@ class TestOneRunPerOccurrence:
         due = datetime.now(UTC) - timedelta(hours=3)
         row = _TodoRow(_doc(scheduled_at=due))
         row.find_paused_for_reason = AsyncMock(side_effect=lambda *_: [row.doc])
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", due)
+        await schedule_execution("d7071d09ca908f903e13d1b4", due)
         (blocked,) = await _queued(arq_queue)
         account.paid.return_value = False
 
@@ -3643,7 +3638,7 @@ class TestOneRunPerOccurrence:
         later = datetime.now(UTC) + timedelta(hours=1)
         row = _TodoRow(_doc(scheduled_at=later, pause_reason="subscription_lapsed"))
         row.find_paused_for_reason = AsyncMock(side_effect=lambda *_: [row.doc])
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", later)
+        await schedule_execution("d7071d09ca908f903e13d1b4", later)
 
         with patch("app.services.tracked_todo_service.todo_repository", row):
             resumed = await tracked_todo_service.resume_paused_for(
@@ -3657,10 +3652,10 @@ class TestOneRunPerOccurrence:
     async def test_a_job_left_behind_by_a_reschedule_does_not_run(self, arq_queue):
         armed = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=armed))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", armed)
+        await schedule_execution("d7071d09ca908f903e13d1b4", armed)
         moved = armed + timedelta(seconds=30)
         row.move(moved)
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", moved)
+        await schedule_execution("d7071d09ca908f903e13d1b4", moved)
 
         old_job, _moved_job = await _queued(arq_queue)
         with self._worker(row) as run:
@@ -3673,10 +3668,10 @@ class TestOneRunPerOccurrence:
         """The earlier time's own fire was skipped under a trigger run; the old job must not stand in for it."""
         old = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=old))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", old)
+        await schedule_execution("d7071d09ca908f903e13d1b4", old)
         earlier = old - timedelta(minutes=10)
         row.move(earlier)
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", earlier)
+        await schedule_execution("d7071d09ca908f903e13d1b4", earlier)
 
         earlier_job, old_job = await _queued(arq_queue)
         with self._worker(row) as run:
@@ -3694,7 +3689,7 @@ class TestOneRunPerOccurrence:
     async def test_the_safety_net_adds_no_job_for_a_run_already_queued(self, arq_queue):
         due = datetime.now(UTC) - timedelta(seconds=1)
         row = _TodoRow(_doc(scheduled_at=due))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", due)
+        await schedule_execution("d7071d09ca908f903e13d1b4", due)
 
         with patch(f"{MODULE}.todo_repository", row):
             result = await safety_net_check_orphaned_todos({})
@@ -3717,7 +3712,7 @@ class TestOneRunPerOccurrence:
         """A watched one-shot due Friday that fired Wednesday still has to run Friday."""
         friday = datetime.now(UTC) + timedelta(days=2)
         row = _TodoRow(_doc(scheduled_at=friday))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", friday)
+        await schedule_execution("d7071d09ca908f903e13d1b4", friday)
 
         with self._worker(row) as run:
             assert (
@@ -3735,7 +3730,7 @@ class TestOneRunPerOccurrence:
     async def test_a_trigger_run_does_not_advance_the_recurrence(self, arq_queue):
         next_run = datetime.now(UTC) + timedelta(minutes=30)
         row = _TodoRow(_doc(scheduled_at=next_run, recurrence="every_1h"))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", next_run)
+        await schedule_execution("d7071d09ca908f903e13d1b4", next_run)
 
         with self._worker(row):
             await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
@@ -3748,10 +3743,8 @@ class TestOneRunPerOccurrence:
     ):
         start = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=start, recurrence="every_1h"))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", start)
-        await tracked_todo_service.schedule_execution(
-            "d7071d09ca908f903e13d1b4", start + timedelta(seconds=20)
-        )
+        await schedule_execution("d7071d09ca908f903e13d1b4", start)
+        await schedule_execution("d7071d09ca908f903e13d1b4", start + timedelta(seconds=20))
 
         with (
             self._worker(row) as run,
@@ -3771,7 +3764,7 @@ class TestOneRunPerOccurrence:
     async def test_a_retry_is_the_one_job_for_its_backoff_slot(self, arq_queue):
         due = datetime.now(UTC) - timedelta(seconds=1)
         row = _TodoRow(_doc(scheduled_at=due))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", due)
+        await schedule_execution("d7071d09ca908f903e13d1b4", due)
         (first,) = await _queued(arq_queue)
 
         with self._worker(row, AsyncMock(side_effect=[RuntimeError("boom"), None])) as run:
@@ -3791,7 +3784,7 @@ class TestOneRunPerOccurrence:
         """The advance is saved before the enqueue fails, so the safety net picks the next run up."""
         start = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=start, recurrence="every_1h"))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", start)
+        await schedule_execution("d7071d09ca908f903e13d1b4", start)
         (job,) = await _queued(arq_queue)
         redis_down = AsyncMock(side_effect=RedisConnectionError("redis down"))
 
@@ -3812,12 +3805,12 @@ class TestOneRunPerOccurrence:
         armed = datetime.now(UTC)
         moved = armed + timedelta(hours=2)
         row = _TodoRow(_doc(scheduled_at=armed))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", armed)
+        await schedule_execution("d7071d09ca908f903e13d1b4", armed)
         (job,) = await _queued(arq_queue)
 
         async def reschedule_meanwhile(user_id: str) -> AuthenticatedUser:
             row.move(moved)
-            await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", moved)
+            await schedule_execution("d7071d09ca908f903e13d1b4", moved)
             return AuthenticatedUser(user_id=user_id, timezone="UTC")
 
         with (
@@ -3843,7 +3836,7 @@ class TestOneRunPerOccurrence:
         now = datetime.now(UTC)
         scheduled = now + RETRY_BACKOFF[0]
         row = _TodoRow(_doc(scheduled_at=scheduled, recurrence="daily"))
-        await tracked_todo_service.schedule_execution("d7071d09ca908f903e13d1b4", scheduled)
+        await schedule_execution("d7071d09ca908f903e13d1b4", scheduled)
         failing = AsyncMock(side_effect=RuntimeError("boom"))
 
         with self._worker(row, failing), patch(f"{MODULE}.datetime", wraps=datetime) as clock:

@@ -1,0 +1,111 @@
+{
+  "slug": "alexa-plus",
+  "name": "Amazon Alexa+",
+  "domain": "alexa.amazon.com",
+  "tagline": "Amazon's generative AI Alexa for Echo devices, Alexa.com and the Alexa app",
+  "description": "Amazon's AI assistant for the home: voice on Echo and Fire TV devices, free with Prime. GAIA is a proactive assistant for your work: it handles your Gmail, calendar and todos on its own, runs workflows, keeps memory you can edit, and can be self-hosted for noncommercial use.",
+  "metaTitle": "Alexa+ vs GAIA: Home Assistant or Work Assistant",
+  "metaDescription": "Alexa+ is free with Prime and built for Echo devices and the home. GAIA works inside your Gmail, calendar and todos. An honest comparison of the two.",
+  "keywords": [
+    "Alexa+ vs GAIA",
+    "GAIA vs Alexa+",
+    "Alexa Plus alternative",
+    "Alexa+ alternative for work",
+    "AI assistant for email and calendar",
+    "proactive AI assistant",
+    "Alexa Plus for productivity",
+    "self-hosted AI assistant"
+  ],
+  "intro": "Alexa+ is the best-placed assistant in the home. It is free with Amazon Prime in the US, runs on Echo and Fire TV devices as well as Alexa.com and its own app, remembers context across conversations, and can order takeout, make reservations, book a ride or schedule a home repair. If you want a voice assistant in the kitchen that also handles smart home routines, it is hard to beat. GAIA is not a smart speaker. It is a work assistant that connects to your Gmail or Outlook, calendar, todos and 30+ other tools, goes through new email every day, drafts replies for you to send, runs workflows when something happens in a connected app, and lets you view, edit and delete what it remembers. You can talk to it in the web and desktop apps, or message it on WhatsApp, Telegram and iMessage. It has no phone app and no speakers, and it costs money.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "A proactive assistant that works inside your real work tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "A generative-AI home assistant built on models from Amazon Nova and Anthropic, for conversation, shopping, planning, reservations and smart home control"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Web app, desktop app for macOS, Windows and Linux, WhatsApp, Telegram and iMessage chat, plus Discord and Slack bots. No phone app, no smart speaker",
+      "competitor": "Echo, Fire TV and tablets, Alexa.com and its app. Amazon's announcement covers US customers"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos with deadlines, and leaves drafted replies in Gmail. It never sends mail",
+      "competitor": "Amazon's page describes emailing a school schedule to the assistant so it lands on the family calendar. It does not describe inbox triage or reply drafting"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests, and can propose which overlapping meetings to move for your approval",
+      "competitor": "Coordinates family calendars, according to Amazon. Work calendar editing is not described on the page we reviewed"
+    },
+    {
+      "feature": "Actions in the world",
+      "gaia": "Works in your connected apps, runs code in a sandbox, browses in a cloud browser and can read your screen on desktop. It cannot move the mouse or type into other apps",
+      "competitor": "Orders takeout, finds restaurants and makes reservations, books rides and schedules services like home repairs"
+    },
+    {
+      "feature": "Workflows and triggers",
+      "gaia": "Runs on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives",
+      "competitor": "Pairs with Ring cameras for alerts about unusual patterns. Workflows triggered by work apps are not described"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats. You can view, edit and delete each memory",
+      "competitor": "Remembers context, so conversations can span days. Per-item editing is not described on the page we reviewed"
+    },
+    {
+      "feature": "Voice",
+      "gaia": "Spoken conversation in the web and desktop apps, plus a desktop wake word, Hey GAIA, detected on your device",
+      "competitor": "Voice is the core experience on Echo and other devices"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only. Voice and browser automation are not available when self-hosted",
+      "competitor": "Not available. It runs on Amazon's cloud"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams. No free hosted plan and no free trial",
+      "competitor": "Free with Prime, $19.99/month without Prime, and a limited free chat on Alexa.com and the app (Amazon, US, updated Sept 2026)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Built for your work: Gmail, Outlook, calendar, todos and tools like Slack, GitHub and Linear",
+    "Runs workflows on its own, on a schedule or when something happens in a connected app",
+    "Memory you can view, edit and delete one item at a time",
+    "Works from the chat apps you already use, including WhatsApp, Telegram and iMessage",
+    "Source-available and self-hostable for personal and other noncommercial use"
+  ],
+  "competitorAdvantages": [
+    "Free with Prime, and a household-wide assistant on devices already in the home",
+    "Voice-first on Echo, Fire TV and tablets, plus smart home and Ring integration that GAIA does not have",
+    "Agentic shopping, reservations, rides and home services backed by Amazon's catalog and partners"
+  ],
+  "verdict": "Pick Alexa+ if you want a voice assistant for the household, especially if you already pay for Prime and own Echo devices. Pick GAIA if you want an assistant for your inbox, calendar and todos that works in the background and checks with you before anything risky. They barely overlap, and plenty of people will use the assistant at home and GAIA at work.",
+  "faqs": [
+    {
+      "question": "Is Alexa+ better than GAIA for managing my inbox?",
+      "answer": "Amazon's page describes emailing a school schedule to Alexa+ so it is added to the family calendar, but not inbox triage. GAIA's inbox desk goes through each new Gmail message daily and sorts it into reply, act, FYI or junk, adds todos and leaves drafts in Gmail. With Outlook, GAIA reads, searches and drafts on request, but the automatic inbox desk is Gmail only."
+    },
+    {
+      "question": "How much does Alexa+ cost compared with GAIA?",
+      "answer": "Alexa+ is free for Prime members in the US and $19.99/month without Prime, with a limited free chat at Alexa.com and in the app. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, and you pay your own model costs."
+    },
+    {
+      "question": "Can I self-host Alexa+?",
+      "answer": "No. Alexa+ runs on Amazon's cloud and its own devices. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk) for personal and other noncommercial use. Voice and browser automation are not available on a self-hosted install."
+    },
+    {
+      "question": "Does GAIA work on a smart speaker like Alexa+?",
+      "answer": "No. GAIA has spoken conversation in its web and desktop apps and a desktop wake word, Hey GAIA, but no smart speaker and no phone app. You can also message it on WhatsApp, Telegram and iMessage."
+    },
+    {
+      "question": "Which models power Alexa+?",
+      "answer": "Amazon says Alexa+ runs on large language models from both Amazon Nova and Anthropic. GAIA lets self-hosters pick OpenAI, OpenRouter, Google Gemini, any OpenAI-compatible gateway, or local Ollama."
+    }
+  ],
+  "relatedPersonas": [
+    "remote-workers",
+    "executives"
+  ]
+}

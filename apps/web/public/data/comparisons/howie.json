@@ -1,0 +1,104 @@
+{
+  "slug": "howie",
+  "name": "Howie",
+  "domain": "howie.com",
+  "tagline": "AI scheduling assistant for email, iMessage and SMS",
+  "description": "Howie is an AI assistant that schedules meetings over email, iMessage and SMS, blocks focus time and tracks follow-ups. GAIA is a proactive assistant that also sorts your inbox, runs workflows and chats on WhatsApp, Telegram and iMessage.",
+  "metaTitle": "Howie Alternative: Meetings Plus Inbox and Workflows",
+  "metaDescription": "Howie books meetings over email, iMessage and SMS. GAIA also sorts your Gmail inbox and runs workflows from chat. Compare scheduling, pricing and self-hosting.",
+  "keywords": [
+    "Howie alternative",
+    "GAIA vs Howie",
+    "Howie AI alternative",
+    "Howie vs GAIA",
+    "AI scheduling assistant",
+    "AI calendar secretary",
+    "email scheduling assistant",
+    "AI executive assistant",
+    "self-hosted AI assistant",
+    "source-available AI assistant"
+  ],
+  "intro": "Howie is an AI assistant you loop in by email, iMessage or SMS. It reads the thread, checks availability, offers times, handles replies and turns the result into a calendar event, and it can also block focus time and follow up when people go quiet. If most of your pain is back-and-forth over meeting times, Howie is built for exactly that. GAIA is a broader assistant: it moves meetings and checks your calendar from plain requests, but it also sorts every new Gmail message, drafts replies, runs workflows when something happens in your tools and keeps a memory you can edit.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal AI assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "AI assistant you loop in by email, iMessage or SMS; it works your inbox and calendar to protect your time"
+    },
+    {
+      "feature": "Calendar and scheduling",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests. A scheduled workflow can list overlapping meetings and propose which to move, and you approve. It does not auto-schedule a task list into time blocks",
+      "competitor": "Reads the thread, checks availability, offers times, handles replies and creates the event; makes booking links; follows up when people go quiet; adds holds, buffers, travel time and focus blocks; watches for conflicts and overloaded days"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk, ahead of the morning briefing. It never sends mail; drafts wait in Gmail. With Outlook, GAIA reads, searches and drafts on request",
+      "competitor": "Email is the main channel: you email or CC Howie, and it can use a name you choose and an address on your company domain. Inbox sorting is not described on howie.com as of 2026-12-19"
+    },
+    {
+      "feature": "Proactive work and workflows",
+      "gaia": "Runs workflows on a schedule or when something happens in a connected app (a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket), plus a morning briefing of what needs your decision",
+      "competitor": "Proactive calendar audits, briefings, follow-ups and reminders; tracks who you are waiting on; manages reminders and todos"
+    },
+    {
+      "feature": "Team use",
+      "gaia": "Acts as your own assistant inside your accounts and tools, with approval rules in settings; the Enterprise plan covers teams",
+      "competitor": "Team plan with unlimited teammates; to people on the thread Howie appears as part of your team"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of your preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Remembers your scheduling rules; howie.com does not describe a wider editable memory"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "competitor": "Gmail, Google Calendar, Zoom, iMessage, Granola, Notion, Todoist, Linear, PostHog, Stripe and more"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "competitor": "Email, iMessage and SMS. A self-hosted version is not described on howie.com as of 2026-12-19"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "competitor": "Team plan at $25/month with shared workspace credits (the page offers $25 in free credits to start); custom assistant email as a paid add-on; Enterprise is custom with invoicing, DPA and SLA. Checked 2026-12-19"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
+    "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+    "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
+    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+  ],
+  "competitorAdvantages": [
+    "Built around the scheduling job: reads the whole thread, offers times, chases replies and follows up without you",
+    "Works from your existing email and iMessage or SMS, with a name and company-domain address so people see an assistant that fits your team",
+    "Adds holds, buffers, commutes and travel time, and watches for conflicts and overloaded days"
+  ],
+  "verdict": "Choose Howie if your main problem is arranging meetings with other people over email and text, and you want an assistant that handles the whole thread. Choose GAIA if you also want your Gmail inbox sorted each day, workflows that run on events in your tools, and the option to self-host for personal use.",
+  "faqs": [
+    {
+      "question": "Is Howie better than GAIA for scheduling meetings?",
+      "answer": "For arranging meetings with other people, yes: Howie reads the thread, offers times, handles replies and follows up when people go quiet. GAIA creates, moves and checks events in Google Calendar and Outlook from plain requests and can flag double-bookings in a workflow for you to approve, but it does not negotiate times over email threads the way Howie describes."
+    },
+    {
+      "question": "Can I self-host Howie?",
+      "answer": "No self-hosted version of Howie is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+    },
+    {
+      "question": "How much does Howie cost compared with GAIA?",
+      "answer": "As of 2026-12-19, howie.com lists a Team plan at $25/month with shared workspace credits and an Enterprise plan with custom pricing; the page also offers $25 in free credits to start. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+    },
+    {
+      "question": "Does Howie replace an executive assistant?",
+      "answer": "Howie describes itself as managing your calendar like an executive assistant and handles scheduling, follow-ups, reminders and daily briefings. It does not triage your inbox the way GAIA's daily inbox desk does, and it is not described as running workflows across tools like GitHub or Linear."
+    }
+  ],
+  "relatedPersonas": [
+    "executives",
+    "chiefs-of-staff",
+    "startup-founders"
+  ]
+}

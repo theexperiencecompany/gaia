@@ -1180,12 +1180,11 @@ class TestUpdateTodo:
 
         mock_todo_repo.get = AsyncMock(side_effect=owners_todo)
         mock_todo_repo.update = AsyncMock(return_value=tracked)
-        with patch("app.services.tracked_todo_service.tracked_todo_service") as mock_tracked:
-            mock_tracked.complete_tracked_todo = AsyncMock(return_value=True)
+        with patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True) as complete:
             await TodoService.update_todo(
                 FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
             )
-            mock_tracked.complete_tracked_todo.assert_awaited_once_with(
+            complete.assert_awaited_once_with(
                 FAKE_TODO_ID, FAKE_USER_ID, summary="Completed via UI", by=TodoCompleter.USER
             )
         # That service sets the completion itself, so nothing is left for this update to write.
@@ -1198,10 +1197,9 @@ class TestUpdateTodo:
         mock_todo_repo.get = AsyncMock(return_value=tracked)
         mock_todo_repo.update = AsyncMock(return_value=tracked)
         with (
-            patch("app.services.tracked_todo_service.tracked_todo_service") as mock_tracked,
+            patch(_COMPLETE_TRACKED, new_callable=AsyncMock, side_effect=RuntimeError("vfs down")),
             patch("app.services.todos.todo_service.log") as log,
         ):
-            mock_tracked.complete_tracked_todo = AsyncMock(side_effect=RuntimeError("vfs down"))
             await TodoService.update_todo(
                 FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
             )
@@ -1380,7 +1378,7 @@ class TestDeletingAParentDeletesItsSubTodos:
 
 
 _TRACKED_PATH = "/workspace/gaia-tasks/x"
-_COMPLETE_TRACKED = "app.services.tracked_todo_service.tracked_todo_service.complete_tracked_todo"
+_COMPLETE_TRACKED = "app.services.todos.todo_service.complete_tracked_todo"
 
 
 async def test_a_bulk_switch_to_now_releases_what_the_updated_todos_held(
@@ -2509,6 +2507,7 @@ class TestReopenUnderItsParent:
     ):
         self._repo_answering(mock_todo_repo, self._family(parent_completed=False))
         mock_todo_repo.update = AsyncMock(return_value=self._family(False)[0])
+        mock_todo_repo.get = AsyncMock(return_value=mock_todo_repo.update.return_value)
 
         await TodoService.update_todo(
             FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
@@ -2734,6 +2733,7 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         done = _tracked(FAKE_TODO_ID, completed=True)
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
         mock_todo_repo.update = AsyncMock(return_value=_tracked(FAKE_TODO_ID, completed=False))
+        mock_todo_repo.get = AsyncMock(return_value=mock_todo_repo.update.return_value)
 
         await TodoService.update_todo(
             FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
@@ -2745,6 +2745,24 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         # Completing ended its schedule, so the reopen gives it one back.
         reopen_seams.rearm.assert_awaited_once_with(FAKE_USER_ID, [FAKE_TODO_ID])
         reopen_seams.sync.assert_called_once_with(FAKE_USER_ID)
+
+    async def test_the_response_to_a_reopen_carries_the_schedule_the_rearm_wrote(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reopen_seams
+    ):
+        next_run = datetime(2026, 12, 20, 7, 0, tzinfo=UTC)
+        done = _tracked(FAKE_TODO_ID, completed=True)
+        mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
+        mock_todo_repo.update = AsyncMock(return_value=_tracked(FAKE_TODO_ID, completed=False))
+        armed = _tracked(FAKE_TODO_ID, completed=False).model_copy(
+            update={"scheduled_at": next_run}
+        )
+        mock_todo_repo.get = AsyncMock(return_value=armed)
+
+        response = await TodoService.update_todo(
+            FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+        )
+
+        assert response.scheduled_at == next_run
 
     async def test_a_bulk_reopen_settles_only_the_tracked_todos_it_reopened(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reopen_seams
@@ -2824,6 +2842,7 @@ class TestReopenWatchesTheRefAgain:
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[_completed_thread_todo()])
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
+        mock_todo_repo.get = AsyncMock(return_value=mock_todo_repo.update.return_value)
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
             await TodoService.update_todo(
@@ -2851,6 +2870,7 @@ class TestReopenWatchesTheRefAgain:
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
+        mock_todo_repo.get = AsyncMock(return_value=mock_todo_repo.update.return_value)
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
             await TodoService.update_todo(
@@ -2907,6 +2927,7 @@ class TestReopenWatchesTheRefAgain:
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
         mock_todo_repo.update = AsyncMock(return_value=_make_todo_doc(todo_id=FAKE_TODO_ID))
+        mock_todo_repo.get = AsyncMock(return_value=mock_todo_repo.update.return_value)
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
             await TodoService.update_todo(
