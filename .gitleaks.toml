@@ -67,4 +67,7 @@ regexes = [
   # sample JWT its normaliser test feeds in.
   '''^whsec_ZGItZGlmZmVyZW50aWFsLWRvZG8td2ViaG9vay1rZXk=$''',
   '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ4In0\.c2lnbmF0dXJl$''',
+  # The made-up sign-in link token the Telegram formatter model writes with
+  # underscores (verification/typescript/bots/telegram-underscores.tla.ts).
+  '''^AjJD_TFC2_1Fgn$''',
 ]

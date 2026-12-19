@@ -38,7 +38,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'medium - the day counter is incremented before the month check raises, so a capped user''s refused requests eat tomorrow''s view of today''s quota'
-  status: 'unchecked'
+  status: 'known-broken:28'
 
 - id: 'limits.zeroed_plan_blocked'
   rule: 'A plan with zero day and zero month allowance for a feature blocks it with an upgrade prompt instead of reading as unlimited.'
@@ -83,7 +83,7 @@
   kind: boundary
   tool: crosshair
   harm: 'low - the guide says the first of the month; the Pro cost allowance runs billing day to billing day'
-  status: 'unchecked'
+  status: 'known-broken:scan-money-scheduling (verification/python-protocols/scan_probes/money_scheduling/pure_checks.py)'
 
 - id: 'limits.billing_month_window'
   rule: 'A Pro user''s monthly cost allowance runs from their billing day to the next, falling back to the calendar month only when no billing day is known.'
@@ -92,7 +92,7 @@
   kind: boundary
   tool: crosshair
   harm: 'medium - a month that resets on the wrong day strands or over-grants usage'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-contracts/billing/billing_window_props.py'
 
 - id: 'limits.billing_day_short_month'
   rule: 'A billing day of 29-31 maps to a real instant in every month (February included), so the allowance month always has an end.'
@@ -101,7 +101,7 @@
   kind: boundary
   tool: crosshair
   harm: 'medium - a crash or a never-ending month for users who subscribed on the 31st'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-contracts/billing/billing_window_props.py'
 
 - id: 'limits.daily_budget_exact'
   rule: 'A run is let through one cent short of the daily cost budget and stopped once spend reaches it.'
@@ -173,7 +173,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'high - an unenforced path is unbounded LLM spend'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_plans_and_deployments.py'
 
 - id: 'limits.unenforced_deploy_counts_only'
   rule: 'On a deployment that does not enforce usage limits (self-host), usage and cost are still recorded but nothing is ever refused.'
@@ -182,7 +182,7 @@
   kind: boundary
   tool: crosshair
   harm: 'high - a self-hoster paywalled by their own instance'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_plans_and_deployments.py'
 
 - id: 'limits.heads_up_once_per_month'
   rule: 'The monthly heads-up is sent the first time a month enters the heads-up band, and at most once per allowance month.'
@@ -200,7 +200,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'low - no heads-up that month'
-  status: 'unchecked'
+  status: 'known-broken:19'
 
 - id: 'limits.limit_hit_captured_once_per_request'
   rule: 'A refused request captures exactly one limit-hit event and schedules at most one upsell, under the refused user''s own id.'

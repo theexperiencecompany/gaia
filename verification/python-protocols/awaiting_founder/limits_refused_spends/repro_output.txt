@@ -1,0 +1,2 @@
+passed=1 refused=1 day_counter=2 month_counter=1
+REPRODUCED
