@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from unittest.mock import AsyncMock
 
 import pytest
 from tests.brief_schedule_helpers import make_schedule
@@ -62,6 +63,7 @@ from app.models.briefing_state_models import (
 from app.models.conversation_log_models import NoticeLink
 from app.models.short_link_models import ShortLinkTargetType
 from app.models.user_models import UserDocument
+from app.services.briefing import pipeline
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import resolve_clock
 from app.services.briefing.editions import DAILY_FAMILY_WEIGHTS
@@ -201,6 +203,18 @@ class TestADailyBrief:
         assert world.stored().recipient_name is None
         assert world.pool is not None and world.pool.context.reader == UNNAMED_READER
         assert "Delivered" not in world.voice.await_args.args[1]
+
+    async def test_the_pool_carries_memorys_note_on_the_reader_it_read_for_that_user(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        profile = AsyncMock(return_value="Lives in Pune, runs a small design studio.")
+        monkeypatch.setattr(pipeline, "user_profile", profile)
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        profile.assert_awaited_once_with(USER)
+        assert world.pool is not None
+        assert world.pool.context.profile == "Lives in Pune, runs a small design studio."
 
     async def test_the_pool_is_composed_for_the_reader_on_their_day_beside_recent_openings(
         self, world: World
