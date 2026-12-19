@@ -207,6 +207,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: replay's own record of what already ran, carried verbatim to the
     #: executor since comms can't be trusted to transcribe it into its task.
     playbook_fallback: str | None
+    #: The run resumes after the user approved its step: the ticket that redeems it,
+    #: carried verbatim to the executor for the same reason.
+    approval_ticket: str | None
 
     # --- tracing ------------------------------------------------------------
     #: Stashed here so child agents spawned via ``asyncio.create_task`` re-emit
