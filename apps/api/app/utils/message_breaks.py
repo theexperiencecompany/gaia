@@ -240,8 +240,11 @@ def split_for_caption(text: str, *, limit: int) -> list[str]:
     current = ""
     for line in text.split("\n"):
         for piece in [line] if len(line) <= limit else _cut_words(line, limit):
-            candidate = f"{current}\n{piece}" if current else piece
-            if len(candidate) > limit and current.strip():
+            if not current.strip():
+                current = piece
+                continue
+            candidate = f"{current}\n{piece}"
+            if len(candidate) > limit:
                 parts.append(current.strip("\n"))
                 current = piece
             else:
