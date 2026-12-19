@@ -154,7 +154,10 @@ class InMemoryConnectedAppGrants:
             self.rows[grant.id] = grant
             return grant, True
         widened = held.model_copy(
-            update={"scopes": grant.scopes, "last_seen_at": grant.last_seen_at}
+            update={
+                "scopes": sorted({*held.scopes, *grant.scopes}),
+                "last_seen_at": grant.last_seen_at,
+            }
         )
         self.rows[held.id] = widened
         return widened, False
