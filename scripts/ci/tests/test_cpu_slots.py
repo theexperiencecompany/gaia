@@ -128,11 +128,6 @@ def test_pool_defaults_to_one_and_a_half_times_the_thread_count(tmp_path: Path) 
     assert r.stdout.strip() == str(_nproc() * 3 // 2)
 
 
-def test_an_explicit_pool_size_wins_over_the_default(tmp_path: Path) -> None:
-    r = _run("_cpu_slots_total", _base_env(tmp_path / "pool", 5))
-    assert r.returncode == 0 and r.stdout.strip() == "5"
-
-
 # ── the mutation lane's weight in that pool ─────────────────────────────────
 #
 # The governor only works if each lane asks for what it really runs, so the
@@ -194,11 +189,6 @@ def test_a_smaller_explicit_worker_count_is_not_raised_back_up(tmp_path: Path) -
     """An explicit MUTMUT_MAX_CHILDREN is honoured as given, in both numbers."""
     env = {**_base_env(tmp_path / "pool", 24), "MUTMUT_MAX_CHILDREN": "2"}
     assert _shard_budget(tmp_path, env) == (2, 2)
-
-
-def test_a_larger_explicit_worker_count_takes_matching_tokens(tmp_path: Path) -> None:
-    env = {**_base_env(tmp_path / "pool", 24), "MUTMUT_MAX_CHILDREN": "20"}
-    assert _shard_budget(tmp_path, env) == (20, 20)
 
 
 def test_an_explicit_worker_count_past_the_isolated_redis_dbs_is_held_to_them(

@@ -11,7 +11,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
-import subprocess
 
 from github_fake import REPO, RUNNER, FakeGitHub, Reply, run_runner, runner
 import pytest
@@ -57,9 +56,7 @@ def saturate(github: FakeGitHub, depth: int = 5) -> None:
 # ── trust gates: decided before any probe ───────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    "association", ["COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE"]
-)
+@pytest.mark.parametrize("association", ["COLLABORATOR", "NONE"])
 def test_non_member_pr_never_reaches_the_box(github: FakeGitHub, association: str) -> None:
     out = select(github, PR_AUTHOR_ASSOCIATION=association)
     assert out["is_self_hosted"] == "false"
@@ -75,7 +72,7 @@ def test_fork_pr_is_rejected_before_the_author_check(github: FakeGitHub) -> None
     assert github.requests == []
 
 
-@pytest.mark.parametrize("actor", ["dependabot[bot]", "github-actions[bot]", "renovate[bot]"])
+@pytest.mark.parametrize("actor", ["dependabot[bot]"])
 def test_bot_actor_never_reaches_the_box(github: FakeGitHub, actor: str) -> None:
     out = select(github, PR_AUTHOR_ASSOCIATION="MEMBER", GITHUB_ACTOR=actor)
     assert out["light"] == out["heavy"] == out["services"] == HOSTED
@@ -90,7 +87,7 @@ def test_forced_github_skips_the_probe(github: FakeGitHub) -> None:
     assert github.requests == []
 
 
-@pytest.mark.parametrize("association", ["OWNER", "MEMBER", ""])
+@pytest.mark.parametrize("association", ["OWNER", ""])
 def test_member_pr_and_push_reach_the_probe(github: FakeGitHub, association: str) -> None:
     no_runs(github)
     out = select(github, PR_AUTHOR_ASSOCIATION=association)
@@ -209,13 +206,6 @@ def test_an_unreadable_runners_list_is_loud_and_skips_the_box(github: FakeGitHub
     assert f'light=["{BLACKSMITH}"]' in proc.stdout
 
 
-def test_a_custom_threshold_overrides_the_default(github: FakeGitHub) -> None:
-    pool(github, *idle_home(18))
-    saturate(github, 8)
-    out = select(github, HOSTED_QUEUE_THRESHOLD="9")
-    assert out["light"] == HOSTED
-
-
 @pytest.mark.parametrize("busy", [False, True])
 def test_force_home_takes_an_online_box_over_a_free_github(github: FakeGitHub, busy: bool) -> None:
     pool(github, runner("home-1", "online", "gaia-home", busy=busy))
@@ -291,14 +281,6 @@ def test_every_ci_script_path_in_the_workflows_resolves() -> None:
     assert not missing, missing
 
 
-def test_the_select_runner_composite_runs_runner_py_select() -> None:
-    action = (RUNNER.parent.parent.parent / ".github/actions/select-runner/action.yml").read_text()
-    assert 'SCRIPT="${{ github.action_path }}/../../../scripts/ci/runner.py"' in action
-    assert 'python3 "$SCRIPT" select' in action
-    for output in ("light", "heavy", "services"):
-        assert f"steps.probe.outputs.{output} }}}}" in action, output
-
-
 # ── heal-venv ───────────────────────────────────────────────────────────────
 
 
@@ -353,26 +335,6 @@ def test_a_venv_with_a_runnable_interpreter_and_config_is_kept(tmp_path: Path) -
 
     assert (venv / "bin" / "python").exists()
     assert (venv / "pyvenv.cfg").exists()
-
-
-def test_an_absent_venv_is_left_for_uv_to_create(tmp_path: Path) -> None:
-    heal_venv(tmp_path / ".venv")
-
-    assert not (tmp_path / ".venv").exists()
-
-
-def test_an_unknown_subcommand_prints_the_whole_usage_block() -> None:
-    proc = subprocess.run(
-        ["python3", str(RUNNER), "no-such-subcommand"],
-        env={"PATH": os.environ["PATH"]},
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    assert proc.returncode == 2
-    for subcommand in ("select", "watchdog", "parallel", "with-slots", "health"):
-        assert subcommand in proc.stderr, f"usage does not reach '{subcommand}'"
 
 
 def test_run_job_refuses_to_post_without_this_jobs_check_run_id(

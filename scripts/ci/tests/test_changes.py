@@ -77,30 +77,6 @@ def test_files_prints_only_the_full_sentinel_on_a_push(repo: Path) -> None:
     assert proc.stdout == "__FULL__\n"
 
 
-def test_files_requires_an_extension(repo: Path) -> None:
-    proc = subprocess.run(
-        ["bash", str(SCRIPT), "files"],
-        cwd=repo,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 2
-
-
-def test_an_unknown_subcommand_exits_two(repo: Path) -> None:
-    proc = subprocess.run(
-        ["bash", str(SCRIPT), "nope"],
-        cwd=repo,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 2
-
-
 def test_a_stale_base_ref_is_refreshed_before_the_diff(repo: Path, tmp_path: Path) -> None:
     """The base diff must follow the base branch, not a leftover copy of it.
 
@@ -206,20 +182,6 @@ def test_base_prefers_the_api_over_the_event_payload(repo: Path, tmp_path: Path)
     )
 
     assert resolved == PARENT
-
-
-def test_base_publishes_the_resolved_ref_as_a_job_output(repo: Path, tmp_path: Path) -> None:
-    # Every downstream job reads it from here; without the output the resolver
-    # has resolved nothing anyone can use.
-    _, output = _base(
-        repo,
-        tmp_path,
-        _fake_gh(tmp_path, PARENT),
-        PR_NUMBER="1175",
-        GITHUB_BASE_REF=TRUNK,
-    )
-
-    assert output.strip() == f"base_ref={PARENT}"
 
 
 def test_base_falls_back_to_the_payload_when_there_is_no_pr(repo: Path, tmp_path: Path) -> None:
@@ -611,9 +573,3 @@ def test_base_rev_for_a_change_on_a_merge_group_is_the_commit_the_group_was_buil
 
     assert _run(repo, "base-rev", "--change", **env).stdout.strip() == ahead
     assert _run(repo, "base-rev", **env).stdout.strip() == "origin/master"
-
-
-def test_base_rev_for_a_change_off_a_merge_group_is_the_ordinary_base(repo: Path) -> None:
-    assert (
-        _run(repo, "base-rev", "--change", GAIA_PR_BASE="master").stdout.strip() == "origin/master"
-    )

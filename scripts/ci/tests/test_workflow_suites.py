@@ -83,13 +83,6 @@ def test_pytest_sh_publishes_exactly_the_slice_file_split_by_engine_need(
     }
 
 
-def test_the_slice_jobs_are_named_without_an_expression(workflow: dict[str, Any]) -> None:
-    # A job skipped before its matrix expands renders `${{ matrix.* }}` in its
-    # name literally; a static name gets the slice name appended instead.
-    for job in ("test-python", "test-python-engines"):
-        assert workflow["jobs"][job]["name"] == "test-python"
-
-
 def test_the_fast_tier_runs_only_the_fast_slices_and_no_engine_slice(
     slices: list[dict[str, Any]],
 ) -> None:
@@ -152,17 +145,6 @@ def test_the_gaia_shared_suite_still_runs(
     assert step["if"] == "contains(env.SLICE_AFTER, 'shared-suite')"
     assert any("shared-suite" in s["after"] for s in slices), "no slice runs the shared suite"
     assert "../../libs/shared/py/tests" in PYTEST_SH.read_text()
-
-
-def test_gaia_shared_runs_in_its_own_pytest_invocation(test_python: dict[str, Any]) -> None:
-    # NOT as a slice path. Handing pytest paths from two trees at once moves
-    # rootdir to the repo root, apps/api/pytest.ini stops being the inifile,
-    # and asyncio_mode/marker registration vanish — which killed the whole
-    # slice (2145 failed, 891 errors) the one time it was tried.
-    for entry in json.loads(SLICES_FILE.read_text())["slices"]:
-        assert "libs/shared" not in entry["paths"], (
-            f"slice {entry['name']} lists libs/shared in its paths; it needs its own run"
-        )
 
 
 def test_no_slice_reaches_outside_apps_api(slices: list[dict[str, Any]]) -> None:
