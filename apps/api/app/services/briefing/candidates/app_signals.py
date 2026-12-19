@@ -85,8 +85,8 @@ _QUESTION_ORDER = (
 
 
 def _mentions_a_goal(signal: Signal, goal_terms: Sequence[str]) -> bool:
-    words = f"{signal.title} {signal.kind} {signal.text or ''}".casefold()
-    return any(term.casefold() in words for term in goal_terms if term)
+    said = [signal.title, signal.kind, *([signal.text] if signal.text else [])]
+    return any(term.casefold() in part.casefold() for term in goal_terms if term for part in said)
 
 
 def _rank(
@@ -127,9 +127,9 @@ def _item_state(signal: Signal) -> ItemState:
     return ItemState.YOU if signal.question in _ASKS and not healthy else ItemState.NOTE
 
 
-def _merge_key(signal: Signal) -> str:
+def _merge_key(signal: Signal) -> tuple[str, ...]:
     """Name one thing the same in every app: its link, else its title in plain lowercase words."""
-    return signal.url or " ".join(TITLE_WORD.findall(signal.title.casefold()))
+    return (signal.url,) if signal.url else tuple(TITLE_WORD.findall(signal.title.casefold()))
 
 
 def _merged(ranked: Sequence[RememberedSignal]) -> list[RememberedSignal]:
@@ -137,7 +137,7 @@ def _merged(ranked: Sequence[RememberedSignal]) -> list[RememberedSignal]:
 
     Two records of one app are two things: only another app's record of the same thing merges.
     """
-    first_app: dict[str, str] = {}
+    first_app: dict[tuple[str, ...], str] = {}
     kept: list[RememberedSignal] = []
     for item in ranked:
         key = _merge_key(item.signal)
@@ -148,7 +148,7 @@ def _merged(ranked: Sequence[RememberedSignal]) -> list[RememberedSignal]:
 
 
 def app_signal_candidates(
-    remembered: Sequence[RememberedSignal], clock: UserClock, goal_terms: Sequence[str] = ()
+    remembered: Sequence[RememberedSignal], clock: UserClock, goal_terms: Sequence[str]
 ) -> list[BriefCandidate]:
     """Return one candidate per thing the apps hold, most urgent first, duplicates across apps merged."""
     return [

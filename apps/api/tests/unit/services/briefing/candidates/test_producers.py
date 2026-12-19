@@ -647,7 +647,7 @@ class TestAppSignals:
         )
 
         [found] = app_signal_candidates(
-            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK
+            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK, ()
         )
 
         assert (found.app, found.source, found.importance) == (
@@ -684,7 +684,7 @@ class TestAppSignals:
             last_state="Todo",
         )
 
-        [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK)
+        [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK, ())
 
         assert (found.moved, found.is_repeat) == (False, True)
 
@@ -695,7 +695,7 @@ def test_a_row_from_an_apps_first_read_is_never_news() -> None:
         integration_id="slack", app="Slack", external_id="C1-9", kind="alert", title="prod stuck"
     )
 
-    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK)
+    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK, ())
 
     assert found.is_news is False
     assert "already open when GAIA first read Slack" in found.detail
@@ -720,7 +720,7 @@ def test_only_the_newest_row_of_a_thread_is_offered() -> None:
     elsewhere = _slack("p3", created=NOW - timedelta(hours=9), thread="C-dev")
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK
+        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK, ()
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p2", "p3"]
@@ -762,7 +762,7 @@ def _touched_at(
 )
 def test_an_unshown_row_is_never_dropped_for_its_age(row: RememberedSignal, news: bool) -> None:
     """Founder rule (Dec 19): no recency cutoff; what deserves attention shows whatever its age."""
-    [found] = app_signal_candidates([row], CLOCK)
+    [found] = app_signal_candidates([row], CLOCK, ())
 
     assert found.is_news is news
 
@@ -773,7 +773,7 @@ def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() 
     newer = _slack("p2", created=NOW - timedelta(hours=1))
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK
+        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK, ()
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p0", "p2"]
@@ -783,7 +783,7 @@ def test_of_two_rows_of_a_thread_touched_at_one_moment_the_first_read_stays() ->
     at = NOW - timedelta(hours=1)
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK
+        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK, ()
     )
 
     assert [c.signal.external_id for c in found if c.signal is not None] == ["p1"]
@@ -851,6 +851,7 @@ def test_app_signals_lead_with_the_scouts_urgent_then_the_recently_moved() -> No
             github("overdue", datetime(2026, 3, 1, tzinfo=UTC), SignalImportance.HIGH),
         ],
         CLOCK,
+        (),
     )
 
     assert [c.ref.external_id for c in found if c.ref is not None] == [
@@ -1152,7 +1153,7 @@ def test_an_apps_figures_reach_the_line_the_brief_reads() -> None:
         figures={"remaining_credits": 480.0, "used_percent": 4.0},
     )
 
-    [found] = app_signal_candidates([RememberedSignal(signal=signal)], CLOCK)
+    [found] = app_signal_candidates([RememberedSignal(signal=signal)], CLOCK, ())
 
     assert "figures: remaining credits 480, used percent 4" in found.detail
 
@@ -1184,6 +1185,7 @@ def test_records_rank_by_what_they_ask_then_their_state_and_due_date_never_the_a
             _record("soon", question=LearnQuestion.NEEDS_ME, due_at=NOW + timedelta(hours=3)),
         ],
         CLOCK,
+        (),
     )
 
     assert [c.ref.external_id for c in found if c.ref] == [
@@ -1205,6 +1207,26 @@ def test_a_record_naming_a_goal_ranks_above_one_that_does_not() -> None:
     assert [c.ref.external_id for c in found if c.ref] == ["b", "a"]
 
 
+def test_a_goal_named_only_in_a_records_text_still_ranks_it_first() -> None:
+    found = app_signal_candidates(
+        [_record("a", title="Fix the login"), _record("b", title="Draft", text="for the YC deck")],
+        CLOCK,
+        goal_terms=("YC",),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["b", "a"]
+
+
+def test_the_larger_amount_ranks_first_and_a_record_with_none_last() -> None:
+    found = app_signal_candidates(
+        [_record("none"), _record("small", amount=0.5), _record("large", amount=900.0)],
+        CLOCK,
+        (),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["large", "small", "none"]
+
+
 def test_one_thing_in_two_apps_is_one_line_from_the_more_urgent() -> None:
     """A Vercel failure email and the Manufact alert for the same deploy were two lines."""
     link = "https://vercel.com/acme/deploy/7"
@@ -1217,6 +1239,7 @@ def test_one_thing_in_two_apps_is_one_line_from_the_more_urgent() -> None:
             _record("t3", "Linear", title="Deploy 7 failed"),
         ],
         CLOCK,
+        (),
     )
 
     assert [(c.app, c.ref.external_id) for c in found if c.ref] == [
@@ -1226,7 +1249,7 @@ def test_one_thing_in_two_apps_is_one_line_from_the_more_urgent() -> None:
 
 
 def test_each_record_says_which_question_it_answers() -> None:
-    [found] = app_signal_candidates([_record("a", question=LearnQuestion.BROKEN)], CLOCK)
+    [found] = app_signal_candidates([_record("a", question=LearnQuestion.BROKEN)], CLOCK, ())
 
     assert "answers: what is broken or at risk" in found.detail
 
@@ -1247,7 +1270,7 @@ def test_a_record_waits_on_the_user_only_when_its_question_asks_and_its_state_ag
 ) -> None:
     """Dec 18 replay: five PostHog alerts showing not_firing read as "retry"."""
     [found] = app_signal_candidates(
-        [_record("a1", "PostHog", question=question, state=state)], CLOCK
+        [_record("a1", "PostHog", question=question, state=state)], CLOCK, ()
     )
 
     assert found.state is item_state
