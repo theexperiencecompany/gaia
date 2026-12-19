@@ -90,7 +90,7 @@ BRIEFING_SPECS: tuple[CollectionSpec, ...] = (
         Rules(
             normalisers=(current_spelling,),
             references=(OWNED, Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP)),
-            # Replay failures were counted per user; app states replaced the count (0016).
+            # Replay failures were counted per user; app states replaced the count (0017).
             dropped=frozenset({"failed_user_ids"}),
         ),
     ),
