@@ -1,7 +1,7 @@
 """Code mode's sandbox side: the stdlib gaia client and per-invocation env.
 
-Bash-driven scripting has no approval gate by design, so the token's security
-is layered instead of gated:
+An agent run's scripting has no approval gate by design (an app's run_code token
+is gated in dispatch), so the token's security is layered instead of gated:
 
 - Per-invocation mint, per-process delivery: each command gets its own token via
   commands.run(envs=...), set on that process only; nothing hits disk.
@@ -11,15 +11,19 @@ is layered instead of gated:
   audit entry per call, enforced on the callback route.
 - Kill switch: unsetting SANDBOX_EXECUTE_TOKEN_SECRET invalidates every token.
 
-Residual accepted risk: for the token's lifetime, code in the user's sandbox can
-call the user's tools without a per-action approval.
+Residual accepted risk: for an agent run token's lifetime, code in the user's
+sandbox can call the user's tools without a per-action approval.
 """
+
+from dataclasses import dataclass
 
 from langchain_core.runnables import RunnableConfig
 
 from app.agents.tools.execute.effect import run_effect
+from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
 from app.constants.execute import (
+    APP_RUN_DIR,
     SANDBOX_CLIENT_DIR,
     SANDBOX_EXECUTE_CLIENT_TIMEOUT_BUFFER_SECONDS,
     SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS,
@@ -66,9 +70,16 @@ def _post(url_env: str, payload: dict) -> dict:
         return json.loads(response.read().decode())
 
 
-def execute(tool_name: str, data: dict | None = None):
-    """Run a GAIA tool. Returns the parsed JSON result or raises GaiaToolError."""
-    body = _post("GAIA_EXECUTE_URL", {"tool_name": tool_name, "data": data or {}})
+def execute(tool_name: str, data: dict | None = None, idempotency_key: str | None = None):
+    """Run a GAIA tool. Returns the parsed JSON result or raises GaiaToolError.
+
+    A connected app's script sends the same idempotency_key when retrying a call that
+    changes data: a repeat returns the first run's result instead of acting twice.
+    """
+    payload = {"tool_name": tool_name, "data": data or {}}
+    if idempotency_key is not None:
+        payload["idempotency_key"] = idempotency_key
+    body = _post("GAIA_EXECUTE_URL", payload)
     if not body.get("ok"):
         raise GaiaToolError(json.dumps(body.get("error"), indent=2))
     return body["output"]
@@ -112,9 +123,29 @@ def render_sandbox_client_source(*, tool_docs_dir: str, schema_cache_ttl_seconds
     )
 
 
-GAIA_SANDBOX_CLIENT_SOURCE = render_sandbox_client_source(
+@dataclass(frozen=True)
+class SandboxLayout:
+    """Where code mode keeps its files in a sandbox: the gaia client, its schema cache, the workdir and run logs."""
+
+    client_dir: str
+    tool_docs_dir: str
+    workdir: str
+    runs_dir: str
+
+
+# The user's own sandbox, under /workspace where their agent and its docs look.
+WORKSPACE_LAYOUT = SandboxLayout(
+    client_dir=SANDBOX_CLIENT_DIR,
     tool_docs_dir=SANDBOX_TOOL_DOCS_DIR,
-    schema_cache_ttl_seconds=SANDBOX_SCHEMA_CACHE_TTL_SECONDS,
+    workdir=WORKSPACE_ROOT,
+    runs_dir=runs_log_dir(),
+)
+# An outside app's throwaway sandbox, which has no /workspace of the user's to keep them in.
+APP_RUN_LAYOUT = SandboxLayout(
+    client_dir=f"{APP_RUN_DIR}/.gaia",
+    tool_docs_dir=f"{APP_RUN_DIR}/.gaia/tools",
+    workdir=APP_RUN_DIR,
+    runs_dir=f"{APP_RUN_DIR}/.gaia/runs",
 )
 
 
@@ -122,9 +153,13 @@ def sandbox_execute_enabled() -> bool:
     return bool(settings.SANDBOX_EXECUTE_TOKEN_SECRET and settings.SANDBOX_EXECUTE_CALLBACK_URL)
 
 
-async def seed_execute_client(sbx: CodingSandbox) -> None:
-    """Write the gaia client into the sandbox (idempotent, one round-trip)."""
-    await sbx.files.write(f"{SANDBOX_CLIENT_DIR}/gaia.py", GAIA_SANDBOX_CLIENT_SOURCE)
+async def seed_execute_client(sbx: CodingSandbox, layout: SandboxLayout) -> None:
+    """Write the gaia client into the layout's client dir (idempotent, one round-trip)."""
+    source = render_sandbox_client_source(
+        tool_docs_dir=layout.tool_docs_dir,
+        schema_cache_ttl_seconds=SANDBOX_SCHEMA_CACHE_TTL_SECONDS,
+    )
+    await sbx.files.write(f"{layout.client_dir}/gaia.py", source)
 
 
 def agent_run_grant(
@@ -148,10 +183,13 @@ def agent_run_grant(
         subagent_id=configurable.get("subagent_id"),
         scoped_tool_names=scoped_tool_names,
         effect=run_effect(configurable),
+        app=None,
     )
 
 
-def mint_execute_env(grant: ExecuteGrant, *, command_timeout_seconds: int) -> dict[str, str]:
+def mint_execute_env(
+    grant: ExecuteGrant, *, command_timeout_seconds: int, layout: SandboxLayout
+) -> dict[str, str]:
     """Build the env one command runs with so its scripts can call GAIA tools.
 
     The grant rides in the token, so the caller's scope and effect hold on the
@@ -169,5 +207,5 @@ def mint_execute_env(grant: ExecuteGrant, *, command_timeout_seconds: int) -> di
         # under /sandbox), so one configured callback URL covers both.
         "GAIA_SCHEMA_URL": execute_url.rsplit("/", 1)[0] + "/tool-schema",
         "GAIA_EXECUTE_TOKEN": token,
-        "PYTHONPATH": SANDBOX_CLIENT_DIR,
+        "PYTHONPATH": layout.client_dir,
     }

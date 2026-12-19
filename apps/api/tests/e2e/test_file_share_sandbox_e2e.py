@@ -139,6 +139,7 @@ class TestSandboxTokenBudgetChain:
                 user_id="u1",
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=600,
         )
@@ -171,6 +172,7 @@ class TestSandboxTokenBudgetChain:
                 user_id="u1",
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=600,
         )
@@ -180,6 +182,7 @@ class TestSandboxTokenBudgetChain:
                 user_id="u1",
                 run_id="run-2",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=600,
         )
@@ -212,6 +215,7 @@ class TestSandboxTokenBudgetChain:
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=600,
         )

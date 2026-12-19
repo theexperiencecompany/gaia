@@ -1,8 +1,9 @@
-"""Run one script in the foreground of the user's sandbox, with code mode's gaia client armed.
+"""Run one script in the foreground of a sandbox, with code mode's gaia client armed.
 
-The bash tool and any other caller that starts a script share this: the code-mode gates,
-the per-run execute token, the foreground run with its exit-code metric, the full-output
-log, and the head/tail truncation of what comes back.
+The bash tool (in the user's own sandbox) and run_code (an outside app's script, in a
+throwaway sandbox) share this: the code-mode gates, the per-run execute token, the
+foreground run with its exit-code metric, the full-output log, and the head/tail
+truncation of what comes back.
 """
 
 from __future__ import annotations
@@ -11,19 +12,28 @@ import asyncio
 from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass
+from typing import TypeAlias
 
 from e2b import CommandExitException, TimeoutException
 from prometheus_client import Counter
 
-from app.agents.workspace.paths import runs_log_dir
-from app.constants.sandbox import BASH_MAX_COMMAND_LENGTH
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
+from app.constants.sandbox import (
+    BASH_DEFAULT_TIMEOUT_SECONDS,
+    BASH_MAX_COMMAND_LENGTH,
+    EPHEMERAL_SANDBOX_GRACE_SECONDS,
+)
+from app.decorators.rate_limiting import enforce_tiered_limit
 from app.services.feature_flags import is_code_mode_enabled
 from app.services.sandbox.execute_client import (
+    APP_RUN_LAYOUT,
+    SandboxLayout,
     mint_execute_env,
     sandbox_execute_enabled,
     seed_execute_client,
 )
-from app.services.sandbox.execute_token import ExecuteGrant
+from app.services.sandbox.execute_token import AppRun, ExecuteGrant
+from app.services.sandbox.lifecycle import acquire_ephemeral_sandbox
 from app.services.sandbox.local_sandbox import CodingSandbox
 from app.utils.errors import AppError
 from app.utils.output_limiter import truncate_head_tail
@@ -66,6 +76,16 @@ class ScriptExited:
     log_path: str
 
 
+@dataclass(frozen=True)
+class ScriptTimedOut:
+    """A script still running at its deadline; the sandbox killed it."""
+
+    timeout_seconds: int
+
+
+ScriptResult: TypeAlias = ScriptExited | ScriptTimedOut
+
+
 class ScriptTimeoutError(RuntimeError):
     """The foreground script ran past its deadline: an expected outcome, not a tool fault."""
 
@@ -83,6 +103,18 @@ class CodeModeDisabledError(AppError):
             why=why,
             fix=fix,
             status_code=status_code,
+        )
+
+
+class InvalidScriptError(AppError):
+    """The script breaks a limit every sandbox command holds to; nothing ran."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            message=f"{reason}. Nothing ran.",
+            why=reason,
+            fix=f"Send a non-empty script of at most {BASH_MAX_COMMAND_LENGTH} characters",
+            status_code=422,
         )
 
 
@@ -117,16 +149,20 @@ async def code_mode_refusal(user_id: str) -> CodeModeDisabledError | None:
 
 
 async def arm_code_mode(
-    sbx: CodingSandbox, grant: ExecuteGrant, *, command_timeout_seconds: int
+    sbx: CodingSandbox,
+    grant: ExecuteGrant,
+    *,
+    command_timeout_seconds: int,
+    layout: SandboxLayout,
 ) -> dict[str, str]:
-    """Seed the gaia client into the sandbox and mint the env one command runs with.
+    """Seed the gaia client into the sandbox's layout and mint the env one command runs with.
 
     The token carries the grant stamped with this sandbox's id, and lives only as long
     as the command's timeout (see execute_client.py's threat model).
     """
-    await seed_execute_client(sbx)
+    await seed_execute_client(sbx, layout)
     stamped = grant.model_copy(update={"sandbox_id": getattr(sbx, "sandbox_id", None)})
-    return mint_execute_env(stamped, command_timeout_seconds=command_timeout_seconds)
+    return mint_execute_env(stamped, command_timeout_seconds=command_timeout_seconds, layout=layout)
 
 
 def _bucket_exit_code(code: int | None, timed_out: bool) -> str:
@@ -173,6 +209,7 @@ async def run_foreground(
     command: ScriptCommand,
     envs: dict[str, str] | None = None,
     *,
+    layout: SandboxLayout,
     on_stdout: OutputChunkHandler | None = None,
     on_stderr: OutputChunkHandler | None = None,
 ) -> ScriptExited:
@@ -209,7 +246,7 @@ async def run_foreground(
         raise
 
     _record_exit_code(exit_code, timed_out=False)
-    log_path = f"{runs_log_dir()}/{command.run_id}.log"
+    log_path = f"{layout.runs_dir}/{command.run_id}.log"
     await _persist_run_log(sbx, log_path, stdout, stderr)
     capped_stdout = truncate_head_tail(stdout)
     capped_stderr = truncate_head_tail(stderr)
@@ -220,3 +257,51 @@ async def run_foreground(
         truncated=capped_stdout != stdout or capped_stderr != stderr,
         log_path=log_path,
     )
+
+
+async def run_script(
+    *,
+    user_id: str,
+    script: str,
+    run_id: str,
+    grant_id: str,
+) -> ScriptResult:
+    """Run an outside app's script in its own sandbox, held to the app's grant as it then stands.
+
+    The sandbox holds none of the user's files and is deleted afterwards. Raises InvalidScriptError,
+    CodeModeDisabledError, RateLimitExceededException (run_code quota, cost budget) or
+    SandboxRateLimitError (sandbox creation limit) before any sandbox exists.
+    """
+    reason = script_refusal(script)
+    if reason is not None:
+        raise InvalidScriptError(reason)
+    refusal = await code_mode_refusal(user_id)
+    if refusal is not None:
+        raise refusal
+    await enforce_tiered_limit(user_id, CONNECTED_APP_RUN_CODE_FEATURE_KEY)
+    command = ScriptCommand(
+        run_id=run_id,
+        script=script,
+        cwd=APP_RUN_LAYOUT.workdir,
+        timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS,
+    )
+    grant = ExecuteGrant(
+        user_id=user_id,
+        run_id=run_id,
+        scoped_tool_names=None,
+        effect=None,
+        app=AppRun(grant_id=grant_id),
+    )
+    try:
+        async with acquire_ephemeral_sandbox(
+            user_id, lifetime_seconds=command.timeout_seconds + EPHEMERAL_SANDBOX_GRACE_SECONDS
+        ) as sbx:
+            envs = await arm_code_mode(
+                sbx,
+                grant,
+                command_timeout_seconds=command.timeout_seconds,
+                layout=APP_RUN_LAYOUT,
+            )
+            return await run_foreground(sbx, command, envs, layout=APP_RUN_LAYOUT)
+    except ScriptTimeoutError as e:
+        return ScriptTimedOut(timeout_seconds=e.timeout_seconds)
