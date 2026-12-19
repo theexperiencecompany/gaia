@@ -103,6 +103,9 @@ class World:
     announced: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     finished_handoffs: set[str] = field(default_factory=set)
+    #: The batch ids that took and released a browser-step lease.
+    leases_taken: list[str] = field(default_factory=list)
+    leases_finished: list[str] = field(default_factory=list)
     #: The browser steps a batch took out of the queue, which their live records still describe.
     taken_handoffs: dict[str, PendingHandoffAsk] = field(default_factory=dict)
     released: list[str] = field(default_factory=list)
@@ -175,14 +178,17 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         assert user_id == USER
         return f"run-chat-of-{owner_id}"
 
-    async def take_handoffs(user_id: str) -> dict[str, PendingHandoffAsk]:
+    async def take_handoffs(user_id: str, batch_id: str) -> dict[str, PendingHandoffAsk]:
         assert user_id == USER
-        state.taken_handoffs, state.handoffs = dict(state.handoffs), {}
+        state.leases_taken.append(batch_id)
+        if not state.taken_handoffs:
+            state.taken_handoffs, state.handoffs = dict(state.handoffs), {}
         return dict(state.taken_handoffs)
 
-    async def restore_handoffs(user_id: str, asks: dict[str, PendingHandoffAsk]) -> None:
+    async def finish_handoffs(user_id: str, batch_id: str) -> None:
         assert user_id == USER
-        state.handoffs.update(asks)
+        state.leases_finished.append(batch_id)
+        state.taken_handoffs = {}
 
     async def reaches(user_id: str) -> ChatChannel | InApp:
         assert user_id == USER
@@ -202,7 +208,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         patch(f"{MODULE}.conversation_repository.find_workflow_conversation_id", new=todo_chat),
         patch(f"{MODULE}.workflow_repository.get_for_user", new=get_workflow),
         patch(f"{MODULE}.take_handoff_asks", new=take_handoffs),
-        patch(f"{MODULE}.restore_handoff_asks", new=restore_handoffs),
+        patch(f"{MODULE}.finish_handoff_asks", new=finish_handoffs),
         patch(f"{MODULE}.brief_carries_today", new=state.carries),
         patch(f"{MODULE}.hold_for_brief", new=state.hold),
         patch(f"{MODULE}.resolve_proactive_target", new=reaches),
@@ -256,6 +262,19 @@ async def test_a_tell_is_sent_to_the_inbox_and_the_chat_app(
     assert {call.kwargs["reply_to"] for call in world.address.await_args_list} == {
         f"telegram:{USER}"
     }
+
+
+async def test_a_question_is_addressed_to_the_chat_before_its_message_goes(world: World) -> None:
+    """A reply sent the moment the message lands must already find the question addressed to that chat."""
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    order: list[str] = []
+    world.address.side_effect = lambda *args, **kwargs: order.append("address")
+    world.told.side_effect = lambda *args, **kwargs: order.append("told")
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert order == ["address", "told"]
 
 
 async def test_with_no_chat_app_the_questions_are_answered_in_gaia_and_nothing_is_addressed(
@@ -423,17 +442,23 @@ async def test_a_browser_step_that_ended_before_the_batch_is_not_told(world: Wor
     assert world.handoffs == {}
 
 
-async def test_a_batch_that_fails_puts_the_browser_steps_it_took_back_for_the_retry(
+async def test_a_retried_batch_tells_the_browser_steps_it_held_and_leaves_newer_ones_to_their_own_batch(
     world: World,
 ) -> None:
-    """A second batch reading the steps while the first held them told each twice."""
+    """A retry that took a step queued meanwhile built a second Tell, so the first step was told twice."""
     world.handoffs = {"h1": _step("Solve the captcha", "chat-9")}
     world.told.side_effect = ConnectionError("queue down")
 
     with pytest.raises(Retry):
         await deliver_ask_batch(CTX, USER)
+    world.handoffs["h2"] = _step("Enter the code", "chat-8")
+    world.told.side_effect = None
+    await deliver_ask_batch({**CTX, "job_try": 2}, USER)
 
-    assert list(world.handoffs) == ["h1"]
+    told = world.told.await_args.args[0]
+    assert [f.step for f in told.facts if isinstance(f, BrowserAsk)] == ["Solve the captcha"]
+    assert list(world.handoffs) == ["h2"]
+    assert (world.leases_taken, world.leases_finished) == (["batch-1", "batch-1"], ["batch-1"])
 
 
 async def test_three_runs_hitting_the_same_signed_out_integration_are_one_sign_in_fact(
@@ -519,6 +544,19 @@ async def test_a_question_about_connecting_stays_when_the_integration_does_not_r
     world.asks = [_ask(1)]
     world.delivery = {"todo-1": WorkflowDelivery.NOW}
     world.open_waits = [unqueued]
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert [f.kind for f in _tell(world).facts] == ["question"]
+
+
+async def test_a_connection_wait_not_yet_queued_is_not_a_sign_in_already_told(world: World) -> None:
+    """Only a connection wait already told (SENT) stands for a told sign-in; an unqueued one does not."""
+    paired = _ask(1).model_copy(update={"connects_integration": "posthog"})
+    world.asks = [paired]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.open_waits = [_signed_out(1).model_copy(update={"announcement": None})]
+    world.expired = {"posthog"}
 
     await deliver_ask_batch(CTX, USER)
 
@@ -841,15 +879,15 @@ async def test_a_chat_waiters_sign_in_names_its_own_chat(world: World) -> None:
     assert _tell(world).conversation_id == "chat-7"
 
 
-async def test_asks_that_name_no_chat_are_refused_rather_than_told_without_context(
+async def test_a_sign_in_whose_run_has_no_chat_is_still_told_without_a_conversation(
     world: World,
 ) -> None:
     world.asks = [_signed_out(1)]
     with patch(
         f"{MODULE}.conversation_repository.find_todo_conversation_id", AsyncMock(return_value=None)
     ):
-        with pytest.raises(Retry) as retried:
-            await deliver_ask_batch(CTX, USER)
+        await deliver_ask_batch(CTX, USER)
 
-    assert str(retried.value.__cause__) == "an ask batch whose asks name no conversation"
-    world.told.assert_not_awaited()
+    tell = _tell(world)
+    assert tell.conversation_id is None
+    assert [f.kind for f in tell.facts] == ["account_signed_out"]

@@ -9,7 +9,7 @@ run_executor_background.
 import asyncio
 from datetime import UTC, datetime
 import time
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
@@ -51,6 +51,7 @@ from app.services.conversation.work_log import (
     record_gaia_stop,
     record_work_started,
 )
+from app.services.hil.answer_check import load_said_turn
 from app.services.hil.open_items import chat_question_answered
 from app.services.hil.question_reply import confirms_irreversible
 from app.services.question_service import close_question
@@ -218,14 +219,16 @@ async def call_executor(
 
     # The question closes only when the message passes the open-item reason check; any other message
     # is a new request and the question stays open.
-    said = base_configurable.get("user_request") or ""
-    question = (
+    answered = (
         await _question_answered_by(user_id, conversation_id, for_messages, answer_words, choice)
         if answer_words
         else None
     )
-    # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
-    confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
+    question = None if answered is None else answered.question
+    # An irreversible action is confirmed only by a plain, fresh yes, in the message that answered.
+    confirmed = answered is not None and confirms_irreversible(
+        answered.question, answered.message, datetime.now(UTC)
+    )
     composed_task = compose_executor_brief(
         task if question is None else question_answered_brief(question.subject_name, task),
         acceptance_criteria,
@@ -264,21 +267,28 @@ async def call_executor(
     return dispatched
 
 
+class _Answered(NamedTuple):
+    """An open question an answer closes, and the user's own message that answered it."""
+
+    question: WaitDocument
+    message: str
+
+
 async def _question_answered_by(
     user_id: str,
     conversation_id: str,
     for_messages: list[int],
     answer_words: str,
     choice: str | None,
-) -> WaitDocument | None:
-    """Return the open question the answer words close, read from the newest handled message that holds them."""
+) -> _Answered | None:
+    """Return the open question the answer words close with the message that answered it, read from the newest handled message that holds them."""
     for seq in reversed(for_messages):
-        if (
-            question := await chat_question_answered(
-                user_id, conversation_id, seq, answer_words, choice
-            )
-        ) is not None:
-            return question
+        question = await chat_question_answered(user_id, conversation_id, seq, answer_words, choice)
+        if question is not None:
+            said = await load_said_turn(conversation_id, user_id, seq)
+            # pragma: no mutate start — any text that is no plain yes confirms nothing
+            return _Answered(question, said.message.text if said else "")
+            # pragma: no mutate end
     return None
 
 

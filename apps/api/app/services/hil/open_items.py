@@ -192,7 +192,7 @@ async def chat_question_answered(
     asked = [
         question
         for question in await _open_questions(user_id, conversation_id)
-        if question.waiter is WaiterKind.CHAT
+        if question.waiter is WaiterKind.CHAT and question.waiter_id == conversation_id
     ]
     offering = [
         question
