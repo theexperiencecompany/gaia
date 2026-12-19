@@ -687,7 +687,7 @@ async def test_the_view_shows_where_the_agent_points_and_clicks() -> None:
     await _settle()
 
     cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
-    assert cursors[-1] == {"type": "cursor", "x": 121, "y": 341, "clicks": 1}
+    assert cursors[-1] == {"type": "cursor", "x": 121, "y": 341, "clicks": 1, "pressed": True}
     run.viewer.leave()
     await run.finish()
 
@@ -716,5 +716,41 @@ async def test_a_viewer_joining_late_is_not_shown_a_stale_pointer() -> None:
     await _settle()
 
     assert [message for message in run.viewer.sent if message["type"] == "cursor"] == []
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_press_the_viewer_joined_after_is_not_sent_as_a_new_one() -> None:
+    run = _Run()
+    for _ in range(5):
+        run.session.move_pointer(5, 6, pressed=True)
+    await run.start()
+    await _settle()
+
+    run.session.move_pointer(7, 8, pressed=False)
+    await _settle()
+    run.session.move_pointer(9, 10, pressed=True)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert [(c["clicks"], c["pressed"]) for c in cursors] == [(5, False), (6, True)]
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_move_made_while_the_view_connects_is_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = _Run()
+    opened = screencast._open_stream
+
+    async def _open_after_a_move(*args: Any, **kwargs: Any) -> Any:
+        run.session.move_pointer(30, 40, pressed=False)
+        return await opened(*args, **kwargs)
+
+    monkeypatch.setattr(screencast, "_open_stream", _open_after_a_move)
+    await run.start()
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert [(c["x"], c["y"]) for c in cursors] == [(30, 40)]
     run.viewer.leave()
     await run.finish()

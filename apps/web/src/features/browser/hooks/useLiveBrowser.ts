@@ -4,16 +4,20 @@ import type {
   BrowserFrameMessage,
   BrowserLiveInputMessage,
 } from "@/types/features/browserTaskTypes";
-import { LIVE_VIEW_SESSION_GONE_CLOSE_CODE } from "../constants";
+import {
+  LIVE_CURSOR_IDLE_MS,
+  LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
+} from "../constants";
 import { useLiveInput } from "./useLiveInput";
 
 export type LiveStatus = "connecting" | "live" | "closed";
 
-/** GAIA's pointer: x and y are fractions of the page (0 to 1); `clicks` grows with each press. */
+/** GAIA's pointer: x and y are fractions of the page (0 to 1); `pressed` marks an update carrying a new press, and `clicks` counts them. */
 export interface LiveCursor {
   x: number;
   y: number;
   clicks: number;
+  pressed: boolean;
 }
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
@@ -51,6 +55,12 @@ export function useLiveBrowser(
 
   // Where GAIA's pointer is, as fractions of the page so it holds at any size.
   const [cursor, setCursor] = useState<LiveCursor | null>(null);
+  // Lives here, not in the overlay, which unmounts while the user has control and
+  // would otherwise count its remount as fresh pointing.
+  const cursorIdleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(cursorIdleTimer.current), []);
 
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
@@ -126,7 +136,17 @@ export function useLiveBrowser(
       }
       if (msg.type === "cursor") {
         const { w, h } = cssSizeRef.current;
-        setCursor({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
+        setCursor({
+          x: msg.x / w,
+          y: msg.y / h,
+          clicks: msg.clicks,
+          pressed: msg.pressed,
+        });
+        clearTimeout(cursorIdleTimer.current);
+        cursorIdleTimer.current = setTimeout(
+          () => setCursor(null),
+          LIVE_CURSOR_IDLE_MS,
+        );
         return;
       }
       if (msg.type !== "frame") return;
