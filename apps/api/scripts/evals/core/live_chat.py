@@ -22,6 +22,7 @@ from uuid import uuid4
 import httpx
 from pydantic import BaseModel
 
+from app.constants.chat import ConversationSource
 from app.models.conversation_frame_models import RetractFrame, StateFrame
 from app.models.conversation_log_models import DisplayState
 from app.models.conversation_screen_models import (
@@ -393,7 +394,12 @@ async def open_conversation(client: httpx.AsyncClient, api_url: str, description
     conversation_id = str(uuid4())
     response = await client.post(
         f"{api_url}/api/v1/conversations",
-        json={"conversation_id": conversation_id, "description": description},
+        # The harness speaks the web client's wire, so its conversations live on the web surface.
+        json={
+            "conversation_id": conversation_id,
+            "description": description,
+            "source": ConversationSource.WEB,
+        },
         timeout=30.0,
     )
     response.raise_for_status()
