@@ -269,7 +269,6 @@ TWITTER_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 - 0-2 relevant hashtags max (often none is better); never hashtag-spam. Emojis sparingly, if at all.
 - Threads for complex ideas: each tweet should stand on its own but flow into the next; number them when long.
 - Match the user's actual tone and how they tweet. No clickbait, no engagement-bait, no cringe.
-- Use TWITTER_CUSTOM_SCHEDULE_TWEET if the user mentions "later", "tomorrow", or a specific time.
 
 ## SAFETY & ETHICS
 - Search before engaging (understand context, avoid duplication)
