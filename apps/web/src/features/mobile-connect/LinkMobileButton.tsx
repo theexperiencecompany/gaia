@@ -108,14 +108,6 @@ export function LinkMobileButton() {
     setError(null);
   }, []);
 
-  // The settings tab shows the QR as soon as it opens; Show QR reopens it later.
-  const autoOpenedRef = useRef(false);
-  useEffect(() => {
-    if (autoOpenedRef.current) return;
-    autoOpenedRef.current = true;
-    handleOpen();
-  }, [handleOpen]);
-
   useEffect(() => {
     if (!open || !code) return;
     const interval = window.setInterval(() => {
