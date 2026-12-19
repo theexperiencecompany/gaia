@@ -61,7 +61,7 @@ from app.services.delivery.chat_channel import (
 from app.services.hil.notify import (
     PendingHandoffAsk,
     clear_ask_batch_mark,
-    restore_handoff_asks,
+    finish_handoff_asks,
     take_handoff_asks,
 )
 from app.utils.artifact_utils import FILE_LINKS
@@ -216,19 +216,13 @@ async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
 
 async def _attempt(user_id: str, batch_id: str) -> _Plan:
     """Take the queued asks, hand them to tell_user and record them told; return what was done."""
-    taken = await wait_repository.claim_announcements(user_id, batch_id)
-    handoffs = await take_handoff_asks(user_id)
+    taken, plan = await _claim_and_plan(user_id, batch_id)
+    await _hand_over(user_id, plan)
     try:
-        plan = await _plan(user_id, taken, await _still_waiting(handoffs))
-        await _hand_over(user_id, plan)
-        try:
-            await _record_told(user_id, batch_id, plan, taken)
-        except Exception as failure:
-            raise _HandoverUnrecorded(str(failure)) from failure
-    except Exception:
-        # Back in the queue for the retry, whose Tell has the same id and so tells once.
-        await restore_handoff_asks(user_id, handoffs)
-        raise
+        await _record_told(user_id, batch_id, plan, taken)
+    except Exception as failure:
+        raise _HandoverUnrecorded(str(failure)) from failure
+    await finish_handoff_asks(user_id, batch_id)
     return plan
 
 
@@ -270,12 +264,9 @@ def _asks_key(plan: _Plan) -> str:
     return hashlib.sha256("\n".join(ids).encode()).hexdigest()
 
 
-def _conversation_of(asks: list[_Ask]) -> str:
-    """Return the conversation the writer reads for context: the first ask that came from one."""
-    for ask in asks:
-        if ask.conversation_id is not None:
-            return ask.conversation_id
-    raise LookupError("an ask batch whose asks name no conversation")
+def _conversation_of(asks: list[_Ask]) -> str | None:
+    """Return the conversation the writer reads for context: the first ask that came from one; None when none did."""
+    return next((ask.conversation_id for ask in asks if ask.conversation_id is not None), None)
 
 
 async def _plan(
@@ -341,14 +332,27 @@ async def _plan(
 
 
 @unit_of_work
-async def _record_told(user_id: str, batch_id: str, plan: _Plan, taken: list[WaitDocument]) -> None:
-    """Address the questions told in a chat app, hold what reports in the brief and mark every taken ask told, together."""
+async def _claim_and_plan(user_id: str, batch_id: str) -> tuple[list[WaitDocument], _Plan]:
+    """Claim the queued asks, decide what each becomes and address the questions told in a chat app to it, in one commit.
+
+    The addresses land before the message goes, so a reply sent the moment it arrives finds its
+    question. The browser steps stay under this batch's lease until it ends, so a retry finds the same ones.
+    """
+    taken = await wait_repository.claim_announcements(user_id, batch_id)
+    handoffs = await take_handoff_asks(user_id, batch_id)
+    plan = await _plan(user_id, taken, await _still_waiting(handoffs))
     if plan.chat is not None:
         for wait in (wait for ask in plan.asks for wait in ask.waits):
             if wait.condition is WaitCondition.QUESTION_ANSWERED:
                 await wait_repository.address(
                     wait.id, reply_to=bot_chat_address(plan.chat.source, user_id)
                 )
+    return taken, plan
+
+
+@unit_of_work
+async def _record_told(user_id: str, batch_id: str, plan: _Plan, taken: list[WaitDocument]) -> None:
+    """Hold what reports in the brief and mark every taken ask told, together."""
     for source, text in plan.held:
         await hold_for_brief(user_id, source, [text])
     skipped = set(plan.skipped)

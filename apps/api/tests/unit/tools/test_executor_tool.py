@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequen
 from datetime import UTC, datetime, timedelta
 import json
 import re
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
@@ -115,6 +116,10 @@ DEFAULT_TEST_INTENT = ExecutorIntent(
 )
 
 
+#: What the user said in the message under test: the one a closing answer is read from.
+_SPOKEN: dict[str, str] = {"text": ""}
+
+
 async def call_executor_with(
     config: RunnableConfig,
     task: str,
@@ -132,6 +137,7 @@ async def call_executor_with(
     kwargs.setdefault("time_horizon", DEFAULT_TEST_INTENT.time_horizon)
     kwargs.setdefault("tool_call_id", "call_1")
     kwargs.setdefault("for_messages", [1])
+    _SPOKEN["text"] = str(config.get("configurable", {}).get("user_request") or "")
     return await run_call_executor(
         config=config,
         task=task,
@@ -316,7 +322,11 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
         assert via == "reply"
         return questions.pop(question.subject_id, None) is not None
 
+    async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SimpleNamespace:
+        return SimpleNamespace(message=SimpleNamespace(text=_SPOKEN["text"]))
+
     monkeypatch.setattr(executor_tool, "chat_question_answered", chat_question_answered)
+    monkeypatch.setattr(executor_tool, "load_said_turn", load_said_turn)
     monkeypatch.setattr(executor_tool, "close_question", close_question)
     return questions
 
@@ -525,6 +535,50 @@ class TestIrreversibleApprovalNeedsAnAsk:
 
         assert IRREVERSIBLE_APPROVED_BRIEF in first
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in second
+
+    async def test_the_yes_that_answered_confirms_even_when_a_later_message_joined_the_run(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Message 7 said yes and message 8 joined its run: the run's request is message 8's."""
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+
+        said = AsyncMock(return_value=SimpleNamespace(message=SimpleNamespace(text="yes")))
+        monkeypatch.setattr(executor_tool, "load_said_turn", said)
+        await call_executor_with(
+            config=await turn_config(user_request="and email Sam the receipt"),
+            task="delete all 3 todos",
+            irreversible_approved=True,
+            for_messages=[7, 8],
+            answer_words="yes",
+        )
+        await drain_background_tasks()
+
+        assert IRREVERSIBLE_APPROVED_BRIEF in str(spawned_runs[-1]["task"])
+        said.assert_awaited_once_with(CONVERSATION_ID, "user-1", 8)
+
+    async def test_an_answering_message_that_cannot_be_read_confirms_nothing(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+        monkeypatch.setattr(executor_tool, "load_said_turn", AsyncMock(return_value=None))
+
+        await call_executor_with(
+            config=await turn_config(user_request="yes"),
+            task="delete all 3 todos",
+            irreversible_approved=True,
+            answer_words="yes",
+        )
+        await drain_background_tasks()
+
+        assert IRREVERSIBLE_UNAPPROVED_BRIEF in str(spawned_runs[-1]["task"])
 
     @pytest.mark.parametrize(
         "dispatched",
