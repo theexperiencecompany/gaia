@@ -70,7 +70,7 @@ import subprocess
 import sys
 from typing import Any
 
-from lib.github import GitHub, GitHubError, field_of, records, text_of
+from lib.github import GitHub, GitHubError, ci_event, field_of, records, text_of
 
 MAP_VERSION = 1
 
@@ -654,7 +654,7 @@ def cmd_retry_scope(args: argparse.Namespace) -> int:
     out.unlink(missing_ok=True)
     label = f"test impact retry ({slice_name})"
 
-    if os.environ.get("GITHUB_EVENT_NAME") != RETRY_EVENT:
+    if ci_event() != RETRY_EVENT:
         print(f"{label}: no retry — only a {RETRY_EVENT} run retries")
         return 0
     failed = _failed_tests(Path(args.lastfailed))

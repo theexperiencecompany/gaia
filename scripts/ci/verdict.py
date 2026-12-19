@@ -2096,18 +2096,28 @@ def cmd_reuse_plan(args: list[str]) -> int:
 # ---------------------------------------------------------------------------
 
 QUEUE_EVENT = "merge_group"
+# gitea-mq tests a batch on a gitea-mq/ branch (a push run) and fast-forwards
+# master to that same SHA, so a green push run there is the queue's verdict.
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+
+
+def _is_queue_run(run: Json) -> bool:
+    event = run.get("event")
+    branch = run.get("head_branch")
+    return event == QUEUE_EVENT or (
+        event == "push" and isinstance(branch, str) and branch.startswith(QUEUE_BRANCH_PREFIX)
+    )
 
 
 def _queue_pass(gh: GitHub, repo: str, workflow: str, sha: str) -> Json | None:
-    """Return a successful merge_group run of workflow on sha from this repo, or None."""
+    """Return a successful merge-queue run of workflow on sha from this repo, or None."""
     listing = gh.get(
-        f"repos/{repo}/actions/workflows/{workflow}/runs"
-        f"?event={QUEUE_EVENT}&head_sha={sha}&status=success&per_page=20"
+        f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={sha}&status=success&per_page=50"
     )
     for run in records(listing, "workflow_runs"):
         head_repo = run.get("head_repository")
         if (
-            run.get("event") == QUEUE_EVENT
+            _is_queue_run(run)
             and run.get("head_sha") == sha
             and run.get("conclusion") == "success"
             and isinstance(head_repo, dict)
@@ -2127,7 +2137,7 @@ def cmd_queue_verified(args: list[str]) -> int:
     try:
         run = _queue_pass(GitHub.from_env(), opts.repo, opts.workflow, opts.sha)
     except GitHubError as err:
-        print(f"::warning::queue-verified: merge_group runs are unreadable ({err}) — full tier")
+        print(f"::warning::queue-verified: merge-queue runs are unreadable ({err}) — full tier")
         run = None
     run_id = str(field_of(run, "id", int)) if run else ""
     run_url = text_of(run, "html_url") if run else ""
@@ -2138,7 +2148,7 @@ def cmd_queue_verified(args: list[str]) -> int:
     if run:
         print(f"queue-verified: {opts.sha[:12]} passed the merge queue in run {run_id} ({run_url})")
     else:
-        print(f"queue-verified: no green {QUEUE_EVENT} run on {opts.sha[:12]} — full tier")
+        print(f"queue-verified: no green merge-queue run on {opts.sha[:12]} — full tier")
     return 0
 
 

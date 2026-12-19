@@ -507,7 +507,7 @@ install_gitleaks() {
 # which hid a fixture key a merged branch brought into #1723 until the master push.
 secrets_range() {
   local root="$1" base
-  if [[ "${GITHUB_EVENT_NAME:-}" == "push" ]]; then
+  if [[ "${CI_EVENT:-${GITHUB_EVENT_NAME:-}}" == "push" ]]; then
     base="${PUSH_BEFORE_SHA:-}"
     [[ "$base" =~ ^[0-9a-f]{40}$ && "$base" != "0000000000000000000000000000000000000000" ]] \
       || ci_die "secrets: a push needs PUSH_BEFORE_SHA, the commit the push moved from (got '${base}')"

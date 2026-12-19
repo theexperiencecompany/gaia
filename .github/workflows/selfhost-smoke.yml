@@ -57,7 +57,7 @@ jobs:
         if: github.event_name == 'merge_group'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
         run: bash scripts/ci/changes.sh base
 
       - name: Ask nx which checks this change reaches

@@ -233,6 +233,55 @@ def test_only_older_active_runs_are_cancelled(github: FakeGitHub) -> None:
     assert cancelled == ["90", "91"]
 
 
+def test_a_gitea_mq_batch_run_cancels_the_runs_of_batch_branches_gitea_mq_deleted(
+    github: FakeGitHub,
+) -> None:
+    """A bisected or landed batch's branch is deleted, but its push run keeps a runner busy."""
+    # Every active push run of ci.yml; the later, narrower route answers this branch's own listing.
+    github.on(
+        "GET",
+        r"/actions/workflows/ci.yml/runs$",
+        Reply(
+            200,
+            {
+                "workflow_runs": [
+                    {"id": 90, "status": "in_progress", "head_branch": "gitea-mq/batch/7"},
+                    {"id": 91, "status": "in_progress", "head_branch": "gitea-mq/batch/8"},
+                    {"id": 92, "status": "in_progress", "head_branch": "feat/x"},
+                    {"id": 100, "status": "in_progress", "head_branch": "gitea-mq/batch/9"},
+                ]
+            },
+        ),
+        query={"event": "push"},
+    )
+    github.on(
+        "GET",
+        r"/actions/workflows/ci.yml/runs$",
+        Reply(200, {"workflow_runs": []}),
+        query={"branch": "gitea-mq/batch/9"},
+    )
+    github.on(
+        "GET",
+        r"/git/matching-refs/heads/gitea-mq/$",
+        Reply(
+            200, [{"ref": "refs/heads/gitea-mq/batch/8"}, {"ref": "refs/heads/gitea-mq/batch/9"}]
+        ),
+    )
+    github.on("POST", r"/runs/\d+/force-cancel$", Reply(202, {}))
+    proc = run_runner(
+        "cancel-superseded",
+        env=github.env(
+            GITHUB_RUN_ID="100",
+            GITHUB_WORKFLOW_REF="theexperiencecompany/gaia/.github/workflows/ci.yml@refs/heads/gitea-mq/batch/9",
+            GITHUB_REF_NAME="gitea-mq/batch/9",
+            GITHUB_EVENT_NAME="push",
+        ),
+    )
+    assert proc.returncode == 0, proc.stderr
+    cancelled = [r.path.split("/")[-2] for r in github.requests if r.method == "POST"]
+    assert cancelled == ["90"]
+
+
 def test_a_superseded_master_run_is_force_cancelled_so_its_always_jobs_never_run(
     github: FakeGitHub,
 ) -> None:
@@ -353,7 +402,7 @@ def queue_cancel(
             GITHUB_WORKFLOW_REF=f"theexperiencecompany/gaia/.github/workflows/ci.yml@refs/heads/{QUEUE_REF}",
             GITHUB_REF_NAME=QUEUE_REF,
             GITHUB_EVENT_NAME="merge_group",
-            MERGE_GROUP_BASE_REF="refs/heads/master",
+            QUEUE_BASE_REF="refs/heads/master",
         ),
     )
 

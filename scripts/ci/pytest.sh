@@ -310,7 +310,7 @@ cmd_flake_gate() {
   # --rerun-show-tracebacks prints each first attempt's failure: without it only the
   # rerun's is shown, and a rerun that fails differently hides why the test failed.
   local flaky=(--reruns 1 --rerun-show-tracebacks) rc out
-  case "${GITHUB_EVENT_NAME:-}" in
+  case "${CI_EVENT:-${GITHUB_EVENT_NAME:-}}" in
     merge_group | push) ;;
     *) flaky+=(--fail-on-flaky) ;;
   esac

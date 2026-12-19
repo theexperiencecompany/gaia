@@ -72,6 +72,11 @@ def text_of(doc: Json, key: str) -> str:
     return value
 
 
+def ci_event(default: str = "") -> str:
+    """Return the event this run acts on: ci.yml's CI_EVENT (merge_group on a gitea-mq branch push), else GITHUB_EVENT_NAME."""
+    return os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME") or default
+
+
 def _objects(items: list[object], where: str) -> list[Json]:
     out: list[Json] = []
     for item in items:

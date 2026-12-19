@@ -83,8 +83,12 @@ def test_the_run_resolves_the_real_base_once(named_workflow: tuple[str, dict[str
     env = resolver[0].get("env", {})
     assert "GITHUB_TOKEN" in env
     assert "pull_request.number" in str(env.get("PR_NUMBER", ""))
-    # A merge group has no PR number: its base is the queue's target branch.
-    assert "merge_group.base_ref" in str(env.get("MERGE_GROUP_BASE_REF", ""))
+    # A queue run has no PR number: its base is the queue's target branch, set
+    # once for the whole workflow so a gitea-mq batch push gets master too.
+    queue_base = str(workflow.get("env", {}).get("QUEUE_BASE_REF", ""))
+    assert "merge_group.base_ref" in queue_base
+    assert "refs/heads/gitea-mq/" in queue_base
+    assert "QUEUE_BASE_REF" not in env, "a step-level override would blank it on a gitea-mq push"
 
 
 def test_the_resolved_base_is_published_as_a_job_output(

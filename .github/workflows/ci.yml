@@ -50,7 +50,9 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [master]
+    # gitea-mq/**: the merge queue's batch and merge branches (gitea-mq, on the
+    # Oracle VM). A push there is a queue run, exactly like merge_group.
+    branches: [master, "gitea-mq/**"]
   workflow_dispatch:
     inputs:
       force_home:
@@ -97,8 +99,17 @@ env:
   # push/PR/merge_group → the lib's default; a dispatch may override it (e.g.
   # 999 to disable for before/after measurement).
   GAIA_CPU_TOKENS: ${{ inputs.cpu_tokens || '' }}
+  # The event every step and script acts on: a push to a gitea-mq batch or
+  # merge branch is a merge-queue run, so it is `merge_group`, exactly like
+  # GitHub's own queue. Scripts read CI_EVENT (falling back to
+  # GITHUB_EVENT_NAME off this workflow); job-level conditions, which cannot
+  # read env, read detect's ci_event output.
+  CI_EVENT: ${{ startsWith(github.ref, 'refs/heads/gitea-mq/') && 'merge_group' || github.event_name }}
+  # The branch a queue run lands on (a gitea-mq branch always targets master).
+  QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref || (startsWith(github.ref, 'refs/heads/gitea-mq/') && 'refs/heads/master') || '' }}
   # The commit a merge group was built on; `changes.sh base-rev --change` diffs against it.
-  MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+  # Empty on a gitea-mq branch: a batch is one change against master.
+  QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
 
 jobs:
   # ── Runner selection (control plane, never queues behind what it routes) ──
@@ -136,7 +147,6 @@ jobs:
       - name: Cancel superseded runs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}
         run: python3 scripts/ci/runner.py cancel-superseded
 
       - name: Select runner
@@ -203,6 +213,8 @@ jobs:
       statuses: write # stack-scope posts the deferral; reuse-plan reads each check's last status
     outputs:
       tier: ${{ steps.tier.outputs.tier }}
+      # CI_EVENT, for job-level conditions, which cannot read env.
+      ci_event: ${{ steps.tier.outputs.ci_event }}
       # The PR stacked on this one that deferred it (deferred tier only).
       stack_child: ${{ steps.stack.outputs.stack_child }}
       # The green merge_group run a verified master push relies on (empty otherwise).
@@ -247,7 +259,7 @@ jobs:
       # Before the tier: a master push the merge queue already passed checks nothing again.
       - name: Did the merge queue already pass this commit
         id: queue
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/verdict.py queue-verified --repo "$GITHUB_REPOSITORY" --workflow ci.yml --sha "$GITHUB_SHA"
@@ -268,14 +280,15 @@ jobs:
         env:
           TIER: ${{ github.event_name == 'pull_request' && (steps.stack.outputs.scope == 'deferred' && 'deferred' || 'fast') || steps.queue.outputs.queue_run != '' && 'verified' || 'full' }}
         shell: bash
-        run: echo "tier=$TIER" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          echo "tier=$TIER" | tee -a "$GITHUB_OUTPUT"
+          echo "ci_event=$CI_EVENT" | tee -a "$GITHUB_OUTPUT"
 
       - name: Resolve the base every lane diffs against
         id: base
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}
         run: bash scripts/ci/changes.sh base
 
       - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
@@ -669,7 +682,7 @@ jobs:
           python3 scripts/ci/analytics.py sync-loop-alert --apply
       - name: Read the files the live PostHog project is synced to
         continue-on-error: true
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:analytics-check') && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]'
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:analytics-check') && env.CI_EVENT != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
@@ -683,7 +696,7 @@ jobs:
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:analytics-check') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]'
         env:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
-          LIVE: ${{ github.event_name != 'push' && runner.temp || '' }}
+          LIVE: ${{ env.CI_EVENT != 'push' && runner.temp || '' }}
         run: python3 scripts/ci/analytics.py check ${LIVE:+--live-catalog "$LIVE/live-catalog.json" --live-actions "$LIVE/live-actions.json"}
       # Every status run-job did not post (a step's check, a skip, a lost post),
       # a verdict per failed check, then the job's.
@@ -1113,7 +1126,7 @@ jobs:
           # PR selection diffs from the impact map's commit, which test_impact.py
           # fetches when depth 200 does not reach it; the merge queue's
           # regression-proof needs the group's base commit.
-          fetch-depth: ${{ !(startsWith(runner.name, 'gaia-home-') || github.event_name == 'merge_group') && (github.event_name == 'pull_request' && 200 || 1) || 0 }}
+          fetch-depth: ${{ !(startsWith(runner.name, 'gaia-home-') || env.CI_EVENT == 'merge_group') && (github.event_name == 'pull_request' && 200 || 1) || 0 }}
       - uses: ./.github/actions/setup-python-test-env
         with:
           node: ${{ env.SLICE_NODE }}
@@ -1148,7 +1161,7 @@ jobs:
       # queue fetches the map too, only to tell whether a failure is one its
       # diff cannot reach (`test_impact.py retry-scope`, in `pytest.sh slice`).
       - name: Fetch test impact map
-        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
+        if: (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/test_impact.py fetch
@@ -1169,7 +1182,7 @@ jobs:
           COVERAGE: ${{ github.event_name != 'pull_request' && '1' || '' }}
           COVERAGE_FILE: .coverage.${{ matrix.slice }}
           COV_CONTEXT: ${{ github.event_name != 'pull_request' && 'test' || '' }}
-          HYPOTHESIS_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'ci' || 'ci-full' }}
+          HYPOTHESIS_PROFILE: ${{ (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && 'ci' || 'ci-full' }}
           # serial lanes get -n 0 (the expression engine treats the string "0"
           # as falsy, hence the explicit flag); the box gets its static share,
           # a GitHub-hosted runner the count detected on the VM it landed on.
@@ -1200,7 +1213,7 @@ jobs:
       # services this slice has; lint-python's ci:regression-proof proves the
       # rest on every push. Its own verdict uploads below.
       - name: Changed regression tests must fail on base
-        if: ${{ !cancelled() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') }}
         working-directory: apps/api
         env:
           GAIA_VERDICT_DIR: ${{ runner.temp }}/regression-proof-verdicts
@@ -1237,7 +1250,7 @@ jobs:
         if: always()
         run: bash scripts/ci/test-services.sh down
       - name: Upload the regression-proof verdict
-        if: ${{ always() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ always() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') }}
         uses: ./.github/actions/upload-verdict
         with:
           status: ${{ job.status }}
@@ -1664,7 +1677,7 @@ jobs:
   # would target a ref that is gone in minutes.
   changelog-sync:
     needs: [detect, ts-build-test]
-    if: ${{ !cancelled() && github.event_name != 'merge_group' && needs.detect.outputs.tier != 'deferred' }}
+    if: ${{ !cancelled() && needs.detect.outputs.ci_event != 'merge_group' && needs.detect.outputs.tier != 'deferred' }}
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
