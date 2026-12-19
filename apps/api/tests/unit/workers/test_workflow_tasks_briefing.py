@@ -72,13 +72,16 @@ class _Pipelines:
         self.release = AsyncMock()
         self.told_failed = AsyncMock(return_value=True)
         self.user = UserDocument(id=USER_ID, email="ada@example.com")
+        self.users = AsyncMock(
+            side_effect=lambda user_id: self.user if user_id == USER_ID else None
+        )
 
     def patches(self) -> list:
         return [
             patch(f"{RUNS}.run_brief", self.run),
             patch(f"{RUNS}.release_after_daily_run", self.release),
             patch(f"{RUNS}.tell_brief_failed", self.told_failed),
-            patch(f"{RUNS}.user_repository.get", AsyncMock(return_value=self.user)),
+            patch(f"{RUNS}.user_repository.get", self.users),
         ]
 
 
