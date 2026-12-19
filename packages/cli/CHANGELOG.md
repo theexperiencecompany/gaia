@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.9.0...cli-v0.10.0) (2026-12-19)
+
+
+### Features
+
+* **db:** move GAIA from MongoDB to Postgres ([#2232](https://github.com/theexperiencecompany/gaia/issues/2232)) ([9d2225d](https://github.com/theexperiencecompany/gaia/commit/9d2225da82a0eff2816f0d0dd4524be9319a8511))
+
+
+### Bug Fixes
+
+* **security:** harden auth, sandboxes, SSRF and secret handling ([#2280](https://github.com/theexperiencecompany/gaia/issues/2280)) ([b7575e5](https://github.com/theexperiencecompany/gaia/commit/b7575e595edf6f2cd366ea65575b2fb8b6f1d527))
+
 ## [0.9.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.8.0...cli-v0.9.0) (2026-12-06)
 
 

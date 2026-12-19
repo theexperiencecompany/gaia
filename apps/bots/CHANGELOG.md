@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.2.0](https://github.com/theexperiencecompany/gaia/compare/bots-v2.1.0...bots-v2.2.0) (2026-12-19)
+
+
+### Features
+
+* **billing:** truthful subscription state, customer portal, history and invoices ([#2260](https://github.com/theexperiencecompany/gaia/issues/2260)) ([fd8630c](https://github.com/theexperiencecompany/gaia/commit/fd8630c16a03d9187c4804e8797b282b39486c54))
+* **bots:** mark iMessage messages as read ([#2266](https://github.com/theexperiencecompany/gaia/issues/2266)) ([9070895](https://github.com/theexperiencecompany/gaia/commit/90708958afd871a393042a6fefa9f8a1037b7b9a))
+* **bots:** mark iMessage messages as read when GAIA receives them ([9070895](https://github.com/theexperiencecompany/gaia/commit/90708958afd871a393042a6fefa9f8a1037b7b9a))
+* **bots:** remove web search widget and Gmail thread view from all bots (web only), prefer direct tools over browser ([#2257](https://github.com/theexperiencecompany/gaia/issues/2257)) ([42500e1](https://github.com/theexperiencecompany/gaia/commit/42500e1d30d7b2ae240380d0db21592fa10bb94e))
+* **db:** move GAIA from MongoDB to Postgres ([#2232](https://github.com/theexperiencecompany/gaia/issues/2232)) ([9d2225d](https://github.com/theexperiencecompany/gaia/commit/9d2225da82a0eff2816f0d0dd4524be9319a8511))
+* **integrations:** learn the user from every connected app account ([#2223](https://github.com/theexperiencecompany/gaia/issues/2223)) ([16a229f](https://github.com/theexperiencecompany/gaia/commit/16a229fde3468929d7c4691d95737d286df0d8e5))
+* maintenance mode for the database cutover ([#2226](https://github.com/theexperiencecompany/gaia/issues/2226)) ([9e5a75d](https://github.com/theexperiencecompany/gaia/commit/9e5a75d91e544a97d4154377e7b9eea13c4ffe14))
+
+
+### Bug Fixes
+
+* **hil:** a plain yes or no with several approvals open is left to the chat agent ([#2253](https://github.com/theexperiencecompany/gaia/issues/2253)) ([f7b8e40](https://github.com/theexperiencecompany/gaia/commit/f7b8e40f59b422105f9a3b0ec4f0a045238e5607))
+* **notifications:** todo run reports reach the user only as the AI write-up; reminders and pause notices are plain ([#2236](https://github.com/theexperiencecompany/gaia/issues/2236)) ([d179e27](https://github.com/theexperiencecompany/gaia/commit/d179e27dc5ba44a6c8739ec0a0fe8aaf9f7504be))
+
 ## [2.1.0](https://github.com/theexperiencecompany/gaia/compare/bots-v2.0.0...bots-v2.1.0) (2026-12-06)
 
 

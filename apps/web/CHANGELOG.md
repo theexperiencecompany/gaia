@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.30.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.29.0...web-v0.30.0) (2026-12-19)
+
+
+### Features
+
+* **billing:** truthful subscription state, customer portal, history and invoices ([#2260](https://github.com/theexperiencecompany/gaia/issues/2260)) ([fd8630c](https://github.com/theexperiencecompany/gaia/commit/fd8630c16a03d9187c4804e8797b282b39486c54))
+* **briefing:** read every connected app every brief and say what it couldn't read ([#2270](https://github.com/theexperiencecompany/gaia/issues/2270)) ([4fdd56d](https://github.com/theexperiencecompany/gaia/commit/4fdd56de6e215b69de061008d8eb353bdc91f7d8))
+* **db:** move GAIA from MongoDB to Postgres ([#2232](https://github.com/theexperiencecompany/gaia/issues/2232)) ([9d2225d](https://github.com/theexperiencecompany/gaia/commit/9d2225da82a0eff2816f0d0dd4524be9319a8511))
+* **hil:** replies reach the right open item; drafted workflows are created by approving them ([#2237](https://github.com/theexperiencecompany/gaia/issues/2237)) ([f47c798](https://github.com/theexperiencecompany/gaia/commit/f47c798159e137f4864ad7deb750c9305b2db5b8))
+* **integrations:** learn the user from every connected app account ([#2223](https://github.com/theexperiencecompany/gaia/issues/2223)) ([16a229f](https://github.com/theexperiencecompany/gaia/commit/16a229fde3468929d7c4691d95737d286df0d8e5))
+* maintenance mode for the database cutover ([#2226](https://github.com/theexperiencecompany/gaia/issues/2226)) ([9e5a75d](https://github.com/theexperiencecompany/gaia/commit/9e5a75d91e544a97d4154377e7b9eea13c4ffe14))
+* **seo:** add brand icons across AEO marketing pages ([#2336](https://github.com/theexperiencecompany/gaia/issues/2336)) ([a179837](https://github.com/theexperiencecompany/gaia/commit/a179837ffbae19194a81e47aefac857675fbc37e))
+* **seo:** add markdown variants for public pages and retitle high-impression pages ([#2335](https://github.com/theexperiencecompany/gaia/issues/2335)) ([8b3c9ba](https://github.com/theexperiencecompany/gaia/commit/8b3c9baee19fd53eaa393e4cd478296008b9957b))
+* **seo:** add Town sponsored placements to two marketing articles ([#2334](https://github.com/theexperiencecompany/gaia/issues/2334)) ([88bed3f](https://github.com/theexperiencecompany/gaia/commit/88bed3f5559d39cfaba6487ea8138e69459b6ac3))
+* **seo:** comparison pages for 30 assistants AI answers name instead of GAIA, snippet and licence-wording fixes ([#2343](https://github.com/theexperiencecompany/gaia/issues/2343)) ([205b533](https://github.com/theexperiencecompany/gaia/commit/205b5332bfbf71f8e1b969457465f5fa0aa3a7cd))
+* **seo:** guides for the money queries, one guide family, retitles for zero-click pages ([#2340](https://github.com/theexperiencecompany/gaia/issues/2340)) ([4ca0276](https://github.com/theexperiencecompany/gaia/commit/4ca027677ea5774f50804a964f692f9c9b521d61))
+* **verification:** model-check the chat view, bot reactions, onboarding and stream backoff with TLA-ts ([#2345](https://github.com/theexperiencecompany/gaia/issues/2345)) ([21922bf](https://github.com/theexperiencecompany/gaia/commit/21922bf2ddbb03cb9c9ff664bff73ad55e6dcc71))
+
+
+### Bug Fixes
+
+* **notifications:** todo run reports reach the user only as the AI write-up; reminders and pause notices are plain ([#2236](https://github.com/theexperiencecompany/gaia/issues/2236)) ([d179e27](https://github.com/theexperiencecompany/gaia/commit/d179e27dc5ba44a6c8739ec0a0fe8aaf9f7504be))
+* **security:** harden auth, sandboxes, SSRF and secret handling ([#2280](https://github.com/theexperiencecompany/gaia/issues/2280)) ([b7575e5](https://github.com/theexperiencecompany/gaia/commit/b7575e595edf6f2cd366ea65575b2fb8b6f1d527))
+* **web:** blog images fill the article and close cleanly; worker smoke ignores other origins ([#2281](https://github.com/theexperiencecompany/gaia/issues/2281)) ([24a934b](https://github.com/theexperiencecompany/gaia/commit/24a934b0436c7e195474eccca07fcf90e57a5282))
+* **web:** blog images fill the article and close cleanly; worker smoke ignores other origins; less repetitive exam revision copy ([24a934b](https://github.com/theexperiencecompany/gaia/commit/24a934b0436c7e195474eccca07fcf90e57a5282))
+* **web:** blog post links show a site icon to signed-out readers ([#2261](https://github.com/theexperiencecompany/gaia/issues/2261)) ([4c62aa1](https://github.com/theexperiencecompany/gaia/commit/4c62aa1ba0207feaf6a691946362be381f303ed7))
+* **web:** signed-out blog readers get link previews for GitHub links ([#2277](https://github.com/theexperiencecompany/gaia/issues/2277)) ([f59f375](https://github.com/theexperiencecompany/gaia/commit/f59f375ae753e1256fd454edcbadc55778685e6e))
+* **web:** upgrade livekit-client to 2.26.3 before Chrome 160 ([#2256](https://github.com/theexperiencecompany/gaia/issues/2256)) ([d5f3a37](https://github.com/theexperiencecompany/gaia/commit/d5f3a37b747d35d852ca8c45e895178e6675478e))
+* **web:** upgrade livekit-client to 2.26.3 before Chrome 160 breaks media subscription ([d5f3a37](https://github.com/theexperiencecompany/gaia/commit/d5f3a37b747d35d852ca8c45e895178e6675478e))
+
 ## [0.29.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.28.0...web-v0.29.0) (2026-12-08)
 
 

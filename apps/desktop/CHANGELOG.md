@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.10.0...desktop-v0.10.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **security:** harden auth, sandboxes, SSRF and secret handling ([#2280](https://github.com/theexperiencecompany/gaia/issues/2280)) ([b7575e5](https://github.com/theexperiencecompany/gaia/commit/b7575e595edf6f2cd366ea65575b2fb8b6f1d527))
+
 ## [0.10.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.9.0...desktop-v0.10.0) (2026-12-08)
 
 
