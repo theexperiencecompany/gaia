@@ -26,8 +26,7 @@ from app.services.hil.classification import (
 from app.services.hil.prompts import TOOL_CLASSIFY_PROMPT
 from app.services.hil.tool_key import MCPToolIdentity
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
-
-from .conftest import make_tool
+from tests.factories import make_tool
 
 MODULE = "app.services.hil.classification"
 

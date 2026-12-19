@@ -1,38 +1,40 @@
 """execute_client — the bash-driven code-mode env: seeded client, scoped token."""
 
+from collections.abc import Iterator
 import json
 import re
 import types
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
+from app.config.settings import settings
 from app.constants.execute import (
     SANDBOX_CLIENT_DIR,
     SANDBOX_EXECUTE_CLIENT_TIMEOUT_BUFFER_SECONDS,
     SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS,
 )
 from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS
-from app.services.sandbox import execute_client, execute_token
+from app.services.sandbox import execute_client
 from app.services.sandbox.execute_client import (
     GAIA_SANDBOX_CLIENT_SOURCE,
     mint_execute_env,
     sandbox_execute_enabled,
     seed_execute_client,
 )
-from app.services.sandbox.execute_token import verify_execute_token
+from app.services.sandbox.execute_token import SandboxExecuteClaims, verify_sandbox_token
 
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 URL = "https://api.test/api/v1/sandbox/execute"
-CONFIG = {"configurable": {"user_id": "u1", "stream_id": "s1"}}
+CONFIG: RunnableConfig = {"configurable": {"user_id": "u1", "stream_id": "s1"}}
 
 
 @pytest.fixture(autouse=True)
-def _configured():
+def _configured() -> Iterator[None]:
     with (
-        patch.object(execute_client.settings, "SANDBOX_EXECUTE_TOKEN_SECRET", SECRET),
-        patch.object(execute_client.settings, "SANDBOX_EXECUTE_CALLBACK_URL", URL),
-        patch.object(execute_token.settings, "SANDBOX_EXECUTE_TOKEN_SECRET", SECRET),
+        patch.object(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", SECRET),
+        patch.object(settings, "SANDBOX_EXECUTE_CALLBACK_URL", URL),
     ):
         yield
 
@@ -41,9 +43,9 @@ def _configured():
 class TestExecuteClient:
     def test_enabled_requires_both_settings(self) -> None:
         assert sandbox_execute_enabled() is True
-        with patch.object(execute_client.settings, "SANDBOX_EXECUTE_CALLBACK_URL", None):
+        with patch.object(settings, "SANDBOX_EXECUTE_CALLBACK_URL", None):
             assert sandbox_execute_enabled() is False
-        with patch.object(execute_client.settings, "SANDBOX_EXECUTE_TOKEN_SECRET", None):
+        with patch.object(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", None):
             assert sandbox_execute_enabled() is False
 
     async def test_seed_writes_client_into_the_sandbox(self) -> None:
@@ -68,7 +70,7 @@ class TestExecuteClient:
         assert env["GAIA_EXECUTE_URL"] == URL
         assert env["GAIA_SCHEMA_URL"] == "https://api.test/api/v1/sandbox/tool-schema"
         assert env["PYTHONPATH"] == SANDBOX_CLIENT_DIR
-        claims = verify_execute_token(env["GAIA_EXECUTE_TOKEN"])
+        claims = verify_sandbox_token(env["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims)
         assert claims.user_id == "u1"
         assert claims.run_id == "run-abc"
         assert claims.stream_id == "s1"
@@ -88,7 +90,7 @@ class TestExecuteClient:
             command_timeout_seconds=30,
             scoped_tool_names=None,
         )
-        claims = verify_execute_token(env["GAIA_EXECUTE_TOKEN"])
+        claims = verify_sandbox_token(env["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims)
         remaining = claims.exp - int(time.time())
         assert remaining <= 30 + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS
         assert remaining > 30

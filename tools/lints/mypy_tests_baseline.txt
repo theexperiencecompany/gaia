@@ -79,7 +79,6 @@ apps/api/tests/unit/schemas/mcp/test_responses.py	call-arg
 apps/api/tests/unit/schemas/mcp/test_responses.py	list-item
 apps/api/tests/unit/scripts/test_loki.py	no-redef
 apps/api/tests/unit/scripts/test_save_provider.py	arg-type
-apps/api/tests/unit/services/composio/test_wrap_tool_output_schema.py	arg-type
 apps/api/tests/unit/services/delivery_alerts/test_alerting.py	attr-defined
 apps/api/tests/unit/services/delivery_alerts/test_dead_letter_tap.py	arg-type
 apps/api/tests/unit/services/delivery_alerts/test_dead_letter_tap.py	attr-defined
@@ -87,10 +86,6 @@ apps/api/tests/unit/services/delivery_alerts/test_incidents.py	arg-type
 apps/api/tests/unit/services/photon/test_photon_client.py	arg-type
 apps/api/tests/unit/services/photon/test_photon_client.py	attr-defined
 apps/api/tests/unit/services/photon/test_photon_client.py	index
-apps/api/tests/unit/services/sandbox/test_execute_client.py	arg-type
-apps/api/tests/unit/services/sandbox/test_execute_client.py	attr-defined
-apps/api/tests/unit/services/test_lab_hooks.py	attr-defined
-apps/api/tests/unit/services/test_lab_hooks.py	list-item
 apps/api/tests/unit/services/test_s3_blob_store.py	union-attr
 apps/api/tests/unit/services/test_share_fetcher_compat.py	attr-defined
 apps/api/tests/unit/services/test_share_fetcher_compat.py	misc

@@ -1,8 +1,9 @@
-"""Which tools a read-only run may call: metadata decides when it speaks, else every check must agree."""
+"""What a tool may do: a declaration decides when it speaks, else every check must agree, and doubt is WRITE."""
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.tools import BaseTool, StructuredTool
@@ -10,70 +11,75 @@ import pytest
 
 from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions
 from app.agents.llm.lane import ModelLane
-from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
-from app.constants.llm import LLMProviderName, ModelUse
-from app.models.hil_models import ToolReadOnlyVerdict
-from app.services.hil.read_only import (
+from app.agents.tools.execute.effect import (
     _ReadOnlyJudgement,
     classifier_fingerprint,
-    is_read_only,
-    read_only_declaration,
+    declared_effect,
+    effect_refusal,
+    run_effect,
+    tool_effect,
     tool_shape_hash,
     voices_write_intent,
 )
+from app.agents.tools.execute.resolver import ResolvedTool
+from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
+from app.constants.llm import LLMProviderName, ModelUse
+from app.models.agent_models import AgentConfigurable
+from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
+from app.models.hil_models import ToolReadOnlyVerdict
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from tests.factories import make_tool
 
-from .conftest import make_tool
+MODULE = "app.agents.tools.execute.effect"
+READ_ONLY_HINT = {MCP_ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True}}
 
-MODULE = "app.services.hil.read_only"
+
+def _resolved(tool: BaseTool, declared: ToolEffect | None = None) -> ResolvedTool:
+    return ResolvedTool(tool.name, tool, is_integration=True, declared_effect=declared)
 
 
-class TestReadOnlyDeclaration:
-    def test_an_mcp_read_only_hint_declares_it(self) -> None:
-        tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True}})
-        assert read_only_declaration(tool) is True
+class TestDeclaredEffect:
+    def test_an_mcp_read_only_hint_declares_a_read(self) -> None:
+        assert declared_effect(make_tool(metadata=READ_ONLY_HINT)) is ToolEffect.READ
 
-    def test_a_read_only_hint_that_is_also_destructive_does_not(self) -> None:
+    def test_a_read_only_hint_that_is_also_destructive_declares_a_write(self) -> None:
         annotations = {"readOnlyHint": True, "destructiveHint": True}
         tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert read_only_declaration(tool) is False
+        assert declared_effect(tool) is ToolEffect.WRITE
 
     @pytest.mark.parametrize("annotations", [{"readOnlyHint": False}, {"readOnlyHint": "true"}])
-    def test_a_read_only_hint_that_is_not_true_is_a_no(
+    def test_a_read_only_hint_that_is_not_true_declares_a_write(
         self, annotations: dict[str, object]
     ) -> None:
         tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert read_only_declaration(tool) is False
+        assert declared_effect(tool) is ToolEffect.WRITE
 
     @pytest.mark.parametrize("annotations", [{}, {"title": "x"}, {"destructiveHint": False}])
     def test_annotations_without_a_read_only_hint_are_silent(
         self, annotations: dict[str, object]
     ) -> None:
         tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert read_only_declaration(tool) is None
+        assert declared_effect(tool) is None
 
-    def test_a_composio_read_only_tag_declares_it(self) -> None:
+    def test_a_composio_read_only_tag_declares_a_read(self) -> None:
         tags = ["important", "openWorldHint", "readOnlyHint"]
-        assert read_only_declaration(make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: tags}))
+        assert declared_effect(make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: tags})) is (
+            ToolEffect.READ
+        )
 
     @pytest.mark.parametrize("write_tag", ["destructiveHint", "updateHint", "createHint"])
     def test_a_composio_write_tag_beats_a_read_only_tag(self, write_tag: str) -> None:
         tags = ["readOnlyHint", write_tag]
         tool = make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: tags})
-        assert read_only_declaration(tool) is False
+        assert declared_effect(tool) is ToolEffect.WRITE
 
-    def test_a_composio_tool_tagged_without_read_only_is_a_no(self) -> None:
+    def test_a_composio_tool_tagged_without_read_only_declares_a_write(self) -> None:
         tool = make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: ["important", "tasks"]})
-        assert read_only_declaration(tool) is False
+        assert declared_effect(tool) is ToolEffect.WRITE
 
     @pytest.mark.parametrize("metadata", [None, {}, {COMPOSIO_TAGS_METADATA_KEY: "readOnlyHint"}])
     def test_no_metadata_is_silent(self, metadata: dict[str, object] | None) -> None:
-        assert read_only_declaration(make_tool(metadata=metadata)) is None
-
-
-class TestReadOnlyDeclarationOfNothing:
-    def test_no_tool_declares_nothing(self) -> None:
-        assert read_only_declaration(None) is None
+        assert declared_effect(make_tool(metadata=metadata)) is None
 
 
 class TestVoicesWriteIntent:
@@ -188,8 +194,7 @@ def verdicts() -> Iterator[_Verdicts]:
     with (
         patch(f"{MODULE}.tool_read_only_verdict_repository", state),
         patch(f"{MODULE}.ainvoke_structured", state.judge),
-        # create=True: the regression lane runs this suite against a base without the seam.
-        patch(f"{MODULE}.one_shot_lane", lambda use: _judge_lane("judge-1"), create=True),
+        patch(f"{MODULE}.one_shot_lane", lambda use: _judge_lane("judge-1")),
     ):
         yield state
 
@@ -261,23 +266,45 @@ def test_the_classifier_is_named_by_the_structured_call_lane() -> None:
     assert fingerprint.startswith(f"{LLMProviderName.GEMINI}:judge-1:")
 
 
-class TestIsReadOnly:
+class TestToolEffect:
+    async def test_the_registrys_declaration_is_final_over_metadata_and_the_model(
+        self, verdicts: _Verdicts
+    ) -> None:
+        destructive = make_tool(
+            name="run_report",
+            description="Run it.",
+            metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}},
+        )
+        hinted_read = make_tool(metadata=READ_ONLY_HINT)
+
+        assert (
+            await tool_effect(_resolved(destructive, declared=ToolEffect.READ)) is ToolEffect.READ
+        )
+        assert await tool_effect(_resolved(hinted_read, declared=ToolEffect.WRITE)) is (
+            ToolEffect.WRITE
+        )
+        verdicts.judge.assert_not_awaited()
+
     async def test_metadata_decides_without_asking_the_model(self, verdicts: _Verdicts) -> None:
         denied = make_tool(
             name="list_open_tickets",
             description="List open tickets.",
             metadata={MCP_ANNOTATIONS_METADATA_KEY: {"readOnlyHint": False}},
         )
-        allowed = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True}})
+        allowed = make_tool(metadata=READ_ONLY_HINT)
 
-        assert (await is_read_only(denied), await is_read_only(allowed)) == (False, True)
+        assert (
+            await tool_effect(_resolved(denied)),
+            await tool_effect(_resolved(allowed)),
+        ) == (ToolEffect.WRITE, ToolEffect.READ)
         verdicts.judge.assert_not_awaited()
 
     @pytest.mark.parametrize("name", ["get_or_create", "run_query", "search_and_replace", "export"])
     async def test_a_silent_tool_voicing_a_write_never_reaches_the_model(
         self, verdicts: _Verdicts, name: str
     ) -> None:
-        assert await is_read_only(make_tool(name=name, description="A record.")) is False
+        tool = make_tool(name=name, description="A record.")
+        assert await tool_effect(_resolved(tool)) is ToolEffect.WRITE
         verdicts.judge.assert_not_awaited()
 
     async def test_a_name_with_no_read_verb_is_decided_by_the_model(
@@ -285,9 +312,10 @@ class TestIsReadOnly:
     ) -> None:
         tool = make_tool(name="issues", description="Issues assigned to the user.")
 
-        assert await is_read_only(tool) is True
+        assert await tool_effect(_resolved(tool)) is ToolEffect.READ
         verdicts.judge.return_value = _ReadOnlyJudgement(has_side_effects=True, certain=True)
-        assert await is_read_only(make_tool(name="verify-domain", description="A domain.")) is False
+        domain = make_tool(name="verify-domain", description="A domain.")
+        assert await tool_effect(_resolved(domain)) is ToolEffect.WRITE
 
     async def test_the_model_sees_the_full_input_schema(self, verdicts: _Verdicts) -> None:
         tool = StructuredTool.from_function(
@@ -300,16 +328,16 @@ class TestIsReadOnly:
             },
         )
 
-        await is_read_only(tool)
+        await tool_effect(_resolved(tool))
 
         assert "n" * 5000 in verdicts.judge.await_args.args[1]
 
-    async def test_a_silent_reading_tool_is_read_only_when_the_model_agrees(
+    async def test_a_silent_reading_tool_reads_when_the_model_agrees(
         self, verdicts: _Verdicts
     ) -> None:
         tool = _reading_tool()
 
-        assert await is_read_only(tool) is True
+        assert await tool_effect(_resolved(tool)) is ToolEffect.READ
         assert verdicts.stored(tool).read_only is True
 
     @pytest.mark.parametrize(
@@ -320,12 +348,12 @@ class TestIsReadOnly:
             _ReadOnlyJudgement(has_side_effects=True, certain=False),
         ],
     )
-    async def test_a_model_that_disagrees_or_doubts_is_a_no(
+    async def test_a_model_that_disagrees_or_doubts_is_a_write(
         self, verdicts: _Verdicts, judgement: _ReadOnlyJudgement
     ) -> None:
         verdicts.judge.return_value = judgement
 
-        assert await is_read_only(_reading_tool()) is False
+        assert await tool_effect(_resolved(_reading_tool())) is ToolEffect.WRITE
 
     async def test_the_model_is_asked_about_the_tool_inside_a_fresh_fence_with_stable_options(
         self, verdicts: _Verdicts
@@ -341,7 +369,7 @@ class TestIsReadOnly:
         )
 
         with patch(f"{MODULE}.untrusted_fence", return_value="<<fence>>"):
-            await is_read_only(tool)
+            await tool_effect(_resolved(tool))
 
         schema, prompt = verdicts.judge.await_args.args
         assert schema is _ReadOnlyJudgement
@@ -360,7 +388,7 @@ class TestIsReadOnly:
         )
         tool = _reading_tool()
 
-        await is_read_only(tool)
+        await tool_effect(_resolved(tool))
 
         stored = verdicts.stored(tool)
         assert (stored.tool_name, stored.read_only, stored.rationale) == (
@@ -370,49 +398,111 @@ class TestIsReadOnly:
         )
 
     async def test_a_tool_is_classified_once_per_shape(self, verdicts: _Verdicts) -> None:
-        tool = _reading_tool()
+        resolved = _resolved(_reading_tool())
 
-        assert [await is_read_only(tool) for _ in range(3)] == [True, True, True]
+        assert [await tool_effect(resolved) for _ in range(3)] == [ToolEffect.READ] * 3
         assert verdicts.judge.await_count == 1
 
     async def test_a_changed_description_is_classified_again(self, verdicts: _Verdicts) -> None:
-        await is_read_only(_reading_tool())
+        await tool_effect(_resolved(_reading_tool()))
         verdicts.judge.return_value = _ReadOnlyJudgement(has_side_effects=True, certain=True)
 
-        assert await is_read_only(_reading_tool("List open tickets and their owners.")) is False
+        renamed = _reading_tool("List open tickets and their owners.")
+        assert await tool_effect(_resolved(renamed)) is ToolEffect.WRITE
         assert verdicts.judge.await_count == 2
 
     async def test_a_new_classifier_prompt_judges_a_cached_tool_again(
         self, verdicts: _Verdicts
     ) -> None:
         """A wrong cached "read-only" survived every fix to the classifier prompt."""
-        await is_read_only(_reading_tool())
+        await tool_effect(_resolved(_reading_tool()))
         verdicts.judge.return_value = _ReadOnlyJudgement(has_side_effects=True, certain=True)
 
         with patch(
             f"{MODULE}.TOOL_READ_ONLY_PROMPT",
             "a stricter prompt {nonce}{name}{description}{schema}",
         ):
-            assert await is_read_only(_reading_tool()) is False
+            assert await tool_effect(_resolved(_reading_tool())) is ToolEffect.WRITE
         assert verdicts.judge.await_count == 2
 
     async def test_a_new_classifier_model_judges_a_cached_tool_again(
         self, verdicts: _Verdicts
     ) -> None:
-        await is_read_only(_reading_tool())
+        await tool_effect(_resolved(_reading_tool()))
 
-        with patch(f"{MODULE}.one_shot_lane", lambda use: _judge_lane("judge-2"), create=True):
-            await is_read_only(_reading_tool())
+        with patch(f"{MODULE}.one_shot_lane", lambda use: _judge_lane("judge-2")):
+            await tool_effect(_resolved(_reading_tool()))
         assert verdicts.judge.await_count == 2
 
-    async def test_a_failed_classification_raises_and_caches_nothing(
+    async def test_a_failed_classification_is_a_write_that_caches_nothing(
         self, verdicts: _Verdicts
     ) -> None:
         verdicts.judge.side_effect = TimeoutError("helper lane down")
 
-        with pytest.raises(TimeoutError):
-            await is_read_only(_reading_tool())
-        assert verdicts.cache == {}
+        with patch(f"{MODULE}.log") as log:
+            assert await tool_effect(_resolved(_reading_tool())) is ToolEffect.WRITE
 
-    async def test_no_tool_is_a_no(self, verdicts: _Verdicts) -> None:
-        assert await is_read_only(None) is False
+        assert verdicts.cache == {}
+        log.error.assert_called_once()
+        assert log.error.call_args.kwargs == {
+            "tool_name": "list_open_tickets",
+            "error_type": "TimeoutError",
+        }
+        verdicts.judge.side_effect = None
+        assert await tool_effect(_resolved(_reading_tool())) is ToolEffect.READ
+
+
+class TestEffectRefusal:
+    async def test_a_read_write_caller_is_refused_nothing_without_judging(
+        self, verdicts: _Verdicts
+    ) -> None:
+        assert (
+            await effect_refusal(AllowedEffect.READ_WRITE, "issues", _resolved(make_tool("issues")))
+            is None
+        )
+        assert await effect_refusal(AllowedEffect.READ_WRITE, "approve", None) is None
+        verdicts.judge.assert_not_awaited()
+
+    async def test_a_read_only_caller_may_run_a_read_tool(self) -> None:
+        tool = make_tool(name="list_items", description="List.", metadata=READ_ONLY_HINT)
+        assert await effect_refusal(AllowedEffect.READ_ONLY, "list_items", _resolved(tool)) is None
+
+    async def test_a_read_only_caller_is_refused_a_write_tool(self) -> None:
+        tool = make_tool(name="GMAIL_SEND_EMAIL", description="Send an email.")
+
+        with patch(f"{MODULE}.log") as log:
+            refusal = await effect_refusal(
+                AllowedEffect.READ_ONLY, "GMAIL_SEND_EMAIL", _resolved(tool)
+            )
+
+        assert refusal is not None
+        assert refusal.kind is DispatchErrorKind.READ_ONLY
+        assert refusal.detail == (
+            "'GMAIL_SEND_EMAIL' can change data, and this run or connection may only read."
+        )
+        assert refusal.hint == (
+            "Nothing was run. Do not retry it. Use a tool that only reads, "
+            "or tell the user this needs write access."
+        )
+        assert log.warning.call_args.kwargs == {"tool_name": "GMAIL_SEND_EMAIL"}
+
+    async def test_a_read_only_caller_is_refused_a_name_that_is_no_tool(self) -> None:
+        refusal = await effect_refusal(AllowedEffect.READ_ONLY, "approve", None)
+
+        assert refusal is not None and refusal.kind is DispatchErrorKind.READ_ONLY
+        assert refusal.detail.startswith("'approve' can change data")
+
+
+class TestRunEffect:
+    @pytest.mark.parametrize(
+        ("configurable", "allowed"),
+        [
+            ({"read_only": True}, AllowedEffect.READ_ONLY),
+            ({"read_only": False}, AllowedEffect.READ_WRITE),
+            ({}, AllowedEffect.READ_WRITE),
+        ],
+    )
+    def test_a_run_may_only_read_when_its_configurable_says_so(
+        self, configurable: dict[str, object], allowed: AllowedEffect
+    ) -> None:
+        assert run_effect(cast(AgentConfigurable, configurable)) is allowed

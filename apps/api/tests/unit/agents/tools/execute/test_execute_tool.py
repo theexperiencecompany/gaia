@@ -24,7 +24,7 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import build_execute_tool, execute
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind
 from shared.py.approvals import ActionResult
 from tests.factories import make_tool_call
 
@@ -82,6 +82,7 @@ class TestDispatchTicketNames:
                 tool_name="approve",
                 data={"id": "ap_1"},
                 config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE),
             )
 
         resolve.assert_not_awaited()
@@ -111,6 +112,7 @@ class TestDispatchTicketNames:
                 tool_name="revoke",
                 data={"id": "ap_1"},
                 config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE),
             )
 
         resolve.assert_not_awaited()
@@ -129,6 +131,7 @@ class TestDispatchTicketNames:
             tool_name="approve",
             data={},
             config=self._config(),
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE),
         )
 
         assert result.ok is True
@@ -154,7 +157,7 @@ class TestDispatchTicketNames:
                 tool_name="approve",
                 data={"id": "ap_1"},
                 config=self._config(),
-                space=ToolSpace(integration_only=True),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, integration_only=True),
             )
 
         assert result.ok is False
@@ -185,7 +188,9 @@ class TestDispatchTicketNames:
                     tool_name="approve",
                     data={"id": "ap_1"},
                     config=self._config(),
-                    space=ToolSpace(tool_names={"GMAIL_SEND_EMAIL"}),
+                    space=ToolSpace(
+                        effect=AllowedEffect.READ_WRITE, tool_names={"GMAIL_SEND_EMAIL"}
+                    ),
                 )
 
         redeem.assert_awaited_once()
@@ -262,6 +267,7 @@ class TestTicketIdentity:
                 tool_name="revoke",
                 data={"id": "ap_1"},
                 config={"configurable": configurable},
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE),
             )
         revoke.assert_awaited_once_with("ap_1", **expected)
 
@@ -271,7 +277,11 @@ class TestTicketIdentity:
     ) -> None:
         with patch("app.services.hil.ledger_decide.revoke_ticket", new=AsyncMock()) as revoke:
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="revoke", data={"id": ticket_id}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="revoke",
+                data={"id": ticket_id},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE),
             )
         revoke.assert_not_awaited()
         assert result.output == 'Name the ticket: revoke needs data {"id": "<approval_id>"}.'
