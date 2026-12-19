@@ -95,7 +95,8 @@ Compose the complete thread:
 
 ### Step 5: Post the Thread
 
-Call the post tool with the drafted tweets:
+If the user asked only for a draft (not to post), return the drafted thread and stop
+here; do not call the post tool. Otherwise call the post tool with the drafted tweets:
 ```
 TWITTER_CUSTOM_CREATE_THREAD(tweets=[
     "Tweet 1 text",

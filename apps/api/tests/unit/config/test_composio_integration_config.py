@@ -177,6 +177,7 @@ def test_gmail_filter_tools_stay_out_of_the_agents_reach(tool: str) -> None:
     [
         ("gmail", "GMAIL_MOVE_TO_TRASH"),
         ("googlecalendar", "GOOGLECALENDAR_CUSTOM_CREATE_EVENT"),
+        ("googlecalendar", "GOOGLECALENDAR_CUSTOM_DELETE_EVENT"),
         ("linear", "LINEAR_CUSTOM_BULK_UPDATE_ISSUES"),
     ],
 )
