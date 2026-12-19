@@ -157,7 +157,6 @@ class SignalMemoryRepository(
         """Return the user's scout rows that went at or after since, oldest going first."""
         return await self._find(
             SignalMemoryRow.user_id == user_id,
-            SignalMemoryRow.gone_at.is_not(None),
             SignalMemoryRow.gone_at >= since,
             sort=[("gone_at", ASCENDING)],
         )
