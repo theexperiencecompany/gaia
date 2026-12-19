@@ -1747,6 +1747,25 @@ class TestStoppedReplayRecordReachesTheExecutor:
         assert "stopped at step 2 (send_email)" in brief, "still the heal brief"
         assert brief.index("finish the agenda run") < brief.index(FALLBACK_NOTE)
 
+    async def test_a_resumed_fire_hands_the_executor_its_approved_step(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Regression: a workflow resumed after an approval never told its run the step was approved."""
+        monkeypatch.setattr(executor_tool, "get_last_run_brief", AsyncMock(return_value=""))
+        monkeypatch.setattr(playbook_repository, "get_for_workflow", AsyncMock(return_value=None))
+        ticket = "APPROVAL_READY ap_1: the user approved Add the todo."
+
+        await call_executor_with(
+            config=await turn_config(workflow_id="wf-1", approval_ticket=ticket),
+            task="run the workflow",
+        )
+        await drain_background_tasks()
+
+        assert ticket in spawned_runs[0]["task"]
+
     async def test_a_fire_without_a_stopped_replay_carries_no_record(
         self,
         fake_redis: AsyncRedisCommands,

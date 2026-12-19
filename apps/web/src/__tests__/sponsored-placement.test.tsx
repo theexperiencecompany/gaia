@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import BestAiExecutiveAssistantPage from "@/app/[locale]/(landing)/best-ai-executive-assistant/page";
 import BestAssistantHub from "@/components/seo/BestAssistantHub";
 import type { BestHubConfig } from "@/components/seo/bestAssistantHubConfig";
-import { SponsoredPlacement } from "@/components/seo/SponsoredPlacement";
+import { PickCard } from "@/components/seo/PickCard";
 import { getAlternative } from "@/features/alternatives/data/alternativesData";
 import { getTranslatedAlternative } from "@/features/alternatives/data/getTranslatedAlternative";
 
@@ -18,24 +18,30 @@ const PLACEMENT = {
   label: "Sponsored",
   name: "Town",
   slug: "town",
-  description: " is an AI work assistant with its own @town.com address.",
   href: "https://town.com",
+  tagline: "An AI work assistant with its own @town.com email address",
+  paragraphs: ["Town gives every user a named AI assistant."],
+  links: [{ href: "https://town.com", label: "Visit Town" }],
 };
 
 describe("sponsored placements", () => {
-  it("renders an inline mention and tags the outbound link as sponsored", () => {
+  it("renders a sponsored card, disclosed and with its outbound link tagged as paid", () => {
     const html = renderToStaticMarkup(
-      <SponsoredPlacement placement={PLACEMENT} />,
+      <PickCard
+        {...PLACEMENT}
+        links={PLACEMENT.links.map((link) => ({ ...link, sponsored: true }))}
+        sponsoredLabel={PLACEMENT.label}
+        headingLevel="h2"
+      />,
     );
 
-    expect(html).toContain(">Sponsored:</span>");
-    expect(html).toContain("Town");
-    expect(html).toContain("is an AI work assistant");
-    expect(html).not.toContain("<aside");
+    expect(html).toContain("Sponsored");
+    expect(html).toContain("Town gives every user");
     expect(html).toMatch(
       /<a[^>]*href="https:\/\/town\.com"[^>]*rel="sponsored noopener noreferrer"/,
     );
     expect(html).toContain('target="_blank"');
+    expect(html).toMatch(/<h2[^>]*>.*Town.*<\/h2>/);
   });
 
   it("ships on the Motion alternative article in every locale", async () => {
@@ -53,30 +59,48 @@ describe("sponsored placements", () => {
       expect(translated?.sponsoredPlacement?.label, locale).not.toBe(
         "Sponsored",
       );
+      expect(translated?.sponsoredPlacement?.paragraphs, locale).toHaveLength(
+        2,
+      );
+      expect(translated?.sponsoredPlacement?.links[0]?.href, locale).toBe(
+        "https://town.com",
+      );
     }
   });
 
-  it("ships inside the AI executive assistant runners-up list", async () => {
+  it("ranks Town in the AI executive assistant table, list and cards, disclosed and tagged as paid", async () => {
     const page = BestAiExecutiveAssistantPage() as ReactElement<{
       readonly config: BestHubConfig;
     }>;
-    expect(page.props.config.sponsoredPlacement?.name).toBe("Town");
+    const { sponsoredPick } = page.props.config;
+    expect(sponsoredPick?.name).toBe("Town");
 
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={readMessages("en")}>
         {await BestAssistantHub({ config: page.props.config })}
       </NextIntlClientProvider>,
     );
-    const listStart = html.indexOf(
-      '<ol class="mb-10 space-y-2 text-zinc-400">',
+    const tableRow = html.slice(
+      html.indexOf("<table"),
+      html.indexOf("</table>"),
     );
-    const listEnd = html.indexOf("</ol>", listStart);
-    const list = html.slice(listStart, listEnd);
+    expect(tableRow).toContain("Town");
+    expect(tableRow).toContain(sponsoredPick?.bestFor);
+    expect(tableRow).toContain("Sponsored");
 
-    expect(list).toContain("9.");
-    expect(list).toContain(">Town</a>");
+    const list = html.slice(
+      html.indexOf('<ol class="mb-10 space-y-2 text-zinc-400">'),
+      html.indexOf("</ol>", html.indexOf('<ol class="mb-10')),
+    );
+    expect(list).toContain(`${sponsoredPick?.rank}.`);
+    expect(list).toContain('href="#pick-town"');
     expect(list).toContain("Sponsored");
-    expect(list).toContain('href="https://town.com"');
-    expect(list).toContain('rel="sponsored noopener noreferrer"');
+
+    const card = html.slice(html.indexOf('id="pick-town"'));
+    expect(card).toContain(`#${sponsoredPick?.rank} of ${sponsoredPick?.rank}`);
+    expect(card).toContain("@town.com");
+    expect(card).toMatch(
+      /<a[^>]*href="https:\/\/town\.com"[^>]*rel="sponsored noopener noreferrer"/,
+    );
   });
 });

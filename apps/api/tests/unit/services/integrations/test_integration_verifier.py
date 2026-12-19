@@ -103,6 +103,8 @@ class TestVerifyComposio:
         assert (published.user_id, published.integration_id) == (USER_ID, "gmail")
         assert published.newly_connected is True
         assert published.reconnected is False
+        # A recovered integration is live as a whole, so the work its death paused resumes.
+        assert published.primary_live is True
         mock_repo.announce_changed.assert_not_awaited()
 
     async def test_a_created_row_the_provider_denies_stays_created(self, mock_repo):

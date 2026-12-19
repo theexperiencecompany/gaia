@@ -34,7 +34,12 @@ from app.models.agent_config import AgentConfigurable
 from app.models.playbook_models import PlaybookBody, ask_slots
 from app.models.scout_models import ScoutRecipeDocument, ScoutReport, ScoutWatch, Signal
 from app.services.briefing.scouts.extract import is_the_user, page_url
-from app.services.briefing.scouts.freeze import LearnCall, freeze_sources, learn_calls
+from app.services.briefing.scouts.freeze import (
+    LearnCall,
+    freeze_sources,
+    learn_calls,
+    recorded_steps,
+)
 from app.services.briefing.scouts.sample import sampled_tools
 from app.services.briefing.scouts.shared import is_shared
 from app.services.briefing.scouts.spend import ScoutSpend
@@ -220,9 +225,10 @@ async def learn_scout(
             learned_at=now,
         )
         return Learned(signals=[], recipe=nothing)
-    body = _body(report)
-    if body is None:
+    reported = _body(report)
+    if reported is None:
         return _not_frozen(integration, signals, "the report froze no calls")
+    body = reported.model_copy(update={"steps": recorded_steps(reported.steps, calls)})
     if report.criteria is None:
         problem = "the report froze calls but gave no criteria to judge their items by"
         return _not_frozen(integration, signals, problem)
@@ -230,7 +236,9 @@ async def learn_scout(
     replayed = await _frozen_replay(user, user_id, integration, freeze)
     if isinstance(replayed, str):
         return _not_frozen(integration, signals, replayed)
-    shared = is_shared(freeze.body.steps, freeze.calls, user)
+    shared = is_shared(reported.steps, freeze.calls, user) and is_shared(
+        freeze.body.steps, freeze.calls, user
+    )
     recipe = ScoutRecipeDocument(
         integration_id=integration.integration_id,
         tool_fingerprint=tools.fingerprint,

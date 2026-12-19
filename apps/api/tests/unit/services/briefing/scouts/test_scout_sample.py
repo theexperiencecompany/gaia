@@ -57,6 +57,13 @@ def test_a_json_text_result_is_sampled_and_any_other_text_is_cut_whole() -> None
     assert row_sample(plain) == plain[:SCOUT_LEARN_SAMPLE_CHARS]
 
 
+def test_a_server_guide_reaches_the_learn_whole_in_one_call() -> None:
+    """Regression: PostHog's 30,718-char guide was cut at 8,000, so the learn paged it in 4 calls."""
+    guide = "line of a guide\n" * (30_718 // 16)
+
+    assert row_sample(guide) == guide
+
+
 async def test_a_sampled_tool_takes_the_tools_args_and_answers_with_a_sample_of_its_result() -> (
     None
 ):

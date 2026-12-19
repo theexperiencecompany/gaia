@@ -96,7 +96,11 @@ from app.constants.conversation import (
     STEP_TICK_SECONDS,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, BackgroundOwner
+from app.constants.hil import (
+    APPROVAL_REQUEST_TOOL_NAME,
+    APPROVAL_TICKET_CONTEXT_KEY,
+    BackgroundOwner,
+)
 from app.constants.notifications import NotificationChannel
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
@@ -3796,7 +3800,6 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
     with (
         patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
         patch("app.services.hil.resume.WorkflowQueueService.queue_workflow_execution", new=queued),
-        patch("app.services.hil.resume.get_last_run_brief", new=AsyncMock(return_value="")),
     ):
         for _ in range(2):
             await ledger_decide.decide_ledger(
@@ -3805,7 +3808,7 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
 
     [resumed] = queued.await_args_list
     assert resumed.args[:2] == ("wf-1", rig.user_id)
-    assert resumed.args[2]["resume_from_approval"] == approval_id
+    assert approval_id in str(resumed.args[2][APPROVAL_TICKET_CONTEXT_KEY])
     assert (
         _approval_card(rig.conversation_id, await rig.entries()).data.outcome
         is ApprovalOutcome.APPROVED
