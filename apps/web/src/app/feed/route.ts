@@ -1,6 +1,7 @@
 import { getAllAlternatives } from "@/features/alternatives/data/alternativesData";
 import { getAllComparisons } from "@/features/comparisons/data/comparisonsData";
 import { getAllGlossaryTerms } from "@/features/glossary/data/glossaryData";
+import { getAllGuides } from "@/features/guides/data/guidesData";
 import { getAllCombos } from "@/features/integrations/data/combosData";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import { getAllCommunityIntegrations } from "@/features/integrations/lib/serverMarketplaceApi";
@@ -74,6 +75,17 @@ async function getComparisonPages(
     description: item.metaDescription || item.description,
     pubDate: buildDate,
     category: "Comparisons",
+  }));
+}
+
+async function getGuidePages(baseUrl: string): Promise<FeedItem[]> {
+  const all = await getAllGuides();
+  return all.map((guide) => ({
+    title: guide.metaTitle,
+    link: `${baseUrl}/${guide.slug}`,
+    description: guide.metaDescription,
+    pubDate: new Date(guide.updated).toUTCString(),
+    category: "Guides",
   }));
 }
 
@@ -210,6 +222,7 @@ export async function GET() {
       glossaryPages,
       comboPages,
       personaPages,
+      guidePages,
     ] = await Promise.all([
       getBlogItems(baseUrl),
       getWorkflowItems(baseUrl),
@@ -219,11 +232,13 @@ export async function GET() {
       getGlossaryPages(baseUrl, buildDate),
       getComboPages(baseUrl, buildDate),
       getPersonaPages(baseUrl, buildDate),
+      getGuidePages(baseUrl),
     ]);
 
     const allItems: FeedItem[] = [
       ...getStaticPages(baseUrl, buildDate),
       ...getFeaturePages(baseUrl, buildDate),
+      ...guidePages,
       ...comparisonPages,
       ...alternativePages,
       ...personaPages,

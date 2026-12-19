@@ -116,6 +116,7 @@ class DocumentEmbedding(Base):
     __table_args__ = (
         owned_reference("file_id", "files", OnDelete.CASCADE, parent_key="file_id"),
         Index("ix_document_embeddings_user_model", "user_id", "model"),
+        Index("ix_document_embeddings_file_id_model", "file_id", "model"),
     )
 
 

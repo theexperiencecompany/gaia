@@ -285,7 +285,7 @@ const config: KnipConfig = {
         // pnpm workspace hoisting, so knip reads them as unlisted at the root.
         "@babel/parser",
         "@babel/traverse",
-        // Invoked dynamically as `pnpm exec jscpd` inside
+        // Run as a binary from node_modules/.bin by
         // scripts/ci/checks.mjs duplication, so knip can't see the usage.
         "jscpd",
         // Imported by scripts/openui/generate-prompts.ts (the OpenUI prompt
@@ -509,6 +509,13 @@ const config: KnipConfig = {
       includeEntryExports: false,
       // Peers of @openuidev/react-ui that the validator bundle inlines; nothing imports them directly.
       ignoreDependencies: ["react", "react-dom"],
+    },
+
+    // ── TLA-ts models ────────────────────────────────────────────────
+    "verification/typescript": {
+      // The tla CLI loads each model by glob and calls its exported actions and invariants.
+      entry: ["**/*.tla.ts"],
+      includeEntryExports: false,
     },
 
     // ── Wake-word Library ────────────────────────────────────────────

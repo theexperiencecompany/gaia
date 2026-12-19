@@ -5,8 +5,8 @@
   "toolB": "Google Drive",
   "toolBSlug": "google-drive",
   "tagline": "Back up repo docs to Google Drive and link design assets to code repos",
-  "metaTitle": "GitHub Google Drive Integration: Back Up Docs and Assets",
-  "metaDescription": "Keep repository docs safe and easy to share outside GitHub. GAIA backs them up to Google Drive and saves release notes on every release. See the setup steps.",
+  "metaTitle": "GitHub Google Drive Integration: Back Up Repo Docs",
+  "metaDescription": "Back up repo docs to Google Drive and link design assets to the pull requests that implement them. Covers wiki pages, matching files to PRs, Shared Drives.",
   "keywords": [
     "GitHub Google Drive integration",
     "GitHub Google Drive automation",
