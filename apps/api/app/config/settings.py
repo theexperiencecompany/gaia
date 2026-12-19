@@ -75,12 +75,9 @@ class Settings(BrowserHostSettings):
     # Dev-only overrides; production code reads them (app/agents/llm/client.py
     # evaluates GAIA_SIM_MODE at import time), and a real deployment refuses to boot with one set.
     GAIA_SIM_MODE: bool = False  # every LLM factory resolves to the local scripted stub
-    # Where the scripted stub lives when sim mode is on; consumed only by
-    # _sim_llm (defaults to SIM_STUB_BASE_URL when unset).
+    # Where the scripted stub lives when sim mode is on; every sim client (models,
+    # artifacts, embeddings) asks it there (defaults to SIM_STUB_BASE_URL when unset).
     OPENROUTER_BASE_URL: str | None = None
-    # Dev-only: where hosted memory embeddings are asked instead of api.openai.com/v1;
-    # the sim stack points it at the stub's /embeddings route.
-    OPENAI_EMBEDDINGS_BASE_URL: str | None = None
     # Every request authenticates as this user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
@@ -811,7 +808,6 @@ class Settings(BrowserHostSettings):
             "DEV_AUTH_BYPASS_EMAIL": bool(self.DEV_AUTH_BYPASS_EMAIL),
             "DEV_UNLIMITED_RATE_LIMITS": self.DEV_UNLIMITED_RATE_LIMITS,
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
-            "OPENAI_EMBEDDINGS_BASE_URL": bool(self.OPENAI_EMBEDDINGS_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
         }
 

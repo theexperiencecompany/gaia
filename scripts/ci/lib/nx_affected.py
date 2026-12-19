@@ -82,6 +82,8 @@ class Check:
     exclusive: bool = False
     # It depends on other tasks (a build chain), so it runs in the one shared nx run.
     chained: bool = False
+    # Host CPU tokens this task asks the governor to hold while it runs.
+    cpu: int = 1
 
     def runs_on(self, event: str, branch: str | None) -> bool:
         if self.events is not None and event not in self.events:
@@ -142,6 +144,7 @@ class CiMetadata(TypedDict, total=False):
     reuse: bool
     runner: str
     fallback: str
+    cpu: int
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -197,6 +200,7 @@ def checks() -> dict[str, Check]:
                 fallback=ci.get("fallback"),
                 exclusive=spec.get("parallelism") is False,
                 chained=bool(spec.get("dependsOn")),
+                cpu=ci.get("cpu", 1),
             )
     return found
 
@@ -285,17 +289,17 @@ def run(tasks: list[str], parallel: int, wrap: Wrap, on_done: OnDone) -> bool:
             on_done(task, result)
 
     # Lists, not generators: all() would stop running checks at the first red one.
-    outcomes = [_run_one(t, wrap, report) for t in exclusive]
+    outcomes = [_run_one(t, wrap, report, known[t].cpu) for t in exclusive]
     if chained:
         outcomes.append(_run_many(chained, parallel, wrap, report))
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
-        outcomes += list(pool.map(lambda t: _run_one(t, wrap, report), alone))
+        outcomes += list(pool.map(lambda t: _run_one(t, wrap, report, known[t].cpu), alone))
     return all(outcomes)
 
 
-def _run_one(task: str, wrap: Wrap, report: OnDone) -> bool:
+def _run_one(task: str, wrap: Wrap, report: OnDone, cpu: int = 1) -> bool:
     proc = subprocess.run(
-        [*wrap(1), "pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"],
+        [*wrap(cpu), "pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"],
         cwd=REPO_ROOT,
         env={**os.environ, "NX_NO_CLOUD": "true"},
         stdout=subprocess.PIPE,

@@ -1,10 +1,11 @@
-"""init_embeddings picks Gemini when a Google key exists and the keyless local model otherwise."""
+"""init_embeddings picks the stub under sim, Gemini when a Google key exists, and the keyless local model otherwise."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from google.genai.errors import APIError, ClientError, ServerError
 from google.genai.types import EmbedContentConfig
+from langchain_core.embeddings import Embeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 import pytest
 
@@ -14,6 +15,7 @@ from app.agents.tools.core.store import init_embeddings
 from app.config.settings import settings
 from app.constants.catalog import GEMINI_EMBEDDING_MODEL
 from app.constants.log_tags import LogTag
+from app.embeddings import hosted
 from shared.py.retry import RetryPolicy
 from tests.helpers import captured_wide_event
 
@@ -23,6 +25,7 @@ _NO_WAIT_RETRY = RetryPolicy(retries=3, min_s=0.0, max_s=0.0)
 
 def test_a_google_key_selects_gemini_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", "google-test-key")  # pragma: allowlist secret
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
 
     embeddings = init_embeddings().loader_func()
 
@@ -32,10 +35,32 @@ def test_a_google_key_selects_gemini_embeddings(monkeypatch: pytest.MonkeyPatch)
 
 def test_no_google_key_falls_back_to_the_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
 
     embeddings = init_embeddings().loader_func()
 
     assert isinstance(embeddings, FastEmbedEmbeddings)
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("google_key", [None, "google-test-key"])
+async def test_sim_mode_embeds_the_catalog_on_the_hosted_client(
+    monkeypatch: pytest.MonkeyPatch, google_key: str | None
+) -> None:
+    """Regression: the sim stack embedded the catalog on the local CPU model, ~4 min of every boot."""
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", True)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", google_key)
+    hosted_documents = AsyncMock(return_value=[_VECTOR])
+    monkeypatch.setattr(hosted, "embed_documents", hosted_documents)
+    for other in (FastEmbedEmbeddings, GoogleGenerativeAIEmbeddings):
+        monkeypatch.setattr(other, "aembed_documents", AsyncMock(return_value=[[0.0]]))
+
+    embeddings = init_embeddings().loader_func()
+    assert isinstance(embeddings, Embeddings)
+    vectors = await embeddings.aembed_documents(["a"])
+
+    hosted_documents.assert_awaited_once_with(["a"])
+    assert vectors == [_VECTOR]
 
 
 def _rate_limited() -> ClientError:

@@ -31,8 +31,8 @@
     {
       "name": "integration",
       "tier": "full",
-      "paths": "tests/integration/real tests/e2e tests/stress tests/integration tests/contracts",
-      "ignore": "--ignore=tests/integration/real/test_device_bridge_e2e.py --ignore=tests/integration/real/browser --ignore=tests/integration/render",
+      "paths": "tests/contracts tests/e2e tests/stress",
+      "ignore": "",
       "node": "true",
       "services": "true",
       "workers": "4",
@@ -43,16 +43,16 @@
       "chromium": "true"
     },
     {
-      "name": "render",
+      "name": "integration-runtime",
       "tier": "full",
-      "paths": "tests/integration/render",
-      "ignore": "",
-      "node": "false",
+      "paths": "tests/integration",
+      "ignore": "--ignore=tests/integration/real/test_device_bridge_e2e.py --ignore=tests/integration/real/browser",
+      "node": "true",
       "services": "true",
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "30",
+      "timeout_minutes": "45",
       "engines": "false",
       "chromium": "true"
     },
