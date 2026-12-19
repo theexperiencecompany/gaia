@@ -6,7 +6,7 @@ asserted per key and the execution record is asserted whole.
 """
 
 from contextlib import ExitStack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -19,6 +19,7 @@ from app.constants.briefing import (
 )
 from app.constants.workflows import WorkflowDelivery
 from app.models.tell_models import RunBlock, RunNotDone, RunSubject
+from app.models.user_models import UserDocument
 from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
@@ -69,11 +70,18 @@ class _Pipelines:
     def __init__(self) -> None:
         self.run = AsyncMock(return_value=BriefingRunOutcome.SENT)
         self.release = AsyncMock()
+        self.told_failed = AsyncMock(return_value=True)
+        self.user = UserDocument(id=USER_ID, email="ada@example.com")
+        self.users = AsyncMock(
+            side_effect=lambda user_id: self.user if user_id == USER_ID else None
+        )
 
     def patches(self) -> list:
         return [
             patch(f"{RUNS}.run_brief", self.run),
             patch(f"{RUNS}.release_after_daily_run", self.release),
+            patch(f"{RUNS}.tell_brief_failed", self.told_failed),
+            patch(f"{RUNS}.user_repository.get", self.users),
         ]
 
 
@@ -114,6 +122,26 @@ class TestKeyChoosesThePipeline:
             )
 
         pipelines.release.assert_awaited_once_with(USER_ID, BriefingRunOutcome.WINBACK_BACKOFF)
+
+    @pytest.mark.parametrize(
+        ("key", "told"),
+        [(DAILY_BRIEFING_WORKFLOW_KEY, True), (WEEKLY_DIGEST_WORKFLOW_KEY, False)],
+    )
+    async def test_a_daily_brief_that_could_not_be_written_says_so_once_and_still_fails(
+        self, pipelines: _Pipelines, key: str, told: bool
+    ) -> None:
+        """Founder (Dec 19): after the retries, "Something went wrong with today's brief."."""
+        pipelines.run.side_effect = BriefingGenerationError("the voice failed its check 3 times")
+
+        with ExitStack() as stack:
+            for patcher in pipelines.patches():
+                stack.enter_context(patcher)
+            with pytest.raises(BriefingGenerationError):
+                await SYSTEM_RUNS[key](_briefing_workflow(key))
+
+        assert pipelines.told_failed.await_args_list == (
+            [call(pipelines.user, BriefingKind.DAILY)] if told else []
+        )
 
     async def test_weekly_key_runs_the_weekly_digest_for_that_user(
         self, pipelines: _Pipelines

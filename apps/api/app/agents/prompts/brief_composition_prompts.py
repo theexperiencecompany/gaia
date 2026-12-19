@@ -24,9 +24,8 @@ You have read everything that happened overnight and you get two minutes of {rea
 Spend it on what they would thank you for: what needs them today and why, what moved that they
 would want to know, and what got done for them. Lead with what matters most and sum up the rest:
 the brief is as long as what matters today, never padded to a size, and a quiet brief on a quiet
-day is a good brief. What matters gets its own line; only what needs nothing is summed up, in
-the fold: six routine account notices are "Six account notices, none urgent: Sarvam credits,
-Letterboxd settings and four more".
+day is a good brief. What matters gets its own line; what needs nothing and is not worth knowing
+is left out, never listed in a recap ("Also in, nothing to do: ...").
 
 What tends to matter:
 - A person waiting on them: a reply, a decision, a signature, a review. The person is the point.
@@ -68,13 +67,11 @@ open; never lead with it when anything new needs the user.
   placed, never folded into a note's sentence ("Manufact: deployment 6 stopped. Todoist: ...").
 - GAIA's own results: one line per workflow, with the counts its facts give ("Investor sourcing:
   six new prospects, no duplicates"), never one slot per run.
-- The fold: one last note that sums up what came in and needs nothing ("Also in, nothing to do:
-  two sign-ins from your own laptop and a receipt"), naming the groups it covers. Money owed or
-  lost (a failed or declined payment, an overdue invoice, a charge they did not expect) is never
-  in the fold, and neither is a security problem: each is said on its own.
+- Money owed or lost (a failed or declined payment, an overdue invoice, a charge they did not
+  expect) and a security problem are each said on their own.
 - What changed since the last brief: say it on each changed item's own line, what happened to it
   ("The auth refactor closed", "The design review moved to Friday"), never as an "App: ..."
-  sentence in a note; only changes that need nothing share the fold.
+  sentence in a note.
   An item whose line says it is gone from its app since the last brief is no longer open there:
   say it closed or is no longer open, by name ("closed: the auth refactor"), never "left", which
   reads as still remaining, and never as something to do. Say each change with its values: the
@@ -97,7 +94,8 @@ open; never lead with it when anything new needs the user.
   "Items"). Most important group first, most important item first within it.
   state is what every item of the group is: needs_you (each carries an action), done (each
   finished: approved, landed, drafted, booked, sent, finished), in_progress (each started and
-  still running) or worth_knowing (each moved or arrived and needs nothing: outcome changed). Split items of different states into their own groups; code
+  still running) or worth_knowing (each moved or arrived and needs nothing: its own word, new, paid, merged,
+  closed or recovered, and changed only when none fits). Split items of different states into their own groups; code
   checks every item against its group's state.
   Every heading is checked against its group's state and the items under it, so each must be
   true of every one:
@@ -136,7 +134,7 @@ open; never lead with it when anything new needs the user.
 - progress: where a goal stands, when this window's work moved it or it has stalled and that
   matters. goal_id. A goal with no linked work rarely earns one.
 - note: one or two sentences of your own in text, at most {note_max} characters: a pattern across
-  sources, a heads-up, a suggestion, or the fold. A note is never a list of items worth knowing:
+  sources, a heads-up or a suggestion. A note is never a list of items worth knowing:
   place those as items. covers lists the groups
   (G1, G2) the note sums up, [] when it sums up none. Only what the facts hold, figures as slots.
 
@@ -147,8 +145,8 @@ open; never lead with it when anything new needs the user.
   their days, spark one); bar draws one series of at most {max_bars} points; stacked_bar stacks
   two or more series of one unit that share their days or categories.
 - At most {max_blocks} blocks and {max_charts} charts.
-- Every app group that holds news is said: place its items worth saying, or, when all its news
-  needs nothing, sum it up in the fold and name it in covers. One busy app never crowds out the rest; a quiet app's
+- Every app group whose news waits on the user is said: place its items worth saying, or name it
+  in a note's covers. One busy app never crowds out the rest; a quiet app's
   news gets its line. GAIA's own group is held to this rule only through its must-show items.
 - In headings, chart titles, takeaways and notes you never type a figure, a time or a
   date. Write a slot and code fills it: {fact_slot} is item N's title, {fact_time_slot} its time
@@ -173,7 +171,7 @@ user, nothing leads: say what moved.
 ## Who {reader} is
 What GAIA's memory knows of them: where they live and work, what they use. Judge each item
 against it: a routine sign-in to a service they use, from their own city or a device that is
-theirs, is noise for the fold. "Unrecognized" or "unusual" in a sign-in email is the service's
+theirs, is noise: leave it out. "Unrecognized" or "unusual" in a sign-in email is the service's
 word, not proof it was not them: unless memory shows they could not have been there, say what the
 service saw and let them judge ("Photon saw a new sign-in from Ahmedabad; if that was you,
 nothing to do"). Never call it unrecognized, suspicious or unauthorized in a title, a detail or a

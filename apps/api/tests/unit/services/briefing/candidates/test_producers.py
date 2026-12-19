@@ -37,6 +37,7 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_candidate_models import CandidateOrigin, HeldResult, OutsideRef
+from app.models.brief_item_models import ItemState
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent
 from app.models.calendar_models import CalendarResponse
@@ -44,6 +45,7 @@ from app.models.hil_models import ApprovalLedgerDocument
 from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import DeactivationReason
 from app.models.scout_models import (
+    LearnQuestion,
     RememberedSignal,
     Signal,
     SignalImportance,
@@ -645,7 +647,7 @@ class TestAppSignals:
         )
 
         [found] = app_signal_candidates(
-            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK
+            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK, ()
         )
 
         assert (found.app, found.source, found.importance) == (
@@ -682,7 +684,7 @@ class TestAppSignals:
             last_state="Todo",
         )
 
-        [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK)
+        [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK, ())
 
         assert (found.moved, found.is_repeat) == (False, True)
 
@@ -693,7 +695,7 @@ def test_a_row_from_an_apps_first_read_is_never_news() -> None:
         integration_id="slack", app="Slack", external_id="C1-9", kind="alert", title="prod stuck"
     )
 
-    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK)
+    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK, ())
 
     assert found.is_news is False
     assert "already open when GAIA first read Slack" in found.detail
@@ -718,7 +720,7 @@ def test_only_the_newest_row_of_a_thread_is_offered() -> None:
     elsewhere = _slack("p3", created=NOW - timedelta(hours=9), thread="C-dev")
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK
+        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK, ()
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p2", "p3"]
@@ -745,34 +747,24 @@ def _touched_at(
     ("row", "news"),
     [
         (_touched_at(NOW - timedelta(days=6, hours=23)), True),
-        (_touched_at(NOW - timedelta(days=7)), False),
+        (_touched_at(NOW - timedelta(days=7)), True),
+        (_touched_at(NOW - timedelta(days=90)), True),
         (_touched_at(NOW - timedelta(days=40), moved=True), True),
         (_touched_at(NOW - timedelta(days=2), first_seen=NOW - timedelta(days=2)), True),
     ],
-    ids=["touched_inside_the_week", "touched_a_week_ago", "moved", "read_before_unshown"],
+    ids=[
+        "touched_inside_the_week",
+        "touched_a_week_ago",
+        "touched_three_months_ago",
+        "moved",
+        "read_before_unshown",
+    ],
 )
-def test_an_unshown_row_stays_news_for_a_week_from_when_its_app_last_touched_it(
-    row: RememberedSignal, news: bool
-) -> None:
-    """Founder rule (Dec 14): unseen news lasts 7 days; the one-chance filter hid 26 Linear rows."""
-    [found] = app_signal_candidates([row], CLOCK)
+def test_an_unshown_row_is_never_dropped_for_its_age(row: RememberedSignal, news: bool) -> None:
+    """Founder rule (Dec 19): no recency cutoff; what deserves attention shows whatever its age."""
+    [found] = app_signal_candidates([row], CLOCK, ())
 
     assert found.is_news is news
-
-
-def test_a_row_its_app_gives_no_date_is_news_for_a_week_from_its_first_read() -> None:
-    undated = _slack("p1", created=NOW, thread=None).model_copy(update={"created_at": None})
-
-    def seen(days: int) -> RememberedSignal:
-        memory = SignalMemoryDocument(
-            user_id=USER_ID,
-            integration_id="slack",
-            external_id="p1",
-            first_seen=NOW - timedelta(days=days),
-        )
-        return RememberedSignal(signal=undated, memory=memory)
-
-    assert [app_signal_candidates([seen(d)], CLOCK)[0].is_news for d in (6, 7)] == [True, False]
 
 
 def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() -> None:
@@ -781,7 +773,7 @@ def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() 
     newer = _slack("p2", created=NOW - timedelta(hours=1))
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK
+        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK, ()
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p0", "p2"]
@@ -791,7 +783,7 @@ def test_of_two_rows_of_a_thread_touched_at_one_moment_the_first_read_stays() ->
     at = NOW - timedelta(hours=1)
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK
+        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK, ()
     )
 
     assert [c.signal.external_id for c in found if c.signal is not None] == ["p1"]
@@ -829,31 +821,6 @@ def _seen_unshown(external_id: str, state: str | None = None) -> SignalMemoryDoc
     )
 
 
-@pytest.mark.regression
-def test_an_unshown_row_left_out_yesterday_is_offered_again_until_it_goes_stale() -> None:
-    """Regression (Dec 14): a row weighed and left out once was never offered again; 40 untouched Docs stay out."""
-    found = app_signal_candidates(
-        [
-            _docs_row("first-sighting", seen=None, updated_at=NOW - timedelta(hours=3)),
-            _docs_row(
-                "passed-over",
-                seen=_seen_unshown("passed-over"),
-                updated_at=NOW - timedelta(days=3),
-            ),
-            _docs_row(
-                "untouched", seen=_seen_unshown("untouched"), updated_at=NOW - timedelta(days=90)
-            ),
-        ],
-        CLOCK,
-    )
-
-    assert {c.ref.external_id: c.is_news for c in found if c.ref is not None} == {
-        "first-sighting": True,
-        "passed-over": True,
-        "untouched": False,
-    }
-
-
 def test_app_signals_lead_with_the_scouts_urgent_then_the_recently_moved() -> None:
     """The founder's GitHub: Jun 2025 issues and a Jun 30 PR led two PR threads updated this week."""
 
@@ -884,6 +851,7 @@ def test_app_signals_lead_with_the_scouts_urgent_then_the_recently_moved() -> No
             github("overdue", datetime(2026, 3, 1, tzinfo=UTC), SignalImportance.HIGH),
         ],
         CLOCK,
+        (),
     )
 
     assert [c.ref.external_id for c in found if c.ref is not None] == [
@@ -1185,6 +1153,124 @@ def test_an_apps_figures_reach_the_line_the_brief_reads() -> None:
         figures={"remaining_credits": 480.0, "used_percent": 4.0},
     )
 
-    [found] = app_signal_candidates([RememberedSignal(signal=signal)], CLOCK)
+    [found] = app_signal_candidates([RememberedSignal(signal=signal)], CLOCK, ())
 
     assert "figures: remaining credits 480, used percent 4" in found.detail
+
+
+def _record(external_id: str, app: str = "Linear", **fields: object) -> RememberedSignal:
+    """Return an app's record; fields are the Signal's own (question, state, due_at, url, title)."""
+    return RememberedSignal(
+        signal=Signal.model_validate(
+            {
+                "integration_id": app.lower(),
+                "app": app,
+                "external_id": external_id,
+                "kind": "item",
+                "title": f"Item {external_id}",
+                **fields,
+            }
+        )
+    )
+
+
+def test_records_rank_by_what_they_ask_then_their_state_and_due_date_never_the_apps_order() -> None:
+    """Most apps return newest first; Dec 16's 48 finished deployments buried the one open alert."""
+    found = app_signal_candidates(
+        [
+            _record("changed", question=LearnQuestion.CHANGED),
+            _record("ready", question=LearnQuestion.BROKEN, state="ready"),
+            _record("failed", question=LearnQuestion.BROKEN, state="failed"),
+            _record("later", question=LearnQuestion.NEEDS_ME, due_at=NOW + timedelta(days=3)),
+            _record("soon", question=LearnQuestion.NEEDS_ME, due_at=NOW + timedelta(hours=3)),
+        ],
+        CLOCK,
+        (),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == [
+        "soon",
+        "later",
+        "failed",
+        "ready",
+        "changed",
+    ]
+
+
+def test_a_record_naming_a_goal_ranks_above_one_that_does_not() -> None:
+    found = app_signal_candidates(
+        [_record("a", title="Fix the login"), _record("b", title="Ship the YC application")],
+        CLOCK,
+        goal_terms=("YC",),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["b", "a"]
+
+
+def test_a_goal_named_only_in_a_records_text_still_ranks_it_first() -> None:
+    found = app_signal_candidates(
+        [_record("a", title="Fix the login"), _record("b", title="Draft", text="for the YC deck")],
+        CLOCK,
+        goal_terms=("YC",),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["b", "a"]
+
+
+def test_the_larger_amount_ranks_first_and_a_record_with_none_last() -> None:
+    found = app_signal_candidates(
+        [_record("none"), _record("small", amount=0.5), _record("large", amount=900.0)],
+        CLOCK,
+        (),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["large", "small", "none"]
+
+
+def test_one_thing_in_two_apps_is_one_line_from_the_more_urgent() -> None:
+    """A Vercel failure email and the Manufact alert for the same deploy were two lines."""
+    link = "https://vercel.com/acme/deploy/7"
+    found = app_signal_candidates(
+        [
+            _record("m1", "Manufact", question=LearnQuestion.BROKEN, state="failed", url=link),
+            _record("e1", "Gmail", question=LearnQuestion.CHANGED, url=link),
+            _record("t1", "Todoist", title="Deploy #7 failed!"),
+            _record("t2", "Linear", title="deploy 7 failed"),
+            _record("t3", "Linear", title="Deploy 7 failed"),
+        ],
+        CLOCK,
+        (),
+    )
+
+    assert [(c.app, c.ref.external_id) for c in found if c.ref] == [
+        ("Manufact", "m1"),
+        ("Todoist", "t1"),
+    ]
+
+
+def test_each_record_says_which_question_it_answers() -> None:
+    [found] = app_signal_candidates([_record("a", question=LearnQuestion.BROKEN)], CLOCK, ())
+
+    assert "answers: what is broken or at risk" in found.detail
+
+
+@pytest.mark.parametrize(
+    ("question", "state", "item_state"),
+    [
+        (LearnQuestion.BROKEN, "not_firing", ItemState.NOTE),
+        (LearnQuestion.BROKEN, "firing", ItemState.YOU),
+        (LearnQuestion.NEEDS_ME, "open", ItemState.YOU),
+        (LearnQuestion.CHANGED, "open", ItemState.NOTE),
+        (LearnQuestion.NUMBERS, None, ItemState.NOTE),
+        (None, "open", ItemState.YOU),
+    ],
+)
+def test_a_record_waits_on_the_user_only_when_its_question_asks_and_its_state_agrees(
+    question: LearnQuestion | None, state: str | None, item_state: ItemState
+) -> None:
+    """Dec 18 replay: five PostHog alerts showing not_firing read as "retry"."""
+    [found] = app_signal_candidates(
+        [_record("a1", "PostHog", question=question, state=state)], CLOCK, ()
+    )
+
+    assert found.state is item_state
