@@ -143,6 +143,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
+    TodoWatch,
     TriggerOrigin,
     TriggerSubscription,
     TriggerSubscriptionStatus,
@@ -3441,8 +3442,12 @@ class _TodoRow:
         self.update_if_scheduled_at = AsyncMock(side_effect=self._apply_if_scheduled_at)
         self.add_labels = AsyncMock()
         self.find_due_tracked_all_users = AsyncMock(side_effect=self._due)
-        self.find_active_by_user_and_trigger = AsyncMock(side_effect=lambda *_: [self.doc])
-        self.find_active_by_composio_trigger = AsyncMock(return_value=[])
+        self.find_active_watches = AsyncMock(
+            side_effect=lambda *_, **__: [
+                TodoWatch(self.doc.id, watch) for watch in self.doc.trigger_subscriptions
+            ]
+        )
+        self.find_open_by_ids = AsyncMock(side_effect=lambda _ids: [self.doc])
         self.list_active_tracked = AsyncMock(return_value=[])
         self.note_watch_event = AsyncMock()
 

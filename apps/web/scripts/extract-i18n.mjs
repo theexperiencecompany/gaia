@@ -65,6 +65,7 @@ const features = [
       "migrationSteps",
       "faqs",
       "comparisonRows",
+      "sponsoredPlacement",
     ],
   },
   {

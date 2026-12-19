@@ -8,7 +8,7 @@ dispatch path needs them without importing the todo domain.
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 from uuid import uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -341,6 +341,13 @@ class TriggerOrigin(BaseModel):
         super().__setstate__(dict(state))
         for name, info in type(self).model_fields.items():
             self.__dict__.setdefault(name, info.get_default(call_default_factory=True))
+
+
+class TodoWatch(NamedTuple):
+    """One live watch and the id of the todo holding it, read without the todo itself."""
+
+    todo_id: str
+    subscription: TriggerSubscription
 
 
 class SubscriptionExpiredPayload(BaseModel):

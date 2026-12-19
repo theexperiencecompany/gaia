@@ -15,6 +15,7 @@
   ],
   "category": "productivity",
   "howGaiaUsesIt": "GAIA helps with inbox management through your connected Gmail account. It can read and summarize threads, apply labels, archive messages, mark them read, draft replies for your review and turn emails into todos. With a workflow on the new-email trigger, it acts on incoming mail by rules you describe in plain English, such as labeling receipts, archiving notifications or flagging messages from key clients. It remembers your preferences across conversations, so its triage and drafts move closer to how you work.",
+  "relatedGuide": "ai-email-assistant",
   "relatedTerms": [
     "email-triage",
     "inbox-zero",
