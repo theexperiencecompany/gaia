@@ -1654,8 +1654,11 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     live_deferral = any(
         c["name"] == STACK_STATUS_CONTEXT and c["status"] == "pending" for c in checks
     )
+    # A marker the full run failed to clear is stale once its required gate reported.
     report["deferred"] = (
-        deferral[0] if deferral and live_deferral and counts["pending"] == 1 else None
+        deferral[0]
+        if deferral and live_deferral and counts["pending"] == 1 and report["unreported_required"]
+        else None
     )
     # On a push past its gate, what still runs is the deploy, rollback included.
     report["gate_passed"] = (

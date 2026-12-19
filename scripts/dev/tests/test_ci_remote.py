@@ -1997,6 +1997,16 @@ def test_a_deferral_from_a_superseded_run_does_not_stop_the_run_that_replaced_it
     assert json.loads(capsys.readouterr().out)["deferred"] is None
 
 
+def test_a_deferral_marker_left_after_the_full_gate_reported_is_not_a_deferral(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The full run could not clear the marker; its real quality-gate still reported.
+    fake = wire(FakeGh(checks=[PASSED_CHECK, *REQUIRED_GREEN]))
+    fake.statuses = [DEFERRED_STATUS]
+    run_cli(monkeypatch, ["--json", "--compact", "--no-stack"])
+    assert json.loads(capsys.readouterr().out)["deferred"] is None
+
+
 def test_a_watch_on_a_deferred_pr_stops_at_once_instead_of_waiting_out_its_budget(
     wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
