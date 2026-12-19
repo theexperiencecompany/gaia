@@ -158,6 +158,13 @@ async def test_a_scout_rows_tracked_fields_are_kept_and_changed_at_moves_only_wh
     )
     assert moved.changed_at == later
 
+    await repo.record_signals(
+        OWNER, [_row("1", title="Renamed", amount=85.0)], later + timedelta(days=1)
+    )
+    [resighted] = await repo.find_for(OWNER, [Seen("linear", "1")])
+
+    assert resighted.changed_at == later
+
 
 async def test_a_complete_read_marks_gone_only_that_apps_unseen_rows_and_a_sighting_brings_one_back(
     repo,
@@ -171,9 +178,20 @@ async def test_a_complete_read_marks_gone_only_that_apps_unseen_rows_and_a_sight
     assert await repo.mark_gone(OWNER, "linear", _LATER, _LATER) == 0
     [gone] = await repo.find_gone_since(OWNER, _FIRST)
     assert (gone.external_id, gone.gone_at, gone.gone_state) == ("2", _LATER, "In Review")
+    assert [g.external_id for g in await repo.find_gone_since(OWNER, _LATER)] == ["2"]
     assert await repo.find_gone_since(OWNER, _LATER + timedelta(seconds=1)) == []
     assert await repo.find_gone_since(OTHER, _FIRST) == []
 
     await repo.record_signals(OWNER, [_row("2")], _LATER + timedelta(days=1))
 
     assert await repo.find_gone_since(OWNER, _FIRST) == []
+
+
+async def test_rows_gone_since_come_oldest_going_first(repo):
+    await repo.record_signals(OWNER, [_row("1"), _row("2"), _row("3")], _FIRST)
+    await repo.record_signals(OWNER, [_row("1"), _row("3")], _LATER)
+    await repo.mark_gone(OWNER, "linear", _LATER, _LATER + timedelta(hours=5))
+    await repo.record_signals(OWNER, [_row("1")], _LATER + timedelta(days=1))
+    await repo.mark_gone(OWNER, "linear", _LATER + timedelta(days=1), _LATER + timedelta(hours=1))
+
+    assert [g.external_id for g in await repo.find_gone_since(OWNER, _FIRST)] == ["3", "2"]
