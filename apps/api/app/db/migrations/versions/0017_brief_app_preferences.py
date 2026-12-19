@@ -10,6 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
+from app.db.tables.touch import touch_trigger
+
 revision: str = "0017_brief_app_preferences"
 down_revision: str | Sequence[str] | None = "0016_scout_app_states"
 branch_labels: str | Sequence[str] | None = None
@@ -55,6 +57,7 @@ def upgrade() -> None:
     op.create_index(
         "ix_brief_app_preferences_user_id", "brief_app_preferences", ["user_id"], unique=False
     )
+    op.execute(touch_trigger("brief_app_preferences"))
 
 
 def downgrade() -> None:

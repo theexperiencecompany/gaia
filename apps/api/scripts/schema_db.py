@@ -58,6 +58,8 @@ NATIVE_TABLES = frozenset(
         "memory_embeddings",
         "memory_episode_embeddings",
         "memory_episode_entries",
+        # Chat-set brief rules, added after the move to Postgres.
+        "brief_app_preferences",
         "memory_conversation_chunks",
         "todo_embeddings",
         "canvas_embeddings",
