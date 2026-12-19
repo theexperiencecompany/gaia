@@ -99,7 +99,6 @@ apps/api/tests/unit/storage/test_storage_bootstrap.py	attr-defined
 apps/api/tests/unit/storage/test_storage_bootstrap.py	func-returns-value
 apps/api/tests/unit/test_wide_event_isolation.py	attr-defined
 apps/api/tests/unit/tools/coding/test_account_write_refusal.py	arg-type
-apps/api/tests/unit/tools/coding/test_bash_exit.py	attr-defined
 apps/api/tests/unit/tools/test_context_tool.py	attr-defined
 apps/api/tests/unit/tools/test_download_tool.py	attr-defined
 apps/api/tests/unit/tools/test_flowchart_tool.py	attr-defined

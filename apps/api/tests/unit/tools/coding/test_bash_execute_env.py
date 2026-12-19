@@ -7,7 +7,8 @@ seeded first — no standing sandbox-wide token, ever.
 
 from __future__ import annotations
 
-from contextlib import AbstractAsyncContextManager, ExitStack
+from collections.abc import Iterator
+from contextlib import AbstractAsyncContextManager, contextmanager
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -16,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from e2b import TimeoutException
 from langchain_core.runnables import RunnableConfig
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, captured_wide_event, fake_sandbox
 
 from app.agents.tools.coding._artifacts import artifact_links_note
 from app.agents.tools.coding.bash_tool import _publish_artifacts, bash, build_bash_tool
@@ -26,6 +27,7 @@ from app.constants.sandbox import (
     BASH_MAX_COMMAND_LENGTH,
     BASH_MAX_TIMEOUT_SECONDS,
 )
+from app.models.execute_models import AllowedEffect
 from app.models.short_link_models import ShortLink, ShortLinkTargetType, WorkspaceFileTarget
 from app.services.links.placeholders import link_placeholder
 from app.services.sandbox import SandboxAcquisitionError
@@ -34,6 +36,7 @@ from shared.py.wide_events import log
 
 ARTIFACTS_MODULE = "app.agents.tools.coding._artifacts"
 MODULE = "app.agents.tools.coding.bash_tool"
+SCRIPT_RUN = "app.services.sandbox.script_run"
 CONFIG = RunnableConfig(configurable={"user_id": "u1", "stream_id": "s1"})
 EXECUTE_ENV = {
     "GAIA_EXECUTE_URL": "https://api.test/api/v1/sandbox/execute",
@@ -42,86 +45,61 @@ EXECUTE_ENV = {
 }
 
 
-def _sbx() -> AsyncMock:
-    sbx = AsyncMock()
-    sbx.sandbox_id = "sbx-9"
-    sbx.commands = SimpleNamespace(
-        run=AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
-    )
-    sbx.files = AsyncMock()
-    return sbx
-
-
-def _code_mode_on(mint: MagicMock) -> ExitStack:
-    stack = ExitStack()
-    stack.enter_context(patch(f"{MODULE}.sandbox_execute_enabled", return_value=True))
-    stack.enter_context(patch(f"{MODULE}.is_code_mode_enabled", return_value=True))
-    stack.enter_context(patch(f"{MODULE}.seed_execute_client", new=AsyncMock()))
-    stack.enter_context(patch(f"{MODULE}.mint_execute_env", new=mint))
-    return stack
-
-
-def _acquire(sbx: object) -> MagicMock:
-    manager = MagicMock()
-    manager.__aenter__ = AsyncMock(return_value=sbx)
-    manager.__aexit__ = AsyncMock(return_value=False)
-    return MagicMock(return_value=manager)
+@contextmanager
+def _code_mode_on(mint: MagicMock) -> Iterator[AsyncMock]:
+    """Turn code mode on for the run, minting through mint; yields the client-seed mock."""
+    seed = AsyncMock()
+    with (
+        patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+        patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True),
+        patch(f"{SCRIPT_RUN}.seed_execute_client", new=seed),
+        patch(f"{SCRIPT_RUN}.mint_execute_env", new=mint),
+    ):
+        yield seed
 
 
 @pytest.mark.unit
 class TestBashExecuteEnv:
     async def test_configured_run_seeds_client_and_injects_scoped_env(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
+        mint = MagicMock(return_value=EXECUTE_ENV)
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()) as seed,
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            _code_mode_on(mint) as seed,
         ):
             await bash.ainvoke({"command": "python3 script.py", "timeout": 45}, config=CONFIG)
         seed.assert_awaited_once_with(sbx)
         run_kwargs = sbx.commands.run.await_args.kwargs
         assert run_kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
-        mint_kwargs = mint.call_args.kwargs
-        assert mint_kwargs["user_id"] == "u1"
-        assert mint_kwargs["sandbox_id"] == "sbx-9"
+        grant = mint.call_args.args[0]
+        assert grant.user_id == "u1"
+        assert grant.sandbox_id == FAKE_SANDBOX_ID
         # TTL rides the command's own timeout, not a fixed long window.
-        assert mint_kwargs["command_timeout_seconds"] == 45
+        assert mint.call_args.kwargs["command_timeout_seconds"] == 45
 
     async def test_a_subagents_bash_carries_its_tool_space_into_the_token(self) -> None:
         """Code mode is the proxy's other door."""
-        sbx = _sbx()
+        sbx = fake_sandbox()
         scoped = build_bash_tool({"GMAIL_SEND_EMAIL": MagicMock(), "bash": MagicMock()})
-        with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
-        ):
+        mint = MagicMock(return_value=EXECUTE_ENV)
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)), _code_mode_on(mint):
             await scoped.ainvoke({"command": "python3 mine.py"}, config=CONFIG)
-        assert mint.call_args.kwargs["scoped_tool_names"] == ["GMAIL_SEND_EMAIL", "bash"]
+        assert mint.call_args.args[0].scoped_tool_names == ["GMAIL_SEND_EMAIL", "bash"]
 
     async def test_the_executors_bash_is_unscoped(self) -> None:
         """The executor's space IS the registry — confining it would refuse tools it is entitled to run."""
-        sbx = _sbx()
-        with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
-        ):
+        sbx = fake_sandbox()
+        mint = MagicMock(return_value=EXECUTE_ENV)
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)), _code_mode_on(mint):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
-        assert mint.call_args.kwargs["scoped_tool_names"] is None
+        assert mint.call_args.args[0].scoped_tool_names is None
 
     async def test_unconfigured_run_injects_nothing(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=False),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()) as seed,
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()) as seed,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         seed.assert_not_awaited()
@@ -129,13 +107,13 @@ class TestBashExecuteEnv:
 
     async def test_flag_off_mints_nothing_despite_env_config(self) -> None:
         """The per-user flag is the rollout gate: env-configured but unflagged runs bash with no execute env, same as unconfigured."""
-        sbx = _sbx()
+        sbx = fake_sandbox()
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=False),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()) as seed,
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=False),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()) as seed,
+            patch(f"{SCRIPT_RUN}.mint_execute_env", return_value=EXECUTE_ENV) as mint,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         seed.assert_not_awaited()
@@ -143,42 +121,56 @@ class TestBashExecuteEnv:
         assert sbx.commands.run.await_args.kwargs["envs"] == {}
 
     async def test_background_run_carries_the_env_too(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(
             return_value=SimpleNamespace(exit_code=0, stdout="12345\n", stderr="")
         )
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value=EXECUTE_ENV),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            _code_mode_on(MagicMock(return_value=EXECUTE_ENV)),
         ):
             await bash.ainvoke({"command": "python3 long.py", "background": True}, config=CONFIG)
         assert sbx.commands.run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
 
     async def test_code_mode_flag_is_read_for_the_invoking_user(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=False) as flag,
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=False) as flag,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         flag.assert_awaited_once_with("u1")
 
     async def test_token_is_minted_for_this_run_and_this_callers_config(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         mint = MagicMock(return_value=EXECUTE_ENV)
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}.safe_emit") as emit,
             _code_mode_on(mint),
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         run_id = emit.call_args_list[0].args[0]["bash_data"]["id"]
-        assert mint.call_args.kwargs["run_id"] == run_id
-        assert mint.call_args.kwargs["config"]["configurable"]["user_id"] == "u1"
+        grant = mint.call_args.args[0]
+        assert grant.run_id == run_id
+        assert (grant.user_id, grant.stream_id) == ("u1", "s1")
+
+    @pytest.mark.parametrize(
+        ("read_only", "effect"),
+        [(True, AllowedEffect.READ_ONLY), (False, AllowedEffect.READ_WRITE)],
+    )
+    async def test_the_token_may_do_what_the_run_may_do(
+        self, read_only: bool, effect: AllowedEffect
+    ) -> None:
+        mint = MagicMock(return_value=EXECUTE_ENV)
+        config = RunnableConfig(configurable={"user_id": "u1", "read_only": read_only})
+        with (
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(fake_sandbox())),
+            _code_mode_on(mint),
+        ):
+            await bash.ainvoke({"command": "echo hi"}, config=config)
+        assert mint.call_args.args[0].effect is effect
 
     async def test_a_sandbox_without_an_id_still_mints(self) -> None:
         sbx = SimpleNamespace(
@@ -188,20 +180,20 @@ class TestBashExecuteEnv:
             files=AsyncMock(),
         )
         mint = MagicMock(return_value=EXECUTE_ENV)
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)), _code_mode_on(mint):
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)), _code_mode_on(mint):
             out = await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         assert out.startswith("exit_code: 0")
-        assert mint.call_args.kwargs["sandbox_id"] is None
+        assert mint.call_args.args[0].sandbox_id is None
 
     async def test_background_token_lives_for_the_max_window_not_the_command_timeout(
         self,
     ) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(
             return_value=SimpleNamespace(exit_code=0, stdout="12345\n", stderr="")
         )
         mint = MagicMock(return_value=EXECUTE_ENV)
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)), _code_mode_on(mint):
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)), _code_mode_on(mint):
             await bash.ainvoke(
                 {"command": "python3 long.py", "background": True, "timeout": 45}, config=CONFIG
             )
@@ -230,8 +222,8 @@ class TestBashRunContract:
         self,
         space: dict[str, MagicMock] | None,
     ) -> None:
-        sbx = _sbx()
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)):
+        sbx = fake_sandbox()
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
             out = await build_bash_tool(space).ainvoke({"command": "echo hi"}, config=CONFIG)
         assert out.startswith("exit_code: 0")
         assert sbx.commands.run.await_args.args[0] == "echo hi"
@@ -241,8 +233,8 @@ class TestBashRunContract:
     async def test_an_explicit_cwd_is_where_the_command_runs(
         self, space: dict[str, MagicMock] | None
     ) -> None:
-        sbx = _sbx()
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)):
+        sbx = fake_sandbox()
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
             await build_bash_tool(space).ainvoke(
                 {"command": "ls", "cwd": "/workspace/proj"}, config=CONFIG
             )
@@ -254,11 +246,11 @@ class TestBashRunContract:
         self,
         space: dict[str, MagicMock] | None,
     ) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(
             return_value=SimpleNamespace(exit_code=0, stdout="12345\n", stderr="")
         )
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)):
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
             out = await build_bash_tool(space).ainvoke(
                 {
                     "command": "sleep 99",
@@ -274,10 +266,10 @@ class TestBashRunContract:
         assert launch["timeout"] == 10
 
     async def test_every_foreground_event_carries_the_runs_id_and_session(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = _streaming_run()
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}._publish_artifacts", new=AsyncMock(return_value={})),
             patch(f"{MODULE}.safe_emit") as emit,
         ):
@@ -294,16 +286,16 @@ class TestBashRunContract:
         # A command can write artifacts many ways (cat, python, mv), so the tool
         # enumerates them after every foreground run; a detached one has not run yet.
         publish = AsyncMock(return_value={})
-        foreground = _sbx()
+        foreground = fake_sandbox()
         foreground.commands.run = _streaming_run()
-        background = _sbx()
+        background = fake_sandbox()
         background.commands.run = AsyncMock(
             return_value=SimpleNamespace(exit_code=0, stdout="12345\n", stderr="")
         )
         with patch(f"{MODULE}._publish_artifacts", new=publish):
-            with patch(f"{MODULE}.acquire_sandbox", new=_acquire(foreground)):
+            with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(foreground)):
                 await bash.ainvoke({"command": "make"}, config=SESSION_CONFIG)
-            with patch(f"{MODULE}.acquire_sandbox", new=_acquire(background)):
+            with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(background)):
                 await bash.ainvoke(
                     {"command": "sleep 99", "background": True}, config=SESSION_CONFIG
                 )
@@ -311,12 +303,12 @@ class TestBashRunContract:
         assert publish.await_args.args == (foreground, "u1", "conv1")
 
     async def test_the_background_started_event_carries_the_runs_id(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(
             return_value=SimpleNamespace(exit_code=0, stdout="12345\n", stderr="")
         )
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}.safe_emit") as emit,
         ):
             await bash.ainvoke({"command": "sleep 99", "background": True}, config=SESSION_CONFIG)
@@ -325,9 +317,9 @@ class TestBashRunContract:
         assert started["id"] == starting["id"]
 
     async def test_full_foreground_output_is_persisted_under_the_runs_id(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}.safe_emit") as emit,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
@@ -350,7 +342,7 @@ def _artifact_listing(*records: tuple[str, float]) -> str:
 @pytest.mark.unit
 class TestBashArtifactLinks:
     async def test_the_result_hands_the_agent_the_links_of_what_the_run_wrote(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         publish = AsyncMock(return_value={"report.html": SHORT_URL})
         timed: list[str] = []
 
@@ -359,7 +351,7 @@ class TestBashArtifactLinks:
             return fs_timer(op, **labels)
 
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}._publish_artifacts", new=publish),
             patch(f"{MODULE}.fs_timer", new=recording_timer),
         ):
@@ -372,11 +364,11 @@ class TestBashArtifactLinks:
         assert before <= publish.await_args.kwargs["changed_since"] <= after
 
     async def test_the_links_follow_the_runs_output_instead_of_replacing_it(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = _streaming_run(stdout="built report.html", stderr="")
         publish = AsyncMock(return_value={"report.html": SHORT_URL})
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}._publish_artifacts", new=publish),
         ):
             out = await bash.ainvoke({"command": "make"}, config=SESSION_CONFIG)
@@ -386,10 +378,10 @@ class TestBashArtifactLinks:
         assert "built report.html" in output
 
     async def test_a_run_outside_a_session_publishes_nothing(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         publish = AsyncMock(return_value={"report.html": SHORT_URL})
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}._publish_artifacts", new=publish),
         ):
             out = await bash.ainvoke({"command": "make"}, config=CONFIG)
@@ -397,7 +389,7 @@ class TestBashArtifactLinks:
         assert SHORT_URL not in out
 
     async def test_only_files_written_since_the_run_started_get_a_link(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         boundary = RUN_STARTED_AT - ARTIFACT_MTIME_SKEW_SECONDS
         sbx.commands.run = AsyncMock(
             return_value=SimpleNamespace(
@@ -436,7 +428,7 @@ class TestBashArtifactLinks:
         assert "short_url" not in cards[0]
 
     async def test_a_file_whose_publish_failed_gets_no_link(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(
             return_value=SimpleNamespace(stdout=_artifact_listing(("new.md", RUN_STARTED_AT)))
         )
@@ -445,7 +437,7 @@ class TestBashArtifactLinks:
         assert links == {}
 
     async def test_each_artifact_is_published_with_its_size_and_mtime(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(
             return_value=SimpleNamespace(stdout=_artifact_listing(("notes.md", RUN_STARTED_AT)))
         )
@@ -482,20 +474,20 @@ def _error_event(run_id: str, chunk: str, session_id: str | None) -> object:
 @pytest.mark.unit
 class TestBashRequestValidation:
     async def test_a_whitespace_only_command_is_refused_before_any_sandbox(self) -> None:
-        acquire = _acquire(_sbx())
+        acquire = acquire_yielding(fake_sandbox())
         with patch(f"{MODULE}.acquire_sandbox", new=acquire):
             out = await bash.ainvoke({"command": "   "}, config=CONFIG)
         assert out == "Error: command cannot be empty"
         acquire.assert_not_called()
 
     async def test_a_command_at_the_length_cap_runs(self) -> None:
-        sbx = _sbx()
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)):
+        sbx = fake_sandbox()
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
             out = await bash.ainvoke({"command": "x" * BASH_MAX_COMMAND_LENGTH}, config=CONFIG)
         assert out == "exit_code: 0\n\nstdout:\nok"
 
     async def test_a_command_past_the_length_cap_is_refused(self) -> None:
-        acquire = _acquire(_sbx())
+        acquire = acquire_yielding(fake_sandbox())
         with patch(f"{MODULE}.acquire_sandbox", new=acquire):
             out = await bash.ainvoke(
                 {"command": "x" * (BASH_MAX_COMMAND_LENGTH + 1)}, config=CONFIG
@@ -504,15 +496,15 @@ class TestBashRequestValidation:
         acquire.assert_not_called()
 
     async def test_a_one_second_timeout_is_kept_as_the_server_deadline(self) -> None:
-        sbx = _sbx()
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)):
+        sbx = fake_sandbox()
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
             await bash.ainvoke({"command": "echo hi", "timeout": 1}, config=CONFIG)
         assert sbx.commands.run.await_args.kwargs["timeout"] == 1
 
     async def test_a_session_call_without_cwd_runs_in_the_session_root(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}._publish_artifacts", new=AsyncMock(return_value={})),
         ):
             await bash.ainvoke({"command": "pwd"}, config=SESSION_CONFIG)
@@ -522,14 +514,14 @@ class TestBashRequestValidation:
 @pytest.mark.unit
 class TestBashRunTelemetry:
     async def test_the_call_is_tagged_as_a_bash_execute_on_the_wide_event(self) -> None:
-        with patch(f"{MODULE}.acquire_sandbox", new=_acquire(_sbx())):
+        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(fake_sandbox())):
             async with captured_wide_event() as fields:
                 await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         assert fields["tool"] == {"name": "bash", "action": "execute"}
 
     async def test_the_starting_event_names_the_command_and_the_workspace_root(self) -> None:
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(_sbx())),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(fake_sandbox())),
             patch(f"{MODULE}.safe_emit") as emit,
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
@@ -549,7 +541,7 @@ class TestBashRunTelemetry:
     async def test_the_sandbox_is_acquired_for_the_caller_and_both_phases_are_timed(
         self,
     ) -> None:
-        acquire = _acquire(_sbx())
+        acquire = acquire_yielding(fake_sandbox())
         timer = MagicMock(wraps=fs_timer)
         with (
             patch(f"{MODULE}.acquire_sandbox", new=acquire),
@@ -575,10 +567,10 @@ class TestBashFailures:
         assert emit.call_args_list[-1] == _error_event(run_id, "no capacity", "conv1")
 
     async def test_a_crashed_command_is_reported_and_ends_the_stream(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(side_effect=RuntimeError("boom"))
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}.safe_emit") as emit,
         ):
             out = await bash.ainvoke({"command": "echo hi"}, config=SESSION_CONFIG)
@@ -587,10 +579,10 @@ class TestBashFailures:
         assert emit.call_args_list[-1] == _error_event(run_id, "boom", "conv1")
 
     async def test_a_background_launch_with_no_pid_or_stderr_is_reported(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout=""))
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
             patch(f"{MODULE}.safe_emit") as emit,
         ):
             out = await bash.ainvoke(
@@ -608,9 +600,9 @@ class TestBashFailures:
     async def test_a_command_past_its_deadline_names_the_limit_and_the_background_option(
         self, timeout_error: Exception
     ) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(side_effect=timeout_error)
-        acquire = _acquire(sbx)
+        acquire = acquire_yielding(sbx)
         with (
             patch(f"{MODULE}.acquire_sandbox", new=acquire),
             patch(f"{MODULE}.safe_emit") as emit,
