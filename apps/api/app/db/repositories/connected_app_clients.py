@@ -37,12 +37,6 @@ class ConnectedAppClientsRepository(
             raise RuntimeError("connected_app_clients upsert returned no row")
         return stored
 
-    async def is_fresh(self, client_id: str, fresh_after: datetime) -> bool:
-        return await self._exists(
-            ConnectedAppClientRow.client_id == client_id,
-            ConnectedAppClientRow.refreshed_at > fresh_after,
-        )
-
     async def prune_unused(self, refreshed_before: datetime) -> list[str]:
         """Delete apps with no active grant last registered or fetched before refreshed_before; returns their ids."""
         active_grant = exists().where(
