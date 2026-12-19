@@ -604,8 +604,10 @@ class TestBulkActions:
             ws.broadcast_to_user = AsyncMock()
             results = await orch.bulk_actions(["n-1", "n-2"], "user-1", BulkActions.MARK_READ)
 
-        assert results["n-1"] is True
-        assert results["n-2"] is True
+        assert results == {"n-1": True, "n-2": True}
+        storage.get_notification.assert_any_await("n-1", "user-1")
+        storage.get_notification.assert_any_await("n-2", "user-1")
+        assert [c.args[0] for c in storage.update_notification.await_args_list] == ["n-1", "n-2"]
 
     async def test_bulk_archive(self) -> None:
         """ARCHIVE bulk action calls archive_notification for each ID."""
@@ -616,8 +618,10 @@ class TestBulkActions:
 
         results = await orch.bulk_actions(["n-1", "n-2"], "user-1", BulkActions.ARCHIVE)
 
-        assert results["n-1"] is True
-        assert results["n-2"] is True
+        assert results == {"n-1": True, "n-2": True}
+        storage.get_notification.assert_any_await("n-1", "user-1")
+        storage.get_notification.assert_any_await("n-2", "user-1")
+        assert [c.args[0] for c in storage.update_notification.await_args_list] == ["n-1", "n-2"]
 
     async def test_bulk_unknown_action_raises_instead_of_reporting_false(self) -> None:
         """Regression: an unknown action left success unbound and the per-ID except turned it into False."""
