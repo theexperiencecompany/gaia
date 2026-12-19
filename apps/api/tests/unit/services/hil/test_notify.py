@@ -34,10 +34,10 @@ from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.hil.notify import (
     PendingHandoffAsk,
+    finish_handoff_asks,
     notify_approval_pending,
     notify_question_pending,
     queue_handoff_ask,
-    restore_handoff_asks,
     schedule_ask_batch,
     take_handoff_asks,
 )
@@ -265,13 +265,18 @@ async def test_a_browser_ask_is_kept_for_the_batch_until_it_is_told(
     assert await fake_redis.ttl(f"{ASK_HANDOFFS_KEY_PREFIX}{USER_ID}") == ASK_HANDOFFS_TTL_SECONDS
     [job] = await arq_queue.queued_jobs()
     assert job.args == (USER_ID,)
-    assert await take_handoff_asks("someone-else") == {}
+    assert await take_handoff_asks("someone-else", "batch-0") == {}
 
-    # Taking removes them, so a second batch finds none; restoring puts them back for the retry.
-    assert await take_handoff_asks(USER_ID) == {"h1": ask}
-    assert await take_handoff_asks(USER_ID) == {}
-    await restore_handoff_asks(USER_ID, {"h1": ask})
-    assert await take_handoff_asks(USER_ID) == {"h1": ask}
+    # A batch takes them under its own lease: another batch finds none, the same batch's retry
+    # finds the same ones and none queued since, and finishing releases the lease.
+    assert await take_handoff_asks(USER_ID, "batch-1") == {"h1": ask}
+    assert await take_handoff_asks(USER_ID, "batch-2") == {}
+    later = ask.model_copy(update={"conversation_id": "c2"})
+    await queue_handoff_ask(USER_ID, "h2", later)
+    assert await take_handoff_asks(USER_ID, "batch-1") == {"h1": ask}
+    assert await take_handoff_asks(USER_ID, "batch-3") == {"h2": later}
+    await finish_handoff_asks(USER_ID, "batch-1")
+    assert await take_handoff_asks(USER_ID, "batch-1") == {}
 
 
 async def test_a_job_that_cannot_be_queued_leaves_no_mark_that_would_silence_the_user(

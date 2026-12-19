@@ -15,6 +15,7 @@ In a chat someone follows, the reply that asks it is already in front of them.
 """
 
 from pydantic import BaseModel
+from redis.exceptions import ResponseError
 
 from app.constants.notifications import (
     ASK_BATCH_SCHEDULED_KEY_PREFIX,
@@ -27,6 +28,7 @@ from app.constants.notifications import (
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import NotificationSourceEnum, notification_id
 from app.models.tell_models import ApprovalAsk, AskedWhere, BrowserAsk, Tell, TellLink
@@ -94,9 +96,15 @@ async def queue_for_ask_batch(*waits: WaitDocument) -> None:
 
     A still-queued ask schedules again, in case its job was lost.
     """
-    queued = [wait for wait in waits if await wait_repository.queue_announcement(wait)]
+    queued = await _queue_together(waits)
     if queued:
         await schedule_ask_batch(queued[0].user_id)
+
+
+@unit_of_work
+async def _queue_together(waits: tuple[WaitDocument, ...]) -> list[WaitDocument]:
+    """Queue the waits in one commit, so a batch already scheduled sees a question with its connection or neither."""
+    return [wait for wait in waits if await wait_repository.queue_announcement(wait)]
 
 
 async def queue_handoff_ask(user_id: str, handoff_id: str, ask: PendingHandoffAsk) -> None:
@@ -112,22 +120,30 @@ async def queue_handoff_ask_entry(user_id: str, handoff_id: str, ask: PendingHan
     await redis_cache.client.expire(key, ASK_HANDOFFS_TTL_SECONDS)
 
 
-async def take_handoff_asks(user_id: str) -> dict[str, PendingHandoffAsk]:
-    """Remove and return the user's queued browser asks in one step, so only one batch ever holds a step."""
-    key = f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}"
-    # pragma: no mutate start — MULTI atomicity is Redis's; a single-connection fake cannot interleave
-    async with redis_cache.client.pipeline(transaction=True) as pipe:
-        # pragma: no mutate end
-        pipe.hgetall(key)
-        pipe.delete(key)
-        raw, _ = await pipe.execute()
-    return _parse_handoff_asks(raw)
+def _claimed_handoffs_key(user_id: str, batch_id: str) -> str:
+    return f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}:claimed:{batch_id}"
 
 
-async def restore_handoff_asks(user_id: str, asks: dict[str, PendingHandoffAsk]) -> None:
-    """Queue browser asks a failed batch took back, for the next batch to take."""
-    for handoff_id, ask in asks.items():
-        await queue_handoff_ask_entry(user_id, handoff_id, ask)
+async def take_handoff_asks(user_id: str, batch_id: str) -> dict[str, PendingHandoffAsk]:
+    """Move the user's queued browser asks under the batch's own lease and return what the batch holds.
+
+    One RENAME, so two batches never hold a step. A retry of the same batch finds its lease
+    still held and gets the same steps back, and nothing queued since.
+    """
+    client = redis_cache.client
+    claimed = _claimed_handoffs_key(user_id, batch_id)
+    if not await client.exists(claimed):
+        try:
+            await client.rename(f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}", claimed)
+        except ResponseError:
+            return {}
+        await client.expire(claimed, ASK_HANDOFFS_TTL_SECONDS)
+    return _parse_handoff_asks(await client.hgetall(claimed))
+
+
+async def finish_handoff_asks(user_id: str, batch_id: str) -> None:
+    """Release the batch's lease once its browser asks are told and recorded."""
+    await redis_cache.client.delete(_claimed_handoffs_key(user_id, batch_id))
 
 
 def _parse_handoff_asks(raw: dict[str, str]) -> dict[str, PendingHandoffAsk]:

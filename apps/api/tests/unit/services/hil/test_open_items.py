@@ -776,6 +776,15 @@ class TestAChatQuestionAnsweredByTheHandOff:
 
         assert await self._read(seams, said, [picked, free_form], "the work one", "Work") is picked
 
+    async def test_a_question_another_conversation_sent_here_is_not_closed_by_a_handoff_here(
+        self, seams: Seams
+    ) -> None:
+        """After /new, an older chat's question sent to this chat must resume in its own chat."""
+        said = _said("yes, delete both", Notice(id="n0", text="Unrelated.", origin="question"))
+        elsewhere = _chat_question(waiter_id="older-chat", subject_id="older-chat")
+
+        assert await self._read(seams, said, [elsewhere]) is None
+
     async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
         seams.asked.return_value = [_chat_question()]
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=None)):
