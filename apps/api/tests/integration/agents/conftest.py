@@ -20,7 +20,6 @@ from app.agents.llm import client as llm_client
 from app.agents.llm.client import _build_default_llm, _sim_llm, with_llm_retry
 from app.config.settings import settings
 from app.db import redis as redis_module
-from app.db.mongodb import collections as mongo_collections, mongodb as mongo_module
 from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls
 from tests.integration.conftest import SimpleState
 
@@ -165,28 +164,23 @@ def fake_llm() -> FakeMessagesListChatModel:
     return create_fake_llm(["Fake response"])
 
 
-#: Loop the cached Mongo client was built on.
-_mongo_client_loop: asyncio.AbstractEventLoop | None = None
+#: Loop the cached Redis client was built on.
+_redis_client_loop: asyncio.AbstractEventLoop | None = None
 
 
 @pytest.fixture(autouse=True)
-async def _mongo_client_follows_the_test_loop() -> None:
-    """Rebuild the process-wide Mongo and Redis clients when the loop changes.
+async def _redis_client_follows_the_test_loop() -> None:
+    """Rebuild the process-wide Redis client when the loop changes.
 
     Only this tier: tests that boot a stack in-process keep theirs for the module.
     """
-    # Hermetic runs are fenced, not loop-bound: the Mongo accessor is a MagicMock and
-    # Redis is an in-process fake, so there is nothing stale to replace and nothing to
-    # pull out from under the fence.
+    # Hermetic runs are fenced, not loop-bound: Redis is an in-process fake, so there is
+    # nothing stale to replace and nothing to pull out from under the fence.
     if os.environ.get("USE_REAL_SERVICES", "0") != "1":
         return
-    global _mongo_client_loop
+    global _redis_client_loop
     loop = asyncio.get_running_loop()
-    if _mongo_client_loop is loop:
+    if _redis_client_loop is loop:
         return
-    # init_mongodb is lru_cached: without clearing it the "new" instance is the old client.
-    mongo_module.init_mongodb.cache_clear()
-    mongo_collections._mongodb_instance = None
-    mongo_collections._collections_cache.clear()
     redis_module.redis_cache.redis = None
-    _mongo_client_loop = loop
+    _redis_client_loop = loop

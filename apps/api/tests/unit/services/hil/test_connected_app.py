@@ -300,6 +300,7 @@ class TestAnAsk:
                 account=WORK_ACCOUNT,
                 summary=f"{HEADLINE} as {WORK_ACCOUNT}",
                 preview='{"title": "Buy milk"}',
+                about="Todos",
                 owner_agent=CLAUDE.grant_id,
                 proposing_run_id=task_id,
                 owner_run_type=CONNECTED_APP_OWNER,

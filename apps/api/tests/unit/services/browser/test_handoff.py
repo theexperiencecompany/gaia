@@ -21,6 +21,7 @@ from app.constants.browser import (
 )
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
@@ -39,18 +40,18 @@ from app.services.delivery.chat_channel import ChatChannel
 from app.services.notification_service import notification_service
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
-from tests.unit.services.browser.conftest import FakeDriver, browser_owner, live_browser
+from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
-_WHATSAPP = ChatChannel(
-    source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
-)
+_WHATSAPP = ChatChannel(source=ConversationSource.WHATSAPP, platform_user_id="918884557494")
 
 
 class _Shown:
     """The handoff cards shown, and what was sent to the user's phone and chat app."""
 
-    def __init__(self) -> None:
+    def __init__(self, host: FakeHostClient) -> None:
+        #: The host every live browser here reads its page from.
+        self.host = host
         self.cards: list[BrowserHandoffSnapshot] = []
         self.sent: list[NotificationRequest] = []
 
@@ -63,8 +64,13 @@ class _Shown:
 
 
 @pytest.fixture
-def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis) -> _Shown:
-    fake = _Shown()
+def shown(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_redis: fakeredis.aioredis.FakeRedis,
+    leases: FakeHostClient,
+) -> _Shown:
+    leases.url = "https://accounts.test/login"
+    fake = _Shown(leases)
     monkeypatch.setattr(handoff, "show_handoff", fake.show)
     monkeypatch.setattr(notification_service, "notify", fake.notify)
     # A conversation a client or bot follows unless a test makes it a background run's.
@@ -85,11 +91,9 @@ def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRe
     return fake
 
 
-async def _browser(
-    source: ConversationSource | None = None, url: str = "https://accounts.test/login"
-) -> LiveBrowser:
+async def _browser(source: ConversationSource | None = None) -> LiveBrowser:
     owner = browser_owner(user_id=_USER, conversation_id="c1", source=source)
-    browser = live_browser(FakeDriver(url=url), owner=owner)
+    browser = live_browser(owner=owner)
     browser.host.login_domains = {"shop.test", "accounts.test"}
     await save_record("c1", browser.record)
     live._LIVE["c1"] = browser
@@ -284,7 +288,7 @@ def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
     session = BotSessionDocument(
         session_key=f"telegram:42:{channel_id or 42}",
         conversation_id="c1",
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id="42",
         channel_id=channel_id,
     )
@@ -341,7 +345,8 @@ async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the
 ) -> None:
     """Regression for #2099 lost in the executor path: a scheduled rerun took the sign-in it was blocked on as answered."""
     monkeypatch.setattr(browser_task_repository, "latest_handoff_on", AsyncMock(return_value=None))
-    browser = await _browser(url="https://accounts.shopify.com/login")
+    shown.host.url = "https://accounts.shopify.com/login"
+    browser = await _browser()
     browser.owner = replace(browser.owner, stream_id="run-1", unattended=True)
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     await live.after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)

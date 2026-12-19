@@ -53,6 +53,7 @@ function status(
     plan_type: null,
     status: null,
     ...overrides,
+    latest_subscription: overrides.latest_subscription ?? null,
   };
 }
 

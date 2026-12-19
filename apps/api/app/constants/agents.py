@@ -45,6 +45,8 @@ class AgentTag(StrEnum):
     RUN_STALLED = "run_stalled"
     #: Why the executor may not end yet, told to it when it tries to.
     FINISH_GATE = "finish_gate"
+    #: A turn-budget check-in: the run is asked about progress, not given new work.
+    RUN_CHECKIN = "run_checkin"
 
 
 #: Entries that only inform: they wait for the next run's drain and never start one.

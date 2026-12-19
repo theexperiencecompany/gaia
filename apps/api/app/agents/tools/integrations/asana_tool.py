@@ -1,10 +1,9 @@
 """Asana tools using Composio custom tool infrastructure."""
 
-from datetime import UTC, datetime
-
 from composio import Composio
 from composio.types import ExecuteRequestFn
 
+from app.models.agent_models import run_local_today
 from app.models.common_models import GatherContextInput
 from app.models.integrations.asana import AsanaTaskSearch
 from app.models.integrations.composio import CustomToolAuthCredentials
@@ -34,7 +33,7 @@ def register_asana_custom_tools(composio: Composio) -> list[str]:
                 user_id,
             )
         ).all
-        today = datetime.now(UTC).date().strftime("%Y-%m-%d")
+        today = run_local_today().isoformat()
         all_tasks: list[dict[str, object]] = []
         overdue: list[dict[str, object]] = []
         for task in tasks:

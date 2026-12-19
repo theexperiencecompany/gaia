@@ -24,7 +24,8 @@ class BrowserTaskFinished(ServerEvent):
     #: Why it was released: closed, run_failed, stopped, idle, host_gone, paused, capped,
     #: unreachable or out_of_time.
     reason: Identifier
-    #: Step cards the browser showed.
+    #: Step cards the browser showed: one per browser_python cell and per page-open attempt
+    #: since browser-use 1.0 (2026-12); one per browser_act step before it, so compare within one side.
     steps: int
     #: From browser_open to its release.
     duration_ms: int

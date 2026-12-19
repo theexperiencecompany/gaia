@@ -8,6 +8,7 @@ export async function generateGuideMetadata(slug: string): Promise<Metadata> {
     title: guide.metaTitle,
     description: guide.metaDescription,
     path: `/${guide.slug}`,
+    markdown: true,
     keywords: [...guide.keywords],
   });
 }

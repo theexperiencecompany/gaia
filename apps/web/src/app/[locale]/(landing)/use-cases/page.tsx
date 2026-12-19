@@ -22,6 +22,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Browse workflows that automate email, meetings, and scheduling with GAIA, including ones built by the community that you can run in your own account.",
   path: "/use-cases",
+  markdown: true,
   image: "/api/og/use-cases",
   keywords: [
     "GAIA workflows",

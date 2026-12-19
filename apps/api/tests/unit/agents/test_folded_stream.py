@@ -140,8 +140,8 @@ async def test_a_run_a_stop_refuses_stops_its_beat_and_opens_no_session() -> Non
 @pytest.mark.regression
 async def test_a_run_whose_work_log_fails_stops_its_beat_and_raises() -> None:
     with (
-        _beating(AsyncMock(side_effect=ConnectionError("mongo down"))) as beats,
-        pytest.raises(ConnectionError, match="mongo down"),
+        _beating(AsyncMock(side_effect=ConnectionError("database down"))) as beats,
+        pytest.raises(ConnectionError, match="database down"),
     ):
         await open_folded_stream(STREAM, conversation_id="conv-1", user_id="u1")
     await asyncio.sleep(0)

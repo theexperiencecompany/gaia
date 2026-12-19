@@ -410,6 +410,7 @@ class TestAinvokeFallbackRouting:
             fallback=fallback,
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "from default model"
         fallback.ainvoke.assert_awaited_once()
 

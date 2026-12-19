@@ -45,23 +45,22 @@ class TestMasterRename:
 
 
 @pytest.mark.unit
-class TestApplyGaiaNames:
-    def test_keeps_going_after_an_unrenamed_tool(self) -> None:
+class TestNamedCopies:
+    def test_each_copy_takes_its_name_and_the_tools_keep_the_servers(self) -> None:
         keep = _stamped_tool("keep", "keep docs")
         rename = _stamped_tool("search", "search docs")
 
-        renamed = tool_naming.apply_gaia_names(
+        kept, renamed = tool_naming.named_copies(
             [keep, rename], {"keep": "keep", "search": "acme_docs_search"}
         )
 
-        assert renamed == {"search": "acme_docs_search"}
-        assert keep.name == "keep"
-        assert keep.description == "keep docs"
-        assert rename.name == "acme_docs_search"
-        assert rename.description == (
+        assert (kept.name, kept.description) == ("keep", "keep docs")
+        assert renamed.name == "acme_docs_search"
+        assert renamed.description == (
             MCP_RENAMED_TOOL_NOTE.format(original="search", renamed="acme_docs_search")
             + "search docs"
         )
+        assert (rename.name, rename.description) == ("search", "search docs")
 
 
 @pytest.mark.unit
@@ -85,8 +84,6 @@ class TestSharedIndexTools:
         result = tool_naming.shared_index_tools([keep, clash, last], server, {"search"})
 
         assert [t.name for t in result] == ["fetch", "acme_docs_search", "list"]
-        assert result[0] is keep
-        assert result[2] is last
         assert result[1] is not clash
         assert result[1].description.startswith("Note: this tool is called search")
         assert clash.name == "search"

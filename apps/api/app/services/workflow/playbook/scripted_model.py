@@ -53,10 +53,10 @@ class ScriptedModel(BaseChatModel):
 
     def bind_tools(
         self,
-        tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool],
+        tools: Sequence[dict[str, object] | type | Callable[..., object] | BaseTool],
         *,
         tool_choice: str | None = None,
-        **kwargs: Any,  # noqa: ANN401 -- BaseChatModel.bind_tools contract
+        **kwargs: object,
     ) -> Runnable[LanguageModelInput, AIMessage]:
         """Hand back the model itself: a scripted turn does not depend on the tools.
 
@@ -71,7 +71,7 @@ class ScriptedModel(BaseChatModel):
         messages: list[BaseMessage],
         stop: list[str] | None = None,
         run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: Any,  # noqa: ANN401 -- BaseChatModel._generate contract
+        **kwargs: object,
     ) -> ChatResult:
         del stop, run_manager, kwargs
         return ChatResult(generations=[ChatGeneration(message=self.turn_for(messages))])

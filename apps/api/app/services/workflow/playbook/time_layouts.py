@@ -134,7 +134,7 @@ def _renders_back(value: str, layout: str) -> bool:
     """Whether layout reads value and writes it again unchanged; %z reads a Z but writes +0000."""
     text = value.strip()
     try:
-        moment = datetime.strptime(text, layout.replace("%:z", "%z"))
+        moment = datetime.strptime(text, layout.replace("%:z", "%z"))  # noqa: DTZ007 -- probes zoneless layouts too
     except ValueError:
         return False
     return moment.strftime(layout) == text
@@ -148,7 +148,7 @@ def renders_in_utc(layout: str) -> bool:
 def _layout_of(text: str) -> str | None:
     for layout in KNOWN_TIME_LAYOUTS:
         try:
-            datetime.strptime(text, layout)
+            datetime.strptime(text, layout)  # noqa: DTZ007 -- probes zoneless layouts too
         except ValueError:
             continue
         if layout.endswith("%z") and _COLON_OFFSET.search(text):

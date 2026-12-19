@@ -35,8 +35,8 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import PrivateAttr
 import pytest
 
+from app.agents.llm.multimodal import extract_text_content
 from app.models.agent_config import StepTurnRef
-from app.utils.multimodal import extract_text_content
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from tests.e2e._harness.graph_run import (
     AGENT_NODE,
@@ -77,6 +77,8 @@ class TestCommsToolSurface:
         [
             "call_executor",
             "cancel_executor",
+            # Records the user's own answer to what waits on them.
+            "answer_open_item",
             "add_memory",
             "search_memory",
             # The discovery pair. They read catalogues and never touch the

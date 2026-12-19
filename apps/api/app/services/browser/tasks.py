@@ -41,10 +41,9 @@ async def record_browser_task(
             and end in BROWSER_ENDS_WAITING_ON_USER,
             session_id=record.host.session_id,
             steps=result.steps,
-            actions=record.actions,
             step_goals=[frame.caption or "" for frame in record.frames],
             step_screenshots=[frame.url for frame in record.frames],
-            source=record.source.value if record.source else "",
+            source=record.source,
             replay_url=result.replay_url,
         )
     )
@@ -73,7 +72,7 @@ async def site_waiting_on_user(user_id: str, url: str | None, run: str | None) -
     if last is None or not last.user_step_waiting:
         return None
     saved_at = await last_login_saved_on(user_id, domain)
-    if saved_at is None or (last.created_at is not None and saved_at <= last.created_at):
+    if saved_at is None or saved_at <= last.created_at:
         return domain
     return None
 

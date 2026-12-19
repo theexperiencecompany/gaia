@@ -103,9 +103,12 @@ class TestConnectIntegration:
         # request_integration_connection, so the writer to watch is that
         # module's — and a source category has to exist for a card to be sent.
         with (
-            patch("app.utils.integration_checker.current_stream_writer", return_value=w),
             patch(
-                "app.utils.integration_checker.get_config",
+                "app.services.integrations.integration_checker.current_stream_writer",
+                return_value=w,
+            ),
+            patch(
+                "app.services.integrations.integration_checker.get_config",
                 return_value={"configurable": {"source_category": "ui"}},
             ),
         ):
@@ -136,12 +139,15 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.utils.integration_checker.get_config",
+                "app.services.integrations.integration_checker.get_config",
                 return_value={"configurable": {"source_category": "bot"}},
             ),
-            patch("app.utils.integration_checker.current_stream_writer", return_value=_writer()),
             patch(
-                "app.utils.integration_checker.build_connect_link_url",
+                "app.services.integrations.integration_checker.current_stream_writer",
+                return_value=_writer(),
+            ),
+            patch(
+                "app.services.integrations.integration_checker.build_connect_link_url",
                 new=AsyncMock(return_value="https://app.example.com/connect/test-token"),
             ),
         ):
@@ -169,20 +175,23 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.utils.integration_checker.get_config",
+                "app.services.integrations.integration_checker.get_config",
                 return_value={"configurable": {"source_category": "bot"}},
             ),
-            patch("app.utils.integration_checker.current_stream_writer", return_value=_writer()),
             patch(
-                "app.utils.integration_checker.get_mcp_client",
+                "app.services.integrations.integration_checker.current_stream_writer",
+                return_value=_writer(),
+            ),
+            patch(
+                "app.services.integrations.integration_checker.get_mcp_client",
                 new=AsyncMock(return_value=MagicMock()),
             ),
             patch(
-                "app.utils.integration_checker.build_oauth_auth_url",
+                "app.services.integrations.integration_checker.build_oauth_auth_url",
                 new=AsyncMock(return_value=auth_url),
             ),
             patch(
-                "app.utils.integration_checker.build_connect_link_url",
+                "app.services.integrations.integration_checker.build_connect_link_url",
                 new=AsyncMock(return_value=connect_url),
             ),
         ):
@@ -216,12 +225,15 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.utils.integration_checker.get_config",
+                "app.services.integrations.integration_checker.get_config",
                 return_value={"configurable": {"source_category": "bot"}},
             ),
-            patch("app.utils.integration_checker.current_stream_writer", return_value=_writer()),
             patch(
-                "app.utils.integration_checker.build_connect_link_url",
+                "app.services.integrations.integration_checker.current_stream_writer",
+                return_value=_writer(),
+            ),
+            patch(
+                "app.services.integrations.integration_checker.build_connect_link_url",
                 new=AsyncMock(side_effect=_link),
             ),
         ):
@@ -250,10 +262,13 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.utils.integration_checker.get_config",
+                "app.services.integrations.integration_checker.get_config",
                 return_value={"configurable": {"source_category": "ui"}},
             ),
-            patch("app.utils.integration_checker.current_stream_writer", return_value=_writer()),
+            patch(
+                "app.services.integrations.integration_checker.current_stream_writer",
+                return_value=_writer(),
+            ),
         ):
             result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
                 config=_cfg(), integration_ids=["gmail"]
@@ -299,10 +314,13 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.utils.integration_checker.get_config",
+                "app.services.integrations.integration_checker.get_config",
                 return_value={"configurable": {"source_category": "ui"}},
             ),
-            patch("app.utils.integration_checker.current_stream_writer", return_value=writer),
+            patch(
+                "app.services.integrations.integration_checker.current_stream_writer",
+                return_value=writer,
+            ),
         ):
             result = await connect_integration.ainvoke(
                 {"integration_ids": ["posthog"], "mode": "reconnect"}, config=_cfg()

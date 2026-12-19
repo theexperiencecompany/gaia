@@ -5,16 +5,19 @@ Single service approach - simple and maintainable.
 
 import json
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.api.v1.middleware.rate_limiter import limiter
 from app.constants.log_tags import LogTag
+from app.constants.payments import PAYMENT_HISTORY_LIMIT
 from app.models.payment_models import (
     CreateCheckoutSessionRequest,
     CreateSubscriptionRequest,
     CreateSubscriptionResponse,
+    CustomerPortalLink,
     DiscountCodesResponse,
+    PaymentHistoryEntry,
     PaymentVerificationResponse,
     PlanResponse,
     UserSubscriptionStatus,
@@ -254,6 +257,91 @@ async def get_subscription_status_endpoint(
             error=str(e),
         )
         raise HTTPException(status_code=500, detail="Failed to get subscription status") from e
+
+
+@router.post("/customer-portal", response_model=CustomerPortalLink)
+@limiter.limit("10/minute")
+async def create_customer_portal_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    user_id: str = Depends(get_user_id),
+) -> CustomerPortalLink:
+    """Mint a Dodo customer-portal session (invoices, payment method, cancel, reactivation)."""
+    log.set(user={"id": user_id}, payment={"operation": "customer_portal"})
+    try:
+        link = await payment_service.get_customer_portal_url(user_id)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error creating customer portal session",
+            user_id=user_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to open billing portal") from e
+    log.audit("billing portal opened", actor=user_id, provider="dodo")
+    return link
+
+
+@router.get("/payment-history", response_model=list[PaymentHistoryEntry])
+@limiter.limit("60/minute")
+# evlog-map-disable-next-line audit -- read-only charge history lookup, no state change to audit
+async def get_payment_history_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    user_id: str = Depends(get_user_id),
+    limit: int = PAYMENT_HISTORY_LIMIT,
+) -> list[PaymentHistoryEntry]:
+    """This user's charges, newest first (Dodo is the ledger)."""
+    log.set(user={"id": user_id}, payment={"operation": "payment_history"})
+    try:
+        return await payment_service.get_payment_history(user_id, limit=limit)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error reading payment history",
+            user_id=user_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to read payment history") from e
+
+
+@router.get("/invoices/{payment_id}", response_class=Response)
+@limiter.limit("20/minute")
+async def download_invoice_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    payment_id: str,
+    user_id: str = Depends(get_user_id),
+) -> Response:
+    """Download one of this user's invoice PDFs."""
+    log.set(
+        user={"id": user_id}, payment={"operation": "invoice_download", "payment_id": payment_id}
+    )
+    try:
+        pdf_bytes = await payment_service.get_invoice_pdf_bytes(user_id, payment_id)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error downloading invoice",
+            user_id=user_id,
+            payment_id=payment_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to download invoice") from e
+    log.audit(
+        "invoice downloaded",
+        actor=user_id,
+        resource=payment_id,
+        provider="dodo",
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="invoice-{payment_id}.pdf"'},
+    )
 
 
 @router.post("/webhooks/dodo")

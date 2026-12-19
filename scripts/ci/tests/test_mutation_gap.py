@@ -52,7 +52,9 @@ def _probe(workdir: Path, source: str, patch: str = "") -> subprocess.CompletedP
 @pytest.fixture
 def workdir(tmp_path: Path) -> Path:
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "probe"\n')
-    request = mutation.ModuleRequest(module="m.py", testfiles=("test_m.py",), ranges="[[2,2]]")
+    request = mutation.ModuleRequest(
+        module="m.py", testfiles=("test_m.py",), ranges="[[2,2]]", scope="[[2,2]]"
+    )
     mutation.configure_mutmut(request, tmp_path)
     return tmp_path
 

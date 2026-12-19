@@ -12,12 +12,16 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.constants.browser import (
     BrowserEventKind,
+    BrowserLoginSource,
     BrowserSessionStatus,
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
+    LiveViewCloseCode,
     SensitiveCategory,
 )
+from app.constants.chat import ConversationSource
+from app.schemas.common import ResponseModel
 from app.utils.sites import site_of
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -127,7 +131,7 @@ class BrowserTaskResponse(BaseModel):
     steps: int
     created_at: datetime | None
     conversation_id: str
-    source: str
+    source: ConversationSource | None
     frames: list[BrowserTaskFrame] = Field(
         description="Recap frames (screenshot + caption), in order."
     )
@@ -168,11 +172,15 @@ class HandoffDecisionResponse(BaseModel):
     status: HandoffStatus
 
 
-class LiveViewTokenResponse(BaseModel):
+class LiveViewTokenResponse(ResponseModel):
     """A short-lived takeover token for opening the cross-origin live view."""
 
     token: str
     expires_in: int = Field(description="Seconds until the token expires.")
+    session_gone_code: LiveViewCloseCode = Field(
+        default=LiveViewCloseCode.SESSION_GONE,
+        description="The close code the live view ends with once the session is gone: never redial it.",
+    )
 
 
 class BrowserLoginResponse(BaseModel):
@@ -183,7 +191,7 @@ class BrowserLoginResponse(BaseModel):
     expires_at: datetime | None
     # Provenance, present only for logins the CLI imported: source is a
     # BrowserLoginSource value ("import"); the time comes from updated_at.
-    source: str | None
+    source: BrowserLoginSource | None
     source_browser: str | None
     source_ip: str | None
 

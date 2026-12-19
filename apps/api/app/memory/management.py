@@ -16,12 +16,13 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
+from app.db.tables.memory import MemoryRecord
+from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model, embed_batch
-from app.memory import cap_counter, pg_store, vector_index, vector_store
+from app.memory import cap_counter, pg_store, vector_index
 from app.memory.context import invalidate_core_context, invalidate_user_memory_caches
 from app.memory.mappers import document_to_model, episode_to_model, row_to_entry
 from app.memory.schemas import ExtractedFact
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import (
     MemoryDocument,
     MemoryDocumentPreview,
@@ -233,7 +234,7 @@ async def update_memory(user_id: str, memory_id: str, content: str) -> MemoryEnt
     entities = entities_by_memory.get(old.id, [])
     await pg_store.link_entities(row.id, [entity.id for entity in entities])
 
-    await vector_store.upsert_memories(user_id, active_model().name, [(row.id, embedding)])
+    await memory_vectors.upsert_memories(user_id, active_model().name, [(row.id, embedding)])
     await vector_index.index_memories(user_id, [(row.id, row.content)])
     await _reconsolidate_documents(user_id, row)
     await invalidate_user_memory_caches(user_id)
@@ -283,11 +284,11 @@ async def forget_memory(user_id: str, memory_id: str, reason: str) -> bool:
     if was_live:
         await cap_counter.adjust_live_count(user_id, -1)
     if before is not None:
-        if before.source_id:
+        if before.source_conversation_id:
             # Forgetting a fact forfeits verbatim recall of the conversation
             # that produced it: leaving the raw chunks searchable would keep
             # the forgotten sentence quotable via search_conversations forever.
-            await vector_store.delete_conversation_chunks(user_id, before.source_id)
+            await memory_vectors.delete_conversation_chunks(user_id, before.source_conversation_id)
         await _reconsolidate_documents(user_id, before)
     await invalidate_user_memory_caches(user_id)
     schedule_memory_vfs_sync(user_id)
@@ -302,7 +303,7 @@ async def delete_all(user_id: str) -> int:
 
     await cancel_consolidation(user_id)
     deleted = await pg_store.delete_all_memories(user_id)
-    await vector_store.delete_user(user_id)
+    await memory_vectors.delete_user(user_id)
     await cap_counter.set_cached_live_count(user_id, 0)
     await invalidate_user_memory_caches(user_id)
     schedule_memory_vfs_sync(user_id)

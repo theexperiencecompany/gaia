@@ -15,6 +15,7 @@
   ],
   "category": "calendar",
   "howGaiaUsesIt": "GAIA connects to Google Calendar and manages your schedule as part of your complete workflow. It finds optimal meeting times by analyzing your availability and energy patterns, prepares briefing documents by pulling relevant emails and tasks before each meeting, blocks focus time for deep work based on your deadlines, and creates calendar events directly from email conversations.",
+  "relatedGuide": "ai-calendar-assistant",
   "relatedTerms": [
     "calendar-automation",
     "time-blocking",

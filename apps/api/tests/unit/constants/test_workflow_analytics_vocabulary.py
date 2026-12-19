@@ -7,7 +7,7 @@ import pytest
 
 from app.constants.briefing import BriefChannel, DailyBriefDays
 from app.constants.workflows import WorkflowDelivery
-from app.models.connected_app import (
+from app.models.connected_app_models import (
     ConnectedAppAccess,
     ConnectedAppRegistration,
     ConnectedAppRevokeReason,

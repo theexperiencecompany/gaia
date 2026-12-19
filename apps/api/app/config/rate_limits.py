@@ -52,10 +52,6 @@ class TieredRateLimits(BaseModel):
     free: RateLimitConfig = RateLimitConfig()
     pro: RateLimitConfig = RateLimitConfig()
     info: FeatureInfo
-    # False for infra/polling endpoints (artifact fetches, agent file reads,
-    # system notifications) that would otherwise drown out the activity
-    # heatmap and distort the cross-user percentile thresholds.
-    counts_as_activity: bool = True
 
 
 # RECOMMENDED FEATURE LIMITS FOR $30/MONTH
@@ -109,7 +105,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Session Files",
             description="Fetch workspace artifacts and uploaded files",
         ),
-        counts_as_activity=False,  # polling, not a user action
     ),
     # SKILLS
     "skill_operations": TieredRateLimits(
@@ -154,7 +149,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Onboarding Generation",
             description="Generate onboarding questions and writing-style examples",
         ),
-        counts_as_activity=False,  # setup, not day-to-day product use
     ),
     # WEB FEATURES (Moderate Cost)
     "web_search": TieredRateLimits(
@@ -197,10 +191,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Trigger Workflow Executions",
             description="Automated workflow executions triggered by integrations",
         ),
-        # System-driven fires, not user actions: counting them let a user's own
-        # automation keep them "active" forever (masking dormancy) and inflated
-        # the activity heatmap / percentile badges with runs nobody performed.
-        counts_as_activity=False,
     ),
     "trigger_todo_executions": TieredRateLimits(
         free=RateLimitConfig(day=5, month=20),  # Mirrors the workflow trial cap
@@ -211,8 +201,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
         # Separate from trigger_workflow_executions so a chatty subscription cannot
         # exhaust the budget a user's workflows depend on, and vice versa.
-        # System-driven, so it does not count toward activity — same as workflows.
-        counts_as_activity=False,
     ),
     # PRODUCTIVITY TOOLS (Generous - Core Value)
     "todo_operations": TieredRateLimits(
@@ -281,7 +269,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Workspace Read",
             description="Read files from the persistent coding workspace",
         ),
-        counts_as_activity=False,  # high-frequency agent reads, not a user action
     ),
     "workspace_write": TieredRateLimits(
         free=RateLimitConfig(day=50, month=1000),  # TUNE — trial use, not automation
@@ -350,7 +337,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         free=RateLimitConfig(day=50, month=1000),  # Reduced from 100/2000 (too generous)
         pro=RateLimitConfig(day=7500, month=225000),  # +50% (5000→7500, 150000→225000)
         info=FeatureInfo(title="Notification Operations", description="Manage user notifications"),
-        counts_as_activity=False,  # system-driven, not a user action
     ),
     # MARKETPLACE (Community)
     "integration_publish": TieredRateLimits(

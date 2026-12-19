@@ -16,8 +16,9 @@ from app.constants.memory import (
     MemoryRelationType,
     MemorySourceType,
 )
+from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
-from app.memory import pg_store, vector_store
+from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
 from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch, make_fact
@@ -97,7 +98,7 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     listing = await memory_engine.list_memories(memory_user)
     assert listing.total_count == 0
 
-    hits = await vector_store.nearest_memories(
+    hits = await memory_vectors.nearest_memories(
         memory_user, active_model().name, await stored_memory_vector(uuid.UUID(entry.id)), 10
     )
     assert entry.id not in [memory_id for memory_id, _ in hits], "a forgotten vector still matches"

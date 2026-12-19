@@ -29,10 +29,10 @@ from app.constants.memory import (
     MemorySourceType,
 )
 from app.db.repositories.errors import RepositoryError
+from app.db.tables.memory import MemoryRecord
 from app.memory import consolidation, pg_store
 from app.memory.consolidation import _get_user_name, consolidate, render_agenda_document
 from app.memory.schemas import ExtractedFact, VerifiedDocument
-from app.models.memory_db_models import MemoryRecord
 from tests.helpers import captured_wide_event
 
 USER = "user-1"

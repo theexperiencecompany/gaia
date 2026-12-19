@@ -14,14 +14,18 @@ endpoint, with the data changed between fires.
 from __future__ import annotations
 
 import argparse
+import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 import math
 from pathlib import Path
 import sys
 import time
 from typing import Any
+
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.llm_calls import llm_calls_repository
 
 from .client import DEFAULT_API, GaiaClient, add_user_argument
 from .observe import Observation, Store, WorkerLog, fire_and_observe
@@ -130,13 +134,8 @@ class Row:
 
 
 def _decision(observation: Observation, store: Store) -> str:
-    execution = store.db["workflow_executions"].find_one(
-        {"execution_id": observation.execution.execution_id}
-    )
     names = [
-        str(call.get("tool_name"))
-        for call in (execution or {}).get("trace") or []
-        if "playbook" in str(call.get("tool_name"))
+        name for name in store.tool_names(observation.execution.execution_id) if "playbook" in name
     ]
     kinds = [reason for reason in observation.reasons if reason not in ("no_playbook", "heal")]
     return ",".join(dict.fromkeys(names)) + (f" [{','.join(kinds)}]" if kinds else "")
@@ -152,9 +151,10 @@ def _playbook(observation: Observation) -> str:
     return shape
 
 
-def _cost(store: Store, user_id: str, since: datetime) -> float:
-    rows = store.db["llm_calls"].find({"user_id": user_id, "created_at": {"$gte": since}})
-    return float(sum(row.get("cost_usd") or 0.0 for row in rows))
+def _cost(user_id: str, since: datetime) -> float:
+    """Sum the ledger since since, reading a naive time as UTC."""
+    aware = since if since.tzinfo else since.replace(tzinfo=UTC)
+    return asyncio.run(run_with_postgres(llm_calls_repository.cost_since(user_id, aware)))
 
 
 def _lifecycle(observation: Observation) -> str:
@@ -186,7 +186,7 @@ def _row(
         playbook=_playbook(observation),
         lifecycle=_lifecycle(observation),
         paused=_paused(observation),
-        cost_usd=_cost(store, user_id, observation.execution.started_at),
+        cost_usd=_cost(user_id, observation.execution.started_at),
         seconds=time.monotonic() - started,
     )
 
@@ -253,23 +253,27 @@ def main(argv: list[str] | None = None) -> int:
 
     client = GaiaClient(args.api, args.user)
     user = client.mint_user()
-    store = Store()
+    store = Store(user.id)
     log = WorkerLog(args.worker_log)
     chosen = [shape for shape in SHAPES if not args.only or shape.key in args.only]
 
     rows: list[Row] = []
     spent = 0.0
-    for shape in chosen:
-        if spent >= args.budget_usd:
-            print(
-                f"budget of ${args.budget_usd:.2f} reached before {shape.key}; stopping", flush=True
+    try:
+        for shape in chosen:
+            if spent >= args.budget_usd:
+                print(
+                    f"budget of ${args.budget_usd:.2f} reached before {shape.key}; stopping",
+                    flush=True,
+                )
+                break
+            shape_rows = run_shape(
+                shape, client, store, log, user.id, budget_usd=args.budget_usd - spent
             )
-            break
-        shape_rows = run_shape(
-            shape, client, store, log, user.id, budget_usd=args.budget_usd - spent
-        )
-        rows.extend(shape_rows)
-        spent += sum(row.cost_usd for row in shape_rows)
+            rows.extend(shape_rows)
+            spent += sum(row.cost_usd for row in shape_rows)
+    finally:
+        store.close()
 
     print(f"\n{len(rows)} fires, ${spent:.3f} spent")
     print("shape | fire | status | mode | decision | playbook | lifecycle | paused | cost | s")

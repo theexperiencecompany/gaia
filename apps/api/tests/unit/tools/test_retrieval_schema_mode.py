@@ -404,7 +404,7 @@ class TestRenderPreloadBlockContract:
             ),
             patch(
                 "app.db.repositories.tool_shapes.tool_shapes_repository.get_shape",
-                new=AsyncMock(side_effect=RepositoryError("mongo down")),
+                new=AsyncMock(side_effect=RepositoryError("database down")),
             ),
         ):
             block = await retrieval.render_preload_block("u1", ["GMAIL_SEND_EMAIL"])

@@ -24,7 +24,7 @@ exit 0
 """
 
 
-def _run(tmp_path: Path, url: str | None) -> subprocess.CompletedProcess[str]:
+def _run(tmp_path: Path, url: str | None, *args: str) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     fake = bin_dir / "docker"
@@ -34,7 +34,7 @@ def _run(tmp_path: Path, url: str | None) -> subprocess.CompletedProcess[str]:
     if url:
         env["POSTGRES_URL"] = url
     return subprocess.run(
-        ["bash", str(SCRIPT)], env=env, check=False, capture_output=True, text=True
+        ["bash", str(SCRIPT), *args], env=env, check=False, capture_output=True, text=True
     )
 
 
@@ -43,7 +43,7 @@ def _statements(tmp_path: Path) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
 
 
-def test_a_missing_database_is_created_as_the_urls_user(tmp_path: Path) -> None:
+def test_a_missing_database_is_created_as_the_containers_superuser(tmp_path: Path) -> None:
     assert _run(tmp_path, URL).returncode == 0
     creates = [line for line in _statements(tmp_path) if "CREATE DATABASE" in line]
     assert len(creates) == 1
@@ -65,4 +65,23 @@ def test_it_never_drops_anything(tmp_path: Path) -> None:
 
 def test_it_refuses_without_a_postgres_url(tmp_path: Path) -> None:
     assert _run(tmp_path, None).returncode != 0
+    assert _statements(tmp_path) == []
+
+
+def test_url_options_are_not_part_of_the_database_name(tmp_path: Path) -> None:
+    url = f"{URL}?connect_timeout=10"
+    assert _run(tmp_path, url).returncode == 0
+    creates = [line for line in _statements(tmp_path) if "CREATE DATABASE" in line]
+    assert 'CREATE DATABASE "gaia_wt50"' in creates[0]
+
+
+def test_a_remote_urls_role_does_not_change_who_provisions(tmp_path: Path) -> None:
+    url = "postgresql://u:p@db.internal:6543/gaia_wt50"  # pragma: allowlist secret
+    assert _run(tmp_path, url).returncode == 0
+    assert all("-U postgres" in line for line in _statements(tmp_path))
+
+
+def test_name_prints_the_database_and_touches_nothing(tmp_path: Path) -> None:
+    result = _run(tmp_path, f"{URL}?sslmode=disable", "--name")
+    assert result.stdout.strip() == "gaia_wt50"
     assert _statements(tmp_path) == []
