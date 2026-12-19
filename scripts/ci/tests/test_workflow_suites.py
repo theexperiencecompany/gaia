@@ -212,7 +212,9 @@ def test_no_slice_runs_the_contract_fuzz_in_the_queue(
     assert not [s["name"] for s in slices if "contract-fuzz" in s["after"]], (
         "a slice `after` entry runs on every merge group; the fuzz is a manual run"
     )
-    assert "contract_fuzz" in workflow[True]["workflow_dispatch"]["inputs"]
+    # PyYAML reads the bare `on` key as boolean True
+    triggers = mapping(next(v for k, v in workflow.items() if k in (True, "on")))
+    assert "contract_fuzz" in triggers["workflow_dispatch"]["inputs"]
     integration = next(s for s in slices if s["name"] == "integration")
     assert integration["services"] == "true", "the fuzz boots a real server and needs services"
 
