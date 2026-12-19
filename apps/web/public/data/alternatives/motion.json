@@ -118,5 +118,11 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier."
     }
-  ]
+  ],
+  "sponsoredPlacement": {
+    "label": "Sponsored",
+    "name": "Town",
+    "description": " is an AI work assistant with its own @town.com address. It sorts the inbox, coordinates the calendar and handles follow-ups, with approval before anything sends by default.",
+    "href": "https://town.com"
+  }
 }

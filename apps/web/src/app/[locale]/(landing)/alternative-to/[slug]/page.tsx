@@ -10,6 +10,7 @@ import { LinkCard } from "@/components/seo/LinkCard";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { SponsoredPlacement } from "@/components/seo/SponsoredPlacement";
 import { getAllAlternativeSlugs } from "@/features/alternatives/data/alternativesData";
 import {
   getTranslatedAlternative,
@@ -144,6 +145,12 @@ function AlternativeArticle({
           text={data.whyPeopleLook}
           className="text-lg leading-relaxed text-zinc-300"
         />
+        {data.sponsoredPlacement && (
+          <SponsoredPlacement
+            placement={data.sponsoredPlacement}
+            className="mt-4 text-lg text-zinc-300"
+          />
+        )}
       </section>
 
       {/* Pain points */}

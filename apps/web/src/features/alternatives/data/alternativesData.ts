@@ -7,6 +7,7 @@
  * SEO content out of handler.mjs.
  */
 
+import type { SponsoredPlacementData } from "@/components/seo/SponsoredPlacement";
 import {
   getAllFeatureEntries,
   getFeatureEntry,
@@ -41,6 +42,7 @@ export interface AlternativeData {
     gaia: string;
     competitor: string;
   }>;
+  sponsoredPlacement?: SponsoredPlacementData;
 }
 
 const FEATURE = "alternatives";

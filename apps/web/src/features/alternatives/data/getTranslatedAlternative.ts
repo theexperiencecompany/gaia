@@ -22,6 +22,7 @@ type TranslationOverrides = Partial<
     | "migrationSteps"
     | "faqs"
     | "comparisonRows"
+    | "sponsoredPlacement"
   >
 >;
 

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { RankedPick } from "./bestAssistantHubData";
+import type { SponsoredPlacementData } from "./SponsoredPlacement";
+import { SponsoredPlacement } from "./SponsoredPlacement";
 
 interface RankedPickCardProps {
   readonly pick: RankedPick;
@@ -46,8 +48,10 @@ function RankedPickCard({ pick, rank, totalCount }: RankedPickCardProps) {
 
 export function BestHubRunnersUp({
   ranked,
+  sponsoredPlacement,
 }: {
   readonly ranked: readonly RankedPick[];
+  readonly sponsoredPlacement?: SponsoredPlacementData;
 }) {
   const totalCount = ranked.length + 1;
 
@@ -68,6 +72,15 @@ export function BestHubRunnersUp({
             </a>
           </li>
         ))}
+        {sponsoredPlacement && (
+          <li>
+            <SponsoredPlacement
+              placement={sponsoredPlacement}
+              rank={ranked.length + 2}
+              variant="list"
+            />
+          </li>
+        )}
       </ol>
 
       <div className="space-y-10">
