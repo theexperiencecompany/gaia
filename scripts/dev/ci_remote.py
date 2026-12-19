@@ -1885,7 +1885,11 @@ def watch(repo: Repo, target: Target, options: Options) -> tuple[dict, int]:
             break
         # A required check that has not reported is a run still starting or a gate not yet created.
         unreported = report["unreported_required"]
-        settled = pending == 0 and bool(report["checks"]) and not unreported
+        # A PR is mergeable once its required checks passed; a leftover pending check merge
+        # does not wait for (a queued job on a removed runner label) must not hold the watch.
+        # A push's gate passing is not the end: the deploy still runs after it.
+        pr_gate_green = target.pr_number is not None and report["gate_passed"]
+        settled = pr_gate_green or (pending == 0 and bool(report["checks"]) and not unreported)
         if settled or time.monotonic() + options.interval > deadline:
             if not settled:
                 # Out of time is not green: the run is pending, stalled or never started.
