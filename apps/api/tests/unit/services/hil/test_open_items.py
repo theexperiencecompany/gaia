@@ -21,6 +21,7 @@ from app.constants.hil import (
 )
 from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, UserMessage
 from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
@@ -127,8 +128,8 @@ def seams() -> Iterator[Seams]:
     with (
         patch(f"{MODULE}.conversation_repository.get_source", _telegram_chat),
         patch(f"{QUESTIONS}.questions_sent_to", AsyncMock(return_value=[])) as sent,
-        patch(
-            f"{MODULE}.approval_ledger_repository.list_addressed", AsyncMock(return_value=[])
+        patch.object(
+            approval_ledger_repository, "list_addressed", AsyncMock(return_value=[]), create=True
         ) as addressed,
         patch(f"{QUESTIONS}.questions_asked_in", AsyncMock(return_value=[])) as asked,
         patch(f"{MODULE}.decide_ledger", AsyncMock(side_effect=_committed)) as decide,
