@@ -143,8 +143,6 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("apps/api/Dockerfile.dockerignore", "ci:api-image"),
         (".dockerignore", "ci:api-image"),
         ("infra/docker/postgres/gaia-entrypoint.sh", "ci:postgres-image"),
-        ("config/squirrel.toml", "ci:seo"),
-        ("libs/shared/ts/src/index.ts", "ci:seo"),
         # The web bundle syncs the wake-word runtime and bundles shared-typescript.
         ("libs/wake-word/src/web/runtime.ts", "web:build"),
         ("libs/shared/ts/src/index.ts", "web:build"),
@@ -187,7 +185,6 @@ def test_detect_selects(path: str, task: str) -> None:
         ("apps/api/app/main.py", "ci:api-image"),
         ("apps/api/app/main.py", "ci:postgres-image"),
         ("infra/docker/postgres/Dockerfile", "ci:api-image"),
-        ("apps/api/app/main.py", "ci:seo"),
         ("pnpm-lock.yaml", "api:test"),
         ("apps/api/app/main.py", "web:build"),
         ("apps/web/src/app/page.tsx", "desktop:build"),

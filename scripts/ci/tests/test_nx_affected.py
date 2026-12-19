@@ -158,7 +158,7 @@ def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
 
 def test_a_build_chain_reports_through_the_plugin() -> None:
     known = nx_affected.checks()
-    assert known["web:build"].chained and known["ci:seo"].chained
+    assert known["web:build"].chained
     assert not known["ci:ruff"].chained and known["ci:api-schema"].exclusive
 
 

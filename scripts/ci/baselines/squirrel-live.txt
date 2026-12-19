@@ -1,14 +1,11 @@
 # squirrelscan's findings, which `scripts/ci/smoke-web.sh` holds to this file:
 # `<page path>\t<rule id>/<check>[\t<item>]`, one per line, `*` as the page of a
 # site-wide finding, and `score:<category>=<score>` the lowest score a category
-# below 100 may fall to. squirrel-build.txt is the PR gate's, on the production
-# build served locally (`audit-build`, which audits only some pages and judges
-# only those); squirrel-live.txt is the full crawl's, on https://heygaia.io
-# (`squirrel`, after every deploy and nightly). They differ where Cloudflare's
-# edge does: image resizing, caching and response headers.
+# below 100 may fall to. It is the full crawl's, on https://heygaia.io (`squirrel`,
+# after every deploy and nightly).
 #
 # Generated, never hand-edited: a crawl rewrites it (SMOKE_SQUIRREL_UPDATE=1).
-# The PR that fixes a finding drops its line, and a finding not listed fails.
+# A finding not listed fails; a crawl that fixed one opens the PR that drops its line.
 
 score:Content=85
 score:Core SEO=91
