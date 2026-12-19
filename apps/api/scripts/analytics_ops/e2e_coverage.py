@@ -42,7 +42,6 @@ UNCOVERED: dict[str, Gap] = {
     "chat:message_refused": Gap.NOT_WRITTEN,
     "chat:message_unpinned": Gap.NOT_WRITTEN,
     "chat:turn_reacted": Gap.NOT_WRITTEN,
-    "connected_app:revoked": Gap.NOT_WRITTEN,
     "device:approved": Gap.NOT_WRITTEN,
     "device:revoked": Gap.NOT_WRITTEN,
     "device:self_paired": Gap.NOT_WRITTEN,
