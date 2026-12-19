@@ -48,7 +48,7 @@ from app.models.scout_models import (
 )
 from app.services.briefing.scouts.args import CallContext, account_values, each_as_item
 from app.services.briefing.scouts.reader import answer_of, list_path
-from app.services.briefing.scouts.shared import LearnCall, is_shared
+from app.services.briefing.scouts.shared import is_shared
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools, bound_tools
 from app.services.briefing.scouts.watch import (
     call_answers,
@@ -157,10 +157,13 @@ def reads_own_output(call: LearnedCall) -> bool:
     if call.question is LearnQuestion.BROKEN:
         return False
     for key, value in call.args.items():
-        text = value if isinstance(value, str) else ""
-        if key in _AUTHOR_ARGS and (text.startswith("$account.") or text.casefold() in _ME_VALUES):
+        if not isinstance(value, str):
+            continue
+        if key in _AUTHOR_ARGS and (
+            value.startswith("$account.") or value.casefold() in _ME_VALUES
+        ):
             return True
-        if _AUTHOR_QUERY.search(text):
+        if _AUTHOR_QUERY.search(value):
             return True
     return False
 
@@ -212,10 +215,11 @@ class _Run:
     context: CallContext
 
 
-async def _run_steps(run: _Run, steps: list[ToolStep | ForEachStep]) -> Mapping[str, object]:
-    playbook = filled_playbook(
-        RecipeCall(question=LearnQuestion.NEEDS_ME, kind="test run", steps=steps), run.context
-    )
+async def _test_run(run: _Run, call: RecipeCall | ToolStep) -> Mapping[str, object]:
+    """Run a call, or one lone step (a listing, a lookup), once as the user."""
+    if isinstance(call, ToolStep):
+        call = RecipeCall(question=LearnQuestion.NEEDS_ME, kind=call.id, steps=[call])
+    playbook = filled_playbook(call, run.context)
     return await replay_scout_calls(run.user, run.user_id, run.integration, playbook, run.tools)
 
 
@@ -226,7 +230,7 @@ async def _listing(run: _Run) -> str | None:
         return None
     step = ToolStep(id="listing", tool=command, args=_listing_args(run.tools[command]))
     try:
-        values = await _run_steps(run, [step])
+        values = await _test_run(run, step)
     except AppError as exc:
         log.warning("briefing.scout_listing_failed", tool=command, reason=str(exc))
         return None
@@ -254,7 +258,7 @@ async def _lookup(run: _Run, lookup: LearnLookup, fields: frozenset[str]) -> _Lo
     """Test-run a lookup and return where its records are; else why it cannot be used."""
     step = ToolStep(id=lookup.name, tool=lookup.tool, args=dict(lookup.args))
     try:
-        values = await _run_steps(run, [step])
+        values = await _test_run(run, step)
     except AppError as exc:
         return f"lookup failed: {_why(exc)}"
     answer = answer_of(values.get(lookup.name))
@@ -323,7 +327,7 @@ async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> 
     kind = call.kind.strip() or call.name.replace("_", " ")
     recipe = RecipeCall(question=call.question, kind=kind, steps=steps)
     try:
-        values = await _run_steps(run, steps)
+        values = await _test_run(run, recipe)
         answers = call_answers(recipe, values)
         source = call_source(recipe, answers)
         recipe = recipe.model_copy(update={"source": source})
@@ -468,14 +472,8 @@ async def learn_scout(
             signals=[], recipe=None, problem="no call the model picked answered", dropped=dropped
         )
     steps = [step for tried in kept for step in tried.call.steps]
-    learn_calls = [
-        LearnCall(tool_name=lookup.step.tool, args=lookup.step.args, result=lookup.answer)
-        for lookup in lookups.values()
-    ] + [
-        LearnCall(tool_name=t.call.steps[-1].tool, args=t.call.steps[-1].args, result=t.answers)
-        for t in kept
-    ]
-    shared = is_shared(steps, learn_calls, user, integration.account)
+    answers = [lookup.answer for lookup in lookups.values()] + [t.answers for t in kept]
+    shared = is_shared(steps, answers, user, integration.account)
     recipe = ScoutRecipeDocument(
         integration_id=integration.integration_id,
         tool_fingerprint=tools.fingerprint,
