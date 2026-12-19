@@ -189,9 +189,29 @@ class TestStopActingForRemovedMember:
             await stop_acting_for_removed_member(USER)
 
         assert raised.value.why == f"Could not stop: lookup:{lookup}"
+        assert raised.value.meta == {"user_id": USER, "failed": [f"lookup:{lookup}"]}
         seams.revoke_links.assert_awaited_once_with(USER)
         seams.revoke_connected_apps.assert_awaited_once_with(USER)
         assert seams.disconnect_platform.await_count == (0 if lookup == "platforms" else 2)
+
+    async def test_a_failed_lookup_is_warned_with_its_name_and_the_member(
+        self, seams: Seams
+    ) -> None:
+        seams.finders[1].side_effect = RuntimeError("postgres down")
+
+        async with captured_wide_event() as event:
+            with pytest.raises(AppError):
+                await stop_acting_for_removed_member(USER)
+
+        assert event["warnings"] == [
+            {
+                "msg": "[members] could not stop an item for a removed member",
+                "user_id": USER,
+                "item": "lookup:reminders",
+                "error": "postgres down",
+                "error_type": "RuntimeError",
+            }
+        ]
 
     async def test_only_the_removed_members_own_items_are_looked_up(self, seams: Seams) -> None:
         await stop_acting_for_removed_member(USER)

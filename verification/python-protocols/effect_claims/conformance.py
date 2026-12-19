@@ -16,10 +16,15 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphInterrupt
 from pydantic import BaseModel
 
-from app.agents.tools.execute.dispatch import ToolExecutionResult, dispatch_tool
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
 from app.agents.tools.execute.effect_claims import EFFECT_CLAIM_KEY_PREFIX
 from app.agents.tools.execute.resolver import ResolvedTool
-from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
+from app.models.execute_models import (
+    AccountChoice,
+    AllowedEffect,
+    DispatchError,
+    DispatchErrorKind,
+)
 
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -113,7 +118,11 @@ async def replay(behaviour: Behaviour) -> None:
 
 async def _dispatch() -> ToolExecutionResult:
     return await dispatch_tool(
-        user_id=USER_ID, tool_name="GMAIL_SEND_EMAIL", data={"recipient": "a@b.c"}, config=CONFIG
+        user_id=USER_ID,
+        tool_name="GMAIL_SEND_EMAIL",
+        data={"recipient": "a@b.c"},
+        config=CONFIG,
+        space=ToolSpace(effect=AllowedEffect.READ_WRITE),
     )
 
 
