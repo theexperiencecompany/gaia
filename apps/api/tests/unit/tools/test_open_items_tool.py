@@ -10,6 +10,7 @@ import pytest
 
 from app.agents.tools.open_items_tool import (
     ALREADY_RESULT,
+    NOTHING_RECORDED,
     TAKEN_FOR_CHAT_RESULT,
     TAKEN_RESULT,
     UNSURE_RESULT,
@@ -133,12 +134,19 @@ class TestAnswerOpenItem:
 
         assert "already decided or answered" in reply
 
-    async def test_reasons_that_do_not_hold_come_back_to_the_agent(self) -> None:
+    @pytest.mark.regression
+    async def test_reasons_that_do_not_hold_come_back_to_the_agent_with_nothing_to_claim(
+        self,
+    ) -> None:
+        """Regression: after a refused "no", the chat agent told the user "Got it, skipping"."""
         refused = OpenItemRefusedError("That isn't recorded: they didn't write that.")
         with patch(f"{MODULE}.answer_item", AsyncMock(side_effect=refused)):
             reply = await _call(_args())
 
-        assert reply == "That isn't recorded: they didn't write that."
+        assert reply == (
+            "That isn't recorded: they didn't write that. Nothing changed, so never tell the "
+            "user it was done, skipped or approved."
+        )
 
     async def test_a_turn_with_no_user_message_answers_nothing(self, said: AsyncMock) -> None:
         with patch(f"{MODULE}.answer_item", AsyncMock()) as answer:
@@ -153,7 +161,9 @@ class TestAnswerOpenItem:
             reply = await _call(_args(), config=_config())
 
         answer.assert_not_awaited()
-        assert reply == "This run has no chat, so there is no item to answer here."
+        assert (
+            reply == f"This run has no chat, so there is no item to answer here. {NOTHING_RECORDED}"
+        )
 
     def test_the_model_gives_the_quote_its_reason_and_how_sure_it_is(self) -> None:
         schema = answer_open_item.tool_call_schema
@@ -224,7 +234,9 @@ class TestWhatTheToolReads:
 
     async def test_no_user_message_reads_whole(self) -> None:
         reply = await _call(_args(messages=[AIMessage(content="hi")]))
-        assert reply == "There's no message from the user in this turn to read an answer from."
+        assert reply == (
+            f"There's no message from the user in this turn to read an answer from. {NOTHING_RECORDED}"
+        )
 
 
 @pytest.mark.unit
@@ -261,7 +273,9 @@ class TestTheMessageItAnswers:
 
         answer.assert_not_awaited()
         said.assert_not_awaited()
-        assert reply == "#3 isn't one of the user's messages in this turn: name #7 or #8."
+        assert reply == (
+            f"#3 isn't one of the user's messages in this turn: name #7 or #8. {NOTHING_RECORDED}"
+        )
 
 
 @pytest.mark.unit
