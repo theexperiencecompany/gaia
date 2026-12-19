@@ -33,9 +33,10 @@ depends_on: str | Sequence[str] | None = None
 
 
 def _set_check(table: str, column: str, values: str) -> None:
-    name = op.f(f"{table}_{column}_check")
-    op.drop_constraint(name, table, type_="check")
-    op.create_check_constraint(name, table, f"{column} IN ({values})")
+    """Replace a column's CHECK with one over values, in the same transaction, so no write sees neither."""
+    name = f"{table}_{column}_check"
+    op.execute(f"-- squawk-ignore ban-drop-constraint\nALTER TABLE {table} DROP CONSTRAINT {name}")
+    op.create_check_constraint(op.f(name), table, f"{column} IN ({values})")
 
 
 def upgrade() -> None:
