@@ -36,6 +36,8 @@
         "{workspaceRoot}/apps/api/app/utils/occurrence.py",
         "{workspaceRoot}/apps/api/app/utils/output_limiter.py",
         "{workspaceRoot}/apps/api/app/utils/timezone.py",
+        "{workspaceRoot}/apps/voice-agent/src/constants.py",
+        "{workspaceRoot}/apps/voice-agent/src/utils.py",
         "{workspaceRoot}/libs/shared/py/analytics/**",
         "{workspaceRoot}/libs/shared/py/ids.py",
         "{workspaceRoot}/apps/api/pyproject.toml",
