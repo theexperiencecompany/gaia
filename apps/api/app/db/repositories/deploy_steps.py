@@ -22,7 +22,8 @@ class DeployStepsRepository(PostgresRepository[DeployStepDocument, DeployStepUpd
 
     async def applied_names(self) -> set[str]:
         """Return the names of every step that has run to completion."""
-        return {str(name) for name in await self._scalars(select(DeployStepRow.name))}
+        names = await self._scalars(select(DeployStepRow.name))
+        return {str(name) for name in names}
 
     async def mark_applied(self, name: str) -> None:
         """Record that the step has run to completion."""
