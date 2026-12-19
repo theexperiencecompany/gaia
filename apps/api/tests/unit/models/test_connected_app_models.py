@@ -55,5 +55,7 @@ class TestRevocationIsWhole:
         ],
     )
     def test_a_half_recorded_revocation_is_refused(self, fields: dict[str, object]) -> None:
-        with pytest.raises(ValidationError, match=rf"Value error, {_HALF_RECORDED} \[type=value_error"):
+        with pytest.raises(
+            ValidationError, match=rf"Value error, {_HALF_RECORDED} \[type=value_error"
+        ):
             _grant(**fields)
