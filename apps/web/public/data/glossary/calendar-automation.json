@@ -14,6 +14,7 @@
   ],
   "category": "calendar",
   "howGaiaUsesIt": "GAIA integrates with Google Calendar to provide intelligent schedule management. It finds optimal meeting times, prepares briefing documents before your calls by gathering relevant emails and documents, blocks focus time based on your productivity patterns, creates calendar events from email conversations, and ensures your schedule aligns with your task priorities.",
+  "relatedGuide": "ai-calendar-assistant",
   "relatedTerms": [
     "task-automation",
     "email-automation",
