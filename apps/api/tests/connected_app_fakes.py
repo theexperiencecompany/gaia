@@ -248,10 +248,6 @@ class InMemoryConnectedAppClients:
         self.rows[client.client_id] = stored
         return stored
 
-    async def is_fresh(self, client_id: str, fresh_after: datetime) -> bool:
-        held = self.rows.get(client_id)
-        return held is not None and held.refreshed_at > fresh_after
-
     async def prune_unused(self, refreshed_before: datetime) -> list[str]:
         granted = {g.client_id for g in self._grants.rows.values() if g.is_active}
         pruned = [

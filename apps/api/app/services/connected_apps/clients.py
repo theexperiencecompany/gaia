@@ -65,11 +65,9 @@ async def get_client(client_id: str) -> ConnectedAppClientDocument | None:
     """
     if ConnectedAppRegistration.of(client_id) is ConnectedAppRegistration.DCR:
         return await connected_app_client_repository.get(client_id)
-    fresh_after = datetime.now(UTC) - CIMD_DOCUMENT_TTL
     stored = await connected_app_client_repository.get(client_id)
-    if stored is not None and await connected_app_client_repository.is_fresh(
-        client_id, fresh_after
-    ):
+    # Judged on the copy returned, so a concurrent store can never vouch for a stale read.
+    if stored is not None and stored.refreshed_at > datetime.now(UTC) - CIMD_DOCUMENT_TTL:
         return stored
     try:
         metadata = await _fetch_document(client_id)

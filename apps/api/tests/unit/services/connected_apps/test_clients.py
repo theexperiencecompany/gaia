@@ -19,7 +19,12 @@ from app.services.connected_apps.clients import (
     ClientNotRegistrable,
     RedirectUriRefused,
 )
-from tests.connected_app_fakes import NOON_UTC, InMemoryConnectedAppClients, client_row
+from tests.connected_app_fakes import (
+    NOON_UTC,
+    InMemoryConnectedAppClients,
+    InMemoryConnectedAppGrants,
+    client_row,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -99,6 +104,21 @@ class TestGetClient:
             "Claude v2",
             FIRST_ISSUED,
         )
+
+    async def test_a_document_exactly_its_ttl_old_is_fetched_again(
+        self, client_store: InMemoryConnectedAppClients
+    ) -> None:
+        client_store.add(
+            client_row(DOCUMENT, client_name="Old").model_copy(
+                update={"refreshed_at": NOON_UTC - CIMD_DOCUMENT_TTL}
+            )
+        )
+
+        with _serving("Claude v2"):
+            fetched = await clients.get_client(DOCUMENT)
+
+        assert fetched is not None
+        assert fetched.client_metadata.client_name == "Claude v2"
 
     async def test_an_unreachable_host_serves_the_stored_copy(
         self, client_store: InMemoryConnectedAppClients
@@ -199,3 +219,28 @@ def test_an_app_is_named_by_the_redirect_the_request_uses_else_its_first_registe
         False,
     )
     assert clients.client_identity(row).redirect_host == "first.example"
+
+
+class _RefreshedMidRead(InMemoryConnectedAppClients):
+    """A concurrent lookup stores a fresh copy between this read of the row and its freshness check."""
+
+    async def get(self, client_id: str) -> ConnectedAppClientDocument | None:
+        read = await super().get(client_id)
+        if read is not None:
+            self.rows[client_id] = read.model_copy(update={"refreshed_at": NOON_UTC})
+        return read
+
+
+@pytest.mark.regression
+async def test_the_copy_returned_is_the_copy_whose_freshness_was_checked(
+    client_store: InMemoryConnectedAppClients, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    racing = _RefreshedMidRead(InMemoryConnectedAppGrants())
+    _stale(racing)
+    monkeypatch.setattr(clients, "connected_app_client_repository", racing)
+
+    with _serving("Claude v2"):
+        fetched = await clients.get_client(DOCUMENT)
+
+    assert fetched is not None
+    assert fetched.client_metadata.client_name == "Claude v2"
