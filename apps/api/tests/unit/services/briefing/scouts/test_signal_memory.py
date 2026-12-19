@@ -385,7 +385,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row(question=LearnQuestion.BROKEN)
         remembered = RememberedSignal(signal=row, memory=self._held(), previous=None)
 
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert found.detail is not None
         assert "answers: what is broken or at risk" in found.detail
