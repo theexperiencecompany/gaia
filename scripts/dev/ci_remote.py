@@ -76,6 +76,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gaia_gh import PR_NUMBER_RE, current_branch, eprint, exit_code, parse_repo, resolve_pr
 from lib.github import GitHub, GitHubError, field_of
 from lib.mutation_report import failures_beside_runner_fault, runner_fault, split_shard_log
+from runner import STACK_STATUS_CONTEXT
 
 SCHEMA_VERSION = 2
 MAX_CHECK_PAGES = 6  # 100/page -> up to 600 check runs; plenty for any PR
@@ -1453,6 +1454,12 @@ def state_advice(report: dict, branch: str) -> list[str]:
             f"{plural(counts['pending'], 'check')} still running behind the failure: "
             f"`mise ci:remote --watch {branch}` waits for all of them, so one push fixes every red lane."
         )
+    elif report["deferred"] is not None and counts["pending"] == 1:
+        advice.append(
+            f"CI is deferred ({report['deferred']}): no lane ran and quality-gate stays "
+            "unreported. It re-runs in full by itself once the PR stacked on it closes, is "
+            "retargeted or drops it, or its parent merges or is queued; push to run it now."
+        )
     elif counts["pending"]:
         advice.append(
             f"{plural(counts['pending'], 'check')} still running: `mise ci:watch {branch}`."
@@ -1629,6 +1636,15 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     # head whose lanes are all done can still be waiting on it.
     report["unreported_required"] = sorted(gate.required - {c["name"] for c in checks})
     report["gate_runs"] = len(gate.run_ids)
+    # A stacked PR its child covers: the gate reports only once it is the top or merges next.
+    report["deferred"] = next(
+        (
+            str(s.get("description") or "")
+            for s in statuses
+            if s.get("context") == STACK_STATUS_CONTEXT and s.get("state") == "pending"
+        ),
+        None,
+    )
     # On a push past its gate, what still runs is the deploy, rollback included.
     report["gate_passed"] = (
         bool(gate.required)
@@ -1695,6 +1711,7 @@ def compact_report(report: dict) -> dict:
         ],
         "early_failures": report["early_failures"],
         "unreported_required": report["unreported_required"],
+        "deferred": report["deferred"],
         "verdicts": verdicts,
         "shards": shards,
         "fallback_tails": tails,
@@ -1882,6 +1899,17 @@ def watch(repo: Repo, target: Target, options: Options) -> tuple[dict, int]:
             print_poll(report, poll, elapsed, options.max_wait)
         stop, announced = stops_fast(report, options, announced)
         if stop:
+            break
+        running = [
+            c
+            for c in report["checks"]
+            if c["status"] == "pending" and c["name"] != STACK_STATUS_CONTEXT
+        ]
+        if report["deferred"] is not None and not running:
+            # Nothing runs until the stack moves: waiting out the budget would only hide that.
+            exit_code = 1
+            if not options.as_json:
+                print(f"watch: CI on this PR is deferred — {report['deferred']}.")
             break
         # A required check that has not reported is a run still starting or a gate not yet created.
         unreported = report["unreported_required"]

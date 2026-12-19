@@ -1965,6 +1965,34 @@ def test_compact_json_names_the_required_checks_not_reported_yet(
     assert report["unreported_required"] == ["Validate PR Title", "quality-gate"]
 
 
+DEFERRED_STATUS = {
+    "context": "ci / stack / deferred",
+    "state": "pending",
+    "description": "stacked below #3; full CI runs when this PR becomes the top or next to merge",
+    "target_url": "https://github.com/o/r/actions/runs/99",
+}
+
+
+def test_a_deferred_stacked_pr_says_why_its_gate_never_reports(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = wire(FakeGh(checks=[PASSED_CHECK]))
+    fake.statuses = [DEFERRED_STATUS]
+    run_cli(monkeypatch, ["--no-stack"])
+    out = capsys.readouterr().out
+    assert "CI is deferred (stacked below #3;" in out
+    assert "still running: `mise ci:watch" not in out
+
+
+def test_a_watch_on_a_deferred_pr_stops_at_once_instead_of_waiting_out_its_budget(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = wire(SequencedGh([[PASSED_CHECK]]))
+    fake.statuses = [DEFERRED_STATUS]
+    assert run_cli(monkeypatch, ["--watch", "--no-stack", "--max-wait", "3600"]) == 1
+    assert "watch: CI on this PR is deferred — stacked below #3" in capsys.readouterr().out
+
+
 def test_a_watch_out_of_time_names_the_required_check_that_never_reported(
     wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -330,6 +330,22 @@ retarget, whose lanes must re-scope to the new base: pr-title.yml (which runs on
 first if it is still going. A re-run reuses no earlier pass, and detect
 resolves the base from the API, so the re-run checks the new base.
 
+**Stacks: full CI on the top PR only.** A PR push whose child PR already
+contains its head, while its parent PR is open and not queued, is DEFERRED
+(`runner.py stack-scope` in detect, the `deferred` tier): no lane runs, the gate
+job reports as `quality-gate deferred (stacked below #N)`, and a pending
+`ci / stack / deferred` status says why. The required `quality-gate` context
+never reports on that SHA, so GitHub shows it "Expected" and blocks the merge;
+renaming is the only safe shape, because a skipped required check counts as
+passing. Never deferred: the bottom (base `master`), a PR whose parent PR is
+merged, closed or queued, the top, forks, and any run whose stack facts or
+status write failed. pr-title.yml's `runner.py restack` re-runs a deferred PR's
+latest run in full on the event that makes it the top or next to merge (its
+child closed, retargeted away or pushed without it; its parent merged, closed or
+enqueued), and the re-run's detect decides again from the live API. The merge
+queue is untouched: a PR is enqueued only with a real `quality-gate`, and
+every PR is tested in full there.
+
 It reaches its verdict through `scripts/ci/verdict.py consolidate`
 rather than a hand-rolled result loop, so the gate prints what each lane
 actually FOUND (file, line, message) instead of the word `failure`, and a lane

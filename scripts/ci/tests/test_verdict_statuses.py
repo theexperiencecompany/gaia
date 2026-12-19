@@ -17,6 +17,7 @@ from typing import Any
 
 from github_fake import FakeGitHub, Reply
 from lib import nx_affected
+from lib.github import STATUS_DESCRIPTION_LIMIT
 import pytest
 import verdict
 
@@ -259,9 +260,7 @@ def test_a_long_reuse_note_fits_the_status_api_limit(api: FakeGitHub, tmp_path: 
         planned=["ci:biome"],
     )
 
-    assert (
-        len(_statuses(api)["ci / node / biome"]["description"]) <= verdict.STATUS_DESCRIPTION_LIMIT
-    )
+    assert len(_statuses(api)["ci / node / biome"]["description"]) <= STATUS_DESCRIPTION_LIMIT
 
 
 def test_a_post_that_keeps_failing_fails_the_step_after_trying_every_check(
