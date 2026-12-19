@@ -440,12 +440,18 @@ def required_contexts(repo: Repo, branch: str) -> frozenset[str]:
     )
 
 
+def displayed_name(job_id: str, job: dict) -> str:
+    """Return the check name a job reports under; a name that is only an expression reports as the job id."""
+    name = job.get("name", job_id)
+    return job_id if name.startswith("${{") else name
+
+
 def workflows_running_jobs(names: set[str] | frozenset[str]) -> frozenset[str]:
     """Return the workflow files (repo-relative) that define a job displayed under one of names."""
     paths: set[str] = set()
     for path in sorted(WORKFLOWS_DIR.glob("*.y*ml")):
         jobs = (yaml.safe_load(path.read_text()) or {}).get("jobs") or {}
-        if any(job.get("name", job_id) in names for job_id, job in jobs.items()):
+        if any(displayed_name(job_id, job) in names for job_id, job in jobs.items()):
             paths.add(path.relative_to(REPO_ROOT).as_posix())
     return frozenset(paths)
 
