@@ -745,7 +745,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
-    "reason": "user" | "refresh_reuse" | "idle" | "member_removed";
+    "reason": "user" | "refresh_reuse" | "idle" | "member_removed" | "client";
   };
   "cta:get_started_clicked": {
     "location"?: "chat_demo";

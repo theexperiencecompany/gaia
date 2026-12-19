@@ -22,6 +22,7 @@ class ConnectedAppRevokeReason(StrEnum):
     REFRESH_REUSE = "refresh_reuse"
     IDLE = "idle"
     MEMBER_REMOVED = "member_removed"
+    CLIENT = "client"
 
 
 class ConnectedAppGrantDocument(UserScopedDocument):

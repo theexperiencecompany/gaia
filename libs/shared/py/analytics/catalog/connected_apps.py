@@ -9,7 +9,7 @@ __all__ = [
     "ConnectedAppRevokeReasonName",
 ]
 
-ConnectedAppRevokeReasonName = Literal["user", "refresh_reuse", "idle", "member_removed"]
+ConnectedAppRevokeReasonName = Literal["user", "refresh_reuse", "idle", "member_removed", "client"]
 
 
 class ConnectedAppRevoked(ServerEvent):
