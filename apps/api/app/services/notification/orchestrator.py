@@ -465,11 +465,13 @@ class NotificationOrchestrator:
             case BulkActions.MARK_READ:
 
                 async def apply(notification_id: str) -> bool:
+                    """Mark one notification read; False when it does not exist."""
                     return await self.mark_as_read(notification_id, user_id) is not None
 
             case BulkActions.ARCHIVE:
 
                 async def apply(notification_id: str) -> bool:
+                    """Archive one notification; False when it does not exist."""
                     return await self.archive_notification(notification_id, user_id)
 
             case _:
