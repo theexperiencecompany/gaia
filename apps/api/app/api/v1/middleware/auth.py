@@ -462,10 +462,11 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS" or addresses is None:
             self._publish_user(request)
             return await call_next(request)
-        auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        # RFC 9110 section 11.1: an auth scheme name is case-insensitive.
+        if scheme.lower() != "bearer" or not token.strip():
             return _bearer_challenge(addresses, token_presented=False)
-        caller = await resolve_access(auth_header.split(" ", 1)[1].strip())
+        caller = await resolve_access(token.strip())
         if caller is None:
             return _bearer_challenge(addresses, token_presented=True)
         request.state.user = build_user_context(

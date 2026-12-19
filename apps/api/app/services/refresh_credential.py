@@ -11,14 +11,15 @@ import secrets
 from typing import Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict
-from redis.exceptions import RedisError
+from redis.exceptions import RedisError, WatchError
 
 from app.constants.refresh_credential import (
     REFRESH_TOKEN_BYTES,
     REFRESH_TOKEN_RETRY_GRACE_SECONDS,
 )
 from app.db.redis import redis_cache
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import AfterCommitError, unit_of_work
+from shared.py.wide_events import log
 
 
 class RefreshCredentialRecord(Protocol):
@@ -96,16 +97,41 @@ class _RetryRecord(BaseModel):
     new_token: str
 
 
-async def _store_retry_record(retry_key: str, rotated: RotatedCredential) -> None:
-    record = _RetryRecord(
+def _wire(rotated: RotatedCredential) -> str:
+    return _RetryRecord(
         device_id=rotated.credential_id, user_id=rotated.user_id, new_token=rotated.refresh_token
-    )
+    ).model_dump_json()
+
+
+async def _store_retry_record(retry_key: str, rotated: RotatedCredential) -> None:
     try:
         await redis_cache.client.set(
-            retry_key, record.model_dump_json(), ex=REFRESH_TOKEN_RETRY_GRACE_SECONDS
+            retry_key, _wire(rotated), ex=REFRESH_TOKEN_RETRY_GRACE_SECONDS
         )
     except RedisError as error:
         raise RetryRecordNotStored from error
+
+
+async def _withdraw_retry_record(retry_key: str, new_token: str) -> None:
+    """Delete the retry record of a rotation that did not commit, unless another rotation's record replaced it."""
+    try:
+        async with redis_cache.client.pipeline() as pipe:
+            await pipe.watch(retry_key)
+            stored = await pipe.get(retry_key)
+            if stored is None or _RetryRecord.model_validate_json(stored).new_token != new_token:
+                return
+            pipe.multi()
+            pipe.delete(retry_key)
+            await pipe.execute()
+    except WatchError:
+        return
+    except RedisError as error:
+        # The record expires with the grace window; the rotation's own failure is what the caller sees.
+        log.warning(
+            "refresh_retry_record_not_withdrawn",
+            error_type=type(error).__name__,
+            error=str(error),
+        )
 
 
 async def _read_retry_record(retry_key: str) -> RotatedCredential | None:
@@ -123,10 +149,9 @@ async def _read_retry_record(retry_key: str) -> RotatedCredential | None:
 
 @unit_of_work
 async def _rotate_current(
-    store: RefreshCredentialStore[CredentialT], token_hash: str, retry_key: str
+    store: RefreshCredentialStore[CredentialT], token_hash: str, retry_key: str, new_token: str
 ) -> RotatedCredential | None:
     """Rotate the credential whose current hash this is; the retry record is stored before the commit."""
-    new_token = generate_refresh_token()
     rotated = await store.rotate(token_hash, hash_refresh_token(new_token), at=datetime.now(UTC))
     if rotated is None:
         return None
@@ -153,7 +178,14 @@ async def rotate_refresh_credential(
     token_hash = hash_refresh_token(refresh_token)
     retry_key = f"{retry_prefix}{token_hash}"
 
-    rotated = await _rotate_current(store, token_hash, retry_key)
+    new_token = generate_refresh_token()
+    try:
+        rotated = await _rotate_current(store, token_hash, retry_key, new_token)
+    except AfterCommitError:
+        raise
+    except Exception:
+        await _withdraw_retry_record(retry_key, new_token)
+        raise
     if rotated is not None:
         return rotated
 

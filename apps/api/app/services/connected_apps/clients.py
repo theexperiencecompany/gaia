@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
 from http import HTTPMethod
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import anyio
 import httpx
@@ -28,7 +28,8 @@ from app.models.connected_app_models import (
     ConnectedAppScope,
 )
 from app.models.execute_models import ConnectedApp
-from app.utils.mcp_oauth_utils import is_localhost_url, mcp_http_client
+from app.utils.mcp_oauth_utils import is_localhost_url
+from app.utils.url_safety import DnsResolutionFailed, endpoint_http_client
 from shared.py.wide_events import log
 
 
@@ -45,6 +46,7 @@ class RedirectUriRefused(Exception):
 
 
 _GRANTED_SCOPES = frozenset(scope.value for scope in ConnectedAppScope)
+_IDENTITY = "identity"
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,11 +68,9 @@ async def get_client(client_id: str) -> ConnectedAppClientDocument | None:
     """
     if ConnectedAppRegistration.of(client_id) is ConnectedAppRegistration.DCR:
         return await connected_app_client_repository.get(client_id)
-    fresh_after = datetime.now(UTC) - CIMD_DOCUMENT_TTL
     stored = await connected_app_client_repository.get(client_id)
-    if stored is not None and await connected_app_client_repository.is_fresh(
-        client_id, fresh_after
-    ):
+    # Judged on the copy returned, so a concurrent store can never vouch for a stale read.
+    if stored is not None and stored.refreshed_at > datetime.now(UTC) - CIMD_DOCUMENT_TTL:
         return stored
     try:
         metadata = await _fetch_document(client_id)
@@ -94,10 +94,9 @@ async def get_client(client_id: str) -> ConnectedAppClientDocument | None:
 
 @unit_of_work
 async def register_dcr_client(client: OAuthClientInformationFull) -> None:
-    """Store a registration the library validated and minted, then prune unused clients.
+    """Store a registration the library validated and minted.
 
     Only the secret's hash is stored; the library returns the secret to the app once.
-    Pruning on the one path that grows the table bounds it by registrations themselves.
     """
     if client.client_id is None or client.client_id_issued_at is None:
         raise ClientNotRegistrable("registration has no client_id or issue time")
@@ -115,7 +114,6 @@ async def register_dcr_client(client: OAuthClientInformationFull) -> None:
         else hash_client_secret(client.client_secret),
         issued_at=datetime.fromtimestamp(client.client_id_issued_at, UTC),
     )
-    await prune_unused_clients()
 
 
 async def prune_unused_clients() -> list[str]:
@@ -177,6 +175,7 @@ def _host_of(url: str) -> str:
     return parsed.hostname or parsed.scheme
 
 
+@unit_of_work
 async def _store(
     client_id: str,
     metadata: OAuthClientMetadata,
@@ -184,6 +183,8 @@ async def _store(
     client_secret_hash: str | None,
     issued_at: datetime,
 ) -> ConnectedAppClientDocument:
+    """Store an app and prune unused ones: pruning on every write that grows the table bounds it."""
+    await prune_unused_clients()
     now = datetime.now(UTC)
     # Two first fetches of one document race to the same row; the upsert keeps the first issue time.
     return await connected_app_client_repository.store(
@@ -205,7 +206,7 @@ async def _fetch_document(url: str) -> OAuthClientMetadata | None:
     """GET a client metadata document; None when it is not a valid public client for this id.
 
     No redirects (the document lives at its client_id or nowhere), CIMD_FETCH_TIMEOUT_SECONDS in all,
-    at most CIMD_DOCUMENT_MAX_BYTES. The deployment's endpoint policy refuses private addresses.
+    at most CIMD_DOCUMENT_MAX_BYTES, public addresses only.
     """
     try:
         with anyio.fail_after(CIMD_FETCH_TIMEOUT_SECONDS):
@@ -220,8 +221,10 @@ async def _fetch_document(url: str) -> OAuthClientMetadata | None:
 async def _read_document(url: str) -> bytes | None:
     try:
         async with (
-            mcp_http_client() as http,
-            http.stream(HTTPMethod.GET, url) as response,
+            # Any caller can name a document, so the fetch reaches public addresses only, on self-host too.
+            endpoint_http_client(allow_private=False) as http,
+            # Identity only: httpx decodes a compressed chunk before the size cap could see it.
+            http.stream(HTTPMethod.GET, url, headers={"Accept-Encoding": _IDENTITY}) as response,
         ):
             if response.status_code >= 500:
                 raise ClientMetadataUnavailable(f"document host answered {response.status_code}")
@@ -230,6 +233,12 @@ async def _read_document(url: str) -> bytes | None:
                     "[connected_apps] client metadata document not served",
                     document_host=urlparse(url).hostname,
                     status=response.status_code,
+                )
+                return None
+            if response.headers.get("Content-Encoding", _IDENTITY).lower() != _IDENTITY:
+                log.warning(
+                    "[connected_apps] client metadata document compressed",
+                    document_host=urlparse(url).hostname,
                 )
                 return None
             body = bytearray()
@@ -241,6 +250,8 @@ async def _read_document(url: str) -> bytes | None:
                         document_host=urlparse(url).hostname,
                     )
                     return None
+    except DnsResolutionFailed as unresolved:
+        raise ClientMetadataUnavailable(str(unresolved)) from unresolved
     except ValueError as refused:
         # The endpoint policy refused the address before dialing: a bad client, not an outage.
         log.warning(
@@ -290,13 +301,14 @@ def loopback_redirect_registered(redirect_uri: str, registered: Iterable[str]) -
 
     Native apps bind a free port at runtime, so a registration names the host and path only.
     """
-    asked = urlparse(redirect_uri)
+    # urlsplit keeps ;params in the path, so every part but the port must match.
+    asked = urlsplit(redirect_uri)
     if asked.scheme != "http" or not is_localhost_url(redirect_uri):
         return False
     return any(
         (candidate.scheme, candidate.hostname, candidate.path, candidate.query)
         == (asked.scheme, asked.hostname, asked.path, asked.query)
-        for candidate in map(urlparse, registered)
+        for candidate in map(urlsplit, registered)
     )
 
 

@@ -146,6 +146,9 @@ class InMemoryConnectedAppGrants:
             None,
         )
 
+    async def lock(self, grant_id: str) -> ConnectedAppGrantDocument | None:
+        return self.rows.get(grant_id)
+
     async def upsert_active(
         self, grant: ConnectedAppGrantDocument
     ) -> tuple[ConnectedAppGrantDocument, bool]:
@@ -154,7 +157,10 @@ class InMemoryConnectedAppGrants:
             self.rows[grant.id] = grant
             return grant, True
         widened = held.model_copy(
-            update={"scopes": grant.scopes, "last_seen_at": grant.last_seen_at}
+            update={
+                "scopes": sorted({*held.scopes, *grant.scopes}),
+                "last_seen_at": grant.last_seen_at,
+            }
         )
         self.rows[held.id] = widened
         return widened, False
@@ -247,10 +253,6 @@ class InMemoryConnectedAppClients:
         )
         self.rows[client.client_id] = stored
         return stored
-
-    async def is_fresh(self, client_id: str, fresh_after: datetime) -> bool:
-        held = self.rows.get(client_id)
-        return held is not None and held.refreshed_at > fresh_after
 
     async def prune_unused(self, refreshed_before: datetime) -> list[str]:
         granted = {g.client_id for g in self._grants.rows.values() if g.is_active}

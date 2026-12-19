@@ -311,8 +311,12 @@ async def revoke_credential_by_app(credential_id: str) -> bool:
     """End one device's credential because its app revoked the refresh token; False when it was not active.
 
     The grant ends with its last active credential, as the client's doing, while it is live; an
-    idle grant is left to expire as idle.
+    idle grant is left to expire as idle. The grant is locked first, as consent and narrowing lock it.
     """
+    held = await connected_app_credential_repository.get(credential_id)
+    if held is None:
+        return False
+    await connected_app_grant_repository.lock(held.grant_id)
     revoked = await connected_app_credential_repository.revoke(credential_id)
     if revoked is None:
         return False
