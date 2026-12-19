@@ -3,7 +3,9 @@ from typing import Annotated, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import MongoDocument
+from app.constants.platform_links import Platform
+from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.schemas.common import ResponseModel
 
 
@@ -126,7 +128,7 @@ class MintPlatformLinkCodeResponse(BaseModel):
     )
 
 
-class PendingPlatformRegistrationDocument(MongoDocument):
+class PendingPlatformRegistrationDocument(StoredDocument):
     """A platform handle provisioned upstream but not yet linked to the GAIA user.
 
     iMessage is the only producer today: connecting registers the number on
@@ -138,8 +140,8 @@ class PendingPlatformRegistrationDocument(MongoDocument):
     model_config = ConfigDict(extra="ignore")
 
     user_id: str
-    platform: str
-    platform_user_id: str
+    platform: Platform
+    platform_user_id: NonBlankStr
     created_at: datetime
 
 

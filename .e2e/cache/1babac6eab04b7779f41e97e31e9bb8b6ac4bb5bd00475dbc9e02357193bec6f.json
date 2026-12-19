@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-11T09:01:02.295Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap checkbox \"Mark Renew the passport complete\"",
+        "target": {
+          "role": "checkbox",
+          "name": "Mark Renew the passport complete"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/todos.e2e.ts::todos::completes%20a%20todo%20and%20leaves%20its%20neighbor%20active",
+      "targetId": "web",
+      "instructionDigest": "058cf0c631d36ac452d9d014a85098581fe0aff86c74081e5f2fd99eb83747cc",
+      "paramsDigest": "6412129310938f71b5ad39ae9716ac10b8d3d74e7004a41c993823f69c370a9b",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Checked \"Mark Renew the passport complete\"; the todo left the active list (Inbox 2→1, Completed 0→1) while neighbor \"Book the dentist\" remains active. 1 task shown.",
+    "startPath": "/todos",
+    "endPath": "/todos",
+    "endAnchors": [
+      {
+        "text": "1 task"
+      },
+      {
+        "role": "heading",
+        "name": "First steps"
+      },
+      {
+        "text": "Say hi"
+      },
+      {
+        "text": "Hand GAIA its first job"
+      },
+      {
+        "text": "Connect an integration"
+      },
+      {
+        "text": "Add Gmail, Calendar or Notion"
+      },
+      {
+        "text": "Link a messaging app"
+      },
+      {
+        "text": "Chat from WhatsApp or Slack"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "2 tasks"
+      },
+      {
+        "role": "button",
+        "name": "Open todo Renew the passport"
+      },
+      {
+        "role": "checkbox",
+        "name": "Mark Renew the passport complete"
+      },
+      {
+        "text": "Renew the passport"
+      },
+      {
+        "role": "button",
+        "name": "Inbox 2",
+        "text": "Inbox"
+      },
+      {
+        "role": "button",
+        "name": "Completed 0",
+        "text": "Completed"
+      },
+      {
+        "role": "heading",
+        "name": "Renew the passport"
+      }
+    ],
+    "endWaitMs": 16626,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

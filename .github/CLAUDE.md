@@ -17,7 +17,7 @@ work behind a runner's setup.
   `lint-node` (with the repo-wide policy checks), `lint-python`, `lint-mixed`, `ts-build-test`, the `unit-a` and
   `unit-b` slices, `test-mutation` on the changed modules (a survivor found
   only in the queue is an ejection plus a fix round), `web-e2e-screen` and
-  `bot-harness-e2e` (the screen-over-time Playwright flows and the bot harness
+  `bot-harness-e2e` (the screen-over-time e2e flows and the bot harness
   scenarios on the sim stack, when their target's inputs changed; two shards
   each, every shard on its own stack, so neither waits on the other),
   `quality-gate`. The merge
@@ -29,7 +29,7 @@ work behind a runner's setup.
   with the same outcomes, including "cannot run on base" for a test tree that
   does not collect there),
   `python-audit`, `scan`, `docker-image`, `coverage` and `selfhost-e2e` (the
-  `gaia up` + Playwright journey, `selfhost-e2e.yml`; merge queue and dispatch
+  `gaia up` + e2e journey, `selfhost-e2e.yml`; merge queue and dispatch
   only, when nx's `cli:selfhost-e2e` is affected). A PR reaches master
   only through the queue, so the slow checks run once per merge, not once per
   push. `detect` decides the tier (`tier` output) and `pytest.sh slices` cuts
@@ -212,8 +212,8 @@ Four layers, from cheap to precise, all decided in the one `detect` job:
    handed a file outside what it reads, and `__FULL__` when nx reached the
    task through its config or the CI harness.
    The base is `detect`'s `base_ref`: the PR's real parent, or on a merge
-   group the commit the group was built on (`merge_group.base_sha` — for the
-   second PR in the queue that is the first PR's group commit, not master).
+   group the queue's target branch (`merge_group.base_ref`), so the run that
+   turns a HEADGREEN queue green covers every PR it merges, not only its own.
    `changes.sh base-rev` is the one place that turns it into a revision.
    Jobs using it need `fetch-depth: 0` checkouts.
 4. **`verdict.py reuse-plan` in `detect`** — across pushes to the same PR.
@@ -255,7 +255,7 @@ gets fixed. A PR push never retries; neither do the browser and bridge slices
 audit or scan lane.
 
 `test-python` (and `coverage`) run pytest directly on the runner
-against PostgreSQL/Redis/MongoDB/RabbitMQ started by
+against PostgreSQL/Redis/RabbitMQ started by
 `scripts/ci/test-services.sh` via the composite action
 `actions/setup-python-test-env`. Plain `docker run`, not GitHub `services:`,
 because Redis needs a command override (`--databases 32` for xdist isolation)

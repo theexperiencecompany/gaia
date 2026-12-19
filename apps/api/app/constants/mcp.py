@@ -75,6 +75,9 @@ MCP_RENAMED_TOOL_NOTE = (
 # activate_integration preloads every schema of an MCP exposing at most this many
 # tools; above it only the configured startup tools, the rest via retrieve_tools.
 MCP_PRELOAD_ALL_MAX = 10
+# Names listed in the activation reply beyond the bound/preloaded subset, so the
+# agent can call execute/retrieve by exact name without a discovery round-trip.
+ACTIVATION_TOOL_INDEX_MAX = 50
 # resolve_tool_owner connects at most this many of the user's connected MCPs that have
 # no stored tool list (master's disconnect wiped them) when a tool name is unknown.
 MCP_UNLISTED_CONNECT_MAX = 3
@@ -87,6 +90,10 @@ MCP_OAUTH_GRANT_LOCK_LEASE_SECONDS = 40.0
 MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS = 45.0
 MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS = 10.0
 MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS = 90.0
+# The renewal cron refreshes a grant whose access token expires within this many days.
+MCP_REFRESH_AHEAD_DAYS = 1
+# Named from the constant the hourly job enqueues one renewal per grant by.
+RENEW_MCP_GRANT_TASK = "renew_mcp_grant"
 # Skills a user saved for a custom MCP are keyed by this agent name plus its id.
 CUSTOM_MCP_AGENT_NAME_PREFIX = "custom_mcp_"
 

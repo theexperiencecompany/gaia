@@ -1,5 +1,6 @@
-"""A stored brief: its document in the briefings collection, its edition render and how far its delivery got."""
+"""A stored brief: its row in the briefings table, its edition render and how far its delivery got."""
 
+import datetime as dt
 from datetime import UTC, datetime
 from enum import StrEnum
 import uuid
@@ -7,11 +8,12 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import BriefChannel, BriefingKind, EditionFamily
-from app.constants.notifications import BriefNotificationKind
+from app.constants.notifications import BriefNotificationKind, DeliveryChannelType
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import BriefingPayload
 from app.models.briefing_state_models import BagDraw
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import FiniteFloat, NonBlankStr
 from app.models.scout_models import Sighting
 
 
@@ -25,10 +27,10 @@ class EditionLayout(BaseModel):
 
     model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
 
-    fold: float | None = Field(
+    fold: FiniteFloat | None = Field(
         default=None, description="Share of the edition's height where its letter folds."
     )
-    paper: list[float] | None = Field(
+    paper: list[FiniteFloat] | None = Field(
         default=None,
         description="The paper's box on its desk as [left, top, right, bottom] shares; None when it fills the image.",
     )
@@ -91,24 +93,21 @@ class BriefDelivery(BaseModel):
 
 
 class BriefingModel(UserScopedDocument):
-    """Persisted briefing document (``briefings`` collection).
+    """A stored brief (briefings table), and the model every consumer of one reads.
 
-    Doubles as the repository's document model (``BriefingsRepository`` in
-    ``app/db/repositories/briefings.py``) — one canonical model for the
-    persisted shape and every consumer (endpoints, ``BriefingListResponse``,
-    the archive/dashboard reads). Identity is the string business key ``id``,
-    persisted as Mongo's ``_id`` (``uses_object_id=False``).
+    Identity is the string business key id ("brief_..."), not an ObjectId.
     """
 
     model_config = ConfigDict(
         extra="ignore", from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
-    id: str = Field(default_factory=new_briefing_id)
-    date: str  # user-local YYYY-MM-DD
+    id: NonBlankStr = Field(default_factory=new_briefing_id)
+    #: The user's local day the brief is for.
+    date: dt.date
     kind: BriefingKind = BriefingKind.DAILY
     payload: BriefingPayload
-    delivered_channels: list[str] = Field(default_factory=list)
+    delivered_channels: list[DeliveryChannelType] = Field(default_factory=list)
     #: Minted once the brief is stored, before its edition renders (whose codes encode it): its
     #: heygaia.link, or its page URL when minting failed; None for a quiet day's note.
     link: str | None = None
@@ -130,7 +129,7 @@ class BriefingUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     payload: BriefingPayload | None = None
-    delivered_channels: list[str] | None = None
+    delivered_channels: list[DeliveryChannelType] | None = None
     opened_at: datetime | None = None
 
 
@@ -155,7 +154,7 @@ class BriefCardRecord(BaseModel):
     """A stored brief read for its card alone, never its whole payload: what the archive and Postmarks list."""
 
     id: str
-    date: str
+    date: dt.date
     kind: BriefingKind
     edition: EditionRender | None = None
     payload: BriefCardPayload

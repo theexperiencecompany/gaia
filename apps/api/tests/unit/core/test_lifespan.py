@@ -15,6 +15,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from app.config.deployment import DeploymentKind, baseline_profile
+from app.config.settings import settings
 from app.core import lifespan as lifespan_module
 from app.core.lifespan import lifespan
 from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
@@ -45,6 +46,8 @@ def _boot_patches(mocker: MockerFixture, services_ready: asyncio.Event | None = 
     mocker.patch("app.core.lifespan.start_browser_reaper")
     mocker.patch("app.core.lifespan.start_revoke_listener")
     mocker.patch("app.core.lifespan.start_up_listener")
+    # The real drain flips the process-wide flag that stops every later test from starting a step.
+    mocker.patch("app.core.lifespan.drain_conversation_steps", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.stop_up_listener", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.stop_revoke_listener", new=mocker.AsyncMock())
@@ -62,6 +65,7 @@ def _set_posthog(
     settings.deployment = baseline_profile(kind)
     settings.POSTHOG_PROJECT_TOKEN = token
     settings.POSTHOG_HOST = host
+    settings.MAINTENANCE_MODE = False
 
 
 @pytest.mark.asyncio
@@ -338,7 +342,7 @@ async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: Mocke
     _boot_patches(mocker)
     mocker.patch(
         "app.core.lifespan.unified_startup",
-        new=mocker.AsyncMock(side_effect=RuntimeError("mongo unreachable")),
+        new=mocker.AsyncMock(side_effect=RuntimeError("postgres unreachable")),
     )
     workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
     tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())
@@ -349,3 +353,62 @@ async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: Mocke
 
     workers_stop.assert_awaited_once()
     tap_stop.assert_awaited_once()
+
+
+async def test_maintenance_mode_starts_and_stops_nothing(mocker: MockerFixture) -> None:
+    """Regression for #2226: startup wrote to the databases the cutover was copying."""
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    mocker.patch("app.core.lifespan.settings.MAINTENANCE_MODE", True)
+    _boot_patches(mocker)
+    startup = mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
+    workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
+    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+    revoke_start = mocker.patch("app.core.lifespan.start_revoke_listener")
+    shutdown = mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
+    log_warning = mocker.patch("app.core.lifespan.log.warning")
+
+    async with lifespan(FastAPI()):
+        await asyncio.sleep(0)
+
+    startup.assert_not_awaited()
+    workers_start.assert_not_called()
+    tap_start.assert_not_called()
+    revoke_start.assert_not_called()
+    shutdown.assert_not_awaited()
+    assert "background jobs held" in log_warning.call_args.args[0]
+
+
+async def test_background_work_off_serves_but_starts_no_jobs_and_says_so(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    mocker.patch("app.core.lifespan.settings.background_work_enabled", False)
+    _boot_patches(mocker)
+    startup = mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
+    startup.return_value = _ready()
+    workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
+    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+    spawn = mocker.spy(lifespan_module, "spawn_background_task")
+    log_warning = mocker.patch("app.core.lifespan.log.warning")
+
+    async with lifespan(FastAPI()):
+        await asyncio.sleep(0)
+
+    startup.assert_awaited_once()
+    spawn.assert_not_called()
+    workers_start.assert_not_called()
+    tap_start.assert_not_called()
+    assert "BACKGROUND_WORK is off" in log_warning.call_args.args[0]
+
+
+@pytest.mark.parametrize(
+    ("maintenance", "background", "expected"),
+    [(True, True, False), (False, False, False), (False, True, True)],
+)
+def test_background_work_runs_only_when_the_setting_is_on_and_maintenance_is_off(
+    monkeypatch: pytest.MonkeyPatch, maintenance: bool, background: bool, expected: bool
+) -> None:
+    monkeypatch.setattr(settings, "MAINTENANCE_MODE", maintenance)
+    monkeypatch.setattr(settings, "BACKGROUND_WORK", background)
+
+    assert settings.background_work_enabled is expected

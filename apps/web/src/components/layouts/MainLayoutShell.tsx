@@ -20,6 +20,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ImpersonationBanner } from "@/features/auth/components/ImpersonationBanner";
 import { UNPAID_APP_ROUTES } from "@/features/auth/constants";
 import { useOnboardingGuard } from "@/features/auth/hooks/useOnboardingGuard";
+import { MaintenanceScreen } from "@/features/maintenance/components/MaintenanceScreen";
 import { useAppSessionEnabled } from "@/features/pricing/hooks/useEntitlement";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useIsMobile } from "@/hooks/ui/useMobile";
@@ -218,6 +219,9 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
             {billingEnabled && <UpgradeModal />}
 
             {appSessionEnabled && <PaidShellOverlays />}
+
+            {/* Stands over everything once the API answers 503 MAINTENANCE. */}
+            <MaintenanceScreen />
           </SidebarProvider>
         </RightSidebarSlotProvider>
       </TooltipProvider>

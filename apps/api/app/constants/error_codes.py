@@ -51,6 +51,15 @@ CONTACT_EMAIL_REQUIRED = "contact_email_required"
 # 404 — the conversation does not exist or belongs to another user (never told apart).
 CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
 
+# 503 — MAINTENANCE_MODE is on; clients show the upgrade screen and retry later.
+MAINTENANCE = "MAINTENANCE"
+
+# 400 — the public link-preview route only previews https links to hosts on its allowlist.
+LINK_PREVIEW_NOT_ALLOWED = "link_preview_not_allowed"
+
+# 504 — the page did not answer within the public link-preview route's short timeout.
+LINK_PREVIEW_TIMEOUT = "link_preview_timeout"
+
 # 410 — a connected app's consent request is unknown, already decided, or past its ten minutes.
 CONSENT_REQUEST_EXPIRED = "consent_request_expired"
 

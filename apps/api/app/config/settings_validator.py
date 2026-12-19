@@ -50,16 +50,6 @@ class SettingsValidator:
         # Database connections
         self.register_group(
             SettingsGroup(
-                name="MongoDB Connection",
-                keys=["MONGO_DB"],
-                description="MongoDB database connection",
-                affected_features="All database operations, user data, and application state",
-                docs_url="https://www.mongodb.com/docs/manual/reference/connection-string/",
-            )
-        )
-
-        self.register_group(
-            SettingsGroup(
                 name="Redis Connection",
                 keys=["REDIS_URL"],
                 description="Redis cache and queue service",
@@ -73,7 +63,7 @@ class SettingsValidator:
                 name="PostgreSQL Connection",
                 keys=["POSTGRES_URL"],
                 description="PostgreSQL database connection",
-                affected_features="Relational data storage and queries",
+                affected_features="All database operations, user data, and application state",
                 docs_url="https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING",
             )
         )
@@ -304,17 +294,6 @@ class SettingsValidator:
                 affected_features="Payment processing and subscription management",
                 all_required=True,
                 docs_url="https://docs.dodopayments.com/",
-                selfhost_setup=False,
-            )
-        )
-
-        # Content Management
-        self.register_group(
-            SettingsGroup(
-                name="Blog Management",
-                keys=["BLOG_BEARER_TOKEN"],
-                description="Blog content management",
-                affected_features="Blog creation and management",
                 selfhost_setup=False,
             )
         )

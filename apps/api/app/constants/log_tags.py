@@ -37,7 +37,7 @@ class LogTag:
     MCP: Final[str] = "[MCP]"  # services/mcp
     INTEGRATION: Final[str] = "[INTEGRATION]"  # services/integrations
     OAUTH: Final[str] = "[OAUTH]"  # services/oauth
-    COMPOSIO: Final[str] = "[COMPOSIO]"  # services/composio, utils/composio_hooks
+    COMPOSIO: Final[str] = "[COMPOSIO]"  # services/composio, services/composio/hooks
     TRIGGER: Final[str] = "[TRIGGER]"  # services/triggers
     MAIL: Final[str] = "[MAIL]"  # services/mail
 
@@ -56,7 +56,7 @@ class LogTag:
     API: Final[str] = "[API]"  # api/v1 endpoints + middleware (HTTP layer)
     WORKER: Final[str] = "[WORKER]"  # workers/tasks, the queue workers
     STORAGE: Final[str] = "[STORAGE]"  # services/storage (JuiceFS, sessions, vfs)
-    MONGO: Final[str] = "[MONGO]"  # db/mongodb
+    POSTGRES: Final[str] = "[POSTGRES]"  # db/repositories
     VECTOR: Final[str] = "[VECTOR]"  # db/vector, db/pgvector (Postgres vector stores)
     STARTUP: Final[str] = "[STARTUP]"  # app boot / provider registration / lifespan
     LOCK: Final[str] = "[LOCK]"  # utils/redis_lock (cross-replica distributed leases)

@@ -21,7 +21,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, app_relative
 
 RULE = "comms-graph-owner"
 WHY = "two writers on one conversation's comms thread fork it and drop messages from the model's memory"
@@ -54,14 +54,6 @@ OWNER = "services/conversation/comms_runner.py"
 # The package that constructs and registers the comms graph; it runs no conversation.
 GRAPH_BUILDERS = "agents/core/graph_builder/"
 _FIX = f"run or write the conversation through app/{OWNER}, driven by the conversation step"
-
-
-def _app_relative(path: Path) -> str | None:
-    """Return the path relative to its ``app/`` package, or None outside one."""
-    posix = path.as_posix()
-    marker = "/app/"
-    idx = posix.rfind(marker)
-    return None if idx == -1 else posix[idx + len(marker) :]
 
 
 def _is_owner(app_rel: str) -> bool:
@@ -153,7 +145,7 @@ def check(files: list[Path]) -> list[Violation]:
     """Flag comms-thread runs and writes outside the owner."""
     violations: list[Violation] = []
     for path in files:
-        app_rel = _app_relative(path)
+        app_rel = app_relative(path)
         if app_rel is None or _is_owner(app_rel):
             continue
         violations.extend(

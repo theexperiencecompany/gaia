@@ -2,13 +2,15 @@ import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import ComparisonTable from "@/components/seo/ComparisonTable";
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
+import { GaiaVsTable } from "@/components/seo/GaiaVsTable";
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { VersusLogos } from "@/components/seo/VersusLogos";
 import { getTranslatedAlternative } from "@/features/alternatives/data/getTranslatedAlternative";
 import {
   comparisonCategoryGroups,
@@ -72,6 +74,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/compare/${slug}`,
+    markdown: true,
     keywords: data.keywords,
     locale,
   });
@@ -171,6 +174,14 @@ export default async function ComparisonPage({ params }: PageProps) {
 
         {/* Hero */}
         <header className="mb-16">
+          <div className="mb-5">
+            <VersusLogos
+              name={data.name}
+              slug={data.slug}
+              loading="eager"
+              size="lg"
+            />
+          </div>
           <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
             {t("comparisons.gaia_vs", { name: data.name })}
           </h1>
@@ -192,28 +203,10 @@ export default async function ComparisonPage({ params }: PageProps) {
           <h2 className="mb-6 text-3xl font-semibold text-white">
             {t("comparisons.feature_comparison")}
           </h2>
-          <ComparisonTable
-            ariaLabel={`GAIA vs ${data.name} feature comparison`}
-            columns={[
-              {
-                key: "feature",
-                label: t("comparisons.feature_column"),
-                headerClassName: "text-zinc-500",
-                cellClassName: "font-medium text-zinc-300",
-              },
-              {
-                key: "gaia",
-                label: t("comparisons.gaia_column"),
-                headerClassName: "text-accent",
-                cellClassName: "text-emerald-400",
-              },
-              {
-                key: "competitor",
-                label: data.name,
-                headerClassName: "text-zinc-400",
-                cellClassName: "text-zinc-400",
-              },
-            ]}
+          <GaiaVsTable
+            competitor={{ name: data.name, slug: data.slug }}
+            featureLabel={t("comparisons.feature_column")}
+            gaiaLabel={t("comparisons.gaia_column")}
             rows={data.rows}
           />
         </section>
@@ -268,8 +261,14 @@ export default async function ComparisonPage({ params }: PageProps) {
         {/* Connect CTA: only rendered when the marketplace page exists */}
         {marketplacePath && (
           <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-            <h2 className="mb-3 text-2xl font-semibold text-white">
-              Connect {data.name} to GAIA
+            <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
+              <BrandIcon
+                name={data.name}
+                slug={data.slug}
+                size={22}
+                decorative
+              />
+              <span>Connect {data.name} to GAIA</span>
             </h2>
             <p className="mb-6 leading-relaxed text-zinc-400">
               Use {data.name} with your AI assistant: connect it in under two

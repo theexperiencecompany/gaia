@@ -1,0 +1,216 @@
+# What "correct" means for the shared conversation client (libs/shared/ts/src/conversation),
+# which web, desktop and every bot use to hold a copy of a conversation and follow its stream.
+#
+# One entry per rule the code must always keep. Fields:
+#   id      area.short_name
+#   rule    one plain sentence; breaking it is something a user would notice
+#   source  where the rule was read: a test title, a doc comment, UI copy or a doc page (file:line)
+#   code    the file:line that must keep the rule
+#   kind    sequence (ordering and concurrency) | failure-path | boundary | timezone | permission
+#   tool    the check that fits: tla-ts model | tla-ts async harness | unit-level
+#   harm    high | medium | low, then why
+#   status  covered-by:<check or test path> | unchecked | known-broken:<ledger #>
+#   note    optional: a suspected break read from the code, not reproduced
+# "covered-by" a .tla.ts path means the TLA-ts check in PR #2345 (verification/typescript/);
+# "covered-by" a test path means an existing vitest or e2e test asserts it, not a model.
+# Ledger numbers refer to the formal-verification bug ledger (LEDGER.md).
+
+rules:
+  - id: shared_conversation.view_shows_only_server_copies
+    rule: "The view only ever shows a copy of an item the server held: a patch applies only to the copy it was written against."
+    source: "libs/shared/ts/src/conversation/view.test.ts:224"
+    code: "libs/shared/ts/src/conversation/view.ts:145"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a patch applied to the wrong copy doubles a reply's text or drops a card"
+    status: "covered-by:verification/typescript/conversation/view.tla.ts"
+
+  - id: shared_conversation.own_send_shows_once
+    rule: "A message this device sent shows exactly once: as a pending send until the server's screen holds it, then as the item, never both and never neither."
+    source: "libs/shared/ts/src/conversation/view.test.ts:152"
+    code: "libs/shared/ts/src/conversation/view.ts:81"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a doubled or vanished user message is the first thing a user notices"
+    status: "covered-by:verification/typescript/conversation/view.tla.ts"
+
+  - id: shared_conversation.settled_reply_drops_draft
+    rule: "Once a reply's settled item is on screen no streaming draft of it remains, so its text never shows twice."
+    source: "libs/shared/ts/src/conversation/view.test.ts:163"
+    code: "libs/shared/ts/src/conversation/view.ts:78"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: the reply would show twice"
+    status: "covered-by:verification/typescript/conversation/view.tla.ts"
+
+  - id: shared_conversation.late_page_keeps_settled_reply
+    rule: "A page read that started before a reply settled never replaces the settled reply with its older copy, whether it lands before or after the state frame."
+    source: "libs/shared/ts/src/conversation/view.test.ts:51"
+    code: "libs/shared/ts/src/conversation/view.ts:204"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a finished reply would revert to a half-streamed one"
+    status: "covered-by:verification/typescript/conversation/view.tla.ts"
+
+  - id: shared_conversation.items_never_move
+    rule: "An item once shown keeps its place: every item sits at its seq and an update never moves it."
+    source: "libs/shared/ts/src/conversation/view.test.ts:39"
+    code: "libs/shared/ts/src/conversation/view.ts:62"
+    kind: sequence
+    tool: tla-ts model
+    harm: "medium: rows jumping while the user reads"
+    status: "covered-by:libs/shared/ts/src/conversation/view.test.ts"
+
+  - id: shared_conversation.repeated_frame_changes_nothing
+    rule: "Applying the same frame twice changes nothing, so a reconnect that resends frames never shows anything twice."
+    source: "libs/shared/ts/src/conversation/view.ts:164"
+    code: "libs/shared/ts/src/conversation/view.ts:165"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: every reconnect would duplicate text"
+    status: "covered-by:verification/typescript/conversation/view.tla.ts"
+
+  - id: shared_conversation.delta_gap_reopens
+    rule: "A reply delta that skips an index is never applied; the client reopens on the whole screen and the fresh stream fills the gap."
+    source: "libs/shared/ts/src/conversation/view.test.ts:441"
+    code: "libs/shared/ts/src/conversation/view.ts:121"
+    kind: failure-path
+    tool: tla-ts model
+    harm: "high: a skipped delta would leave words missing from the reply"
+    status: "covered-by:apps/web/src/features/chat/live/connection.test.ts:242"
+
+  - id: shared_conversation.retracted_attempt_stays_gone
+    rule: "Deltas of a retracted attempt never bring its draft back."
+    source: "libs/shared/ts/src/conversation/view.ts:109"
+    code: "libs/shared/ts/src/conversation/view.ts:155"
+    kind: sequence
+    tool: tla-ts model
+    harm: "medium: text from a discarded attempt would reappear above the retry"
+    status: unchecked
+
+  - id: shared_conversation.state_never_goes_back
+    rule: "A state frame older than the one held never moves the display back (for example from idle to thinking)."
+    source: "libs/shared/ts/src/conversation/view.ts:182"
+    code: "libs/shared/ts/src/conversation/view.ts:184"
+    kind: sequence
+    tool: tla-ts model
+    harm: "medium: a finished turn would show GAIA thinking again"
+    status: unchecked
+
+  - id: shared_conversation.update_before_loaded_page_ignored
+    rule: "An update to an item older than the loaded page never inserts that item into the view."
+    source: "libs/shared/ts/src/conversation/view.test.ts:147"
+    code: "libs/shared/ts/src/conversation/view.ts:86"
+    kind: boundary
+    tool: unit-level
+    harm: "low: a stray old row in the middle of the screen"
+    status: "covered-by:libs/shared/ts/src/conversation/view.test.ts"
+
+  - id: shared_conversation.resume_after_head
+    rule: "A dropped connection reconnects after the log head its item frames reached, and reaches the same screen as a fresh open."
+    source: "libs/shared/ts/src/conversation/follow.test.ts:55"
+    code: "libs/shared/ts/src/conversation/follow.ts:120"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "high: a dropped connection must never lose a reply's final text"
+    status: "covered-by:libs/shared/ts/src/conversation/follow.test.ts"
+
+  - id: shared_conversation.resume_mid_entry
+    rule: "A connection cut between an entry's two frames resumes after the head before that entry, so the second frame is not lost."
+    source: "libs/shared/ts/src/conversation/follow.test.ts:71"
+    code: "libs/shared/ts/src/conversation/follow.ts:121"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "high: half an entry would never arrive"
+    status: "covered-by:libs/shared/ts/src/conversation/follow.test.ts"
+
+  - id: shared_conversation.unreadable_frame_reopens_whole
+    rule: "After a frame this build cannot read, or one with no place in the copy, the next connection opens on the whole screen, never after a head."
+    source: "libs/shared/ts/src/conversation/follow.test.ts:110"
+    code: "libs/shared/ts/src/conversation/follow.ts:104"
+    kind: failure-path
+    tool: tla-ts async harness
+    harm: "high: resuming after a head the view never reached skips content for good"
+    status: "covered-by:libs/shared/ts/src/conversation/follow.test.ts"
+
+  - id: shared_conversation.backoff_grows_and_caps
+    rule: "A stream that keeps failing waits longer after each failure, never past the cap, and starts over after a connection that delivered."
+    source: "libs/shared/ts/src/retry.ts:52"
+    code: "libs/shared/ts/src/conversation/follow.ts:162"
+    kind: failure-path
+    tool: tla-ts model
+    harm: "medium: a hammered API after an outage, or a chat dark for minutes"
+    status: "covered-by:verification/typescript/shared/reconnect-backoff.tla.ts"
+
+  - id: shared_conversation.refusal_not_retried
+    rule: "A stream refused with a 4xx other than 408 and 429 is never retried; a rate limit is."
+    source: "apps/web/src/features/chat/live/connection.test.ts:222"
+    code: "libs/shared/ts/src/conversation/follow.ts:145"
+    kind: failure-path
+    tool: tla-ts model
+    harm: "medium: a signed-out tab would hammer the API forever"
+    status: "covered-by:verification/typescript/shared/reconnect-backoff.tla.ts"
+
+  - id: shared_conversation.reopen_after_stop_resumes
+    rule: "After a follow stopped on a refusal, opening the same conversation again starts a new connection instead of joining the dead one."
+    source: "libs/shared/ts/src/conversation/follow.ts:47"
+    code: "libs/shared/ts/src/conversation/follow.ts:165"
+    kind: failure-path
+    tool: tla-ts async harness
+    harm: "medium: the chat stays frozen until every holder lets go of it"
+    status: unchecked
+    note: "suspected: on 'stop' follow() returns but the Connection stays in the map with closed=false, so open() only bumps refs on it and nothing reconnects (follow.ts:165, :179)"
+
+  - id: shared_conversation.waits_for_first_send
+    rule: "Following a conversation the server does not have yet waits without retrying and connects once this device's first send lands."
+    source: "apps/web/src/features/chat/live/connection.test.ts:260"
+    code: "libs/shared/ts/src/conversation/follow.ts:137"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "medium: a new chat's first reply would never stream"
+    status: "covered-by:apps/web/src/features/chat/live/connection.test.ts"
+
+  - id: shared_conversation.last_release_closes
+    rule: "The stream closes when the last holder releases the conversation, and a double release never closes it under another holder."
+    source: "apps/web/src/features/chat/live/connection.test.ts:273"
+    code: "libs/shared/ts/src/conversation/follow.ts:197"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "medium: a closed stream under an open chat freezes it; a leaked one costs a connection"
+    status: "covered-by:apps/web/src/features/chat/live/connection.test.ts"
+
+  - id: shared_conversation.send_delivered_by_screen
+    rule: "A queued send counts as delivered only once its item is on screen and the server's state caught up to it, whatever the POST reported."
+    source: "libs/shared/ts/src/conversation/liveStore.ts:69"
+    code: "libs/shared/ts/src/conversation/liveStore.ts:73"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a send forgotten too early is never resent after a reload"
+    status: "covered-by:apps/web/src/features/chat/live/connection.test.ts:497"
+
+  - id: shared_conversation.restore_keeps_live
+    rule: "Restoring a saved copy never overwrites a conversation that is already live in this tab."
+    source: "libs/shared/ts/src/conversation/liveStore.ts:46"
+    code: "libs/shared/ts/src/conversation/liveStore.ts:147"
+    kind: sequence
+    tool: unit-level
+    harm: "medium: a reopened chat would flash back to an older screen"
+    status: unchecked
+
+  - id: shared_conversation.patch_shares_untouched
+    rule: "A patch changes only the paths it names and keeps every step it did not touch."
+    source: "libs/shared/ts/src/conversation/patch.test.ts:25"
+    code: "libs/shared/ts/src/conversation/patch.ts:77"
+    kind: boundary
+    tool: unit-level
+    harm: "medium: a tool card's output would land on the wrong step"
+    status: "covered-by:libs/shared/ts/src/conversation/patch.test.ts"
+
+  - id: shared_conversation.unknown_artifact_fails_loud
+    rule: "An artifact card of a kind or status this client does not know fails loudly instead of rendering as something else."
+    source: "libs/shared/ts/src/artifacts/schema.test.ts:17"
+    code: "libs/shared/ts/src/artifacts/schema.ts:39"
+    kind: boundary
+    tool: unit-level
+    harm: "low: a wrong card would show for a new artifact kind"
+    status: "covered-by:libs/shared/ts/src/artifacts/schema.test.ts"

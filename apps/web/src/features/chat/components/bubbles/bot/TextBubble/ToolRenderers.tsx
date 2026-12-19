@@ -26,6 +26,7 @@ import EmailListCard from "@/features/mail/components/EmailListCard";
 import { WeatherCard } from "@/features/weather/components/WeatherCard";
 import WorkflowCreatedCard from "@/features/workflows/components/WorkflowCreatedCard";
 import WorkflowDraftCard from "@/features/workflows/components/WorkflowDraftCard";
+import { draftFromLegacyCard } from "@/features/workflows/utils/draftedWorkflow";
 import ApprovalRequestGroup from "../ApprovalRequestGroup";
 import { BriefMessageCard } from "../BriefMessageCard";
 import BrowserTaskSection from "../BrowserTaskSection";
@@ -316,7 +317,9 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
     );
   },
 
-  workflow_draft: (data) => <WorkflowDraftCard draft={data} />,
+  workflow_draft: (data) => (
+    <WorkflowDraftCard draft={draftFromLegacyCard(data)} />
+  ),
 
   workflow_created: (data) => <WorkflowCreatedCard workflow={data} />,
 

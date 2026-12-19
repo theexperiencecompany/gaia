@@ -36,8 +36,12 @@ class NotificationChannel(StrEnum):
 # not NotificationChannel members (that enum is what preferences and the tool expose).
 #: Expo push to the user's registered phones.
 CHANNEL_TYPE_PUSH: Final = "push"
-#: A Notice in the conversation the fact belongs to.
+#: Stored on deliveries recorded before the conversation channel was retired; nothing sends on it now.
 CHANNEL_TYPE_CONVERSATION: Final = "conversation"
+#: A channel a notification's delivery is recorded under: a user-facing channel or an internal route.
+DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
+#: Every DeliveryChannelType value, for the column CHECK.
+DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNEL_TYPE_CONVERSATION)
 #: The push category the mobile app answers with approve/deny buttons.
 APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
 #: The title a pending approval's push carries.
@@ -48,10 +52,6 @@ APPROVAL_CHAT_LINK_LABEL: Final = "Approve or decline it in GAIA"
 QUESTION_TITLE: Final = "GAIA has a question"
 #: The link under a question sent to a chat app, which opens the chat it was asked in.
 QUESTION_CHAT_LINK_LABEL: Final = "Answer it in GAIA"
-#: How a question sent to a chat app says it can be answered right there.
-QUESTION_REPLY_PROMPT: Final = (
-    "Reply here to answer. While more than one question is open, start your reply with its number."
-)
 
 # External channel types a notification can be delivered on
 EXTERNAL_NOTIFICATION_CHANNELS = (
@@ -85,10 +85,6 @@ DEFAULT_CHAT_CHANNEL_PRIORITY: tuple[str, ...] = (
     NotificationChannel.SLACK,
     NotificationChannel.DISCORD,
 )
-
-# How long a message the user sent on a platform keeps it "the one they're on":
-# inside this window a proactive message follows them there instead of the order above.
-PRESENCE_ACTIVE_WINDOW_SECONDS = 3 * 60 * 60
 
 # How long the per-surface "last wrote here" stamps are kept, so the agent can
 # still say "last seen on WhatsApp 6 days ago". The window above decides delivery.
@@ -205,3 +201,6 @@ BriefNotificationKind = Literal[
     NotificationKind.BRIEFING_WEEKLY,
     NotificationKind.BRIEFING_NOTE,
 ]
+
+# The notification_id kind of an in-app notification the dev seed delivers, keyed by its title.
+DEV_SEED_NOTIFICATION_KIND = "dev_seed"

@@ -35,12 +35,14 @@ export type DeliveryFailure = Omit<
 export type ReportDeliveryFailure = (failure: DeliveryFailure) => void;
 
 /**
- * Refusals the user gets a prompt for (link your account, upgrade). They are the
- * product working, not a reply that failed, so they never alert.
+ * Refusals the user gets a prompt for (link your account, upgrade, wait out a
+ * maintenance window). They are the product working, not a reply that failed,
+ * so they never alert.
  */
 const EXPECTED_REFUSALS: ReadonlySet<BotFailureReason> = new Set([
   BOT_FAILURE_REASON.ACCOUNT_NOT_LINKED,
   BOT_FAILURE_REASON.PLAN_REQUIRED,
+  BOT_FAILURE_REASON.MAINTENANCE,
 ]);
 
 /** Matches the API's limit on `error_message`. */

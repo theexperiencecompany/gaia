@@ -18,7 +18,7 @@ USER_ID = "507f1f77bcf86cd799439011"
 
 def _user(priority: list[str] | None) -> UserDocument:
     return UserDocument.model_validate(
-        {"_id": USER_ID, "email": "a@b.c", "chat_channel_priority": priority}
+        {"id": USER_ID, "email": "a@b.c", "chat_channel_priority": priority}
     )
 
 

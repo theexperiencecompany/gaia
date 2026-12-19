@@ -37,7 +37,7 @@ As the system processes your work, it continuously builds and updates this graph
 
 The power of the knowledge graph becomes apparent when you need information. Instead of searching through emails, tasks, and documents separately, the system can traverse the graph to find everything related to what you're asking about. When you say "show me everything about the product launch," it follows the connections from the launch project to find all related emails, tasks, meetings, documents, and people.
 
-GAIA uses a combination of MongoDB for storing the graph structure and PostgreSQL (pgvector) for semantic search across the content. This hybrid approach allows both structured queries (show me all tasks for this project) and semantic queries (find information related to product launch challenges).
+GAIA uses a combination of PostgreSQL for storing the graph structure and pgvector, inside PostgreSQL, for semantic search across the content. This hybrid approach allows both structured queries (show me all tasks for this project) and semantic queries (find information related to product launch challenges).
 
 ## Predictive Intelligence
 
@@ -75,7 +75,7 @@ GAIA implements this through configurable autonomy levels. You can set how much 
 
 Making all of this work requires sophisticated infrastructure. The system needs to maintain persistent connections to multiple services, process data in real-time, execute complex workflows, and do all of this reliably and securely.
 
-GAIA's architecture uses FastAPI for the backend, providing high-performance async processing. MongoDB stores the primary data and knowledge graph. Redis handles caching and real-time task queuing. PostgreSQL maintains workflow state for LangGraph and, with pgvector, provides vector search for semantic queries. This multi-database approach allows each component to use the storage system best suited for its needs.
+GAIA's architecture uses FastAPI for the backend, providing high-performance async processing. PostgreSQL stores the primary data, the knowledge graph and LangGraph's workflow state. Redis handles caching and real-time task queuing. PostgreSQL's pgvector extension provides vector search for semantic queries. This multi-database approach allows each component to use the storage system best suited for its needs.
 
 The system uses ARQ for background job processing, allowing workflows to execute asynchronously without blocking user interactions. When an email arrives and triggers a workflow, that workflow runs in the background while you continue working. You get notified when it completes, but you're never waiting for it.
 

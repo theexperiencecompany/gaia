@@ -6,6 +6,8 @@ Handles OAuth 2.1 discovery flow per MCP specification:
 - RFC 8414 Authorization Server Metadata discovery
 """
 
+from mcp.shared.auth import OAuthMetadata
+
 from app.config.settings import settings
 from app.constants.device_bridge import DEVICE_TRANSPORT
 from app.constants.log_tags import LogTag
@@ -29,7 +31,6 @@ from app.utils.mcp_oauth_utils import (
     validate_oauth_endpoints,
 )
 from app.utils.url_safety import assert_endpoint_url_allowed
-from mcp.shared.auth import OAuthMetadata
 from shared.py.wide_events import log
 
 
@@ -50,7 +51,6 @@ async def discover_oauth_config(
         return OAuthDiscovery(
             as_metadata=as_metadata,
             resource=mcp_config.server_url.rstrip("/"),
-            discovery_method="preconfigured",
         )
 
     server_url = mcp_config.server_url.rstrip("/")
@@ -94,7 +94,6 @@ async def discover_oauth_config(
             as_metadata=as_metadata,
             resource=str(prm.resource),
             initial_scope=initial_scope,
-            discovery_method="rfc9728_prm",
             prm=prm,
         )
 
@@ -119,7 +118,6 @@ async def discover_oauth_config(
             as_metadata=as_metadata,
             resource=server_url,
             initial_scope=initial_scope,
-            discovery_method="direct_oauth",
         )
 
         try:

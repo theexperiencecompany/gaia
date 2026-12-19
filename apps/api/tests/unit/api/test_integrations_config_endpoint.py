@@ -817,3 +817,59 @@ class TestConnectLinkPreview:
         assert resp.status_code == 404
         assert resp.json()["message"] == "invalid_or_expired_link"
         mock_log.set.assert_called_with(outcome="rejected")
+
+
+class TestConnectVisibility:
+    async def test_connect_hides_an_inaccessible_private_integration(self, client: AsyncClient):
+        resolved = _resolved("private-tool", source="custom", managed_by="mcp")
+        with (
+            patch(
+                f"{_MODULE}.IntegrationResolver.resolve",
+                new_callable=AsyncMock,
+                return_value=resolved,
+            ),
+            patch(
+                f"{_MODULE}.can_user_access_integration",
+                new_callable=AsyncMock,
+                return_value=False,
+            ) as access,
+            patch(f"{_MODULE}.capture"),
+        ):
+            resp = await client.post(
+                f"{API}/connect/private-tool", json={"redirect_path": "/integrations"}
+            )
+        assert resp.status_code == 404
+        assert resp.json() == {"message": "Integration private-tool not found"}
+        access.assert_awaited_once_with(resolved, _VALID_UID)
+
+    async def test_connect_link_hides_an_inaccessible_private_integration(
+        self, client: AsyncClient
+    ):
+        resolved = _resolved("private-tool", source="custom", managed_by="mcp")
+        with (
+            patch(
+                f"{_MODULE}.resolve_and_consume_connect_code",
+                new_callable=AsyncMock,
+                return_value=ConnectLinkBinding(
+                    user_id=_VALID_UID, integration_id="private-tool", account_id=None
+                ),
+            ),
+            patch(
+                f"{_MODULE}.IntegrationResolver.resolve",
+                new_callable=AsyncMock,
+                return_value=resolved,
+            ),
+            patch(
+                f"{_MODULE}.can_user_access_integration",
+                new_callable=AsyncMock,
+                return_value=False,
+            ) as access,
+            patch(f"{_MODULE}.initiate_integration_connection", new_callable=AsyncMock) as initiate,
+        ):
+            resp = await client.post(
+                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
+            )
+        assert resp.status_code == 303
+        assert "connect_error=could_not_start" in resp.headers["location"]
+        access.assert_awaited_once_with(resolved, _VALID_UID)
+        initiate.assert_not_awaited()

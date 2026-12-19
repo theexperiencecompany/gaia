@@ -1,0 +1,204 @@
+# GAIA correctness rules: authentication and authorization (WorkOS sessions, self-host local auth,
+# invites, instance admin, the dev bypass, the paid-only entitlement gate, bot tokens, platform
+# link codes, login-free connect links, agent tokens).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'auth.dev_bypass_never_in_prod'
+  rule: 'The dev auth bypass is active only on a deployment with dev tools enabled; on any other deployment DEV_AUTH_BYPASS_EMAIL is ignored.'
+  source: 'apps/api/app/api/v1/middleware/auth.py:265'
+  code: 'apps/api/app/api/v1/middleware/auth.py:266'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a misconfigured env var logging every visitor in as one user'
+  status: 'unchecked'
+
+- id: 'auth.exclusions_are_real_routes'
+  rule: 'Every path excluded from authentication matches a mounted route, and prefix exclusions match only that path or its children (/docs never matches /docsfoo).'
+  source: 'apps/api/app/api/v1/middleware/auth.py:258'
+  code: 'apps/api/app/api/v1/middleware/auth.py:275'
+  kind: permission
+  tool: crosshair
+  harm: 'high - an unauthenticated sibling route'
+  status: 'covered-by:apps/api/tests/meta/test_auth_exclusions.py'
+
+- id: 'auth.paywall_deny_by_default'
+  rule: 'Every authenticated route is paid-only unless it is named in the free-path allowlist; a new endpoint is never free by accident.'
+  source: 'apps/api/app/api/v1/middleware/entitlement.py:1'
+  code: 'apps/api/app/api/v1/middleware/entitlement_allowlist.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - paid features given away, or a free path that leaks'
+  status: 'covered-by:apps/api/tests/e2e/test_billing_entitlement_e2e.py'
+
+- id: 'auth.paywall_confirms_stale_free'
+  rule: 'A cached FREE plan is confirmed live before a request is refused with 402.'
+  source: 'apps/api/tests/e2e/test_billing_entitlement_e2e.py:95'
+  code: 'apps/api/app/api/v1/middleware/entitlement.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a user who just paid locked out by a five-minute cache'
+  status: 'covered-by:apps/api/tests/e2e/test_billing_entitlement_e2e.py'
+
+- id: 'auth.paywall_outage_503'
+  rule: 'When the plan cannot be read, the gate answers 503 with Retry-After, never 402 and never a free pass.'
+  source: 'apps/api/tests/e2e/test_billing_entitlement_e2e.py:199'
+  code: 'apps/api/app/api/v1/middleware/entitlement.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - paying users told to upgrade during a Redis blip'
+  status: 'covered-by:apps/api/tests/e2e/test_billing_entitlement_e2e.py'
+
+- id: 'auth.anonymous_not_paywalled'
+  rule: 'The entitlement gate passes unauthenticated requests through untouched, so a 402 never reveals which paths exist.'
+  source: 'apps/api/app/api/v1/middleware/entitlement.py:11'
+  code: 'apps/api/app/api/v1/middleware/entitlement.py'
+  kind: permission
+  tool: crosshair
+  harm: 'low - route enumeration'
+  status: 'unchecked'
+
+- id: 'auth.first_signup_is_admin'
+  rule: 'On a self-host instance the first account to sign up becomes the admin, and later sign-ups are refused unless invited or registration is open.'
+  source: 'apps/api/tests/integration/endpoints/test_auth_local.py:437'
+  code: 'apps/api/app/api/v1/endpoints/auth_local.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - two racing first sign-ups both becoming admin, or a stranger joining an instance'
+  status: 'covered-by:apps/api/tests/integration/endpoints/test_auth_local.py'
+
+- id: 'auth.invite_single_use'
+  rule: 'An invite admits exactly one account; an expired, unknown or spent invite is refused, and an email already registered is refused before the invite is spent.'
+  source: 'apps/api/tests/integration/endpoints/test_auth_local.py:609'
+  code: 'apps/api/app/api/v1/endpoints/auth_local.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - one invite letting a team in'
+  status: 'covered-by:apps/api/tests/integration/endpoints/test_auth_local.py'
+
+- id: 'auth.removed_member_locked_out'
+  rule: 'A removed self-host member can no longer log in and their existing session stops resolving.'
+  source: 'apps/api/tests/integration/endpoints/test_auth_local.py:688'
+  code: 'apps/api/app/api/v1/middleware/auth.py:438'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - a removed member keeping access'
+  status: 'covered-by:apps/api/tests/integration/endpoints/test_auth_local.py'
+
+- id: 'auth.login_uniform_failure'
+  rule: 'An unknown email and a wrong password are indistinguishable to the caller (same status, body and timing class).'
+  source: 'apps/api/tests/integration/endpoints/test_auth_local.py:801'
+  code: 'apps/api/app/api/v1/endpoints/auth_local.py'
+  kind: permission
+  tool: crosshair
+  harm: 'medium - account enumeration'
+  status: 'covered-by:apps/api/tests/integration/endpoints/test_auth_local.py'
+
+- id: 'auth.password_bcrypt_bounds'
+  rule: 'A password over bcrypt''s 72-byte limit (counted in bytes, multibyte included) is refused with 422 before any write or lookup, so two passwords never silently share a hash.'
+  source: 'apps/api/tests/integration/endpoints/test_auth_local.py:499'
+  code: 'apps/api/app/api/v1/endpoints/auth_local.py'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - truncated passwords'
+  status: 'covered-by:apps/api/tests/integration/endpoints/test_auth_local.py'
+
+- id: 'auth.password_change_requires_current'
+  rule: 'Changing a password requires the current one; a wrong current password changes nothing, and after a change the old one fails.'
+  source: 'apps/api/tests/integration/endpoints/test_auth_local.py:934'
+  code: 'apps/api/app/api/v1/endpoints/auth_local.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - a stolen session rotating the password'
+  status: 'covered-by:apps/api/tests/integration/endpoints/test_auth_local.py'
+
+- id: 'auth.instance_admin_fail_closed'
+  rule: 'Setup and member management answer 403 to anyone without the admin role, and 403 even for an admin when local auth is not the provider.'
+  source: 'apps/api/app/api/v1/dependencies/instance_admin.py:1'
+  code: 'apps/api/app/api/v1/dependencies/instance_admin.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - instance takeover'
+  status: 'unchecked'
+
+- id: 'auth.double_first_sign_in_one_user'
+  rule: 'Two OAuth callbacks racing on a first sign-in create one user and one new-user flag.'
+  source: 'apps/api/tests/contracts/postgres/test_oauth_first_sign_in_double_callback.py:17'
+  code: 'apps/api/app/db/repositories/users.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - two accounts for one person, split history and billing'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_oauth_first_sign_in_double_callback.py'
+
+- id: 'auth.link_code_redeemed_once'
+  rule: 'A platform link code links exactly one account however many redemptions race, and a redemption that failed before writing the link leaves the code redeemable.'
+  source: 'apps/api/app/services/platform_link_code_service.py:10'
+  code: 'apps/api/app/services/platform_link_code_service.py:131'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a Telegram account linked to the wrong GAIA user'
+  status: 'covered-by:apps/api/tests/stress/test_link_code_race.py'
+
+- id: 'auth.link_code_spent_after_link'
+  rule: 'A link code whose link was written is spent even if a later side effect fails, so a retry never re-runs the link''s greeting and sync.'
+  source: 'apps/api/app/services/platform_link_code_service.py:13'
+  code: 'apps/api/app/services/platform_link_code_service.py:175'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'low - a duplicate "you''re connected" greeting'
+  status: 'unchecked'
+
+- id: 'auth.link_follow_through_once'
+  rule: 'Both linking routes run the same follow-through (greeting, account sync, analytics, audit) exactly once per successful link.'
+  source: 'apps/api/app/services/platform_link_completion.py:1'
+  code: 'apps/api/app/services/platform_link_completion.py:50'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - missing or doubled greetings and analytics aliases'
+  status: 'unchecked'
+
+- id: 'auth.connect_link_single_use'
+  rule: 'A login-free connect link opens OAuth for exactly one integration, once (GETDEL on first open), within its TTL, and never returns data.'
+  source: 'apps/api/app/services/connect_link_service.py:8'
+  code: 'apps/api/app/services/connect_link_service.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - a forwarded link connecting the forwarder''s Gmail to the victim''s GAIA, or reusable credentials'
+  status: 'unchecked'
+
+- id: 'auth.bot_token_binds_platform_user'
+  rule: 'A bot session token authenticates only the GAIA user, platform and platform user id it was signed for, and a token with a bad signature or expired is refused.'
+  source: 'apps/api/app/services/bot_token_service.py:67'
+  code: 'apps/api/app/services/bot_token_service.py:67'
+  kind: permission
+  tool: crosshair
+  harm: 'high - impersonation from any bot'
+  status: 'covered-by:apps/api/tests/integration/test_bot_auth_chain.py'
+
+- id: 'auth.agent_token_scoped'
+  rule: 'An agent token is accepted only on the agent-token paths and carries its subject and role; elsewhere it authenticates nothing.'
+  source: 'apps/api/app/api/v1/middleware/agent_auth.py:12'
+  code: 'apps/api/app/api/v1/middleware/auth.py:363'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a sandbox-held token reaching user APIs'
+  status: 'covered-by:apps/api/tests/unit/api/test_agent_auth.py'
+
+- id: 'auth.unlink_forgets_identity'
+  rule: 'After a user unlinks or relinks a bot account, their next bot events go to the account linked now, including the analytics distinct id.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 4)'
+  code: 'libs/shared/ts/src/bots/adapter/identity.ts:64'
+  kind: data-lifecycle
+  tool: tla-py model
+  harm: 'medium - a relinked user''s activity lands on the wrong person''s profile (TypeScript; listed for the API''s side of the contract)'
+  status: 'known-broken:4'

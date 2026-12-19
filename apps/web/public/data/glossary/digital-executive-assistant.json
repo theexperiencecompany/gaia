@@ -15,6 +15,7 @@
   ],
   "category": "productivity",
   "howGaiaUsesIt": "GAIA functions as a digital executive assistant on your schedule. It triages your inbox and surfaces what matters, schedules and reschedules meetings while protecting your focus time, prepares briefings before every meeting with relevant context from email and tasks, creates follow-up actions after meetings, coordinates multi-step workflows across your tools, and learns your preferences and working style over time.",
+  "relatedGuide": "ai-executive-assistant",
   "relatedTerms": [
     "ai-assistant",
     "digital-assistant",

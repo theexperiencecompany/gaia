@@ -128,8 +128,8 @@ description = "Install backend + dev dependencies only"
 run = "uv sync --group backend --group dev"
 
 [tasks."seed:workflows"]
-description = "Seed workflows"
-run = "uv run --group backend python scripts/seed_workflows.py"
+description = "Seed the explore workflow templates (Postgres)"
+run = "uv run --group backend python scripts/seed_explore_workflows.py"
 
 [tasks."test:unit"]
 description = "Run unit tests only (no real services needed)"

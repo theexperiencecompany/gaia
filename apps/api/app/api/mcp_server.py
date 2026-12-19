@@ -38,7 +38,7 @@ from app.api.v1.middleware.tiered_rate_limiter import (
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import MCP_RESOURCE_PATH
 from app.constants.log_tags import LogTag
-from app.models.connected_app import ConnectedAppAccess
+from app.models.connected_app_models import ConnectedAppAccess
 from app.models.execute_models import (
     ApprovalLink,
     DispatchError,

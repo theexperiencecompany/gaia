@@ -20,6 +20,10 @@ from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
 from app.db.redis import redis_cache
 from tests.factories import make_config, make_user
 from tests.helpers import pg_advisory_lock, worker_redis_url
+from tests.integration.real.db_fixtures import pg_engine, postgres_url
+
+# Imported to register the fixtures for this directory; `__all__` marks the re-export.
+__all__ = ["pg_engine", "postgres_url"]
 
 _USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
 _POSTGRES_URL = os.environ.get("DATABASE_URL", "")

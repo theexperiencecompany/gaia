@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-services.sh — the PostgreSQL/Redis/MongoDB/RabbitMQ topology the
+# test-services.sh — the PostgreSQL/Redis/RabbitMQ topology the
 # API pytest suite runs against, on whichever runner it lands on.
 #
 # Subcommands:
@@ -27,14 +27,13 @@
 #   any other runner              four containers for this job alone, host
 #   (GitHub-hosted, Blacksmith)   ports offset by $RUNNER_INDEX * 100.
 #
-# Why the shared set on the box: four containers per job × six concurrent jobs
-# is 24 containers — a measured 20-45s of boot paid by every job and ~15-22 GB
-# of RAM. The same four kept warm cost ~0.6 GB and zero boot time; only the
+# Why the shared set on the box: three containers per job × six concurrent jobs
+# is 18 containers — a measured 20-45s of boot paid by every job and ~15-22 GB
+# of RAM. The same three kept warm cost ~0.6 GB and zero boot time; only the
 # NAMESPACE each lane writes into has to differ:
 #
 #   Postgres  a database per lane        gaia_test_r<r>       (CREATE DATABASE)
 #   Redis     a 32-DB stripe per lane    GAIA_REDIS_DB_BASE=8+r*32
-#   MongoDB   a db-name prefix per lane  gaia_test_r<r> (the app) + _gw<n>
 #   RabbitMQ  a vhost per lane           /r<r>, and /r<r>_gw<n> per xdist worker
 #
 # Plain `docker run`, never GitHub `services:`, because Redis needs a command
@@ -67,7 +66,8 @@ source "$(dirname "$0")/lib/runner-host.sh"
 source "$(dirname "$0")/lib/service-images.sh"
 
 # GAIA's Postgres (postgres:18-bookworm + pgvector) is built here, not pulled: the
-# published image does not exist for a PR that changes its Dockerfile.
+# published image does not exist for a PR that changes its Dockerfile. Its ci stage
+# adds plpgsql_check, which the schema gates load.
 POSTGRES_IMAGE="gaia-postgres:ci"
 POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
 
@@ -176,37 +176,36 @@ lane_of() {
 }
 
 # Checked before any subcommand runs: a per-job `up` names its containers and
-# ports after RUNNER_INDEX, so an index past the last lane started five
+# ports after RUNNER_INDEX, so an index past the last lane started three
 # containers that every later subcommand then refused.
 is_lane "$RUNNER_INDEX" ||
   ci_die "RUNNER_INDEX must be a lane from 0 to ${MAX_LANE}, got '${RUNNER_INDEX}'"
 
-# The host ports, in Postgres Redis Mongo RabbitMQ order, of the box's
+# The host ports, in Postgres Redis RabbitMQ order, of the box's
 # shared set. Fixed: there is exactly one shared set, so the per-runner port
 # arithmetic has nothing to disambiguate here. High, non-standard host ports:
-# the home box runs its own Postgres/Redis/Mongo/RabbitMQ alongside CI
-# (5432/6379/27017/5672 are taken, and so are 15432/15673), and the
+# the home box runs its own Postgres/Redis/RabbitMQ alongside CI
+# (5432/6379/5672 are taken, and so are 15432/15673), and the
 # per-job CI containers use <base>+index*100 below 10000. Surveyed free on
-# 2026-08-28: 25432 16379 37017 18000 25673.
+# 2026-08-28: 25432 16379 25673.
 shared_ports() {
   echo "${GAIA_SHARED_POSTGRES_PORT:-25432}" "${GAIA_SHARED_REDIS_PORT:-16379}" \
-    "${GAIA_SHARED_MONGO_PORT:-37017}" "${GAIA_SHARED_RABBITMQ_PORT:-25673}"
+    "${GAIA_SHARED_RABBITMQ_PORT:-25673}"
 }
 
 # The host ports, in the same order, of per-job lane $1: each canonical port
 # offset by lane*100, so concurrent lanes on one runner never collide.
 perjob_ports() {
   local offset=$(($1 * 100))
-  echo $((5432 + offset)) $((6379 + offset)) $((27017 + offset)) $((5672 + offset))
+  echo $((5432 + offset)) $((6379 + offset)) $((5672 + offset))
 }
 
 # Names and host ports differ per topology; everything below reads these.
 set_topology() {
   if ci_on_the_box; then
-    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT RABBITMQ_PORT <<<"$(shared_ports)"
+    read -r POSTGRES_PORT REDIS_PORT RABBITMQ_PORT <<<"$(shared_ports)"
     PG_NAME="gaia-shared-postgres"
     REDIS_NAME="gaia-shared-redis"
-    MONGO_NAME="gaia-shared-mongo"
     RABBITMQ_NAME="gaia-shared-rabbitmq"
   else
     # Per-runner isolation: fixed host ports would make a second concurrent
@@ -216,10 +215,9 @@ set_topology() {
     # canonical ports.
     local idx
     idx="${RUNNER_INDEX:-0}"
-    read -r POSTGRES_PORT REDIS_PORT MONGO_PORT RABBITMQ_PORT <<<"$(perjob_ports "$idx")"
+    read -r POSTGRES_PORT REDIS_PORT RABBITMQ_PORT <<<"$(perjob_ports "$idx")"
     PG_NAME="gaia-test-postgres-${idx}"
     REDIS_NAME="gaia-test-redis-${idx}"
-    MONGO_NAME="gaia-test-mongo-${idx}"
     RABBITMQ_NAME="gaia-test-rabbitmq-${idx}"
   fi
 }
@@ -229,6 +227,9 @@ set_topology() {
 # buys nothing and fsync costs real time — Postgres in particular is
 # commit-latency bound under a 16-way xdist run. The shared set is sized larger
 # because one Postgres now holds every lane's database at the same time.
+# autovacuum is off so no background ANALYZE changes table statistics mid-suite: the
+# contract suite EXPLAINs every statement (index_plans.py) and a plan on near-empty
+# tables follows those statistics, which made a green test fail only on a slow run.
 #
 # CONFIG FINGERPRINT: every container is labelled with a hash of the exact image
 # digest and flags it was started with. `up` recreates a running container whose
@@ -256,9 +257,9 @@ _pg_image_spec() { echo "${POSTGRES_IMAGE}@$(sha256sum "${POSTGRES_BUILD_DIR}/Do
 
 _pg_spec() {
   if ci_on_the_box; then
-    echo "$(_pg_image_spec)|shared|${POSTGRES_PORT}|max_connections=${PG_MAX_CONNECTIONS}|shared_buffers=${PG_SHARED_BUFFERS}|tmpfs=6g"
+    echo "$(_pg_image_spec)|shared|${POSTGRES_PORT}|max_connections=${PG_MAX_CONNECTIONS}|shared_buffers=${PG_SHARED_BUFFERS}|autovacuum=off|tmpfs=6g"
   else
-    echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|tmpfs=2g"
+    echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g"
   fi
 }
 
@@ -269,7 +270,7 @@ start_postgres() {
       -e PGDATA=/var/lib/postgresql/data/pgdata \
       --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=6g \
       -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
+      -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off \
       -c "max_connections=${PG_MAX_CONNECTIONS}" -c "shared_buffers=${PG_SHARED_BUFFERS}"
   else
     _run_labelled "$PG_NAME" "$(_pg_spec)" \
@@ -278,7 +279,7 @@ start_postgres() {
       --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g \
       -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
       -c "max_connections=${PERJOB_PG_MAX_CONNECTIONS}" \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+      -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off
   fi
 }
 
@@ -295,16 +296,6 @@ start_redis() {
   _run_labelled "$REDIS_NAME" "$(_redis_spec)" \
     -p "127.0.0.1:${REDIS_PORT}:6379" "$REDIS_IMAGE" \
     redis-server --databases "$(_redis_databases)" --save "" --appendonly no
-}
-
-_mongo_tmpfs() { if ci_on_the_box; then echo 6g; else echo 2g; fi; }
-_mongo_spec() { echo "${MONGO_IMAGE}|${MONGO_PORT}|tmpfs=$(_mongo_tmpfs)"; }
-
-start_mongo() {
-  _run_labelled "$MONGO_NAME" "$(_mongo_spec)" \
-    -e MONGO_INITDB_ROOT_USERNAME=gaia -e MONGO_INITDB_ROOT_PASSWORD=gaia \
-    --tmpfs "/data/db:rw,noexec,nosuid,size=$(_mongo_tmpfs)" \
-    -p "127.0.0.1:${MONGO_PORT}:27017" "$MONGO_IMAGE"
 }
 
 _rabbitmq_spec() { echo "${RABBITMQ_IMAGE}|${RABBITMQ_PORT}"; }
@@ -333,7 +324,7 @@ pull_with_retry() {
 # The base image's pull inside the build flakes like any other, so it retries too.
 build_postgres_image() {
   local attempt=1
-  until docker build --quiet -t "$POSTGRES_IMAGE" "$POSTGRES_BUILD_DIR" >/dev/null; do
+  until docker build --quiet --target ci -t "$POSTGRES_IMAGE" "$POSTGRES_BUILD_DIR" >/dev/null; do
     if ((attempt >= PULL_ATTEMPTS)); then
       echo "::error::Failed to build ${POSTGRES_IMAGE} after ${PULL_ATTEMPTS} attempts"
       return 1
@@ -348,19 +339,6 @@ build_postgres_image() {
 
 pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
 redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
-# The image's entrypoint first runs a temporary mongod bound to loopback only,
-# then stops it and starts the real one on every interface. A ping to localhost
-# is answered by the temporary one, so "ready" lasted until it was torn down
-# (ECONNREFUSED in the clean right after). The container's own hostname resolves
-# to its eth0 address, which only the real server listens on, and the probe and
-# the clean authenticate the same way so a pass means the clean's connection works.
-mongosh_eval() {
-  docker exec "$MONGO_NAME" sh -c \
-    'exec mongosh --quiet --host "$(hostname)" -u gaia -p gaia --authenticationDatabase admin --eval "$1"' \
-    sh "$1"
-}
-mongo_probe() { mongosh_eval "db.runCommand({ping:1}).ok"; }
-
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
 # `rabbitmq-diagnostics` creates .erlang.cookie owned by root and the server
@@ -423,7 +401,7 @@ container_config() {
 
 all_running() {
   local name
-  for name in "$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME"; do
+  for name in "$PG_NAME" "$REDIS_NAME" "$RABBITMQ_NAME"; do
     container_running "$name" || return 1
   done
 }
@@ -432,7 +410,7 @@ all_healthy() {
   all_running || return 1
   config_current || return 1
   local probe
-  for probe in pg_probe redis_probe mongo_probe rabbitmq_probe; do
+  for probe in pg_probe redis_probe rabbitmq_probe; do
     bounded "$probe" >/dev/null 2>&1 || return 1
   done
 }
@@ -440,8 +418,8 @@ all_healthy() {
 # Every running container was started with the flags this script would use now.
 config_current() {
   local i
-  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_rabbitmq_spec)")
+  local names=("$PG_NAME" "$REDIS_NAME" "$RABBITMQ_NAME")
+  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_rabbitmq_spec)")
   for i in "${!names[@]}"; do
     [ "$(container_config "${names[$i]}")" = "$(_fingerprint "${specs[$i]}")" ] || return 1
   done
@@ -488,7 +466,7 @@ wait_ready() {
 
 cmd_up() {
   set_topology
-  echo "test services: $(ci_on_the_box && echo 'shared set (the box)' || echo "per-job containers (runner index ${RUNNER_INDEX:-0})") — pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} rabbit=${RABBITMQ_PORT}"
+  echo "test services: $(ci_on_the_box && echo 'shared set (the box)' || echo "per-job containers (runner index ${RUNNER_INDEX:-0})") — pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT}"
 
   # The whole point is to pay nothing on the common path: every lane calls `up`
   # and only the first one on a cold box does any work. The pre-lock check keeps
@@ -513,7 +491,7 @@ cmd_up() {
   local pull_pids=() pull_failed=0 image pid
   build_postgres_image &
   pull_pids+=("$!")
-  for image in "$REDIS_IMAGE" "$MONGO_IMAGE" "$RABBITMQ_IMAGE"; do
+  for image in "$REDIS_IMAGE" "$RABBITMQ_IMAGE"; do
     pull_with_retry "$image" &
     pull_pids+=("$!")
   done
@@ -532,9 +510,9 @@ cmd_up() {
   # also recreated, under the lock, so a flag bump takes effect.
   ci_group "Start missing or stale containers"
   local i name spec start_fn
-  local names=("$PG_NAME" "$REDIS_NAME" "$MONGO_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_mongo_spec)" "$(_rabbitmq_spec)")
-  local starts=(start_postgres start_redis start_mongo start_rabbitmq)
+  local names=("$PG_NAME" "$REDIS_NAME" "$RABBITMQ_NAME")
+  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_rabbitmq_spec)")
+  local starts=(start_postgres start_redis start_rabbitmq)
   for i in "${!names[@]}"; do
     name="${names[$i]}"; spec="${specs[$i]}"; start_fn="${starts[$i]}"
     if container_running "$name"; then
@@ -552,10 +530,9 @@ cmd_up() {
   ci_group "Wait for readiness"
   wait_ready "PostgreSQL" "$PG_NAME" start_postgres pg_probe
   wait_ready "Redis" "$REDIS_NAME" start_redis redis_probe
-  wait_ready "MongoDB" "$MONGO_NAME" start_mongo mongo_probe
   wait_ready "RabbitMQ" "$RABBITMQ_NAME" start_rabbitmq rabbitmq_probe
   ci_endgroup
-  ci_ok "test services: up (pg=${POSTGRES_PORT} redis=${REDIS_PORT} mongo=${MONGO_PORT} rabbit=${RABBITMQ_PORT})"
+  ci_ok "test services: up (pg=${POSTGRES_PORT} redis=${REDIS_PORT} rabbit=${RABBITMQ_PORT})"
 }
 
 # ── prepare ───────────────────────────────────────────────────────────────
@@ -582,10 +559,10 @@ cmd_prepare() {
 # never ran one at all; a developer machine's `up` reuses the per-job containers
 # a previous run left. Either way the next suite would start against a
 # half-populated store and fail in ways that look like test pollution.
-# Args: postgres db, first redis DB of a REDIS_STRIPE block, mongo db prefix,
-# rabbitmq vhost, and the base its xdist workers' vhosts are named from.
+# Args: postgres db, first redis DB of a REDIS_STRIPE block, rabbitmq vhost,
+# and the base its xdist workers' vhosts are named from.
 clean_namespace() {
-  local pg_db="$1" redis_base="$2" mongo_prefix="$3" vhost="$4" worker_base="$5"
+  local pg_db="$1" redis_base="$2" vhost="$3" worker_base="$4"
 
   # Drop and recreate rather than CREATE-IF-ABSENT: WITH (FORCE) also
   # terminates backends a cancelled job left connected, which would otherwise
@@ -595,13 +572,13 @@ clean_namespace() {
   psql_exec "CREATE DATABASE ${pg_db} OWNER gaia" >/dev/null \
     || ci_die "Postgres: could not create ${pg_db}"
   echo "Postgres: ${pg_db} created empty"
+  drop_worker_databases "$pg_db" \
+    || ci_die "Postgres: could not drop the stale ${pg_db}_* worker databases in ${PG_NAME} — restart it with 'docker restart ${PG_NAME}' and re-run"
 
   # Fatal: a store that was not cleared would start the suite on the last run's
   # leftovers, which fails as apparent test pollution.
   flush_redis_stripe "$redis_base" \
     || ci_die "Redis: could not flush DBs from ${redis_base} in ${REDIS_NAME} — restart it with 'docker restart ${REDIS_NAME}' and re-run"
-  drop_mongo_databases "$mongo_prefix" \
-    || ci_die "MongoDB: could not list or drop stale ${mongo_prefix}[_*] databases in ${MONGO_NAME} — restart it with 'docker restart ${MONGO_NAME}' and re-run"
 
   provision_rabbitmq_vhosts "$vhost" "$worker_base"
 }
@@ -611,12 +588,9 @@ _prepare_shared() {
   local pg_db="gaia_test_r${lane}"
   local vhost="r${lane}"
   local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
-  local mongo_base="gaia_test_r${lane}"
 
-  clean_namespace "$pg_db" "$redis_base" "$mongo_base" "$vhost" "$vhost"
+  clean_namespace "$pg_db" "$redis_base" "$vhost" "$vhost"
 
-  # Mongo needs no provisioning: a database springs into existence on first
-  # write. Only its name has to be agreed, which is what this env file does.
   local env_file
   env_file="$(env_file_for "$lane")"
   cat > "$env_file" <<ENVEOF
@@ -624,10 +598,6 @@ DATABASE_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/${pg_db}
 POSTGRES_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/${pg_db}
 REDIS_URL=redis://localhost:${REDIS_PORT}/0
 GAIA_REDIS_DB_BASE=${redis_base}
-MONGODB_URL=mongodb://gaia:gaia@localhost:${MONGO_PORT}/${mongo_base}?authSource=admin
-MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/${mongo_base}?authSource=admin
-MONGO_DB_NAME=${mongo_base}
-GAIA_MONGO_DB_BASE=${mongo_base}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/${vhost}
 GAIA_RABBITMQ_VHOST_BASE=${vhost}
 GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}
@@ -646,9 +616,9 @@ ENVEOF
 # cleaned like a lane's. The env file below is the single source of truth for
 # the suite's service URLs: consumers never recompute the port arithmetic.
 _prepare_perjob() {
-  # Redis DBs 0..PERJOB_REDIS_DATABASES-1 (one stripe), every gaia_test* Mongo
+  # Redis DBs 0..PERJOB_REDIS_DATABASES-1 (one stripe), every gaia_test_* worker
   # database, and the default vhost the URL below names.
-  clean_namespace gaia_test 0 gaia_test / "$PERJOB_RABBITMQ_VHOST_BASE"
+  clean_namespace gaia_test 0 / "$PERJOB_RABBITMQ_VHOST_BASE"
 
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
@@ -656,12 +626,10 @@ _prepare_perjob() {
 DATABASE_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
 POSTGRES_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
 REDIS_URL=redis://localhost:${REDIS_PORT}/0
-MONGODB_URL=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
-MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/
 GAIA_RABBITMQ_VHOST_BASE=${PERJOB_RABBITMQ_VHOST_BASE}
 GAIA_RABBITMQ_WORKER_VHOSTS=${RABBITMQ_WORKER_VHOSTS}
-GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${MONGO_NAME} ${RABBITMQ_NAME}"
+GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${RABBITMQ_NAME}"
 ENVEOF
   echo "Service endpoints written to $env_file"
 
@@ -686,14 +654,16 @@ flush_redis_stripe() {
     "for db in \$(seq $base $((base + REDIS_STRIPE - 1))); do redis-cli -n \$db flushdb >/dev/null; done"
 }
 
-# Every database under a prefix: the app's own (gaia_test_r<lane> on the box, MONGO_DB_NAME,
-# the one the live-server fuzz boots on) and the workers' <prefix>_gw0, _gw1, ...
-drop_mongo_databases() {
-  local prefix="$1"
-  mongosh_eval "db.adminCommand({listDatabases:1,nameOnly:true}).databases
-      .map(d => d.name)
-      .filter(n => /^${prefix}(_|$)/.test(n))
-      .forEach(n => { db.getSiblingDB(n).dropDatabase(); print('dropped ' + n); })"
+# The per-worker databases the suite creates beside the lane's (<db>_pgrepo_*,
+# <db>_browser_*: tests/helpers.py worker_database_url), so no lane inherits
+# another run's. Returns 1 when one could not be listed or dropped.
+drop_worker_databases() {
+  local pg_db="$1" names name
+  names="$(psql_exec "SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_%'")" || return 1
+  for name in $names; do
+    psql_exec "DROP DATABASE IF EXISTS \"${name}\" WITH (FORCE)" >/dev/null || return 1
+    echo "Postgres: dropped ${name}"
+  done
 }
 
 # Delete the lane vhost (none for the default /, which is never deleted) and every
@@ -766,7 +736,7 @@ cmd_reset() {
   local vhost="r${lane}"
   local redis_base=$((REDIS_BLOCK_START + lane * REDIS_STRIPE))
 
-  # Every step below is best-effort: under set -e one Mongo or Rabbit hiccup
+  # Every step below is best-effort: under set -e one Redis or Rabbit hiccup
   # would abort the reset half-way. A warning per failed step, and the env file
   # always goes — `prepare` re-cleans the namespace before the next lane uses
   # it, so a partial reset costs nothing.
@@ -782,11 +752,7 @@ cmd_reset() {
     ci_warn "Redis: flushing DBs ${redis_base}-$((redis_base + REDIS_STRIPE - 1)) failed"
   fi
 
-  if drop_mongo_databases "gaia_test_r${lane}"; then
-    echo "MongoDB: dropped gaia_test_r${lane}[_*] databases"
-  else
-    ci_warn "MongoDB: dropping gaia_test_r${lane}[_*] databases failed"
-  fi
+  drop_worker_databases "$pg_db" || ci_warn "Postgres: dropping ${pg_db}_* worker databases failed"
 
   if delete_rabbitmq_vhosts "$vhost" "$vhost"; then
     echo "RabbitMQ: deleted vhost ${vhost} and its workers'"
@@ -812,7 +778,7 @@ _down_perjob() {
   else
     containers=""
   fi
-  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $MONGO_NAME $RABBITMQ_NAME"
+  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $RABBITMQ_NAME"
   # The container list is intentionally word-split into separate arguments.
   # shellcheck disable=SC2086
   docker rm -f $containers >/dev/null 2>&1 || true

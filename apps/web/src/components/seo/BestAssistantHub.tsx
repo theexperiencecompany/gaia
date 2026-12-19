@@ -77,7 +77,10 @@ export default async function BestAssistantHub({
         <BestHubTable config={config} ranked={ranked} />
         <BestHubPick config={config} />
         <BestHubUseCases sections={config.useCaseSections ?? []} />
-        <BestHubRunnersUp ranked={ranked} />
+        <BestHubRunnersUp
+          ranked={ranked}
+          sponsoredPlacement={config.sponsoredPlacement}
+        />
         <BestHubFaq config={config} />
         <BestHubComparisonLinks
           title={config.comparisonsTitle}

@@ -7,6 +7,7 @@ one of three typed errors the browser tool turns into a clean message.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 import json
 from typing import Any
 
@@ -22,6 +23,7 @@ from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
+    BrowserHostConflict,
     BrowserSessionGone,
     BrowserUnavailableError,
 )
@@ -29,6 +31,15 @@ from app.services.browser.exceptions import (
 pytestmark = pytest.mark.unit
 
 _HOST = "http://browser-host:8930"
+
+
+@dataclass(frozen=True)
+class _Address:
+    session_id: str
+    host_url: str
+
+
+_SESSION = _Address("s1", _HOST)
 _STATE: StorageState = {"cookies": [{"name": "a", "value": "1", "domain": "x.com"}], "origins": []}
 
 
@@ -42,21 +53,16 @@ class _Host:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        self.timeouts.append(request.extensions["timeout"]["read"])
         return self.routes[f"{request.method} {request.url.path}"]
 
 
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, httpx.Response]], _Host]:
-    real = httpx.AsyncClient
-
     def _install(routes: dict[str, httpx.Response]) -> _Host:
         fake = _Host(routes)
-
-        def _client(**kw: Any) -> httpx.AsyncClient:
-            fake.timeouts.append(kw.get("timeout"))
-            return real(transport=httpx.MockTransport(fake.handle), **kw)
-
-        monkeypatch.setattr(httpx, "AsyncClient", _client)
+        client = httpx.AsyncClient(transport=httpx.MockTransport(fake.handle))
+        monkeypatch.setattr(host_client, "_http", client)
         return fake
 
     monkeypatch.setattr(settings, "BROWSER_HOST_KEY", "the-key")
@@ -74,7 +80,6 @@ async def test_a_session_is_created_with_its_seed_the_key_and_a_deadline(host: A
                     "cdp_ws": "ws://c",
                     "live_ws": "ws://l",
                     "engine": "obscura",
-                    "fortress": False,
                 },
             )
         }
@@ -87,36 +92,12 @@ async def test_a_session_is_created_with_its_seed_the_key_and_a_deadline(host: A
         cdp_ws="ws://c",
         live_ws="ws://l",
         engine=BrowserEngine.OBSCURA,
-        fortress=False,
     )
     sent = fake.requests[0]
     assert json.loads(sent.content) == {"storage_state": _STATE}
     assert server._key_valid(sent.headers.get(BROWSER_HOST_KEY_HEADER)) is True
     assert sent.headers["X-Host-Deadline"] == "30.0"
     assert fake.timeouts == [30.0]
-
-
-async def test_a_host_older_than_fortress_creates_a_session_that_is_not_fortress(
-    host: Any,
-) -> None:
-    """A rolling deploy puts a new API in front of an old host, whose reply has no fortress key."""
-    host(
-        {
-            "POST /sessions": httpx.Response(
-                200,
-                json={
-                    "session_id": "s1",
-                    "cdp_ws": "ws://c",
-                    "live_ws": "ws://l",
-                    "engine": "chromium",
-                },
-            )
-        }
-    )
-
-    created = await host_client.create_session(None, _HOST)
-
-    assert created.fortress is False
 
 
 async def test_a_host_at_capacity_is_a_concurrency_limit(host: Any) -> None:
@@ -130,14 +111,14 @@ async def test_a_host_at_capacity_is_a_concurrency_limit(host: Any) -> None:
 async def test_a_dispose_returns_the_state(host: Any) -> None:
     fake = host({"DELETE /sessions/s1": httpx.Response(200, json={"storage_state": _STATE})})
 
-    assert await host_client.delete_session("s1", _HOST) == _STATE
+    assert await host_client.delete_session(_SESSION) == _STATE
     assert [r.headers["X-Host-Deadline"] for r in fake.requests] == ["15.0"]
 
 
 async def test_renewing_a_lease_posts_to_the_sessions_lease(host: Any) -> None:
     fake = host({"POST /sessions/s1/lease": httpx.Response(204)})
 
-    await host_client.renew_session_lease("s1", _HOST, 1890)
+    await host_client.renew_session_lease(_SESSION, 1890)
 
     assert [str(r.url) for r in fake.requests] == [f"{_HOST}/sessions/s1/lease"]
     assert json.loads(fake.requests[0].content) == {"seconds": 1890}
@@ -153,7 +134,7 @@ async def test_session_info_is_read_inside_the_callers_own_deadline(host: Any) -
         }
     )
 
-    info = await host_client.get_session("s1", _HOST, timeout=5.0)
+    info = await host_client.get_session(_SESSION, timeout=5.0)
 
     assert info == SessionInfo(session_id="s1", live=True, url="https://x.com")
     assert fake.requests[0].headers["X-Host-Deadline"] == "5.0"
@@ -164,15 +145,15 @@ async def test_without_a_key_none_is_sent(host: Any, monkeypatch: pytest.MonkeyP
     fake = host({"POST /sessions/s1/lease": httpx.Response(204)})
     monkeypatch.setattr(settings, "BROWSER_HOST_KEY", None)
 
-    await host_client.renew_session_lease("s1", _HOST, 90)
+    await host_client.renew_session_lease(_SESSION, 90)
 
     assert "X-Host-Key" not in fake.requests[0].headers
 
 
 _CALLS: list[Callable[[], Awaitable[object]]] = [
-    lambda: host_client.delete_session("s1", _HOST),
-    lambda: host_client.renew_session_lease("s1", _HOST, 90),
-    lambda: host_client.get_session("s1", _HOST),
+    lambda: host_client.delete_session(_SESSION),
+    lambda: host_client.renew_session_lease(_SESSION, 90),
+    lambda: host_client.get_session(_SESSION),
 ]
 _ROUTES = [
     "DELETE /sessions/s1",
@@ -195,6 +176,16 @@ async def test_a_gone_session_is_session_gone_and_anything_else_unavailable(
     assert not isinstance(unavailable.value, BrowserSessionGone)
 
 
+async def test_a_step_the_host_can_never_take_is_a_conflict_carrying_its_reason(
+    host: Any,
+) -> None:
+    route = "POST /sessions/s1/refusals/r1/permit"
+    host({route: httpx.Response(409, json={"detail": "not_permittable"})})
+    with pytest.raises(BrowserHostConflict) as conflict:
+        await host_client.permit_refusal(_SESSION, "r1")
+    assert str(conflict.value) == "not_permittable"
+
+
 async def test_an_unreachable_host_is_unavailable_naming_the_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -212,3 +203,20 @@ async def test_an_unreachable_host_is_unavailable_naming_the_host(
         BrowserUnavailableError, match=f"Could not reach the browser host at {_HOST}"
     ):
         await host_client.create_session(None, _HOST)
+
+
+async def test_a_host_address_with_a_trailing_slash_reaches_the_same_route(host: Any) -> None:
+    fake = host({"POST /sessions/s1/lease": httpx.Response(204)})
+
+    await host_client.renew_session_lease(_Address("s1", f"{_HOST}/"), 60)
+
+    assert [str(r.url) for r in fake.requests] == [f"{_HOST}/sessions/s1/lease"]
+
+
+async def test_reading_the_storage_state_leaves_the_session_open(host: Any) -> None:
+    fake = host(
+        {"GET /sessions/s1/storage-state": httpx.Response(200, json={"storage_state": _STATE})}
+    )
+
+    assert await host_client.read_storage_state(_SESSION) == _STATE
+    assert [r.method for r in fake.requests] == ["GET"]

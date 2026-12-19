@@ -11,6 +11,7 @@ stable (DYNAMIC_STABLE, leading every request). Getting that backwards
 silently destroys the prompt cache.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -26,7 +27,7 @@ from app.agents.context.fetchers import (
     build_gaia_knowledge_block,
     build_memory_recall_block,
     build_new_user_guidance_block,
-    build_open_pendings_block,
+    build_open_items_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
 )
@@ -73,7 +74,7 @@ class SectionId(StrEnum):
     INTEGRATIONS_MANIFEST = "integrations_manifest"
     CONNECTED_DEVICES = "connected_devices"
     SKILLS = "skills"
-    OPEN_PENDINGS = "open_pendings"
+    OPEN_ITEMS = "open_items"
     CORE_MEMORY = "core_memory"
     AGENDA_ACTIVITY = "agenda_activity"
     MEMORY_RECALL = "memory_recall"
@@ -219,8 +220,13 @@ async def _skills(ctx: SectionContext) -> str:
         return ""
     block = ""
     try:
-        block = await get_available_skills_text(
-            user_id=ctx.user_id, agent_name=ctx.subagent_id or EXECUTOR_SUBAGENT_ID
+        # Inner deadline: a slow remote lookup must not eat the section budget and
+        # take the locally rendered integration indexes below with it.
+        block = await asyncio.wait_for(
+            get_available_skills_text(
+                user_id=ctx.user_id, agent_name=ctx.subagent_id or EXECUTOR_SUBAGENT_ID
+            ),
+            timeout=0.8,
         )
     except Exception as e:
         log.warning(
@@ -229,12 +235,21 @@ async def _skills(ctx: SectionContext) -> str:
             error_type=type(e).__name__,
             error=str(e),
         )
+    appended: set[str] = set()
     if ctx.subagent_id:
         # ``subagent_id`` carries the agent_name ("docgen_agent") but
         # skills_by_subagent is keyed by the subagent id ("docgen"). Mapped the
         # same way the loader builds those keys, or this silently finds nothing.
-        if integration_block := integration_skills_block(target_to_subagent(ctx.subagent_id)):
+        target = target_to_subagent(ctx.subagent_id)
+        if integration_block := integration_skills_block(target):
             block = f"{block}\n\n{integration_block}" if block else integration_block
+            appended.add(target)
+    for skill_id in ctx.skill_integration_ids:
+        if skill_id in appended:
+            continue
+        if integration_block := integration_skills_block(skill_id):
+            block = f"{block}\n\n{integration_block}" if block else integration_block
+            appended.add(skill_id)
     return block
 
 
@@ -303,14 +318,15 @@ SECTIONS: tuple[Section, ...] = (
     # cached 12h (was re-read every worker call in the volatile slot). Same
     # once-per-change prefix-invalidation trade integrations_manifest makes.
     Section(SectionId.SKILLS, PromptSlot.DYNAMIC_STABLE, WORKER_TIERS, 70, _skills),
-    # Open approval pendings: ledger state that changes on user/agent decisions,
-    # not per turn — same stability trade as integrations_manifest above.
+    # What waits on the user: ledger and question state that changes on decisions and
+    # answers, not per turn (same stability trade as integrations_manifest above).
+    # Comms reads it to answer them; workers to withdraw a step no longer needed.
     Section(
-        SectionId.OPEN_PENDINGS,
+        SectionId.OPEN_ITEMS,
         PromptSlot.DYNAMIC_STABLE,
-        WORKER_TIERS,
+        frozenset({AgentTier.COMMS, *WORKER_TIERS}),
         75,
-        build_open_pendings_block,
+        build_open_items_block,
     ),
     # The memory core's documents, not the whole core: the agenda and the
     # activity journal are split off into their own volatile section, because

@@ -131,7 +131,7 @@ class TestCloudinaryBlobStore:
 
     def test_an_unconfigured_account_refuses_with_the_fix(self) -> None:
         with (
-            patch("app.config.cloudinary.providers.get", return_value=None),
+            patch("app.services.cloudinary_config.providers.get", return_value=None),
             pytest.raises(AppError) as raised,
         ):
             CloudinaryBlobStore().ensure_ready()

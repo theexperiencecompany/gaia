@@ -1,19 +1,21 @@
 """Unit tests for OAuth service operations."""
 
-from datetime import UTC
+from dataclasses import replace
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from fastapi import HTTPException
 import pytest
 from tests.factories import make_integration_config
 from tests.helpers import captured_wide_event
+import time_machine
 
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount
 from app.models.user_models import BioStatus, UserDocument
 from app.services.email.signup_delivery import signup_email_job_id
+from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     AccountLimitReached,
@@ -29,6 +31,7 @@ from app.services.workflow.integration_pause import (
     resume_workflows_for_reconnected_integration,
 )
 from shared.py.analytics import UserId
+from shared.py.ids import new_object_id
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -42,6 +45,7 @@ def mock_user_repo():
         mock_repo.get = AsyncMock()
         mock_repo.update = AsyncMock()
         mock_repo.create = AsyncMock()
+        mock_repo.get_or_create_by_email = AsyncMock()
         mock_repo.set_bio_status = AsyncMock()
         mock_repo.stamp_signup_deliveries = AsyncMock()
         yield mock_repo
@@ -136,7 +140,7 @@ class TestStoreUserInfo:
         assert exc_info.value.status_code == 400
 
     async def test_updates_existing_user_with_picture(self, mock_user_repo, mock_track_login):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -162,7 +166,7 @@ class TestStoreUserInfo:
         self, mock_user_repo, mock_track_login
     ):
         """Keyed on the user ID (the field dashboards group by) and carries no email address."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -187,7 +191,7 @@ class TestStoreUserInfo:
     @pytest.mark.regression
     async def test_login_never_overwrites_a_stored_name(self, mock_user_repo, mock_track_login):
         """Regression: WorkOS's login-time name guess used to clobber a user's settings correction."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -202,9 +206,11 @@ class TestStoreUserInfo:
         fields = mock_user_repo.update.call_args.args[1].model_dump(exclude_unset=True)
         assert "name" not in fields
         assert mock_track_login.call_args.kwargs["name"] == "Alice Wonderland"
+        assert mock_track_login.call_args.kwargs["user_id"] == UserId(uid)
+        assert mock_track_login.call_args.kwargs["email"] == "alice@test.com"
 
     async def test_login_fills_an_empty_stored_name(self, mock_user_repo, mock_track_login):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -221,7 +227,7 @@ class TestStoreUserInfo:
     async def test_updates_existing_user_without_picture_keeps_existing(
         self, mock_user_repo, mock_track_login
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -232,14 +238,16 @@ class TestStoreUserInfo:
         result = await store_user_info("Alice Updated", "alice@test.com", None, auth_method=None)
 
         assert result == (uid, False)
-        # Nothing to write: no new picture URL and the stored name wins, so the
-        # login must not touch the document at all.
-        mock_user_repo.update.assert_not_awaited()
+        # No new picture URL and the stored name wins: the login writes only its own stamps.
+        assert mock_user_repo.update.call_args.args[1].model_dump(exclude_unset=True).keys() == {
+            "last_login_at",
+            "last_login_method",
+        }
 
-    async def test_updates_existing_user_without_picture_sets_empty_when_no_existing(
+    async def test_updates_existing_user_without_picture_leaves_the_picture_alone(
         self, mock_user_repo, mock_track_login
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = UserDocument(
             id=uid,
             email="alice@test.com",
@@ -249,18 +257,56 @@ class TestStoreUserInfo:
         result = await store_user_info("Alice Updated", "alice@test.com", None, auth_method=None)
 
         assert result == (uid, False)
-        fields = mock_user_repo.update.call_args.args[1].model_dump(exclude_unset=True)
-        assert fields["picture"] == ""
+        assert mock_user_repo.update.call_args.args[1].model_dump(exclude_unset=True).keys() == {
+            "last_login_at",
+            "last_login_method",
+        }
+
+    @time_machine.travel(datetime(2026, 12, 8, 9, 30, tzinfo=UTC), tick=False)
+    async def test_a_login_stamps_when_and_how_the_user_signed_in(
+        self, mock_user_repo, mock_track_login
+    ):
+        uid = new_object_id()
+        mock_user_repo.get_by_email.return_value = UserDocument(
+            id=uid, email="alice@test.com", name="Alice", signup_method="GoogleOAuth"
+        )
+
+        await store_user_info("Alice", "alice@test.com", None, auth_method="MagicAuth")
+
+        update = mock_user_repo.update.call_args.args[1]
+        assert update.model_dump(exclude_unset=True) == {
+            "last_login_at": datetime(2026, 12, 8, 9, 30, tzinfo=UTC),
+            "last_login_method": "MagicAuth",
+        }
+
+    @time_machine.travel(datetime(2026, 12, 8, 9, 30, tzinfo=UTC), tick=False)
+    async def test_a_signup_stamps_the_method_it_came_through_as_the_first_login(
+        self, mock_user_repo, mock_track_signup
+    ):
+        mock_user_repo.get_by_email.return_value = None
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(id=new_object_id(), name="Bob", email="bob@test.com"),
+            True,
+        )
+
+        await store_user_info("Bob", "bob@test.com", None, auth_method="GitHubOAuth")
+
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
+        assert (created.signup_method, created.last_login_method) == ("GitHubOAuth", "GitHubOAuth")
+        assert created.last_login_at == datetime(2026, 12, 8, 9, 30, tzinfo=UTC)
 
     async def test_creates_new_user_with_picture(
         self,
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(
-            id=uid, name="Bob", email="bob@test.com", picture="https://pic.example.com/bob.jpg"
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(
+                id=uid, name="Bob", email="bob@test.com", picture="https://pic.example.com/bob.jpg"
+            ),
+            True,
         )
 
         result = await store_user_info(
@@ -268,7 +314,7 @@ class TestStoreUserInfo:
         )
 
         assert result == (uid, True)
-        created = mock_user_repo.create.call_args.args[0]
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
         assert created.name == "Bob"
         assert created.email == "bob@test.com"
         assert created.picture == "https://pic.example.com/bob.jpg"
@@ -279,9 +325,12 @@ class TestStoreUserInfo:
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid, name="Bob", email="bob@test.com")
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(id=uid, name="Bob", email="bob@test.com"),
+            True,
+        )
 
         await store_user_info("Bob", "bob@test.com", None, auth_method="GoogleOAuth")
 
@@ -292,26 +341,29 @@ class TestStoreUserInfo:
         self, mock_user_repo, mock_track_login
     ):
         mock_user_repo.get_by_email.return_value = UserDocument(
-            id=str(ObjectId()), name="Alice", email="alice@test.com"
+            id=new_object_id(), name="Alice", email="alice@test.com"
         )
 
         await store_user_info("Alice", "alice@test.com", None, auth_method="MagicAuth")
 
         assert mock_track_login.call_args.kwargs["login_method"] == "MagicAuth"
 
-    async def test_creates_new_user_without_picture_defaults_to_empty(
+    async def test_creates_new_user_without_picture_stores_none(
         self,
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid, name="Bob", email="bob@test.com")
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(id=uid, name="Bob", email="bob@test.com"),
+            True,
+        )
 
         result = await store_user_info("Bob", "bob@test.com", None, auth_method=None)
 
         assert result == (uid, True)
-        assert mock_user_repo.create.call_args.args[0].picture == ""
+        assert mock_user_repo.get_or_create_by_email.call_args.args[0].picture is None
 
     @pytest.mark.regression
     async def test_new_user_without_a_workos_name_stores_none_rather_than_one_guessed_from_the_email(
@@ -321,13 +373,16 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """WorkOS sends no name for email-code signups; a name guessed from the address got greeted as theirs."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
 
         await store_user_info("", "aryan.randeriya@test.com", None, auth_method=None)
 
-        assert mock_user_repo.create.call_args.args[0].name is None
+        assert mock_user_repo.get_or_create_by_email.call_args.args[0].name is None
         assert mock_track_signup.call_args.kwargs["name"] is None
         # The queued delivery reads the name back off the row, so it greets without one.
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the caller's trace id,
@@ -346,11 +401,14 @@ class TestStoreUserInfo:
         mock_track_signup,
     ):
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=str(ObjectId()))
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=new_object_id()),
+            True,
+        )
 
         await store_user_info("Bob Vance", "bob.vance@test.com", None, auth_method=None)
 
-        assert mock_user_repo.create.call_args.args[0].name == "Bob Vance"
+        assert mock_user_repo.get_or_create_by_email.call_args.args[0].name == "Bob Vance"
 
     async def test_new_user_tracks_signup(
         self,
@@ -358,8 +416,8 @@ class TestStoreUserInfo:
         mock_track_signup,
     ):
         mock_user_repo.get_by_email.return_value = None
-        created = UserDocument(id=str(ObjectId()))
-        mock_user_repo.create.return_value = created
+        created = UserDocument(email="user@example.com", id=new_object_id())
+        mock_user_repo.get_or_create_by_email.return_value = (created, True)
 
         await store_user_info("Bob", "bob@test.com", None, auth_method="Password")
 
@@ -377,16 +435,19 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """Queues the ESP round-trip on the worker; in-process it was undrained and lost on restart."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
 
         await store_user_info("Bob", "bob@test.com", None, auth_method=None)
 
         # A real signup is created owing both deliveries. Stamping here instead
         # would mark them settled before the ESP was ever called, and the sweep
         # would have nothing left to recover when the queued job was lost.
-        created = mock_user_repo.create.call_args.args[0]
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
         assert created.welcome_email_sent_at is None
         assert created.marketing_contact_added_at is None
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the
@@ -406,17 +467,19 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """The sweep selects on a missing delivery stamp; the stamp rides in the insert itself."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
 
         await store_user_info(
             "Bob", "bob@test.com", None, auth_method=None, external_side_effects=False
         )
 
-        created = mock_user_repo.create.call_args.args[0]
-        # Mongo stores a BSON date as UTC and reads a naive one back as though
-        # it already were; a local-clock stamp would land silently shifted.
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
+        # A naive local-clock stamp would land silently shifted; the stamp must be UTC.
         assert created.welcome_email_sent_at is not None
         assert created.welcome_email_sent_at.tzinfo is UTC
         assert created.marketing_contact_added_at == created.welcome_email_sent_at
@@ -429,9 +492,12 @@ class TestStoreUserInfo:
         mock_user_repo,
         mock_track_signup,
     ):
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
         mock_track_signup.side_effect = Exception("PostHog unavailable")
 
         # Should not raise
@@ -445,9 +511,12 @@ class TestStoreUserInfo:
         mock_redis_pool_manager,
     ):
         """Redis being unreachable costs the signup emails, not a registration that already succeeded."""
-        uid = str(ObjectId())
+        uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
         mock_redis_pool_manager.enqueue_job.side_effect = Exception("Redis down")
 
         assert await store_user_info("Bob", "bob@test.com", None, auth_method=None) == (uid, True)
@@ -561,7 +630,47 @@ class TestHandleOAuthConnection:
             )
 
         mock_record_account.assert_awaited_once_with("user123", config, "ca_new")
-        publish.assert_awaited_once_with("user123", "notion")
+        publish.assert_awaited_once_with(
+            IntegrationConnection(
+                user_id="user123",
+                integration_id="notion",
+                account=mock_record_account.return_value.account,
+                newly_connected=True,
+                reconnected=False,
+            )
+        )
+
+    @pytest.mark.parametrize(
+        ("outcome", "newly_connected", "reconnected"),
+        [
+            (AccountConnectOutcome.ADDED, True, False),
+            (AccountConnectOutcome.RECONNECTED, True, True),
+            (AccountConnectOutcome.ALREADY_CONNECTED, False, False),
+        ],
+    )
+    async def test_the_connect_tells_its_hooks_whether_the_account_is_new_or_back(
+        self,
+        mock_record_account: AsyncMock,
+        outcome: AccountConnectOutcome,
+        newly_connected: bool,
+        reconnected: bool,
+    ) -> None:
+        mock_record_account.return_value = replace(
+            mock_record_account.return_value, outcome=outcome
+        )
+        with patch("app.services.oauth.oauth_service.publish_connected") as publish:
+            await handle_oauth_connection(
+                user_id="user123",
+                integration_config=make_integration_config(integration_id="notion"),
+                background_tasks=MagicMock(),
+                connected_account_id="ca_new",
+            )
+
+        (connection,) = publish.await_args.args
+        assert (connection.newly_connected, connection.reconnected) == (
+            newly_connected,
+            reconnected,
+        )
 
     async def test_a_connect_over_the_account_limit_has_no_side_effects(self, mock_record_account):
         mock_record_account.return_value = AccountLimitReached(limit=5)
@@ -644,7 +753,9 @@ class TestHandleOAuthConnection:
     ):
         """Connecting Gmail is what triggers the personalization pipeline."""
         user_id = "507f1f77bcf86cd799439011"
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
 
@@ -670,7 +781,9 @@ class TestHandleOAuthConnection:
         """A reconnect whose pipeline already ran still refreshes memory."""
         user_id = "507f1f77bcf86cd799439011"
         mock_enqueue_personalization.return_value = None
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
 
@@ -695,7 +808,8 @@ class TestHandleOAuthConnection:
         """Gmail connection should update bio_status from no_gmail to processing."""
         user_id = "507f1f77bcf86cd799439011"
         mock_user_repo.get.return_value = UserDocument(
-            onboarding={"completed": True, "bio_status": BioStatus.NO_GMAIL}
+            email="user@example.com",
+            onboarding={"completed": True, "bio_status": BioStatus.NO_GMAIL},
         )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
@@ -718,7 +832,8 @@ class TestHandleOAuthConnection:
     ):
         """If bio_status is 'completed', don't update to processing."""
         mock_user_repo.get.return_value = UserDocument(
-            onboarding={"completed": True, "bio_status": BioStatus.COMPLETED}
+            email="user@example.com",
+            onboarding={"completed": True, "bio_status": BioStatus.COMPLETED},
         )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
@@ -741,7 +856,8 @@ class TestHandleOAuthConnection:
     ):
         """If onboarding not completed, don't update bio_status."""
         mock_user_repo.get.return_value = UserDocument(
-            onboarding={"completed": False, "bio_status": BioStatus.NO_GMAIL}
+            email="user@example.com",
+            onboarding={"completed": False, "bio_status": BioStatus.NO_GMAIL},
         )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
@@ -763,7 +879,9 @@ class TestHandleOAuthConnection:
     ):
         """ARQ enqueue failure should be logged, not raised."""
         mock_enqueue_personalization.return_value = None
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": True})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": True}
+        )
         config = make_integration_config(integration_id="gmail")
         background_tasks = MagicMock()
 
@@ -807,7 +925,9 @@ class TestHandleOAuthConnection:
         mock_redis_pool_manager,
         mock_enqueue_personalization,
     ):
-        mock_user_repo.get.return_value = UserDocument(onboarding={"completed": False})
+        mock_user_repo.get.return_value = UserDocument(
+            email="user@example.com", onboarding={"completed": False}
+        )
         config = make_integration_config(integration_id="gmail", name="Gmail")
         background_tasks = MagicMock()
 

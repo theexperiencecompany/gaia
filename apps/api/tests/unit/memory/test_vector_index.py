@@ -6,8 +6,9 @@ from unittest.mock import AsyncMock, patch
 import uuid
 
 from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL, MEMORY_VECTOR_MODEL
+from app.db.vector import memory_vectors
 from app.embeddings import hosted
-from app.memory import vector_index, vector_store
+from app.memory import vector_index
 from shared.py.wide_events import log
 
 _USER = "507f1f77bcf86cd799439011"
@@ -28,7 +29,7 @@ def _run(
         patch.object(vector_index, "active_model", return_value=active),
         patch.object(hosted, "configured", return_value=configured),
         patch.object(hosted, "embed_documents", new=embed),
-        patch.object(vector_store, "upsert_memories", new=upsert),
+        patch.object(memory_vectors, "upsert_memories", new=upsert),
     ):
         yield embed, upsert
 
