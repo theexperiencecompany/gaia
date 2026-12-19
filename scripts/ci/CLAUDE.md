@@ -26,7 +26,7 @@ lane without grepping the workflow first.
 | Publishing what a green master produced | `release.sh` | `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
-| What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `audit-build`, `tighten`, `indexnow` |
+| What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `indexnow` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
 | The PR's labels vs its Merge readiness checklist, and the declared label set | `pr.py` | `check`, `sync-labels` |
 
@@ -118,13 +118,9 @@ classification, the rate-limit burst sized from the API's `ANONYMOUS_VIEWER_PER_
 its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
 by `tests/test_prod_smoke_contract.py`), `seo_audit.py` (the sitemap
 crawler behind `smoke-web.sh audit`), `squirrel.py` (the pages a squirrelscan run
-audits, the one ignore list of squirrel's own bugs, `drop` for applying a run's fixes, and the per-page, per-check,
-per-item baseline in `baselines/squirrel-build.txt` and `squirrel-live.txt`, read
-from squirrel's own crawl database behind `smoke-web.sh squirrel`; it reuses
-`indexnow.py`'s diff mapping), `origin_proxy.py` (the HTTPS proxy that serves a local
-build to squirrel as https://heygaia.io, since squirrel cannot remap a host, and
-serves a chosen page list as the sitemap, since squirrel audits sitemap pages and
-not the URL it is given),
+audits, the one ignore list of squirrel's own bugs, and the per-page, per-check,
+per-item baseline in `baselines/squirrel-live.txt`, read
+from squirrel's own crawl database behind `smoke-web.sh squirrel`),
 `indexnow.py` (the changed-page submitter behind
 `smoke-web.sh indexnow`, which reuses `seo_audit.py`'s sitemap reader) and
 `mutation_matrix.py` (the AST detector behind `mutation.py matrix`),

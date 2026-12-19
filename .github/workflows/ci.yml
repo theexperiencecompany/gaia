@@ -875,9 +875,8 @@ jobs:
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
       NEXT_PUBLIC_DISCORD_CLIENT_ID: ${{ vars.NEXT_PUBLIC_DISCORD_CLIENT_ID }}
       NEXT_PUBLIC_SLACK_CLIENT_ID: ${{ vars.NEXT_PUBLIC_SLACK_CLIENT_ID }}
-    # Baked into the web build, so the seo check audits the HTML a deploy ships:
-    # links, the Turnstile widget and analytics markup. The bot client ids are
-    # public (every install link carries them) and are repo variables.
+    # Baked into the web build: links, the Turnstile widget and analytics markup.
+    # The bot client ids are public (every install link carries them) and are repo variables.
     # run-job queues on the host CPU governor, which fails open only after
     # GAIA_CPU_SLOTS_TIMEOUT (600s): the cap covers that wait plus the build
     # (measured 12-16 min while four mutation shards shared the box) plus the tests.

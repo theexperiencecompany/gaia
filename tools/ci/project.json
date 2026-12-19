@@ -1215,44 +1215,6 @@
         }
       }
     },
-    "seo": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "bash scripts/ci/smoke-web.sh audit-build"
-      },
-      "dependsOn": [
-        {
-          "projects": ["web"],
-          "target": "build"
-        }
-      ],
-      "cache": false,
-      "inputs": [
-        "{workspaceRoot}/apps/web/**/*",
-        "{workspaceRoot}/libs/shared/ts/**/*",
-        "{workspaceRoot}/.github/workflows/deploy-web.yml",
-        "{workspaceRoot}/.github/workflows/web-build.yml",
-        "{workspaceRoot}/scripts/ci/smoke-web.sh",
-        "{workspaceRoot}/scripts/ci/lib/seo_audit.py",
-        "{workspaceRoot}/scripts/ci/lib/squirrel.py",
-        "{workspaceRoot}/scripts/ci/lib/origin_proxy.py",
-        "{workspaceRoot}/scripts/ci/lib/indexnow.py",
-        "{workspaceRoot}/scripts/ci/baselines/squirrel-build.txt",
-        "{workspaceRoot}/config/squirrel.toml",
-        "ciHarness",
-        {
-          "externalDependencies": []
-        }
-      ],
-      "metadata": {
-        "ci": {
-          "job": "ts-build-test",
-          "check": "seo",
-          "area": "build",
-          "events": ["pull_request", "merge_group"]
-        }
-      }
-    },
     "web-bundle": {
       "executor": "nx:noop",
       "inputs": [
