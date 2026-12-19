@@ -27,12 +27,15 @@ async def _stored(rules: BriefPreferencesRepository, user_id: str) -> BriefAppPr
     )
 
 
-async def test_a_users_rule_is_removed_by_its_id(rules: BriefPreferencesRepository) -> None:
+async def test_a_users_rule_is_removed_by_its_id_and_no_other(
+    rules: BriefPreferencesRepository,
+) -> None:
     stored = await _stored(rules, OWNER)
+    kept = await _stored(rules, OWNER)
     assert stored.id is not None
 
     assert await rules.remove(OWNER, stored.id) is True
-    assert await rules.list_for_user(OWNER) == []
+    assert [r.id for r in await rules.list_for_user(OWNER)] == [kept.id]
 
 
 async def test_another_users_rule_is_never_removed(rules: BriefPreferencesRepository) -> None:

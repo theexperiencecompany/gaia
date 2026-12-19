@@ -48,10 +48,12 @@ async def test_the_rules_are_listed_with_their_ids(monkeypatch: pytest.MonkeyPat
     hidden = RULE.model_copy(
         update={"id": "b" * 24, "kind": BriefPreferenceKind.HIDE, "rule": "bots"}
     )
-    monkeypatch.setattr(brief_rule_tools, "rules_of", AsyncMock(return_value=[RULE, hidden]))
+    rules_of = AsyncMock(return_value=[RULE, hidden])
+    monkeypatch.setattr(brief_rule_tools, "rules_of", rules_of)
 
     said = await brief_rule_tools.list_brief_rules.ainvoke({}, CONFIG)
 
+    rules_of.assert_awaited_once_with(USER_ID)
     assert said == f"- {'a' * 24}: slack only: DMs\n- {'b' * 24}: slack hide: bots"
 
 
