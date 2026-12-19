@@ -6,6 +6,8 @@ so a phase that resolves another client, or a session that keeps a dead token, f
 the way production did for Client ID Metadata Document integrations.
 """
 
+from __future__ import annotations
+
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime

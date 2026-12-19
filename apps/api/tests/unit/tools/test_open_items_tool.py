@@ -8,10 +8,9 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 import pytest
 
+from app.agents.tools import open_items_tool as open_items_tool_module
 from app.agents.tools.open_items_tool import (
     ALREADY_RESULT,
-    NOTHING_RECORDED,
-    TAKEN_FOR_CHAT_RESULT,
     TAKEN_RESULT,
     UNSURE_RESULT,
     answer_open_item,
@@ -162,7 +161,8 @@ class TestAnswerOpenItem:
 
         answer.assert_not_awaited()
         assert (
-            reply == f"This run has no chat, so there is no item to answer here. {NOTHING_RECORDED}"
+            reply
+            == f"This run has no chat, so there is no item to answer here. {open_items_tool_module.NOTHING_RECORDED}"
         )
 
     def test_the_model_gives_the_quote_its_reason_and_how_sure_it_is(self) -> None:
@@ -224,7 +224,7 @@ class TestWhatTheToolReads:
     async def test_each_outcome_reads_whole(self) -> None:
         for outcome, wording in [
             (AnswerOutcome.TAKEN, TAKEN_RESULT),
-            (AnswerOutcome.TAKEN_FOR_CHAT, TAKEN_FOR_CHAT_RESULT),
+            (AnswerOutcome.TAKEN_FOR_CHAT, open_items_tool_module.TAKEN_FOR_CHAT_RESULT),
             (AnswerOutcome.UNSURE, UNSURE_RESULT),
             (AnswerOutcome.ALREADY, ALREADY_RESULT),
         ]:
@@ -235,7 +235,7 @@ class TestWhatTheToolReads:
     async def test_no_user_message_reads_whole(self) -> None:
         reply = await _call(_args(messages=[AIMessage(content="hi")]))
         assert reply == (
-            f"There's no message from the user in this turn to read an answer from. {NOTHING_RECORDED}"
+            f"There's no message from the user in this turn to read an answer from. {open_items_tool_module.NOTHING_RECORDED}"
         )
 
 
@@ -274,7 +274,7 @@ class TestTheMessageItAnswers:
         answer.assert_not_awaited()
         said.assert_not_awaited()
         assert reply == (
-            f"#3 isn't one of the user's messages in this turn: name #7 or #8. {NOTHING_RECORDED}"
+            f"#3 isn't one of the user's messages in this turn: name #7 or #8. {open_items_tool_module.NOTHING_RECORDED}"
         )
 
 
