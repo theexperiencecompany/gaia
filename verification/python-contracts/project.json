@@ -28,6 +28,8 @@
         "{workspaceRoot}/apps/api/app/constants/user_activity.py",
         "{workspaceRoot}/apps/api/app/models/payment_models.py",
         "{workspaceRoot}/apps/api/app/models/user_activity_models.py",
+        "{workspaceRoot}/apps/api/app/models/trigger_configs.py",
+        "{workspaceRoot}/apps/api/app/services/triggers/batching.py",
         "{workspaceRoot}/apps/api/app/utils/general_utils.py",
         "{workspaceRoot}/apps/api/app/utils/message_breaks.py",
         "{workspaceRoot}/apps/api/app/utils/money.py",
