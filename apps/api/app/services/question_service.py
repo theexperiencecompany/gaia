@@ -47,6 +47,7 @@ async def ask_question(
     *,
     about: str,
     choices: Sequence[str] = (),
+    connects_integration: str | None = None,
 ) -> WaitDocument | None:
     """Keep the run's owner waiting on its question, with what it is about and the answers it offers; None for a run speaking for nobody."""
     waiter = waiter_of(run)
@@ -63,7 +64,11 @@ async def ask_question(
     asked = await wait_repository.keep(
         key,
         WaitUpdate(
-            subject_name=question, stream_id=run.stream_id, about=about, choices=list(choices)
+            subject_name=question,
+            stream_id=run.stream_id,
+            about=about,
+            choices=list(choices),
+            connects_integration=connects_integration,
         ),
     )
     capture(UserId(user_id), QuestionAsked(waiter=kind.value))

@@ -45,6 +45,13 @@ class LogReadRepository(ConversationRepository):
         window = EntryWindow(after_seq=after_seq, before_seq=before, ids=ids, reply_ids=reply_ids)
         return await self._read_window(conversation_id, user_id, window)
 
+    async def read_task_entries(
+        self, conversation_id: str, *, user_id: str, through_seq: int, task_ids: Sequence[str]
+    ) -> list[LoggedEntry] | None:
+        """Return the entries of these tasks through through_seq, however far back they sit; None for a missing conversation."""
+        window = EntryWindow(before_seq=through_seq + 1, named={"task_id": task_ids})
+        return await self._read_window(conversation_id, user_id, window)
+
     async def read_screen(
         self, conversation_id: str, *, user_id: str, after: int | None, limit: int
     ) -> ScreenWindow | None:

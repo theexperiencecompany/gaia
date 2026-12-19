@@ -335,7 +335,7 @@ async def test_a_retry_resumes_the_stored_notification_without_writing_it_again(
     writer.assert_not_awaited()
 
 
-async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted(
+async def test_when_the_model_stays_down_the_ask_still_reaches_the_user_in_its_own_words(
     conversation_runtime: Runtime,
     sent: list[NotificationRequest],
     monkeypatch: pytest.MonkeyPatch,
@@ -360,10 +360,35 @@ async def test_when_the_model_stays_down_nothing_is_sent_and_the_team_is_alerted
 
     outcome = await tell_user_job({"job_try": TELL_MAX_TRIES}, TELL)
 
-    assert outcome.startswith("failed:tell-1")
-    assert sent == []
+    assert outcome.startswith("fallback-sent:tell-1")
+    # Facts, never model words: the run's own question and action, with the chat button.
+    [request] = sent
+    assert request.message == (
+        "I need your OK for this: Email bob@x.com about “Q3”\n"
+        "I need your answer on this: Which calendar?"
+    )
+    assert [a.config.redirect.url for a in request.content.actions or [] if a.config.redirect] == [
+        CHAT_URL,
+        LIVE_URL,
+    ]
     assert _failed_tells() == failed_before + 1
     assert logged.error.call_args.kwargs["error_type"] == "TimeoutError"
+
+
+async def test_a_tell_that_is_no_ask_is_not_sent_in_fallback_when_the_model_stays_down(
+    conversation_runtime: Runtime,
+    sent: list[NotificationRequest],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        tell_writer, "ainvoke_structured", AsyncMock(side_effect=TimeoutError("provider down"))
+    )
+    held_results = TELL.model_copy(update={"facts": (HeldResults(results=("a: b",)),)})
+
+    outcome = await tell_user_job({"job_try": TELL_MAX_TRIES}, held_results)
+
+    assert outcome.startswith("fallback-failed:tell-1")
+    assert sent == []
 
 
 async def test_a_fact_of_no_conversation_is_routed_by_the_pipeline_with_its_kind_and_weight(

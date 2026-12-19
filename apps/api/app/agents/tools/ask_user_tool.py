@@ -105,7 +105,12 @@ async def ask_user(
     @unit_of_work
     async def ask() -> tuple[WaitDocument, WaitDocument | None]:
         asked = await ask_question(
-            run, user_id, args.worded, about=args.about, choices=args.choices or ()
+            run,
+            user_id,
+            args.worded,
+            about=args.about,
+            choices=args.choices or (),
+            connects_integration=integration.id if integration is not None else None,
         )
         if asked is None:
             raise ToolException(
