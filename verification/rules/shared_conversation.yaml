@@ -86,7 +86,7 @@ rules:
     kind: sequence
     tool: tla-ts model
     harm: "medium: text from a discarded attempt would reappear above the retry"
-    status: unchecked
+    status: "covered-by:verification/typescript/conversation/view-retract-and-state.tla.ts"
 
   - id: shared_conversation.state_never_goes_back
     rule: "A state frame older than the one held never moves the display back (for example from idle to thinking)."
@@ -95,7 +95,7 @@ rules:
     kind: sequence
     tool: tla-ts model
     harm: "medium: a finished turn would show GAIA thinking again"
-    status: unchecked
+    status: "covered-by:verification/typescript/conversation/view-retract-and-state.tla.ts"
 
   - id: shared_conversation.update_before_loaded_page_ignored
     rule: "An update to an item older than the loaded page never inserts that item into the view."
@@ -195,7 +195,7 @@ rules:
     kind: sequence
     tool: unit-level
     harm: "medium: a reopened chat would flash back to an older screen"
-    status: unchecked
+    status: "covered-by:verification/typescript/conversation/restore-keeps-live.tla.ts"
 
   - id: shared_conversation.patch_shares_untouched
     rule: "A patch changes only the paths it names and keeps every step it did not touch."

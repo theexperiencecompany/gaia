@@ -3,10 +3,12 @@
  *
  * A stand-in with exactly the calls those modules make: `app` (fixed userData, unpackaged),
  * `ipcMain` (records every handler so a model can call it as a renderer frame would),
- * `session.defaultSession.cookies` (records the "changed" listeners) and empty `BrowserWindow`,
+ * `session.defaultSession` (the cookie jar's "changed" listeners and cookies set, and a `fetch` that
+ * answers as a signed-in session) and empty `BrowserWindow`,
  * `screen`, `net`, `shell`. Nothing here decides anything a model checks.
  */
-const USER_DATA = "/userData";
+/** Where the app keeps its files; a repro that writes to disk points this at a temp folder. */
+const USER_DATA = process.env["GAIA_SHIM_USER_DATA"] ?? "/userData";
 
 export const app = {
   isPackaged: false,
@@ -40,8 +42,24 @@ export type CookieChangeListener = (
   removed: boolean,
 ) => void;
 
-/** Listeners the desktop code registered for the session cookie jar's "changed" event. */
-export const cookieListeners: CookieChangeListener[] = [];
+/** Listeners the desktop code registered for the session cookie jar's "changed" event (on globalThis like the handlers). */
+const listeners = globalThis as {
+  __electronShimCookieListeners?: CookieChangeListener[];
+};
+listeners.__electronShimCookieListeners ??= [];
+export const cookieListeners: CookieChangeListener[] =
+  listeners.__electronShimCookieListeners;
+
+export interface SetCookie {
+  url: string;
+  name: string;
+  value: string;
+}
+
+/** Cookies the desktop code stored in the session jar, in order (kept on globalThis like the handlers). */
+const jar = globalThis as { __electronShimCookies?: SetCookie[] };
+jar.__electronShimCookies ??= [];
+export const cookiesSet: SetCookie[] = jar.__electronShimCookies;
 
 export const session = {
   defaultSession: {
@@ -49,7 +67,18 @@ export const session = {
       on: (_event: string, listener: CookieChangeListener): void => {
         cookieListeners.push(listener);
       },
+      set: async (cookie: SetCookie): Promise<void> => {
+        cookiesSet.push(cookie);
+      },
     },
+    /** The signed-in session's HTTP: every call answers 200 with the user in GAIA_SHIM_SESSION_USER. */
+    fetch: async (_url: string, _init?: object) => ({
+      status: 200,
+      ok: true,
+      json: async () => ({
+        user_id: process.env["GAIA_SHIM_SESSION_USER"] ?? "u1",
+      }),
+    }),
   },
 };
 
