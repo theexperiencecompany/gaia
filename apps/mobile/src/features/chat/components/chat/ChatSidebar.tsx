@@ -57,6 +57,7 @@ interface ChatSidebarProps {
   onNewChat: () => void;
   user: UserProfile;
   onSignOut: () => void;
+  onOpenSettings: () => void;
 }
 
 const SECTION_HEADER_MODIFIERS = [
@@ -83,6 +84,7 @@ export function ChatSidebar({
   onNewChat,
   user,
   onSignOut,
+  onOpenSettings,
 }: ChatSidebarProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -319,6 +321,37 @@ export function ChatSidebar({
                       ))}
                     </List>
                   )}
+
+                  <Button
+                    onPress={onOpenSettings}
+                    modifiers={[
+                      buttonStyle("plain"),
+                      padding({
+                        horizontal: 18,
+                        top: 10,
+                        bottom: 8,
+                      }),
+                      accessibilityLabel("Settings"),
+                      accessibilityIdentifier("sidebar-settings"),
+                    ]}
+                  >
+                    <HStack
+                      spacing={10}
+                      modifiers={[
+                        frame({ maxWidth: 10000, alignment: "leading" }),
+                      ]}
+                    >
+                      <Image systemName="gearshape" size={15} color="#9fb0c7" />
+                      <Text
+                        modifiers={[
+                          font({ size: 15, weight: "regular" }),
+                          foregroundStyle("#d6dce9"),
+                        ]}
+                      >
+                        Settings
+                      </Text>
+                    </HStack>
+                  </Button>
 
                   <Divider modifiers={[padding({ top: 2 })]} />
                   <HStack

@@ -190,6 +190,11 @@ export function ChatScreen() {
         onNewChat={handleNewChat}
         user={session.user}
         onSignOut={handleSignOut}
+        onOpenSettings={() => {
+          Keyboard.dismiss();
+          setDrawerOpen(false);
+          router.push("/settings");
+        }}
       />
     </View>
   );
