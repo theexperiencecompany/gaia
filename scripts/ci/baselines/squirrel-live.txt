@@ -10,21 +10,19 @@
 # Generated, never hand-edited: a crawl rewrites it (SMOKE_SQUIRREL_UPDATE=1).
 # The PR that fixes a finding drops its line, and a finding not listed fails.
 
-score:Content=85
+score:Content=86
 score:Core SEO=91
-score:Performance=83
+score:Performance=88
 score:Security=96
 *	perf/total-byte-weight/total-byte-weight
 *	security/csp/csp-missing
 /ai-assistant-that-can-see-your-screen	content/keyword-stuffing/keyword-stuffing	screen
-/ai-assistant-that-uses-your-computer	content/keyword-stuffing/keyword-stuffing	browser
 /alternative-to/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /alternative-to/akiflow	content/keyword-stuffing/keyword-stuffing	tasks
 /alternative-to/asana	content/keyword-stuffing/keyword-stuffing	asana
 /alternative-to/bardeen	content/keyword-stuffing/keyword-stuffing	browser
 /alternative-to/bear	content/keyword-stuffing/keyword-stuffing	bear
 /alternative-to/bee	content/keyword-stuffing/keyword-stuffing	bee
-/alternative-to/calendly	content/keyword-stuffing/keyword-stuffing	calendar
 /alternative-to/chatgpt-atlas	content/keyword-stuffing/keyword-stuffing	atlas
 /alternative-to/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /alternative-to/clockwise	content/keyword-stuffing/keyword-stuffing	calendar
@@ -47,7 +45,6 @@ score:Security=96
 /alternative-to/linear	content/keyword-stuffing/keyword-stuffing	linear
 /alternative-to/missive	content/keyword-stuffing/keyword-stuffing	email
 /alternative-to/motion	content/keyword-stuffing/keyword-stuffing	calendar
-/alternative-to/motion	content/keyword-stuffing/keyword-stuffing	motion
 /alternative-to/n8n	content/keyword-stuffing/keyword-stuffing	automation
 /alternative-to/notion	content/keyword-stuffing/keyword-stuffing	notion
 /alternative-to/notion-ai	content/keyword-stuffing/keyword-stuffing	notion
@@ -276,7 +273,6 @@ score:Security=96
 /de/alternative-to/jira	content/keyword-stuffing/keyword-stuffing	jira
 /de/alternative-to/lindy-ai	content/keyword-stuffing/keyword-stuffing	lindy
 /de/alternative-to/linear	content/keyword-stuffing/keyword-stuffing	linear
-/de/alternative-to/motion	content/keyword-stuffing/keyword-stuffing	motion
 /de/alternative-to/notion	content/keyword-stuffing/keyword-stuffing	notion
 /de/alternative-to/notion-ai	content/keyword-stuffing/keyword-stuffing	notion
 /de/alternative-to/omi	content/keyword-stuffing/keyword-stuffing	omi
@@ -385,7 +381,6 @@ score:Security=96
 /de/automate/with/zoom	content/word-count/word-count
 /de/automate/zoom-clickup	content/keyword-stuffing/keyword-stuffing	aufgaben
 /de/automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	microsoft
-/de/compare/category/email	content/keyword-stuffing/keyword-stuffing	email
 /de/compare/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /de/compare/copilot	content/keyword-stuffing/keyword-stuffing	microsoft
 /de/compare/gemini	content/keyword-stuffing/keyword-stuffing	google
@@ -434,7 +429,6 @@ score:Security=96
 /de/learn/zero-shot-learning	content/keyword-stuffing/keyword-stuffing	shot
 /es/alternative-to/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /es/alternative-to/bee	content/keyword-stuffing/keyword-stuffing	bee
-/es/alternative-to/chatgpt	content/keyword-stuffing/keyword-stuffing	chatgpt
 /es/alternative-to/chatgpt-atlas	content/keyword-stuffing/keyword-stuffing	atlas
 /es/alternative-to/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /es/alternative-to/coda	content/keyword-stuffing/keyword-stuffing	coda
@@ -726,8 +720,6 @@ score:Security=96
 /es/automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	zoom
 /es/compare/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /es/compare/akiflow	content/keyword-stuffing/keyword-stuffing	tareas
-/es/compare/category/calendar-scheduling	content/keyword-stuffing/keyword-stuffing	calendar
-/es/compare/category/email	content/keyword-stuffing/keyword-stuffing	email
 /es/compare/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /es/compare/copilot	content/keyword-stuffing/keyword-stuffing	microsoft
 /es/compare/fantastical	content/keyword-stuffing/keyword-stuffing	calendar
@@ -787,7 +779,6 @@ score:Security=96
 /es/learn/digital-minimalism	content/keyword-stuffing/keyword-stuffing	digital
 /es/learn/email-deliverability	content/keyword-stuffing/keyword-stuffing	electr
 /es/learn/email-threading	content/keyword-stuffing/keyword-stuffing	correo
-/es/learn/email-triage	content/keyword-stuffing/keyword-stuffing	electr
 /es/learn/embeddings	content/keyword-stuffing/keyword-stuffing	embeddings
 /es/learn/energy-management	content/keyword-stuffing/keyword-stuffing	energ
 /es/learn/entity-extraction	content/keyword-stuffing/keyword-stuffing	entidades
@@ -890,7 +881,6 @@ score:Security=96
 /fr/alternative-to/linear	content/keyword-stuffing/keyword-stuffing	linear
 /fr/alternative-to/notion-ai	content/keyword-stuffing/keyword-stuffing	notion
 /fr/alternative-to/omi	content/keyword-stuffing/keyword-stuffing	omi
-/fr/alternative-to/openclaw	content/keyword-stuffing/keyword-stuffing	openclaw
 /fr/alternative-to/perplexity	content/keyword-stuffing/keyword-stuffing	perplexity
 /fr/alternative-to/roam-research	content/keyword-stuffing/keyword-stuffing	roam
 /fr/alternative-to/siri	content/keyword-stuffing/keyword-stuffing	siri
@@ -982,7 +972,6 @@ score:Security=96
 /fr/automate/zoom-clickup	content/keyword-stuffing/keyword-stuffing	ches
 /fr/automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	microsoft
 /fr/compare/airtable	content/keyword-stuffing/keyword-stuffing	airtable
-/fr/compare/category/email	content/keyword-stuffing/keyword-stuffing	email
 /fr/compare/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /fr/compare/copilot	content/keyword-stuffing/keyword-stuffing	microsoft
 /fr/compare/figma	content/keyword-stuffing/keyword-stuffing	conception
@@ -1170,7 +1159,6 @@ score:Security=96
 /pt-br/alternative-to/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /pt-br/alternative-to/bear	content/keyword-stuffing/keyword-stuffing	bear
 /pt-br/alternative-to/bee	content/keyword-stuffing/keyword-stuffing	bee
-/pt-br/alternative-to/chatgpt	content/keyword-stuffing/keyword-stuffing	chatgpt
 /pt-br/alternative-to/chatgpt-atlas	content/keyword-stuffing/keyword-stuffing	atlas
 /pt-br/alternative-to/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /pt-br/alternative-to/coda	content/keyword-stuffing/keyword-stuffing	coda
@@ -1192,7 +1180,6 @@ score:Security=96
 /pt-br/alternative-to/omi	content/keyword-stuffing/keyword-stuffing	omi
 /pt-br/alternative-to/openclaw	content/keyword-stuffing/keyword-stuffing	openclaw
 /pt-br/alternative-to/perplexity	content/keyword-stuffing/keyword-stuffing	perplexity
-/pt-br/alternative-to/reclaim	content/keyword-stuffing/keyword-stuffing	reclaim
 /pt-br/alternative-to/roam-research	content/keyword-stuffing/keyword-stuffing	roam
 /pt-br/alternative-to/siri	content/keyword-stuffing/keyword-stuffing	siri
 /pt-br/alternative-to/ticktick	content/keyword-stuffing/keyword-stuffing	tarefas
@@ -1348,8 +1335,6 @@ score:Security=96
 /pt-br/automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	reuni
 /pt-br/compare/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /pt-br/compare/akiflow	content/keyword-stuffing/keyword-stuffing	tarefas
-/pt-br/compare/category/calendar-scheduling	content/keyword-stuffing/keyword-stuffing	calendar
-/pt-br/compare/category/email	content/keyword-stuffing/keyword-stuffing	email
 /pt-br/compare/clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /pt-br/compare/copilot	content/keyword-stuffing/keyword-stuffing	microsoft
 /pt-br/compare/fantastical	content/keyword-stuffing/keyword-stuffing	calendar
@@ -1388,8 +1373,6 @@ score:Security=96
 /pt-br/learn/agent-state	content/keyword-stuffing/keyword-stuffing	estado
 /pt-br/learn/ai-assistant	content/keyword-stuffing/keyword-stuffing	assistente
 /pt-br/learn/ai-assistant-vs-ai-agent	content/keyword-stuffing/keyword-stuffing	agente
-/pt-br/learn/ai-calendar-management	content/keyword-stuffing/keyword-stuffing	rio
-/pt-br/learn/ai-email-assistant	content/keyword-stuffing/keyword-stuffing	mail
 /pt-br/learn/ai-meeting-assistant	content/keyword-stuffing/keyword-stuffing	reuni
 /pt-br/learn/ai-task-prioritization	content/keyword-stuffing/keyword-stuffing	tarefas
 /pt-br/learn/api-gateway	content/keyword-stuffing/keyword-stuffing	api
@@ -1423,7 +1406,6 @@ score:Security=96
 /pt-br/learn/graph-based-memory	content/keyword-stuffing/keyword-stuffing	ria
 /pt-br/learn/ical	content/keyword-stuffing/keyword-stuffing	calend
 /pt-br/learn/ical	content/keyword-stuffing/keyword-stuffing	rio
-/pt-br/learn/inbox-management	content/keyword-stuffing/keyword-stuffing	caixa
 /pt-br/learn/inference	content/keyword-stuffing/keyword-stuffing	infer
 /pt-br/learn/inference	content/keyword-stuffing/keyword-stuffing	modelo
 /pt-br/learn/inference	content/keyword-stuffing/keyword-stuffing	ncia
@@ -1490,8 +1472,12 @@ score:Security=96
 /use-cases/inbox-triage	content/keyword-stuffing/keyword-stuffing	action
 /use-cases/lecture-notes-summarizer	content/keyword-stuffing/keyword-stuffing	notes
 /use-cases/lecture-notes-summarizer	content/word-count/word-count
+# growth approved by aryanranderiya on 2026-12-19: production workflow copy re-created on 2026-12-15 (steps plus three related meeting workflows), not code
+/use-cases/meeting-briefing	content/keyword-stuffing/keyword-stuffing	meeting
 /use-cases/meeting-notes-summary	content/keyword-stuffing/keyword-stuffing	action
 /use-cases/meeting-notes-summary	content/word-count/word-count
+# growth approved by aryanranderiya on 2026-12-19: production workflow copy re-created on 2026-12-15 (steps plus three related meeting workflows), not code
+/use-cases/meeting-prep	content/keyword-stuffing/keyword-stuffing	meeting
 /use-cases/meeting-prep	content/word-count/word-count
 /use-cases/meeting-reminder	content/word-count/word-count
 /use-cases/monthly-subscription-audit	content/word-count/word-count
