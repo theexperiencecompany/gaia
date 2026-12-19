@@ -128,7 +128,7 @@ def _tag_records(text: str) -> list[dict[str, object]]:
         )
         for element in element_of.finditer(text):
             record: dict[str, object] = {
-                _key(k): v for k, v in _ATTRIBUTE.findall(element.group("attrs") or "")
+                _key(k): v for k, v in _ATTRIBUTE.findall(element.group("attrs"))
             }
             inner = " ".join(_TAGS.sub(" ", element.group("body")).split())
             if inner:
@@ -143,7 +143,7 @@ def _tag_records(text: str) -> list[dict[str, object]]:
         for records in by_tag.values()
         if len(records) > 1 or any("title" in r and r.get("text") != r["title"] for r in records)
     ]
-    return max(units, key=len, default=[])
+    return max(units, key=len) if units else []
 
 
 def prose_records(text: str) -> list[dict[str, object]]:
@@ -558,10 +558,9 @@ def auto_source(answer: object, step_id: str, kind: str) -> SignalSource | None:
 
     The id key is chosen in READER_ID_KEYS order, never by a model, so a relearn keeps each item's id.
     """
-    readable = _readable_lists(answer)
-    longest = max((r[0] for r in readable), default=0)
-    if longest:
-        _, path, fields = next(r for r in readable if r[0] == longest)
+    best = max(_readable_lists(answer), key=lambda found: found[0], default=None)
+    if best is not None and best[0]:
+        _, path, fields = best
         return SignalSource(step_id=step_id, kind=kind, items_path=path, fields=fields)
     figures = _top_figures(answer)
     if figures:
