@@ -216,8 +216,9 @@ async def update_custom_integration(
     return updated
 
 
-async def _delete_owned_integration(doc: Integration, user_id: str, integration_id: str) -> bool:
-    """Creator-side delete: the row goes, and every member's record, tools and credentials with it."""
+async def remove_custom_integration(doc: Integration, *, owner: str | None) -> bool:
+    """Delete the row and every member's record, tools and credentials; owner=None retires it whoever made it."""
+    integration_id = doc.integration_id
     if doc.is_public:
         await remove_public_integration(integration_id)
 
@@ -228,7 +229,7 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
         if doc.category == DEVICE_CATEGORY
         else None
     )
-    deleted = await integration_repository.delete_custom(integration_id, user_id)
+    deleted = await integration_repository.delete_custom(integration_id, owner)
     if not deleted:
         return False
 
@@ -304,7 +305,7 @@ async def delete_custom_integration(user_id: str, integration_id: str) -> bool:
         return cast(bool, await remove_user_integration(user_id, integration_id))
 
     if doc.created_by == user_id:
-        return await _delete_owned_integration(doc, user_id, integration_id)
+        return await remove_custom_integration(doc, owner=user_id)
     return await _unlink_member(user_id, integration_id)
 
 

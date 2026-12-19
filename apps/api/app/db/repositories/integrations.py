@@ -329,11 +329,14 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         """Delete a platform integration's row; the user records, tools and credentials naming it cascade."""
         return await self._remove(integration_id, IntegrationRow.source == _PLATFORM)
 
-    async def delete_custom(self, integration_id: str, created_by: str) -> bool:
-        """Delete a custom integration only if created_by owns it (creator-only)."""
-        return await self._remove(
-            integration_id, _is_custom(), IntegrationRow.created_by == created_by
-        )
+    async def list_custom(self) -> list[Integration]:
+        """Every custom integration, whoever made it, for retiring the ones on a dead host."""
+        return await self._find(_is_custom())
+
+    async def delete_custom(self, integration_id: str, created_by: str | None) -> bool:
+        """Delete a custom integration: only its creator's when created_by is set, whoever made it when None."""
+        owner = () if created_by is None else (IntegrationRow.created_by == created_by,)
+        return await self._remove(integration_id, _is_custom(), *owner)
 
     async def list_public_custom(self, category: str | None = None) -> list[IntegrationWithCreator]:
         """Public custom integrations for the marketplace, newest first, optionally by category."""

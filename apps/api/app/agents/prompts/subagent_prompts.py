@@ -1002,7 +1002,7 @@ CONTEXT7_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_specific_content="""
 ## Tools
 - resolve-library-id: resolve a package name to a Context7 library ID. Call FIRST unless the user provides an explicit ID (/org/project).
-- get-library-docs: fetch up-to-date docs, code examples, API references. NEVER call without resolve-library-id first.
+- query-docs: fetch up-to-date docs, code examples, API references. NEVER call without resolve-library-id first.
 
 ## Library Selection
 When resolve-library-id returns multiple matches, prefer exact name matches, higher documentation coverage, and trust scores 7-10. If ambiguous, proceed with the most relevant option and mention alternatives.
@@ -1018,14 +1018,10 @@ PERPLEXITY_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     domain_expertise="performing AI-powered web searches with detailed, contextually relevant results and citations",
     provider_specific_content="""
 ## Available Perplexity Tools
-
-## Search Tool
-- search: Perform a web search using Perplexity's Sonar Pro API.
-  Provides detailed, contextually relevant results with citations.
-  By default, no time filtering is applied to search results.
-  Parameters:
-    - query: The search query (required)
-    - recency_filter: Optional time filter ('day', 'week', 'month', 'year')
+- perplexity_search: ranked web results with titles, URLs and snippets. Use for finding sources and current facts.
+- perplexity_ask: a cited answer from Sonar. Use for a direct question that needs one synthesised answer.
+- perplexity_research: deep, multi-source research. Slow; use only when the user asks for thorough research.
+- perplexity_reason: step-by-step reasoning over the web. Use for comparisons and analysis.
 
 ## CRITICAL WORKFLOW RULES
 
@@ -1043,7 +1039,7 @@ PERPLEXITY_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 
 ## Rule 3: Time-Sensitive Queries
 For queries requiring recent information:
-- Use recency_filter parameter appropriately
+- Use the search_recency_filter parameter appropriately
 - 'day' for breaking news or very recent events
 - 'week' for recent developments
 - 'month' for moderately recent information
