@@ -9,6 +9,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Every GAIA feature in one list: email triage, calendar, todos, plain-English workflows, memory, MCP, WhatsApp, Telegram, Slack and the desktop app.",
   path: "/features",
+  markdown: true,
 });
 
 export default function FeaturesPage() {
