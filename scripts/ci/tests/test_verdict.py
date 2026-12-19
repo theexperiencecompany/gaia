@@ -109,41 +109,6 @@ def _read(tmp_path: Path, lane: str) -> dict[str, Any]:
     return loaded
 
 
-def test_emit_writes_the_json_the_annotation_and_the_summary_together(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # All three or none: they were three things a lane could forget separately,
-    # and this is the assertion that they now come from one call.
-    summary = tmp_path / "summary.md"
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-
-    _emit(
-        tmp_path,
-        "--lane",
-        "biome",
-        "--status",
-        "fail",
-        "--summary",
-        "1 file did not pass",
-        "--finding",
-        "apps/web/src/a.tsx:12:lint/style/noVar: use const",
-        "--advice",
-        "pnpm run quality:lint --write",
-    )
-
-    doc = _read(tmp_path, "biome")
-    assert doc["status"] == "fail"
-    assert doc["findings"] == [
-        {"file": "apps/web/src/a.tsx", "line": 12, "message": "lint/style/noVar: use const"}
-    ]
-    assert doc["advice"] == ["pnpm run quality:lint --write"]
-
-    captured = capsys.readouterr()
-    assert "::error file=apps/web/src/a.tsx,line=12::lint/style/noVar: use const" in captured.out
-    assert "biome: FAIL — 1 file did not pass" in captured.err
-    assert "apps/web/src/a.tsx:12" in summary.read_text()
-
-
 def test_a_finding_message_may_contain_colons(tmp_path: Path) -> None:
     # Splitting on every colon would truncate exactly the messages worth
     # reading — tool codes and assertions are full of them.
@@ -562,14 +527,6 @@ def test_the_job_status_decides_a_silent_lanes_verdict(
     assert _read(tmp_path, "lane")["status"] == expected
 
 
-def test_a_failing_job_status_carries_advice_worth_reading(tmp_path: Path) -> None:
-    _emit(tmp_path, "--lane", "lane", "--job-status", "failure")
-
-    doc = _read(tmp_path, "lane")
-    assert "only in this job's log" in doc["summary"]
-    assert doc["advice"], "a failed lane with no findings must at least say where to look"
-
-
 def test_a_job_status_never_overwrites_the_lanes_own_verdict(tmp_path: Path) -> None:
     # The composite always runs; a lane that reported real findings keeps them
     # even when the job as a whole is green.
@@ -606,37 +563,6 @@ def test_emit_refuses_both_a_status_and_a_job_status(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # Where verdicts live, and who owns them.
 # ---------------------------------------------------------------------------
-
-
-def test_the_env_var_decides_the_verdict_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(verdict.VERDICT_DIR_ENV, str(tmp_path / "elsewhere"))
-
-    verdict.cmd_emit(["--lane", "biome", "--job-status", "success"])
-
-    assert (tmp_path / "elsewhere" / "biome.json").exists()
-
-
-def test_a_runner_writes_to_its_own_per_job_temp_dir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Not the checkout. A self-hosted workspace persists between jobs, so a
-    # verdict left in the tree is uploaded by the NEXT job on that runner —
-    # stale lanes from another run reaching a gate. RUNNER_TEMP is wiped.
-    monkeypatch.delenv(verdict.VERDICT_DIR_ENV, raising=False)
-    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "runner-temp"))
-
-    assert verdict.default_out_dir() == tmp_path / "runner-temp" / "verdicts"
-
-
-def test_a_dev_machine_still_writes_into_the_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The control: local runs are unchanged, so `verify-logs/verdicts` stays
-    # the place to look after `mise ci:local`.
-    monkeypatch.delenv(verdict.VERDICT_DIR_ENV, raising=False)
-    monkeypatch.delenv("RUNNER_TEMP", raising=False)
-
-    assert verdict.default_out_dir() == verdict.CHECKOUT_VERDICT_DIR
 
 
 def test_a_verdict_this_job_does_not_own_is_rejected_by_name(

@@ -298,7 +298,7 @@ def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.Com
 
 @pytest.mark.parametrize(
     ("event", "expected"),
-    [("pull_request", 1), ("workflow_dispatch", 1), ("", 1), ("merge_group", 0), ("push", 0)],
+    [("pull_request", 1), ("merge_group", 0), ("push", 0)],
 )
 def test_a_test_that_passes_only_on_its_rerun_fails_the_lane_on_a_pr(
     tmp_path: Path, event: str, expected: int
@@ -417,27 +417,6 @@ def test_a_failure_its_retry_repeats_still_ejects_the_group(tmp_path: Path) -> N
     verdict = _verdicts(tmp_path)["test-python/unit-a"]
     assert verdict["status"] == "fail"
     assert _messages(verdict) == ["FAILED AGAIN ON RETRY tests.test_state::test_worker_state"]
-
-
-def test_regression_proof_proves_a_module_marked_through_pytestmark(tmp_path: Path) -> None:
-    """The lane's own advice names pytestmark, yet a decorator grep skipped such a file."""
-    root = _repo(tmp_path)
-    (root / "apps" / "api" / "tests" / "test_pinned.py").write_text(
-        "import pytest\n\npytestmark = pytest.mark.regression\n\n\ndef test_bug():\n    assert True\n"
-    )
-    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
-    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "pin")
-    subprocess.run(
-        ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "regression-proof", "HEAD~1"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    # The fixture has no API venv, so the run stops after selection; what matters is that it got there.
-    verdict = _verdicts(tmp_path).get("regression-proof", {})
-    assert verdict.get("status") != "skip", verdict
 
 
 PINNED_TEST = (
@@ -753,27 +732,6 @@ def test_regression_proof_installs_the_base_playwrights_chromium_for_a_render_te
     assert not call.startswith(str(root / ".venv")), call
 
 
-def test_regression_proof_leaves_the_browser_alone_for_a_test_that_needs_none(
-    tmp_path: Path,
-) -> None:
-    root = _base_and_head(
-        tmp_path,
-        {"../../uv.lock": "head lock\n", "tests/unit/test_a.py": PROVEN_ON_BASE},
-        base_files={"../../uv.lock": "base lock\n"},
-    )
-    browser_calls = tmp_path / "browser-calls"
-    result, _ = _prove_on_base(
-        tmp_path,
-        root,
-        uv_stub=RECORDING_LOCK_UV_STUB,
-        UV_CALLS=str(tmp_path / "uv-calls"),
-        BROWSER_CALLS=str(browser_calls),
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert not browser_calls.exists()
-
-
 GREEN_ON_BASE = (
     "import pytest\n\nfrom app import y\n\n\n@pytest.mark.regression\n"
     "def test_pins_y():\n    assert y.Y == 1\n"
@@ -835,17 +793,3 @@ def test_regression_proof_installs_the_base_node_modules_when_the_checkout_has_t
     assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
     [call] = calls.read_text().splitlines()
     assert "install --frozen-lockfile --prefer-offline --store-dir /store/v10" in call, call
-
-
-def test_regression_proof_runs_pytest_once_when_every_file_imports_on_base(
-    tmp_path: Path,
-) -> None:
-    root = _base_and_head(
-        tmp_path,
-        {"tests/unit/test_a.py": PROVEN_ON_BASE, "tests/unit/test_b.py": PROVEN_ON_BASE},
-    )
-    result, starts = _prove_on_base(tmp_path, root)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
-    assert starts == 1

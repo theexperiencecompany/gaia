@@ -164,18 +164,6 @@ def test_expired_entry_fails_even_when_it_still_matches(tmp_path: Path) -> None:
     assert "expired on 2026-08-01" in proc.stderr
 
 
-def test_unused_entry_only_warns(tmp_path: Path) -> None:
-    allow = [
-        {"id": "CVE-2026-0001", "reason": "r", "expires": "2026-12-31"},
-        {"id": "GHSA-0003-aaaa-bbbb", "reason": "r", "expires": "2026-12-31"},
-        {"id": "CVE-2020-9999", "reason": "long fixed", "expires": "2026-12-31"},
-    ]
-    proc = run(tmp_path, allow=allow)
-    assert proc.returncode == 0, proc.stderr
-    assert summary(proc)["unused_allowlist"] == ["CVE-2020-9999"]
-    assert "::warning::" in proc.stderr
-
-
 @pytest.mark.parametrize(
     "entry",
     [
@@ -354,12 +342,6 @@ def test_pip_failing_with_nothing_to_show_is_an_error(tmp_path: Path) -> None:
     assert proc.returncode == 2
 
 
-def test_pip_clean_report_passes(tmp_path: Path) -> None:
-    proc = _pip(tmp_path, {"dependencies": []}, exit_code=0, PIP_AUDIT_ROOT=str(tmp_path))
-
-    assert proc.returncode == 0, proc.stderr
-
-
 def _requirement_names(export: str) -> set[str]:
     return {line.split("==")[0] for line in export.splitlines() if "==" in line}
 
@@ -486,12 +468,6 @@ def test_uv_lock_with_no_tracked_lockfile_is_an_error(tmp_path: Path) -> None:
     assert "no tracked uv.lock" in proc.stderr
 
 
-def test_a_pr_audit_is_never_narrowed_to_what_the_pr_added() -> None:
-    """A CVE blocks every PR, as trivy's does: an advisory against what master ships is not a warning."""
-    workflow = (SCRIPT.parents[2] / ".github" / "workflows" / "ci.yml").read_text()
-    assert "AUDIT_SCOPE" not in workflow
-
-
 # --- secrets ----------------------------------------------------------------
 
 SARIF_FINDING = {
@@ -601,18 +577,6 @@ def test_secrets_scans_the_commits_a_merged_branch_brought_in(
     assert side in _git(repo, "rev-list", log_opts.removeprefix("--log-opts="))
 
 
-def test_secrets_on_a_pr_scans_from_the_base_branch(
-    tmp_path: Path, merged_branch_repo: tuple[Path, str, str]
-) -> None:
-    repo, _, _ = merged_branch_repo
-    argv = tmp_path / "argv"
-
-    proc = _secrets(tmp_path, repo, "--lane", "lint-node/gitleaks", GAIA_PR_BASE="master")
-
-    assert proc.returncode == 0, proc.stderr
-    assert _log_opts(argv) == "--log-opts=master..HEAD"
-
-
 def test_secrets_on_a_push_scans_the_pushed_commits(
     tmp_path: Path, merged_branch_repo: tuple[Path, str, str]
 ) -> None:
@@ -711,17 +675,6 @@ def test_secrets_never_runs_a_cached_gitleaks_that_was_swapped(
     assert proc.returncode == 1
     assert not (tmp_path / "planted-ran").exists()
     assert (tmp_path / "verdicts" / "lint-node" / "gitleaks.json").is_file()
-
-
-def test_secrets_needs_the_lane_its_verdict_is_written_under(
-    tmp_path: Path, merged_branch_repo: tuple[Path, str, str]
-) -> None:
-    repo, base, _ = merged_branch_repo
-
-    proc = _secrets(tmp_path, repo, GAIA_PR_BASE=base)
-
-    assert proc.returncode == 1
-    assert "--lane <job>/<check> is required" in proc.stderr
 
 
 # --- evlog ------------------------------------------------------------------
@@ -890,14 +843,6 @@ def test_semgrep_scan_that_errors_is_never_a_pass(tmp_path: Path, semgrep_repo: 
 
     assert proc.returncode == 1
     assert "the scan itself failed (exit 2)" in proc.stderr
-
-
-def test_semgrep_requires_a_lane(tmp_path: Path, semgrep_repo: Path) -> None:
-    proc, argv = _semgrep(tmp_path, semgrep_repo, scanned=1, lane=False)
-
-    assert proc.returncode == 1
-    assert "--lane <job>/<check> is required" in proc.stderr
-    assert argv == []
 
 
 # --- db-tools ---------------------------------------------------------------

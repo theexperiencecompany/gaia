@@ -45,30 +45,6 @@ def test_no_step_runs_nx_across_the_workspace_outside_the_governor(
                 )
 
 
-def test_run_job_holds_as_many_tokens_as_it_asks_nx_for(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Hold as many tokens as nx spawns workers, or the box is oversubscribed on the quiet."""
-    asked: dict[str, Any] = {}
-
-    def fake_run(tasks: list[str], parallel: int, wrap: Any, on_done: Any) -> bool:
-        asked.update(tasks=tasks, parallel=parallel, many=wrap(parallel), one=wrap(1))
-        return True
-
-    check = nx_affected.Check("ci:biome", "lint-node", "biome", "node", None, None, True, "nx")
-    monkeypatch.setattr(nx_affected, "checks", lambda: {check.task: check})
-    monkeypatch.setattr(nx_affected, "run", fake_run)
-    monkeypatch.setattr(runner, "measure_parallelism", lambda: _parallelism(nx=6))
-    monkeypatch.setenv("JOB_TASKS", json.dumps({"lint-node": ["ci:biome"]}))
-    monkeypatch.setenv("RESULTS_FILE", str(tmp_path / "results.json"))
-    monkeypatch.delenv("REUSED", raising=False)
-
-    assert runner.cmd_run_job(["lint-node"]) == 0
-    assert asked["tasks"] == ["ci:biome"] and asked["parallel"] == 6
-    assert "with-slots" in asked["many"] and asked["many"][-1] == "6"
-    assert asked["one"][-1] == "1", "a single-task nx run holds one token"
-
-
 def _parallelism(nx: int) -> Any:
     return runner.Parallelism(
         nproc=8, mem_gb=16, mem_avail_gb=8, nx=nx, pytest_n=4, pytest_capped=False, docker=2

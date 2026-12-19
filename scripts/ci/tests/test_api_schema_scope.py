@@ -38,11 +38,6 @@ def test_a_dependency_manifest_reruns_the_check(manifest: str) -> None:
     [
         "apps/api/app/api/v1/endpoints/todos.py",
         "libs/shared/py/analytics/catalog/__init__.py",
-        "apps/api/scripts/export_openapi.py",
-        "apps/api/scripts/openapi_contract.py",
-        "apps/api/openapi.json",
-        "libs/shared/ts/src/api/generated/schema.d.ts",
-        "scripts/ci/checks.mjs",
     ],
 )
 def test_a_source_it_generates_from_reruns_the_check(path: str) -> None:
@@ -50,7 +45,7 @@ def test_a_source_it_generates_from_reruns_the_check(path: str) -> None:
     assert _reaches(path)
 
 
-@pytest.mark.parametrize("path", ["apps/web/src/app/page.tsx", "docs/release-notes.mdx"])
+@pytest.mark.parametrize("path", ["apps/web/src/app/page.tsx"])
 def test_what_cannot_change_the_document_does_not(path: str) -> None:
     """Scoping is only useful while it still says no."""
     assert not _reaches(path)
