@@ -11294,8 +11294,8 @@
     "toolA": "Trello",
     "toolB": "Google Calendar",
     "tagline": "Add Trello due dates to your calendar and create cards from calendar events",
-    "metaTitle": "Trello + Google Calendar Automation - Sync Task Deadlines with Your Calendar",
-    "metaDescription": "Connect Trello and Google Calendar with GAIA. Automatically add Trello card due dates to your calendar, create Trello cards from calendar events, and never miss a project deadline again.",
+    "metaTitle": "Trello sincronizar com Google Agenda: prazos em eventos",
+    "metaDescription": "Adicione prazos de cartões do Trello ao Google Agenda e crie cartões a partir de eventos. Prazo alterado e como sincronizar um quadro inteiro.",
     "keywords": [
       "Trello Google Calendar integration",
       "Trello calendar sync",
@@ -14266,8 +14266,8 @@
       "gaia airtable google agenda",
       "sincronia airtable google agenda"
     ],
-    "metaDescription": "Transforme prazos do Airtable e calendários de conteúdo em eventos que se atualizam quando datas mudam. O GAIA sincroniza a agenda que você escolher.",
-    "metaTitle": "Integração Airtable + Agenda: prazos como eventos",
+    "metaDescription": "Transforme campos de data do Airtable em eventos do Google Agenda e crie registros a partir de eventos. Agendas específicas, links do Meet, registros excluídos.",
+    "metaTitle": "Airtable e Google Agenda: sincronize prazos em eventos",
     "tagline": "Sincronize campos de data do Airtable com eventos do Google Agenda no automático",
     "toolA": "Airtable",
     "toolB": "Google Calendar",

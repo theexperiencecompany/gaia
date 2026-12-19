@@ -145,6 +145,17 @@
       "href": "/how-to-use-ai-as-a-personal-assistant",
       "label": "How to use AI as a personal assistant",
       "description": "A setup guide from first message to a workflow that runs without you."
+    },
+    {
+      "href": "/ai-assistant",
+      "label": "AI assistant: what it does",
+      "description": "What an AI assistant should handle, what GAIA does on its own, and where its limits are."
+    },
+    {
+      "href": "/ai-assistant-like-jarvis",
+      "label": "An AI assistant like Jarvis",
+      "description": "What a real-life Jarvis can do today, on your computer and across your tools."
     }
-  ]
+  ],
+  "updated": "2026-12-18"
 }

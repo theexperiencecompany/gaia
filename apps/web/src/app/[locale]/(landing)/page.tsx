@@ -28,6 +28,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "GAIA is the proactive personal AI assistant that triages your email, plans your calendar, and runs your workflows, right inside WhatsApp and Telegram.",
   path: "/",
+  markdown: true,
   keywords: [
     "personal AI assistant",
     "productivity tool",
