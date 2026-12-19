@@ -2,7 +2,9 @@
 
 One area per folder beside this file (model.py, mutants.py, conformance.py). Folders under
 awaiting_founder hold models that fail on a known bug the founder has not decided on; they are not
-run here. Exits 1 on any failure, printing each one.
+run here. Exits 1 on any failure, printing each one. A conformance that replays Postgres
+statements (harness/postgres.py) needs DATABASE_URL to reach one: run under
+`bash scripts/ci/test-services.sh exec --`, as the nx target does.
 """
 
 import argparse
