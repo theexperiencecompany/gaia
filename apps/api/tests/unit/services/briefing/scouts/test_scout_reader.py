@@ -851,11 +851,10 @@ def test_units_named_only_by_their_text_are_titled_by_it() -> None:
 
 
 def test_a_unit_with_a_name_keeps_its_text_out_of_the_title() -> None:
-    [brand, _] = answer_of(
-        '<brand name="Nike">4 new ads</brand><brand name="Allbirds">paused</brand>'
-    )
+    records = answer_of('<brand name="Nike">4 new ads</brand><brand name="Allbirds">paused</brand>')
 
-    assert brand == {"name": "Nike", "text": "4 new ads", "id": "Nike"}
+    assert isinstance(records, list)
+    assert records[0] == {"name": "Nike", "text": "4 new ads", "id": "Nike"}
 
 
 def test_of_two_repeated_units_the_one_that_repeats_most_is_read() -> None:
@@ -890,10 +889,10 @@ def test_an_answers_own_figures_skip_unlabelled_and_dotted_keys_and_read_nested_
     assert source.fields.figures == {"used": "used", "plan.limit": "plan.limit"}
 
 
-def test_an_empty_person_field_is_passed_over_for_the_next() -> None:
-    for empty in ([], ""):
-        answer = [{"id": "T-1", "title": "Pay invoice", "assignees": empty, "assignee": "ana"}]
+@pytest.mark.parametrize("empty", [[], ""], ids=["list", "text"])
+def test_an_empty_person_field_is_passed_over_for_the_next(empty: object) -> None:
+    answer = [{"id": "T-1", "title": "Pay invoice", "assignees": empty, "assignee": "ana"}]
 
-        source = auto_source(answer, "tasks", "tasks")
+    source = auto_source(answer, "tasks", "tasks")
 
-        assert source is not None and source.fields.people == "assignee"
+    assert source is not None and source.fields.people == "assignee"

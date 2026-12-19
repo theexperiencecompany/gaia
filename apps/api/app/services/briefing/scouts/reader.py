@@ -121,6 +121,7 @@ def _tag_records(text: str) -> list[dict[str, object]]:
     The tag that repeats most and names its units (a title, a name, or text of its own) is the unit.
     """
     by_tag: dict[str, list[dict[str, object]]] = {}
+    named: set[str] = set()
     for tag in dict.fromkeys(_OPEN_TAG.findall(text)):
         element_of = re.compile(
             rf"<{re.escape(tag)}(?P<attrs>(?:\s+[\w-]+=\"[^\"]*\")*)\s*>(?P<body>.*?)</{re.escape(tag)}>",
@@ -130,19 +131,18 @@ def _tag_records(text: str) -> list[dict[str, object]]:
             record: dict[str, object] = {
                 _key(k): v for k, v in _ATTRIBUTE.findall(element.group("attrs"))
             }
+            has_name = "title" in record or "name" in record
             inner = " ".join(_TAGS.sub(" ", element.group("body")).split())
             if inner:
                 record["text"] = inner
-            if "title" not in record and "name" not in record and inner:
+            if not has_name and inner:
                 record["title"] = inner[:PROSE_TITLE_CHARS]
             if _readable_keys(record):
                 by_tag.setdefault(tag, []).append(record)
+                if has_name:
+                    named.add(tag)
     # One element with no name of its own is a wrapper or a message ("no accessible meetings"), not a unit.
-    units = [
-        records
-        for records in by_tag.values()
-        if len(records) > 1 or any("title" in r and r.get("text") != r["title"] for r in records)
-    ]
+    units = [records for tag, records in by_tag.items() if len(records) > 1 or tag in named]
     return max(units, key=len) if units else []
 
 
