@@ -812,6 +812,14 @@ class TestSharedRecipes:
         scouts.learn.assert_not_awaited()
         assert scouts.stored["linear"] == _learned(LINEAR, owner=None, at=_NOW)
 
+    async def test_an_adopted_utility_verdict_is_never_read(self, scouts: Scouts) -> None:
+        scouts.recipes[_recipe_id("linear", "fp-1", None)] = _recipe(LINEAR, owner=None, watch=None)
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.app, result.state) == ("Linear", AppState.UTILITY)
+        scouts.watch.assert_not_awaited()
+
     async def test_a_learn_whose_calls_carry_none_of_the_users_data_is_shared(
         self, scouts: Scouts
     ) -> None:
@@ -1057,11 +1065,20 @@ class TestAppStates:
             [UnreadSource(app="Linear", reason=ReadReason.DOWN, down_days=1)],
         )
 
+    async def test_a_tool_list_refused_for_its_sign_in_asks_for_a_reconnect(
+        self, scouts: Scouts
+    ) -> None:
+        scouts.broken_tools["linear"] = RuntimeError("403 Forbidden")
+
+        [result] = await service.run_scouts(USER)
+
+        assert result.state is AppState.SIGNED_OUT
+
     async def test_an_app_whose_calls_answer_nothing_is_quiet_and_never_named(
         self, scouts: Scouts
     ) -> None:
         scouts.keep(_scout(LINEAR))
-        scouts.watch.side_effect = lambda *_: Watched([], complete=True, reads=[])
+        scouts.watch.side_effect = lambda *_: Watched([], complete=True)
 
         [result] = await service.run_scouts(USER)
 
