@@ -361,6 +361,7 @@ class SignalMemoryRow(Base):
     __table_args__ = (
         object_id(),
         one_of("last_state", members(ItemState), open_when="integration_id IS NOT NULL"),
+        one_of("gone_state", members(ItemState), open_when="integration_id IS NOT NULL"),
         UniqueConstraint(
             "user_id", "integration_id", "external_id", postgresql_nulls_not_distinct=True
         ),
