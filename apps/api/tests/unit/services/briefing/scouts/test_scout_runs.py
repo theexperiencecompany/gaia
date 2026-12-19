@@ -1005,8 +1005,9 @@ class TestAppStates:
             recipe=_shared_recipe(integration, fingerprint=tools.fingerprint),
         )
 
-        await service.run_scouts(USER)
+        [result] = await service.run_scouts(USER)
 
+        assert (result.outcome, result.state) == (ScoutOutcome.LEARNED, AppState.OK)
         assert scouts.stored["linear"].recipe_id == _recipe_id("linear", "fp-1", USER_ID)
         assert _recipe_id("linear", "fp-1", None) not in scouts.recipes
 
@@ -1038,7 +1039,7 @@ class TestAppStates:
 
         scouts.learn.reset_mock()
         [again] = await service.run_scouts(USER)
-        assert again.state is AppState.BROKEN
+        assert (again.state, again.error) == (AppState.BROKEN, None)
         scouts.learn.assert_not_awaited()
 
         await service.learn_connected_integration(USER, "linear")
