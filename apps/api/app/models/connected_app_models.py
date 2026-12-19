@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -39,6 +40,6 @@ class ConnectedAppGrantRevocation(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    status: ConnectedAppGrantStatus = ConnectedAppGrantStatus.REVOKED
+    status: Literal[ConnectedAppGrantStatus.REVOKED]
     revoked_at: datetime
     revoke_reason: ConnectedAppRevokeReason

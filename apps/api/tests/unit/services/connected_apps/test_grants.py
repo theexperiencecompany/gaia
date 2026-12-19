@@ -1,5 +1,6 @@
 """Ending a removed member's connected-app grants: who is revoked, and what is reported after the commit."""
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -35,8 +36,14 @@ def _revoked(grant_id: str) -> ConnectedAppGrantDocument:
     )
 
 
+@pytest.fixture(autouse=True)
+def _frozen_clock() -> Iterator[None]:
+    with time_machine.travel(NOW, tick=False):
+        yield
+
+
 @pytest.fixture
-def repository() -> AsyncMock:
+def repository() -> Iterator[MagicMock]:
     with patch(f"{MODULE}.connected_app_grant_repository") as repo:
         repo.revoke_seen_since = AsyncMock(
             return_value=[
@@ -48,15 +55,14 @@ def repository() -> AsyncMock:
 
 
 @pytest.fixture
-def capture() -> MagicMock:
+def capture() -> Iterator[MagicMock]:
     with patch(f"{MODULE}.capture") as captured:
         yield captured
 
 
-@time_machine.travel(NOW, tick=False)
 class TestRevokeAllForRemovedMember:
     async def test_revokes_the_members_grants_used_within_the_idle_window(
-        self, repository: AsyncMock, capture: MagicMock
+        self, repository: MagicMock, capture: MagicMock
     ) -> None:
         assert await revoke_all_for_removed_member(USER) == 2
 
@@ -68,7 +74,7 @@ class TestRevokeAllForRemovedMember:
         )
 
     async def test_each_revoked_grant_is_captured_once_after_the_commit(
-        self, repository: AsyncMock, capture: MagicMock
+        self, repository: MagicMock, capture: MagicMock
     ) -> None:
         await revoke_all_for_removed_member(USER)
 
@@ -76,7 +82,7 @@ class TestRevokeAllForRemovedMember:
         capture.assert_called_with(UserId(USER), ConnectedAppRevoked(reason="member_removed"))
 
     async def test_nothing_is_captured_when_no_grant_was_live(
-        self, repository: AsyncMock, capture: MagicMock
+        self, repository: MagicMock, capture: MagicMock
     ) -> None:
         repository.revoke_seen_since.return_value = []
 
@@ -84,7 +90,7 @@ class TestRevokeAllForRemovedMember:
         capture.assert_not_called()
 
     async def test_nothing_is_captured_when_the_revoke_fails(
-        self, repository: AsyncMock, capture: MagicMock
+        self, repository: MagicMock, capture: MagicMock
     ) -> None:
         repository.revoke_seen_since.side_effect = RuntimeError("postgres down")
 
