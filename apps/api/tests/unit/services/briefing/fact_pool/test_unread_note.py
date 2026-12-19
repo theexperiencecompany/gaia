@@ -36,3 +36,19 @@ def test_a_down_app_is_said_to_have_not_answered_and_asked_about_once() -> None:
     assert "check it" not in today
     assert asked is not None and "ask the user, this once, to check it" in asked
     assert after is not None and "check it" not in after
+
+
+def test_the_ask_to_check_a_down_app_names_that_app_and_its_days_after_the_outage_line() -> None:
+    note = unread_note(
+        [
+            UnreadSource(app="Notion", reason=ReadReason.SIGNED_OUT),
+            UnreadSource(
+                app="Linear", reason=ReadReason.DOWN, down_days=SCOUT_DOWN_DAYS_BEFORE_ASK
+            ),
+        ]
+    )
+
+    assert note is not None
+    asked = f" Linear has not answered for {SCOUT_DOWN_DAYS_BEFORE_ASK} days in a row"
+    assert asked in note
+    assert note.index("Didn't answer today: Linear") < note.index(asked)
