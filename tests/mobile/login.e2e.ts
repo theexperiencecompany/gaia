@@ -17,7 +17,7 @@ describe("Login", () => {
     await expect(screen.getByText("Continue with Google")).toBeVisible();
     await expect(screen.getByText("Sign in from your computer")).toBeVisible();
     await expect(screen.getByTestId("login-qr-hint")).toContainText(
-      "Connect phone",
+      "Link mobile",
     );
     await expect(screen.getByText("Cloud · api.heygaia.io")).toBeHidden();
   });

@@ -139,7 +139,7 @@ export default function LoginScreen() {
                   Sign in from your computer
                 </Text>
                 <Text style={styles.qrBody} testID="login-qr-hint">
-                  Web chat → Connect phone → scan QR
+                  Web → Settings → Link mobile → scan QR
                 </Text>
               </View>
             </View>

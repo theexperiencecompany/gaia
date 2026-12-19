@@ -2,14 +2,14 @@ import { expect } from "e2e";
 import { test } from "./support/fixtures";
 import { apiBaseUrl, apiUrl } from "./support/flows/api";
 
-test.describe("connect phone from web chat", () => {
-  test("shows a one-time QR modal and the landing page hands the code to the app", async ({
+test.describe("link mobile from settings", () => {
+  test("shows a one-time QR modal in Settings and the landing page hands the code to the app", async ({
     account,
     app,
     request,
     screen,
   }) => {
-    await app.open("/c");
+    await app.open("/settings/mobile");
 
     const trigger = screen.getByTestId("connect-phone-button");
     await trigger.waitFor();
@@ -18,7 +18,7 @@ test.describe("connect phone from web chat", () => {
     await expect(screen.getByTestId("connect-phone-modal")).toBeVisible();
     await expect(screen.getByTestId("connect-phone-qr")).toBeVisible();
     await expect(screen.getByTestId("connect-phone-countdown")).toContainText(
-      "Code expires in",
+      "Expires in",
     );
 
     await screen.getByTestId("connect-phone-close").tap();

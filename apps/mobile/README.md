@@ -16,7 +16,7 @@ The rebuilt GAIA iOS app: a clean Expo SDK 57 (React Native 0.86) client focused
 ## Auth
 
 - **Google (cloud account)**: `GET {origin}/api/v1/oauth/login/google/mobile?redirect_uri=gaiamobile://auth/callback` → WorkOS → `gaiamobile://auth/callback?token=...`; the token is kept in SecureStore and sent as `Authorization: Bearer`. The default origin is `https://api.heygaia.io` (override with `EXPO_PUBLIC_API_URL`).
-- **QR (local-first)**: web chat "Connect phone" (`POST /api/v1/mobile-auth/qr`) shows a QR pointing at `{web}/connect-phone?code=...&api={apiOrigin}`. Scanning with the iPhone Camera opens that page, which opens `gaiamobile://auth/qr?code=...&api=...`; the app claims it once (`POST /api/v1/mobile-auth/qr/claim`, Redis, 120s TTL, GETDEL). The claim returns the WorkOS/local session token or, on the dev-bypass sim stack, the bypass email (`X-Dev-User`). The deep link also switches the app's API origin, so a local QR signs into the local stack.
+- **QR (local-first)**: web Settings → Link mobile (`POST /api/v1/mobile-auth/qr`) shows a QR pointing at `{web}/connect-phone?code=...&api={apiOrigin}`. Scanning with the iPhone Camera opens that page, which opens `gaiamobile://auth/qr?code=...&api=...`; the app claims it once (`POST /api/v1/mobile-auth/qr/claim`, Redis, 120s TTL, GETDEL). The claim returns the WorkOS/local session token or, on the dev-bypass sim stack, the bypass email (`X-Dev-User`). The deep link also switches the app's API origin, so a local QR signs into the local stack.
 - Bundle id `io.heygaia.gaiamobile`; scheme `gaiamobile` (production cloud accepts only `gaiamobile://auth/callback`).
 
 ## Build (local Xcode, no EAS)
@@ -58,7 +58,7 @@ pnpm exec e2e run tests/mobile-connect.e2e.ts --retries 0
 
 ## Handoff
 
-1. Keep the local stack running: `mise infisical -- dev --sim` from the worktree (stub `9917`, API `8120`, web `3120`).
+1. Keep the local stack running: `mise infisical -- dev --sim` from the worktree (stub `9917`, API `8120`, web `3120`). `.env.worktree` sets `API_BIND_HOST=0.0.0.0` for slot 12 so the API listens on the LAN (`*:8120`) for the phone and survives `mise run sim:down` / `mise dev --sim`; `mise run wt:env` regenerates that file and drops the line, so re-add it if you rerun it.
 2. `apps/web/.env.local` points QR links at the Mac's LAN address (`NEXT_PUBLIC_MOBILE_CONNECT_BASE_URL=http://192.168.100.14:3120`, `NEXT_PUBLIC_MOBILE_API_ORIGIN=http://192.168.100.14:8120`). If the Mac's IP changes, update it; Next dev reloads it automatically.
 3. Connect and unlock the iPhone (same Wi-Fi), trust the Mac, then:
    ```bash
@@ -67,7 +67,7 @@ pnpm exec e2e run tests/mobile-connect.e2e.ts --retries 0
    ```
    (Or open the `.app` through Xcode's Devices window.) The build is signed with the wildcard team profile that already includes this iPhone.
 4. On the phone, open Gaia:
-   - **QR (local stack)**: open `http://localhost:3120/c` on the Mac → **Connect phone** → scan the QR with the iPhone Camera → tap **Open in Gaia** (and **Open** if iOS asks). You land signed in as the local dev user with the seeded chats.
+   - **QR (local stack)**: open `http://localhost:3120/settings/mobile` on the Mac → **Show QR** → scan the QR with the iPhone Camera → tap **Open in Gaia** (and **Open** if iOS asks). You land signed in as the local dev user with the seeded chats.
    - **Google (cloud account)**: tap **Continue with Google** → sign in to `api.heygaia.io` (WorkOS) → redirected back via `gaiamobile://auth/callback?token=...`.
 5. Try a new chat: tap the compose button (or pick **New chat** in the drawer), type, send, open the drawer to switch chats, sign out from the drawer footer.
 

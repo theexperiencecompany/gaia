@@ -12,7 +12,6 @@ import WorkflowsSidebar from "@/components/layout/sidebar/variants/WorkflowsSide
 import { LinkButton } from "@/components/shared/LinkButton";
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
-import { ConnectPhoneButton } from "@/features/mobile-connect/ConnectPhoneButton";
 import { usePathname } from "@/i18n/navigation";
 
 export default function Sidebar() {
@@ -64,7 +63,6 @@ export default function Sidebar() {
           </Tooltip.Content>
         </Tooltip>
       </div>
-      <ConnectPhoneButton />
       <ChatsList />
     </div>
   );

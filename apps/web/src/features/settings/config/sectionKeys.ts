@@ -9,6 +9,7 @@ export const VALID_SECTIONS = [
   "account",
   "profile",
   "linked-accounts",
+  "mobile",
   "providers",
   "integrations-setup",
   "members",

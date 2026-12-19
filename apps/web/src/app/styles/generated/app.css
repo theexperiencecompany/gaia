@@ -236,7 +236,7 @@
 @source "../../../features/first-steps/index.ts";
 @source "../../../features/instructions/index.ts";
 @source "../../../features/memory/constants.ts";
-@source "../../../features/mobile-connect/ConnectPhoneButton.tsx";
+@source "../../../features/mobile-connect/LinkMobileButton.tsx";
 @source "../../../features/notification/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";
@@ -823,6 +823,7 @@
 @source "../../../features/settings/components/ManageBillingButton.tsx";
 @source "../../../features/settings/components/MembersSettings.tsx";
 @source "../../../features/settings/components/MemorySettings.tsx";
+@source "../../../features/settings/components/MobileSettings.tsx";
 @source "../../../features/settings/components/NestedMenuTooltip.tsx";
 @source "../../../features/settings/components/NotificationSettings.tsx";
 @source "../../../features/settings/components/OpenPlatformChatButton.tsx";

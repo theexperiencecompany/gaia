@@ -13,6 +13,7 @@ import { IntegrationInstructionsSettings } from "@/features/settings/components/
 import LinkedAccountsSettings from "@/features/settings/components/LinkedAccountsSettings";
 import { MembersSettings } from "@/features/settings/components/MembersSettings";
 import MemorySettings from "@/features/settings/components/MemorySettings";
+import MobileSettings from "@/features/settings/components/MobileSettings";
 import NotificationSettings from "@/features/settings/components/NotificationSettings";
 import { PostmarksSettings } from "@/features/settings/components/PostmarksSettings";
 import PreferencesSettings from "@/features/settings/components/PreferencesSettings";
@@ -42,6 +43,7 @@ const SECTION_PANELS: Record<
   ),
   profile: () => <ProfileCardSettings />,
   "linked-accounts": () => <LinkedAccountsSettings />,
+  mobile: () => <MobileSettings />,
   providers: () => <ProvidersSettings />,
   "integrations-setup": () => <ComposioSetupSettings />,
   members: () => <MembersSettings />,

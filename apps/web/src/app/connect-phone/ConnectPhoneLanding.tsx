@@ -70,52 +70,50 @@ export function ConnectPhoneLanding({
         {deepLink ? (
           <>
             <p className="text-sm leading-6 text-zinc-300">
-              Tap the button below to finish signing in. Gaia opens with a
-              one-time code and takes you straight to your chats.
+              Tap below to finish signing in.
             </p>
 
             <a
               href={deepLink}
               data-testid="connect-phone-open-app"
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#00bbff] px-5 py-4 text-base font-semibold text-black transition hover:bg-[#33c9ff] active:scale-[0.99]"
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#00bbff] px-5 py-4 text-base font-semibold text-black transition hover:bg-[#33c9ff] active:scale-[0.99]"
             >
               <SmartPhone01Icon width={19} height={19} />
               Open in Gaia
             </a>
 
             <p className="mt-3 text-center text-xs leading-5 text-zinc-500">
-              If iOS asks “Open in Gaia?”, tap Open. The code is single-use and
-              expires in two minutes; scan a fresh QR in chat if it has expired.
+              If iOS asks, tap Open. Codes last 2 minutes.
             </p>
           </>
         ) : (
           <div data-testid="connect-phone-no-code">
             <p className="text-sm leading-6 text-zinc-300">
-              This link has no sign-in code. Open the Gaia chat on the web, tap{" "}
-              <span className="font-semibold text-white">Connect phone</span>,
-              and scan the fresh QR code with your iPhone Camera.
+              No code in this link. Open{" "}
+              <span className="font-semibold text-white">
+                Settings → Link mobile
+              </span>{" "}
+              and scan a fresh QR.
             </p>
             <a
-              href="/c"
-              className="mt-6 flex w-full items-center justify-center rounded-2xl bg-white/10 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-white/15"
+              href="/settings/mobile"
+              className="mt-5 flex w-full items-center justify-center rounded-2xl bg-white/10 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-white/15"
             >
-              Back to Gaia chat
+              Open Link mobile
             </a>
           </div>
         )}
 
         <div
           data-testid="connect-phone-install-steps"
-          className="mt-7 rounded-2xl border border-white/10 bg-black/25 p-4"
+          className="mt-6 rounded-2xl border border-white/10 bg-black/25 p-4"
         >
-          <p className="text-sm font-semibold text-white">
-            Don&apos;t have the app yet?
-          </p>
+          <p className="text-sm font-semibold text-white">No app yet?</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs leading-5 text-zinc-400">
             <li>
               {installUrl ? (
                 <>
-                  Install Gaia on your iPhone from{" "}
+                  Install Gaia from{" "}
                   <a
                     href={installUrl}
                     className="font-semibold text-[#3cc8ff] underline underline-offset-2"
@@ -125,16 +123,10 @@ export function ConnectPhoneLanding({
                   .
                 </>
               ) : (
-                <>
-                  Install Gaia on your iPhone from the build link or your Mac.
-                </>
+                "Install Gaia from the build link or your Mac."
               )}
             </li>
-            <li>Come back to this page and tap “Open in Gaia”.</li>
-            <li>
-              If the code has expired, scan a fresh QR from the Connect phone
-              dialog in chat.
-            </li>
+            <li>Come back and tap “Open in Gaia”.</li>
           </ol>
         </div>
       </div>
