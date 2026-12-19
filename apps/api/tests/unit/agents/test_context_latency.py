@@ -118,30 +118,6 @@ async def test_a_section_over_its_budget_renders_empty_while_the_others_render()
     ]
 
 
-async def test_a_section_over_its_budget_renders_its_timeout_fallback() -> None:
-    never = asyncio.Event()
-
-    async def _hung(ctx: SectionContext) -> str:
-        await never.wait()
-        return "never rendered"
-
-    hung = Section(
-        SectionId.APPROVALS_GUIDANCE,
-        PromptSlot.DYNAMIC_STABLE,
-        frozenset({AgentTier.EXECUTOR}),
-        30,
-        _hung,
-        budget_seconds=0.001,
-        timeout_fallback="confirm in prose first",
-    )
-
-    section_id, text = await assemble._render_section(
-        hung, SectionContext(tier=AgentTier.EXECUTOR, user_id="u")
-    )
-
-    assert (section_id, text) == (SectionId.APPROVALS_GUIDANCE, "confirm in prose first")
-
-
 async def test_a_timeout_the_section_raised_itself_is_not_mistaken_for_its_budget() -> None:
     async def _raises(ctx: SectionContext) -> str:
         raise TimeoutError("an inner deadline")

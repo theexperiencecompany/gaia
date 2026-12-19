@@ -21,12 +21,10 @@ from app.agents.context.slots import (
     mark,
 )
 from app.agents.context.text import (
-    APPROVALS_OFF_GUIDANCE,
     STABLE_SECTION_JOIN,
     VOLATILE_BLOCK_TRUNC_MARKER,
     VOLATILE_SECTION_JOIN,
 )
-from app.agents.context.tiers import AgentTier
 from app.constants.log_tags import LogTag
 from app.services.latency_metrics import (
     observe_context_assemble,
@@ -74,12 +72,11 @@ def _bounded(volatile_text: str) -> str:
 
 
 async def _render_section(section: Section, ctx: SectionContext) -> tuple[SectionId, str]:
-    """Return a section's id alongside its rendered text, or its timeout fallback past budget.
+    """Return a section's id alongside its rendered text, or "" past its budget.
 
     The id travels WITH the result: pairing bare strings back by position risked
     an invisible off-by-one landing in the byte-stable block. The budget is the
-    one place a section is bounded; an overrun degrades to the section's fallback
-    (empty unless the section needs to survive fail-closed), counted and logged.
+    one place a section is bounded; an overrun degrades to empty, counted and logged.
     """
     with span() as elapsed:
         budget = asyncio.timeout(section.budget_seconds)
@@ -97,7 +94,7 @@ async def _render_section(section: Section, ctx: SectionContext) -> tuple[Sectio
                 budget_ms=section.budget_seconds * 1000,
                 user_id=ctx.user_id,
             )
-            return section.id, section.timeout_fallback
+            return section.id, ""
         finally:
             observe_context_assemble(elapsed(), stage=f"section:{section.id}")
 
@@ -169,8 +166,8 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
 async def assemble_context(ctx: SectionContext) -> AssembledContext:
     """Build the context ctx.tier hands its model — the one entry point for it.
 
-    A persistent failure degrades to a byte-stable fallback (approvals-off
-    guidance for worker tiers, empty otherwise) so it does not thrash the cache.
+    Degrades to an empty stable block if the gather itself fails: byte-stable so a
+    persistent failure does not thrash the prompt cache.
     """
     try:
         return await _gather_sections(ctx)
@@ -183,16 +180,6 @@ async def assemble_context(ctx: SectionContext) -> AssembledContext:
             user_id=ctx.user_id,
         )
         return AssembledContext(
-            stable=mark(
-                SystemMessage(
-                    content=(
-                        APPROVALS_OFF_GUIDANCE
-                        if ctx.tier in (AgentTier.EXECUTOR, AgentTier.SPAWN)
-                        else ""
-                    )
-                ),
-                DYNAMIC_CONTEXT_MARKER,
-                LEGACY_DYNAMIC_MARKER,
-            ),
+            stable=mark(SystemMessage(content=""), DYNAMIC_CONTEXT_MARKER, LEGACY_DYNAMIC_MARKER),
             volatile=None,
         )

@@ -1017,9 +1017,8 @@ tool, when "never" or "don't" words cover the call, or when one of their saved
 instructions asks to be asked first. Your own messages never authorize a call;
 only the user's do. When it asks, the card's reason line says why.
 
-In `always_allow`, nothing stops for a card, so GAIA asks you to confirm a
-risky action in the conversation first, unless you explicitly said not to ask
-("don't ask, just delete it").
+In `always_allow`, nothing stops for a card: calls run directly, as the user chose in
+their settings. The app warns them when they select that mode.
 
 ## Rules the user can set
 

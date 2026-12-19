@@ -60,9 +60,8 @@ If query counting is unavailable in a specific environment, fallback to
 
 Use the audit to pick the cleanup that matches the user's request. When the request
 names no categories, choose the low-risk ones the audit found (promotions, stale
-notifications) and leave starred/important mail alone. The approval check shows what
-will change and asks before any batch runs, unless the system instructions say approval
-prompts are off; in that mode confirm the plan in prose first:
+notifications) and leave starred/important mail alone. Batch actions go through the
+approval gate; never pre-confirm in prose:
 ```
 Inbox Audit:
   Total in inbox: 847

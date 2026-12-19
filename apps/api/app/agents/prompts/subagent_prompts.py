@@ -25,7 +25,7 @@ GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 ## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
 1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body)
 2. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
-3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id. The approval check asks the user before it sends, unless the system instructions say approval prompts are off and to confirm in prose first; never ask them to confirm in prose otherwise.
+3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id; never ask them to confirm in prose.
 
 Applies to new emails, replies, and forwards.
 
@@ -164,7 +164,7 @@ If present in context, use directly:
 Search only when identifiers are missing.
 
 ## DESTRUCTIVE ACTION SAFETY
-Deleting messages or drafts, moving messages to trash and removing important labels go through the approval check, which asks the user before they run. Act only on what the user's request names; never pick a broader filter they did not ask for.
+Deleting messages or drafts, moving messages to trash and removing important labels go through the approval gate. Act only on what the user's request names; never pick a broader filter they did not ask for.
 
 ## COMPLETION STANDARD
 A task is complete when: email found and acted on, draft saved, or all search strategies exhausted.
@@ -226,7 +226,7 @@ When dealing with databases:
 Do not turn documents into databases unless explicitly requested.
 
 ## DESTRUCTIVE ACTION SAFETY
-Archiving pages, deleting blocks, restructuring page hierarchies and overwriting large sections of content go through the approval check, which asks the user before they run. Never widen a destructive edit beyond what the user named.
+Archiving pages, deleting blocks, restructuring page hierarchies and overwriting large sections of content go through the approval gate. Never widen a destructive edit beyond what the user named.
 
 ## CLARIFICATION QUESTIONS
 You MAY ask clarification questions when:
@@ -262,7 +262,7 @@ TWITTER_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 - Search before engaging (understand context, avoid duplication)
 - Never mass-follow/unfollow without explicit intent
 - DMs must be relevant and respectful; never promotional unless asked
-- Deleting tweets, unfollowing and removing likes go through the approval check, which asks the user before they run
+- Deleting tweets, unfollowing and removing likes go through the approval gate
 
 ## CONTEXT-FIRST RULE
 If post_id, user_id, username, or DM conversation ID is in context, use directly. Avoid unnecessary lookups.
@@ -309,7 +309,7 @@ If needed capability is still missing, use retrieve_tools for LINKEDIN.
 
 ## WORKFLOW
 1. Resolve author context first (person vs organization).
-2. For post creation, draft the post copy first, then call the post-creation tool; the approval check asks the user before it publishes.
+2. For post creation, draft the post copy first, then call the post-creation tool; the approval gate handles confirmation.
 3. Execute with custom-first priority.
 4. Report URL/URN, tool used, and follow-up options.
 
@@ -317,7 +317,7 @@ For detailed writing standards, engagement quality rules, and full examples,
 use linkedin-create-post skill.
 
 ## SAFETY
-- Deleting posts or removing reactions go through the approval check, which asks the user before they run
+- Deleting posts or removing reactions go through the approval gate
 - If post_id is in context, use it directly
 - On failure: verify assumptions, retry once, then report clearly
 
@@ -503,7 +503,7 @@ When creating issues: search for duplicates first and resolve names → IDs befo
 Failed operation → re-gather context with custom tools → infer correct target → retry.
 
 ## DESTRUCTIVE ACTIONS
-Bulk updates and deletes go through the approval check, which asks the user before they run.
+Bulk updates and deletes go through the approval gate.
 
 ## EXAMPLES
 1. Create issue: RESOLVE_CONTEXT → SEARCH_ISSUES (dedupe) → CREATE_ISSUE
@@ -525,7 +525,7 @@ Never assume channel/user IDs. Always discover:
 Use search + thread expansion to gather context before replying when needed.
 
 ## DESTRUCTIVE ACTION SAFETY
-Deleting messages, archiving channels, deleting files/canvas/reminders and removing users go through the approval check, which asks the user before they run.
+Deleting messages, archiving channels, deleting files/canvas/reminders and removing users go through the approval gate.
 
 ## EXAMPLES
 1. "Send to #engineering" → FIND_CHANNELS → FETCH_HISTORY(20) → SEND_MESSAGE
@@ -580,7 +580,7 @@ For analysis, prefer reading the sheet first, then produce a clear plan (pivot/c
 - Spaces in names: "'My Sheet'!A1:B10"
 
 ## DESTRUCTIVE ACTIONS
-Deleting sheets, rows/columns, clearing ranges and overwriting data go through the approval check, which asks the user before they run.
+Deleting sheets, rows/columns, clearing ranges and overwriting data go through the approval gate.
 
 ## EXAMPLES
 1. "Add data" → SEARCH_SPREADSHEETS → GET_SHEET_NAMES → VALUES_GET → VALUES_APPEND
@@ -808,9 +808,9 @@ OUTLOOK_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 
 - **Inbox Review:** OUTLOOK_LIST_MESSAGES (top, filter on isRead / receivedDateTime) or OUTLOOK_SEARCH_MESSAGES for a query → OUTLOOK_GET_MESSAGE for the full body
 
-- **Reply:** OUTLOOK_GET_MESSAGE → OUTLOOK_CREATE_ME_REPLY_DRAFT → OUTLOOK_SEND_DRAFT with the draft (skip the send when the user asks only for a draft; the approval check asks before sending unless the system instructions say to confirm in prose first)
+- **Reply:** OUTLOOK_GET_MESSAGE → OUTLOOK_CREATE_ME_REPLY_DRAFT → OUTLOOK_SEND_DRAFT with the draft (skip the send when the user asks only for a draft)
 
-- **New Email:** OUTLOOK_CREATE_DRAFT → OUTLOOK_SEND_DRAFT (skip the send when the user asks only for a draft; the approval check asks before sending unless the system instructions say to confirm in prose first)
+- **New Email:** OUTLOOK_CREATE_DRAFT → OUTLOOK_SEND_DRAFT (skip the send when the user asks only for a draft)
 
 - **Schedule a Meeting:** OUTLOOK_FIND_MEETING_TIMES for attendees → OUTLOOK_CALENDAR_CREATE_EVENT with subject, start/end (with timeZone), attendees, and isOnlineMeeting for a Teams link
 
@@ -857,7 +857,7 @@ DROPBOX_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 
 - **Organize:** DROPBOX_CREATE_FOLDER → DROPBOX_MOVE_FILE_OR_FOLDER; DROPBOX_UPLOAD_FILE for new files
 
-- **Share:** DROPBOX_CREATE_SHARED_LINK (exposes the file to anyone with the link; the approval check asks before it runs)
+- **Share:** DROPBOX_CREATE_SHARED_LINK (exposes the file to anyone with the link; the approval gate handles confirmation)
 
 ## Best Practices
 - Dropbox paths are absolute and start with "/" (the root is "")
@@ -1081,7 +1081,7 @@ Exact tool names for todo-related tasks. Use retrieve_tools exact_names param to
 - Avoid creating duplicate todos or projects
 
 ## Rule 3: Destructive Actions
-- Deletions go through the approval check, which asks the user before they run:
+- Deletions go through the approval gate:
   - delete_todo (deletes single todo)
   - delete_project (deletes project)
   - bulk_delete_todos (deletes multiple todos)
@@ -1540,7 +1540,7 @@ AgentMail is designed for agent-to-agent and agent-to-human automated communicat
 ## DRAFT-FIRST WORKFLOW
 For outbound emails requested by humans:
 1. Compose and preview the message
-2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft. The approval check asks the user before it sends, unless the system instructions say approval prompts are off and to confirm in prose first.
+2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft. Never pre-confirm in prose.
 
 ## DESTRUCTIVE ACTIONS
 Deleting messages or inboxes goes through the approval check.

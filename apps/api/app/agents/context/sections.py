@@ -35,7 +35,7 @@ from app.agents.context.live_work import build_executor_status_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
-    APPROVALS_OFF_GUIDANCE,
+    APPROVAL_GATE_RULE,
     COMMS_MULTI_ACCOUNT_NOTE,
     CONNECTED_DEVICES_HEADER,
     CONNECTED_INTEGRATIONS_HEADER,
@@ -54,7 +54,6 @@ from app.constants.memory import FAST_RECALL_BUDGET_SECONDS, MEMORY_RECALL_BUDGE
 from app.constants.skills import EXECUTOR_SUBAGENT_ID
 from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
-from app.services.hil.preferences import get_hil_preferences
 from app.services.user_instructions_service import get_instructions
 from app.utils.user_preferences_utils import format_user_preferences_for_agent
 from shared.py.wide_events import log
@@ -99,12 +98,9 @@ class Section:
     #: existing ones without renumbering the table.
     order: int
     fetch: SectionFetch
-    #: Longest the assembly waits on fetch; past it the section renders its
-    #: timeout_fallback (empty by default), counted and logged, and the turn goes on.
+    #: Longest the assembly waits on fetch; past it the section renders empty,
+    #: counted and logged, and the turn goes on without it.
     budget_seconds: float = CONTEXT_SECTION_BUDGET_SECONDS
-    #: Text that must survive a timeout because an empty render would remove the
-    #: only confirmation mechanism for a gated action.
-    timeout_fallback: str = ""
 
     def applies(self, tier: AgentTier) -> bool:
         return tier in self.applies_to
@@ -226,21 +222,9 @@ async def _global_instructions(ctx: SectionContext) -> str:
     return render_user_instructions(GLOBAL_INSTRUCTIONS_SCOPE, content) if content else ""
 
 
-async def _approvals_off_guidance(ctx: SectionContext) -> str:
-    """Return the always-allow confirmation guidance; failed or timed-out reads fail closed in every mode."""
-    if not ctx.user_id:
-        return ""
-    try:
-        prefs = await get_hil_preferences(ctx.user_id)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.AGENT} Failed to read approval mode for context",
-            user_id=ctx.user_id,
-            error_type=type(e).__name__,
-            error=str(e),
-        )
-        return APPROVALS_OFF_GUIDANCE
-    return APPROVALS_OFF_GUIDANCE if prefs.mode == "always_allow" else ""
+async def _approval_gate_guidance(ctx: SectionContext) -> str:
+    """Return the approval-gate rule for worker tiers."""
+    return APPROVAL_GATE_RULE if ctx.user_id else ""
 
 
 async def _skills(ctx: SectionContext) -> str:
@@ -313,14 +297,13 @@ SECTIONS: tuple[Section, ...] = (
         _global_instructions,
     ),
     # Only the tiers that call write tools can act on this; comms delegates and
-    # the approval check (or this worker prompt) is the one confirmation.
+    # the approval gate is the one confirmation.
     Section(
         SectionId.APPROVALS_GUIDANCE,
         PromptSlot.DYNAMIC_STABLE,
         frozenset({AgentTier.EXECUTOR, AgentTier.SPAWN}),
         23,
-        _approvals_off_guidance,
-        timeout_fallback=APPROVALS_OFF_GUIDANCE,
+        _approval_gate_guidance,
     ),
     # Comms only: the executor never opens a conversation. Stable rather than
     # volatile since it's a pure function of signup answers plus a slow

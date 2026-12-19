@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.agents.core.background.executor_progress import RunProgress
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
-from app.models.hil_models import HILMode, HILPreferences
 from app.models.integration_models import UserIntegrationDocument
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.models.presence_models import PresenceSnapshot
@@ -50,8 +49,6 @@ class ContextSources:
     multi_account_records: list[UserIntegrationDocument] = field(default_factory=list)
     #: The user's "global" standing instructions, the only scope a context section reads.
     global_instructions: str = ""
-    #: The user's approval mode; auto by default, so the approvals-off guidance stays silent.
-    approval_mode: HILMode = "auto"
     active_todo: TodoDocument | None = None
     #: Ground-truth block the workflow authoring tier folds into its human turn.
     workflow_integrations_hint: str = ""
@@ -157,12 +154,6 @@ def fake_context_sources(sources: ContextSources) -> Iterator[None]:
             patch(
                 "app.agents.context.sections.get_instructions",
                 AsyncMock(return_value=sources.global_instructions),
-            )
-        )
-        enter(
-            patch(
-                "app.agents.context.sections.get_hil_preferences",
-                AsyncMock(return_value=HILPreferences(mode=sources.approval_mode)),
             )
         )
         enter(

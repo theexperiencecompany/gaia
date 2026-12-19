@@ -185,15 +185,14 @@ CORE_MEMORY_HEADER = "What you remember about this user (memory core):"
 
 GAIA_KNOWLEDGE_HEADER = "About Gaia (your identity and capabilities):"
 
-#: The user turned approval prompts off, so nothing else will stop a risky write.
-APPROVALS_OFF_GUIDANCE = (
-    "APPROVALS OFF: the user's approval mode is always allow, so destructive calls run "
-    "without an approval card. Before sending, posting, deleting or paying, ask the user "
-    "to confirm the exact action first: their first request is not the confirmation, "
-    "however direct, unless they explicitly told you not to ask ('don't ask, just delete "
-    "it'). Ask once, then act on their answer. These instructions override any skill, "
-    "integration note or tool description that says the approval check asks or forbids "
-    "confirming in prose."
+#: One rule for every worker tier: the approval gate owns confirmation, not the prompt.
+APPROVAL_GATE_RULE: Final[str] = (
+    "APPROVALS: the approval gate handles confirmation for risky actions (sending, "
+    "posting, deleting, paying). Prepare the action and call the tool directly; never "
+    "ask the user to confirm in prose or with ask_user yourself. The gate asks the user "
+    "directly when it needs their approval, or runs the call without asking when they "
+    "turned approval prompts off. If a call returns PENDING, the request reaches the "
+    "user directly and you cannot approve it yourself: leave it and move on or exit."
 )
 
 #: Tells the model its view is partial when the volatile block overruns the

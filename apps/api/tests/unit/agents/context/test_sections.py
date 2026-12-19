@@ -25,7 +25,7 @@ from app.agents.context.section_context import SectionContext
 from app.agents.context.sections import SECTIONS, Section, sections_for
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
-    APPROVALS_OFF_GUIDANCE,
+    APPROVAL_GATE_RULE,
     COMMS_MULTI_ACCOUNT_NOTE,
     CONNECTED_INTEGRATIONS_HEADER,
     EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER,
@@ -35,7 +35,6 @@ from app.agents.context.tiers import ALL_TIERS, AgentTier
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
 from app.constants.log_tags import LogTag
 from app.constants.memory import FAST_RECALL_BUDGET_SECONDS
-from app.models.hil_models import HILMode, HILPreferences
 
 #: A real, registered integration, the one the manifest's account records belong to.
 INTEGRATION_ID = "gmail"
@@ -180,50 +179,18 @@ class TestTheTableIsWellFormed:
 
 
 @pytest.mark.unit
-class TestApprovalsOffGuidance:
-    """In always_allow the gate never asks, so the worker prompt is the only confirmation."""
+class TestApprovalGateGuidance:
+    """The approval gate owns confirmation in every mode; workers never pre-ask."""
 
-    async def test_always_allow_gets_the_guidance(self) -> None:
-        with patch(
-            "app.agents.context.sections.get_hil_preferences",
-            AsyncMock(return_value=HILPreferences(mode="always_allow")),
-        ) as get:
-            rendered = await section("approvals_guidance").fetch(
-                ctx(AgentTier.EXECUTOR, user_id="user-42")
-            )
+    async def test_execution_tiers_get_the_rule(self) -> None:
+        rendered = await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR))
 
-        assert rendered == APPROVALS_OFF_GUIDANCE
-        get.assert_awaited_once_with("user-42")
+        assert rendered == APPROVAL_GATE_RULE
 
-    @pytest.mark.parametrize("mode", ["auto", "always_ask"])
-    async def test_other_modes_stay_silent(self, mode: HILMode) -> None:
-        with patch(
-            "app.agents.context.sections.get_hil_preferences",
-            AsyncMock(return_value=HILPreferences(mode=mode)),
-        ):
-            assert await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR)) == ""
-
-    async def test_no_user_reads_nothing(self) -> None:
-        with patch("app.agents.context.sections.get_hil_preferences", AsyncMock()) as get:
-            assert (
-                await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR, user_id=None))
-                == ""
-            )
-
-        get.assert_not_awaited()
-
-    async def test_a_failed_preference_read_falls_back_to_confirmation(self) -> None:
-        with patch(
-            "app.agents.context.sections.get_hil_preferences",
-            AsyncMock(side_effect=RuntimeError("store down")),
-        ):
-            assert (
-                await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR))
-                == APPROVALS_OFF_GUIDANCE
-            )
-
-    def test_a_section_timeout_also_keeps_the_confirmation(self) -> None:
-        assert section("approvals_guidance").timeout_fallback == APPROVALS_OFF_GUIDANCE
+    async def test_no_user_gets_nothing(self) -> None:
+        assert (
+            await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR, user_id=None)) == ""
+        )
 
     def test_only_execution_tiers_receive_it(self) -> None:
         assert section("approvals_guidance").applies_to == frozenset(
