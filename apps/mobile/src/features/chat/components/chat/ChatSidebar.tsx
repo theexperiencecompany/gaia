@@ -1,5 +1,6 @@
 import {
   Button,
+  ContentUnavailableView,
   Divider,
   Host,
   HStack,
@@ -12,6 +13,8 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   accessibilityIdentifier,
+  accessibilityLabel,
+  background,
   buttonStyle,
   controlSize,
   font,
@@ -23,8 +26,11 @@ import {
   listStyle,
   padding,
   scrollContentBackground,
+  shapes,
+  tint,
   truncationMode,
 } from "@expo/ui/swift-ui/modifiers";
+import { Image as ExpoImage } from "expo-image";
 import { useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -56,13 +62,17 @@ interface ChatSidebarProps {
 const SECTION_HEADER_MODIFIERS = [
   font({ size: 12, weight: "semibold" }),
   foregroundStyle("#8491a8"),
-  padding({ leading: 2, top: 6, bottom: 2 }),
+  padding({ leading: 4, top: 2, bottom: 2 }),
 ];
 
+function initialOf(name: string): string {
+  return (name.trim()[0] ?? "G").toUpperCase();
+}
+
 /**
- * Slide-over chat-history drawer. The panel is a Liquid Glass sheet holding a
- * real SwiftUI List (native sidebar rows, sections, truncation, hit states)
- * driven by the same conversations the chat screen uses.
+ * Slide-over chat-history drawer: a native SwiftUI sidebar list inside a Liquid
+ * Glass sheet, with the GAIA wordmark header, a native glass New chat button
+ * and a native glass close button.
  */
 export function ChatSidebar({
   open,
@@ -147,18 +157,46 @@ export function ChatSidebar({
         >
           <GlassSurface
             glassStyle="regular"
-            tintColor="rgba(9,14,24,0.40)"
+            tintColor="rgba(9,14,24,0.55)"
             style={styles.panelGlass}
           >
             <View
               style={[
-                styles.hostWrap,
+                styles.panelInner,
                 {
-                  paddingTop: insets.top + 2,
-                  paddingBottom: Math.max(insets.bottom, 10),
+                  paddingTop: insets.top + 6,
+                  paddingBottom: Math.max(insets.bottom, 12),
                 },
               ]}
             >
+              <View style={styles.header}>
+                <ExpoImage
+                  source={require("@/assets/icons/gaia-wordmark.png")}
+                  style={styles.wordmark}
+                  contentFit="contain"
+                  accessibilityLabel="GAIA"
+                  testID="sidebar-wordmark"
+                />
+                <View style={styles.headerSpacer} />
+                <Host
+                  matchContents
+                  colorScheme="dark"
+                  seedColor={colors.accent}
+                >
+                  <Button
+                    onPress={onClose}
+                    modifiers={[
+                      buttonStyle("glass"),
+                      controlSize("regular"),
+                      accessibilityLabel("Close chat history"),
+                      accessibilityIdentifier("sidebar-close-button"),
+                    ]}
+                  >
+                    <Image systemName="xmark" size={13} color={colors.text} />
+                  </Button>
+                </Host>
+              </View>
+
               <Host
                 style={styles.host}
                 colorScheme="dark"
@@ -174,91 +212,56 @@ export function ChatSidebar({
                     }),
                   ]}
                 >
-                  <HStack
-                    spacing={10}
+                  <Button
+                    onPress={onNewChat}
                     modifiers={[
-                      padding({
-                        top: 8,
-                        bottom: 10,
-                        leading: 18,
-                        trailing: 12,
-                      }),
+                      buttonStyle("glassProminent"),
+                      tint(colors.accent),
+                      controlSize("large"),
+                      padding({ horizontal: 14, top: 4, bottom: 6 }),
+                      accessibilityLabel("New chat"),
+                      accessibilityIdentifier("sidebar-new-chat"),
                     ]}
                   >
-                    <Image
-                      systemName="sparkles"
-                      size={18}
-                      color={colors.accent}
-                    />
-                    <Text
+                    <HStack
+                      spacing={8}
                       modifiers={[
-                        font({ size: 27, weight: "bold" }),
-                        foregroundStyle(colors.text),
+                        frame({ maxWidth: 10000, alignment: "leading" }),
                       ]}
                     >
-                      Gaia
-                    </Text>
-                    <Spacer />
-                    <Button
-                      systemImage="xmark"
-                      label=""
-                      onPress={onClose}
-                      modifiers={[
-                        buttonStyle("glass"),
-                        accessibilityIdentifier("sidebar-close-button"),
-                      ]}
-                    />
-                  </HStack>
-
-                  <List
-                    modifiers={[
-                      listStyle("plain"),
-                      scrollContentBackground("hidden"),
-                      listSectionSpacing(12),
-                      frame({ maxWidth: 10000, maxHeight: 10000 }),
-                    ]}
-                  >
-                    <Section>
-                      <Button
-                        onPress={onNewChat}
+                      <Image
+                        systemName="square.and.pencil"
+                        size={15}
+                        color="#03121d"
+                      />
+                      <Text
                         modifiers={[
-                          buttonStyle("plain"),
-                          accessibilityIdentifier("sidebar-new-chat"),
+                          font({ size: 16, weight: "semibold" }),
+                          foregroundStyle("#03121d"),
                         ]}
                       >
-                        <HStack spacing={11}>
-                          <Image
-                            systemName="square.and.pencil"
-                            size={15}
-                            color={colors.accent}
-                          />
-                          <Text
-                            modifiers={[
-                              font({ size: 16, weight: "semibold" }),
-                              foregroundStyle("#3cc8ff"),
-                            ]}
-                          >
-                            New chat
-                          </Text>
-                          <Spacer />
-                        </HStack>
-                      </Button>
-                    </Section>
+                        New chat
+                      </Text>
+                    </HStack>
+                  </Button>
 
-                    {groups.length === 0 ? (
-                      <Section>
-                        <Text
-                          modifiers={[
-                            font({ size: 14, weight: "regular" }),
-                            foregroundStyle("#7f8ba1"),
-                            padding({ top: 10, bottom: 10, leading: 4 }),
-                          ]}
-                        >
-                          No chats yet. Start a new one.
-                        </Text>
-                      </Section>
-                    ) : (
-                      groups.map((group) => (
+                  {groups.length === 0 ? (
+                    <ContentUnavailableView
+                      title="No chats yet"
+                      systemImage="bubble.left.and.text.bubble.right"
+                      description="Start a new chat and it shows up here."
+                      modifiers={[frame({ maxWidth: 10000, maxHeight: 10000 })]}
+                    />
+                  ) : (
+                    <List
+                      modifiers={[
+                        listStyle("sidebar"),
+                        scrollContentBackground("hidden"),
+                        listSectionSpacing(10),
+                        frame({ maxWidth: 10000, maxHeight: 10000 }),
+                      ]}
+                    >
+                      {groups.map((group) => (
                         <Section
                           key={group.label}
                           header={
@@ -279,20 +282,11 @@ export function ChatSidebar({
                                     `sidebar-chat-${chat.id}`,
                                   ),
                                   ...(active
-                                    ? [listRowBackground("#162033")]
+                                    ? [listRowBackground("#14304a")]
                                     : []),
                                 ]}
                               >
                                 <HStack spacing={10}>
-                                  <Image
-                                    systemName={
-                                      active
-                                        ? "bubble.left.fill"
-                                        : "bubble.left"
-                                    }
-                                    size={13}
-                                    color={active ? colors.accent : "#8491a8"}
-                                  />
                                   <Text
                                     modifiers={[
                                       font({
@@ -322,27 +316,32 @@ export function ChatSidebar({
                             );
                           })}
                         </Section>
-                      ))
-                    )}
-                  </List>
+                      ))}
+                    </List>
+                  )}
 
-                  <Divider />
+                  <Divider modifiers={[padding({ top: 2 })]} />
                   <HStack
                     spacing={10}
                     modifiers={[
                       padding({
                         top: 10,
-                        bottom: 4,
-                        leading: 16,
-                        trailing: 10,
+                        bottom: 2,
+                        leading: 14,
+                        trailing: 8,
                       }),
                     ]}
                   >
-                    <Image
-                      systemName="person.crop.circle.fill"
-                      size={30}
-                      color="#8491a8"
-                    />
+                    <Text
+                      modifiers={[
+                        font({ size: 14, weight: "semibold" }),
+                        foregroundStyle("#e6f4ff"),
+                        frame({ width: 32, height: 32 }),
+                        background("#17324a", shapes.circle()),
+                      ]}
+                    >
+                      {initialOf(user.name)}
+                    </Text>
                     <VStack spacing={1} alignment="leading">
                       <Text
                         modifiers={[
@@ -420,6 +419,16 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.glassTint,
   },
-  hostWrap: { flex: 1 },
+  panelInner: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 18,
+    paddingTop: 8,
+    paddingBottom: 4,
+    minHeight: 52,
+  },
+  wordmark: { width: 132, height: 38 },
+  headerSpacer: { flex: 1 },
   host: { flex: 1 },
 });

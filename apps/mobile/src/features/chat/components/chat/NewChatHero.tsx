@@ -1,6 +1,5 @@
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
 
@@ -25,17 +24,12 @@ export function NewChatHero({
 }) {
   return (
     <View style={styles.root} testID="new-chat-hero">
-      <GlassSurface
-        glassStyle="regular"
-        tintColor="rgba(0,187,255,0.16)"
-        style={styles.orb}
-      >
-        <Image
-          source={require("@/assets/icons/gaialogo-mark.png")}
-          style={styles.orbLogo}
-          contentFit="contain"
-        />
-      </GlassSurface>
+      <Image
+        source={require("@/assets/icons/gaia-wordmark.png")}
+        style={styles.wordmark}
+        contentFit="contain"
+        accessibilityLabel="GAIA"
+      />
       <Text style={styles.greeting}>{greeting()}</Text>
       <Text style={styles.title}>What can I do for you today?</Text>
       <View style={styles.suggestions}>
@@ -71,16 +65,11 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     gap: 8,
   },
-  orb: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    marginBottom: 10,
+  wordmark: {
+    width: 232,
+    height: 68,
+    marginBottom: 14,
   },
-  orbLogo: { width: 54, height: 54 },
   greeting: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,

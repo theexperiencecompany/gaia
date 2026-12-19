@@ -1,6 +1,14 @@
+import { Button, Host, HStack, Image, Spacer, VStack } from "@expo/ui/swift-ui";
+import {
+  accessibilityIdentifier,
+  accessibilityLabel,
+  buttonStyle,
+  controlSize,
+  frame,
+  padding,
+} from "@expo/ui/swift-ui/modifiers";
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, Text, View } from "react-native";
-import { GlassIconButton } from "@/ui/GlassIconButton";
 import { GlassSurface } from "@/ui/glass";
 import { colors, fonts, layout, radii } from "@/ui/theme";
 
@@ -11,7 +19,7 @@ interface ChatHeaderProps {
   onNewChat: () => void;
 }
 
-/** Floating glass chrome above the thread: menu, conversation title pill, new chat. */
+/** Floating glass chrome above the thread: native glass toolbar buttons, title pill. */
 export function ChatHeader({
   title,
   topInset,
@@ -29,22 +37,63 @@ export function ChatHeader({
         locations={[0, 0.55, 1]}
         style={[styles.fade, { height: topInset + layout.headerHeight + 30 }]}
       />
-      <View style={styles.row}>
-        <GlassIconButton
-          icon="line.3.horizontal"
-          onPress={onOpenSidebar}
-          accessibilityLabel="Open chat history"
-          testID="chat-menu-button"
-        />
-        <View style={styles.spacer} />
-        <GlassIconButton
-          icon="square.and.pencil"
-          onPress={onNewChat}
-          accessibilityLabel="New chat"
-          testID="chat-new-button"
-          iconSize={17}
-        />
-      </View>
+      <Host
+        style={styles.host}
+        colorScheme="dark"
+        seedColor={colors.accent}
+        pointerEvents="box-none"
+      >
+        <VStack
+          spacing={0}
+          modifiers={[
+            frame({
+              maxWidth: 10000,
+              maxHeight: 10000,
+              alignment: "topLeading",
+            }),
+          ]}
+        >
+          <HStack
+            spacing={0}
+            modifiers={[
+              padding({ horizontal: 12 }),
+              frame({ maxWidth: 10000, alignment: "leading" }),
+            ]}
+          >
+            <Button
+              onPress={onOpenSidebar}
+              modifiers={[
+                buttonStyle("glass"),
+                controlSize("regular"),
+                accessibilityLabel("Open chat history"),
+                accessibilityIdentifier("chat-menu-button"),
+              ]}
+            >
+              <Image
+                systemName="line.3.horizontal"
+                size={17}
+                color={colors.text}
+              />
+            </Button>
+            <Spacer />
+            <Button
+              onPress={onNewChat}
+              modifiers={[
+                buttonStyle("glass"),
+                controlSize("regular"),
+                accessibilityLabel("New chat"),
+                accessibilityIdentifier("chat-new-button"),
+              ]}
+            >
+              <Image
+                systemName="square.and.pencil"
+                size={17}
+                color={colors.text}
+              />
+            </Button>
+          </HStack>
+        </VStack>
+      </Host>
       {title ? (
         <View
           pointerEvents="none"
@@ -72,7 +121,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 20,
-    paddingHorizontal: 12,
   },
   fade: {
     position: "absolute",
@@ -80,13 +128,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
   },
-  row: {
+  host: {
     height: layout.headerHeight,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
   },
-  spacer: { flex: 1 },
   titleWrap: {
     position: "absolute",
     left: 74,
