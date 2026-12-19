@@ -5,11 +5,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 from google.genai.errors import APIError, ClientError, ServerError
 from google.genai.types import EmbedContentConfig
+from langchain_core.embeddings import Embeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 import pytest
 
 from app.agents.tools.core import store as store_module
-from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import init_embeddings
 from app.config.settings import settings
@@ -44,32 +44,23 @@ def test_no_google_key_falls_back_to_the_local_model(monkeypatch: pytest.MonkeyP
 
 @pytest.mark.regression
 @pytest.mark.parametrize("google_key", [None, "google-test-key"])
-def test_sim_mode_embeds_the_catalog_on_the_hosted_client(
+async def test_sim_mode_embeds_the_catalog_on_the_hosted_client(
     monkeypatch: pytest.MonkeyPatch, google_key: str | None
 ) -> None:
     """Regression: the sim stack embedded the catalog on the local CPU model, ~4 min of every boot."""
     monkeypatch.setattr(settings, "GAIA_SIM_MODE", True)
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", google_key)
+    hosted_documents = AsyncMock(return_value=[_VECTOR])
+    monkeypatch.setattr(hosted, "embed_documents", hosted_documents)
+    for other in (FastEmbedEmbeddings, GoogleGenerativeAIEmbeddings):
+        monkeypatch.setattr(other, "aembed_documents", AsyncMock(return_value=[[0.0]]))
 
     embeddings = init_embeddings().loader_func()
+    assert isinstance(embeddings, Embeddings)
+    vectors = await embeddings.aembed_documents(["a"])
 
-    assert isinstance(embeddings, HostedEmbeddings)
-
-
-async def test_hosted_catalog_embeddings_go_through_the_hosted_client(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    documents = AsyncMock(return_value=[[1.0], [2.0]])
-    query = AsyncMock(return_value=[3.0])
-    monkeypatch.setattr(hosted, "embed_documents", documents)
-    monkeypatch.setattr(hosted, "embed_query", query)
-
-    embeddings = HostedEmbeddings()
-
-    assert await embeddings.aembed_documents(["a", "b"]) == [[1.0], [2.0]]
-    assert await embeddings.aembed_query("find mail") == [3.0]
-    documents.assert_awaited_once_with(["a", "b"])
-    query.assert_awaited_once_with("find mail")
+    hosted_documents.assert_awaited_once_with(["a"])
+    assert vectors == [_VECTOR]
 
 
 def _rate_limited() -> ClientError:
