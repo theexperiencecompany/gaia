@@ -205,6 +205,7 @@ def _run(**overrides: Any) -> dict[str, Any]:
         "id": 1,
         "created_at": "2026-08-30T00:00:00Z",
         "event": "push",
+        "head_branch": "master",
         "head_repository": {"full_name": REPO},
     }
     run.update(overrides)
@@ -236,8 +237,20 @@ def test_the_run_query_asks_for_successful_master_pushes_and_merge_queue_runs(
     assert ti._trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
     push, queue = asked
     assert push.path == queue.path == f"/repos/{REPO}/actions/workflows/ci.yml/runs"
-    assert {"branch": "master", "event": "push", "status": "success"}.items() <= push.query.items()
+    assert {"event": "push", "status": "success"}.items() <= push.query.items()
     assert {"event": "merge_group", "status": "success"}.items() <= queue.query.items()
+
+
+def test_a_gitea_mq_batch_run_records_a_trusted_map(api: FakeGitHub) -> None:
+    # After the switch to gitea-mq the queue is a push run on a gitea-mq branch,
+    # and verified master pushes record no maps: without this no map is ever fresh.
+    _by_event(api, [_run(id=7, head_branch="gitea-mq/batch/3")])
+    assert ti._trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
+
+
+def test_a_push_run_off_master_and_the_queue_is_rejected(api: FakeGitHub) -> None:
+    _by_event(api, [_run(id=7, head_branch="feat/x")])
+    assert ti._trusted_runs(REPO) == []
 
 
 def test_a_merge_queue_map_newer_than_the_last_master_push_is_tried_first(

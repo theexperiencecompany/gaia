@@ -70,7 +70,7 @@ import subprocess
 import sys
 from typing import Any
 
-from lib.github import GitHub, GitHubError, ci_event, field_of, records, text_of
+from lib.github import GitHub, GitHubError, Json, ci_event, field_of, records, text_of
 
 MAP_VERSION = 1
 
@@ -744,12 +744,23 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 # Where a map is recorded: master pushes, and the merge queue, which runs every
 # slice whole on the SHA master then fast-forwards to (a verified master push
-# records none of its own). Neither runs a fork's workflow file.
+# records none of its own). The queue is GitHub's merge_group or a push to a
+# gitea-mq branch; ci.yml runs on a push to no other branch. None runs a fork's
+# workflow file.
 TRUSTED_RUN_QUERIES = (
-    "branch=master&event=push&status=success",
+    "event=push&status=success",
     "event=merge_group&status=success",
 )
 TRUSTED_EVENTS = frozenset({"push", "merge_group"})
+TRUSTED_PUSH_BRANCH = "master"
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+
+
+def _trusted_push_branch(run: Json) -> bool:
+    branch = run.get("head_branch")
+    return isinstance(branch, str) and (
+        branch == TRUSTED_PUSH_BRANCH or branch.startswith(QUEUE_BRANCH_PREFIX)
+    )
 
 
 def _trusted_runs(repo: str) -> list[tuple[int, str]]:
@@ -767,6 +778,8 @@ def _trusted_runs(repo: str) -> list[tuple[int, str]]:
         for run in records(listing, "workflow_runs"):
             head_repo = run.get("head_repository")
             if run.get("event") not in TRUSTED_EVENTS:
+                continue
+            if run.get("event") == "push" and not _trusted_push_branch(run):
                 continue
             if not isinstance(head_repo, dict) or head_repo.get("full_name") != repo:
                 continue
