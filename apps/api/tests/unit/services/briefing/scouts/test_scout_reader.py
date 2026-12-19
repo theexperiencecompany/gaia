@@ -914,6 +914,17 @@ class TestListPath:
 
         assert list_path(answer, frozenset({"id"})) == (2, "organizations.0.servers")
 
+    def test_a_top_level_list_holding_a_list_is_reached_through_index_zero(self) -> None:
+        assert list_path([{"servers": [{"id": "s1"}, {"id": "s2"}]}], frozenset({"id"})) == (
+            2,
+            "0.servers",
+        )
+
+    def test_of_two_lists_as_long_the_first_found_wins(self) -> None:
+        answer = {"a": [{"id": 1}], "b": [{"id": 2}]}
+
+        assert list_path(answer, frozenset({"id"})) == (1, "a")
+
     def test_a_list_missing_a_field_is_passed_over_and_no_list_is_none(self) -> None:
         assert list_path({"rows": [{"id": 1}]}, frozenset({"title"})) is None
         assert list_path({"count": 3}) is None

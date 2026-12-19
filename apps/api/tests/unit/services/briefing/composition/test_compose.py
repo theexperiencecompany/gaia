@@ -570,6 +570,7 @@ class TestEveryGroupWithNewsIsSaid:
         rewrite = _prompt(model, 1).removeprefix(asked)
         [fence] = re.findall(r"Text between two (\S+) markers", rewrite)
         assert fence not in asked
+        assert re.fullmatch(r"<<[0-9a-f]{8,}>>", fence)
         fenced_facts = rf"{re.escape(fence)}\nG3 \(Linear\):\n.*{re.escape(hostile.title)}.*\n{re.escape(fence)}\n"
         assert re.search(fenced_facts, rewrite)
 
