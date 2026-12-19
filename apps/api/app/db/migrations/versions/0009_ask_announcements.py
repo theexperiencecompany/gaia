@@ -24,6 +24,7 @@ ANNOUNCEMENT_INDEX_WHERE = "announcement IN ('pending', 'claimed')"
 
 
 def upgrade() -> None:
+    op.add_column("waits", sa.Column("connects_integration", sa.Text(), nullable=True))
     op.add_column("waits", sa.Column("announcement", sa.Text(), nullable=True))
     op.add_column("waits", sa.Column("announcement_claimed_by", sa.Text(), nullable=True))
     op.add_column(
@@ -142,3 +143,4 @@ def downgrade() -> None:
     op.drop_column("waits", "announcement_claimed_at")
     op.drop_column("waits", "announcement_claimed_by")
     op.drop_column("waits", "announcement")
+    op.drop_column("waits", "connects_integration")

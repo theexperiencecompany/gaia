@@ -14,9 +14,11 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
 from tests.unit.services.conversation.log_helpers import (
+    finished,
     notice,
     opened,
     settled,
+    started,
     stop,
     user,
     wait_met,
@@ -350,6 +352,37 @@ async def test_a_reply_is_pinned_by_its_reply_id(
     (reply,) = await repository.read_log(conversation, user_id=UID, reply_ids=["r1"]) or []
     assert isinstance(reply.entry, Reply)
     assert (reply.entry.pinned, reply.entry.revision) == (True, 1)
+
+
+async def test_the_entries_of_a_task_are_read_by_its_id_however_far_back(
+    repository: ConversationLogRepository, log: ConversationLogStore, conversation: str
+) -> None:
+    await log.append(conversation, UID, user("u1"))
+    await log.append(conversation, UID, started("w1", "t1", 1))
+    await log.append(conversation, UID, finished("f1", "t1"))
+    for n in range(2, 6):
+        await log.append(conversation, UID, user(f"u{n}"))
+
+    async def read(through_seq: int) -> list[str]:
+        found = await repository.read_task_entries(
+            conversation, user_id=UID, through_seq=through_seq, task_ids=["t1"]
+        )
+        return [entry.entry.id for entry in found or []]
+
+    assert await read(99) == ["w1", "f1"]
+    # Through the seq asked, that seq included and none after it.
+    assert await read(3) == ["w1", "f1"]
+    assert await read(2) == ["w1"]
+    assert (
+        await repository.read_task_entries("c-missing", user_id=UID, through_seq=9, task_ids=["t1"])
+        is None
+    )
+    assert (
+        await repository.read_task_entries(
+            conversation, user_id=new_object_id(), through_seq=9, task_ids=["t1"]
+        )
+        is None
+    )
 
 
 async def test_nothing_to_pin_is_false_and_leaves_the_activity(

@@ -116,7 +116,11 @@ class TestAskUser:
         assert isinstance(run, AgentConfigurableView)
         assert (run.active_todo_id, user, question) == ("todo-1", USER, worded)
         # What it is about and what it offered are kept with it: an answer is checked against them.
-        assert seams.ask.await_args.kwargs == {"about": "Notion", "choices": ["Tasks", "Projects"]}
+        assert seams.ask.await_args.kwargs == {
+            "about": "Notion",
+            "choices": ["Tasks", "Projects"],
+            "connects_integration": None,
+        }
         seams.notify.assert_awaited_once_with(KEPT, None)
         seams.wait.assert_not_awaited()
 
@@ -127,6 +131,8 @@ class TestAskUser:
 
         # The wait it keeps for the connection is queued with the question for the ask batch.
         seams.notify.assert_awaited_once_with(KEPT, seams.wait.return_value)
+        # The question is kept as the one that rides with that sign-in, and no other question is.
+        assert seams.ask.await_args.kwargs["connects_integration"] == "notion"
         run, user, condition, subject, name = seams.wait.await_args.args
         assert run is seams.ask.await_args.args[0]
         assert (user, condition, subject, name) == (
