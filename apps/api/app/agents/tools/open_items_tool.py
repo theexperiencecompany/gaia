@@ -37,8 +37,9 @@ UNSURE_RESULT = (
 )
 TAKEN_FOR_CHAT_RESULT = (
     "That is their answer to “{summary}”, but the work that asked it is paused until you hand "
-    "the answer on: call call_executor now with the answer as the task (and choice, when they "
-    "picked one of the options offered), then say back in a few words what you took it as."
+    "the answer on: call call_executor now with the answer as the task, the same words in "
+    "answer_words and requests (and choice, when they picked one of the options offered), then "
+    "say back in a few words what you took it as."
 )
 ALREADY_RESULT = (
     "“{summary}” was already decided or answered before this reply, so nothing changed. Tell "

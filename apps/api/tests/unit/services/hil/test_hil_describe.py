@@ -9,7 +9,7 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.hil.describe import describe_action, describe_call
+from app.services.hil.describe import call_titles, describe_action, describe_call
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.timezone import Timezone
 
@@ -361,3 +361,21 @@ class TestDraftedWorkflow:
 
         assert ApprovalDetail(label="Schedule", value="0 9 * * *") in details
         assert ApprovalDetail(label="Trigger", value="schedule") in details
+
+
+class TestCallTitles:
+    def test_a_drafted_workflow_is_named_by_its_title(self) -> None:
+        args = {"title": "Saturday run", "description": "Every Saturday at 7:00 AM"}
+        assert call_titles("create_drafted_workflow", args) == ("Saturday run",)
+
+    def test_every_event_of_a_calendar_call_names_it(self) -> None:
+        args = {"events": [{"summary": "Dune 3"}, {"summary": "Doomsday"}]}
+        assert call_titles("GOOGLECALENDAR_CUSTOM_CREATE_EVENT", args) == ("Dune 3", "Doomsday")
+
+    def test_an_uncurated_tool_is_named_by_its_title_key(self) -> None:
+        assert call_titles("LINEAR_CREATE_ISSUE", {"name": "Fix login", "team": "core"}) == (
+            "Fix login",
+        )
+
+    def test_a_call_with_no_title_names_nothing(self) -> None:
+        assert call_titles("GOOGLECALENDAR_DELETE_EVENT", {"event_id": "e1"}) == ()

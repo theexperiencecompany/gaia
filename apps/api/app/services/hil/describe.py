@@ -76,6 +76,18 @@ def describe_call(
     )
 
 
+def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
+    """Return the names the call gives what it acts on, as written: the workflow "Saturday run"."""
+    spec = _spec(tool_name, args, None)
+    return tuple(
+        item
+        for field in spec.fields
+        if field.role is DetailRole.TITLE
+        for key in field.keys
+        for item in _values(args, key)
+    )
+
+
 def describe_action(tool_name: str, integration_name: str | None) -> str:
     """Name what a gated tool does, the same for every call of it: "Send an email"."""
     return _spec(tool_name, {}, integration_name).action
