@@ -619,19 +619,15 @@ class TestBulkActions:
         assert results["n-1"] is True
         assert results["n-2"] is True
 
-    async def test_bulk_unknown_action_returns_false(self) -> None:
-        """An unrecognised bulk action type returns False for each ID."""
+    async def test_bulk_unknown_action_raises_instead_of_reporting_false(self) -> None:
+        """Regression: an unknown action left success unbound and the per-ID except turned it into False."""
         storage = AsyncMock()
         orch = NotificationOrchestrator(email_renderers={}, storage=storage)
 
-        # Simulate an unknown action by patching BulkActions value
-        results = await orch.bulk_actions(
-            ["n-1"],
-            "user-1",
-            MagicMock(),
-        )
+        with pytest.raises(AssertionError, match="unreachable"):
+            await orch.bulk_actions(["n-1"], "user-1", MagicMock())
 
-        assert results["n-1"] is False
+        storage.get_notification.assert_not_called()
 
     async def test_bulk_action_exception_returns_false(self) -> None:
         """If mark_as_read raises, that ID gets False and others continue."""

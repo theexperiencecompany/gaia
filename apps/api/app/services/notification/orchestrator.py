@@ -1,8 +1,8 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, assert_never
 
 from fastapi import Request
 
@@ -460,17 +460,25 @@ class NotificationOrchestrator:
         self, notification_ids: list[str], user_id: str, action: BulkActions
     ) -> dict[str, bool]:
         """Perform a bulk action across notifications, returning per-ID success."""
-        results = {}
+        apply: Callable[[str], Awaitable[bool]]
+        match action:
+            case BulkActions.MARK_READ:
 
+                async def apply(notification_id: str) -> bool:
+                    return await self.mark_as_read(notification_id, user_id) is not None
+
+            case BulkActions.ARCHIVE:
+
+                async def apply(notification_id: str) -> bool:
+                    return await self.archive_notification(notification_id, user_id)
+
+            case _:
+                assert_never(action)
+
+        results: dict[str, bool] = {}
         for notification_id in notification_ids:
             try:
-                if action == BulkActions.MARK_READ:
-                    result = await self.mark_as_read(notification_id, user_id)
-                    success = result is not None
-                elif action == BulkActions.ARCHIVE:
-                    success = await self.archive_notification(notification_id, user_id)
-
-                results[notification_id] = success
+                results[notification_id] = await apply(notification_id)
             except Exception as e:
                 log.error(
                     f"{LogTag.NOTIFICATION} Bulk action failed for",
