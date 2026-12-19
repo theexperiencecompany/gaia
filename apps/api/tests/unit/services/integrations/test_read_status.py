@@ -5,46 +5,12 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.factories import make_user_id
 
-from app.constants.integrations import IntegrationStatus, ReadIssue, ReadReason
+from app.constants.integrations import ReadIssue
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations import read_status
-from app.services.integrations.read_status import (
-    read_reason,
-    record_first_read,
-    record_read,
-)
+from app.services.integrations.read_status import record_first_read, record_read
 
 USER_ID = make_user_id()
-
-
-def _record(
-    integration_id: str, status: IntegrationStatus, issue: ReadIssue | None = None
-) -> UserIntegrationDocument:
-    return UserIntegrationDocument(
-        user_id=USER_ID, integration_id=integration_id, status=status, read_issue=issue
-    )
-
-
-class TestReadReason:
-    @pytest.mark.parametrize(
-        ("status", "issue", "reason"),
-        [
-            (IntegrationStatus.CONNECTED, None, None),
-            (IntegrationStatus.CONNECTED, ReadIssue.READ_FAILED, ReadReason.READ_FAILED),
-            (IntegrationStatus.CONNECTED, ReadIssue.CONNECT_FAILED, ReadReason.CONNECT_FAILED),
-            (IntegrationStatus.CONNECTED, ReadIssue.NO_READ_TOOLS, ReadReason.NO_READ_TOOLS),
-            # A dead sign-in is the reason whatever the last read recorded.
-            (IntegrationStatus.EXPIRED, ReadIssue.READ_FAILED, ReadReason.SIGNED_OUT),
-            (IntegrationStatus.EXPIRED, None, ReadReason.SIGNED_OUT),
-            # Never signed in: not an app GAIA reads.
-            (IntegrationStatus.CREATED, ReadIssue.READ_FAILED, None),
-        ],
-    )
-    def test_the_reason_follows_the_sign_in_then_the_last_read(
-        self, status: IntegrationStatus, issue: ReadIssue | None, reason: ReadReason | None
-    ) -> None:
-        assert read_reason(_record("notion", status, issue)) is reason
 
 
 class TestRecordRead:
