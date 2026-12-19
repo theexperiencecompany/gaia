@@ -98,4 +98,3 @@ _GROUPS: Mapping[ItemState, GroupState] = MappingProxyType(
         ItemState.NOTE: GroupState.WORTH_KNOWING,
     }
 )
-# Done work finished, GAIA's open work started, the rest changed.
