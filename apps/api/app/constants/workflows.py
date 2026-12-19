@@ -27,5 +27,13 @@ EXECUTE_WORKFLOW_TASK = "execute_workflow_by_id"
 # The job that waits on a chat fire whose run outlived its first job, then closes it out.
 CONTINUE_WORKFLOW_FIRE_TASK = "continue_workflow_fire"
 
+#: What send_notification tells a workflow run: its delivery setting, not the run, picks where results go.
+WORKFLOW_RESULT_ROUTED_BY_DELIVERY: Final = (
+    "A workflow run never sends its own notifications: its result reaches the user through "
+    "the workflow's delivery setting (now, brief or silent, and the channel it names). Put "
+    "the update in your result. If the user wants results somewhere else, that is a change "
+    "to the workflow's delivery, made with edit_workflow."
+)
+
 #: The always-asked tool that creates a drafted workflow from the draft its approval stores.
 CREATE_DRAFTED_WORKFLOW_TOOL: Final = "create_drafted_workflow"

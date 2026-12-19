@@ -12,6 +12,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
+from app.constants.notifications import NotificationChannel
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
 from app.constants.waits import WaitCondition
@@ -1108,6 +1109,50 @@ class TestUpdateWorkflow:
 
         assert result is not None
         assert result.title == "Updated Title"
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_making_results_silent_drops_their_channel(self, mock_update, mock_get):
+        wf = _make_workflow()
+        mock_get.side_effect = [wf, wf]
+        mock_update.return_value = _make_workflow_doc(wf)
+
+        await WorkflowService.update_workflow(
+            WORKFLOW_ID, _make_update_request(delivery=WorkflowDelivery.SILENT), USER_ID
+        )
+
+        written = mock_update.await_args.args[2].model_dump(exclude_unset=True)
+        assert written["delivery"] is WorkflowDelivery.SILENT
+        assert "delivery_channel" in written and written["delivery_channel"] is None
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_a_channel_for_results_that_are_never_sent_is_refused(
+        self, mock_update, mock_get
+    ):
+        wf = _make_workflow()
+        wf.delivery = WorkflowDelivery.BRIEF
+        mock_get.return_value = wf
+
+        with pytest.raises(AppError) as refused:
+            await WorkflowService.update_workflow(
+                WORKFLOW_ID,
+                _make_update_request(delivery_channel=NotificationChannel.WHATSAPP),
+                USER_ID,
+            )
+
+        assert refused.value.status_code == 422
+        assert refused.value.message == "Only a workflow whose results are sent now has a channel"
+        assert refused.value.why == "delivery is 'brief', which sends nothing anywhere"
+        assert refused.value.fix == "send delivery 'now' with the channel, or leave the channel out"
+        assert refused.value.meta == {"workflow_id": WORKFLOW_ID}
+        mock_update.assert_not_awaited()
 
     @patch(
         "app.services.workflow.service.WorkflowService.get_workflow",

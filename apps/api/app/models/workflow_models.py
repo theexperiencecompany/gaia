@@ -19,6 +19,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.constants.notifications import NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import StoredDocument
 from app.models.field_types import NonBlankStr
@@ -59,6 +60,14 @@ class TriggerType(str, Enum):
 def new_workflow_id() -> str:
     """Mint a workflow id: by the model's default, or by a creator that needs it before the insert."""
     return f"wf_{uuid.uuid4().hex[:12]}"
+
+
+def require_channel_only_now(
+    delivery: WorkflowDelivery, channel: NotificationChannel | None
+) -> None:
+    """Refuse a delivery channel on a mode that pushes nothing: only a 'now' result is sent somewhere."""
+    if channel is not None and delivery is not WorkflowDelivery.NOW:
+        raise ValueError(f"a delivery channel needs delivery 'now', not '{delivery.value}'")
 
 
 class WorkflowOrigin(StrEnum):
@@ -269,6 +278,14 @@ class Workflow(BaseScheduledTask, ResponseModel):
             "always notify."
         ),
     )
+    delivery_channel: NotificationChannel | None = Field(
+        default=None,
+        description=(
+            "Where a 'now' result is sent when the user named a place for it (WhatsApp, "
+            "Telegram, ...); None sends it where the user is reached. The one owner of "
+            "where results go: a workflow's prompt never names a channel."
+        ),
+    )
     last_executed_at: datetime | None = Field(default=None)
 
     @field_serializer("last_executed_at", when_used="json")
@@ -344,6 +361,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
         """Refuse a gate on a trigger that carries no event for it to read."""
         if self.gate is not None and self.trigger_config.type is not TriggerType.INTEGRATION:
             raise ValueError("a gate needs an integration trigger")
+        require_channel_only_now(self.delivery, self.delivery_channel)
         return self
 
     @property
@@ -413,6 +431,14 @@ class DraftedWorkflow(BaseModel):
             "decides it explicitly."
         ),
     )
+    delivery_channel: NotificationChannel | None = Field(
+        default=None,
+        description=(
+            "Where a 'now' result is sent when the user named a place for it (WhatsApp, "
+            "Telegram, ...); None sends it where the user is reached. The one owner of "
+            "where results go: a workflow's prompt never names a channel."
+        ),
+    )
     integration_ids: list[str] | None = Field(
         default=None,
         description=(
@@ -444,6 +470,7 @@ class DraftedWorkflow(BaseModel):
             TriggerType.INTEGRATION
         ):
             raise ValueError("runs_only_when needs an integration trigger")
+        require_channel_only_now(self.delivery, self.delivery_channel)
         return self
 
 
@@ -500,6 +527,10 @@ class UpdateWorkflowRequest(BaseModel):
     )
     activated: bool | None = Field(default=None)
     delivery: WorkflowDelivery | None = Field(default=None)
+    delivery_channel: NotificationChannel | None = Field(
+        default=None,
+        description="Where a 'now' result is sent; explicit null sends it where the user is reached",
+    )
     integration_ids: list[str] | None = Field(default=None)
 
     @field_validator("title", "prompt")
@@ -877,6 +908,7 @@ class WorkflowUpdate(BaseModel):
     gate: TriggerGate | None = None
     activated: bool | None = None
     delivery: WorkflowDelivery | None = None
+    delivery_channel: NotificationChannel | None = None
     integration_ids: list[str] | None = None
     status: ScheduledTaskStatus | None = None
     error_message: str | None = None

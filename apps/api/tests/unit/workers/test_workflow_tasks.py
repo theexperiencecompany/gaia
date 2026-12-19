@@ -1218,6 +1218,32 @@ def _shown(text: str) -> Reply:
 class TestWorkflowNotificationSenders:
     """Tests for the workflow completion/failure notification senders."""
 
+    async def test_a_run_result_goes_to_the_workflows_own_channel_and_the_inbox(self) -> None:
+        with (
+            patch(
+                "app.services.workflow.notifications.notification_service",
+            ) as mock_notif,
+            patch("app.services.workflow.notifications.capture"),
+        ):
+            mock_notif.notify = AsyncMock(
+                return_value=Notified(record=MagicMock(channels=[]), target=None)
+            )
+            await notify_workflow_result(
+                workflow_id="wf_1",
+                workflow_title="Daily PostHog Metrics Report",
+                user_id=USER_ID,
+                run=WorkflowRunResult(
+                    execution_id="exec_9",
+                    conversation_id="conv_xyz",
+                    text="DAU 120",
+                    message_class=ProactiveMessageClass.ROUTINE,
+                    channel=NotificationChannel.WHATSAPP,
+                ),
+            )
+
+        (notif_req,) = mock_notif.notify.call_args.args
+        assert [c.channel_type for c in notif_req.channels] == ["inapp", "whatsapp"]
+
     async def test_a_run_result_is_one_notification_keyed_by_its_execution(self) -> None:
         """The inbox gets a short heads-up with a link; a chat app gets the result itself."""
         with (
@@ -1342,6 +1368,7 @@ class TestRunResultRoutesByDelivery:
         wf.id = "wf_1"
         wf.user_id = USER_ID
         wf.title = "Morning Briefing"
+        wf.delivery_channel = None
         return wf
 
     async def _route(
