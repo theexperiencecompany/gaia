@@ -911,6 +911,14 @@ class TestMaintenanceSweep:
 
         assert (closed, complete.await_count) == (2, 3)
 
+    async def test_a_thread_deleted_before_it_closes_is_not_counted(self):
+        threads = [_doc(id=f"t{n}aaaaaaaaaaaaaaaaaaaaaaa"[:24]) for n in range(2)]
+        complete = AsyncMock(side_effect=[False, True])
+        with patch(f"{MODULE}.tracked_todo_service.complete_tracked_todo", complete):
+            closed = await _close_quiet_threads(threads)
+
+        assert (closed, complete.await_count) == (1, 2)
+
     async def test_migration_failure_does_not_abort_the_sweep(self):
         with _sweep(migration=[_doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW)]) as (
             _pool,

@@ -132,7 +132,7 @@ async def _close_quiet_threads(threads: list[TodoDocument]) -> int:
     closed = 0
     for todo in threads:
         try:
-            await tracked_todo_service.complete_tracked_todo(
+            completed = await tracked_todo_service.complete_tracked_todo(
                 todo.id, todo.user_id, summary=THREAD_EXPIRED_SUMMARY, by=TodoCompleter.SYSTEM
             )
         except Exception as exc:
@@ -144,7 +144,8 @@ async def _close_quiet_threads(threads: list[TodoDocument]) -> int:
                 error_type=type(exc).__name__,
             )
             continue
-        closed += 1
+        if completed:
+            closed += 1
     return closed
 
 
