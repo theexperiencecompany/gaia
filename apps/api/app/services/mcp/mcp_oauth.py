@@ -46,7 +46,11 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
-from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
+from app.services.mcp.mcp_errors import (
+    DCRNotSupportedError,
+    DCRRegistrationError,
+    OAuthGrantLockUnavailableError,
+)
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_oauth_client
 from app.services.mcp.oauth_discovery import discover_oauth_config
@@ -577,28 +581,33 @@ async def handle_oauth_callback(
             scope_granted=token.scope,
         )
 
-    # Store tokens (~20ms) — required before redirect so reconnect can use them.
-    log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
-    await token_store.store_oauth_tokens(
-        integration_id=integration_id,
-        access_token=access_token,
-        refresh_token=new_refresh_token,
-        expires_at=expires_at,
-    )
-
-    # Optimistically flip status to connected so the redirect fires
-    # immediately; connect_after_oauth reconciles (resets to disconnected)
-    # if credentials prove dead.
-    try:
-        await update_user_integration_status(
-            token_store.user_id, integration_id, IntegrationStatus.CONNECTED
-        )
-    except Exception as status_err:
-        log.warning(
-            f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+    # Under the grant lock a refresh holds: a refresh that drops the old grant and marks the
+    # integration signed out finishes before these tokens and CONNECTED are written, never after.
+    async with token_store.grant_lock(integration_id).hold() as held:
+        if not held:
+            raise OAuthGrantLockUnavailableError(integration_id)
+        # Store tokens (~20ms) — required before redirect so reconnect can use them.
+        log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
+        await token_store.store_oauth_tokens(
             integration_id=integration_id,
-            error=str(status_err),
-            error_type=type(status_err).__name__,
+            access_token=access_token,
+            refresh_token=new_refresh_token,
+            expires_at=expires_at,
         )
+
+        # Optimistically flip status to connected so the redirect fires
+        # immediately; connect_after_oauth reconciles (resets to disconnected)
+        # if credentials prove dead.
+        try:
+            await update_user_integration_status(
+                token_store.user_id, integration_id, IntegrationStatus.CONNECTED
+            )
+        except Exception as status_err:
+            log.warning(
+                f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+                integration_id=integration_id,
+                error=str(status_err),
+                error_type=type(status_err).__name__,
+            )
 
     await connect_after_oauth(integration_id)

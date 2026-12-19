@@ -83,6 +83,23 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             )
         return winner.approval_id
 
+    async def address(self, approval_id: str, reply_to: str) -> bool:
+        """Record the bot chat a pending approval was sent to, where a reply decides it; False once decided."""
+        addressed = await self._transition(
+            approval_id, {"reply_to": reply_to}, ApprovalLedgerRow.outcome.is_(None)
+        )
+        return addressed is not None
+
+    async def list_addressed(self, user_id: str, reply_to: str) -> list[ApprovalLedgerDocument]:
+        """List the user's undecided approvals sent to this bot chat, oldest first."""
+        return await self._find(
+            ApprovalLedgerRow.user_id == user_id,
+            ApprovalLedgerRow.reply_to == reply_to,
+            ApprovalLedgerRow.outcome.is_(None),
+            sort=_OLDEST_FIRST,
+            limit=_LIST_LIMIT,
+        )
+
     async def claim_delivery(
         self, approval_id: str, now: datetime, lease: timedelta
     ) -> ApprovalLedgerDocument | None:

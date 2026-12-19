@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.models.document_models import UserScopedDocument
 from app.models.field_types import NonBlankStr
 
@@ -40,6 +40,13 @@ class WaitDocument(UserScopedDocument):
     about: str | None = None
     #: The answers a question offered; an answer must be one of them.
     choices: list[str] = Field(default_factory=list)
+    #: The integration whose sign-in this question rides with: telling that sign-in covers it.
+    connects_integration: str | None = None
+    #: Set once a question is queued for the user; it stays through repeat asks, so one wait is told once.
+    announcement: AskAnnouncement | None = None
+    #: The ask batch holding this ask and since when, while its announcement is claimed.
+    announcement_claimed_by: str | None = None
+    announcement_claimed_at: datetime | None = None
 
 
 class WaitUpdate(BaseModel):
@@ -51,6 +58,7 @@ class WaitUpdate(BaseModel):
     stream_id: str | None
     about: str | None = None
     choices: list[str] = Field(default_factory=list)
+    connects_integration: str | None = None
 
 
 class WaitMetPayload(BaseModel):

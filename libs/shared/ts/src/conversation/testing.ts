@@ -246,11 +246,8 @@ export const approvalAsked = (
   description: {
     action: headline,
     headline,
-    question: null,
-    confirm: "do it",
     details: [],
     changes: [],
-    change_note: null,
     ...described,
   },
   expires_at: expiresAt,

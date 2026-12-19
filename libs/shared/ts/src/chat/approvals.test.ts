@@ -14,7 +14,6 @@ const base: ApprovalRequestData = {
   description: {
     action: "Send email",
     headline: "Send email",
-    confirm: "send it",
     details: [],
   },
   args_preview: {},
