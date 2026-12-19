@@ -19,9 +19,6 @@ export type {
   PlatformInfo,
 } from "./usePlatformDetection.types";
 
-const GITHUB_RELEASES_BASE =
-  "https://github.com/theexperiencecompany/gaia/releases";
-
 // Expected asset filename per (OS, arch), mirroring apps/desktop/electron-builder.yml's
 // `artifactName`. Download URLs match these against real published assets, so
 // a missing binary (e.g. Windows arm64, not yet built) resolves to null, never a 404.
@@ -310,4 +307,3 @@ export function usePlatformDetection() {
 }
 
 // Exposed for the download page's SEO schema and the "All releases" link.
-export { GITHUB_RELEASES_BASE };

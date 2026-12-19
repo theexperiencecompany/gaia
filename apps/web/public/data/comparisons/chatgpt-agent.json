@@ -1,0 +1,111 @@
+{
+  "slug": "chatgpt-agent",
+  "name": "ChatGPT agent",
+  "domain": "chatgpt.com",
+  "tagline": "OpenAI's agent mode, now folded into ChatGPT's Work tools and cloud browser",
+  "description": "ChatGPT agent mode is no longer available: OpenAI now offers the same kind of work through ChatGPT's Work tools, a cloud browser, scheduled and event-triggered tasks. GAIA is a proactive assistant for your own email, calendar and todos, with editable memory, chat apps and self-hosting for noncommercial use.",
+  "metaTitle": "ChatGPT Agent Alternative: Inbox and Calendar Agent",
+  "metaDescription": "ChatGPT agent mode was retired into Work and a cloud browser. GAIA acts on your Gmail, calendar and todos on its own. An honest look at what each does.",
+  "keywords": [
+    "ChatGPT agent alternative",
+    "ChatGPT agent mode no longer available",
+    "GAIA vs ChatGPT agent",
+    "what happened to ChatGPT agent",
+    "ChatGPT agent vs GAIA",
+    "AI agent for email and calendar",
+    "proactive AI assistant",
+    "self-hosted AI agent"
+  ],
+  "intro": "OpenAI's Help Center now says it plainly: \"ChatGPT agent mode is no longer available.\" The work it did has moved into ChatGPT itself. You describe the task, pick Work if you see separate tabs, and ChatGPT can use a cloud browser to read pages and click through supported websites, including ones you sign in to, keep going after you close your laptop, and pause when it needs your input. OpenAI also lists scheduled tasks and event-triggered tasks that react to new Gmail messages, Slack messages and GitHub pull requests on Plus and above, plus voice, Codex for coding, and frontier models. That is a lot of capability, and it starts with the paid Plus plan. GAIA is narrower. It is built around your own inbox, calendar and todos: its inbox desk goes through every new Gmail message each day and leaves drafts in Gmail, workflows run on a schedule or when something happens in a connected app, it checks with you before anything outside your request, and its memory is something you can view, edit and delete. You can reach it in WhatsApp, Telegram and iMessage, and self-host it for noncommercial use.",
+  "rows": [
+    {
+      "feature": "Status",
+      "gaia": "Actively developed. Web, desktop and chat apps are available today",
+      "competitor": "Agent mode is retired. OpenAI's Help Center says it is no longer available and points to Work and the cloud browser instead. The page does not give a retirement date"
+    },
+    {
+      "feature": "Core approach",
+      "gaia": "A proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "A general assistant where you describe a task and ChatGPT uses connected apps, a cloud browser, files and code to do it, with Codex for software work"
+    },
+    {
+      "feature": "Browser and computer use",
+      "gaia": "Browser tasks in a cloud browser, plus screenshots, clipboard and opening apps on macOS. It cannot move the mouse or type into other apps",
+      "competitor": "A cloud browser that reads pages and clicks buttons on public and signed-in sites, pauses for sign-in or confirmation, and keeps working after you leave. Not available on Free or Go"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail. It never sends mail",
+      "competitor": "Can act on connected-app events such as new Gmail messages through event-triggered tasks. A daily inbox desk is not described on the pages we reviewed"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook, and can propose which overlapping meetings to move for your approval",
+      "competitor": "Works with connected apps and plugins. Calendar editing specifics are not described on the pages we reviewed"
+    },
+    {
+      "feature": "Workflows and triggers",
+      "gaia": "Runs on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives",
+      "competitor": "Scheduled tasks, plus event-triggered tasks for new Gmail messages, new Slack channel messages and GitHub pull request activity on Plus, Pro, Business and Enterprise"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats. You can view, edit and delete each memory",
+      "competitor": "Memory is limited on Free and expanded on Plus and Pro. Per-item editing is not described on the pages we reviewed"
+    },
+    {
+      "feature": "Where you use it",
+      "gaia": "Web app, desktop app for macOS, Windows and Linux, WhatsApp, Telegram and iMessage chat, plus Discord and Slack bots. No phone app",
+      "competitor": "Web, iOS and Android apps, and a desktop app that can use local files with your permission"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license",
+      "competitor": "Not available. ChatGPT is a closed hosted product, with an opt-out for model training on your content"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams. No free hosted plan and no free trial",
+      "competitor": "Free $0, Go $8, Plus, Pro from $100 per month; Business and Enterprise per user (chatgpt.com/pricing, Dec 2026)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "A daily inbox desk that sorts new Gmail and leaves drafts waiting, without you asking",
+    "Asks before it does anything beyond what you requested, with per-tool rules in settings",
+    "Memory you can view, edit and delete one item at a time",
+    "Reaches you in WhatsApp, Telegram, iMessage, Slack and Discord",
+    "Source-available and self-hostable for personal and other noncommercial use"
+  ],
+  "competitorAdvantages": [
+    "Frontier OpenAI models and a much broader feature set, including Codex, voice and image tools",
+    "A cloud browser that works on signed-in websites and keeps going after you close your computer",
+    "Lower entry prices: a free tier, Go at $8 and Plus, against GAIA's single paid plan"
+  ],
+  "verdict": "If you want the widest general-purpose assistant and agent, with a cloud browser, frontier models and plenty of tools, ChatGPT is the safer pick and its Plus plan costs less than GAIA. If your main need is keeping your email, calendar and todos in order every day, with approval before anything risky and the option to self-host for noncommercial use, GAIA is built for that. Note that the old agent mode no longer exists, so any comparison is now with ChatGPT's Work tools.",
+  "faqs": [
+    {
+      "question": "What happened to ChatGPT agent mode?",
+      "answer": "OpenAI's Help Center says ChatGPT agent mode is no longer available. You now describe the task in the message box, choose Work if you see separate tabs, and ChatGPT can use its cloud browser to complete steps on supported websites. The page does not give the date agent mode was retired."
+    },
+    {
+      "question": "Is ChatGPT better than GAIA for inbox triage?",
+      "answer": "ChatGPT can run event-triggered tasks on new Gmail messages on Plus and above, but the pages we reviewed do not describe a daily inbox desk. GAIA's inbox desk goes through every new Gmail message each day and sorts it into reply, act, FYI or junk, with todos and drafts waiting in Gmail. With Outlook, GAIA reads, searches and drafts on request, but the automatic inbox desk is Gmail only."
+    },
+    {
+      "question": "How much does ChatGPT cost compared with GAIA?",
+      "answer": "ChatGPT has a free tier, Go at $8 a month, Plus and Pro from $100. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, plus your own model costs."
+    },
+    {
+      "question": "Can I self-host ChatGPT?",
+      "answer": "No. ChatGPT runs on OpenAI's servers. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk) for personal and other noncommercial use. Voice and browser automation are not available on a self-hosted install."
+    },
+    {
+      "question": "Does GAIA have a cloud browser like ChatGPT?",
+      "answer": "GAIA can run browser tasks in a cloud browser on its hosted service, but not on a self-hosted install. ChatGPT's cloud browser is more established: it works on signed-in sites, pauses for sign-in or confirmation, and continues after you close your computer."
+    }
+  ],
+  "relatedPersonas": [
+    "executives",
+    "chiefs-of-staff"
+  ]
+}

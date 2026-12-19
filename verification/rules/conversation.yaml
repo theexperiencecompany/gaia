@@ -1,0 +1,356 @@
+# GAIA correctness rules: the conversation runtime (append-only log, the step claim, replies,
+# stop, the sweep, the events stream, executor hand-offs and background subagents).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'conversation.append_once_per_id'
+  rule: 'An entry appended twice with the same id, even by two tasks at once, is stored once and the duplicate has no effects.'
+  source: 'apps/api/app/services/conversation/log_store_append.py:42'
+  code: 'apps/api/app/services/conversation/log_store_append.py:131'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a resent message answered twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.seqs_consecutive'
+  rule: 'Concurrent appends to one conversation take consecutive seqs, none lost and none duplicated.'
+  source: 'apps/api/tests/contracts/postgres/test_conversation_log_store.py:164'
+  code: 'apps/api/app/services/conversation/log_store_append.py:50'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a missing seq breaks resume and loses an entry'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.one_step_holder'
+  rule: 'At most one step holds a conversation at a time, however many runners try to claim it at once.'
+  source: 'apps/api/app/services/conversation/log_store_claim.py:20'
+  code: 'apps/api/app/services/conversation/log_store_claim.py:19'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - two steps answering one message'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.no_stranded_message'
+  rule: 'Once every actor is idle, no user message is left unanswered with nobody holding the step (beyond what the next sweep picks up).'
+  source: '/Users/aryan/gaia-models/conversation_step/model.py:7'
+  code: 'apps/api/app/services/conversation/log_store_claim.py:66'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a message the user sent and GAIA never answers'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.release_only_when_caught_up'
+  rule: 'The step releases only when nothing waking is unsettled, atomically with the last append it read; a wake appended after its read keeps it from releasing.'
+  source: 'apps/api/app/services/conversation/log_store_claim.py:67'
+  code: 'apps/api/app/services/conversation/log_store_claim.py:66'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - the lost-wakeup that strands a message'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.stale_epoch_fenced'
+  rule: 'A holder whose epoch was superseded can no longer append, amend or renew; its writes raise ClaimLost.'
+  source: 'apps/api/app/services/conversation/log_store_append.py:46'
+  code: 'apps/api/app/services/conversation/log_store_append.py:45'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a zombie step writing a reply after a takeover'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.stale_hint_never_takes_live_step'
+  rule: 'A stale epoch hint never lets a claimer take a step whose holder is still alive, and loses no entry.'
+  source: 'apps/api/app/services/conversation/log_store_claim.py:22'
+  code: 'apps/api/app/services/conversation/log_store_claim.py:55'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - two holders'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.state_is_fold_of_log'
+  rule: 'The stored conversation state always equals the fold of its stored entries.'
+  source: 'apps/api/tests/contracts/postgres/test_conversation_log_store.py:501'
+  code: 'apps/api/app/services/conversation/reducer.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - the UI and the agent disagree about what is pending'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.message_before_reply_commits_joins'
+  rule: 'A message sent before the reply in progress commits gets one reply that uses both messages.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:540'
+  code: 'apps/api/app/services/conversation/step.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - two half-answers to one thought'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.side_question_answered_during_work'
+  rule: 'A question asked while work runs gets its own reply while the work keeps running, and the original ask is still answered.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:627'
+  code: 'apps/api/app/services/conversation/step.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a chat that goes silent during long work'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.stop_cancels_only_prior_work'
+  rule: 'Stop cancels exactly the work started before it, reports what it cancelled, wakes nothing, and work started after it is refused within its attempt.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:709'
+  code: 'apps/api/app/services/conversation_stop_service.py:12'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a stopped send still going out, or a stop killing the next request'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.stop_logged_before_cancel'
+  rule: 'A stop is logged on the conversation before any work is cancelled, so a crash between them still leaves the stop on record.'
+  source: 'apps/api/tests/unit/api/test_conversation_stop_endpoint.py:51'
+  code: 'apps/api/app/services/conversation_stop_service.py:13'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a stop that vanishes after a restart'
+  status: 'covered-by:apps/api/tests/unit/api/test_conversation_stop_endpoint.py'
+
+- id: 'conversation.stop_owner_only'
+  rule: 'Stopping another user''s conversation is a not-found and stops nothing.'
+  source: 'apps/api/tests/unit/api/test_conversation_stop_endpoint.py:130'
+  code: 'apps/api/app/services/conversation_stop_service.py:12'
+  kind: permission
+  tool: crosshair
+  harm: 'high - cross-user interference'
+  status: 'covered-by:apps/api/tests/unit/api/test_conversation_stop_endpoint.py'
+
+- id: 'conversation.stopped_before_start_releases_claim'
+  rule: 'A background subagent stopped before it started gives back its dispatch claim and its running-registry entry.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (Unproven: "Subagent dispatch claim kept after stopped before start")'
+  code: 'apps/api/app/agents/core/subagents/delegation.py:191'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a replayed node refusing the dispatch forever; the bg dispatch claim is released on THREAD_BUSY but not on STOPPED_BEFORE_START'
+  status: 'unchecked'
+
+- id: 'conversation.dead_step_answered_by_sweep'
+  rule: 'A step killed mid-thinking leaves its message answered after the next sweep.'
+  source: 'apps/api/app/services/conversation/sweeper.py:1'
+  code: 'apps/api/app/services/conversation/sweeper.py:59'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - a deploy mid-turn leaving the user unanswered'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.dead_executor_reported'
+  rule: 'Live work whose executor died is logged as lost and the user is told in a reply, not left "working" forever.'
+  source: 'apps/api/app/services/conversation/sweeper.py:4'
+  code: 'apps/api/app/services/conversation/sweeper.py:109'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - "still working on it" for a task that died'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.undecidable_approval_settled_once'
+  rule: 'Work waiting on an approval that no store holds, or that expired, is settled exactly once and its work resumed or ended.'
+  source: 'apps/api/app/services/conversation/sweeper.py:134'
+  code: 'apps/api/app/services/conversation/sweeper.py:153'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - work stuck on an approval nobody can give, or settled twice'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.failed_decision_handoff_retried'
+  rule: 'A logged approval decision whose hand-off to its work failed is carried out by a later sweep.'
+  source: 'apps/api/app/services/conversation/sweeper.py:93'
+  code: 'apps/api/app/services/conversation/sweeper.py:92'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - the user approved and nothing happened'
+  status: 'unchecked'
+
+- id: 'conversation.sweep_one_failure_isolated'
+  rule: 'One conversation the sweep fails on is logged and passed over; the rest of the page is still swept.'
+  source: 'apps/api/app/services/conversation/sweeper.py:7'
+  code: 'apps/api/app/services/conversation/sweeper.py:59'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - one bad row stalling every recovery'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_sweep.py'
+
+- id: 'conversation.resume_replays_missed'
+  rule: 'A client resuming the events stream from a seq receives each later frame exactly once.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:1192'
+  code: 'apps/api/app/services/conversation/event_stream.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - duplicated or missing bubbles after a reconnect'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.live_equals_reload'
+  rule: 'What a client sees live for a reply (bubbles, work cards, images) is exactly what a reload of the conversation shows.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:1605'
+  code: 'apps/api/app/services/conversation/screen.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - content that disappears or changes on refresh'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.clients_see_same_frames'
+  rule: 'Two clients open on one conversation see the same frames in the same order.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:839'
+  code: 'apps/api/app/services/conversation/event_stream.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - web and desktop showing different chats'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.resend_keeps_seq'
+  rule: 'A resent message keeps its first seq and is stored and counted once.'
+  source: 'apps/api/tests/integration/real/test_conversation_send_route_real.py:206'
+  code: 'apps/api/app/services/conversation/send.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - double messages and double billing on a flaky network'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_send_route_real.py'
+
+- id: 'conversation.retry_reanswers_in_place'
+  rule: 'Retrying a reply re-answers its message in place without adding a second user message, and a retry of a message the conversation does not hold is refused.'
+  source: 'apps/api/tests/integration/real/test_conversation_send_route_real.py:644'
+  code: 'apps/api/app/services/conversation/send.py'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'low - duplicated user bubbles'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_send_route_real.py'
+
+- id: 'conversation.send_owner_only'
+  rule: 'Sending into or barging in on another user''s conversation is refused.'
+  source: 'apps/api/tests/integration/real/test_conversation_send_route_real.py:194'
+  code: 'apps/api/app/services/conversation/send.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - writing into someone else''s chat'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_send_route_real.py'
+
+- id: 'conversation.over_budget_refused_before_log'
+  rule: 'A message over the user''s budget is refused before it is logged or answered.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:1125'
+  code: 'apps/api/app/services/conversation/send.py'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'medium - a logged message that is never answered'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'conversation.bot_restart_repeats_nothing'
+  rule: 'A bot restarted mid-delivery resumes from its delivered cursor and repeats nothing it already sent.'
+  source: 'apps/api/tests/integration/real/test_conversation_send_route_real.py:324'
+  code: 'apps/api/app/services/conversation/bot_followers.py'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - duplicate messages on Telegram/Slack after every deploy'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_send_route_real.py'
+
+- id: 'conversation.retried_notice_once'
+  rule: 'A retried notice in a bot chat is logged once and wakes its bot once.'
+  source: 'apps/api/tests/integration/real/test_conversation_send_route_real.py:279'
+  code: 'apps/api/app/services/conversation/bot_wake.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - duplicated proactive messages'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_send_route_real.py'
+
+- id: 'conversation.bot_message_counted_once'
+  rule: 'A bot message is counted once after it is accepted and never on a resend.'
+  source: 'apps/api/tests/integration/real/test_conversation_send_route_real.py:258'
+  code: 'apps/api/app/services/conversation/send.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'low - inflated usage'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_send_route_real.py'
+
+- id: 'conversation.deleted_bot_chat_owes_nothing'
+  rule: 'Deleting a bot conversation drops everything its bot was still owed.'
+  source: 'apps/api/tests/integration/real/test_conversation_send_route_real.py:509'
+  code: 'apps/api/app/services/conversation/bot_followers.py'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'medium - a deleted chat still pushing messages'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_send_route_real.py'
+
+- id: 'conversation.inbox_entry_never_own_run'
+  rule: 'Work delivered to a busy executor becomes a message inside the running executor run, never a separate run with its own answer.'
+  source: 'ARCHITECTURE.md:94'
+  code: 'apps/api/app/agents/core/background/executor_runner.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - two parallel executors on one conversation doing the same task twice'
+  status: 'unchecked'
+
+- id: 'conversation.inbox_lossless_across_death'
+  rule: 'An inbox entry is retired only once it is committed in the thread, so a run that dies mid-drain loses nothing and nothing is delivered twice.'
+  source: 'ARCHITECTURE.md:99'
+  code: 'apps/api/app/agents/core/background/executor_runner.py:952'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - a subagent result silently lost'
+  status: 'covered-by:apps/api/tests/unit/agents/test_drain_conversation_log.py'
+
+- id: 'conversation.late_inbox_carried'
+  rule: 'Work that arrived after a run''s last model call is carried into a new run at finalize, never lost or duplicated.'
+  source: 'ARCHITECTURE.md:99'
+  code: 'apps/api/app/agents/core/background/executor_runner.py:952'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a result that lands in the gap is dropped'
+  status: 'unchecked'
+
+- id: 'conversation.workers_cannot_spawn'
+  rule: 'A spawned subagent worker can never spawn further sub-workers.'
+  source: 'ARCHITECTURE.md:129'
+  code: 'apps/api/app/agents/middleware/factory.py:297'
+  kind: permission
+  tool: crosshair
+  harm: 'medium - unbounded agent trees and spend'
+  status: 'unchecked'
+
+- id: 'conversation.executor_status_from_live_lock'
+  rule: 'Comms is told work is running only while the busy lock has a live holder or background subagents, never from a stale "Task accepted".'
+  source: 'ARCHITECTURE.md:60'
+  code: 'apps/api/app/agents/core/background/executor_queue.py:214'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - "already on it" for work that died'
+  status: 'unchecked'
+
+- id: 'conversation.unread_only_for_unasked'
+  rule: 'A conversation is marked unread only by a notice, or a reply that answers no message of the user''s in that chat.'
+  source: 'apps/api/app/services/conversation/log_store_append.py:115'
+  code: 'apps/api/app/services/conversation/log_store_append.py:114'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - false unread badges'
+  status: 'unchecked'
+
+- id: 'conversation.awaits_approval_exactly_while_waiting'
+  rule: 'A chat shows it awaits approval exactly while its work waits on the user.'
+  source: 'apps/api/tests/contracts/postgres/test_conversation_log_store.py:712'
+  code: 'apps/api/app/services/conversation/reducer.py'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'medium - a stuck "needs approval" badge or a hidden one'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_conversation_log_store.py'
+
+- id: 'conversation.events_stream_ends_on_shutdown'
+  rule: 'An open events stream ends at once when the process is stopping, so clients reconnect to a live process.'
+  source: 'apps/api/tests/integration/real/test_conversation_runtime_real.py:900'
+  code: 'apps/api/app/services/conversation/event_stream.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - clients hanging on a dying process through a deploy'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'

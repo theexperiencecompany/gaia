@@ -1,0 +1,120 @@
+{
+  "slug": "open-webui",
+  "name": "Open WebUI",
+  "domain": "openwebui.com",
+  "tagline": "Self-hosted AI interface for local and cloud models",
+  "description": "Open WebUI is a self-hosted chat interface that connects to Ollama and OpenAI-compatible models, with knowledge bases, tools, MCP and scheduled automations. GAIA is a proactive assistant that works inside your email, calendar and todos and runs workflows on its own.",
+  "metaTitle": "Open WebUI Alternative: AI That Triages Your Inbox",
+  "metaDescription": "Open WebUI is a self-hosted chat UI for your models. GAIA is a self-hostable assistant that triages Gmail, manages your calendar and runs workflows itself.",
+  "keywords": [
+    "Open WebUI alternative",
+    "GAIA vs Open WebUI",
+    "Open WebUI vs GAIA",
+    "self-hosted AI assistant",
+    "self-hosted AI inbox triage",
+    "self-hosted AI calendar assistant",
+    "Open WebUI automations",
+    "self-hosted AI workflows",
+    "Ollama chat interface alternative",
+    "source-available AI assistant"
+  ],
+  "intro": "Open WebUI is one of the most widely used self-hosted AI interfaces. It runs on your own machine, connects to Ollama and any OpenAI-compatible API, and adds knowledge bases, tools, MCP and OpenAPI servers, memory, a calendar for models and reminders, and automations that run a prompt on a schedule or from a webhook. If you want a polished front end for the models you choose, with a very large community behind it, it is a strong pick. GAIA starts from a different question: what should an assistant do for you without being asked? Once Gmail is connected, GAIA goes through each new email every day, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and creates and moves events in Google Calendar and Outlook. Open WebUI is the interface for your models. GAIA is the assistant that works inside your inbox, calendar and todos.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "Self-hosted AI interface that connects to Ollama and OpenAI-compatible APIs, extended with tools, functions and automations"
+    },
+    {
+      "feature": "Inbox triage",
+      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail",
+      "competitor": "The features page does not mention email; inbox access would have to come from tools or MCP servers you add"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can propose which overlapping meetings to move, and you approve",
+      "competitor": "Has a calendar that models and reminders can use, per its features page; the page does not describe syncing with Google or Outlook calendars"
+    },
+    {
+      "feature": "Automations",
+      "gaia": "Workflows run on a schedule or when something happens in Gmail, Calendar, GitHub, Slack or Linear",
+      "competitor": "Automations run prompts on a schedule or from a webhook"
+    },
+    {
+      "feature": "Tools and integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server; app integrations go through your own Composio project when self-hosted",
+      "competitor": "Tools and functions, MCP and OpenAPI servers, and a community library of models, tools and functions"
+    },
+    {
+      "feature": "Knowledge and memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats that you can view, edit and delete",
+      "competitor": "Knowledge bases for asking questions about your documents, plus a memory feature that lets the model remember things about you"
+    },
+    {
+      "feature": "Models",
+      "gaia": "OpenAI, OpenRouter, Google Gemini, any OpenAI-compatible gateway or local Ollama when self-hosted",
+      "competitor": "Ollama, OpenAI, Anthropic or any compatible model; built to run fully offline with local models"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted web app, desktop app for macOS, Windows and Linux, and chat on WhatsApp, Telegram and iMessage; self-host adds Telegram, Discord and Slack bots",
+      "competitor": "Self-hosted via Docker or pip, with desktop builds for macOS, Windows and Linux"
+    },
+    {
+      "feature": "Licence",
+      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "competitor": "Custom Open WebUI License, a BSD-3-style licence that requires keeping the Open WebUI branding; the requirement does not apply to deployments with 50 or fewer users in 30 days or to Open WebUI enterprise planes"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "`curl -fsSL https://heygaia.io/install.sh | sh` then `gaia up`; needs Docker, 8 GB RAM, 2+ cores and 20 GB disk; voice and browser automation are not available when self-hosted",
+      "competitor": "Run with `pip install open-webui` or the `ghcr.io/open-webui/open-webui:main` Docker image; no account required"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free for noncommercial use, plus your own model costs",
+      "competitor": "No prices listed on openwebui.com as of 2026-12-19; an Enterprise offering with SSO, audit logs and air-gapped deployment is sold through sales contact"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Works on your inbox without being asked: every new Gmail message is sorted into reply, act, FYI or junk before your morning briefing",
+    "Creates and moves events in Google Calendar and Outlook, and proposes which overlapping meetings to move",
+    "Triggers workflows when something happens in Gmail, Calendar, GitHub, Slack or Linear, not only on a timer or webhook",
+    "Asks before doing anything beyond what you requested, with per-tool approval rules",
+    "Ready-made connections to 37 apps and any MCP server, with a hosted option that needs no server of your own"
+  ],
+  "competitorAdvantages": [
+    "A very large community: about 161,000 GitHub stars and a library of community tools and functions",
+    "Model freedom: runs fully offline with Ollama or connects to OpenAI-compatible and Anthropic models",
+    "A BSD-style licence with only a branding condition, plus enterprise options such as SSO, audit logs and air-gapped deployment",
+    "Mature self-hosted features: knowledge bases, channels, notes, roles and groups"
+  ],
+  "verdict": "Pick Open WebUI if you want a polished, extensible front end for local or cloud models, with a huge community and the freedom to wire in your own tools. Pick GAIA if the job is to triage your Gmail, manage your calendar and run workflows across your apps without being prompted. GAIA can be self-hosted too, but only free for noncommercial use.",
+  "faqs": [
+    {
+      "question": "Can Open WebUI triage my inbox?",
+      "answer": "Open WebUI's features page does not list email. It supports tools, functions and MCP servers, so you could add inbox access yourself, but nothing on the page describes a built-in inbox triage. GAIA's inbox desk does this once Gmail is connected: it sorts each new email into reply, act, FYI or junk, drafts replies and never sends mail."
+    },
+    {
+      "question": "Can I self-host Open WebUI, and can I self-host GAIA?",
+      "answer": "Yes to both. Open WebUI runs with pip or Docker and needs no account. GAIA installs with one command and `gaia up`, needs Docker, 8 GB RAM, 2 or more cores and 20 GB of disk, and works with OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama. Self-hosted GAIA does not include voice or browser automation, and WhatsApp and iMessage are hosted-only."
+    },
+    {
+      "question": "Is Open WebUI open source?",
+      "answer": "It uses its own Open WebUI License, which resembles BSD 3-Clause but adds a rule that you must keep the Open WebUI branding. That rule does not apply if 50 or fewer people have access in any 30 days, or if you hold an Open WebUI enterprise plan. GAIA is source-available under the PolyForm Noncommercial license, so self-hosting is free only for personal and other noncommercial use."
+    },
+    {
+      "question": "Does Open WebUI have scheduled automations like GAIA?",
+      "answer": "Yes. Its features page lists automations that run prompts on a schedule or from a webhook. GAIA workflows also run on a schedule, and can start when something happens in a connected app, such as a new Gmail message, a calendar event, a GitHub issue, a Slack message or a Linear ticket."
+    },
+    {
+      "question": "Which is better for running a private AI with local models?",
+      "answer": "Open WebUI. It is built to run entirely offline with Ollama and has a much larger community. GAIA can use local Ollama too, and its memory search runs locally, but its focus is acting across your email, calendar and todos rather than being a general model interface."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "startup-founders",
+    "indie-hackers"
+  ]
+}

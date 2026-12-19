@@ -7,31 +7,9 @@ import FAQAccordion from "@/components/seo/FAQAccordion";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import PersonaSEOSection from "@/features/landing/components/sections/PersonaSEOSection";
+import { INBOX_ZERO_FAQS } from "@/features/landing/data/landingFaqs";
 
 const ease = [0.22, 1, 0.36, 1] as const;
-
-const faqs = [
-  {
-    question: "Does GAIA read my emails?",
-    answer:
-      "Yes. That's how it triages them. GAIA reads the subject, sender, and body of each email to classify urgency and draft replies. On the self-hosted tier, this processing happens entirely on your own server. On the cloud tier, emails are processed securely and never used to improve our services. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy.",
-  },
-  {
-    question: "Can I customize how GAIA triages my inbox?",
-    answer:
-      "Yes. You can define custom rules in natural language, for example, 'anything from my investors is always urgent' or 'newsletters go straight to archive.' GAIA learns your preferences over time and applies them consistently.",
-  },
-  {
-    question: "Will GAIA accidentally delete important emails?",
-    answer:
-      "GAIA never deletes emails. It labels and archives, which means everything is still there, just organized. The archive operation in Gmail moves emails out of your inbox but keeps them fully accessible. You can always find an archived email via search.",
-  },
-  {
-    question: "Does this work with Google Workspace?",
-    answer:
-      "Yes. GAIA connects to Gmail via the official Google OAuth integration and works with both personal Gmail accounts and Google Workspace (formerly G Suite) accounts. Enterprise Workspace accounts may require admin approval for the OAuth connection.",
-  },
-];
 
 const triageSteps = [
   {
@@ -341,7 +319,7 @@ export default function InboxZeroAiClient() {
         <p className="mb-10 text-center text-zinc-400">
           Common questions about GAIA&apos;s AI email triage.
         </p>
-        <FAQAccordion faqs={faqs} />
+        <FAQAccordion faqs={INBOX_ZERO_FAQS} />
       </section>
 
       {/* PersonaSEO Section */}
@@ -364,7 +342,7 @@ export default function InboxZeroAiClient() {
           title: t.headline,
           description: t.description,
         }))}
-        faqs={faqs}
+        faqs={INBOX_ZERO_FAQS}
         relatedRoles={[
           {
             href: "/ai-chief-of-staff",

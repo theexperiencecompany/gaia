@@ -269,6 +269,7 @@
 @source "../../../lib/electron/api.ts";
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
+@source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../lib/websocket/useWebSocketConnection.ts";
 @source "../../../lib/websocket/WebSocketManager.ts";
 @source "../../../services/api/notifications.ts";
@@ -315,6 +316,7 @@
 @source "../../../../../../libs/shared/ts/src/conversation/history.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/idTaken.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/index.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/kinds.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/live.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/liveStore.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/observation.ts";
