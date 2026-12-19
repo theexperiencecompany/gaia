@@ -894,7 +894,7 @@ class TestActions:
 
     async def test_a_fire_on_a_mail_thread_todo_moves_its_expiry_a_week_out(self, deps) -> None:
         """Founder rule (Dec 14): each new email on a thread moves the todo's close-by date a week out."""
-        deps.repo.find_active_by_user_and_trigger.return_value = [
+        deps.subscribers[:] = [
             _todo(external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"))
         ]
         before = datetime.now(UTC)
