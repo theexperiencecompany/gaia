@@ -21,14 +21,20 @@ depends_on: str | Sequence[str] | None = None
 _DOWN_SINCE = "When its app first did not answer, in the run it has not answered"
 
 
+def _breaking(rule: str, statement: str) -> None:
+    """Run a drop squawk flags for old clients: the code that read it ships with this revision."""
+    op.execute(f"-- squawk-ignore {rule}\n{statement}")
+
+
 def _status(members: str) -> None:
-    op.drop_constraint(op.f("scouts_status_check"), "scouts", type_="check")
+    _breaking("ban-drop-constraint", "ALTER TABLE scouts DROP CONSTRAINT scouts_status_check")
     op.create_check_constraint(op.f("scouts_status_check"), "scouts", f"status IN ({members})")
 
 
 def _read_issue(members: str) -> None:
-    op.drop_constraint(
-        op.f("user_integrations_read_issue_check"), "user_integrations", type_="check"
+    _breaking(
+        "ban-drop-constraint",
+        "ALTER TABLE user_integrations DROP CONSTRAINT user_integrations_read_issue_check",
     )
     op.create_check_constraint(
         op.f("user_integrations_read_issue_check"),
@@ -41,15 +47,13 @@ def upgrade() -> None:
     # A failed learn relearns at its next prep under the new rules; nothing it held is kept.
     op.execute("DELETE FROM scouts WHERE status = 'learn_failed'")
     _status("'broken', 'utility', 'watching'")
-    op.drop_column("scouts", "failed_learns")
-    op.drop_column("scouts", "next_learn_at")
-    op.drop_column("scouts", "failed_replays")
+    for column in ("failed_learns", "next_learn_at", "failed_replays"):
+        _breaking("ban-drop-column", f"ALTER TABLE scouts DROP COLUMN {column}")
     op.add_column(
         "scouts",
         sa.Column("down_since", sa.DateTime(timezone=True), nullable=True, comment=_DOWN_SINCE),
     )
-    op.drop_index("ix_scout_recipe_failures_user_id", table_name="scout_recipe_failures")
-    op.drop_table("scout_recipe_failures")
+    _breaking("ban-drop-table", "DROP TABLE scout_recipe_failures")
     _read_issue("'connect_failed', 'down', 'no_read_tools', 'not_shared', 'read_failed'")
 
 
