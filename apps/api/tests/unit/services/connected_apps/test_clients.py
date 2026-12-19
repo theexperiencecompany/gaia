@@ -13,7 +13,7 @@ from mcp.shared.auth import OAuthClientInformationFull
 import pytest
 
 from app.config.settings import settings
-from app.constants.connected_apps import CIMD_DOCUMENT_TTL
+from app.constants.connected_apps import CIMD_DOCUMENT_TTL, UNUSED_CLIENT_RETENTION
 from app.models.connected_app_models import ConnectedAppClientDocument
 from app.services.connected_apps import clients
 from app.utils import url_safety
@@ -266,3 +266,20 @@ async def test_a_failed_dns_lookup_is_an_outage_that_serves_the_stored_copy(
 
     with patch.object(url_safety, "_resolve", side_effect=socket.gaierror("temporary failure")):
         assert await clients.get_client(DOCUMENT) == stored
+
+
+@pytest.mark.regression
+async def test_a_document_fetch_forgets_apps_unused_past_the_retention(
+    client_store: InMemoryConnectedAppClients,
+) -> None:
+    unused = "https://gone.example/oauth/client.json"
+    client_store.add(
+        client_row(unused).model_copy(
+            update={"refreshed_at": NOON_UTC - UNUSED_CLIENT_RETENTION - timedelta(minutes=1)}
+        )
+    )
+
+    with _serving("Claude"):
+        await clients.get_client(DOCUMENT)
+
+    assert set(client_store.rows) == {DOCUMENT}

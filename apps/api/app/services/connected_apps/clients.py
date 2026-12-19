@@ -92,10 +92,9 @@ async def get_client(client_id: str) -> ConnectedAppClientDocument | None:
 
 @unit_of_work
 async def register_dcr_client(client: OAuthClientInformationFull) -> None:
-    """Store a registration the library validated and minted, then prune unused clients.
+    """Store a registration the library validated and minted.
 
     Only the secret's hash is stored; the library returns the secret to the app once.
-    Pruning on the one path that grows the table bounds it by registrations themselves.
     """
     if client.client_id is None or client.client_id_issued_at is None:
         raise ClientNotRegistrable("registration has no client_id or issue time")
@@ -113,7 +112,6 @@ async def register_dcr_client(client: OAuthClientInformationFull) -> None:
         else hash_client_secret(client.client_secret),
         issued_at=datetime.fromtimestamp(client.client_id_issued_at, UTC),
     )
-    await prune_unused_clients()
 
 
 async def prune_unused_clients() -> list[str]:
@@ -165,6 +163,7 @@ def _host_of(url: str) -> str:
     return parsed.hostname or parsed.scheme
 
 
+@unit_of_work
 async def _store(
     client_id: str,
     metadata: OAuthClientMetadata,
@@ -172,6 +171,8 @@ async def _store(
     client_secret_hash: str | None,
     issued_at: datetime,
 ) -> ConnectedAppClientDocument:
+    """Store an app and prune unused ones: pruning on every write that grows the table bounds it."""
+    await prune_unused_clients()
     now = datetime.now(UTC)
     # Two first fetches of one document race to the same row; the upsert keeps the first issue time.
     return await connected_app_client_repository.store(
