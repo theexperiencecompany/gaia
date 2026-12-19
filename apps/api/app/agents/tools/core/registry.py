@@ -146,18 +146,7 @@ class Tool:
 
 @dataclass(frozen=True)
 class WholeCategory:
-    """Every tool of a category, including tools added to it later, except the withheld ones."""
-
-    withheld: frozenset[str] = frozenset()
-
-    def includes(self, tool_name: str) -> bool:
-        """Whether the declaration covers this tool of the category."""
-        return tool_name not in self.withheld
-
-
-#: Every provider toolkit (Composio, per-user MCP) is the user's own integration, so whole.
-#: TWITTER_CUSTOM_SCHEDULE_TWEET answers "Tweet scheduled" and schedules nothing.
-PROVIDER_TOOLKIT_EXPOSURE = WholeCategory(withheld=frozenset({"TWITTER_CUSTOM_SCHEDULE_TWEET"}))
+    """Every tool of a category, including tools added to it later."""
 
 
 @dataclass(frozen=True)
@@ -249,9 +238,7 @@ class ToolCategory:
 
     def exposes(self, tool_name: str) -> bool:
         """Whether an outside app may call this category's tool."""
-        if isinstance(self.external_tools, WholeCategory):
-            return self.external_tools.includes(tool_name)
-        return tool_name in self.external_tools
+        return isinstance(self.external_tools, WholeCategory) or tool_name in self.external_tools
 
     def add_tool(
         self,
@@ -763,7 +750,8 @@ class ToolRegistry:
                 integration_name=toolkit_name,
                 is_delegated=True,
                 space=space_name,
-                external_tools=PROVIDER_TOOLKIT_EXPOSURE,
+                # A provider toolkit is the user's own integration, so an app may reach all of it.
+                external_tools=WholeCategory(),
             ),
             risk=CategoryRisk(
                 read_tools=None,

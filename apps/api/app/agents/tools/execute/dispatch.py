@@ -188,6 +188,20 @@ async def _refusal(
     return await effect_refusal(space.effect, resolved.name, resolved)
 
 
+async def _ticket_or_refuse(
+    tool_name: str,
+    user_id: str | None,
+    data: dict[str, object],
+    config: RunnableConfig,
+    space: ToolSpace,
+) -> ToolExecutionResult:
+    """Run a ticket call, or refuse it to a caller that may not redeem one."""
+    refusal = await _ticket_refusal(tool_name, space)
+    if refusal is not None:
+        return _failure(user_id, tool_name, refusal)
+    return await _dispatch_ticket(user_id=user_id, tool_name=tool_name, data=data, config=config)
+
+
 async def _ticket_refusal(tool_name: str, space: ToolSpace) -> DispatchError | None:
     """Refuse a ticket operation to a caller with no conversation, or one that may only read."""
     if space.exposure is Exposure.EXTERNAL:
@@ -301,15 +315,7 @@ async def dispatch_tool(
     space is the caller's reach and allowed effect (see ToolSpace).
     """
     if tool_name in TICKET_NAMES:
-        refusal = await _ticket_refusal(tool_name, space)
-        if refusal is not None:
-            return _failure(user_id, tool_name, refusal)
-        return await _dispatch_ticket(
-            user_id=user_id,
-            tool_name=tool_name,
-            data=data,
-            config=config,
-        )
+        return await _ticket_or_refuse(tool_name, user_id, data, config, space)
     resolved = await resolve_tool(user_id, tool_name)
     if resolved is None:
         log.warning(f"{LogTag.TOOL} execute: unknown tool", tool_name=tool_name)

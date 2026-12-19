@@ -17,11 +17,7 @@ from typing import NamedTuple
 
 from langchain_core.tools import BaseTool
 
-from app.agents.tools.core.registry import (
-    PROVIDER_TOOLKIT_EXPOSURE,
-    ToolRegistry,
-    get_tool_registry,
-)
+from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
 from app.constants.execute import (
     COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS,
     TICKET_NAMES,
@@ -46,8 +42,8 @@ class ResolvedTool(NamedTuple):
     # whose shape every user shares (a published MCP is one integration, shared by subscribers).
     mcp_integration_id: str | None = None
     declared_effect: ToolEffect | None = None
-    # Whether an outside app may call it: its registry category's declaration, and
-    # PROVIDER_TOOLKIT_EXPOSURE for a per-user MCP or on-demand Composio tool.
+    # Whether an outside app may call it: its registry category's declaration; always for a
+    # per-user MCP or on-demand Composio tool, which is the user's own integration.
     exposed: bool = False
 
 
@@ -143,7 +139,7 @@ async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool
                 tool=tool,
                 is_integration=True,
                 mcp_integration_id=owner.integration_id,
-                exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool.name),
+                exposed=True,
             )
     return None
 
@@ -156,7 +152,7 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
             name=tool_name,
             tool=cached,
             is_integration=True,
-            exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool_name),
+            exposed=True,
         )
     # Anything else cannot be a Composio slug, and asking Composio for it
     # costs a network round-trip per model typo.
@@ -175,7 +171,7 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
                 name=tool.name,
                 tool=tool,
                 is_integration=True,
-                exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool.name),
+                exposed=True,
             )
     if len(_unknown_composio_slugs) >= UNKNOWN_CATALOG_SLUG_CACHE_MAX:
         _unknown_composio_slugs.clear()
