@@ -152,8 +152,5 @@ ACCOUNT_PERSON_KEYS: Final[frozenset[str]] = frozenset({"email", "username", "us
 #: Keys an app identifies a person object by, beyond its name: the user is matched on these too.
 PERSON_ID_KEYS: Final[tuple[str, ...]] = ("id", "user_id", "login", "username", "email")
 
-#: Stored as a scout playbook's result brief: a scout is never narrated.
-SCOUT_RESULT_BRIEF: Final[str] = "Replayed without narration; its items become brief signals."
-
 #: What a learn run's graph is metered and logged as.
 SCOUT_AGENT_NAME: Final[str] = "brief_scout"

@@ -155,12 +155,6 @@ def _meeting_reminder_recipe() -> PlaybookBody:
     return PlaybookBody(
         description="Look up the event that is about to start, then write a short heads-up.",
         steps=[_get_triggering_event()],
-        result_brief=(
-            "Write a 2-3 line heads-up for the event the event step returned: its title, "
-            "when it starts in the user's local time, and its video join link or location "
-            "if it has one (say plainly if it has neither). It is a heads-up, not a briefing. "
-            "Never mention workflows, shortcuts or steps."
-        ),
     )
 
 
@@ -199,14 +193,6 @@ def _meeting_prep_recipe() -> PlaybookBody:
                 },
             ),
         ],
-        result_brief=(
-            "If the event is a solo personal one (gym, lunch, focus time, no other attendees), "
-            "say in one line that no briefing is needed. Otherwise write a structured brief "
-            "from the event, memory and research steps: (1) who the user is meeting and the "
-            "key context about them, (2) suggested agenda or talking points, (3) open action "
-            "items to raise, (4) relevant background from past interactions, (5) the join link "
-            "or location. Never mention workflows, shortcuts or steps."
-        ),
     )
 
 

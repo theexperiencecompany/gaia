@@ -98,7 +98,6 @@ def _build(calls: Sequence[RecordedCall], picks: Sequence[Mapping[str, object]])
     return build_playbook(
         "d",
         [PlaybookPick.model_validate(pick) for pick in picks],
-        "r",
         record_entries(calls, EXCLUDED),
     )
 
@@ -403,7 +402,6 @@ def test_a_rewrite_never_silently_drops_an_action_the_playbook_took(data: st.Dat
     rewrite = build_playbook(
         "d",
         [PlaybookPick.model_validate(pick) for pick in kept],
-        "r",
         record_entries(run.calls, EXCLUDED),
         replaces=stored.steps,
     )
@@ -423,7 +421,6 @@ def test_a_rewrite_of_the_same_calls_is_accepted(run: _Run) -> None:
     rewrite = build_playbook(
         "d",
         [PlaybookPick.model_validate(pick) for pick in run.picks],
-        "r",
         record_entries(run.calls, EXCLUDED),
         replaces=stored.steps,
     )
@@ -823,7 +820,6 @@ def test_a_rewrite_that_drops_a_notification_is_refused_with_the_way_out() -> No
     rewrite = build_playbook(
         "d",
         [PlaybookPick(call="web_search_tool#1")],
-        "r",
         record_entries(calls, EXCLUDED),
         replaces=stored.steps,
     )
@@ -849,7 +845,6 @@ def test_a_rewrite_may_drop_a_read_and_change_how_an_action_runs() -> None:
     rewrite = build_playbook(
         "d",
         [PlaybookPick(call="send_notification#2")],
-        "r",
         record_entries(calls, EXCLUDED),
         replaces=stored.steps,
     )

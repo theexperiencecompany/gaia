@@ -50,12 +50,11 @@ def entries(record: Sequence[RecordedCall], record_len: int) -> list[RecordEntry
 async def replay(
     description: str,
     picks: Sequence[PlaybookPick],
-    result_brief: str,
     record: Sequence[RecordEntry],
     replaces: Sequence[ToolStep | ForEachStep] = (),
 ) -> Outcome:
     """Build and validate one attempt's picks against a registry made from its record."""
-    built = build_playbook(description, picks, result_brief, record, replaces=replaces)
+    built = build_playbook(description, picks, record, replaces=replaces)
     if built.body is None:
         return Outcome(issues=built.issues)
     registry = _Registry(_recorded_tools(record))

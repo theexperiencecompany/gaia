@@ -85,7 +85,11 @@ from app.services.workflow.notifications import WorkflowRunResult
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.lifecycle import HEAL_STATUSES
 from app.services.workflow.playbook.metrics import REPLAY_STATUSES
-from app.services.workflow.playbook.runner import FALLBACK_LINE_MAX_CHARS, PlaybookRunResult
+from app.services.workflow.playbook.runner import (
+    FALLBACK_LINE_MAX_CHARS,
+    PlaybookRunResult,
+    ReplayFire,
+)
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.timezone import Timezone
 from app.workers.tasks.workflow_tasks import (
@@ -172,7 +176,6 @@ def _playbook(workflow: Workflow, *, stale: bool = False) -> PlaybookDocument:
         ),
         description="Mail the day's agenda",
         steps=[ToolStep(id="events", tool="list_events", args={})],
-        result_brief="Say what happened.",
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
@@ -2521,7 +2524,8 @@ class TestTheReplayRunsAsTheWorkflowsOwnerInItsOwnConversation:
                 ),
                 conversation_id="conv_1",
                 stream_id=harness.work_started.await_args.args[2],
-                trigger=context,
+                # The workflow's own words decide how the replay's result reads.
+                fire=ReplayFire(trigger=context, instructions="Mail me today's agenda"),
             )
         ]
 

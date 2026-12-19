@@ -2568,7 +2568,6 @@ def _playbook(user_id: str) -> PlaybookDocument:
             ToolStep(id="fetch", tool="GMAIL_FETCH_EMAILS", args={}),
             ToolStep(id="send", tool="GMAIL_SEND_EMAIL", args={}),
         ],
-        result_brief="s",
         created_at=now,
         updated_at=now,
     )

@@ -87,7 +87,6 @@ def _verdict(run: CorpusRun, attempt: CorpusAttempt) -> tuple[Verdict, list[Play
         replay(
             str(attempt.written.get("description") or ""),
             attempt.picks,
-            str(attempt.written.get("result_brief") or ""),
             entries(run.record, attempt.record_len),
             run.replaces,
         )

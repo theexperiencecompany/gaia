@@ -374,7 +374,6 @@ class PlaybookRow(Base):
         nullable=False,
         comment="The authored steps (tool and for_each union, nested), replaced whole per revision",
     )
-    result_brief: Mapped[str] = mapped_column(Text, nullable=False)
     workflow_hash: Mapped[str] = mapped_column(Text, nullable=False)
     #: The run that wrote it, so its own later decline is not a second decision; NULL for a recipe.
     authored_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
