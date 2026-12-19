@@ -154,15 +154,15 @@ def prose_records(text: str) -> list[dict[str, object]]:
     tagged = _tag_records(text)
     if tagged:
         return tagged
-    sections: list[dict[str, object]] = []
+    sections: list[tuple[str, list[str]]] = []
     for line in text.splitlines():
         heading = _HEADING.match(line)
         if heading is not None:
-            sections.append({"title": heading.group("title").strip(), "text": ""})
+            sections.append((heading.group("title").strip(), []))
         elif sections and line.strip():
-            sections[-1]["text"] = f"{sections[-1]['text']} {line.strip()}".strip()
+            sections[-1][1].append(line.strip())
     if sections:
-        return sections
+        return [{"title": title, "text": " ".join(lines)} for title, lines in sections]
     paragraphs = [p.strip() for p in _PARAGRAPH_BREAK.split(text) if p.strip()]
     if len(paragraphs) < _MIN_PROSE_UNITS:
         return []
