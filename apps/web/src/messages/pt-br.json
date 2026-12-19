@@ -81,6 +81,7 @@
     "category_meta_title": "{category}: GAIA contra {count} ferramentas",
     "category_meta_description": "O GAIA lado a lado com {count} ferramentas de {category}: recursos, preços e onde cada uma se encaixa, para você escolher a ferramenta certa.",
     "category_ai_assistants": "Assistentes de IA",
+    "category_self_hosted_ai": "IA auto-hospedada",
     "category_automation": "Automação",
     "category_task_management": "Gestão de tarefas",
     "category_project_management": "Gestão de projetos",

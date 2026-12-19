@@ -1,8 +1,8 @@
 {
   "slug": "idempotency",
   "term": "Idempotency",
-  "metaTitle": "What Is Idempotency? Safe Retries and Duplicate Events",
-  "metaDescription": "Idempotency means running an operation twice gives the same result as once. See why it matters for email automation and what GAIA does with a duplicate event.",
+  "metaTitle": "Idempotency Meaning: Safe Retries and Duplicate Events",
+  "metaDescription": "Idempotency means running an operation many times gives the same result as running it once, so retries are safe. Why it matters for email automation.",
   "definition": "Idempotency is a property of an operation where executing it multiple times produces the same result as executing it once — making it safe to retry without causing unintended side effects.",
   "extendedDescription": "Idempotency is critical for reliable distributed systems and automation. Networks fail, servers restart, and messages get delivered multiple times. Without idempotency, a payment might be charged twice, an email sent three times, or a task created multiple times — all from a single user action that triggered retry logic.\n\nIdempotent operations can be safely retried. GET requests in REST are idempotent (reading data multiple times returns the same result). PUT requests are designed to be idempotent (setting a value to X multiple times leaves X). POST requests are typically not idempotent (creating a resource multiple times creates multiple resources).\n\nImplementing idempotency requires design choices: using idempotency keys (unique identifiers for each operation that prevent re-processing), storing operation results and returning cached results for duplicate requests, and designing side effects that check whether the action has already occurred.\n\nFor AI automation systems like GAIA that handle webhooks, retries, and background job execution, idempotency is essential. If GAIA receives the same 'new email' webhook twice (a common occurrence), it should create the task exactly once, not twice.",
   "keywords": [

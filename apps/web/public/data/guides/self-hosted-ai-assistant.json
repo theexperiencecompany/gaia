@@ -1,0 +1,130 @@
+{
+  "slug": "self-hosted-ai-assistant",
+  "metaTitle": "Self-Hosted AI Assistant: Run GAIA on Your Server",
+  "metaDescription": "Run a personal AI assistant on your own server: email triage, calendar and workflows with your own model keys or a local Ollama model. Setup, needs and limits.",
+  "keywords": [
+    "self hosted ai assistant",
+    "self-hosted ai assistant",
+    "self hosted ai",
+    "self hosted personal ai assistant",
+    "self hosted ai benefits",
+    "self hosted ai platform",
+    "open source ai assistant self hosted",
+    "ai assistant on your own server",
+    "self hosted email assistant"
+  ],
+  "breadcrumbName": "Self-Hosted AI Assistant",
+  "heading": "A self-hosted AI assistant that does real work",
+  "answer": "A self-hosted AI assistant runs on hardware you control, with your own model keys. GAIA installs with two commands, keeps chats and memory in Docker volumes on your server, and can run its chat model on a local Ollama server.",
+  "sections": [
+    {
+      "heading": "What you get when you host it yourself",
+      "paragraphs": [
+        "The self-hosted version runs the same code as the cloud service. It triages email, manages your calendar, keeps todos, remembers your context and runs workflows on a schedule or when something happens in a connected app. There are no plans or usage limits: every account on your server gets every feature.",
+        "Chats, memory, files and settings live in Docker volumes on your machine, and nothing is sent to GAIA's team. You add the AI provider keys yourself in Settings, and GAIA stores them encrypted with your instance's own secret."
+      ]
+    },
+    {
+      "heading": "Which AI model it runs on",
+      "paragraphs": [
+        "Pick one provider to start: OpenAI, OpenRouter, Google Gemini, any OpenAI-compatible gateway, or Ollama running on your own machine with no key. Memory search runs locally with a model baked into the image, so a self-hosted setup can run without any hosted AI provider at all."
+      ]
+    },
+    {
+      "heading": "How your apps connect",
+      "paragraphs": [
+        "Gmail, Google Calendar, Outlook, Slack, Notion and the other app integrations connect through your own Composio project, which holds the app sign-ins and makes the API calls. MCP servers connect directly and need no key. If you want no third party in the path, use MCP servers and skip the app integrations."
+      ]
+    },
+    {
+      "heading": "Chat with it outside the browser",
+      "paragraphs": [
+        "Your own server can run Telegram, Discord and Slack bots, so you can message your assistant from the apps you already use. The desktop app for macOS, Windows and Linux signs in to your own server address too."
+      ]
+    }
+  ],
+  "steps": {
+    "heading": "Install GAIA on your own server",
+    "items": [
+      {
+        "name": "Check the machine",
+        "text": "Docker, 8 GB of RAM, 2 or more CPU cores and 20 GB of free disk. If Docker is missing, the installer offers to install it."
+      },
+      {
+        "name": "Install the CLI",
+        "text": "Run curl -fsSL https://heygaia.io/install.sh | sh in a terminal."
+      },
+      {
+        "name": "Start GAIA",
+        "text": "Run gaia up. It pulls the images, starts the containers and opens the setup page in your browser."
+      },
+      {
+        "name": "Finish setup in the browser",
+        "text": "Create the admin account and paste a key for an AI provider, or point GAIA at a local Ollama server."
+      },
+      {
+        "name": "Keep it current",
+        "text": "Run gaia update to update, gaia backup to back up and gaia doctor when something looks wrong."
+      }
+    ]
+  },
+  "limits": {
+    "heading": "What self-hosted GAIA does not do",
+    "items": [
+      "Voice conversations and browser automation are not available on self-host; reading web pages still works.",
+      "WhatsApp and iMessage chat are part of the hosted service only. Self-host runs the Telegram, Discord and Slack bots.",
+      "App integrations go through your own Composio project, so those app calls leave your server.",
+      "It is source-available under the PolyForm Noncommercial license, not OSI open source. Self-hosting is free for personal and other noncommercial use; a business running it needs an enterprise license."
+    ]
+  },
+  "faqs": [
+    {
+      "question": "Can I self-host an AI assistant for email and calendar?",
+      "answer": "Yes. Self-hosted GAIA reads and drafts email in Gmail or Outlook, manages Google Calendar or Outlook events and runs workflows across your apps, with the app connections going through your own Composio project."
+    },
+    {
+      "question": "Can a self-hosted AI assistant run without the cloud?",
+      "answer": "The assistant can. Point it at a local Ollama server and chat runs on your hardware, and memory search is already local. App integrations still reach those apps' own APIs, which are online services."
+    },
+    {
+      "question": "What hardware does a self-hosted AI assistant need?",
+      "answer": "Docker, 8 GB of RAM, 2 or more CPU cores and 20 GB of free disk. Running a large local model through Ollama needs more, depending on the model."
+    },
+    {
+      "question": "What does self-hosting GAIA cost?",
+      "answer": "Self-hosting is free for personal and other noncommercial use under the PolyForm Noncommercial license; you pay only for your server and any model API you use. A business running GAIA needs an enterprise license."
+    },
+    {
+      "question": "How does GAIA compare with OpenClaw for self-hosting?",
+      "answer": "Both run on your own machine. GAIA installs as a set of Docker containers with one command and a browser setup, includes email triage, calendar and workflow features out of the box, and updates with gaia update."
+    }
+  ],
+  "related": [
+    {
+      "href": "/open-source-ai-assistant",
+      "label": "Open source AI assistant",
+      "description": "What source-available means for GAIA, and what the license allows."
+    },
+    {
+      "href": "/compare/openclaw",
+      "label": "GAIA vs OpenClaw",
+      "description": "Two assistants you can run yourself, side by side."
+    },
+    {
+      "href": "/ai-email-assistant",
+      "label": "AI email assistant",
+      "description": "How GAIA triages your inbox and drafts replies."
+    },
+    {
+      "href": "/ai-desktop-assistant",
+      "label": "AI desktop assistant",
+      "description": "The desktop app for macOS, Windows and Linux."
+    },
+    {
+      "href": "/learn/local-llm",
+      "label": "What is a local LLM?",
+      "description": "Running a model on your own hardware, and the trade-offs."
+    }
+  ],
+  "updated": "2026-12-18"
+}

@@ -223,6 +223,9 @@ backend = [
 # The TLA+ protocol models under verification/python-protocols: tla-py translates them and runs TLC.
 verification = ["tla-py"]
 
+# CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
+contracts = ["crosshair-tool==0.0.118"]
+
 [tool.uv.sources]
 gaia-shared = { workspace = true }
 gaia-db-migration = { workspace = true }
