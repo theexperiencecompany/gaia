@@ -37,6 +37,7 @@ from app.api.v1.endpoints import (
     mcp_proxy,
     members,
     memory,
+    mobile_auth,
     models,
     notes,
     notification,
@@ -92,6 +93,7 @@ router.include_router(calendar.router, tags=["Calendar"])
 router.include_router(notes.router, tags=["Notes/Memories"])
 router.include_router(memory.router, tags=["Memory"], prefix="/memory")
 router.include_router(oauth.router, prefix="/oauth", tags=["OAuth"])
+router.include_router(mobile_auth.router, tags=["Mobile Auth"])
 # Hosted production mounts none of these: it exposes no password registration,
 # no instance membership, and no runtime credential store.
 if settings.deployment.local_auth:

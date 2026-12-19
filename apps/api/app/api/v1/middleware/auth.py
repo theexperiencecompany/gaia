@@ -195,6 +195,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/oauth/workos/callback",
             "/api/v1/oauth/workos/mobile/callback",
             "/api/v1/oauth/workos/desktop/callback",
+            # QR mobile login claim: unauthenticated by design — the single-use,
+            # short-lived code stored in Redis authenticates the phone itself.
+            "/api/v1/mobile-auth/qr/claim",
             "/health",
             "/api/v1/bot",
             "/api/v1/webhook",

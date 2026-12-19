@@ -1,108 +1,122 @@
 import { ApiError, REQUEST_ID_HEADER } from "@gaia/shared/api/apiError";
 import { getUserTimezone } from "@gaia/shared/api/timezone";
-import {
-  clearAuthData,
-  getAuthToken,
-} from "@/features/auth/utils/auth-storage";
-import { API_BASE_URL, CLIENT_TYPE_HEADERS } from "./constants";
-
-// Callback for any 401 Unauthorized response, wired up by AuthProvider via
-// setOnUnauthorized() so the auth layer can clear credentials and redirect to
-// login without a circular dependency between api.ts and the React context.
-let onUnauthorizedCallback: (() => void) | null = null;
-
-export function setOnUnauthorized(callback: () => void): void {
-  onUnauthorizedCallback = callback;
-}
-
-interface ApiOptions {
-  silent?: boolean;
-}
-
-interface RequestConfig {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  url: string;
-  data?: unknown;
-  options?: ApiOptions;
-}
+import { apiUrl, CLIENT_TYPE_HEADERS, CLOUD_API_ORIGIN } from "./constants";
+import { currentSession, useSessionStore } from "./session";
+import { deleteStoredSession } from "./session-storage";
 
 export { ApiError };
 
-async function request<T = unknown>(config: RequestConfig): Promise<T> {
-  const { method, url, data, options: _options = {} } = config;
+interface Credentials {
+  token?: string | null;
+  devUser?: string | null;
+}
 
-  const token = await getAuthToken();
-  if (!token) {
-    throw new Error("Not authenticated");
-  }
+export interface ApiRequestOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  origin?: string;
+  signal?: AbortSignal;
+  /** Pass explicit credentials for unauthenticated calls (e.g. claiming a QR code). */
+  credentials?: Credentials;
+  /** Skip the global sign-out on 401 (login attempts handle their own failure). */
+  skipAuthFailure?: boolean;
+}
 
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/json",
+export function getApiOrigin(): string {
+  return currentSession()?.origin ?? CLOUD_API_ORIGIN;
+}
+
+export function buildAuthHeaders(
+  credentials?: Credentials,
+): Record<string, string> {
+  const session = currentSession();
+  const token = credentials ? credentials.token : session?.token;
+  const devUser = credentials ? credentials.devUser : session?.devUser;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (devUser) headers["X-Dev-User"] = devUser;
+  return {
+    ...headers,
     "x-timezone": getUserTimezone(),
     ...CLIENT_TYPE_HEADERS,
   };
+}
 
-  if (data && !(data instanceof FormData)) {
-    headers["Content-Type"] = "application/json";
+export async function apiRequest<T = unknown>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<T> {
+  const {
+    method = "GET",
+    body,
+    signal,
+    credentials,
+    skipAuthFailure = false,
+  } = options;
+  const origin = options.origin ?? getApiOrigin();
+  const headers = buildAuthHeaders(credentials);
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path, origin), {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if ((error as { name?: string })?.name === "AbortError") throw error;
+    throw new ApiError(
+      "Could not reach Gaia. Check your connection and try again.",
+      0,
+    );
   }
-
-  const fetchConfig: RequestInit = {
-    method,
-    headers,
-    credentials: "include",
-  };
-
-  if (data) {
-    fetchConfig.body = data instanceof FormData ? data : JSON.stringify(data);
-  }
-
-  const fullUrl = `${API_BASE_URL}${url}`;
-  const response = await fetch(fullUrl, fetchConfig);
 
   if (!response.ok) {
-    // Expired / revoked token — clear local credentials and notify the app.
-    if (response.status === 401) {
-      await clearAuthData();
-      onUnauthorizedCallback?.();
+    if (response.status === 401 && !skipAuthFailure && !credentials) {
+      await deleteStoredSession();
+      useSessionStore.getState().setSignedOut();
     }
-
     const errorText = await response.text();
-    console.warn(`[API] ${method} ${url} → ${response.status}: ${errorText}`);
-    let body: unknown = errorText;
+    let parsed: unknown = errorText;
     try {
-      body = JSON.parse(errorText);
+      parsed = JSON.parse(errorText);
     } catch {
-      // non-JSON error body; the raw text is what the envelope check sees
+      // non-JSON error body; the envelope check reads the raw text
     }
-    throw ApiError.fromBody(response.status, body, {
+    throw ApiError.fromBody(response.status, parsed, {
       requestId: response.headers.get(REQUEST_ID_HEADER) ?? undefined,
     });
   }
 
+  if (response.status === 204) return undefined as T;
   const contentType = response.headers.get("content-type");
-  if (contentType?.includes("application/json")) {
-    return response.json();
-  }
-
+  if (contentType?.includes("application/json")) return response.json();
   return {} as T;
 }
 
-export const apiService = {
-  get: <T = unknown>(url: string, options?: ApiOptions) =>
-    request<T>({ method: "GET", url, options }),
-
-  post: <T = unknown>(url: string, data?: unknown, options?: ApiOptions) =>
-    request<T>({ method: "POST", url, data, options }),
-
-  put: <T = unknown>(url: string, data?: unknown, options?: ApiOptions) =>
-    request<T>({ method: "PUT", url, data, options }),
-
-  patch: <T = unknown>(url: string, data?: unknown, options?: ApiOptions) =>
-    request<T>({ method: "PATCH", url, data, options }),
-
-  delete: <T = unknown>(url: string, data?: unknown, options?: ApiOptions) =>
-    request<T>({ method: "DELETE", url, data, options }),
+export const api = {
+  get: <T = unknown>(path: string, options?: ApiRequestOptions) =>
+    apiRequest<T>(path, { ...options, method: "GET" }),
+  post: <T = unknown>(
+    path: string,
+    body?: unknown,
+    options?: ApiRequestOptions,
+  ) => apiRequest<T>(path, { ...options, method: "POST", body }),
+  put: <T = unknown>(
+    path: string,
+    body?: unknown,
+    options?: ApiRequestOptions,
+  ) => apiRequest<T>(path, { ...options, method: "PUT", body }),
+  patch: <T = unknown>(
+    path: string,
+    body?: unknown,
+    options?: ApiRequestOptions,
+  ) => apiRequest<T>(path, { ...options, method: "PATCH", body }),
+  delete: <T = unknown>(
+    path: string,
+    body?: unknown,
+    options?: ApiRequestOptions,
+  ) => apiRequest<T>(path, { ...options, method: "DELETE", body }),
 };
-
-export { API_BASE_URL };

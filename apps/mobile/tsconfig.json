@@ -4,18 +4,21 @@
     "paths": {
       "@/*": ["./src/*"],
       "@/assets/*": ["./assets/*"],
-      "@icons": ["./src/lib/gaia-icons.tsx"],
+      "@icons": ["./src/components/icons/index.tsx"],
       "@gaia/shared": ["../../libs/shared/ts/src/index.ts"],
       "@gaia/shared/*": ["../../libs/shared/ts/src/*"],
       "@shared/*": ["../../libs/shared/*"]
-    }
+    },
+    "lib": ["ESNext", "DOM"],
+    "types": ["node"]
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "src/uniwind-types.d.ts"
+    "global-css.d.ts",
+    "src/uniwind.d.ts"
   ],
-  "exclude": ["src/**/*.test.ts", "vitest.config.ts"]
+  "exclude": ["node_modules", "ios", "android"]
 }

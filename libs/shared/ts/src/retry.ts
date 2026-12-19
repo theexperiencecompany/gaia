@@ -78,7 +78,7 @@ export function withRetry<T>(
       if (!transient(error)) return false;
       onRetry?.(error, attemptNumber);
       const asked = waitAsked?.(error);
-      if (asked) await new Promise((resolve) => setTimeout(resolve, asked));
+      if (asked) await new Promise<void>((resolve) => setTimeout(() => resolve(), asked));
       return true;
     },
   });

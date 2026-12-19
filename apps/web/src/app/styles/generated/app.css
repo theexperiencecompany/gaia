@@ -124,6 +124,9 @@
 @source "../../../../../../libs/shared/ts/src/index.ts";
 @source "../../../../../../libs/shared/ts/src/retry.ts";
 @source "../../[locale]/layout.tsx";
+@source "../../connect-phone/ConnectPhoneLanding.tsx";
+@source "../../connect-phone/layout.tsx";
+@source "../../connect-phone/page.tsx";
 @source "../../connect/layout.tsx";
 @source "../../connect/page.tsx";
 @source "../../fonts/aeonik.ts";
@@ -233,6 +236,7 @@
 @source "../../../features/first-steps/index.ts";
 @source "../../../features/instructions/index.ts";
 @source "../../../features/memory/constants.ts";
+@source "../../../features/mobile-connect/ConnectPhoneButton.tsx";
 @source "../../../features/notification/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";

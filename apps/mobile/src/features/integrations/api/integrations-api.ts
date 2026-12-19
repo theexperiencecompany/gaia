@@ -1,33 +1,15 @@
-import type { CreateCustomIntegrationResponse } from "@gaia/shared/api/generated";
-
-export type { CreateCustomIntegrationResponse } from "@gaia/shared/api/generated";
-
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import { apiService } from "@/lib/api";
-import { API_ORIGIN } from "@/lib/constants";
+import { api, getApiOrigin } from "@/lib/api";
 import type {
-  CommunityIntegrationsResponse,
-  CommunitySearchParams,
   Integration,
   IntegrationCategoryValue,
-  IntegrationToolApproval,
-  IntegrationToolsResponse,
   MyIntegrationItem,
   MyIntegrationsResponse,
-  PublicIntegrationResponse,
 } from "../types";
 
 WebBrowser.maybeCompleteAuthSession();
 
-// Display order: things needing the user's attention (expired, then created)
-// first, then connected, then the rest of the catalog.
-
-/**
- * Map one catalog entry (`GET /integrations/me`) to the mobile
- * `Integration` UI type. Per-tool schemas are not included here — the detail
- * sheet fetches them on demand via `getIntegrationTools`.
- */
 function toIntegration(item: MyIntegrationItem): Integration {
   return {
     id: item.id,
@@ -50,31 +32,13 @@ function toIntegration(item: MyIntegrationItem): Integration {
   };
 }
 
-/** Fetch the catalog, each integration with its server status. */
 export async function fetchIntegrations(): Promise<Integration[]> {
   try {
-    const response =
-      await apiService.get<MyIntegrationsResponse>("/integrations/me");
-
-    return response.integrations.map(toIntegration);
-  } catch (error) {
-    console.error("Error fetching integrations:", error);
+    const response = await api.get<MyIntegrationsResponse>("/integrations/me");
+    return (response.integrations ?? []).map(toIntegration);
+  } catch {
     return [];
   }
-}
-
-/**
- * Fetch the full tool list for a single integration on demand. The catalog
- * endpoint (`/integrations/me`) only returns `toolCount`, so the detail view
- * loads names/descriptions from here when opened.
- */
-export async function getIntegrationTools(
-  integrationId: string,
-): Promise<IntegrationToolApproval[]> {
-  const response = await apiService.get<IntegrationToolsResponse>(
-    `/integrations/${integrationId}/tools`,
-  );
-  return response.tools;
 }
 
 export interface ConnectIntegrationResult {
@@ -85,26 +49,18 @@ export interface ConnectIntegrationResult {
   toolsCount?: number;
 }
 
-/**
- * Connect an integration via OAuth browser flow.
- */
 export async function connectIntegration(
   integrationId: string,
 ): Promise<ConnectIntegrationResult> {
   try {
     const redirectUri = Linking.createURL("integrations/callback");
-    const authUrl = `${API_ORIGIN}/api/v1/integrations/login/${integrationId}?redirect_path=${encodeURIComponent(redirectUri)}`;
+    const authUrl = `${getApiOrigin()}/api/v1/integrations/login/${encodeURIComponent(integrationId)}?redirect_path=${encodeURIComponent(redirectUri)}`;
     const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
-
-    if (result.type === "success") {
+    if (result.type === "success")
       return { success: true, status: "connected" };
-    } else if (result.type === "cancel") {
-      return { success: false, cancelled: true };
-    } else {
-      return { success: false, error: "Authentication failed" };
-    }
+    if (result.type === "cancel") return { success: false, cancelled: true };
+    return { success: false, error: "Authentication failed" };
   } catch (error) {
-    console.error("Error connecting integration:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Connection failed",
@@ -112,21 +68,16 @@ export async function connectIntegration(
   }
 }
 
-/**
- * Connect an integration using a bearer token (API key).
- * POSTs the token to the backend which persists it and marks the integration connected.
- */
 export async function connectIntegrationWithToken(
   integrationId: string,
   bearerToken: string,
 ): Promise<ConnectIntegrationResult> {
   try {
-    await apiService.post(`/integrations/${integrationId}/token`, {
+    await api.post(`/integrations/${encodeURIComponent(integrationId)}/token`, {
       bearer_token: bearerToken,
     });
     return { success: true, status: "connected" };
   } catch (error) {
-    console.error("Error connecting integration with token:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Connection failed",
@@ -134,86 +85,15 @@ export async function connectIntegrationWithToken(
   }
 }
 
-/**
- * Disconnect an integration using DELETE (matching web behavior)
- */
 export async function disconnectIntegration(
   integrationId: string,
 ): Promise<boolean> {
   try {
-    await apiService.delete(`/integrations/${integrationId}`);
+    await api.delete(`/integrations/${encodeURIComponent(integrationId)}`);
     return true;
-  } catch (error) {
-    console.error("Error disconnecting integration:", error);
+  } catch {
     return false;
   }
-}
-
-export interface CreateCustomIntegrationParams {
-  name: string;
-  description?: string;
-  server_url: string;
-  requires_auth?: boolean;
-  auth_type?: "none" | "oauth" | "bearer";
-  is_public?: boolean;
-  bearer_token?: string;
-}
-
-export interface ConnectionTestResult {
-  status: "connected" | "requires_oauth" | "failed" | "created";
-  toolsCount?: number;
-  oauthUrl?: string;
-  error?: string;
-}
-
-export async function createCustomIntegration(
-  data: CreateCustomIntegrationParams,
-): Promise<CreateCustomIntegrationResponse> {
-  const response = await apiService.post<CreateCustomIntegrationResponse>(
-    "/integrations/custom",
-    data,
-  );
-  return response;
-}
-
-export async function updateCustomIntegration(
-  id: string,
-  data: Partial<CreateCustomIntegrationParams>,
-): Promise<CreateCustomIntegrationResponse> {
-  const response = await apiService.put<CreateCustomIntegrationResponse>(
-    `/integrations/custom/${id}`,
-    data,
-  );
-  return response;
-}
-
-export async function deleteCustomIntegration(id: string): Promise<void> {
-  await apiService.delete(`/integrations/custom/${id}`);
-}
-
-export async function getCommunityIntegrations(
-  params?: CommunitySearchParams,
-): Promise<CommunityIntegrationsResponse> {
-  const searchParams = new URLSearchParams();
-  if (params?.search) searchParams.set("search", params.search);
-  if (params?.category) searchParams.set("category", params.category);
-  if (params?.sort) searchParams.set("sort", params.sort);
-  if (params?.limit != null) searchParams.set("limit", params.limit.toString());
-  if (params?.offset != null)
-    searchParams.set("offset", params.offset.toString());
-
-  const query = searchParams.toString();
-  return apiService.get<CommunityIntegrationsResponse>(
-    `/integrations/community${query ? `?${query}` : ""}`,
-  );
-}
-
-export async function getPublicIntegration(
-  slug: string,
-): Promise<PublicIntegrationResponse> {
-  return apiService.get<PublicIntegrationResponse>(
-    `/integrations/public/${slug}`,
-  );
 }
 
 export async function addPublicIntegration(
@@ -226,62 +106,7 @@ export async function addPublicIntegration(
   message: string;
   toolsCount?: number;
 }> {
-  return apiService.post<{
-    status: string;
-    integrationId: string;
-    name: string;
-    message: string;
-    toolsCount?: number;
-  }>(`/integrations/public/${slug}/add`, {
+  return api.post(`/integrations/public/${encodeURIComponent(slug)}/add`, {
     bearer_token: bearerToken,
   });
 }
-
-export async function searchIntegrations(query: string): Promise<{
-  integrations: PublicIntegrationResponse[];
-  query: string;
-}> {
-  return apiService.get<{
-    integrations: PublicIntegrationResponse[];
-    query: string;
-  }>(`/integrations/search?q=${encodeURIComponent(query)}`);
-}
-
-export async function publishIntegration(integrationId: string): Promise<{
-  message: string;
-  integrationId: string;
-  publicUrl: string;
-}> {
-  return apiService.post<{
-    message: string;
-    integrationId: string;
-    publicUrl: string;
-  }>(`/integrations/custom/${integrationId}/publish`, {});
-}
-
-export async function unpublishIntegration(integrationId: string): Promise<{
-  message: string;
-  integrationId: string;
-}> {
-  return apiService.post<{
-    message: string;
-    integrationId: string;
-  }>(`/integrations/custom/${integrationId}/unpublish`, {});
-}
-
-export const integrationsApi = {
-  fetchIntegrations,
-  getIntegrationTools,
-  connectIntegration,
-  connectIntegrationWithToken,
-  disconnectIntegration,
-  createCustomIntegration,
-  updateCustomIntegration,
-  deleteCustomIntegration,
-  getCommunityIntegrations,
-  getPublicIntegration,
-  addPublicIntegration,
-  searchIntegrations,
-  publishIntegration,
-  unpublishIntegration,
-};
