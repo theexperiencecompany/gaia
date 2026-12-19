@@ -462,6 +462,23 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         assert (kept.subject_name, kept.reply_to) == ("Which database?", None)
         assert await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, kept.waiter_id) == [kept]
 
+    async def test_a_question_keeps_the_integration_whose_sign_in_it_rides_with(
+        self, repo: WaitsRepository
+    ) -> None:
+        kept = await repo.keep(
+            _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
+            WaitUpdate(
+                subject_name="Connect Notion?", stream_id=None, connects_integration="notion"
+            ),
+        )
+
+        assert kept is not None and kept.connects_integration == "notion"
+        again = await repo.keep(
+            _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
+            WaitUpdate(subject_name="Which city?", stream_id=None),
+        )
+        assert again is not None and again.connects_integration is None
+
 
 class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
     async def test_a_users_open_questions_come_oldest_first_narrowed_by_waiter(

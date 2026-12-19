@@ -287,12 +287,12 @@ async def _plan(
     integration_waits = await wait_repository.find_open(
         user_id, WaitCondition.INTEGRATION_CONNECTED
     )
-    sign_ins, covered, skipped = await _sign_in_asks(user_id, taken, integration_waits)
+    sign_ins, signed_out, skipped = await _sign_in_asks(user_id, taken, integration_waits)
     questions = [
         wait
         for wait in taken
         if wait.condition is WaitCondition.QUESTION_ANSWERED
-        and (wait.waiter, wait.waiter_id) not in covered
+        and wait.connects_integration not in signed_out
     ]
     owners = {wait.id: await _owner_of(wait) for wait in questions}
     reports_in_brief = any(
@@ -386,13 +386,13 @@ def _handoff_about(
 
 async def _sign_in_asks(
     user_id: str, taken: list[WaitDocument], integration_waits: list[WaitDocument]
-) -> tuple[list[_Ask], set[tuple[WaiterKind, str]], list[str]]:
-    """Return one ask for each integration newly signed out, the waiters whose sign-in is told, and the connection waits skipped.
+) -> tuple[list[_Ask], set[str], list[str]]:
+    """Return one ask for each integration newly signed out, the integrations whose sign-in is told, and the connection waits skipped.
 
     A connection wait for an integration that reads connected needs no telling: it is skipped,
     never recorded as a sign-in that was told.
-    An integration already told and still signed out is not told again, but its waiters' questions
-    about it are still covered. One that does not read signed out covers nothing.
+    An integration already told and still signed out is not told again, but the questions that ride
+    with it (connects_integration) are still covered. One that does not read signed out covers nothing.
     """
     taken_ids = {wait.id for wait in taken}
     told = {
@@ -409,9 +409,6 @@ async def _sign_in_asks(
         for integration_id in {*told, *fresh}
         if await user_integration_repository.is_expired(user_id, integration_id)
     }
-    covered = {
-        (wait.waiter, wait.waiter_id) for wait in integration_waits if wait.subject_id in signed_out
-    }
     skipped = [
         wait.id
         for wait in taken
@@ -419,4 +416,4 @@ async def _sign_in_asks(
         and wait.subject_id not in signed_out
     ]
     sign_ins = [await _sign_in_ask(waits) for key, waits in fresh.items() if key in signed_out]
-    return sign_ins, covered, skipped
+    return sign_ins, signed_out, skipped

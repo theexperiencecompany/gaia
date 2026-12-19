@@ -79,9 +79,17 @@ async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTu
             conversation_id, user_id=user_id, ids=[message.reply_to]
         )
         replied = found[0].entry if found else None
+    earlier = [entry.entry for entry in logged[:-1]]
+    if isinstance(replied, Reply) and replied.narrates:
+        # The work a reply narrates is read by its task, however long ago it ended.
+        narrated = await conversation_log_repository.read_task_entries(
+            conversation_id, user_id=user_id, through_seq=seq, task_ids=replied.narrates
+        )
+        known = {entry.id for entry in earlier}
+        earlier = [e.entry for e in narrated or [] if e.entry.id not in known] + earlier
     return SaidTurn(
         message=message,
-        before=tuple(entry.entry for entry in logged[:-1]),
+        before=tuple(earlier),
         replied=replied,
         at=logged[-1].at,
     )

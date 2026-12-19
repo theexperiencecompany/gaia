@@ -424,6 +424,8 @@ class WaitRow(Base):
     about: Mapped[str | None] = mapped_column(Text)
     #: The answers a question offered; an answer must be one of them.
     choices: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    #: The integration whose sign-in this question rides with: telling that sign-in covers the question.
+    connects_integration: Mapped[str | None] = mapped_column(Text)
     claimed_by: Mapped[str | None] = mapped_column(Text)
     claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     #: Where the ask stands in reaching the user: queued, held by an ask batch, or told. NULL: not an ask to tell.

@@ -5,9 +5,11 @@ from datetime import UTC, datetime
 import pytest
 
 from app.constants.chat import ConversationSource
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import (
     ApprovalRequested,
     Entry,
+    LoggedEntry,
     Notice,
     Reply,
     UserMessage,
@@ -15,7 +17,13 @@ from app.models.conversation_log_models import (
     WorkOutcome,
 )
 from app.models.hil_models import ApprovalDescription
-from app.services.hil.answer_check import Anchor, Justification, SaidTurn, refusal
+from app.services.hil.answer_check import (
+    Anchor,
+    Justification,
+    SaidTurn,
+    load_said_turn,
+    refusal,
+)
 from app.services.hil.open_items import OpenItem, OpenItemKind
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
@@ -497,3 +505,90 @@ class TestRoundTwoWording:
         assert "more than one" in str(
             refusal(SEND, _why("yes gmail", "named"), said, rivals=(earlier,))
         )
+
+
+class TestLoadSaidTurn:
+    @staticmethod
+    def _log(
+        monkeypatch: pytest.MonkeyPatch, replied: Entry, window: list[LoggedEntry], old: list[Entry]
+    ) -> list[dict[str, object]]:
+        """Serve the window, the replied-to entry and the old work, recording each task read."""
+        task_reads: list[dict[str, object]] = []
+
+        async def read_log(
+            conversation_id: str, *, user_id: str, **kwargs: object
+        ) -> list[LoggedEntry]:
+            if kwargs.get("ids") == ["r1"]:
+                return [LoggedEntry(seq=3, at=NOW, entry=replied)]
+            return window
+
+        async def read_task_entries(
+            conversation_id: str, *, user_id: str, through_seq: int, task_ids: tuple[str, ...]
+        ) -> list[LoggedEntry]:
+            task_reads.append(
+                {
+                    "conversation": conversation_id,
+                    "user": user_id,
+                    "through": through_seq,
+                    "tasks": task_ids,
+                }
+            )
+            return [LoggedEntry(seq=n, at=NOW, entry=entry) for n, entry in enumerate(old, 2)]
+
+        monkeypatch.setattr(conversation_log_repository, "read_log", read_log)
+        monkeypatch.setattr(conversation_log_repository, "read_task_entries", read_task_entries)
+        return task_reads
+
+    async def test_the_work_a_replied_to_narration_covers_is_read_by_its_task_outside_the_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reply to an old narration lost its WorkFinished to the 40-entry window and was refused."""
+        narration = Reply(id="r1", reply_id="rr1", attempt_id="a1", text="…", narrates=("t1",))
+        old_work = WorkFinished(
+            id="wf1", task_id="t1", outcome=WorkOutcome.DONE, report="Which calendar?"
+        )
+        recent = Notice(id="n5", text="Later.", origin="question")
+        recent_too = Notice(id="n6", text="Later still.", origin="question")
+        asked = UserMessage(id="u9", text="Work", reply_to="r1", surface=ConversationSource.WEB)
+        window = [
+            LoggedEntry(seq=80, at=NOW, entry=recent),
+            LoggedEntry(seq=85, at=NOW, entry=recent_too),
+            LoggedEntry(seq=90, at=NOW, entry=asked),
+        ]
+        reads = self._log(monkeypatch, narration, window, [old_work])
+
+        said = await load_said_turn("c1", "u", 90)
+
+        assert said is not None
+        assert said.before == (old_work, recent, recent_too)
+        assert reads == [{"conversation": "c1", "user": "u", "through": 90, "tasks": ("t1",)}]
+
+    async def test_work_already_in_the_window_is_not_listed_twice(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        narration = Reply(id="r1", reply_id="rr1", attempt_id="a1", text="…", narrates=("t1",))
+        work = WorkFinished(id="wf1", task_id="t1", outcome=WorkOutcome.DONE, report="q")
+        asked = UserMessage(id="u9", text="Work", reply_to="r1", surface=ConversationSource.WEB)
+        window = [LoggedEntry(seq=80, at=NOW, entry=work), LoggedEntry(seq=90, at=NOW, entry=asked)]
+        self._log(monkeypatch, narration, window, [work])
+
+        said = await load_said_turn("c1", "u", 90)
+
+        assert said is not None and said.before == (work,)
+
+    @pytest.mark.parametrize(
+        "replied",
+        [
+            Notice(id="r1", text="Which calendar?", origin="question"),
+            Reply(id="r1", reply_id="rr1", attempt_id="a1", text="…"),
+        ],
+        ids=["not-a-narration", "narrating-nothing"],
+    )
+    async def test_a_reply_that_narrates_no_work_reads_no_task(
+        self, monkeypatch: pytest.MonkeyPatch, replied: Entry
+    ) -> None:
+        asked = UserMessage(id="u9", text="Work", reply_to="r1", surface=ConversationSource.WEB)
+        reads = self._log(monkeypatch, replied, [LoggedEntry(seq=90, at=NOW, entry=asked)], [])
+
+        assert await load_said_turn("c1", "u", 90) is not None
+        assert reads == []

@@ -490,12 +490,26 @@ async def test_runs_hitting_an_integration_that_does_not_read_signed_out_tell_no
 
 
 async def test_a_question_about_a_runs_own_sign_in_is_not_a_second_item(world: World) -> None:
-    world.asks = [_ask(1), _signed_out(1)]
+    paired = _ask(1).model_copy(update={"connects_integration": "posthog"})
+    world.asks = [paired, _signed_out(1)]
     world.delivery = {"todo-1": WorkflowDelivery.NOW}
 
     await deliver_ask_batch(CTX, USER)
 
     assert [f.kind for f in _tell(world).facts] == ["account_signed_out"]
+    assert sorted(world.announced) == sorted([wid(1), sid(1)])
+
+
+async def test_an_unrelated_question_of_the_same_run_is_still_told_beside_its_sign_in(
+    world: World,
+) -> None:
+    """The run asked "Which city?" with no connection to wait on: the sign-in does not answer it."""
+    world.asks = [_ask(1), _signed_out(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert sorted(f.kind for f in _tell(world).facts) == ["account_signed_out", "question"]
 
 
 async def test_a_question_about_connecting_stays_when_the_integration_does_not_read_signed_out(
