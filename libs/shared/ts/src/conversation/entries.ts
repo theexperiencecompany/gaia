@@ -10,6 +10,7 @@ import type {
   FileData,
   ImageData,
   NoticeItem,
+  NoticeLink,
   Reaction,
   ReplyItem,
   ReplyToMessageData,
@@ -178,11 +179,8 @@ const ApprovalDetailSchema = z.object({
 const ApprovalDescriptionSchema = z.object({
   action: z.string(),
   headline: z.string(),
-  question: z.string().nullable().default(null),
-  confirm: z.string(),
   details: z.array(ApprovalDetailSchema),
   changes: z.array(ApprovalDetailSchema).default([]),
-  change_note: z.string().nullable().default(null),
 }) satisfies z.ZodType<ApprovalDescription>;
 
 const ApprovalRequestedSchema = z.object({
@@ -341,6 +339,11 @@ const WorkItemSchema = z.object({
   retry_target: z.string().nullable(),
 }) satisfies z.ZodType<WorkItem>;
 
+const NoticeLinkSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+}) satisfies z.ZodType<NoticeLink>;
+
 const NoticeItemSchema = z.object({
   kind: z.literal(SCREEN_ITEM_KIND.NOTICE),
   ...itemPlace,
@@ -349,6 +352,7 @@ const NoticeItemSchema = z.object({
   timeline: ToolTimelineSchema,
   follow_up_actions: z.array(z.string()),
   image_url: z.string().nullable(),
+  links: z.array(NoticeLinkSchema).default([]),
 }) satisfies z.ZodType<NoticeItem>;
 
 const WorkflowFiredItemSchema = z.object({

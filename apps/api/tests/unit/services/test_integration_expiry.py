@@ -13,16 +13,16 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 
 from app.constants.integrations import IntegrationStatus
-from app.constants.notifications import NotificationChannel, NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationChannel, NotificationKind
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
 )
 from app.models.notification.details_models import IntegrationExpiredNotification
-from app.models.notification.notification_models import ActionStyle, NotificationType
+from app.models.notification.notification_models import NotificationType
+from app.models.tell_models import AccountSignedOut, ExpiryCause, TellLink
 from app.services.integrations.integration_expiry import (
     AccountExpired,
-    _expiry_body,
     announce_account_expiry,
     expire_account,
 )
@@ -37,7 +37,6 @@ ACCOUNTS_MODULE = "app.services.integrations.integration_accounts"
 
 USER_ID = "507f1f77bcf86cd799439011"
 INTEGRATION_ID = "notion"
-GENERIC_LEAD = "GAIA lost access to your Notion account and can no longer use it."
 
 
 _record = partial(make_integration_record, user_id=USER_ID, integration_id=INTEGRATION_ID)
@@ -227,11 +226,10 @@ class TestOneAccountOfSeveral:
 def announce_seams() -> Iterator[dict[str, MagicMock]]:
     with (
         patch("app.services.integrations.user_integration_status.websocket_manager") as ws,
-        patch(f"{MODULE}.notification_service") as notifications,
+        patch(f"{MODULE}.tell_user", AsyncMock()) as told,
     ):
         ws.announce = AsyncMock()
-        notifications.notify = AsyncMock()
-        yield {"ws": ws, "notify": notifications}
+        yield {"ws": ws, "tell": told}
 
 
 def _expired(*, count: int = 1, integration_expired: bool = True) -> AccountExpired:
@@ -254,22 +252,22 @@ class TestTheAnnouncement:
             {"type": "integration_status_update", "data": {"integration_id": INTEGRATION_ID}},
         )
 
-    async def test_a_single_account_is_announced_by_integration_name(
+    async def test_a_single_account_is_told_by_integration_name_alone(
         self, announce_seams: dict[str, MagicMock]
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), [], None)
 
-        request = announce_seams["notify"].notify.await_args.args[0]
-        assert request.content.title == "Notion disconnected"
+        tell = announce_seams["tell"].await_args.args[0]
+        assert tell.facts == (AccountSignedOut(integration="Notion"),)
 
     async def test_each_lost_account_is_its_own_notification(
         self, announce_seams: dict[str, MagicMock]
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), [], None)
 
-        request = announce_seams["notify"].notify.await_args.args[0]
+        tell = announce_seams["tell"].await_args.args[0]
         expected = f"gaia-notification:{USER_ID}:integration_expired:notion:ca_1"
-        assert request.id == str(uuid5(NAMESPACE_URL, expected))
+        assert tell.id == str(uuid5(NAMESPACE_URL, expected))
 
     async def test_one_of_several_accounts_is_named_so_the_user_knows_which_to_reconnect(
         self, announce_seams: dict[str, MagicMock]
@@ -278,94 +276,58 @@ class TestTheAnnouncement:
             USER_ID, INTEGRATION_ID, _expired(count=2, integration_expired=False), [], None
         )
 
-        request = announce_seams["notify"].notify.await_args.args[0]
-        assert request.content.title == "Notion (ca_1@acme.com) disconnected"
+        tell = announce_seams["tell"].await_args.args[0]
+        assert tell.facts == (AccountSignedOut(integration="Notion", account="ca_1@acme.com"),)
 
     async def test_it_is_an_in_app_warning_whose_button_signs_that_account_back_in(
         self, announce_seams: dict[str, MagicMock]
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), ["Digest"], None)
 
-        request = announce_seams["notify"].notify.await_args.args[0]
-        assert request.user_id == USER_ID
-        assert request.type == NotificationType.WARNING
-        assert [c.channel_type for c in request.channels] == [NotificationChannel.INAPP]
-        (action,) = request.content.actions
-        assert action.label == "Reconnect"
-        assert action.style == ActionStyle.PRIMARY
-        assert action.config.redirect.url == f"/integrations?connect={INTEGRATION_ID}&account=ca_1"
-        assert request.details == IntegrationExpiredNotification(
+        tell = announce_seams["tell"].await_args.args[0]
+        assert tell.user_id == USER_ID
+        assert tell.type == NotificationType.WARNING
+        assert [c.channel_type for c in tell.channels] == [NotificationChannel.INAPP]
+        assert tell.links == (
+            TellLink(
+                purpose=LinkPurpose.RECONNECT,
+                url=f"/integrations?connect={INTEGRATION_ID}&account=ca_1",
+                name="Notion",
+            ),
+        )
+        assert tell.details == IntegrationExpiredNotification(
             kind=NotificationKind.INTEGRATION_EXPIRED,
             integration_id=INTEGRATION_ID,
             paused_workflows=1,
         )
-        assert request.content.body == (
-            f"{GENERIC_LEAD} Your “Digest” workflow is paused until you reconnect."
-        )
-
-    async def test_the_notification_carries_the_cause(
-        self, announce_seams: dict[str, MagicMock]
-    ) -> None:
-        await announce_account_expiry(
-            USER_ID, INTEGRATION_ID, _expired(), [], "refresh_token_revoked"
-        )
-
-        body = announce_seams["notify"].notify.await_args.args[0].content.body
-        assert body.startswith("Your Notion account revoked GAIA's access.")
+        assert tell.facts == (AccountSignedOut(integration="Notion", paused_workflows=("Digest",)),)
 
 
-class TestTheBodySaysWhyTheConnectionDied:
-    """expired_reason is stored for every expiry, but shown only when statable in plain language.
+class TestTheCauseIsReadFromAMachineTokenOnly:
+    """expired_reason is stored for every expiry; GAIA is told the cause only when it is a known token.
 
     Composio publishes no enum for it, and the tool-execution path puts a raw
     error sentence in the same field.
     """
 
-    def test_a_revoked_reason_names_the_cause_instead_of_the_generic_lead(self) -> None:
-        body = _expiry_body("Notion", (), "refresh_token_revoked")
+    @pytest.mark.parametrize(
+        ("reason", "cause"),
+        [
+            ("refresh_token_revoked", ExpiryCause.REVOKED),
+            ("token_expired", ExpiryCause.EXPIRED),
+            ("auth_config_disabled", None),
+            (None, None),
+            (
+                "Composio error 1810: connected account was revoked for user 507f1f77bcf86cd799439011",
+                None,
+            ),
+        ],
+    )
+    async def test_the_cause_gaia_is_told(
+        self, announce_seams: dict[str, MagicMock], reason: str | None, cause: ExpiryCause | None
+    ) -> None:
+        await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), [], reason)
 
-        assert (
-            body
-            == "Your Notion account revoked GAIA's access. Reconnect to pick up where you left off."
-        )
-
-    def test_an_expired_reason_blames_the_sign_in(self) -> None:
-        body = _expiry_body("Notion", (), "token_expired")
-
-        assert (
-            body
-            == "The sign-in for your Notion account expired. Reconnect to pick up where you left off."
-        )
-
-    def test_a_reason_we_do_not_recognise_falls_back_to_the_generic_lead(self) -> None:
-        body = _expiry_body("Notion", (), "auth_config_disabled")
-
-        assert body.startswith(GENERIC_LEAD)
-        assert "auth_config_disabled" not in body
-
-    def test_no_reason_at_all_keeps_the_generic_lead(self) -> None:
-        assert _expiry_body("Notion", (), None).startswith(GENERIC_LEAD)
-
-    def test_a_raw_composio_tool_error_is_developer_text_and_never_reaches_the_body(self) -> None:
-        raw = "Composio error 1810: connected account was revoked for user 507f1f77bcf86cd799439011"
-
-        body = _expiry_body("Notion", (), raw)
-
-        assert body.startswith(GENERIC_LEAD)
-        assert "1810" not in body
-        assert "507f1f77bcf86cd799439011" not in body
-
-    def test_the_cause_is_stated_alongside_a_single_named_paused_workflow(self) -> None:
-        body = _expiry_body("Notion", ["Morning digest"], "refresh_token_revoked")
-
-        assert body == (
-            "Your Notion account revoked GAIA's access. "
-            "Your “Morning digest” workflow is paused until you reconnect."
-        )
-
-    def test_the_cause_is_stated_alongside_a_count_of_paused_workflows(self) -> None:
-        body = _expiry_body("Notion", ["Morning digest", "Invoice filing"], "refresh_token_revoked")
-
-        assert body == (
-            "Your Notion account revoked GAIA's access. 2 workflows are paused until you reconnect."
-        )
+        (fact,) = announce_seams["tell"].await_args.args[0].facts
+        assert isinstance(fact, AccountSignedOut)
+        assert fact.cause is cause

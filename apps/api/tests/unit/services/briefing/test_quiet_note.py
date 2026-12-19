@@ -16,7 +16,7 @@ from app.agents.llm.client import metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.agents.prompts.brief_quiet_prompts import build_quiet_note_prompt
 from app.agents.prompts.briefing_prompts import voice_correction_note
-from app.constants.briefing import DAILY_KICKER, BriefForm, BriefingKind
+from app.constants.briefing import DAILY_KICKER, MAX_VOICE_ATTEMPTS, BriefForm, BriefingKind
 from app.constants.integrations import ReadReason
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefingModel
@@ -215,7 +215,7 @@ class TestTheModelWritesTheNote:
         self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         last = QuietVoice(headline="Quiet", message="Nothing new today.")
-        self._answers(monkeypatch, last, last)
+        self._answers(monkeypatch, *[last] * MAX_VOICE_ATTEMPTS)
         unread = _unread(("Notion", ReadReason.READ_FAILED))
 
         note = await write_quiet_note(
@@ -252,7 +252,7 @@ class TestTheModelWritesTheNote:
         self, clock: UserClock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         unreadable = MalformedStructuredOutputError("QuietVoice: no answer")
-        self._answers(monkeypatch, unreadable, unreadable)
+        self._answers(monkeypatch, *[unreadable] * MAX_VOICE_ATTEMPTS)
 
         with pytest.raises(BriefingGenerationError, match="^the quiet note's model never returned"):
             await write_quiet_note(_USER, clock, _DAILY, QuietFacts(calendar=None))

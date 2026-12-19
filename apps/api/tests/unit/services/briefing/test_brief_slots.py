@@ -153,6 +153,42 @@ class TestProblems:
             "the lede names 'Q4 board deck' in words and again with [[fact:7]]; keep one"
         ]
 
+    def test_a_title_slot_after_its_own_opening_words_is_named(self) -> None:
+        """Replay of Dec 15: a note rendered "UptimeRobot's weekly report: UptimeRobot weekly report: …"."""
+        title = (
+            "UptimeRobot weekly report: 61.898% uptime, 40 incidents, 21 days downtime · heygaia.io"
+        )
+        opening = "UptimeRobot's weekly report:"
+        values = SlotValues(facts={4: BriefFact(title=title)}, counts={})
+
+        assert slot_problems("block 3 (note) text", f"{opening} [[fact:4]].", values) == [
+            f"the block 3 (note) text says {opening!r} right before [[fact:4]], "
+            f"which renders {title!r} and so says them twice; drop those words or the slot"
+        ]
+
+    @pytest.mark.parametrize(
+        ("written", "words"),
+        [
+            ("UptimeRobot’s weekly report: [[fact:4]].", "UptimeRobot’s weekly report:"),
+            ("See UptimeRobot weekly [[fact:4]].", "UptimeRobot weekly"),
+            ("(UptimeRobot) [[fact:4]] came in.", "(UptimeRobot)"),
+        ],
+        ids=["curly-possessive", "two-words-of-three", "one-wrapped-word"],
+    )
+    def test_any_run_of_a_titles_opening_words_before_its_slot_is_named(
+        self, written: str, words: str
+    ) -> None:
+        values = SlotValues(facts={4: BriefFact(title="UptimeRobot weekly report")}, counts={})
+
+        [problem] = slot_problems("message", written, values)
+
+        assert problem.startswith(f"the message says {words!r} right before [[fact:4]]")
+
+    def test_words_before_a_title_slot_that_are_not_its_opening_are_fine(self) -> None:
+        assert (
+            slot_problems("lede", "Ahead of the board meeting, [[fact:7]] is ready.", _VALUES) == []
+        )
+
     def test_well_formed_prose_has_none(self) -> None:
         written = "[[count:events]] meeting today: [[fact:9]] at [[fact:9.time]]."
 

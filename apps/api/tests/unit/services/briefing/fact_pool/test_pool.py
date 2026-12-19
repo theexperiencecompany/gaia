@@ -26,7 +26,7 @@ from app.db.repositories.email_verdicts import email_verdict_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
-from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import UnreadSource
 from app.models.brief_pool_models import (
@@ -53,6 +53,7 @@ from app.services.briefing.fact_pool.render import (
     Voiced,
     context_block,
     goal_line,
+    group_lines,
     item_line,
     pool_block,
     series_line,
@@ -455,8 +456,8 @@ class TestTheVoicesLine:
     def test_a_must_show_item_says_why_to_the_composition_and_the_voice_does_not_hear_it(
         self,
     ) -> None:
-        failed = self._item(state=ItemState.FAILED, must_show=True)
-        due = self._item(must_show=True)
+        failed = self._item(state=ItemState.FAILED, must_show=MustShowReason.FAILED)
+        due = self._item(must_show=MustShowReason.DUE_TODAY)
 
         assert item_line(1, failed, CONTEXT.clock).endswith(" | must show: failed")
         assert item_line(1, due, CONTEXT.clock).endswith(" | must show: due today")
@@ -627,8 +628,11 @@ class TestAnItemLine:
             "2. [GAIA] waiting on you: Approve the MSA | GAIA can act on it | already shown,"
             " still open (first seen 3 days ago, mentioned 2 time(s), last yesterday)"
         )
-        assert item_line(2, item.model_copy(update={"moved": True}), CONTEXT.clock) == (
+        was_running = shown.model_copy(update={"last_state": "gaia"})
+        moved = item.model_copy(update={"moved": True, "memory": was_running})
+        assert item_line(2, moved, CONTEXT.clock) == (
             "2. [GAIA] waiting on you: Approve the MSA | GAIA can act on it"
+            " | moved since the last brief: was in progress"
         )
 
     def test_an_item_says_every_fact_its_producer_knows_in_order(self) -> None:
@@ -853,10 +857,57 @@ class TestAnEmptyPool:
             == "1. [GAIA] waiting on you: Rent | due Thu Nov 12 | GAIA can act on it"
         )
 
+    def test_each_app_is_one_group_listing_its_items_and_how_many_are_news(self) -> None:
+        def item(source: str, app: str, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {"origin": "app_signal", "source": source, "app": app, "state": "you", "title": "T"}
+                | fields
+            )
+
+        items = {
+            1: item("gmail", "Gmail"),
+            2: item("linear", "Linear", seen_before=True),
+            3: item("gmail", "Gmail", seen_before=True),
+            4: item("googlecalendar", "Google Calendar", origin="event"),
+            5: item("linear", "Linear"),
+            6: item("linear", "Linear", moved=True),
+            7: item("slack", "Slack", seen_before=True),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        assert group_lines(pool) == [
+            "G1 | Gmail | items 1, 3 | 1 with news: 1 new since the last brief, 0 moved",
+            "G2 | Linear | items 2, 5, 6 | 2 with news: 1 new since the last brief, 1 moved",
+            "G3 | Slack | items 7 | 0 with news",
+        ]
+        assert "GROUPS\n" + "\n".join(group_lines(pool)) + "\nSERIES" in pool_block(pool)
+
+    def test_an_item_of_gaias_own_that_moved_says_where_it_stood_and_a_scout_row_does_not(
+        self,
+    ) -> None:
+        """Founder ask (Dec 15): each mention says what changed since yesterday."""
+        memory = SignalMemoryDocument(
+            user_id="u", integration_id=None, external_id="todo:1", last_state="gaia"
+        )
+        mine = TestTheVoicesLine._item
+        moved = mine(memory=memory, moved=True)
+        still = mine(memory=memory)
+        row = mine(memory=memory, moved=True, origin=CandidateOrigin.APP_SIGNAL, signal=_MAYA)
+
+        assert item_line(1, moved, CONTEXT.clock).endswith(
+            " | moved since the last brief: was in progress"
+        )
+        assert "moved since" not in item_line(1, still, CONTEXT.clock)
+        unknown = mine(memory=memory.model_copy(update={"last_state": None}), moved=True)
+        assert "moved since" not in item_line(1, unknown, CONTEXT.clock)
+        assert "moved since the last brief" not in item_line(1, row, CONTEXT.clock)
+
     def test_each_part_with_nothing_in_it_says_none(self) -> None:
         pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
 
         assert pool_block(pool).split("\n")[1:] == [
+            "(none)",
+            "GROUPS",
             "(none)",
             "SERIES",
             "(none)",

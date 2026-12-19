@@ -101,6 +101,9 @@ class ComposedNote(BaseModel):
 
     kind: Literal["note"]
     text: str
+    covers: list[str] = Field(
+        description="The pool groups (G1, G2) this note sums up; [] for a note about none"
+    )
 
 
 #: One block as the composition writes it. Every field is required and every kind an enum, so a

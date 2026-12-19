@@ -169,8 +169,9 @@ async def _run_today(
     stood_run = Run(user, state, clock, spec, stood, reads)
     pool = await _pool(stood_run)
     run = replace(stood_run, standing=await stood.climbed(reads.gathered, pool))
-    # A day it could not read most of its apps is no quiet day: it goes out as an edition.
-    may_be_quiet = not reads.gathered.mostly_unread
+    # "Nothing new" is said only when nothing is news and every app was read: an unread app may hold some.
+    gathered = reads.gathered
+    may_be_quiet = not (gathered.has_news or gathered.sources_unavailable or reads.calendar.unread)
     if may_be_quiet and run.standing.quiet_before_composing(pool):
         return await _quiet(run, pool)
     composed = await compose_brief(user_id, pool, spec)
@@ -273,7 +274,6 @@ async def _quiet(run: Run, pool: FactPool) -> BriefingRunOutcome:
         QuietFacts(
             calendar=reads.calendar.gap,
             overdue=reads.todos.overdue,
-            unread=reads.gathered.sources_unavailable,
         ),
     )
     await publish(
@@ -376,7 +376,5 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
                 if (seen := sighting(c)) is not None
             ],
             settlement=standing.settlement(),
-            composition_salvaged=composed.salvaged,
-            voice_salvaged=voiced.salvaged,
         ),
     )

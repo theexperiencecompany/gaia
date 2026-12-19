@@ -12,7 +12,6 @@ from dataclasses import dataclass
 
 from app.constants.briefing import (
     DAILY_BRIEFING_WORKFLOW_KEY,
-    HELD_RELEASE_TITLE,
     BriefingRunOutcome,
     BriefItemSource,
 )
@@ -23,18 +22,17 @@ from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     notification_id,
 )
+from app.models.tell_models import HeldResults, Tell
 from app.models.user_models import UserDocument
 from app.models.workflow_models import WorkflowDocument
 from app.services.briefing import wind_down
 from app.services.briefing.clock import resolve_clock
 from app.services.briefing.formats import opening_line
 from app.services.briefing.lookback import compute_winback_state
-from app.services.notification_service import notification_service
+from app.services.conversation.tell import tell_user
 from shared.py.wide_events import log
 
 
@@ -127,7 +125,7 @@ def held_text(doc: PendingBriefItemDocument) -> str:
 
 
 async def release_held_items(user_id: str, *, source_ids: Collection[str] | None = None) -> None:
-    """Send what is held (only what source_ids held, when given) as one notification now; clear it."""
+    """Tell what is held (only what source_ids held, when given) in one message GAIA writes now; clear it."""
     held = [
         doc
         for doc in await held_items(user_id)
@@ -135,14 +133,12 @@ async def release_held_items(user_id: str, *, source_ids: Collection[str] | None
     ]
     if not held:
         return
-    await notification_service.notify(
-        NotificationRequest(
+    await tell_user(
+        Tell(
             id=notification_id(user_id, "held_release", ",".join(sorted(doc.id for doc in held))),
             user_id=user_id,
+            facts=(HeldResults(results=tuple(f"{doc.source_title}: {doc.text}" for doc in held)),),
             source=NotificationSourceEnum.BACKGROUND_JOB,
-            content=NotificationContent(
-                title=HELD_RELEASE_TITLE, body="\n".join(held_text(doc) for doc in held)
-            ),
         )
     )
     released = await pending_brief_items_repository.consume(user_id, [doc.id for doc in held])

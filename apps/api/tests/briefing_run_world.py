@@ -34,7 +34,6 @@ from app.constants.briefing import (
     GAIA_APP_NAME,
     MAX_BRIEF_BLOCKS,
     MAX_ITEMS_PER_BLOCK,
-    PLAIN_BRIEF_HEADLINE,
     WINBACK_THRESHOLD,
     BriefAction,
     BriefForm,
@@ -199,10 +198,11 @@ EVERY_FACT = "<every fact>"
 #: In a scripted voice field, the id of the fact whose title holds TITLE.
 _FACT_OF = re.compile(r"<fact of ([^>]+)>")
 
+#: Lines of its own, never the factory brief's: a stored recent brief would make them repeats.
 VOICE: dict[str, str] = {
-    "headline": "Your morning, sorted",
-    "lede": "Everything else is moving.",
-    "caption": "Onward.",
+    "headline": "Today, in order",
+    "lede": "The rest is moving along.",
+    "caption": "On it.",
     "mood": "packed",
     "message": EVERY_FACT,
 }
@@ -228,6 +228,9 @@ def _filled(writing: Writing, text: str) -> str:
     """Fill a scripted field's tokens from the facts the voice is held to."""
     text = _FACT_OF.sub(lambda m: str(fact_id(writing, m.group(1))), text)
     every = "\n".join(f"[[fact:{n}]]" for n in writing.values.facts) or "A quiet day."
+    if writing.unread:
+        # A voice that says everything also says what the brief could not read.
+        every += f"\nI couldn't read {', '.join(writing.unread)} today."
     return text.replace(EVERY_FACT, every)
 
 
@@ -329,6 +332,16 @@ def composed(
     return answer
 
 
+def iter_answers(*answers: Callable[..., BriefComposition]) -> Callable[..., BriefComposition]:
+    """Answer the composer's calls in turn, the last answer again once they run out."""
+    left = list(answers)
+
+    def answer(*args: Any, **kwargs: Any) -> BriefComposition:
+        return (left.pop(0) if len(left) > 1 else left[0])(*args, **kwargs)
+
+    return answer
+
+
 def with_block(
     composer: Callable[..., BriefComposition], block: dict[str, object]
 ) -> Callable[..., BriefComposition]:
@@ -361,15 +374,6 @@ def _every_heading_fits(
             for n in range(1, MAX_BRIEF_BLOCKS + 1)
         ]
     )
-
-
-def salvaged(event: dict[str, Any], call_name: str) -> list[dict[str, Any]]:
-    """Return the run's salvages of one checked call: voice or composition."""
-    return [
-        e
-        for e in event.get("warnings", [])
-        if e["msg"] == "briefing.checked_call_salvaged" and e["call"] == call_name
-    ]
 
 
 # ---- What the stores hold -----------------------------------------------------------------
@@ -757,13 +761,6 @@ class World:
         assert brief is not None and brief.delivery is not None
         assert brief.delivery.completed_at is not None
         return brief.delivered_channels
-
-    def sent_plainly(self) -> BriefingPayload:
-        """Assert the brief still went out, voiced plainly from its facts: never nothing."""
-        payload = self.stored()
-        assert payload.headline == PLAIN_BRIEF_HEADLINE
-        self.notify.assert_awaited()
-        return payload
 
     def nothing_sent(self) -> None:
         assert self.today() is None, "a brief was stored today"

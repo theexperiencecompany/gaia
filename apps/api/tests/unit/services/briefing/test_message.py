@@ -3,13 +3,15 @@
 import pytest
 from tests.briefing_factories import make_briefing_payload
 
+from app.config.settings import settings
 from app.constants.briefing import BriefingKind
 from app.models.brief_payload_models import NewStamp
+from app.models.conversation_log_models import NoticeLink
 from app.services.briefing import message as briefing_message
 from app.services.briefing.message import (
+    brief_links,
     brief_message,
     chat_text,
-    delivered_message,
     email_subject,
     preheader,
 )
@@ -43,30 +45,22 @@ class TestBriefTitle:
 
 @pytest.mark.unit
 class TestChatText:
-    def test_the_title_and_headline_lead_then_the_message_follows_with_the_link(self) -> None:
+    def test_the_title_and_headline_lead_then_the_message_ends_the_post(self) -> None:
         brief = make_briefing_payload(
             date="2026-11-30", headline="The deck, then Sequoia", message=_MESSAGE
         )
 
-        text = chat_text(BriefingKind.DAILY, brief, _LINK)
-
-        assert split_message_bubbles(text) == [
-            "Your daily brief \u00b7 Mon, Nov 30\nThe deck, then Sequoia",
-            f"{_MESSAGE}\n\nFull brief: {_LINK}",
-        ]
-
-    def test_without_a_link_the_message_ends_the_post(self) -> None:
-        brief = make_briefing_payload(
-            date="2026-11-30", headline="The deck, then Sequoia", message=_MESSAGE
-        )
-
-        assert split_message_bubbles(chat_text(BriefingKind.DAILY, brief, None)) == [
+        assert split_message_bubbles(chat_text(BriefingKind.DAILY, brief)) == [
             "Your daily brief \u00b7 Mon, Nov 30\nThe deck, then Sequoia",
             _MESSAGE,
         ]
 
+    def test_the_full_brief_is_a_button_never_a_line_of_text(self) -> None:
+        assert brief_links(_BRIEF, _LINK) == (NoticeLink(label="Open briefing", url=_LINK),)
+        assert brief_links(_BRIEF, None) == ()
+
     def test_the_message_keeps_its_line_breaks(self) -> None:
-        text = chat_text(BriefingKind.DAILY, _BRIEF, _LINK)
+        text = chat_text(BriefingKind.DAILY, _BRIEF)
 
         assert text.split(NEW_MESSAGE_BREAKER)[1].startswith(_MESSAGE)
 
@@ -101,7 +95,7 @@ class TestLinkedPhrases:
     _LINKED = "The [venue shortlist](https://heygaia.link/v1) is ready.\nPick one."
 
     def test_chat_keeps_the_markdown_link_each_bot_renders_natively(self) -> None:
-        text = chat_text(BriefingKind.DAILY, make_briefing_payload(message=self._LINKED), _LINK)
+        text = chat_text(BriefingKind.DAILY, make_briefing_payload(message=self._LINKED))
 
         assert "The [venue shortlist](https://heygaia.link/v1) is ready." in text
 
@@ -125,61 +119,27 @@ class TestBriefMessage:
 
 
 @pytest.mark.unit
-class TestNewStampLine:
+class TestNewStamp:
     _STAMP = NewStamp(city="Lima", country="Peru", collected=3, total=85)
 
-    def test_a_new_stamp_follows_the_message_on_every_surface(self) -> None:
+    def test_a_new_stamp_is_a_button_and_the_message_stays_as_written(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Code once wrote "New stamp: Lima, Peru. 3 of 85 collected." under GAIA's message."""
+        monkeypatch.setattr(settings, "FRONTEND_URL", "https://app.example")
         payload = make_briefing_payload(message=_MESSAGE, new_stamp=self._STAMP)
 
-        delivered = delivered_message(payload)
+        [stamps] = brief_links(payload, None)
+        assert stamps.label == "See your stamps"
+        assert stamps.url == "https://app.example/settings/postmarks"
+        assert chat_text(BriefingKind.DAILY, payload).endswith(_MESSAGE)
+        assert preheader(payload) == preheader(_BRIEF)
 
-        assert delivered.startswith(f"{_MESSAGE}\n\nNew stamp: Lima, Peru. 3 of 85 collected. ")
-        assert delivered.endswith("/settings/postmarks)")
-        assert delivered in chat_text(BriefingKind.DAILY, payload, _LINK)
-        assert preheader(payload).endswith("3 of 85 collected. See your stamps")
-        assert brief_message(payload) == _MESSAGE
-
-    def test_without_a_new_stamp_the_message_is_delivered_as_written(self) -> None:
-        assert delivered_message(_BRIEF) == _MESSAGE
-
-
-@pytest.mark.unit
-class TestGreeting:
-    @pytest.mark.regression
-    @pytest.mark.parametrize(
-        ("at", "greeting"),
-        [
-            ("7:05 AM", "Good morning, Priya."),
-            ("1:30 PM", "Good afternoon, Priya."),
-            ("6:00 PM", "Good evening, Priya."),
-        ],
-    )
-    def test_every_surface_opens_on_a_greeting_by_first_name_for_the_hour(
-        self, at: str, greeting: str
-    ) -> None:
-        """Regression: briefs opened cold, never greeting the reader."""
+    def test_no_code_greeting_opens_the_message(self) -> None:
+        """The voice greets the reader in its own words; code once prefixed "Good morning, Priya."."""
         payload = make_briefing_payload(
-            message=_MESSAGE, recipient_name="Priya Shah", generated_at=at
+            message=_MESSAGE, recipient_name="Priya Shah", generated_at="7:05 AM"
         )
 
-        assert delivered_message(payload) == f"{greeting}\n\n{_MESSAGE}"
-
-    @pytest.mark.parametrize(
-        ("at", "name", "greeting"),
-        [
-            ("12:00 AM", "Priya", "Good morning, Priya."),
-            ("12:00 PM", "Mary Ann Lee", "Good afternoon, Mary."),
-            ("5:00 PM", "Priya", "Good evening, Priya."),
-        ],
-    )
-    def test_each_greeting_starts_on_its_hour_and_names_the_first_name(
-        self, at: str, name: str, greeting: str
-    ) -> None:
-        payload = make_briefing_payload(message=_MESSAGE, recipient_name=name, generated_at=at)
-
-        assert delivered_message(payload) == f"{greeting}\n\n{_MESSAGE}"
-
-    def test_a_reader_with_no_name_is_greeted_without_one(self) -> None:
-        payload = make_briefing_payload(message=_MESSAGE, generated_at="9:00 AM")
-
-        assert delivered_message(payload) == f"Good morning.\n\n{_MESSAGE}"
+        assert chat_text(BriefingKind.DAILY, payload).endswith(_MESSAGE)
+        assert not briefing_message.notification_body(payload).count("Good morning")

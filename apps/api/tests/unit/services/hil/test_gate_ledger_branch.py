@@ -56,7 +56,6 @@ from .conftest import (
     GATED_ACCOUNT,
     GATED_ACCOUNT_SUMMARY,
     GATED_ARGS,
-    GATED_QUESTION,
     GATED_SUMMARY,
     GATED_TOOL,
     STREAM_ID,
@@ -494,7 +493,9 @@ class TestLedgerRegistration:
                 conversation_id=CONVERSATION_ID,
                 tool_call=GatedCall(name=GATED_TOOL, id="call-1", args=GATED_ARGS),
                 summary=GATED_SUMMARY,
-                question=GATED_QUESTION,
+                description=describe_call(
+                    GATED_TOOL, GATED_ARGS, "Gmail", clock=UserClock.current(Timezone.utc())
+                ),
                 integration_name="Gmail",
             ),
             background=False,
@@ -985,8 +986,8 @@ class TestLedgerAutoMode:
 
         asked = gate_seams.requested.await_args.args[2].description
         assert (
-            asked.question
-            == "Can I send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d?"
+            asked.headline
+            == "Send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d"
         )
         assert [(d.label, d.value) for d in asked.details] == [
             ("Cc", "aryan@heygaia.io"),
@@ -1005,7 +1006,7 @@ class TestLedgerAutoMode:
             )
 
         asked = gate_seams.requested.await_args.args[2].description
-        assert asked.question == "Can I send your saved draft?"
+        assert asked.headline == "Send your saved draft"
         gate_seams.ledger.register.assert_awaited_once()
 
     async def test_a_draft_send_naming_no_draft_asks_without_reading_gmail(

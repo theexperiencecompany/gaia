@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, TypeAdapter
 from typing_extensions import TypedDict
 
 from app.constants.chat import MAX_MESSAGE_LENGTH
@@ -18,6 +18,17 @@ class MessageDict(TypedDict):
     # Uncapped: a turn echoes a stored reply no cap governs, so a cap bricks the chat. Readers clip.
     role: str
     content: str
+
+
+class ChatTurn(BaseModel):
+    """One chat turn read by attribute, for code that renders turns as text."""
+
+    role: str = "user"
+    content: str = ""
+
+
+#: Reads chat turns (MessageDict or any {role, content} mapping) as ChatTurns.
+CHAT_TURNS = TypeAdapter(list[ChatTurn])
 
 
 class FileData(BaseModel):

@@ -86,14 +86,15 @@ describe("integration_connection_required card", () => {
       connect_url_valid_minutes: null,
     });
     expect(card.actions).toEqual([]);
-    expect(renderCardText(card)).toContain(connectFixture.message);
+    // The chat reply says why: the card carries no sentence of its own.
+    expect(card.blocks).toEqual([]);
   });
 });
 
 describe("rate_limit_data card", () => {
   const rateLimit = getFixture("rate_limit_data")?.data as RateLimitData;
 
-  it("names the feature and links the upgrade when one applies", () => {
+  it("links the upgrade when one applies and writes no sentence of its own", () => {
     const card = postedCard({
       tool_name: "rate_limit_data",
       data: {
@@ -103,9 +104,7 @@ describe("rate_limit_data card", () => {
         upgrade_url: "https://heygaia.io/checkout/x",
       },
     });
-    expect(renderCardText(card)).toContain(
-      "You've reached your Deep Research limit.",
-    );
+    expect(card.blocks).toEqual([]);
     expect(card.actions).toEqual([
       {
         kind: "link",
@@ -141,11 +140,8 @@ describe("approval_request card", () => {
       integration_name: "Gmail",
       description: {
         headline: "Send the deck to Vee",
-        question: "Send this email?",
-        confirm: "Send email",
         details: [],
         changes: [],
-        change_note: null,
       },
       args_preview: {},
       status,
@@ -160,49 +156,12 @@ describe("approval_request card", () => {
     },
   });
 
-  it("asks a waiting approval with a reply hint and its question", () => {
+  it("shows a waiting approval as its headline with a reply hint", () => {
     const text = renderCardText(postedCard(approval("waiting")));
     expect(text).toContain("**Send the deck to Vee**");
-    expect(text).toContain("Send this email?");
     expect(text).toContain(
       "Reply **yes** to approve, **no** to decline, or tell me what to change.",
     );
-  });
-
-  it("names a re-ask's change once, in the question that leads with it", () => {
-    const text = renderCardText(
-      postedCard(
-        approval("waiting", {
-          description: {
-            headline: "Send the deck to Vee",
-            question: "Updated subject to Deck v2 — still OK to send it?",
-            confirm: "Send email",
-            details: [],
-            changes: [],
-            change_note: "Updated subject to Deck v2",
-          },
-        }),
-      ),
-    );
-    expect(text.split("Updated subject to Deck v2")).toHaveLength(2);
-  });
-
-  it("keeps the change note when there is no question to carry it", () => {
-    const text = renderCardText(
-      postedCard(
-        approval("waiting", {
-          description: {
-            headline: "Send the deck to Vee",
-            question: null,
-            confirm: "Send email",
-            details: [],
-            changes: [],
-            change_note: "Updated subject to Deck v2",
-          },
-        }),
-      ),
-    );
-    expect(text).toContain("Updated subject to Deck v2");
   });
 
   it("shows how long ago the approval was asked", () => {
@@ -211,6 +170,32 @@ describe("approval_request card", () => {
     ).toISOString();
     const card = postedCard(approval("waiting", { asked_at: twoDaysAgo }));
     expect(card.footer).toContain("asked 2d ago");
+  });
+
+  it("shows a changed fact the detail cap left out, and a shown one once", () => {
+    const card = postedCard(
+      approval("waiting", {
+        description: {
+          headline: "Send the deck to Vee",
+          details: [
+            { label: "To", value: "vee@x.com" },
+            { label: "Subject", value: "Deck" },
+          ],
+          changes: [
+            { label: "Subject", value: "Deck" },
+            { label: "Cc", value: "sam@x.com" },
+          ],
+        },
+      }),
+    );
+    const fields = card.blocks.flatMap((b) =>
+      b.kind === "fields" ? b.fields : [],
+    );
+    expect(fields).toEqual([
+      { label: "To", value: "vee@x.com" },
+      { label: "Subject", value: "Deck" },
+      { label: "Cc", value: "sam@x.com" },
+    ]);
   });
 
   it("posts nothing for a settled approval", () => {

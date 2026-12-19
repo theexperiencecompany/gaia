@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from app.db.repositories.conversations import conversation_repository
 from app.models.brief_view_models import BriefCard
 from app.models.chat_models import SystemPurpose
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.tool_card_registry import tool_card_data
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
@@ -29,7 +29,11 @@ async def _briefing_conversation_id(user_id: str) -> str:
 
 
 async def post_brief_message(
-    user_id: str, briefing_id: str, text: str, card: BriefCard | None
+    user_id: str,
+    briefing_id: str,
+    text: str,
+    card: BriefCard | None,
+    links: tuple[NoticeLink, ...] = (),
 ) -> None:
     """Log the brief as a Notice in the Briefings conversation, keyed by the brief so a retried delivery logs it once.
 
@@ -51,5 +55,6 @@ async def post_brief_message(
         text=text,
         origin=f"brief {briefing_id}",
         tool_data=tool_data,
+        links=links,
     )
     await accept(runtime_ports(), await _briefing_conversation_id(user_id), user_id, notice)

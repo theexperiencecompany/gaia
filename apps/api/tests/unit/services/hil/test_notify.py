@@ -1,4 +1,7 @@
-"""A pending approval wakes its user: a push keyed by the approval, plus their chat app when no bot follows the chat."""
+"""A pending approval wakes its user: a push keyed by the approval, plus their chat app when no bot follows the chat.
+
+Code hands GAIA facts and links only; no producer here words the message.
+"""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -9,24 +12,16 @@ from uuid import NAMESPACE_URL, uuid5
 import time_machine
 
 from app.constants.chat import ConversationSource
-from app.constants.notifications import (
-    QUESTION_CHAT_LINK_LABEL,
-    NotificationChannel,
-    NotificationKind,
-)
+from app.constants.notifications import LinkPurpose, NotificationChannel, NotificationKind
 from app.constants.waits import WaitCondition, WaiterKind
+from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.notification.details_models import ApprovalNotification
-from app.models.notification.notification_models import (
-    ChannelConfig,
-    NotificationContent,
-    NotificationRequest,
-    NotificationSourceEnum,
-)
+from app.models.notification.notification_models import ChannelConfig, NotificationSourceEnum
+from app.models.tell_models import ApprovalAsk, AskedWhere, QuestionAsk, Tell, TellLink
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
-from app.utils.artifact_utils import FILE_LINKS
 from tests.factories import stable_object_id
 
 from .conftest import CONVERSATION_ID, USER_ID
@@ -41,25 +36,37 @@ APPROVAL = GatedApproval(
     user_id=USER_ID,
     conversation_id=CONVERSATION_ID,
     tool_call=GatedCall(name="GMAIL_SEND_EMAIL", id="call-1", args={"to": "bob@x.com"}),
-    summary="Send the deck to Bob",
-    question="OK to send the deck to Bob?",
+    summary="Email bob@x.com",
+    description=ApprovalDescription(
+        action="Send an email",
+        headline="Email bob@x.com",
+        details=[ApprovalDetail(label="Message", value="“The deck”", expandable=True)],
+        changes=[ApprovalDetail(label="To", value="bob@x.com")],
+    ),
     integration_name="Gmail",
 )
+CHAT_LINK = TellLink(purpose=LinkPurpose.ANSWER_IN_CHAT, url=f"/c/{CONVERSATION_ID}")
 
 
-def _request(channels: list[ChannelConfig]) -> NotificationRequest:
-    return NotificationRequest(
+def _tell(channels: list[ChannelConfig], links: tuple[TellLink, ...]) -> Tell:
+    return Tell(
         id=str(uuid5(NAMESPACE_URL, f"gaia-notification:{USER_ID}:approval:ap_1:")),
         user_id=USER_ID,
+        conversation_id=CONVERSATION_ID,
+        facts=(
+            ApprovalAsk(
+                action="Email bob@x.com",
+                details=(ApprovalDetail(label="Message", value="“The deck”", expandable=True),),
+                changes=(ApprovalDetail(label="To", value="bob@x.com"),),
+                integration="Gmail",
+                answered=AskedWhere.IN_GAIA,
+            ),
+        ),
+        links=links,
         source=NotificationSourceEnum.APPROVAL,
-        channels=channels,
-        content=NotificationContent(title="GAIA needs your approval", body="Send the deck to Bob"),
+        channels=tuple(channels),
         details=ApprovalNotification(
             kind=NotificationKind.APPROVAL, conversation_id=CONVERSATION_ID, approval_id="ap_1"
-        ),
-        message=(
-            "**OK to send the deck to Bob?**\n\n"
-            f"[Approve or decline it in GAIA]({FILE_LINKS.conversation_page(CONVERSATION_ID)})"
         ),
     )
 
@@ -85,9 +92,9 @@ def _user_whose_chat_app_is_telegram(
             f"{UNWATCHED}.followed_session",
             new=AsyncMock(return_value=MagicMock() if followed else None),
         ),
-        patch(f"{MODULE}.notification_service.notify", new=AsyncMock()) as notify,
+        patch(f"{MODULE}.tell_user", new=AsyncMock()) as tell,
     ):
-        yield notify
+        yield tell
 
 
 @time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
@@ -95,7 +102,7 @@ async def test_an_approval_in_a_bot_followed_chat_is_only_pushed() -> None:
     with _user_whose_chat_app_is_telegram(ConversationSource.TELEGRAM) as notify:
         await notify_approval_pending(APPROVAL)
 
-    notify.assert_awaited_once_with(_request([ChannelConfig(channel_type="push")]))
+    notify.assert_awaited_once_with(_tell([ChannelConfig(channel_type="push")], ()))
 
 
 @time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
@@ -107,11 +114,12 @@ async def test_an_approval_in_a_bot_chat_no_session_follows_also_goes_to_the_use
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(
-        _request(
+        _tell(
             [
                 ChannelConfig(channel_type="push"),
                 ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
-            ]
+            ],
+            (CHAT_LINK,),
         )
     )
 
@@ -122,11 +130,12 @@ async def test_an_approval_in_background_work_also_goes_to_the_users_chat_app() 
         await notify_approval_pending(APPROVAL)
 
     notify.assert_awaited_once_with(
-        _request(
+        _tell(
             [
                 ChannelConfig(channel_type="push"),
                 ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
-            ]
+            ],
+            (CHAT_LINK,),
         )
     )
 
@@ -151,8 +160,9 @@ async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() 
         await notify_question_pending(asked, "todo-1")
 
     address.assert_awaited_once_with(QUESTION_ID, reply_to=f"telegram:{USER_ID}")
-    request = notify.await_args.args[0]
-    assert request.message == (
-        "**Which calendar?**\n\n"
-        f"[{QUESTION_CHAT_LINK_LABEL}]({FILE_LINKS.conversation_page(CONVERSATION_ID)})"
-    )
+    told = notify.await_args.args[0]
+    assert told.facts == (QuestionAsk(question="Which calendar?", answered=AskedWhere.REPLY_HERE),)
+    assert told.conversation_id == CONVERSATION_ID
+    # Answered by a reply right there: no link to carry.
+    assert told.links == ()
+    assert [c.channel_type for c in told.channels] == ["push", NotificationChannel.TELEGRAM]

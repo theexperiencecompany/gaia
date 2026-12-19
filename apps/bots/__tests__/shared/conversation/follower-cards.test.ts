@@ -2,7 +2,7 @@
  * ConversationFollower card delivery:
  * - timeline.cards on ReplyItem, NoticeItem, and settled WorkItem (plus held_cards deduplication)
  * - prepareCard enrichment for integration_connection_required, email_compose_data, approval_request
- * - interactive approval cards via surface.sendCard vs text fallback via formatApprovalPrompt
+ * - interactive approval cards via surface.sendCard vs the card's own text without it
  * - the web search card and the Gmail thread card are not delivered on any bot platform (web only)
  */
 import { getFixture } from "@gaia/shared";
@@ -27,6 +27,7 @@ import {
   EDITING,
   feed,
   NON_EDITING,
+  noticed,
   recorder,
   SLACK,
   sent,
@@ -250,7 +251,7 @@ describe("ConversationFollower card delivery", () => {
     ]);
   });
 
-  it("uses text formatApprovalPrompt on platforms without sendCard", async () => {
+  it("sends the approval card's own text on platforms without sendCard", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -268,8 +269,9 @@ describe("ConversationFollower card delivery", () => {
       ),
     ]);
 
-    expect(sent(calls)).toHaveLength(1);
-    expect(sent(calls)[0]?.text).toContain("Send email to Vee");
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain("Send email to Vee");
   });
 
   it("keeps reply instructions on native approval cards even when prepareCard fails", async () => {
@@ -407,5 +409,52 @@ describe("ConversationFollower card delivery", () => {
 
     expect(sent(calls).map((s) => s.text)).toEqual(["Here is the update."]);
     expect(calls.filter((c) => c.op === "notice")).toEqual([]);
+  });
+
+  describe("a notice's links", () => {
+    const LINK = { label: "Open in GAIA", url: "https://gaia.test/c/todo-1" };
+    const asking = {
+      ...noticeItem("n1", 2, "Can I email Bob the Q3 numbers?"),
+      links: [LINK],
+    };
+
+    it("ride as a button on its text where the platform has buttons, never in the text", async () => {
+      const { surface: base, calls } = recorder();
+      const cards: Card[] = [];
+      const follower = new ConversationFollower(
+        startAfter(0),
+        EDITING,
+        withCardSurface(base, cards),
+        "c1",
+      );
+      await feed(follower, [screenFrame([]), insertFrame(asking)]);
+
+      expect(cards).toEqual([
+        {
+          blocks: [
+            { kind: "text", markdown: "Can I email Bob the Q3 numbers?" },
+          ],
+          actions: [{ kind: "link", ...LINK }],
+        },
+      ]);
+      expect(calls.filter((c) => c.op === "notice")).toEqual([]);
+    });
+
+    it("follow the text as the bare URL where the platform has no buttons", async () => {
+      const { surface, calls } = recorder();
+      const follower = new ConversationFollower(
+        startAfter(0),
+        NON_EDITING,
+        surface,
+        "c1",
+      );
+      await feed(follower, [screenFrame([]), insertFrame(asking)]);
+
+      const [text, ...rest] = noticed(calls);
+      expect(rest).toEqual([]);
+      expect(text).toContain("Can I email Bob the Q3 numbers?");
+      expect(text).toContain(LINK.url);
+      expect(text).not.toContain(LINK.label);
+    });
   });
 });

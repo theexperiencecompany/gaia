@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from unittest.mock import call
 
+from prometheus_client import REGISTRY
 import pytest
 from tests.briefing_run_world import (
     BRIEF_ID,
@@ -21,7 +22,6 @@ from tests.briefing_run_world import (
     items_block,
     own,
     own_open,
-    salvaged,
     stored_brief,
     todo_link,
     tracked,
@@ -30,7 +30,6 @@ from tests.briefing_run_world import (
     wrote,
 )
 from tests.factories import stable_object_id
-from tests.helpers import captured_wide_event
 
 from app.agents.llm.client import metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
@@ -42,7 +41,6 @@ from app.constants.briefing import (
     MAX_VOICE_ATTEMPTS,
     BriefForm,
     BriefingKind,
-    BriefingRunOutcome,
 )
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_payload_models import (
@@ -51,6 +49,7 @@ from app.models.brief_payload_models import (
 from app.models.brief_slot_models import CountName
 from app.models.short_link_models import ShortLinkTargetType
 from app.services.analytics_service import AIFeature
+from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.work import TrackedWork
@@ -59,10 +58,10 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 
 
 class TestTheComposition:
-    async def test_a_composition_broken_on_every_attempt_still_sends_what_holds_of_it(
+    async def test_a_composition_broken_on_every_attempt_sends_nothing_and_is_counted(
         self, world: World
     ) -> None:
-        """Dhruv's Nov 11: a heading typing a stray "9" failed the brief and he got nothing."""
+        """Founder rule (Dec 16): code once sent what held of it; now no brief goes out and the team is alerted."""
         world.track(brief_work())
         world.composer.side_effect = None
         world.composer.return_value = BriefComposition.model_validate(
@@ -84,19 +83,15 @@ class TestTheComposition:
             }
         )
 
-        async with captured_wide_event() as event:
-            assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
+        before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
+
+        with pytest.raises(CheckedCallExhausted):
+            await run_brief(USER, BriefingKind.DAILY)
 
         assert world.composer.await_count == 2
-        assert len(salvaged(event, "composition")) == 1
-        sent = world.capture.call_args.args[1]
-        assert (sent.composition_salvaged, sent.voice_salvaged) == (True, False)
-        (section,) = world.stored().sections
-        assert (section.title, [i.text for i in section.items]) == (
-            "Replies to send",
-            ["Priya reply"],
-        )
-        world.notify.assert_awaited()
+        after = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
+        assert after == (before or 0.0) + 1
+        world.nothing_sent()
 
     async def test_the_composition_is_one_call_metered_to_the_user(self, world: World) -> None:
         world.track(brief_work())
@@ -120,19 +115,21 @@ class TestTheVoice:
         assert AIFeature.for_label(BRIEF_VOICE_LABEL) is AIFeature.BRIEFING
 
     @pytest.mark.parametrize("kind", [BriefingKind.DAILY, BriefingKind.WEEKLY])
-    async def test_a_voice_unreadable_on_every_attempt_still_sends_the_brief_plainly(
+    async def test_a_voice_unreadable_on_every_attempt_sends_nothing_and_is_counted(
         self, world: World, kind: BriefingKind
     ) -> None:
+        """Code once sent a plain brief of its own ("Your brief") when the voice never held."""
         world.replies = [MalformedStructuredOutputError("invalid JSON: Expecting value")]
+        failed_before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"})
 
-        async with captured_wide_event() as event:
-            assert await run_brief(USER, kind) is BriefingRunOutcome.SENT
+        with pytest.raises(CheckedCallExhausted):
+            await run_brief(USER, kind)
 
         assert world.voice.await_count == MAX_VOICE_ATTEMPTS
-        assert len(salvaged(event, "voice")) == 1
-        sent = world.capture.call_args.args[1]
-        assert (sent.composition_salvaged, sent.voice_salvaged) == (False, True)
-        world.sent_plainly()
+        assert REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"}) == (
+            (failed_before or 0.0) + 1
+        )
+        world.nothing_sent()
 
     async def test_the_stored_brief_holds_each_slot_filled_from_its_fact(
         self, world: World
