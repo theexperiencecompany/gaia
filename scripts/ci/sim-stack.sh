@@ -12,8 +12,7 @@
 #   up    OUT_DIR (required: each process logs to <name>.log there),
 #         POSTGRES_URL and the other service URLs
 #         (test-services.sh prepare), GITHUB_ENV,
-#         BOOT_TIMEOUT_SECONDS (default 600: a cold boot indexes the tool
-#         catalog, which has taken over 180s).
+#         BOOT_TIMEOUT_SECONDS (default 600).
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
