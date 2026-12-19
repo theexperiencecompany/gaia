@@ -7,6 +7,7 @@ account and invoke steps land where the real awaits are.
 
 from collections.abc import Awaitable
 from contextlib import ExitStack
+import json
 from unittest.mock import MagicMock, patch
 
 from harness.interleave import ConformanceError, Scheduler, current_actor, follow
@@ -24,6 +25,7 @@ from app.models.execute_models import (
     AllowedEffect,
     DispatchError,
     DispatchErrorKind,
+    Exposure,
 )
 
 MODULE = "app.agents.tools.execute.dispatch"
@@ -122,7 +124,7 @@ async def _dispatch() -> ToolExecutionResult:
         tool_name="GMAIL_SEND_EMAIL",
         data={"recipient": "a@b.c"},
         config=CONFIG,
-        space=ToolSpace(effect=AllowedEffect.READ_WRITE),
+        space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
     )
 
 
@@ -130,7 +132,7 @@ async def _check(
     state: dict[str, object], world: _World, scheduler: Scheduler, read: Awaitable[str | None]
 ) -> None:
     stored = await read
-    claim = "absent" if stored is None else "in_flight" if stored == "" else "kept"
+    claim = "absent" if stored is None else "in_flight" if _in_flight(stored) else "kept"
     _expect("claim", state["claim"], claim)
     _expect("effects", state["effects"], world.effects)
     phases = state["phase"]
@@ -142,9 +144,15 @@ async def _check(
         if phase == "crashed":
             _expect(f"{run} ended", "cancelled", _answer(scheduler.outcome(run), world, run))
         elif phase == "done":
+            _expect(f"{run}'s next step", "finished", scheduler.at(run))
             _expect(f"{run}'s answer", answers[run], _answer(scheduler.outcome(run), world, run))
         else:
             _expect(f"{run}'s next step", OPERATION[str(phase)], scheduler.at(run))
+
+
+def _in_flight(stored: str) -> bool:
+    """Tell a claim held by a running call from one holding its result: only the former is just a digest."""
+    return stored == "" or json.loads(stored).keys() == {"call_digest"}
 
 
 def _answer(outcome: object, world: _World, run: str) -> str:
