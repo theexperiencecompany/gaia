@@ -22,10 +22,15 @@ checkout with a pyproject.toml).
 
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+import importlib
+import multiprocessing
 import os
 from pathlib import Path
 import sys
 import traceback
+from types import ModuleType
 
 # The rules parse app sources with the *running* interpreter's ``ast``, so an
 # older python is not a degraded run — it crashes rules on syntax it cannot
@@ -40,7 +45,7 @@ if sys.version_info < REQUIRED_PYTHON:
         f"{' '.join(sys.argv[1:]) or 'apps/api/app'}"
     )
 
-from _common import display, iter_python_files, report_rule
+from _common import Violation, display, iter_python_files, report_rule
 import after_commit_effects
 import comment_slop
 import comms_graph_owner
@@ -83,6 +88,124 @@ RULES = (
     dead_model_fields,
 )
 
+# Rules whose check only reads the paths it is handed, so a file list can be
+# split across workers. Everything else reads a whole-app index and runs once.
+_FILE_LOCAL_RULES = frozenset(
+    {
+        "comment_slop",
+        "comms_graph_owner",
+        "mutation_pragmas",
+        "no_service_classes",
+        "no_silent_fallback",
+        "repository_boundaries",
+        "route_contract",
+        "sql_boundary",
+        "sql_reserved_words",
+        "table_registry",
+        "timezone_parse_display_only",
+        "tool_dump_boundary",
+        "wide_events_logging",
+    }
+)
+MAX_WORKERS = 8
+MIN_FILES_FOR_PARALLEL = 200
+CHUNKS_PER_WORKER = 2
+
+
+@dataclass(frozen=True)
+class _Crash:
+    location: str
+    type_name: str
+    message: str
+    trace: str
+
+
+@dataclass(frozen=True)
+class _Task:
+    module: str
+    chunk: int
+    paths: tuple[Path, ...]
+    repo_root: Path | None
+
+
+@dataclass(frozen=True)
+class _TaskResult:
+    module: str
+    chunk: int
+    violations: list[Violation]
+    crash: _Crash | None
+
+
+def _run_task(task: _Task) -> _TaskResult:
+    """Run one rule chunk; a crash is returned, never raised."""
+    module = importlib.import_module(task.module)
+    if task.repo_root is not None and hasattr(module, "set_repo_root"):
+        module.set_repo_root(task.repo_root)
+    try:
+        violations = module.check(list(task.paths))
+    except Exception as exc:
+        return _TaskResult(
+            task.module,
+            task.chunk,
+            [],
+            _Crash(
+                location=_crash_location(exc),
+                type_name=type(exc).__name__,
+                message=str(exc),
+                trace=traceback.format_exc(),
+            ),
+        )
+    return _TaskResult(task.module, task.chunk, violations, None)
+
+
+def _worker_count(file_count: int) -> int:
+    cpu = os.cpu_count() or 1
+    if file_count < MIN_FILES_FOR_PARALLEL or cpu < 2:
+        return 1
+    if "fork" not in multiprocessing.get_all_start_methods():
+        return 1
+    return min(cpu, MAX_WORKERS, len(RULES))
+
+
+def _chunks(module: ModuleType, scope: list[Path], workers: int) -> list[list[Path]]:
+    if module.__name__ not in _FILE_LOCAL_RULES or workers == 1 or len(scope) < 64:
+        return [scope]
+    count = min(CHUNKS_PER_WORKER * workers, len(scope))
+    size = (len(scope) + count - 1) // count
+    return [scope[start : start + size] for start in range(0, len(scope), size)]
+
+
+def _tasks(
+    module: ModuleType, scope: list[Path], repo_root: Path | None, workers: int
+) -> list[_Task]:
+    return [
+        _Task(module.__name__, index, tuple(chunk), repo_root)
+        for index, chunk in enumerate(_chunks(module, scope, workers))
+    ]
+
+
+def _report(results: dict[str, list[_TaskResult]]) -> tuple[int, list[str]]:
+    """Report each rule's outcome in RULES order; return the violation total and crash list."""
+    total = 0
+    crashed: list[str] = []
+    for module in RULES:
+        ordered = sorted(results[module.__name__], key=lambda result: result.chunk)
+        crash = next((result.crash for result in ordered if result.crash is not None), None)
+        if crash is not None:
+            crashed.append(f"{module.RULE} ({crash.location})")
+            print(
+                f"\n✗ {module.RULE} — crashed while checking {crash.location}; remaining rules still ran",
+                file=sys.stderr,
+            )
+            print(f"    {crash.type_name}: {crash.message}", file=sys.stderr)
+            sys.stderr.write(crash.trace)
+            continue
+        violations = [violation for result in ordered for violation in result.violations]
+        if violations:
+            total += len(violations)
+            report_rule(module.RULE, module.WHY, module.DOC, violations)
+    return total, crashed
+
 
 def _crash_location(exc: Exception) -> str:
     """Best-effort ``file:line`` for a rule crash.
@@ -124,30 +247,24 @@ def main(argv: list[str]) -> int:
     # docstring/comment rules); every other rule keeps the non-test list.
     files_with_tests = iter_python_files(paths, include_tests=True)
 
-    total = 0
-    crashed: list[str] = []
+    workers = _worker_count(len(files))
+    tasks: list[_Task] = []
     for module in RULES:
-        if repo_root is not None and hasattr(module, "set_repo_root"):
-            module.set_repo_root(repo_root)
-        try:
-            scope = files_with_tests if getattr(module, "INCLUDES_TESTS", False) else files
-            violations = module.check(scope)
-        except Exception as exc:
-            # Containment, not swallowing: the crash is printed in full below
-            # (rule name, file, traceback) and still fails the run — the goal
-            # is only that one broken rule cannot hide the others' findings.
-            location = _crash_location(exc)
-            crashed.append(f"{module.RULE} ({location})")
-            print(
-                f"\n✗ {module.RULE} — crashed while checking {location}; remaining rules still ran",
-                file=sys.stderr,
-            )
-            print(f"    {type(exc).__name__}: {exc}", file=sys.stderr)
-            traceback.print_exc(file=sys.stderr)
-            continue
-        if violations:
-            total += len(violations)
-            report_rule(module.RULE, module.WHY, module.DOC, violations)
+        scope = files_with_tests if getattr(module, "INCLUDES_TESTS", False) else files
+        tasks.extend(_tasks(module, scope, repo_root, workers))
+
+    if workers > 1:
+        with ProcessPoolExecutor(
+            max_workers=workers, mp_context=multiprocessing.get_context("fork")
+        ) as pool:
+            outcomes = list(pool.map(_run_task, tasks))
+    else:
+        outcomes = [_run_task(task) for task in tasks]
+
+    results: dict[str, list[_TaskResult]] = {}
+    for outcome in outcomes:
+        results.setdefault(outcome.module, []).append(outcome)
+    total, crashed = _report(results)
 
     if total or crashed:
         summary = f"{total} custom-lint violation(s) across {len(RULES)} rule(s)"

@@ -236,7 +236,11 @@ def _runtime_base_resolver(files: list[Path], app_root: Path) -> RuntimeBase:
     Built once per run and queried against different target-base sets (see ``RuntimeBase``), so
     the (often large) ``files`` scan happens only once regardless of how many sets are checked.
     """
-    modules = {**_app_modules(app_root), **{_module_name(path): _scan(path) for path in files}}
+    modules = dict(_app_modules(app_root))
+    for path in files:
+        module = _module_name(path)
+        if module not in modules:
+            modules[module] = _scan(path)
     owners: dict[str, list[str]] = {}
     for module, scanned in modules.items():
         for name in scanned.classes:
@@ -311,16 +315,14 @@ class _ModuleSignals(NamedTuple):
     structured_output_refs: frozenset[str]
 
 
-def _module_signals(tree: ast.AST) -> _ModuleSignals:
-    """Scan a tree once for ``__doc__`` reads and structured-output/bind_tools schema references.
-
-    A literal ``ast.Name`` argument only — a schema threaded through a
-    variable or a wrapper function (this repo's own ``ainvoke_structured``
-    included) is invisible to this, same limit as the base-class resolver.
-    """
+def _module_signals_and_docs(tree: ast.AST) -> tuple[_ModuleSignals, list[Documented]]:
+    """Scan a tree once for its signals and the documented nodes the node pass checks."""
     reads_own_doc = False
     refs: set[str] = set()
+    documents: list[Documented] = []
     for node in ast.walk(tree):
+        if isinstance(node, Documented):
+            documents.append(node)
         if isinstance(node, ast.Name) and node.id == "__doc__" and isinstance(node.ctx, ast.Load):
             reads_own_doc = True
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
@@ -328,7 +330,17 @@ def _module_signals(tree: ast.AST) -> _ModuleSignals:
                 for arg in (*node.args, *(kw.value for kw in node.keywords)):
                     if isinstance(arg, ast.Name):
                         refs.add(arg.id)
-    return _ModuleSignals(reads_own_doc, frozenset(refs))
+    return _ModuleSignals(reads_own_doc, frozenset(refs)), documents
+
+
+def _module_signals(tree: ast.AST) -> _ModuleSignals:
+    """Scan a tree once for ``__doc__`` reads and structured-output/bind_tools schema references.
+
+    A literal ``ast.Name`` argument only — a schema threaded through a
+    variable or a wrapper function (this repo's own ``ainvoke_structured``
+    included) is invisible to this, same limit as the base-class resolver.
+    """
+    return _module_signals_and_docs(tree)[0]
 
 
 def _app_structured_output_names(app_root: Path) -> frozenset[str]:
@@ -570,19 +582,21 @@ def check(files: list[Path]) -> list[Violation]:
     # for the node walk below — the base resolver still re-scans ``files``
     # itself (it also needs each class's bases/imports, not just its tree).
     trees = {path: _parse(path) for path in files}
-    signals = {path: _module_signals(tree) for path, tree in trees.items()}
+    signals: dict[Path, _ModuleSignals] = {}
+    documents: dict[Path, list[Documented]] = {}
+    for path, tree in trees.items():
+        signals[path], documents[path] = _module_signals_and_docs(tree)
     ctx = _TreeContext(
         runtime_base=_runtime_base_resolver(files, app_root),
         structured_names=_app_structured_output_names(app_root)
         | frozenset().union(*(s.structured_output_refs for s in signals.values())),
     )
     violations: list[Violation] = []
-    for path, tree in trees.items():
+    for path in trees:
         if path in pyproject_exempt:
             continue
         is_test_file = "tests" in path.parts or path.name.startswith("test_")
         reads_own_doc = signals[path].reads_own_doc
-        for node in ast.walk(tree):
-            if isinstance(node, Documented):
-                violations.extend(_check_node(path, node, is_test_file, ctx, reads_own_doc))
+        for node in documents[path]:
+            violations.extend(_check_node(path, node, is_test_file, ctx, reads_own_doc))
     return violations
