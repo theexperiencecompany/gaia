@@ -653,6 +653,10 @@ class TodoService:
         ):
             updated = await _persist_update(todo_id, user_id, updates.workflow_id, update)
 
+        if reopening and updated:
+            # The reopen's re-arm wrote the todo's next step after the update above.
+            updated = await todo_repository.get(todo_id, user_id=user_id)
+
         if not updated:
             raise TodoNotFoundError(todo_id)
 
