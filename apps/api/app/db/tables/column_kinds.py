@@ -30,6 +30,7 @@ class IdIssuer(StrEnum):
     BROWSER_HOST = "browser host"
     COMPOSIO = "Composio"
     MCP_SERVER = "MCP server"
+    OAUTH_CLIENT = "OAuth client registration"
     VOICE_PROVIDER = "voice provider"
     MODEL_PROVIDER = "model provider"
     CONNECT_DAEMON = "connect daemon"

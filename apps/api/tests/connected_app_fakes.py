@@ -134,9 +134,7 @@ class InMemoryConnectedAppGrants:
             self._end(ConnectedAppRevokeReason.REFRESH_REUSE, at, lambda g: g.id == grant_id)
         )
 
-    async def active_for_app_locked(
-        self, user_id: str, client_id: str
-    ) -> ConnectedAppGrantDocument | None:
+    def _active_for_app(self, user_id: str, client_id: str) -> ConnectedAppGrantDocument | None:
         return next(
             (
                 g
@@ -152,7 +150,7 @@ class InMemoryConnectedAppGrants:
     async def upsert_active(
         self, grant: ConnectedAppGrantDocument
     ) -> tuple[ConnectedAppGrantDocument, bool]:
-        held = await self.active_for_app_locked(grant.user_id, grant.client_id)
+        held = self._active_for_app(grant.user_id, grant.client_id)
         if held is None:
             self.rows[grant.id] = grant
             return grant, True

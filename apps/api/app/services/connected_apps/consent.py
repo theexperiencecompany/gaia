@@ -1,8 +1,8 @@
 """The pending authorize request, the user's consent decision, and the authorization code."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 import hashlib
+import time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict
@@ -123,7 +123,7 @@ async def approve(request_id: str, user_id: str, access: ConnectedAppAccess) -> 
         code_challenge=pending.code_challenge,
         redirect_uri=pending.redirect_uri,
         redirect_uri_provided_explicitly=pending.redirect_uri_provided_explicitly,
-        expires_at=(datetime.now(UTC) + CONNECTED_APP_CODE_TTL).timestamp(),
+        expires_at=time.time() + CONNECTED_APP_CODE_TTL.total_seconds(),
     )
     # The code is stored before the request is consumed, so a failed write leaves it open to retry;
     # a code whose request another decision consumed first is withdrawn, never delivered.
