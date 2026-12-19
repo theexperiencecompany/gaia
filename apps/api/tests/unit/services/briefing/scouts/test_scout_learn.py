@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Literal
+from unittest.mock import AsyncMock
 
 from langchain_core.tools import BaseTool, StructuredTool, tool
 import pytest
@@ -20,6 +21,7 @@ from app.constants.llm import ModelUse
 from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
 from app.models.scout_models import LearnQuestion
 from app.services.briefing.scouts import learn
+from app.services.briefing.scouts.args import CallContext
 from app.services.briefing.scouts.learn import (
     LearnAnswer,
     LearnedCall,
@@ -826,4 +828,16 @@ def test_the_fields_of_every_call_over_one_lookup_are_gathered() -> None:
 def test_own_output_is_read_only_from_a_text_arg() -> None:
     assert reads_own_output(_call("c", "recent_search", {"from": 7})) is False
     assert reads_own_output(_call("c", "recent_search", {"limit": 5, "from": "me"})) is True
+    assert reads_own_output(_call("c", "list_issues", {"assignee": "$account.id"})) is False
     assert reads_own_output(_call("c", "recent_search", {"note": "by:me"})) is False
+
+
+async def test_the_learn_call_is_metered_to_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = AsyncMock(return_value=LearnAnswer(utility=True, lookups=[], calls=[]))
+    monkeypatch.setattr(learn, "ainvoke_structured", asked)
+    monkeypatch.setattr(learn, "metered_config", lambda user_id: {"metered": user_id})
+    run = learn._Run(ADA, "u1", TWITTER, {}, CallContext({}, _NOW))
+
+    await learn._decide(run, "the prompt")
+
+    assert asked.await_args is not None and asked.await_args.kwargs["config"] == {"metered": "u1"}
