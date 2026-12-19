@@ -924,6 +924,22 @@ class TestActions:
             ),
         ]
 
+    async def test_a_non_mail_event_on_a_mail_thread_todo_leaves_its_expiry_alone(
+        self, deps
+    ) -> None:
+        """Regression: an integration_connected fire on a thread todo restarted its quiet week."""
+        sub = _subscription(trigger_name="integration_connected", action=SubscriptionAction.NOTIFY)
+        deps.subscribers[:] = [
+            _todo(
+                trigger_subscriptions=[sub],
+                external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"),
+            )
+        ]
+
+        await dispatch_to_subscribed_todos("integration_connected", None, USER_ID, {})
+
+        deps.repo.update.assert_not_awaited()
+
     async def test_an_expiry_push_that_fails_is_on_the_timeline_and_runs_no_action(
         self, deps
     ) -> None:
