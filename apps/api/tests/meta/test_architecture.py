@@ -15,6 +15,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 os.environ.setdefault("ENV", "development")
 
 logger = logging.getLogger(__name__)
@@ -71,8 +73,23 @@ def _imports_of(path: Path) -> set[str]:
         if isinstance(node, ast.Import):
             names.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
+            # "from mcp.server import auth" imports mcp.server.auth, so each name may be a module.
             names.add(node.module)
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
     return names
+
+
+@pytest.mark.regression
+def test_the_import_scanner_sees_a_module_imported_by_name_from_its_package(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "importer.py"
+    source.write_text("from mcp.server import (\n    auth,\n)\nfrom . import sibling\n")
+
+    names = _imports_of(source)
+
+    assert "mcp.server.auth" in names
+    assert "sibling" not in names
 
 
 def test_mcp_server_auth_stays_behind_the_connected_apps_provider() -> None:
