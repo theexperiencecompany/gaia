@@ -61,6 +61,7 @@ from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.question_service import open_todo_questions
 from app.services.storage._vfs_common import folder_name
 from app.services.todo_activity import (
+    ActivityFacts,
     activity_line,
     agent_actor,
     field_change_lines,
@@ -394,12 +395,11 @@ class TrackedTodoService:
         # Moved legacy entries come first (oldest-first, like the migration); the
         # creation entries stay last so an edit-append has a line to anchor on,
         # and models reach for edit before write.
-        origin = f"from conversation {source_conversation_id[:8]}" if source_conversation_id else ""
         actor = agent_actor(source_conversation_id)
         waiting_line = waiting_change_line(schedule, by=actor, at=now)
         created = "\n".join(
             [
-                activity_line(TodoActivityEvent.CREATED, origin, at=now),
+                activity_line(TodoActivityEvent.CREATED, actor, at=now),
                 *field_change_lines(schedule, by=actor, at=now),
                 *([waiting_line] if waiting_line else []),
             ]
@@ -457,7 +457,7 @@ class TrackedTodoService:
         *,
         done_when: Sequence[str],
         evidence: str | None,
-        actor: str,
+        actor: ActivityFacts,
     ) -> TodoResponse:
         """Reopen the completed todo a create's outside object already had, as that create.
 
@@ -488,7 +488,7 @@ class TrackedTodoService:
                 "completed_at": None,
             }
         )
-        async with reopening_todos(user_id, [previous.id], reopening=True, detail=f"by {actor}"):
+        async with reopening_todos(user_id, [previous.id], reopening=True, by=actor):
             try:
                 written = await todo_repository.update_if_completed(
                     previous.id, user_id, update=update
@@ -532,7 +532,13 @@ class TrackedTodoService:
 
     @staticmethod
     async def complete_tracked_todo(
-        todo_id: str, user_id: str, summary: str, *, by: TodoCompleter
+        todo_id: str,
+        user_id: str,
+        summary: str | None,
+        *,
+        by: TodoCompleter,
+        reason: str | None = None,
+        parent_id: str | None = None,
     ) -> bool:
         """Complete a tracked todo and its open sub-todos, as by: log it, mark it done, stop its watches."""
         doc = await todo_repository.get(todo_id, user_id=user_id)
@@ -544,11 +550,19 @@ class TrackedTodoService:
             return True
 
         # Sub-todos first, so a retry after a partial failure finds the parent still open.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
+        await TrackedTodoService._complete_open_sub_todos(doc, by)
 
         now = datetime.now(UTC)
 
-        await record_todo_activity(todo_id, user_id, TodoActivityEvent.COMPLETED, summary)
+        await record_todo_activity(
+            todo_id,
+            user_id,
+            TodoActivityEvent.COMPLETED,
+            {"by": by.value}
+            | ({"summary": summary} if summary else {})
+            | ({"reason": reason} if reason else {})
+            | ({"with_parent": parent_id} if parent_id else {}),
+        )
 
         # Derived, never the stored one: legacy docs carry a host-side /users/<uid>/todos/<id>
         # label this heals. The repository's cache refresh shows the completion at once.
@@ -568,14 +582,14 @@ class TrackedTodoService:
         await teardown_subscriptions(todo_id, user_id, reason="completed")
 
         # Again, for any sub-todo created after the first sweep and before the parent closed.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
+        await TrackedTodoService._complete_open_sub_todos(doc, by)
         # A sub-todo reports to its parent: its outcome is in the parent's next run.
         if doc.parent_todo_id:
             await record_todo_activity(
                 doc.parent_todo_id,
                 user_id,
                 TodoActivityEvent.SUB_TODO_COMPLETED,
-                f'"{doc.title}" ({todo_id}): {summary}',
+                {"todo": todo_id, "title": doc.title} | ({"summary": summary} if summary else {}),
             )
             await TrackedTodoService._wake_waiting_parent(doc.parent_todo_id, user_id)
 
@@ -598,16 +612,15 @@ class TrackedTodoService:
         await TrackedTodoService.schedule_execution(parent_id, wake_at)
 
     @staticmethod
-    async def _complete_open_sub_todos(
-        parent: TodoDocument, summary: str, by: TodoCompleter
-    ) -> None:
+    async def _complete_open_sub_todos(parent: TodoDocument, by: TodoCompleter) -> None:
         for child in await todo_repository.find_sub_todos(parent.user_id, [parent.id]):
             if not child.completed:
                 await TrackedTodoService.complete_tracked_todo(
                     child.id,
                     parent.user_id,
-                    summary=f'Parent "{parent.title}" completed: {summary}',
+                    summary=None,
                     by=by,
+                    parent_id=parent.id,
                 )
 
     @staticmethod
@@ -762,14 +775,14 @@ class TrackedTodoService:
 
     @staticmethod
     async def archive_tracked_todo(todo_id: str, user_id: str, reason: str) -> bool:
-        """Archive a tracked todo by marking it completed with a system-generated summary.
+        """Archive a tracked todo by marking it completed by the system, for reason.
 
         Used by maintenance sweep when a todo expires cleanly (no action needed);
         the completion entry in activity.md carries the reason.
         """
         try:
             return await TrackedTodoService.complete_tracked_todo(
-                todo_id, user_id, summary=f"Auto-archived: {reason}", by=TodoCompleter.SYSTEM
+                todo_id, user_id, summary=None, by=TodoCompleter.SYSTEM, reason=reason
             )
         except Exception as e:
             log.warning("tracked_todo.archive_failed", todo_id=todo_id, error=str(e))

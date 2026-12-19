@@ -49,7 +49,7 @@ from app.models.trigger_subscription_models import (
 )
 from app.services.analytics_service import capture
 from app.services.conversation.tell_queue import tell_user
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import ActivityFacts, record_todo_activity
 from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
@@ -445,15 +445,15 @@ async def _claim_slot(
     return bool(claimed)
 
 
-def _fire_note(verdict: GateRun | GateHold | GateBypass, *, coalesced: bool) -> str:
-    """Say when the fired action runs, for the trigger_fired activity line."""
+def _fire_facts(verdict: GateRun | GateHold | GateBypass, *, coalesced: bool) -> ActivityFacts:
+    """Return when the fired action runs, as facts for the trigger_fired activity entry."""
     match verdict:
         case GateHold():
-            return "; held until your quiet hours end"
+            return {"held": "quiet_hours"}
         case GateBypass():
-            return f". {verdict.stamp.summary}"
+            return {"quiet_hours": "bypassed"}
         case GateRun():
-            return "; held for the todo's next run" if coalesced else ""
+            return {"held": "next_run"} if coalesced else {}
 
 
 async def _perform_action(
@@ -475,12 +475,15 @@ async def _perform_action(
         coalesced=coalesced,
         final_fire=final_fire,
     )
-    note = _fire_note(verdict, coalesced=coalesced)
     await record_todo_activity(
         todo.id,
         todo.user_id,
         TodoActivityEvent.TRIGGER_FIRED,
-        f"{subscription.trigger_name} matched; action: {subscription.action.value}{note}",
+        {
+            "trigger": subscription.trigger_name,
+            "action": subscription.action.value,
+            **_fire_facts(verdict, coalesced=coalesced),
+        },
     )
     try:
         match subscription.action:
@@ -505,7 +508,7 @@ async def _perform_action(
             todo.id,
             todo.user_id,
             TodoActivityEvent.TRIGGER_ACTION_FAILED,
-            f"{subscription.action.value} failed: {type(e).__name__}",
+            {"action": subscription.action.value, "error": type(e).__name__},
         )
         raise
 

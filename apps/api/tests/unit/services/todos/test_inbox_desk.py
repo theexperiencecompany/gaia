@@ -53,8 +53,8 @@ DESK_ID = "66f838cc8829054e5f10e401"
 KOLKATA = ZoneInfo("Asia/Kolkata")
 DESK_REF = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")
 TOMORROW_8 = datetime.now(UTC) + timedelta(hours=12)
-PROVISIONED_BY = "GAIA, setting up the Inbox desk"
-FOLLOWED_BY = "GAIA, keeping the Inbox desk ahead of the daily brief"
+PROVISIONED_BY = {"by": "inbox_desk"}
+FOLLOWED_BY = {"by": "inbox_desk"}
 #: The default daily brief lands at 08:00, so the desk sweeps an hour ahead of it.
 DESK_RECURRENCE = "0 7 * * *"
 

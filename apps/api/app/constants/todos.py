@@ -212,7 +212,7 @@ class TodoWakeKind(StrEnum):
 
 
 class TodoActivityEvent(StrEnum):
-    """A lifecycle event code records in a tracked todo's activity.md, as "[event] detail"."""
+    """A lifecycle event code records in a tracked todo's activity.md, as "[event] key=value"."""
 
     CREATED = "created"
     SCHEDULED = "scheduled"
@@ -246,8 +246,33 @@ class TodoActivityEvent(StrEnum):
     REOPENED = "reopened"
 
 
-# The activity detail of a reopen made from the todos page, as completion's is "Completed via UI".
-REOPENED_IN_THE_APP_DETAIL: Final[str] = "via UI"
+class RunSkipReason(StrEnum):
+    """Why a tracked todo's run did not happen, as its activity entry records it."""
+
+    #: A watched event came while a run was going, and could not be held for later.
+    RUN_IN_PROGRESS = "run_in_progress"
+    APP_NOT_CONNECTED = "app_not_connected"
+    WAITING_ON_ANSWER = "waiting_on_answer"
+    USAGE_LIMIT = "usage_limit"
+    EXPIRED = "expired"
+    #: A fire left over from an earlier schedule.
+    STALE_OCCURRENCE = "stale_occurrence"
+    #: Another run holds the todo's chat.
+    CHAT_BUSY = "chat_busy"
+    SUBSCRIPTION_LAPSED = "subscription_lapsed"
+    USER_DORMANT = "user_dormant"
+    #: An approved run that could not be picked back up.
+    RESUME_DROPPED = "resume_dropped"
+
+
+class ActivityActor(StrEnum):
+    """Who made a change a tracked todo's activity.md records."""
+
+    USER = "user"
+    GAIA = "gaia"
+    #: GAIA keeping the Inbox desk set up and ahead of the daily brief.
+    INBOX_DESK = "inbox_desk"
+
 
 # What a reopen starts again from zero, as on a new todo: its retries.
 REOPEN_RESET_COUNTERS: Final[tuple[str, ...]] = ("gaia_retry_count",)
