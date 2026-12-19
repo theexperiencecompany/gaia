@@ -1308,7 +1308,8 @@
       ],
       "metadata": {
         "ci": {
-          "job": "e2e-agentic"
+          "job": "e2e-agentic",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },

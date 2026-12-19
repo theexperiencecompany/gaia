@@ -301,6 +301,34 @@ def test_the_selfhost_e2e_runs_only_in_the_full_tier(event: str, runs: bool) -> 
     assert ("selfhost-e2e" in jobs) is runs
 
 
+# The lanes that boot the sim stack: each run is a 9-17 min job, so a PR push never
+# starts one and the merge queue catches a regression in them instead.
+SIM_STACK_E2E_JOBS = ("web-e2e-screen", "bot-harness-e2e", "e2e-agentic")
+
+
+@pytest.mark.parametrize(
+    ("event", "runs"),
+    [
+        ("merge_group", True),
+        ("workflow_dispatch", True),
+        ("push", True),
+        ("pull_request", False),
+    ],
+)
+def test_the_sim_stack_e2e_lanes_run_only_in_the_full_tier(event: str, runs: bool) -> None:
+    selection = nx_affected.select(["--files=apps/api/app/services/mail/email_verdict.py"])
+    tier = "fast" if event == "pull_request" else "full"
+    jobs = json.loads(nx_affected.outputs(selection, event, "master", tier)["jobs"])
+    assert {job: job in jobs for job in SIM_STACK_E2E_JOBS} == dict.fromkeys(
+        SIM_STACK_E2E_JOBS, runs
+    )
+
+
+def test_a_pr_push_still_type_checks_the_e2e_suite() -> None:
+    selection = nx_affected.select(["--files=tests/screen-over-time.e2e.ts"])
+    assert "tests:type-check" in nx_affected.job_tasks(selection, "pull_request", None)["lint-node"]
+
+
 def test_a_verified_master_push_never_runs_the_selfhost_e2e() -> None:
     selection = nx_affected.select(["--files=scripts/ci/selfhost.sh"])
     outputs = nx_affected.outputs(selection, "push", "master", nx_affected.VERIFIED_TIER)

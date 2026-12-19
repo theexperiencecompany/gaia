@@ -1370,9 +1370,9 @@ jobs:
 
   # ── e2e-agentic: the deterministic suite, no model calls ─────────────────
   # The e2e framework suite in tests/ against the same sim stack. The noop
-  # ci:e2e-agentic target owns its inputs, so nx decides when it runs. A
-  # verified master push skips it: the merge queue already ran it on this
-  # commit.
+  # ci:e2e-agentic target owns its inputs and its events (merge queue, push,
+  # dispatch; not a PR push), so nx decides when it runs. A verified master
+  # push skips it: the merge queue already ran it on this commit.
   e2e-agentic:
     needs: [detect]
     if: ${{ !cancelled() && needs.detect.outputs.tier != 'verified' && contains(fromJSON(needs.detect.outputs.jobs), 'e2e-agentic') }}
@@ -1380,8 +1380,6 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
-      # e2e's GitHub reporter posts the run as one PR comment.
-      pull-requests: write
 
   # ── Coverage gate — wherever the whole suite runs, off the slices' path ───
   # A PR HAS NO COVERAGE GATE, deliberately: its slices run a test-impact

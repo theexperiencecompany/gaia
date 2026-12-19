@@ -16,12 +16,12 @@ work behind a runner's setup.
 - **Tiers.** A PR push runs the fast tier: `select-runner`, `detect`,
   `lint-node` (with the repo-wide policy checks), `lint-python`, `lint-mixed`, `ts-build-test`, the `unit-a` and
   `unit-b` slices, `test-mutation` on the changed modules (a survivor found
-  only in the queue is an ejection plus a fix round), `web-e2e-screen` and
-  `bot-harness-e2e` (the screen-over-time e2e flows and the bot harness
-  scenarios on the sim stack, when their target's inputs changed; two shards
-  each, every shard on its own stack, so neither waits on the other),
-  `quality-gate`. The merge
+  only in the queue is an ejection plus a fix round), `quality-gate`. The merge
   queue (`merge_group`), master and dispatch run the full tier on top: the
+  sim-stack e2e lanes `web-e2e-screen`, `bot-harness-e2e` (two shards each,
+  every shard on its own stack) and `e2e-agentic`, each when its target's
+  inputs changed (their nx `events` leave out `pull_request`, so a regression
+  there ejects the PR from the queue instead of showing on the PR), the
   integration, bridge and browser slices (the regression-proof of a test that
   needs services rides integration, so it stays queue-only; a test only the
   service-free slices own is proven by lint-python's `ci:regression-proof` on

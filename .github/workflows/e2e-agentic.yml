@@ -11,15 +11,16 @@ name: e2e agentic
 # screen family is tagged `screen` and runs in its own sharded merge-queue lane
 # (web-e2e-screen).
 #
-# ci.yml calls this as the `e2e-agentic` lane, behind quality-gate. Run
-# concurrency belongs to the caller: ci.yml cancels a superseded run for this
-# SHA, so there is no second group here to cancel the caller's.
+# ci.yml calls this as the `e2e-agentic` lane, behind quality-gate, in the
+# merge queue, on a full-tier master push and on dispatch, never on a PR push
+# (ci:e2e-agentic's metadata.ci.events). Run concurrency belongs to the caller:
+# ci.yml cancels a superseded run for this SHA, so there is no second group
+# here to cancel the caller's.
 on:
   workflow_call:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   e2e:
@@ -46,8 +47,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A PR checks out its merge commit; HEAD^1 is the base it explores against.
-          fetch-depth: 2
 
       # Installs Node + pnpm deps and starts the test services (Redis,
       # Postgres, Chroma, RabbitMQ) the API boots against.
@@ -116,25 +115,7 @@ jobs:
         # The screen family runs in its own sharded merge-queue lane
         # (web-e2e-screen); `payments` needs both Dodo secrets.
         run: pnpm exec e2e run --exclude-tag "screen${{ secrets.DODO_PAYMENTS_API_KEY && secrets.DODO_WEBHOOK_PAYMENTS_SECRET && '' || ',payments' }}"
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
 
-      # Non-blocking and on request: on a PR labelled e2e-explore, after a green
-      # run, the agent explores what the PR changed and posts its findings as a
-      # PR comment of their own. The one step here that calls the model. The
-      # planner skips a change no user can see, and a finding never fails the lane.
-      - name: Explore what the PR changed
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'e2e-explore')
-        continue-on-error: true
-        timeout-minutes: 9
-        run: >-
-          pnpm exec e2e explore --config e2e.explore.config.ts
-          --session explorer --agent explorer
-          --changed-since HEAD^1 --max-steps 3 --timeout 420000
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          E2E_REPLAY_ONLY: "0"
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
 
       - name: Upload the report
         if: ${{ !cancelled() }}
@@ -146,8 +127,6 @@ jobs:
             .e2e/junit.xml
             .e2e/results
             .e2e/timelines
-            .e2e/explore/report.json
-            .e2e/explore/results
           if-no-files-found: warn
           retention-days: 14
 
