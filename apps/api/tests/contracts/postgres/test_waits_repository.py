@@ -1049,8 +1049,10 @@ class TestAQuestionIsToldToTheUserOnce:
     async def test_an_ask_item_must_name_its_wait_and_nothing_else_may(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
     ) -> None:
-        for source, wait in (("ask", None), ("todo", "a-wait")):
-            with pytest.raises(IntegrityError):
+        await self._queued(repo)
+        [asked] = await repo.find_open(USER, QUESTION)
+        for source, wait in (("ask", None), ("todo", asked.id)):
+            with pytest.raises(IntegrityError, match="ask_wait_id_only_from_an_ask"):
                 await _sql(
                     pg_engine,
                     "INSERT INTO pending_brief_items"

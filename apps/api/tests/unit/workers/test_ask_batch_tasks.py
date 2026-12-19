@@ -106,6 +106,7 @@ class World:
     #: The batch ids that took and released a browser-step lease.
     leases_taken: list[str] = field(default_factory=list)
     leases_finished: list[str] = field(default_factory=list)
+    leases_released: list[str] = field(default_factory=list)
     #: The browser steps a batch took out of the queue, which their live records still describe.
     taken_handoffs: dict[str, PendingHandoffAsk] = field(default_factory=dict)
     released: list[str] = field(default_factory=list)
@@ -190,6 +191,12 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         state.leases_finished.append(batch_id)
         state.taken_handoffs = {}
 
+    async def release_handoffs(user_id: str, batch_id: str) -> None:
+        assert user_id == USER
+        state.leases_released.append(batch_id)
+        state.handoffs.update(state.taken_handoffs)
+        state.taken_handoffs = {}
+
     async def reaches(user_id: str) -> ChatChannel | InApp:
         assert user_id == USER
         return state.target
@@ -209,6 +216,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         patch(f"{MODULE}.workflow_repository.get_for_user", new=get_workflow),
         patch(f"{MODULE}.take_handoff_asks", new=take_handoffs),
         patch(f"{MODULE}.finish_handoff_asks", new=finish_handoffs),
+        patch(f"{MODULE}.release_handoff_asks", new=release_handoffs),
         patch(f"{MODULE}.brief_carries_today", new=state.carries),
         patch(f"{MODULE}.hold_for_brief", new=state.hold),
         patch(f"{MODULE}.resolve_proactive_target", new=reaches),
@@ -385,15 +393,31 @@ async def test_a_browser_step_comes_with_its_link_and_is_sent_past_quiet_hours(
     world: World,
 ) -> None:
     world.handoffs = {"h1": _step()}
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    assert [f.kind for f in tell.facts] == ["browser"]
+    assert tell.links == (BROWSER_LINK,)
+    assert tell.message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_an_unrelated_question_does_not_ride_a_browser_steps_quiet_hours_exemption(
+    world: World,
+) -> None:
+    world.handoffs = {"h1": _step()}
     world.asks = [_ask(1)]
     world.delivery = {"todo-1": WorkflowDelivery.NOW}
 
     await deliver_ask_batch(CTX, USER)
 
-    tell = _tell(world)
-    assert [f.kind for f in tell.facts] == ["question", "browser"]
-    assert tell.links == (BROWSER_LINK,)
-    assert tell.message_class is ProactiveMessageClass.EXPIRING
+    steps, questions = (call.args[0] for call in world.told.await_args_list)
+    assert [(f.kind, steps.message_class) for f in steps.facts] == [
+        ("browser", ProactiveMessageClass.EXPIRING)
+    ]
+    assert [(f.kind, questions.message_class) for f in questions.facts] == [
+        ("question", ProactiveMessageClass.ROUTINE)
+    ]
 
 
 async def test_a_sign_in_and_the_question_about_it_are_one_item(world: World) -> None:
@@ -416,7 +440,8 @@ async def test_a_browser_step_with_no_question_is_still_told(world: World) -> No
 
     await deliver_ask_batch(CTX, USER)
 
-    assert "browser" in [f.kind for f in _tell(world).facts]
+    told = [fact.kind for call in world.told.await_args_list for fact in call.args[0].facts]
+    assert sorted(told) == ["browser", "question"]
 
 
 async def test_a_browser_step_is_never_held_for_the_brief_even_with_its_question(
@@ -639,6 +664,34 @@ async def test_the_last_try_of_a_failing_batch_gives_its_asks_back_and_lets_the_
         await deliver_ask_batch(LAST_TRY, USER)
 
     assert world.released == [wid(1)]
+
+
+async def test_the_last_try_of_a_batch_that_failed_before_handover_queues_its_browser_steps_again(
+    world: World,
+) -> None:
+    world.handoffs = {"h1": _step()}
+    world.told.side_effect = RuntimeError("queue down")
+
+    with pytest.raises(RuntimeError, match="queue down"):
+        await deliver_ask_batch(LAST_TRY, USER)
+
+    assert world.leases_released == ["batch-1"]
+    assert set(world.handoffs) == {"h1"}
+
+
+async def test_a_batch_that_handed_over_keeps_its_browser_steps_leased_when_recording_fails(
+    world: World,
+) -> None:
+    world.handoffs = {"h1": _step()}
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    with patch(
+        f"{MODULE}.wait_repository.mark_announced", AsyncMock(side_effect=RuntimeError("db"))
+    ):
+        with pytest.raises(RuntimeError):
+            await deliver_ask_batch(LAST_TRY, USER)
+
+    assert world.leases_released == []
 
 
 async def test_a_retry_hands_over_the_same_tell_so_it_is_told_once(world: World) -> None:

@@ -38,6 +38,7 @@ from app.services.hil.notify import (
     notify_approval_pending,
     notify_question_pending,
     queue_handoff_ask,
+    release_handoff_asks,
     schedule_ask_batch,
     take_handoff_asks,
 )
@@ -166,6 +167,7 @@ def _asked() -> WaitDocument:
     )
 
 
+@time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
 async def test_a_lone_question_from_background_work_goes_to_its_batch_with_no_delay(
     arq_queue: ArqRedis, fake_redis: FakeRedis
 ) -> None:
@@ -251,6 +253,7 @@ async def test_a_connection_the_question_waits_on_is_queued_with_it(
     assert len(await arq_queue.queued_jobs()) == 1
 
 
+@time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
 async def test_a_browser_ask_is_kept_for_the_batch_until_it_is_told(
     fake_redis: FakeRedis, arq_queue: ArqRedis
 ) -> None:
@@ -277,6 +280,10 @@ async def test_a_browser_ask_is_kept_for_the_batch_until_it_is_told(
     assert await take_handoff_asks(USER_ID, "batch-3") == {"h2": later}
     await finish_handoff_asks(USER_ID, "batch-1")
     assert await take_handoff_asks(USER_ID, "batch-1") == {}
+
+    # A batch that gives up before handing over puts its steps back for the next batch.
+    await release_handoff_asks(USER_ID, "batch-3")
+    assert await take_handoff_asks(USER_ID, "batch-4") == {"h2": later}
 
 
 async def test_a_job_that_cannot_be_queued_leaves_no_mark_that_would_silence_the_user(

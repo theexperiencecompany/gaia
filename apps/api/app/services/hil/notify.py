@@ -146,6 +146,18 @@ async def finish_handoff_asks(user_id: str, batch_id: str) -> None:
     await redis_cache.client.delete(_claimed_handoffs_key(user_id, batch_id))
 
 
+async def release_handoff_asks(user_id: str, batch_id: str) -> None:
+    """Put the batch's browser asks back in the user's queue, for a later batch to take."""
+    client = redis_cache.client
+    claimed = _claimed_handoffs_key(user_id, batch_id)
+    held = await client.hgetall(claimed)
+    if held:
+        queue = f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}"
+        await client.hset(queue, mapping=held)
+        await client.expire(queue, ASK_HANDOFFS_TTL_SECONDS)
+    await client.delete(claimed)
+
+
 def _parse_handoff_asks(raw: dict[str, str]) -> dict[str, PendingHandoffAsk]:
     return {
         handoff_id: PendingHandoffAsk.model_validate_json(value)
