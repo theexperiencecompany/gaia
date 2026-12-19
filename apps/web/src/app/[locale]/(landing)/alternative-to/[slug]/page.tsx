@@ -70,6 +70,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/alternative-to/${slug}`,
+    markdown: true,
     keywords: data.keywords,
     locale,
   });
@@ -393,6 +394,7 @@ export default async function AlternativePage({ params }: PageProps) {
         url: `${siteConfig.url}/alternative-to/${slug}`,
       },
     ],
+    data.updated ? { modified: data.updated } : undefined,
   );
 
   const breadcrumbSchema = generateBreadcrumbSchema([

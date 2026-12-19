@@ -5,7 +5,7 @@
  * served by its own static route that names its slug.
  */
 
-import { getFeatureEntry } from "@/lib/feature-data";
+import { getFeatureEntry, getFeatureSlugs } from "@/lib/feature-data";
 import type { GuideData } from "./guidesData.types";
 
 const FEATURE = "guides";
@@ -17,4 +17,9 @@ export async function getGuide(slug: string): Promise<GuideData> {
     throw new Error(`Missing guide data: public/data/${FEATURE}/${slug}.json`);
   }
   return guide;
+}
+
+/** Slugs of the live guide pages, from the same `_slugs.json` the HTML routes list. */
+export async function getAllGuideSlugs(): Promise<string[]> {
+  return getFeatureSlugs(FEATURE);
 }

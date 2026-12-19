@@ -153,6 +153,7 @@ const UNTRANSLATED_STATIC_PAGES: StaticPage[] = [
     freq: "monthly",
     priority: 0.8,
   },
+  { path: "/ai-assistant", freq: "monthly", priority: 0.9 },
 ];
 
 /**

@@ -74,6 +74,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/compare/${slug}`,
+    markdown: true,
     keywords: data.keywords,
     locale,
   });
