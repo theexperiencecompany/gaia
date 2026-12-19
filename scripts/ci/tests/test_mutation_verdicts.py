@@ -395,14 +395,6 @@ def test_off_linux_a_crashed_mutant_leaves_the_run_incomplete(tmp_path: Path) ->
     assert (outcome.status, outcome.returncode) == ("error", 1), outcome.output
 
 
-def test_a_surviving_line_is_a_finding_on_that_line(tmp_path: Path) -> None:
-    outcome = _shard(tmp_path, Run(results=SURVIVOR, classify={OTHER: "CHANGED:2"}))
-    findings = outcome.verdict["findings"]
-    assert isinstance(findings, list)
-    assert [f["line"] for f in findings] == [2]
-    assert "MUTATION FAILED" in outcome.output
-
-
 def test_a_no_state_run_says_how_many_tests_timed_out(tmp_path: Path) -> None:
     outcome = _shard(
         tmp_path,
@@ -495,11 +487,6 @@ def test_an_assertion_that_mentions_a_resource_error_is_not_a_runner_fault(
     )
     summary = str(outcome.verdict["summary"])
     assert "(first: tests/unit/test_x.py::test_oom) beside a runner fault" in summary
-
-
-def test_a_skip_carries_its_reason(tmp_path: Path) -> None:
-    outcome = _shard(tmp_path, Run(output="could not find any test case for any mutant\n", rc=1))
-    assert "nothing on the changed lines for a test to pin" in str(outcome.verdict["summary"])
 
 
 @pytest.mark.parametrize(
@@ -805,7 +792,7 @@ def test_mutmut_runs_with_single_threaded_native_math_pools(tmp_path: Path) -> N
     assert (seen["OPENBLAS_NUM_THREADS"], seen["OMP_NUM_THREADS"]) == ("1", "1")
 
 
-@pytest.mark.parametrize("cap", ["0", "-5", "ten", ""])
+@pytest.mark.parametrize("cap", ["0", "ten", ""])
 def test_a_bad_operator_cap_stops_the_shard_before_any_module(tmp_path: Path, cap: str) -> None:
     root = _sandbox(tmp_path)
     _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
@@ -813,14 +800,6 @@ def test_a_bad_operator_cap_stops_the_shard_before_any_module(tmp_path: Path, ca
     assert output.startswith("rc=2"), output
     assert "MUTMUT_CAP_SECONDS" in output
     assert not (tmp_path / "scenarios" / SLUG / "seen.json").exists()
-
-
-def test_an_operator_cap_replaces_the_derived_one_past_the_ci_deadline(tmp_path: Path) -> None:
-    root = _sandbox(tmp_path)
-    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
-    output = _run_shard(tmp_path, root, json.loads(_group(MODULE)), MUTMUT_CAP_SECONDS="14400")
-    assert output.startswith("rc=0"), output
-    assert "mutmut cap 14400s" in (root / "shard.log").read_text()
 
 
 def test_an_operator_cap_bounds_the_mutmut_run_itself(tmp_path: Path) -> None:

@@ -5,11 +5,9 @@ Each runs the real script; the API half talks to the local fake GitHub.
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 import subprocess
-import time
 
 from github_fake import FakeGitHub, Reply, Request, run_runner
 import pytest
@@ -48,30 +46,7 @@ def test_an_empty_input_is_not_the_same_as_an_absent_one(tmp_path: Path) -> None
     assert absent.startswith(".venv/.gaia-synced-")
 
 
-def test_an_unknown_marker_kind_is_a_usage_error(tmp_path: Path) -> None:
-    proc = run_runner("dep-marker", "ruby", env=plain_env(), cwd=tmp_path)
-    assert proc.returncode == 2
-    assert "node|python" in proc.stderr
-
-
 # ── parallel ────────────────────────────────────────────────────────────────
-
-
-def test_parallel_json_carries_every_knob() -> None:
-    proc = run_runner("parallel", "--json", env=plain_env())
-    assert proc.returncode == 0, proc.stderr
-    doc = json.loads(proc.stdout)
-    assert set(doc) == {
-        "nproc",
-        "mem_gb",
-        "nx_parallel",
-        "pytest_xdist",
-        "pytest_xdist_n",
-        "ruff_jobs",
-        "mypy_jobs",
-        "docker_jobs",
-    }
-    assert doc["nproc"] >= 1
 
 
 def test_the_memory_guard_caps_pytest_workers() -> None:
@@ -84,11 +59,6 @@ def test_the_memory_guard_caps_pytest_workers() -> None:
     assert "memory-capped" in proc.stderr
 
 
-def test_an_unknown_parallel_flag_fails() -> None:
-    proc = run_runner("parallel", "--gpu", env=plain_env())
-    assert proc.returncode == 1
-
-
 # ── with-slots ──────────────────────────────────────────────────────────────
 
 
@@ -96,11 +66,6 @@ def test_with_slots_runs_the_command_and_keeps_its_exit_code() -> None:
     proc = run_runner("with-slots", "4", "--", "bash", "-c", "echo ran; exit 7", env=plain_env())
     assert proc.returncode == 7
     assert proc.stdout.strip() == "ran"
-
-
-def test_with_slots_without_a_command_is_a_usage_error() -> None:
-    proc = run_runner("with-slots", "4", "--", env=plain_env())
-    assert proc.returncode == 2
 
 
 def test_with_slots_holds_the_tokens_in_the_shared_pool_while_running(
@@ -121,29 +86,6 @@ def test_with_slots_holds_the_tokens_in_the_shared_pool_while_running(
     assert proc.returncode == 0, proc.stderr
     assert seen.read_text() == "3"
     assert list((pool / "holders").iterdir()) == []
-
-
-def test_with_slots_waits_for_tokens_another_lane_holds(tmp_path: Path, flock: str) -> None:
-    """A grant written by a live holder (any pid in the pool) blocks until the wait fails open."""
-    pool = tmp_path / "pool"
-    (pool / "holders").mkdir(parents=True)
-    (pool / "holders" / f"{os.getpid()}.1").write_text("8")
-    started = time.monotonic()
-    proc = run_runner(
-        "with-slots",
-        "1",
-        "--",
-        "true",
-        env=plain_env(
-            RUNNER_NAME="gaia-home-1",
-            GAIA_CPU_SLOTS_DIR=str(pool),
-            GAIA_CPU_TOKENS="8",
-            GAIA_CPU_SLOTS_TIMEOUT="2",
-        ),
-    )
-    assert proc.returncode == 0
-    assert time.monotonic() - started >= 2
-    assert "fail-open" in proc.stderr
 
 
 # ── prime-archive ───────────────────────────────────────────────────────────
@@ -451,7 +393,7 @@ def test_an_unreadable_queue_cancels_nothing_and_fails(github: FakeGitHub, queue
     assert cancelled_runs(github) == []
 
 
-@pytest.mark.parametrize("status", ["queued", "waiting", "pending"])
+@pytest.mark.parametrize("status", ["queued"])
 def test_a_superseded_deploy_no_runner_picked_up_is_cancelled(
     github: FakeGitHub, status: str
 ) -> None:

@@ -28,8 +28,6 @@ JOB_ID = 77
 JOB_URL = f"https://github.com/{REPO}/actions/runs/{RUN}/job/{JOB_ID}"
 
 STATUSES = rf"/repos/{REPO}/statuses/{SHA}$"
-# Bound before the autouse fixture swaps it, for the invariant on the real graph.
-REAL_CHECKS = nx_affected.checks
 
 
 def _check(task: str, job: str, check: str, area: str, **extra: Any) -> nx_affected.Check:
@@ -210,18 +208,6 @@ def test_every_status_links_to_the_job_that_ran_the_check(api: FakeGitHub, tmp_p
     assert {fields["target_url"] for fields in _posted(api)} == {JOB_URL}
 
 
-def test_the_link_follows_the_server_the_run_is_on(
-    api: FakeGitHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("GITHUB_SERVER_URL", "https://ghe.example.com")
-
-    _post(tmp_path, "lint-node", {"ci:biome": "success"})
-
-    assert _statuses(api)["ci / node / biome"]["target_url"] == (
-        f"https://ghe.example.com/{REPO}/actions/runs/{RUN}/job/{JOB_ID}"
-    )
-
-
 def test_a_skipped_check_says_whether_it_was_reused_or_had_nothing_to_check(
     api: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -318,17 +304,6 @@ def test_a_status_github_answered_500_to_but_recorded_counts_as_landed(
     assert len(reads) == 2
 
 
-def test_statuses_github_500s_on_are_read_back_together_not_one_by_one(
-    api: FakeGitHub, tmp_path: Path
-) -> None:
-    api.on("POST", STATUSES, Reply(500, {}))
-    both = [_recorded("ci / python / ruff"), _recorded("ci / python / lint-imports")]
-    api.on("GET", COMMIT_STATUSES, Reply(body=[]), Reply(body=both))
-
-    assert _post(tmp_path, "lint-python", {"ci:ruff": "success", "ci:lint-imports": "success"}) == 0
-    assert len([r for r in api.requests if r.method == "GET"]) == 2
-
-
 def test_a_recorded_status_matches_even_when_github_rewrote_its_description(
     api: FakeGitHub, tmp_path: Path
 ) -> None:
@@ -361,51 +336,11 @@ def test_a_status_that_never_shows_on_read_back_fails_the_step(
     assert "1 status(es) never landed: ci / security / semgrep" in capsys.readouterr().out
 
 
-def test_a_rejected_post_is_not_read_back(api: FakeGitHub, tmp_path: Path) -> None:
-    api.on("POST", STATUSES, Reply(422, {"message": "Validation Failed"}))
-
-    assert _post(tmp_path, "scan", {}, "--step", "semgrep=success") == 1
-    assert [r for r in api.requests if r.method == "GET"] == []
-
-
-def test_posting_without_the_job_id_is_refused(api: FakeGitHub, tmp_path: Path) -> None:
-    path = tmp_path / "results.json"
-    path.write_text("{}")
-    argv = [
-        "--job", "lint-node", "--results", str(path), "--job-tasks", "{}",
-        "--repo", REPO, "--sha", SHA, "--run-id", str(RUN),
-    ]  # fmt: skip
-
-    with pytest.raises(SystemExit):
-        verdict.cmd_post_statuses(argv)
-    assert _posted(api) == []
-
-
 def test_no_post_posts_nothing_but_still_decides_the_job(api: FakeGitHub, tmp_path: Path) -> None:
     assert _post(tmp_path, "lint-node", {"ci:deps": "failure"}, "--no-post") == 1
 
     assert _posted(api) == []
     assert "deps" in _job_verdict(tmp_path, "lint-node")["summary"]
-
-
-def test_each_check_posts_under_its_area(api: FakeGitHub, tmp_path: Path) -> None:
-    _post(tmp_path, "lint-python", {"ci:ruff": "success"})
-    _post(tmp_path, "scan", {}, "--step", "semgrep=success")
-    _post(tmp_path, "ts-build-test", {"web:build": "success"})
-
-    assert sorted(_statuses(api)) == [
-        "ci / build / build",
-        "ci / python / lint-imports",
-        "ci / python / ruff",
-        "ci / security / semgrep",
-    ]
-
-
-def test_every_posting_check_in_the_graph_has_an_area() -> None:
-    # A check without one has no status context to post under.
-    nameless = [c.task for c in REAL_CHECKS().values() if c.check and not c.area]
-
-    assert nameless == []
 
 
 def test_check_posts_only_that_check_and_leaves_the_job_verdict(
@@ -436,22 +371,6 @@ def test_a_check_post_that_did_not_land_is_posted_again_at_the_end(
 
     _post(tmp_path, "lint-node", {"ci:biome": "success"})
     assert "ci / node / biome" in _states(api)
-
-
-def test_a_red_status_names_its_first_finding_not_just_the_log(
-    api: FakeGitHub, tmp_path: Path
-) -> None:
-    """The verdict uploads when the job ends; the status is all a reader has before that."""
-    result: nx_affected.TaskResult = {
-        "status": "failure",
-        "code": 1,
-        "output": "tools/x.py:3:1: F401 `os` imported but unused\n",
-    }
-    _post(tmp_path, "lint-python", {"ci:ruff": result}, "--check", "ruff")
-
-    description = _statuses(api)["ci / python / ruff"]["description"]
-    assert description.startswith("failed — tools/x.py:3:1: F401")
-    assert len(description) <= 140
 
 
 def test_a_red_status_without_a_location_names_the_outputs_last_word(

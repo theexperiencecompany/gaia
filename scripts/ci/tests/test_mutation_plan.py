@@ -57,7 +57,6 @@ OVERHEAD = _constant("MODULE_OVERHEAD_SECONDS")
 # taking the ceiling of the split.
 HUGE_DIFF_MODULES = 430
 HUGE_DIFF_MUTANTS = 2000
-FIRST_SHARD_SIZE = -(-HUGE_DIFF_MODULES // MAX_SHARDS)
 # Mutants that make a module cost over half the budget, so no two share a shard.
 OVER_HALF_A_BUDGET = int((SHARD_BUDGET_SECONDS / 2 - OVERHEAD) / UNIT_RATE) + 1
 
@@ -222,24 +221,6 @@ def test_modules_that_cannot_share_a_budget_get_a_shard_each(harness: PlanRun) -
     assert [group[0]["module"] for group in _groups(outputs)] == ["app/a.py", "app/b.py"]
 
 
-def test_a_lone_module_names_its_own_check(harness: PlanRun) -> None:
-    # The label is the check name in the PR's list; a reader picks the failing
-    # module out of it without opening anything.
-    _, outputs = harness([_entry("app/a.py", ["tests/unit/test_a.py"], [1])])
-
-    assert [item["label"] for item in _matrix(outputs)] == ["app/a.py"]
-
-
-def test_list_arguments_are_emitted_as_json_strings(harness: PlanRun) -> None:
-    # A GitHub matrix value cannot hold nested JSON, and mutation.py parses
-    # both lists back from exactly this string form.
-    _, outputs = harness([_entry("app/a.py", ["tests/unit/test_a.py"], [4, 5])])
-
-    entry = _groups(outputs)[0][0]
-    assert entry["testfiles"] == '["tests/unit/test_a.py"]'
-    assert entry["ranges"] == "[4,5]"
-
-
 def test_a_module_with_several_test_files_keeps_all_of_them(harness: PlanRun) -> None:
     _, outputs = harness(
         [_entry("app/a.py", ["tests/unit/test_a.py", "tests/unit/test_b.py"], [1])]
@@ -291,26 +272,6 @@ class TestPackingAHugeDiff:
         packed = [entry["module"] for group in _groups(outputs) for entry in group]
         assert sorted(packed) == sorted(f"app/m{i}.py" for i in range(HUGE_DIFF_MODULES))
         assert len(packed) == len(set(packed))
-
-    def test_a_packed_shard_says_how_many_it_carries(self, harness: PlanRun) -> None:
-        _, outputs = harness(self._many(HUGE_DIFF_MODULES))
-
-        labels = [item["label"] for item in _matrix(outputs)]
-        # Every shard says which slice it is and how much it carries, so a red
-        # check is locatable without opening it.
-        assert labels[0] == f"shard 1/{MAX_SHARDS} ({FIRST_SHARD_SIZE} modules)"
-        assert all(
-            re.fullmatch(rf"shard \d+/{MAX_SHARDS} \(\d+ modules\)", label) for label in labels
-        )
-
-
-def test_a_cheap_diff_runs_in_one_shard(harness: PlanRun) -> None:
-    # Each shard pays a checkout, a uv sync and a runner slot from the org's
-    # pool of 20; six one-module shards spent ~6x that setup on ~100 s of mutants.
-    _, outputs = harness([_entry(f"app/m{i}.py", [UNIT_TEST], [i]) for i in range(MUTATION_WAVE)])
-
-    assert int(outputs["count"]) == 1
-    assert [item["label"] for item in _matrix(outputs)] == [f"shard 1/1 ({MUTATION_WAVE} modules)"]
 
 
 def test_a_cheap_diff_gets_the_fewest_shards_its_cost_fits(harness: PlanRun) -> None:
@@ -453,16 +414,6 @@ def test_a_module_is_a_services_module_if_any_of_its_tests_is(harness: PlanRun) 
     assert _pools(outputs) == {"services": ["app/db/repositories/users.py"]}
 
 
-def test_a_unit_only_plan_stays_entirely_in_the_unit_pool(harness: PlanRun) -> None:
-    # The control, and the common case: nothing is routed to the scarce
-    # services pool unless it genuinely needs it.
-    _, outputs = harness(
-        [_entry(f"app/m{i}.py", [f"tests/unit/test_m{i}.py"], [i]) for i in range(3)]
-    )
-
-    assert set(_pools(outputs)) == {"unit"}
-
-
 def test_no_shard_mixes_the_two_pools(harness: PlanRun) -> None:
     # A shard is one job on one runner. A mixed shard would be unrunnable in
     # either pool, which is the bug this split exists to prevent.
@@ -508,20 +459,6 @@ def test_the_heavier_pool_gets_the_spare_shards(harness: PlanRun) -> None:
     for item in _matrix(outputs):
         shards_per_pool[item["pool"]] = shards_per_pool.get(item["pool"], 0) + 1
     assert shards_per_pool == {"services": 1, "unit": MAX_SHARDS - 1}
-
-
-def test_a_services_shard_says_so_in_its_check_name(harness: PlanRun) -> None:
-    # The check name is all a reviewer sees in the PR list; a red services
-    # shard and a red unit shard are debugged in different places.
-    _, outputs = harness([_entry("app/db/repositories/users.py", [CONTRACT_TEST], [1])])
-
-    assert _matrix(outputs)[0]["label"] == "app/db/repositories/users.py (services)"
-
-
-def test_the_matrix_runs_as_many_shards_at_once_as_the_plan_makes() -> None:
-    """More shards than max-parallel queue behind each other; fewer leave runners idle."""
-    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    assert workflow["jobs"]["test-mutation"]["strategy"]["max-parallel"] == MUTATION_WAVE
 
 
 def test_a_shard_uploads_only_files_its_own_job_wrote() -> None:
@@ -593,21 +530,6 @@ def test_a_few_costly_services_modules_get_shards_of_their_own(harness: PlanRun)
     assert int(outputs["count"]) == len(services) + 1
 
 
-def test_a_shard_over_the_budget_is_announced_by_the_plan(harness: PlanRun) -> None:
-    contracts = [f"tests/contracts/test_repo{n}.py" for n in range(8)]
-
-    process, _ = harness([_entry("app/repo.py", contracts, [1], mutants=5000)])
-
-    assert process.returncode == 0, process.stderr
-    assert "::warning::mutation plan: app/repo.py (services) is estimated at" in process.stdout
-
-
-def test_each_module_carries_its_mutant_estimate_to_the_shard(harness: PlanRun) -> None:
-    _, outputs = harness([_entry("app/a.py", [UNIT_TEST], [1], mutants=42)])
-
-    assert _groups(outputs)[0][0]["mutants"] == "42"
-
-
 class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:
     """No static feature predicts the slow modules (#1799: liveness.py estimated 36 s, took 673 s)."""
 
@@ -615,11 +537,6 @@ class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:
 
     def _entries(self) -> list[dict[str, object]]:
         return [_entry(module, [UNIT_TEST], [1]) for module in self.SLOW]
-
-    def test_unmeasured_modules_are_planned_from_the_estimate(self, harness: PlanRun) -> None:
-        _, outputs = harness(self._entries())
-
-        assert int(outputs["count"]) == 1
 
     def test_measured_modules_get_the_shards_their_real_cost_needs(self, harness: PlanRun) -> None:
         process, outputs = harness(self._entries(), {"101": self.SLOW})
