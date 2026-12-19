@@ -374,6 +374,41 @@ class TestItemWording:
         item = group.items[0]
         assert (item.title, item.detail) == ("Re: Series A term sheet", "Maya needs it by the 14th")
 
+    async def test_a_slot_whose_fact_opens_with_the_printed_action_is_sent_back(
+        self, model: AsyncMock
+    ) -> None:
+        """Regression: a title of [[fact:N]] passed the repeated-word check, then printed "Reply Reply to Maya"."""
+        replied = POOL.items[1].model_copy(update={"title": "Reply to Maya"})
+        worded = _GOOD.model_copy(deep=True)
+        model.side_effect = [
+            BriefComposition.model_validate(
+                {
+                    "blocks": [
+                        {
+                            "kind": "items",
+                            "state": "needs_you",
+                            "heading": "Waiting on you",
+                            "items": [
+                                {
+                                    "id": 1,
+                                    "action": "reply",
+                                    "outcome": None,
+                                    "title": "[[fact:1]]",
+                                    "detail": None,
+                                }
+                            ],
+                        }
+                    ]
+                }
+            ),
+            worded,
+        ]
+
+        await compose_brief(USER, replace(POOL, items={**POOL.items, 1: replied}), DAILY)
+
+        at = says.ITEM_AT.format(where=says.BLOCK_AT.format(number=1, kind="items"), id=1)
+        assert says.TITLE_REPEATS_SIDE.format(at=at, side="reply") in _prompt(model, 1)
+
     async def test_a_slot_in_an_items_wording_that_names_nothing_is_sent_back(
         self, model: AsyncMock
     ) -> None:
