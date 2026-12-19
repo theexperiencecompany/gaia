@@ -22,7 +22,7 @@ from app.db.repositories.connected_app_grants import ConnectedAppGrantsRepositor
 from app.db.repositories.conversation_entries import ENTRIES
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversations import ConversationRepository
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import ConversationSource, ConversationSyncItem, SystemPurpose
 from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
@@ -1595,5 +1595,5 @@ async def test_a_chat_cannot_name_another_users_grant(
 ) -> None:
     theirs = await _grant(other)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(RepositoryError, match="connected_app_grant_id_user_id_fkey"):
         await repo.create(_doc(owner, source=ConversationSource.MCP, connected_app_grant_id=theirs))
