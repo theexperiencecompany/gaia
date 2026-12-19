@@ -1,6 +1,7 @@
 from google.genai.errors import APIError
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
+from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.config.settings import settings
 from app.constants.catalog import (
@@ -65,8 +66,10 @@ class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
     strategy=MissingKeyStrategy.WARN,
     auto_initialize=False,
 )
-def init_embeddings() -> RetryingGeminiEmbeddings | FastEmbedEmbeddings:
-    """The tool and trigger catalog's embeddings: Gemini with a Google key, else the local fastembed model."""
+def init_embeddings() -> HostedEmbeddings | RetryingGeminiEmbeddings | FastEmbedEmbeddings:
+    """The tool and trigger catalog's embeddings: the stub under sim, Gemini with a Google key, else local fastembed."""
+    if settings.GAIA_SIM_MODE:
+        return HostedEmbeddings()
     if settings.GOOGLE_API_KEY:
         return RetryingGeminiEmbeddings(model=GEMINI_EMBEDDING_MODEL)
     return FastEmbedEmbeddings()
