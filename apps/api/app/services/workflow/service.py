@@ -30,6 +30,7 @@ from app.models.workflow_models import (
     new_workflow_id,
     public_workflow_steps,
 )
+from app.services.analytics_service import capture
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.briefing.held import release_on_tell_me_now
 from app.services.integrations.integration_status import get_all_integrations_status
@@ -55,6 +56,8 @@ from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from app.utils.schedule import validate_recurring_schedule
 from app.utils.trigger_utils import get_integration_for_trigger
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.workflows import WorkflowExecuted
 from shared.py.utils.slugify import slugify
 from shared.py.wide_events import log
 
@@ -715,7 +718,14 @@ class WorkflowService:
             execution_id = new_execution_id()
 
             success = await WorkflowQueueService.queue_workflow_execution(
-                workflow_id, user_id, {**(request.context or {}), "execution_id": execution_id}
+                workflow_id,
+                user_id,
+                {
+                    **(request.context or {}),
+                    "execution_id": execution_id,
+                    # a run-now is counted here, so the worker must not count it again as background
+                    "trigger_type": TriggerType.MANUAL.value,
+                },
             )
             if not success:
                 raise ValueError(f"Failed to queue workflow execution for {workflow_id}")
@@ -738,6 +748,7 @@ class WorkflowService:
                 workflow_id=workflow_id,
             )
 
+            capture(UserId(user_id), WorkflowExecuted())
             return WorkflowExecutionResponse(
                 execution_id=execution_id,
                 message="Workflow execution started",

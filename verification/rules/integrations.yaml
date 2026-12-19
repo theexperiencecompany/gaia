@@ -1,0 +1,176 @@
+# GAIA correctness rules: integrations (Composio connected accounts, primaries, expiry, account
+# scoping of tool calls, OAuth state, MCP OAuth and token storage).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'integrations.status_derived_from_accounts'
+  rule: 'An integration reads connected while any of its accounts works and expired only once every account has died.'
+  source: 'apps/api/app/services/integrations/integration_accounts.py:17'
+  code: 'apps/api/app/services/integrations/integration_accounts.py:16'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - one dead secondary Gmail showing the whole integration as disconnected'
+  status: 'unchecked'
+
+- id: 'integrations.primary_stable'
+  rule: 'The primary account stays primary while it exists; when it is removed the oldest live account takes over.'
+  source: 'apps/api/app/services/integrations/integration_accounts.py:24'
+  code: 'apps/api/app/services/integrations/integration_accounts.py:23'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - workflows silently switching to another mailbox'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_integration_account_connect_outcomes.py'
+
+- id: 'integrations.primary_change_reregisters'
+  rule: 'Any change of primary account re-registers the integration''s workflow and todo triggers on the new primary.'
+  source: 'apps/api/app/services/integrations/integration_account_lifecycle.py:3'
+  code: 'apps/api/app/services/integrations/integration_account_lifecycle.py:100'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - triggers left on a removed account never fire again'
+  status: 'unchecked'
+
+- id: 'integrations.concurrent_connects_both_survive'
+  rule: 'Two accounts connected at once both survive, and two callbacks for one new account add it once.'
+  source: 'apps/api/tests/contracts/postgres/test_integration_account_connect_concurrent.py:53'
+  code: 'apps/api/app/services/integrations/integration_account_lifecycle.py:194'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a connected account silently dropped'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_integration_account_connect_concurrent.py'
+
+- id: 'integrations.reconnect_revokes_replaced'
+  rule: 'Reconnecting the same identity supersedes its old account and owes the old provider account a revoke in the same write, under the user who reconnected.'
+  source: 'apps/api/app/services/integrations/integration_account_lifecycle.py:186'
+  code: 'apps/api/app/services/integrations/integration_account_lifecycle.py:179'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'medium - orphan Composio grants still holding mailbox access'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_integration_account_connect_concurrent.py'
+
+- id: 'integrations.account_limit'
+  rule: 'A user cannot add an account past MAX_ACCOUNTS_PER_INTEGRATION; an expired account counts until removed.'
+  source: 'apps/api/app/services/integrations/integration_accounts.py:56'
+  code: 'apps/api/app/services/integrations/integration_accounts.py:55'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - one account over the limit'
+  status: 'unchecked'
+
+- id: 'integrations.call_acts_as_chosen_account'
+  rule: 'Every Composio tool call acts as the account dispatch chose, or the primary when none was chosen; Composio never picks the account itself.'
+  source: 'apps/api/app/services/composio/account_scope.py:1'
+  code: 'apps/api/app/services/composio/account_scope.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - sending from the wrong mailbox'
+  status: 'covered-by:apps/api/tests/unit/services/composio/test_account_scope.py'
+
+- id: 'integrations.dead_account_recognised_everywhere'
+  rule: 'A dead connected account is recognised the same way on every path (raised 404 or non-raising result, tool or proxy) and runs the one expiry transition.'
+  source: 'apps/api/app/services/composio/dead_account.py:8'
+  code: 'apps/api/app/services/integrations/integration_expiry.py:1'
+  kind: failure-path
+  tool: crosshair
+  harm: 'high - a workflow retrying a dead account forever with no reconnect prompt'
+  status: 'covered-by:apps/api/tests/unit/services/composio/test_dead_account.py'
+
+- id: 'integrations.expiry_one_transition'
+  rule: 'The webhook and in-conversation paths that mark an account dead run one shared transition, and only the webhook path announces it.'
+  source: 'apps/api/app/services/integrations/integration_expiry.py:3'
+  code: 'apps/api/app/services/integrations/integration_expiry.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - double "disconnected" notices or none'
+  status: 'unchecked'
+
+- id: 'integrations.oauth_state_single_use'
+  rule: 'An OAuth state token is consumed on its first callback, is bound to the integration and browser it was minted for, and a second callback with it is refused.'
+  source: 'apps/api/app/services/oauth/oauth_state_service.py:4'
+  code: 'apps/api/app/services/oauth/oauth_state_service.py:93'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - login CSRF connecting an attacker''s account to the victim'
+  status: 'unchecked'
+
+- id: 'integrations.oauth_redirect_safe'
+  rule: 'An OAuth flow redirects only to a relative path on GAIA''s own frontend, never to a URL the caller supplied.'
+  source: 'apps/api/app/services/oauth/oauth_state_service.py:5'
+  code: 'apps/api/app/services/oauth/oauth_state_service.py:144'
+  kind: permission
+  tool: crosshair
+  harm: 'high - open redirect phishing from heygaia.io'
+  status: 'unchecked'
+
+- id: 'integrations.mcp_flow_binds_browser'
+  rule: 'An MCP OAuth callback completes only in the browser its flow was opened in and only for the user and integration its state was minted for.'
+  source: 'apps/api/app/services/mcp/mcp_token_store.py:95'
+  code: 'apps/api/app/services/mcp/mcp_token_store.py:109'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - connecting someone else''s MCP grant to your account'
+  status: 'covered-by:apps/api/tests/integration/mcp/test_mcp_token_management.py'
+
+- id: 'integrations.mcp_pkce_and_issuer'
+  rule: 'The MCP OAuth flow always uses PKCE S256, checks the token endpoint is HTTPS and validates the JWT issuer.'
+  source: 'apps/api/app/services/mcp/mcp_oauth.py:5'
+  code: 'apps/api/app/services/mcp/mcp_oauth.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - code interception against a custom MCP server'
+  status: 'covered-by:apps/api/tests/integration/mcp/test_mcp_oauth_flow.py'
+
+- id: 'integrations.mcp_tokens_encrypted'
+  rule: 'MCP tokens are stored encrypted and an expired or inactive credential is never returned as usable.'
+  source: 'apps/api/tests/integration/mcp/test_mcp_token_management.py:195'
+  code: 'apps/api/app/services/mcp/mcp_token_store.py:123'
+  kind: permission
+  tool: crosshair
+  harm: 'high - plaintext third-party tokens at rest'
+  status: 'covered-by:apps/api/tests/integration/mcp/test_mcp_token_management.py'
+
+- id: 'integrations.mcp_refresh_keeps_grant'
+  rule: 'A failed or impossible MCP token refresh keeps the grant instead of deleting it, and a live session refreshes a server-expired token and retries the call.'
+  source: 'apps/api/tests/integration/mcp/test_mcp_oauth_token_lifecycle.py:211'
+  code: 'apps/api/app/services/mcp/token_management.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - users forced to reconnect after a transient refresh failure'
+  status: 'covered-by:apps/api/tests/integration/mcp/test_mcp_oauth_token_lifecycle.py'
+
+- id: 'integrations.mcp_shapes_not_shared'
+  rule: 'Observed output shapes of a user''s private MCP server are scoped to that integration and never shown to another user.'
+  source: 'ARCHITECTURE.md:374'
+  code: 'apps/api/app/services/tool_shape_service.py'
+  kind: permission
+  tool: crosshair
+  harm: 'medium - leaking a private server''s data structure across tenants'
+  status: 'unchecked'
+
+- id: 'integrations.mcp_tool_names_unique'
+  rule: 'When two of a user''s MCP servers expose the same tool name, the later one''s tool is prefixed with its integration id, so one name never resolves to two tools.'
+  source: 'ARCHITECTURE.md:129'
+  code: 'apps/api/app/services/mcp/mcp_client.py'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a call running on the wrong server'
+  status: 'unchecked'
+
+- id: 'integrations.credentials_never_in_sandbox'
+  rule: 'Sandbox code reaches GAIA tools only through the token-authed execute endpoint, bounded by a per-token call budget and rate limit, and never sees integration credentials.'
+  source: 'ARCHITECTURE.md:377'
+  code: 'apps/api/app/api/v1/endpoints/sandbox_execute.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - credential exfiltration from model-written code'
+  status: 'unchecked'

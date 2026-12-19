@@ -96,6 +96,12 @@
       "href": "/learn/screen-sharing",
       "label": "Screen sharing",
       "description": "How sharing your screen with people differs from showing it to AI."
+    },
+    {
+      "href": "/ai-assistant-with-memory",
+      "label": "An AI assistant with memory",
+      "description": "What GAIA remembers about you, and how to view, edit or delete it."
     }
-  ]
+  ],
+  "updated": "2026-12-18"
 }

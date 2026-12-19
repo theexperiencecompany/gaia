@@ -37,7 +37,6 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import (
     WorkflowActivated,
     WorkflowCreated,
-    WorkflowExecuted,
     WorkflowPublished,
 )
 from shared.py.wide_events import WorkflowContext, log
@@ -529,7 +528,7 @@ class TestExecuteWorkflow:
             workflow=WorkflowContext(execution_id="exec_123"),
             outcome="success",
         )
-        mock_capture.assert_called_once_with(UserId(FAKE_USER.user_id), WorkflowExecuted())
+        mock_capture.assert_not_called()
         assert any(
             "execution_id" in c.kwargs["workflow"]
             and type(c.kwargs["workflow"]["execution_id"]) is str

@@ -3,6 +3,10 @@ import type { Metadata } from "next";
 
 import JsonLd from "@/components/seo/JsonLd";
 import {
+  OPEN_SOURCE_FAQS,
+  SELF_HOST_STEPS,
+} from "@/features/landing/data/openSourceContent";
+import {
   generateBreadcrumbSchema,
   generateFAQSchema,
   generateHowToSchema,
@@ -12,16 +16,16 @@ import {
   siteConfig,
 } from "@/lib/seo";
 import OpenSourceAIClient from "./OpenSourceAIClient";
-import { OPEN_SOURCE_FAQS, SELF_HOST_STEPS } from "./openSourceContent";
 
-const PAGE_TITLE = "Self-Hosted AI Assistant: Source-Available, on Your Server";
+const PAGE_TITLE = "Open-Source AI Assistant: Self-Host GAIA With One Command";
 const PAGE_DESCRIPTION =
-  "Looking for an open source AI assistant? GAIA's code is public under PolyForm Noncommercial, so you can self-host it for personal use. See the Docker setup.";
+  "GAIA's code is public under the PolyForm Noncommercial license, so you can self-host it for personal use. See what you need and the one-command setup.";
 
 export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
   path: "/open-source-ai-assistant",
+  markdown: true,
   keywords: [
     "open source AI assistant",
     "self-hosted AI assistant",
