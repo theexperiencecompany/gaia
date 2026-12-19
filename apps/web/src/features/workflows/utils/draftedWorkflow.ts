@@ -3,6 +3,8 @@ import type { DraftedWorkflow, WorkflowDraftData } from "@shared/api/generated";
 import { z } from "zod";
 import {
   chosenDelivery,
+  chosenDeliveryChannel,
+  notificationChannelSchema,
   type WorkflowFormData,
 } from "../schemas/workflowFormSchema";
 import { isIntegrationTrigger, toTriggerConfig } from "../triggers/types";
@@ -32,6 +34,7 @@ export const DraftedWorkflowSchema = z.object({
   trigger_config: DraftedTriggerSchema,
   runs_only_when: z.string().nullish(),
   delivery: z.enum(WORKFLOW_DELIVERIES),
+  delivery_channel: notificationChannelSchema.nullish(),
   integration_ids: z.array(z.string()).nullish(),
 }) satisfies z.ZodType<DraftedWorkflow>;
 
@@ -70,6 +73,7 @@ export function draftedFromForm(
         ? data.gate.condition.trim() || undefined
         : undefined,
     delivery: chosenDelivery(data),
+    delivery_channel: chosenDeliveryChannel(data),
     integration_ids: integrationIds.length > 0 ? integrationIds : undefined,
   };
 }

@@ -91,6 +91,7 @@ const SCHEDULED_FORM: WorkflowFormData = {
     timezone: "UTC",
   },
   delivery: "now",
+  delivery_channel: null,
   gate: NO_GATE,
 };
 
