@@ -43,6 +43,14 @@ async def grant(make_user: MakeUser) -> ConnectedAppGrantDocument:
     )
 
 
+async def _second_grant() -> ConnectedAppGrantDocument:
+    return await ConnectedAppGrantsRepository().create(
+        ConnectedAppGrantDocument(
+            user_id=USER, client_id=DCR_APP, scopes=[ConnectedAppScope.READ], last_seen_at=NOW
+        )
+    )
+
+
 def _credential(grant_id: str, token_hash: str) -> ConnectedAppCredentialDocument:
     return ConnectedAppCredentialDocument(
         grant_id=grant_id,
@@ -76,6 +84,15 @@ class TestCredentials:
         assert (await repo.find_by_previous_hash("a" * 64)).id == stored.id
         assert await repo.find_by_refresh_hash("a" * 64) is None
 
+    async def test_rotation_records_the_devices_last_use(self, grant):
+        repo = ConnectedAppCredentialsRepository()
+        await repo.create(_credential(grant.id, "a" * 64))
+        later = NOW + timedelta(minutes=5)
+
+        rotated = await repo.rotate("a" * 64, "b" * 64, at=later)
+
+        assert rotated is not None and rotated.last_seen_at == later
+
     async def test_an_already_rotated_or_revoked_hash_does_not_rotate(self, grant):
         repo = ConnectedAppCredentialsRepository()
         stored = await repo.create(_credential(grant.id, "a" * 64))
@@ -92,6 +109,27 @@ class TestCredentials:
         assert (await repo.revoke(stored.id)).status is ConnectedAppGrantStatus.REVOKED
         assert await repo.revoke(stored.id) is None
         assert not await repo.has_active_under(grant.id)
+
+    async def test_a_grant_holds_an_active_device_until_its_own_last_one_is_revoked(self, grant):
+        repo = ConnectedAppCredentialsRepository()
+        stored = await repo.create(_credential(grant.id, "a" * 64))
+        other = await _second_grant()
+        await repo.create(_credential(other.id, "b" * 64))
+
+        assert await repo.has_active_under(grant.id)
+        await repo.revoke(stored.id)
+        assert not await repo.has_active_under(grant.id)
+        assert await repo.has_active_under(other.id)
+
+    async def test_narrowing_leaves_another_grants_devices_alone(self, grant):
+        repo = ConnectedAppCredentialsRepository()
+        await repo.create(_credential(grant.id, "a" * 64))
+        other = await _second_grant()
+        await repo.create(_credential(other.id, "b" * 64))
+
+        assert await repo.narrow_all_under(grant.id, [ConnectedAppScope.READ]) == 1
+        untouched = await repo.find_by_refresh_hash("b" * 64)
+        assert untouched.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
 
     async def test_narrowing_sets_every_device_of_the_grant(self, grant):
         repo = ConnectedAppCredentialsRepository()
@@ -122,6 +160,21 @@ class TestClients:
         assert again.client_id_issued_at == first.client_id_issued_at
         assert again.refreshed_at == NOW
         assert await repo.is_fresh(DCR_APP, NOW - timedelta(minutes=1))
+
+    async def test_freshness_is_the_named_apps_own_refresh_strictly_after_the_cutoff(self):
+        repo = ConnectedAppClientsRepository()
+        cutoff = NOW - timedelta(hours=1)
+        await repo.store(_client(APP, cutoff))
+        await repo.store(_client(DCR_APP, NOW))
+
+        assert not await repo.is_fresh(APP, cutoff)
+        assert await repo.is_fresh(DCR_APP, cutoff)
+
+    async def test_an_app_refreshed_exactly_at_the_retention_cutoff_is_kept(self):
+        repo = ConnectedAppClientsRepository()
+        await repo.store(_client(DCR_APP, RETENTION_CUTOFF))
+
+        assert await repo.prune_unused(RETENTION_CUTOFF) == []
 
     async def test_pruning_keeps_apps_with_an_active_grant_or_a_recent_refresh(self, grant):
         repo = ConnectedAppClientsRepository()

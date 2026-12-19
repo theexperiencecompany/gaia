@@ -192,6 +192,65 @@ class TestLiveReads:
 
         assert (await repo.get(grant.id, user_id=USER)).last_seen_at == NOW
 
+    async def test_a_touch_moves_only_that_grants_last_use(self, repo):
+        touched = await repo.create(_grant(last_seen_at=CUTOFF))
+        other = await repo.create(_grant(client_id=SECOND_APP, last_seen_at=CUTOFF))
+
+        await repo.touch(touched.id, NOW)
+
+        assert (await repo.get(other.id, user_id=USER)).last_seen_at == CUTOFF
+
+    async def test_a_grant_seen_exactly_at_the_cutoff_is_listed_live(self, repo):
+        at_cutoff = await repo.create(_grant(last_seen_at=CUTOFF))
+
+        live = await repo.live_for_user(USER, seen_since=CUTOFF)
+
+        assert [grant.id for grant in live] == [at_cutoff.id]
+
+    async def test_live_grants_are_listed_newest_first(self, repo):
+        older = await repo.create(
+            _grant(client_id=SECOND_APP).model_copy(update={"created_at": NOW - timedelta(2)})
+        )
+        newer = await repo.create(_grant().model_copy(update={"created_at": NOW - timedelta(1)}))
+
+        live = await repo.live_for_user(USER, seen_since=CUTOFF)
+
+        assert [grant.id for grant in live] == [newer.id, older.id]
+
+    async def test_a_live_read_for_one_grant_or_one_app_returns_only_it(self, repo):
+        first = await repo.create(_grant())
+        second = await repo.create(_grant(client_id=SECOND_APP))
+
+        by_grant = await repo.live_for_user(USER, seen_since=CUTOFF, grant_id=first.id)
+        by_app = await repo.live_for_user(USER, seen_since=CUTOFF, client_id=SECOND_APP)
+
+        assert [grant.id for grant in by_grant] == [first.id]
+        assert [grant.id for grant in by_app] == [second.id]
+
+    async def test_revoking_one_idle_grant_leaves_the_users_other_idle_grant(self, repo):
+        idle = await repo.create(_grant(last_seen_at=CUTOFF - timedelta(1)))
+        other = await repo.create(_grant(client_id=SECOND_APP, last_seen_at=CUTOFF - timedelta(1)))
+
+        assert (await repo.revoke_if_idle(idle.id, seen_before=CUTOFF, at=NOW)).id == idle.id
+        assert (await repo.get(other.id, user_id=USER)).status is ConnectedAppGrantStatus.ACTIVE
+
+    async def test_a_grant_seen_exactly_at_the_idle_cutoff_is_not_idle(self, repo):
+        at_cutoff = await repo.create(_grant(last_seen_at=CUTOFF))
+
+        assert await repo.revoke_if_idle(at_cutoff.id, seen_before=CUTOFF, at=NOW) is None
+
+    async def test_a_replay_ends_only_the_grant_it_names(self, repo):
+        replayed = await repo.create(_grant())
+        other = await repo.create(_grant(client_id=SECOND_APP))
+
+        ended = await repo.revoke_on_replay(replayed.id, at=NOW)
+
+        assert (ended.id, ended.revoke_reason) == (
+            replayed.id,
+            ConnectedAppRevokeReason.REFRESH_REUSE,
+        )
+        assert (await repo.get(other.id, user_id=USER)).status is ConnectedAppGrantStatus.ACTIVE
+
 
 class TestErasure:
     async def test_deleting_the_user_deletes_their_grants(self, repo):
