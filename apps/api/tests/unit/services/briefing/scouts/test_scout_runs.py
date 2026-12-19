@@ -995,7 +995,7 @@ class TestAppStates:
         """A replay that broke for this user may be their account, so its fix is never shared."""
         scouts.keep(_scout(LINEAR))
         scouts.watch.side_effect = PlaceholderError(message="no longer fits")
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[_signal(integration, "learned-1")],
             recipe=_shared_recipe(integration, fingerprint=tools.fingerprint),
         )
@@ -1006,7 +1006,7 @@ class TestAppStates:
         assert _recipe_id("linear", "fp-1", None) not in scouts.recipes
 
     async def test_a_learn_that_reads_no_record_is_quiet(self, scouts: Scouts) -> None:
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[], recipe=_recipe(integration, fingerprint=tools.fingerprint)
         )
 
