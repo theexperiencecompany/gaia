@@ -479,6 +479,33 @@ class TestRoundTwoWording:
             f"“{WHOOP_QUESTION}”), so ask them which they meant."
         )
 
+    @pytest.mark.regression
+    def test_a_quote_naming_another_open_item_points_at_it(self) -> None:
+        """Regression: "No, skip the Sunday groceries one" aimed at the errands draft was refused, and the agent said it skipped."""
+        errands, groceries = (
+            OpenItem(
+                id=approval_id,
+                kind=OpenItemKind.WORKFLOW_DRAFT,
+                owner="workflow:wf1",
+                summary=f"Create the workflow “{title}”",
+                created_at=NOW,
+                expires_at=None,
+                titles=(title,),
+            )
+            for approval_id, title in (
+                ("ap-errands", "Saturday errands"),
+                ("ap-groc", "Sunday groceries"),
+            )
+        )
+        words = "No, skip the Sunday groceries one"
+        said = _said(words, *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(errands, _why(words, "named"), said, rivals=(groceries,)) == (
+            "That isn't recorded: the quote doesn't name what “Create the workflow “Saturday "
+            "errands”” is about (Saturday errands). Their words fit “Create the workflow “Sunday "
+            "groceries”” instead: call answer_open_item again with item_id='ap-groc' if that is "
+            "the one they answered."
+        )
+
     def test_an_item_asked_after_the_message_is_no_rival(self) -> None:
         """Review on #2278: a later approval about the same app made an earlier one look ambiguous."""
         message = UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE)
