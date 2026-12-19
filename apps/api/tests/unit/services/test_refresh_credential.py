@@ -11,6 +11,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.constants.refresh_credential import REFRESH_TOKEN_BYTES, REFRESH_TOKEN_RETRY_GRACE_SECONDS
+from app.db.redis import get_cache, serialize_any
 from app.services import refresh_credential
 from app.services.refresh_credential import (
     CredentialRevoked,
@@ -119,11 +120,10 @@ class TestRotation:
     ) -> None:
         store, revoker = _store(_credential("c1", "old"))
 
-        rotated = await _rotate(store, "old", revoker)
+        await _rotate(store, "old", revoker)
 
         key = f"{_PREFIX}{hash_refresh_token('old')}"
         assert await fake_redis.keys("*") == [key]
-        assert RotatedCredential.model_validate_json(await fake_redis.get(key)) == rotated
         assert 0 < await fake_redis.ttl(key) <= REFRESH_TOKEN_RETRY_GRACE_SECONDS
 
     async def test_a_retry_inside_the_grace_window_gets_the_same_replacement(self) -> None:
@@ -207,8 +207,8 @@ class TestRotation:
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         store, revoker = _store(_credential("c1", "old"))
-        ghost = RotatedCredential(credential_id="c1", user_id="user-of-c1", refresh_token="ghost")
-        await fake_redis.set(f"{_PREFIX}{hash_refresh_token('old')}", ghost.model_dump_json())
+        ghost = {"device_id": "c1", "user_id": "user-of-c1", "new_token": "ghost"}
+        await fake_redis.set(f"{_PREFIX}{hash_refresh_token('old')}", serialize_any(ghost))
 
         rotated = await _rotate(store, "old", revoker)
 
@@ -249,3 +249,34 @@ class TestRedisOutage:
 
         assert revoker.revoked_ids == []
         assert store.rows["c1"].refresh_token_hash == hash_refresh_token(rotated.refresh_token)
+
+
+class TestRetryRecordWireShape:
+    """Pods on the previous release share these records during a rolling deploy."""
+
+    async def test_a_record_written_by_the_previous_release_is_handed_back_on_retry(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        store, revoker = _store(_credential("c1", "new"))
+        previous_release_record = {"device_id": "c1", "user_id": "user-of-c1", "new_token": "new"}
+        await fake_redis.set(
+            f"{_PREFIX}{hash_refresh_token('old')}", serialize_any(previous_release_record)
+        )
+
+        retried = await _rotate(store, "old", revoker)
+
+        assert retried == RotatedCredential(
+            credential_id="c1", user_id="user-of-c1", refresh_token="new"
+        )
+        assert revoker.revoked_ids == []
+
+    async def test_a_record_this_release_writes_is_read_by_the_previous_release(self) -> None:
+        store, revoker = _store(_credential("c1", "old"))
+
+        rotated = await _rotate(store, "old", revoker)
+
+        assert await get_cache(f"{_PREFIX}{hash_refresh_token('old')}") == {
+            "device_id": "c1",
+            "user_id": "user-of-c1",
+            "new_token": rotated.refresh_token,
+        }

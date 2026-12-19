@@ -86,10 +86,23 @@ def generate_refresh_token() -> str:
     return secrets.token_urlsafe(REFRESH_TOKEN_BYTES)
 
 
+class _RetryRecord(BaseModel):
+    """The retry record's Redis wire shape, which pods of the previous release read and write too."""
+
+    model_config = ConfigDict(frozen=True)
+
+    device_id: str
+    user_id: str
+    new_token: str
+
+
 async def _store_retry_record(retry_key: str, rotated: RotatedCredential) -> None:
+    record = _RetryRecord(
+        device_id=rotated.credential_id, user_id=rotated.user_id, new_token=rotated.refresh_token
+    )
     try:
         await redis_cache.client.set(
-            retry_key, rotated.model_dump_json(), ex=REFRESH_TOKEN_RETRY_GRACE_SECONDS
+            retry_key, record.model_dump_json(), ex=REFRESH_TOKEN_RETRY_GRACE_SECONDS
         )
     except RedisError as error:
         raise RetryRecordNotStored from error
@@ -100,7 +113,12 @@ async def _read_retry_record(retry_key: str) -> RotatedCredential | None:
         stored = await redis_cache.client.get(retry_key)
     except RedisError as error:
         raise RetryRecordNotStored from error
-    return None if stored is None else RotatedCredential.model_validate_json(stored)
+    if stored is None:
+        return None
+    record = _RetryRecord.model_validate_json(stored)
+    return RotatedCredential(
+        credential_id=record.device_id, user_id=record.user_id, refresh_token=record.new_token
+    )
 
 
 @unit_of_work

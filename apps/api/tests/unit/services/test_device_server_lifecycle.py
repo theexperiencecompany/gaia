@@ -728,7 +728,7 @@ class TestRefreshTokenRotation:
         await device_service.rotate_refresh_token("old-token")
         await devices.revoke("dev1", user_id="u1")
 
-        with pytest.raises(device_service.PairingError, match="revoked"):
+        with pytest.raises(device_service.PairingError, match="^Device has been revoked$"):
             await device_service.rotate_refresh_token("old-token")
 
     async def test_a_rotation_whose_retry_record_was_not_stored_is_not_taken_for_a_rejected_token(
@@ -745,7 +745,7 @@ class TestRefreshTokenRotation:
     async def test_an_unknown_token_is_rejected_as_invalid(
         self, devices: InMemoryDeviceStore
     ) -> None:
-        with pytest.raises(device_service.PairingError, match="invalid"):
+        with pytest.raises(device_service.PairingError, match="^Refresh token is invalid$"):
             await device_service.rotate_refresh_token("never-issued")
 
     async def test_a_replayed_token_revokes_the_device_and_tears_it_down(
@@ -768,7 +768,7 @@ class TestRefreshTokenRotation:
             patch.object(device_service, "_invalidate_device_manifest", AsyncMock()),
             patch.object(device_service, "_teardown_revoked_device", teardown),
             patch.object(log, "audit") as audit,
-            pytest.raises(device_service.PairingError, match="invalid"),
+            pytest.raises(device_service.PairingError, match="^Refresh token is invalid$"),
         ):
             await device_service.rotate_refresh_token("old-token")
 
