@@ -25,6 +25,8 @@ from app.models.execute_models import AllowedEffect, Exposure
 from app.services.hil import ledger_decide
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CARD_FRAME = {"integration_connection_required": {"integration_id": "gmail"}}
 

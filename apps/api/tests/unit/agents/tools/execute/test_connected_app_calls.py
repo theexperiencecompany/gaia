@@ -26,6 +26,8 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed
 
 MODULE = "app.agents.tools.execute.dispatch"
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CLAUDE = ConnectedApp(grant_id="grant-claude", name="Claude")
 CURSOR = ConnectedApp(grant_id="grant-cursor", name="Cursor")
@@ -81,7 +83,7 @@ async def _call(
         user_id=USER_ID,
         tool_name="create_todo",
         data={"title": "Buy milk"} if data is None else data,
-        config=dispatch_config_for(USER_ID, idempotency_key=key),
+        config=await dispatch_config_for(USER_ID, idempotency_key=key),
         space=space,
     )
 
@@ -121,7 +123,7 @@ class TestAnIdempotencyKey:
             user_id=other_user,
             tool_name="create_todo",
             data={"title": "Buy milk"},
-            config=dispatch_config_for(other_user, idempotency_key="k-1"),
+            config=await dispatch_config_for(other_user, idempotency_key="k-1"),
             space=_app_space(),
         )
 
@@ -211,7 +213,7 @@ class TestAnIdempotencyKey:
             user_id=USER_ID,
             tool_name="create_todo",
             data=data,
-            config=dispatch_config_for(USER_ID, idempotency_key="k-1"),
+            config=await dispatch_config_for(USER_ID, idempotency_key="k-1"),
             account=account,
             space=_app_space(),
         )
@@ -366,7 +368,7 @@ class TestAnApprovalAnswer:
     async def test_the_verdict_reads_the_account_and_run_the_app_named(
         self, todo_tool: MagicMock, verdict: AsyncMock
     ) -> None:
-        config = dispatch_config_for(USER_ID, idempotency_key="k-1")
+        config = await dispatch_config_for(USER_ID, idempotency_key="k-1")
 
         await dispatch_tool(
             user_id=USER_ID,
@@ -410,7 +412,7 @@ class TestAnApprovalAnswer:
                 user_id=None,
                 tool_name="create_todo",
                 data={"title": "Buy milk"},
-                config=dispatch_config_for(USER_ID),
+                config=await dispatch_config_for(USER_ID),
                 space=_app_space(),
             )
 

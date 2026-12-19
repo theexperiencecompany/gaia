@@ -30,6 +30,8 @@ from app.services.sandbox.execute_token import ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
 
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 MODULE = "app.api.v1.endpoints.sandbox_execute"
 BUDGET = "app.services.sandbox.token_budget"
 DISPATCH = "app.agents.tools.execute.dispatch"
@@ -99,6 +101,30 @@ class TestSandboxExecuteRoute:
         assert kwargs["user_id"] == USER_ID
         assert kwargs["tool_name"] == "GMAIL_FETCH_EMAILS"
         assert kwargs["config"]["configurable"]["user_id"] == USER_ID
+
+    async def test_a_script_call_runs_in_the_users_home_timezone(self) -> None:
+        token = mint_execute_token(
+            ExecuteGrant(
+                effect=AllowedEffect.READ_WRITE,
+                user_id=USER_ID,
+                run_id="run-1",
+                scoped_tool_names=None,
+            ),
+            ttl_seconds=60,
+        )
+        result = ToolExecutionResult(ok=True, resolved_name="GMAIL_FETCH_EMAILS")
+        with (
+            patch(f"{BUDGET}.redis_cache", _redis_with_counts(total=1, rate=1)),
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=result)) as dispatch,
+            patch(
+                "app.memory.user_time.user_repository.get",
+                new=AsyncMock(return_value=MagicMock(timezone="Asia/Kolkata")),
+            ),
+        ):
+            await sandbox_execute(_payload(), authorization=f"Bearer {token}")
+
+        configurable = dispatch.await_args.kwargs["config"]["configurable"]
+        assert configurable["user_timezone"] == "Asia/Kolkata"
 
     async def test_a_scoped_token_cannot_reach_another_agents_tools(self) -> None:
         """The bypass this closes: a subagent refused SLACK_SEND_MESSAGE by its own execute ran it from a sandbox script instead, because the route dispatched every token as if it were the executor's."""
