@@ -19,6 +19,7 @@
             "desktop",
             "bot",
             "voice",
+            "mcp",
             "worker"
           ],
           "title": "EntrySurface",

@@ -90,7 +90,7 @@ async def sandbox_execute(
         data=payload.data,
         # Synthesized run config: the wrappers resolve per-user auth server-side
         # from this identity (Composio connected account, MCP token store).
-        config=dispatch_config_for(
+        config=await dispatch_config_for(
             claims.user_id,
             stream_id=claims.stream_id,
             workflow_id=claims.workflow_id,
