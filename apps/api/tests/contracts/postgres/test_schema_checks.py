@@ -17,7 +17,6 @@ import pytest
 from sqlalchemy import CheckConstraint, Enum as SqlEnum, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.types import TypeEngine
 
 from app.db.postgresql import Base
 from app.db.tables import metadata
@@ -105,7 +104,7 @@ def _enum_of(annotation: object) -> type[Enum] | None:
     return enums[0] if len(enums) == 1 and len(members) == 1 else None
 
 
-def _loaded_as(column_type: TypeEngine[object]) -> TypeEngine[object]:
+def _loaded_as(column_type: object) -> object:
     """Return the type each value loads as: an array's item type, so a list of an enum loads its members."""
     return column_type.item_type if isinstance(column_type, ARRAY) else column_type
 
