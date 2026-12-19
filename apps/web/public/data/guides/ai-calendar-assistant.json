@@ -1,0 +1,93 @@
+{
+  "slug": "ai-calendar-assistant",
+  "metaTitle": "AI Calendar Assistant: Schedule and Move Meetings",
+  "metaDescription": "An AI calendar assistant that books, moves and checks meetings in Google Calendar and Outlook, and flags clashes before your week starts. What GAIA does.",
+  "keywords": [
+    "ai calendar assistant",
+    "ai calendar",
+    "ai scheduling assistant",
+    "ai calendar management",
+    "ai assistant to reschedule meetings",
+    "ai double booking",
+    "ai calendar for google calendar",
+    "ai calendar for outlook"
+  ],
+  "breadcrumbName": "AI Calendar Assistant",
+  "heading": "An AI calendar assistant that handles the moving parts",
+  "answer": "An AI calendar assistant books, moves and checks meetings for you from a plain request. GAIA works inside Google Calendar and Outlook, and a weekly workflow can spot clashes and propose which meeting to move.",
+  "sections": [
+    {
+      "heading": "Scheduling from a sentence",
+      "paragraphs": [
+        "Tell GAIA what you want in plain words and it does it in your real schedule: find a time that works, create the event with the right people, move a meeting, add a video link or block focus time. It works with Google Calendar and Outlook, and connects to Calendly, Cal.com, Zoom and Google Meet."
+      ]
+    },
+    {
+      "heading": "Catching double-bookings before the week starts",
+      "paragraphs": [
+        "Set up a workflow once, for example every Sunday evening, and it reads the coming week, lists overlapping meetings and proposes which to move based on what you have told it matters. You approve the change and it moves the event and updates the invite."
+      ]
+    },
+    {
+      "heading": "Your schedule in context",
+      "paragraphs": [
+        "Because it also reads your email and todos, a request to meet can become an invite, a meeting's follow-ups can become todos, and your morning briefing shows how full the day is next to what needs your decision. You can ask about your schedule from the web app, the desktop app or WhatsApp, Telegram and iMessage."
+      ]
+    }
+  ],
+  "limits": {
+    "heading": "What it does not do",
+    "items": [
+      "It does not auto-schedule your whole task list into time blocks the way Motion or Reclaim do.",
+      "It changes events only where your approval rules allow; by default it checks with you before anything you did not ask for.",
+      "It works with Google Calendar and Outlook; Apple iCloud is not connected directly.",
+      "Hosted GAIA is a paid Pro plan; there is no free hosted plan."
+    ]
+  },
+  "faqs": [
+    {
+      "question": "What is an AI calendar assistant?",
+      "answer": "An assistant that manages your schedule from plain requests: finding times, creating and moving events, adding meeting links and reminding you what is coming."
+    },
+    {
+      "question": "Can an AI assistant fix double-booked meetings?",
+      "answer": "GAIA can. Ask it, or set a weekly workflow, and it lists overlapping meetings, proposes which to move and moves them once you approve."
+    },
+    {
+      "question": "Does GAIA work with Google Calendar and Outlook?",
+      "answer": "Yes, both. It also connects to Calendly, Cal.com, Zoom and Google Meet."
+    },
+    {
+      "question": "How is GAIA different from Motion or Reclaim?",
+      "answer": "Motion and Reclaim plan tasks into your week automatically. It is a general assistant: it runs your meetings alongside your email, todos and workflows, so scheduling happens where the request starts."
+    }
+  ],
+  "related": [
+    {
+      "href": "/best-ai-calendar-assistant",
+      "label": "Best AI calendar assistants",
+      "description": "GAIA, Motion, Reclaim, Clockwise and more, ranked by the job."
+    },
+    {
+      "href": "/compare/motion",
+      "label": "GAIA vs Motion",
+      "description": "Task auto-scheduling against a cross-tool assistant."
+    },
+    {
+      "href": "/compare/reclaim",
+      "label": "GAIA vs Reclaim",
+      "description": "Smart time blocking against an assistant that acts on requests."
+    },
+    {
+      "href": "/ai-email-assistant",
+      "label": "AI email assistant",
+      "description": "Inbox triage, drafts and the replies you owe."
+    },
+    {
+      "href": "/ai-executive-assistant",
+      "label": "AI executive assistant",
+      "description": "Email, calendar and follow-ups handled together."
+    }
+  ],
+  "updated": "2026-12-18"
+}

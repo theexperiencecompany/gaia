@@ -5,8 +5,8 @@
   "toolB": "Microsoft Teams",
   "toolBSlug": "teams",
   "tagline": "Surface Linear issue updates and sprint progress inside Microsoft Teams",
-  "metaTitle": "Linear + Microsoft Teams Integration: Sprint Updates",
-  "metaDescription": "Post sprint progress, issue assignments, and release announcements from Linear to Teams channels. GAIA keeps the whole company informed. See the setup steps.",
+  "metaTitle": "Linear Microsoft Teams Integration: Sprint Updates",
+  "metaDescription": "Post Linear issue updates, sprint progress, assignments and release announcements to Microsoft Teams channels so non-engineers see them. See the setup steps.",
   "keywords": [
     "Linear Microsoft Teams integration",
     "Linear Teams notifications",

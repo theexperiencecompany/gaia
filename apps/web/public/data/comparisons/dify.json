@@ -1,0 +1,106 @@
+{
+  "slug": "dify",
+  "name": "Dify",
+  "domain": "dify.ai",
+  "tagline": "Platform for building AI agents, workflows and RAG apps",
+  "description": "Dify is a visual platform for building and publishing AI agents, workflows and knowledge-base apps, with cloud, enterprise and self-hosted editions. GAIA is a ready-made personal assistant for your Gmail, calendar and todos rather than a builder.",
+  "metaTitle": "Dify Alternative: A Ready-Made Personal Assistant",
+  "metaDescription": "Dify builds AI agents and workflows. GAIA is a ready-made assistant for your Gmail, calendar and todos. See where each fits, with license and pricing.",
+  "keywords": [
+    "Dify alternative",
+    "Dify vs GAIA",
+    "Dify.ai alternative",
+    "self-hosted AI assistant",
+    "AI agent platform vs personal assistant",
+    "LLM app builder",
+    "personal AI assistant",
+    "AI assistant for email and calendar"
+  ],
+  "intro": "Dify is a platform for people who build AI apps. Its visual editor connects models, tools and data into workflows and agents, with a knowledge pipeline for RAG, a plugin marketplace and options to publish as a web app, an API or an MCP tool. You can run Dify on its cloud, self-host the Community edition with Docker, or buy Enterprise. GAIA is not a builder. It is a ready-made personal assistant that goes through your Gmail each day, handles calendar changes, tracks todos and runs workflows when something happens in a connected app. If you want to design your own agent or ship an AI feature to customers, Dify is the right kind of tool. If you want an assistant that already works across your inbox, calendar and todos, GAIA is.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "Platform for building and publishing AI agents, workflows, chatflows and RAG apps; you design the logic yourself"
+    },
+    {
+      "feature": "Email and inbox",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "No ready-made inbox assistant is described on dify.ai; you would build one from workflows, agents and plugins"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
+      "competitor": "No ready-made calendar assistant is described on dify.ai; any calendar flow would be built with plugins or tools"
+    },
+    {
+      "feature": "Tasks and daily briefing",
+      "gaia": "Tracked todos plus Todoist, Linear, Asana, ClickUp, Trello and Google Tasks; a morning briefing shows what needs your decision, what GAIA is handling and the day's calendar",
+      "competitor": "Workflows can run on a schedule or by webhook and can pause for a human to review a draft; a daily briefing would be one you build"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Chatflows keep context across messages, and agents can use knowledge bases; a built-in memory of your people and plans is not described"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server",
+      "competitor": "Model providers, tools, data sources and MCP integrations from a plugin Marketplace, plus your own APIs; publish as a web app, API or MCP tool"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on WhatsApp, Telegram and iMessage. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
+      "competitor": "Dify Cloud (managed), Dify Enterprise (self-host or VPC) and a Community edition you run with Docker (at least 2 CPU cores and 4 GiB RAM)"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "competitor": "Dify Open Source License: Apache 2.0 with added conditions (no multi-tenant service and no removing the logo in the frontend without a commercial license); dify.ai calls the Community edition source-available"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "competitor": "Cloud Sandbox is free; Professional is $590 per workspace per year and Team $1590 per workspace per year; Enterprise is custom; Community is free (dify.ai/pricing, 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
+    "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
+    "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
+    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+  ],
+  "competitorAdvantages": [
+    "Visual workflow editor with agents, a knowledge pipeline for RAG, a plugin marketplace and run logs, built for teams shipping AI apps",
+    "Publishes the same logic as a web app, an API, an embed or an MCP tool, with monitoring through Opik, Langfuse or Arize Phoenix",
+    "Enterprise option with SSO, role-based access and audit logs, and a free cloud Sandbox tier for trying it out"
+  ],
+  "verdict": "Choose Dify if you are building AI apps or agents for a product or a team and want a visual editor, RAG and publishing options. Choose GAIA if you want a finished assistant for your own Gmail, calendar and todos, with an inbox desk, a morning briefing and approvals already in place. They are not direct rivals: some teams would build custom agents in Dify and still use GAIA for personal work.",
+  "faqs": [
+    {
+      "question": "Is Dify a personal AI assistant?",
+      "answer": "No. Dify is a platform for building AI agents, workflows and RAG apps, and its examples are support replies, document processing and knowledge-base bots. dify.ai does not describe a ready-made inbox or calendar assistant as of 2026-12-19. GAIA is the finished assistant for those jobs."
+    },
+    {
+      "question": "Can I build a GAIA-style email and calendar assistant in Dify?",
+      "answer": "You can assemble workflows, agents and plugins that touch email and calendar, and Dify supports schedule and webhook triggers and human review steps. You would design and maintain the logic yourself. GAIA ships that behavior: with Gmail connected, its inbox desk sorts new email every day and leaves drafts in Gmail."
+    },
+    {
+      "question": "Is Dify open source and is GAIA?",
+      "answer": "Dify uses a modified Apache 2.0 license with added conditions on multi-tenant use and on removing the logo, and dify.ai calls the Community edition source-available. GAIA is source-available under the PolyForm Noncommercial license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+    },
+    {
+      "question": "Can I self-host Dify and GAIA?",
+      "answer": "Yes to both. Dify Community runs with Docker Compose and needs at least 2 CPU cores and 4 GiB RAM; Enterprise adds SSO and support. GAIA self-hosts with Docker on 8 GB RAM and 2+ cores, using OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama. Voice and browser automation are not available on self-hosted GAIA."
+    },
+    {
+      "question": "How do Dify and GAIA pricing compare?",
+      "answer": "On dify.ai/pricing as of 2026-12-19, Cloud has a free Sandbox, Professional at $590 per workspace per year and Team at $1590, with Enterprise on request. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams. Self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+    }
+  ],
+  "relatedPersonas": [
+    "startup-founders",
+    "software-developers",
+    "operations-managers"
+  ]
+}
