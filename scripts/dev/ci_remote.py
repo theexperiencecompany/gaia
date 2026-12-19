@@ -1454,7 +1454,7 @@ def state_advice(report: dict, branch: str) -> list[str]:
             f"{plural(counts['pending'], 'check')} still running behind the failure: "
             f"`mise ci:remote --watch {branch}` waits for all of them, so one push fixes every red lane."
         )
-    elif report["deferred"] is not None and counts["pending"] == 1:
+    elif report["deferred"] is not None:
         advice.append(
             f"CI is deferred ({report['deferred']}): no lane ran and quality-gate stays "
             "unreported. It re-runs in full by itself once the PR stacked on it closes, is "
@@ -1636,15 +1636,14 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     # head whose lanes are all done can still be waiting on it.
     report["unreported_required"] = sorted(gate.required - {c["name"] for c in checks})
     report["gate_runs"] = len(gate.run_ids)
-    # A stacked PR its child covers: the gate reports only once it is the top or merges next.
-    report["deferred"] = next(
-        (
-            str(s.get("description") or "")
-            for s in statuses
-            if s.get("context") == STACK_STATUS_CONTEXT and s.get("state") == "pending"
-        ),
-        None,
-    )
+    # A stacked PR its child covers, with nothing else running: no gate reports until
+    # it is the top or merges next.
+    deferral = [
+        str(s.get("description") or "")
+        for s in statuses
+        if s.get("context") == STACK_STATUS_CONTEXT and s.get("state") == "pending"
+    ]
+    report["deferred"] = deferral[0] if deferral and counts["pending"] == 1 else None
     # On a push past its gate, what still runs is the deploy, rollback included.
     report["gate_passed"] = (
         bool(gate.required)
@@ -1653,7 +1652,9 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     )
     report["advice"] = collect_advice(report, target.branch)
     conflicting = bool(pr_meta) and pr_meta["mergeable"] == "CONFLICTING"
-    report["merge_blocked"] = conflicting or bool(report["blocking_red"])
+    report["merge_blocked"] = (
+        conflicting or bool(report["blocking_red"]) or report["deferred"] is not None
+    )
     return report, (1 if report["merge_blocked"] else 0)
 
 
@@ -1862,6 +1863,11 @@ def stops_fast(report: dict, options: Options, announced: bool) -> tuple[bool, b
     it in the same run, so the watch waits for that run instead of stopping before
     prod is known.
     """
+    if report["deferred"] is not None:
+        # Nothing runs until the stack moves: waiting out the budget would only hide that.
+        if not options.as_json:
+            print(f"watch: CI on this PR is deferred — {report['deferred']}.")
+        return True, announced
     if not report["merge_blocked"]:
         return False, announced
     if report["pr"] is not None or not report["gate_passed"]:
@@ -1899,17 +1905,6 @@ def watch(repo: Repo, target: Target, options: Options) -> tuple[dict, int]:
             print_poll(report, poll, elapsed, options.max_wait)
         stop, announced = stops_fast(report, options, announced)
         if stop:
-            break
-        running = [
-            c
-            for c in report["checks"]
-            if c["status"] == "pending" and c["name"] != STACK_STATUS_CONTEXT
-        ]
-        if report["deferred"] is not None and not running:
-            # Nothing runs until the stack moves: waiting out the budget would only hide that.
-            exit_code = 1
-            if not options.as_json:
-                print(f"watch: CI on this PR is deferred — {report['deferred']}.")
             break
         # A required check that has not reported is a run still starting or a gate not yet created.
         unreported = report["unreported_required"]
