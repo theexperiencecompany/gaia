@@ -126,6 +126,12 @@ class ConnectedAppGrantsRepository(
         )
         return await self._one(statement)
 
+    async def lock(self, grant_id: str) -> ConnectedAppGrantDocument | None:
+        """Row-lock one grant by id, so a later statement sees every credential a racing consent committed."""
+        return await self._one(
+            self._document_select().where(ConnectedAppGrantRow.id == grant_id).with_for_update()
+        )
+
     async def upsert_active(
         self, grant: ConnectedAppGrantDocument
     ) -> tuple[ConnectedAppGrantDocument, bool]:

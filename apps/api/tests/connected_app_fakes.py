@@ -146,6 +146,9 @@ class InMemoryConnectedAppGrants:
             None,
         )
 
+    async def lock(self, grant_id: str) -> ConnectedAppGrantDocument | None:
+        return self.rows.get(grant_id)
+
     async def upsert_active(
         self, grant: ConnectedAppGrantDocument
     ) -> tuple[ConnectedAppGrantDocument, bool]:
