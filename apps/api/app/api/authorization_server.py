@@ -217,7 +217,8 @@ class _RevocationRequest(BaseModel):
     """RFC 7009's form; a public client sends no client_secret, which mcp 1.30's model requires."""
 
     token: str
-    token_type_hint: TokenTypeHint | None = None
+    # RFC 7009 section 2.2: a hint the server does not know is ignored, never refused.
+    token_type_hint: str | None = None
     client_id: str
     client_secret: str | None = None
 
@@ -250,7 +251,7 @@ def _revocation(
             provider.load_access_token,
             partial(provider.load_refresh_token, client),
         ]
-        if form.token_type_hint is TokenTypeHint.REFRESH:
+        if form.token_type_hint == TokenTypeHint.REFRESH:
             loaders.reverse()
         found = await _first_loaded(loaders, form.token)
         # RFC 7009 answers 200 for an unknown token or another client's, without revoking anything.
