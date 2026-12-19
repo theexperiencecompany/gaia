@@ -39,7 +39,7 @@ export default function ProgressiveImage({
       {/* Base WEBP visible immediately */}
       <NextImage
         src={webpSrc}
-        alt={`${alt} webp`}
+        alt={alt && `${alt} webp`}
         width={width}
         height={height}
         quality={quality}

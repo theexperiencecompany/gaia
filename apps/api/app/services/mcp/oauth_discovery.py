@@ -51,7 +51,6 @@ async def discover_oauth_config(
         return OAuthDiscovery(
             as_metadata=as_metadata,
             resource=mcp_config.server_url.rstrip("/"),
-            discovery_method="preconfigured",
         )
 
     server_url = mcp_config.server_url.rstrip("/")
@@ -95,7 +94,6 @@ async def discover_oauth_config(
             as_metadata=as_metadata,
             resource=str(prm.resource),
             initial_scope=initial_scope,
-            discovery_method="rfc9728_prm",
             prm=prm,
         )
 
@@ -120,7 +118,6 @@ async def discover_oauth_config(
             as_metadata=as_metadata,
             resource=server_url,
             initial_scope=initial_scope,
-            discovery_method="direct_oauth",
         )
 
         try:

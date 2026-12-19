@@ -38,7 +38,7 @@ from shared.py.wide_events import log
 #: Body of the 503 an unanswerable plan read returns. Deliberately says nothing
 #: about the caller's billing state — that is the fact we failed to read.
 ENTITLEMENT_UNAVAILABLE_MESSAGE = "Could not verify your subscription. Please try again."
-#: Long enough to outlast a Redis restart or a Mongo failover, short enough that
+#: Long enough to outlast a Redis restart or a Postgres failover, short enough that
 #: a user who retries by hand beats it.
 ENTITLEMENT_RETRY_AFTER_SECONDS = 5
 
@@ -107,7 +107,7 @@ class EntitlementMiddleware(BaseHTTPMiddleware):
         except Exception as e:
             # Still fails CLOSED (no paid surface goes free) but does not claim the caller
             # is unsubscribed: "could not read your plan" and "not on PRO" are different
-            # facts, and answering 402 here showed every paying user a paywall during a Redis/Mongo blip — clients already retry a 503 instead of routing to an unneeded checkout.
+            # facts, and answering 402 here showed every paying user a paywall during a Redis/Postgres blip — clients already retry a 503 instead of routing to an unneeded checkout.
             log.error(
                 "Entitlement check failed — denying request (fail-closed)",
                 user={"id": str(user_id)},

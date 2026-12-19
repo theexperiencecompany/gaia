@@ -9,6 +9,7 @@ from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import BaseTool
 import pytest
 
+from app.agents.llm.multimodal import ContentBlock, text_content_block
 from app.agents.tools import browser_tools as tools
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import PageLoad
@@ -36,7 +37,6 @@ from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import FinalStep, StoppedStep, load_record
-from app.utils.multimodal import ContentBlock, text_content_block
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.conversation_wire import ToolDataEntry
 from tests.browser_factories import refusal_info

@@ -1,12 +1,17 @@
 """Unit tests for the notification orchestrator."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.notifications import CHANNEL_TYPE_PUSH, NotificationKind
+from app.constants.notifications import (
+    CHANNEL_TYPE_PUSH,
+    DeliveryChannelType,
+    NotificationChannel,
+    NotificationKind,
+)
 from app.models.chat_models import ConversationSource
 from app.models.notification.details_models import TodoNotification
 from app.models.notification.notification_models import (
@@ -27,6 +32,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
     NotificationType,
+    NotificationUpdate,
     RedirectConfig,
 )
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
@@ -56,7 +62,7 @@ def _make_request(
         channels=(
             channels
             if channels is not None
-            else [ChannelConfig(channel_type="inapp", enabled=True, priority=1)]
+            else [ChannelConfig(channel_type=NotificationChannel.INAPP, enabled=True, priority=1)]
         ),
         content=NotificationContent(
             title="Test Notification",
@@ -85,7 +91,7 @@ def _make_record(
 
 
 def _mock_channel_adapter(
-    channel_type: str = "inapp",
+    channel_type: DeliveryChannelType = NotificationChannel.INAPP,
     can_handle: bool = True,
     transform_return: dict[str, Any] | None = None,
     deliver_return: ChannelDeliveryStatus | None = None,
@@ -142,7 +148,6 @@ class TestOrchestratorInit:
     def test_default_components_registered(self) -> None:
         """Default channel adapters and action handlers are registered."""
         orch = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
-        assert "conversation" in orch.channel_adapters
         assert "push" in orch.channel_adapters
         assert "telegram" in orch.channel_adapters
         assert "discord" in orch.channel_adapters
@@ -159,7 +164,7 @@ class TestOrchestratorInit:
         )
         request = _make_request()
 
-        assert await orch.channel_adapters["email"].transform(request) is rendered
+        assert await orch.channel_adapters[NotificationChannel.EMAIL].transform(request) is rendered
         renderer.assert_awaited_once_with(request)
 
     def test_custom_storage_is_used(self) -> None:
@@ -172,9 +177,9 @@ class TestOrchestratorInit:
         """register_channel_adapter adds adapter under its channel_type key."""
         orch = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
         adapter = MagicMock()
-        adapter.channel_type = "custom_channel"
+        adapter.channel_type = NotificationChannel.SLACK
         orch.register_channel_adapter(adapter)
-        assert orch.channel_adapters["custom_channel"] is adapter
+        assert orch.channel_adapters[NotificationChannel.SLACK] is adapter
 
     def test_register_action_handler(self) -> None:
         """register_action_handler adds handler under its action_type key."""
@@ -304,8 +309,10 @@ class TestExecuteAction:
             result = await orch.execute_action("notif-1", "act-1", "user-1", None)
 
         assert result.success is True
-        # Should have saved the updated notification
-        storage.update_notification.assert_awaited_once()
+        [(saved_id, content)] = [call.args for call in storage.record_content.await_args_list]
+        assert saved_id == "notif-1"
+        assert content.actions is not None and content.actions[0].executed is True
+        storage.update_notification.assert_not_awaited()
 
     async def test_successful_execution_with_update_notification(self) -> None:
         """When result.update_notification is set, an additional update + broadcast occurs."""
@@ -324,7 +331,7 @@ class TestExecuteAction:
             return_value=ActionResult(
                 success=True,
                 message="ok",
-                update_notification={"status": "read"},
+                update_notification=NotificationUpdate(status=NotificationStatus.READ),
             )
         )
         orch.action_handlers["redirect"] = handler
@@ -334,11 +341,45 @@ class TestExecuteAction:
             result = await orch.execute_action("notif-1", "act-1", "user-1", None)
 
         assert result.success is True
-        # Two calls: one for marking executed, one for update_notification
-        assert storage.update_notification.await_count == 2
+        storage.record_content.assert_awaited_once()
+        storage.update_notification.assert_awaited_once_with(
+            "notif-1", NotificationUpdate(status=NotificationStatus.READ)
+        )
         ws.broadcast_to_user.assert_awaited_once()
         payload = ws.broadcast_to_user.call_args[0][1]
-        assert payload["type"] == "notification.updated"
+        assert payload == {
+            "type": "notification.updated",
+            "notification_id": "notif-1",
+            "updates": {"status": "read"},
+        }
+
+    async def test_a_dated_update_reaches_the_websocket_as_json_text(self) -> None:
+        read_at = datetime(2026, 12, 9, 10, 30, tzinfo=UTC)
+        storage = AsyncMock()
+        storage.get_notification.return_value = _make_record(
+            request=_make_request(actions=[_make_action(action_id="act-1")])
+        )
+        orch = NotificationOrchestrator(email_renderers={}, storage=storage)
+        handler = MagicMock()
+        handler.action_type = "redirect"
+        handler.can_handle.return_value = True
+        handler.execute = AsyncMock(
+            return_value=ActionResult(
+                success=True,
+                message="ok",
+                update_notification=NotificationUpdate(
+                    status=NotificationStatus.READ, read_at=read_at
+                ),
+            )
+        )
+        orch.action_handlers["redirect"] = handler
+
+        with patch("app.services.notification.orchestrator.websocket_manager") as ws:
+            ws.broadcast_to_user = AsyncMock()
+            await orch.execute_action("notif-1", "act-1", "user-1", None)
+
+        updates = ws.broadcast_to_user.call_args[0][1]["updates"]
+        assert updates == {"status": "read", "read_at": "2026-12-09T10:30:00Z"}
 
     async def test_modal_action_fills_template_variables_in_props(self) -> None:
         """The real modal handler substitutes the notification, action and user ids into string props only."""
@@ -420,8 +461,10 @@ class TestMarkAsRead:
 
         storage.update_notification.assert_awaited_once()
         call_args = storage.update_notification.call_args
-        assert call_args[0][1]["status"] == NotificationStatus.READ.value
-        assert "read_at" in call_args[0][1]
+        update = call_args[0][1]
+        assert update.status == NotificationStatus.READ
+        assert update.read_at is not None
+        assert update.read_at.utcoffset() == timedelta(0)
 
         ws.broadcast_to_user.assert_awaited_once()
         payload = ws.broadcast_to_user.call_args[0][1]
@@ -461,8 +504,8 @@ class TestArchiveNotification:
 
         assert result is True
         call_args = storage.update_notification.call_args
-        assert call_args[0][1]["status"] == NotificationStatus.ARCHIVED.value
-        assert "archived_at" in call_args[0][1]
+        update = call_args[0][1]
+        assert update.status == NotificationStatus.ARCHIVED
 
     async def test_returns_false_when_not_found(self) -> None:
         """Returns False when the notification does not exist."""
@@ -510,7 +553,7 @@ class TestGetNotifications:
             status=NotificationStatus.DELIVERED,
             limit=10,
             offset=5,
-            channel_type="inapp",
+            channel_type=NotificationChannel.INAPP,
             notification_type=NotificationType.WARNING,
             source=NotificationSourceEnum.AI_REMINDER,
         )
@@ -640,7 +683,7 @@ class TestSerializeNotification:
         record.read_at = datetime.now(UTC)
         record.channels = [
             ChannelDeliveryStatus(
-                channel_type="inapp",
+                channel_type=NotificationChannel.INAPP,
                 status=NotificationStatus.DELIVERED,
                 delivered_at=datetime.now(UTC),
             )
@@ -697,68 +740,48 @@ class TestSerializeNotification:
         assert data["channels"] == []
 
 
-TELEGRAM_ACTIVE = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
-)
-TELEGRAM_BY_ORDER = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority"
-)
+TELEGRAM = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
+IMESSAGE = ChatChannel(source=ConversationSource.IMESSAGE, platform_user_id="im-1")
 ORCHESTRATOR = "app.services.notification.orchestrator"
 
 
 class TestRouting:
-    """Channels are chosen once: the inbox, the fact's own chat unless the user is active elsewhere, their chat app; push only for an approval."""
+    """Channels are chosen once: the inbox and the one chat app the user is reached on, wherever the fact began; push only for an approval."""
 
     @pytest.mark.parametrize(
         ("target", "set_in", "expected"),
         [
-            # Active on the chat app it was set in: that chat only, never a second DM.
-            (TELEGRAM_ACTIVE, ConversationSource.TELEGRAM, ["inapp", "conversation"]),
-            # Active on a chat app after setting it on the web: the chat app only.
-            (TELEGRAM_ACTIVE, ConversationSource.WEB, ["inapp", "telegram"]),
-            # Nobody active and its chat is the first chat app: delivered there once.
-            (TELEGRAM_BY_ORDER, ConversationSource.TELEGRAM, ["inapp", "conversation"]),
-            # Nobody active, set on the web: its chat and the first chat app.
-            (
-                TELEGRAM_BY_ORDER,
-                ConversationSource.WEB,
-                ["inapp", "conversation", "telegram"],
-            ),
-            # Active in the app, set in a web chat stored without a source: that chat.
-            (InApp(reason="active_in_app"), None, ["inapp", "conversation"]),
-            # Active in the app after setting it on a chat app: no chat message at all.
-            (InApp(reason="active_in_app"), ConversationSource.TELEGRAM, ["inapp"]),
-            # No chat app: back into the chat it was set in.
-            (
-                InApp(reason="no_chat_app"),
-                ConversationSource.TELEGRAM,
-                ["inapp", "conversation"],
-            ),
+            # Priority is iMessage, reminder set in Telegram: iMessage only.
+            (IMESSAGE, ConversationSource.TELEGRAM, ["inapp", "imessage"]),
+            # Set in iMessage: iMessage once.
+            (IMESSAGE, ConversationSource.IMESSAGE, ["inapp", "imessage"]),
+            # Set on the web: the chat app only, no second copy in the web chat.
+            (TELEGRAM, ConversationSource.WEB, ["inapp", "telegram"]),
+            # Set in the chat the resolver picked: that chat once.
+            (TELEGRAM, ConversationSource.TELEGRAM, ["inapp", "telegram"]),
+            # No chat app linked: the inbox alone.
+            (InApp(), ConversationSource.TELEGRAM, ["inapp"]),
+            (InApp(), None, ["inapp"]),
         ],
     )
-    async def test_a_fact_with_a_conversation_reaches_the_one_place_the_user_is(
+    async def test_a_fact_reaches_the_one_chat_the_resolver_picks_wherever_it_began(
         self, target: ProactiveTarget, set_in: ConversationSource | None, expected: list[str]
     ) -> None:
-        request = _make_request().model_copy(update={"channels": [], "conversation_id": "conv-1"})
-        with (
-            patch(
-                f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=target)
-            ) as resolve,
-            patch(
-                f"{ORCHESTRATOR}.conversation_repository.get_source",
-                AsyncMock(return_value=set_in),
-            ) as source,
-        ):
+        request = _make_request().model_copy(
+            update={"channels": [], "conversation_id": f"conv-in-{set_in}"}
+        )
+        with patch(
+            f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=target)
+        ) as resolve:
             channels, routed = await NotificationOrchestrator(
                 email_renderers={}, storage=MagicMock()
             )._route(request)
 
         assert (channels, routed) == (expected, target)
         resolve.assert_awaited_once_with("user-1")
-        source.assert_awaited_once_with("conv-1", user_id="user-1")
 
     async def test_named_channels_are_sent_as_named_and_nothing_is_resolved(self) -> None:
-        request = _make_request(channels=[ChannelConfig(channel_type="inapp")])
+        request = _make_request(channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)])
         with patch(f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock()) as resolve:
             channels, routed = await NotificationOrchestrator(
                 email_renderers={}, storage=MagicMock()
@@ -771,9 +794,7 @@ class TestRouting:
         named = _make_request(channels=[ChannelConfig(channel_type="push")])
         routed = _make_request(channels=[])
         orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
-        with patch(
-            f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=TELEGRAM_ACTIVE)
-        ):
+        with patch(f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=TELEGRAM)):
             assert (await orchestrator._route(named))[0] == []
             assert CHANNEL_TYPE_PUSH not in (await orchestrator._route(routed))[0]
             approval = {"source": NotificationSourceEnum.APPROVAL}
@@ -795,4 +816,4 @@ class TestRouting:
                 email_renderers={}, storage=MagicMock()
             )._route(request)
 
-        assert (channels, routed) == (["inapp"], InApp(reason="no_chat_app"))
+        assert (channels, routed) == (["inapp"], InApp())

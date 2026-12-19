@@ -20,6 +20,12 @@ import check_tool_pins
 import pytest
 
 
+def _git_repo(path: Path) -> Path:
+    """Make a fixture tree a git repository, since the pin scan lists files through git."""
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    return path
+
+
 def _run(capsys: pytest.CaptureFixture[str]) -> tuple[int, str, str]:
     rc = check_tool_pins.main([])
     captured = capsys.readouterr()
@@ -211,10 +217,32 @@ def test_node_hardcoded_literal_fails(
     monkeypatch.setattr(check_tool_pins, "NODE_MIRRORS", ())
     monkeypatch.setattr(check_tool_pins, "NODE_DOCKERFILES", ())
     monkeypatch.setattr(check_tool_pins, "NODE_LITERAL_SCAN", ("**/mise.toml",))
-    monkeypatch.setattr(check_tool_pins, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(check_tool_pins, "REPO_ROOT", _git_repo(tmp_path))
     _rc, _out, err = _run(capsys)
     assert "hardcodes a node version" in err
     assert 'node = "22"' in err
+
+
+def test_node_literal_in_a_gitignored_dir_is_not_scanned(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A scratch clone under an ignored dir (.context/tmp) ships nothing, so it can't shadow the pin."""
+    version_file = tmp_path / ".node-version"
+    version_file.write_text("24.22.1\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text(".context/\n", encoding="utf-8")
+    scratch = tmp_path / ".context" / "tmp" / "clone"
+    scratch.mkdir(parents=True)
+    (scratch / "mise.toml").write_text('[tools]\nnode = "22"\n', encoding="utf-8")
+    monkeypatch.setattr(check_tool_pins, "NODE_VERSION_FILE", version_file)
+    monkeypatch.setattr(check_tool_pins, "NODE_FILE_REFERENCE_SURFACES", ())
+    monkeypatch.setattr(check_tool_pins, "NODE_MIRRORS", ())
+    monkeypatch.setattr(check_tool_pins, "NODE_DOCKERFILES", ())
+    monkeypatch.setattr(check_tool_pins, "NODE_LITERAL_SCAN", ("**/mise.toml",))
+    monkeypatch.setattr(check_tool_pins, "REPO_ROOT", _git_repo(tmp_path))
+    _rc, _out, err = _run(capsys)
+    assert "hardcodes a node version" not in err
 
 
 def test_node_dockerfile_arg_must_mirror_the_file(
@@ -374,7 +402,7 @@ def test_pnpm_mirror_must_match_package_manager(
         "_PNPM_MIRRORS",
         ((dockerfile, r"corepack prepare pnpm@(\d+\.\d+\.\d+)"),),
     )
-    monkeypatch.setattr(check_tool_pins, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(check_tool_pins, "REPO_ROOT", _git_repo(tmp_path))
     _rc, _out, err = _run(capsys)
     assert "mirrors pnpm 10.16.0, package.json declares 10.17.1" in err
 
@@ -411,7 +439,7 @@ def test_pnpm_action_setup_explicit_version_fails(
     )
     monkeypatch.setattr(check_tool_pins, "ROOT_PACKAGE_JSON", package_json)
     monkeypatch.setattr(check_tool_pins, "_PNPM_MIRRORS", ())
-    monkeypatch.setattr(check_tool_pins, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(check_tool_pins, "REPO_ROOT", _git_repo(tmp_path))
     _rc, _out, err = _run(capsys)
     assert "pnpm/action-setup pins version 10.17.1 explicitly" in err
 

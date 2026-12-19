@@ -18,8 +18,13 @@ from redis.exceptions import RedisError
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.log_tags import LogTag
 from app.constants.trigger_gates import QUIET_HOURS_CONTEXT_KEY, GateOwner
-from app.constants.triggers import TRIGGER_OCCURRENCE_KEY, TRIGGER_OCCURRENCE_TTL_SECONDS
+from app.constants.triggers import (
+    DISPATCH_TODO_SUBSCRIPTIONS_TASK,
+    TRIGGER_OCCURRENCE_KEY,
+    TRIGGER_OCCURRENCE_TTL_SECONDS,
+)
 from app.db.redis import redis_cache
+from app.db.repositories.workflows import workflow_repository
 from app.models.trigger_config import TriggerOption, TriggerOptionGroup, TriggerOptionsQuery
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow
 from app.services.composio.composio_service import get_composio_service
@@ -447,8 +452,10 @@ class TriggerHandler(ABC):
             )
             return TriggerEventResult(status="success", message="No matching workflows")
 
+        await workflow_repository.note_trigger_event([workflow.id for workflow in workflows])
+
         # Tracked-todo signal context is identical for a given user, so compute it once
-        # per user_id and reuse — avoids repeated Mongo + VFS reads across workflows.
+        # per user_id and reuse — avoids repeated database + VFS reads across workflows.
         queued_count = 0
         signal_context_by_user: dict[str, str] = {}
         # Concurrently, so one email waits for the slowest JEV call rather than the sum.
@@ -480,7 +487,7 @@ class TriggerHandler(ABC):
             pool = await RedisPoolManager.get_pool()
             await enqueue_worker_job(
                 pool,
-                "dispatch_todo_subscriptions",
+                DISPATCH_TODO_SUBSCRIPTIONS_TASK,
                 self.trigger_names_for_event(event_type),
                 trigger_id,
                 user_id,

@@ -4,6 +4,7 @@ from fastapi import HTTPException, UploadFile
 import httpx
 from openai import AsyncOpenAI
 
+from app.agents.llm.image_codec import ImageCodec, InvalidImageError
 from app.agents.llm.vision import describe_image
 from app.agents.prompts.image_prompts import IMAGE_TO_TEXT_PROMPT
 from app.config.settings import settings
@@ -18,7 +19,6 @@ from app.constants.media import MAX_IMAGE_FILE_BYTES
 from app.constants.providers import CredentialProviderName
 from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
 from app.services.providers.provider_credentials_service import ProviderConfig, resolve
-from app.utils.image_codec import ImageCodec, InvalidImageError
 
 http_async_client = httpx.AsyncClient(timeout=IMAGE_GENERATION_TIMEOUT_SECONDS)
 

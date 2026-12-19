@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_run_world import (
@@ -28,6 +30,7 @@ from tests.briefing_run_world import (
     weekly_reply,
     with_block,
 )
+from tests.factories import stable_object_id
 
 from app.agents.prompts.brief_fact_prompts import UNNAMED_READER
 from app.constants.briefing import (
@@ -39,7 +42,9 @@ from app.constants.briefing import (
     EditionChoice,
     EditionFamily,
 )
+from app.constants.integrations import ReadReason
 from app.constants.notifications import (
+    NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
 )
@@ -53,9 +58,6 @@ from app.models.brief_payload_models import (
 )
 from app.models.briefing_state_models import (
     ShuffleBag,
-)
-from app.models.scout_models import (
-    ScoutSkipReason,
 )
 from app.models.short_link_models import ShortLinkTargetType
 from app.models.user_models import UserDocument
@@ -100,7 +102,10 @@ class TestADailyBrief:
             ("Needs you", ["Approve the Priya reply"]),
             ("GAIA's work", ["Investor update"]),
         ]
-        assert [i.todo_id for s in payload.sections for i in s.items] == ["b1", "c1"]
+        assert [i.todo_id for s in payload.sections for i in s.items] == [
+            stable_object_id("b1"),
+            stable_object_id("c1"),
+        ]
         message = "Approve the Priya reply\nInvestor update\nSequoia"
         assert payload.message == message
         assert world.today().edition == EditionRender(
@@ -135,7 +140,7 @@ class TestADailyBrief:
             f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
             f"{delivered_message(payload)}\n\nFull brief: {BRIEF_LINK}",
         ]
-        assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
+        assert world.delivered_to() == [*ORCHESTRATED, NotificationChannel.TELEGRAM]
 
     async def test_a_brief_set_to_chat_only_sends_no_email(self, world: World) -> None:
         world.state.schedule = make_schedule(daily_channels=[BriefChannel.CHAT])
@@ -195,14 +200,18 @@ class TestADailyBrief:
         self, world: World
     ) -> None:
         world.briefs_read(
-            [stored_brief("2026-10-13", BriefForm.EDITION, message="Priya replied overnight.")]
+            [
+                stored_brief(
+                    date(2026, 10, 13), BriefForm.EDITION, message="Priya replied overnight."
+                )
+            ]
         )
 
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.pool is not None
         context = world.pool.context
-        assert (context.reader, context.clock.date_str, str(context.clock.tz)) == (
+        assert (context.reader, context.clock.today, str(context.clock.tz)) == (
             "Ada",
             DATE,
             TZ,
@@ -221,7 +230,7 @@ class TestADailyBrief:
 
         assert world.pool is not None
         context = world.pool.context
-        assert (context.reader, context.clock.date_str, str(context.clock.tz)) == (
+        assert (context.reader, context.clock.today, str(context.clock.tz)) == (
             UNNAMED_READER,
             DATE,
             "UTC",
@@ -281,21 +290,10 @@ class TestADailyBrief:
         assert post["message"].notice_id == f"brief:{BRIEF_ID}:telegram"
         assert post["message"].message_class is ProactiveMessageClass.ROUTINE
 
-    @pytest.mark.parametrize(
-        "user",
-        [
-            UserDocument(
-                id=USER, timezone="UTC", email="a@b.c", notification_channel_prefs={"email": False}
-            ),
-            UserDocument(id=USER, timezone=TZ, email=None),
-            UserDocument(id=USER, timezone=TZ, email="   "),
-        ],
-        ids=["turned-off", "no-address", "blank-address"],
-    )
-    async def test_email_is_left_out_when_it_is_off_or_has_no_address(
-        self, world: World, user: UserDocument
-    ) -> None:
-        world.user = user
+    async def test_email_is_left_out_when_it_is_off(self, world: World) -> None:
+        world.user = UserDocument(
+            id=USER, timezone="UTC", email="a@b.c", notification_channel_prefs={"email": False}
+        )
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -315,7 +313,7 @@ class TestADailyBrief:
         assert world.fact_sources is not None
         assert world.fact_sources.calendar.gap is CalendarGap.UNAVAILABLE
         assert [(u.app, u.reason) for u in world.stored().sources_unavailable] == [
-            ("Google Calendar", ScoutSkipReason.FAILED)
+            ("Google Calendar", ReadReason.READ_FAILED)
         ]
 
     async def test_an_app_the_brief_could_not_read_is_named_to_the_composer_and_the_voice(
@@ -323,7 +321,7 @@ class TestADailyBrief:
     ) -> None:
         world.track(brief_work())
         world.scouts = [skipped("Notion")]
-        notion = [UnreadSource(app="Notion", reason=ScoutSkipReason.FAILED)]
+        notion = [UnreadSource(app="Notion", reason=ReadReason.READ_FAILED)]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -387,7 +385,7 @@ class TestTheEdition:
         world.family_first(EditionFamily.POSTAL)
         world.stamp_first("tokyo")
         collected = stored_brief(
-            "2026-09-01",
+            date(2026, 9, 1),
             BriefForm.EDITION,
             template_family=EditionFamily.POSTAL,
             stamp_city="tokyo",

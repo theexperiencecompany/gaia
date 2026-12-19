@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.db.repositories.users import user_repository
+from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry
 from app.memory import context, pg_store, user_time
-from app.models.memory_db_models import MemoryEpisode
 
 USER = "user-1"
 
@@ -23,7 +23,8 @@ def make_episode(
     entries: list[dict[str, str]] | None = None,
     summary: str | None = None,
 ) -> MemoryEpisode:
-    return MemoryEpisode(user_id=USER, date=day, entries=entries or [], summary=summary)
+    lines = [MemoryEpisodeEntry(source="", **line) for line in entries or []]
+    return MemoryEpisode(user_id=USER, date=day, entries=lines, summary=summary)
 
 
 @pytest.fixture

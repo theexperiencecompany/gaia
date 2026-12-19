@@ -472,6 +472,7 @@ function fixtureTodo(
     parent_todo_id: null,
     pending_approval: null,
     project_id: null,
+    reads_only_from_apps: false,
     recurrence: null,
     references: [],
     scheduled_at: null,
@@ -848,7 +849,6 @@ const workflowDraftFixture: WorkflowDraftData = {
   integration_ids: [],
   delivery: "brief",
   runs_only_when: null,
-  draft_id: "draft-wf-001",
   direct_create: false,
 };
 
@@ -859,7 +859,6 @@ const workflowCreatedFixture: WorkflowCreatedData = {
   trigger_config: {
     type: "schedule",
     cron_expression: "0 8 * * 1-5",
-    enabled: true,
     timezone: null,
     trigger_name: null,
   },

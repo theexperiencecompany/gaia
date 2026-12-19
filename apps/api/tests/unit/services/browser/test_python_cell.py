@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from app.agents.llm.multimodal import image_content_block
 from app.browser_host.sandbox_wire import (
     Answer,
     Asked,
@@ -42,7 +43,6 @@ from app.services.browser.sandbox_runner import (
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import CarriedApproval, FinalStep, StoppedStep
-from app.utils.multimodal import image_content_block
 from tests.browser_factories import refusal_info
 from tests.unit.services.browser.conftest import FakeHostClient, live_browser
 

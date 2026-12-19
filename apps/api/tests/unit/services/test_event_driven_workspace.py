@@ -8,7 +8,7 @@ Covers the pieces that moved per-user workspace work off the chat turn:
 - the connect-path wiring in update_user_integration_status
 - the registration-path wiring in oauth_service.store_user_info
 
-The JuiceFS + Mongo boundaries are mocked; these test decision logic to its
+The JuiceFS + Postgres boundaries are mocked; these test decision logic to its
 limits (no mount, empty sets, stale vs current markers, force, partial
 failure, new-vs-existing user), not the filesystem.
 """
@@ -23,6 +23,7 @@ import pytest
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.user_activity import ActivityStatus
+from app.db.repositories.user_integrations import ConnectTransition
 from app.models.integration_models import UserIntegrationDocument
 from app.models.user_models import UserDocument
 from app.services.integrations import user_integrations
@@ -306,7 +307,7 @@ async def test_get_connected_integration_ids_filter(
 
 @asynccontextmanager
 async def _stale_posthog_credential() -> AsyncIterator[MagicMock]:
-    """Workspace seams with posthog connected in Mongo but dead in Postgres."""
+    """Workspace seams with posthog connected in the integrations table but dead in the provider."""
     record = _record("posthog", IntegrationStatus.CONNECTED)
 
     async def _list_for_user(user_id: str) -> list[UserIntegrationDocument]:
@@ -429,6 +430,7 @@ async def test_custom_and_platform_records_reconcile_independently():
 async def test_connect_schedules_sync():
     repo = MagicMock()
     repo.set_status = AsyncMock(return_value=True)
+    repo.mark_connected = AsyncMock(return_value=ConnectTransition(True, False))
     with (
         patch(f"{USTATUS}.user_integration_repository", repo),
         patch(f"{USTATUS}.websocket_manager", announce=AsyncMock()),
@@ -471,8 +473,8 @@ def _oauth_patches(repo, sched):
 async def test_new_user_provisions_workspace():
     repo = MagicMock()
     repo.get_by_email = AsyncMock(return_value=None)  # no existing user
-    repo.create = AsyncMock(
-        return_value=UserDocument(id=NEW_USER_ID, name="Ada", email="ada@x.com")
+    repo.get_or_create_by_email = AsyncMock(
+        return_value=(UserDocument(id=NEW_USER_ID, name="Ada", email="ada@x.com"), True)
     )
     sched = MagicMock()
     p = _oauth_patches(repo, sched)

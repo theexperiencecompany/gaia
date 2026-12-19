@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 import contextlib
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 import re
 from types import SimpleNamespace
 from typing import Any
@@ -44,10 +44,16 @@ from app.constants.briefing import (
     BriefOutcome,
     EditionFamily,
 )
-from app.constants.integrations import GMAIL_INTEGRATION_ID
+from app.constants.integrations import GMAIL_INTEGRATION_ID, IntegrationStatus
 from app.constants.memory import MemoryEntityType, MemoryKind
-from app.constants.notifications import BriefNotificationKind, NotificationKind
+from app.constants.notifications import (
+    BriefNotificationKind,
+    DeliveryChannelType,
+    NotificationChannel,
+    NotificationKind,
+)
 from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL, TodoCompleter
+from app.constants.user_activity import ActivityStatus
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -67,7 +73,12 @@ from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_document_models import BriefDelivery, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
-from app.models.brief_payload_models import BriefingEvent, BriefingPayload, BriefVoice
+from app.models.brief_payload_models import (
+    BriefingEvent,
+    BriefingPayload,
+    BriefVoice,
+    QuietVoice,
+)
 from app.models.briefing_state_models import BriefingStateDocument, BriefingWindDown, ShuffleBag
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.chat_models import ConversationSource
@@ -98,6 +109,7 @@ from app.services.briefing import (
     pipeline,
     prose,
     publish,
+    quiet_note as quiet_note_module,
     store,
     weekly,
     work as work_module,
@@ -113,12 +125,14 @@ from app.services.briefing.facts import FactSources, build_facts
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.kinds import KIND_SPECS
 from app.services.briefing.prose import Voiced, Writing
-from app.services.briefing.quiet_note import QuietFacts, quiet_note
+from app.services.briefing.quiet_note import QuietFacts, quiet_fact_lines
 from app.services.briefing.scouts import service as scout_service
+from app.services.briefing.scouts.tools import ScoutIntegration
 from app.services.briefing.slots import BriefFact
 from app.services.briefing.wind_down import ladder_state
 from app.services.briefing.work import TrackedWork
 from app.services.delivery.chat_channel import ChatChannel, InApp
+from app.services.integrations import read_status
 from app.services.notification_service import notification_service
 from app.services.outbound_delivery import OutboundResult
 from app.services.render.image import RenderedImage
@@ -140,7 +154,7 @@ from tests.briefing_store_fakes import (
     InMemoryWorkflows,
     install,
 )
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo, make_user_id, run_outcome, stable_object_id
 
 USER = make_user_id()
 TZ = "Asia/Kolkata"
@@ -148,7 +162,9 @@ TZ = "Asia/Kolkata"
 SLOT_MINUTE = f"{slot_minute(USER):02d}"
 # 07:05 in Kolkata on Wednesday 14 October 2026.
 NOW = datetime(2026, 10, 14, 1, 35, tzinfo=UTC)
-DATE = "2026-10-14"
+#: Ada signed up long before the run, so no world reads her as in her first week.
+SIGNED_UP = datetime(2026, 6, 1, tzinfo=UTC)
+DATE = date(2026, 10, 14)
 #: Yesterday's local midnight: where the look-back starts after yesterday's brief.
 DAY_START = datetime(2026, 10, 12, 18, 30, tzinfo=UTC)
 #: Monday's local midnight: where the week the digest recaps starts.
@@ -158,14 +174,14 @@ TODAY_START = datetime(2026, 10, 13, 18, 30, tzinfo=UTC)
 WEEK_AHEAD_END = TODAY_START + timedelta(days=8)
 EVENT = BriefingEvent(date="2026-10-14", start="11:00", title="Sequoia")
 FRIDAY_PITCH = BriefingEvent(date="2026-10-16", start="15:00", title="Pitch to Accel")
-CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority")
+CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 RENDERED = RenderedImage(image=b"edition-png", fold=0.3, paper=(0.1, 0.2, 0.9, 0.8))
 BRIEF_ID = "brief_abc123"
 EDITION_KEY = "edition0key0of0the0brief0abc0123"
 EDITION_URL = f"{settings.HOST}/api/v1/briefings/editions/{EDITION_KEY}/png?t="
 CHAT_EDITION_URL = f"{settings.HOST}/api/v1/briefings/editions/{EDITION_KEY}/jpg?t="
 BRIEF_LINK = f"{settings.SHORTLINK_BASE_URL}/briefabc123"
-ORCHESTRATED = ["inapp", "email"]
+ORCHESTRATED: list[DeliveryChannelType] = [NotificationChannel.INAPP, NotificationChannel.EMAIL]
 DIGEST_REPORT = "3 new papers on retrieval\nThe longest is 40 pages; two cite your draft."
 #: When the default world's completions were finished: inside every window a run reads.
 JUST_NOW = NOW - timedelta(hours=1)
@@ -361,12 +377,14 @@ def salvaged(event: dict[str, Any], call_name: str) -> list[dict[str, Any]]:
 
 def tracked(todo_id: str, title: str, **fields: Any) -> TodoDocument:
     """Return one of GAIA's tracked todos for the user."""
-    return make_todo(title, GAIA_TRACKED_LABEL, id=todo_id, user_id=USER, **fields)
+    return make_todo(
+        title, GAIA_TRACKED_LABEL, id=stable_object_id(todo_id), user_id=USER, **fields
+    )
 
 
 def own(todo_id: str, title: str, **fields: Any) -> TodoDocument:
     """Return one of the user's own todos."""
-    return make_todo(title, id=todo_id, user_id=USER, **fields)
+    return make_todo(title, id=stable_object_id(todo_id), user_id=USER, **fields)
 
 
 def brief_work() -> TrackedWork:
@@ -378,10 +396,10 @@ def brief_work() -> TrackedWork:
 
 def held(item_id: str, title: str, text: str) -> PendingBriefItemDocument:
     return PendingBriefItemDocument(
-        id=item_id,
+        id=stable_object_id(item_id),
         user_id=USER,
         source=BriefItemSource.WORKFLOW,
-        source_id=f"wf-{item_id}",
+        workflow_id=f"wf-{item_id}",
         source_title=title,
         conversation_id=f"conv-{item_id}",
         text=text,
@@ -403,7 +421,7 @@ def from_google(event: BriefingEvent) -> GoogleCalendarEventResource:
     )
 
 
-def delivered(channel: str) -> ChannelDeliveryStatus:
+def delivered(channel: DeliveryChannelType) -> ChannelDeliveryStatus:
     return ChannelDeliveryStatus(channel_type=channel, status=NotificationStatus.DELIVERED)
 
 
@@ -457,6 +475,7 @@ def failed_run(world: World, *, started_at: datetime = NOW - timedelta(days=1)) 
             user_id=USER,
             status="failed",
             started_at=started_at,
+            **run_outcome("failed", started_at),
             error_message="HubSpot token expired",
         )
     )
@@ -468,7 +487,7 @@ def failed_run(world: World, *, started_at: datetime = NOW - timedelta(days=1)) 
             title="CRM sync",
             prompt="Sync the CRM",
             steps=[],
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
         )
     )
 
@@ -503,6 +522,11 @@ DOCS = Signal(
 )
 
 
+def read_by(app: str, outcome: ScoutOutcome = ScoutOutcome.REPLAYED) -> ScoutResult:
+    """Return a scout that read the app and found nothing to show."""
+    return ScoutResult(integration_id=app.lower(), app=app, outcome=outcome)
+
+
 def scouted(*signals: Signal) -> list[ScoutResult]:
     return [
         ScoutResult(
@@ -532,12 +556,12 @@ def delivered_plan(
     )
 
 
-def local_midnight(day: str) -> datetime:
-    return datetime.fromisoformat(day).replace(tzinfo=ZoneInfo(TZ)).astimezone(UTC)
+def local_midnight(day: date) -> datetime:
+    return datetime.combine(day, time(), ZoneInfo(TZ)).astimezone(UTC)
 
 
 def stored_brief(
-    day: str, form: BriefForm, kind: BriefingKind = BriefingKind.DAILY, **payload: Any
+    day: date, form: BriefForm, kind: BriefingKind = BriefingKind.DAILY, **payload: Any
 ) -> BriefingModel:
     """Return a brief of day as the store holds it once delivered, written at that day's local midnight."""
     note = form is BriefForm.QUIET_NOTE
@@ -560,7 +584,7 @@ def stored_brief(
 
 #: Yesterday's daily brief, which every default run follows; its lines are none the voice repeats.
 YESTERDAY = stored_brief(
-    "2026-10-13",
+    date(2026, 10, 13),
     BriefForm.EDITION,
     headline="Yesterday, in short",
     lede="A slower start.",
@@ -647,6 +671,8 @@ class World:
     pool: FactPool | None = None
     fact_sources: FactSources | None = None
     writing: Writing | None = None
+    #: The facts the quiet note's model was given, once a quiet note was asked for.
+    quiet_lines: list[str] | None = None
     signals: list[tuple[int, BriefCandidate]] = field(default_factory=list)
 
     @property
@@ -688,11 +714,11 @@ class World:
 
     @property
     def briefs(self) -> dict[str, BriefingModel]:
-        """The briefings collection: each stored brief by id, as the run left it."""
+        """The briefings table: each stored brief by id, as the run left it."""
         return self.briefings.rows
 
     def track(self, work: TrackedWork) -> None:
-        """Store GAIA's tracked work as the todos collection holds it, each todo in its state."""
+        """Store GAIA's tracked work as the todos table holds it, each todo in its state."""
         self.todos.add(*completions(work.completed))
         self.todos.add(*(d.model_copy(update={"completed": False}) for d in work.running))
         self.todos.add(*(d.model_copy(update={"completed": False}) for d in work.blocked))
@@ -725,7 +751,7 @@ class World:
         assert brief is not None, "no brief was stored today"
         return brief.payload
 
-    def delivered_to(self, kind: BriefingKind = BriefingKind.DAILY) -> list[str]:
+    def delivered_to(self, kind: BriefingKind = BriefingKind.DAILY) -> list[DeliveryChannelType]:
         """Return the channels today's brief of kind reached, once its delivery completed."""
         brief = self.today(kind)
         assert brief is not None and brief.delivery is not None
@@ -757,7 +783,7 @@ class World:
         self.bags[BriefingBag.STAMP_CITY] = ShuffleBag(order=[city, *others], index=0)
 
     def briefs_read(self, briefs: list[BriefingModel]) -> None:
-        """Have the briefings collection hold exactly these briefs."""
+        """Have the briefings table hold exactly these briefs."""
         self.briefs.clear()
         self.briefs.update({b.id: b for b in briefs})
 
@@ -767,7 +793,7 @@ class World:
 
 def dormant(world: World) -> None:
     """Have the loop wound down since DORMANT_SINCE, its reader stating no goal and never active since."""
-    world.user = UserDocument(id=USER, timezone=TZ, email="a@b.c")
+    world.user = UserDocument(id=USER, timezone=TZ, email="a@b.c", created_at=SIGNED_UP)
     world.goals = []
     world.state = BriefingStateDocument(
         user_id=USER, wind_down=BriefingWindDown(idle_days=3, wound_down_since=DORMANT_SINCE)
@@ -778,12 +804,12 @@ def idle_day(world: World, streak: int) -> None:
     """Make today a day with nothing to report and no goal, reaching the given idle streak."""
     world.goals = []
     if streak:
-        world.state.wind_down = BriefingWindDown(idle_days=streak - 1, date="2026-10-13")
+        world.state.wind_down = BriefingWindDown(idle_days=streak - 1, date=date(2026, 10, 13))
 
 
 def winback(world: World) -> None:
     """Have the last WINBACK_THRESHOLD daily briefs go out with the reader never active since."""
-    days = ["2026-10-13", "2026-10-12", "2026-10-11"][:WINBACK_THRESHOLD]
+    days = [date(2026, 10, 13), date(2026, 10, 12), date(2026, 10, 11)][:WINBACK_THRESHOLD]
     world.briefs_read(
         [
             stored_brief(
@@ -826,8 +852,8 @@ def shown_before(world: World, *todo_ids: str, times: int) -> None:
     world.memory = [
         SignalMemoryDocument(
             user_id=USER,
-            integration_id="gaia",
-            external_id=f"todo:{todo_id}",
+            integration_id=None,
+            external_id=f"todo:{stable_object_id(todo_id)}",
             first_seen=NOW - timedelta(days=3),
             times_shown=times,
             last_shown=NOW - timedelta(days=1),
@@ -837,9 +863,13 @@ def shown_before(world: World, *todo_ids: str, times: int) -> None:
     ]
 
 
+#: The headline the stand-in model gives every quiet note.
+QUIET_HEADLINE = "A quiet day"
+
+
 def expected_note(kind: BriefingKind, facts: QuietFacts) -> str:
-    """Return the quiet note the quiet-note module writes on the run's clock for facts."""
-    return quiet_note(resolve_clock(TZ), KIND_SPECS[kind], facts).message or ""
+    """Return the quiet note the stand-in model words from facts on the run's clock: every fact, in order."""
+    return " ".join(quiet_fact_lines(KIND_SPECS[kind], facts, resolve_clock(TZ)))
 
 
 def todo_link(todo_id: str) -> str:
@@ -852,6 +882,9 @@ def _model(w: World) -> Callable[..., Awaitable[BaseModel]]:
     async def structured(schema: type[BaseModel], prompt: str, **kwargs: Any) -> BaseModel:
         if schema is BriefVoice:
             return await w.voice(schema, prompt, **kwargs)
+        if schema is QuietVoice:
+            assert w.quiet_lines is not None, "the quiet note was asked before its facts were read"
+            return QuietVoice(headline=QUIET_HEADLINE, message=" ".join(w.quiet_lines))
         assert w.pool is not None, "composed before the pool was built"
         return await w.composer(schema, prompt, pool=w.pool, **kwargs)
 
@@ -891,6 +924,11 @@ def _records_what_the_run_built(monkeypatch: pytest.MonkeyPatch, w: World) -> No
         w.writing = writing
         return await prose.written_brief(user_id, prompt, writing)
 
+    def quiet_lines(*args: Any) -> list[str]:
+        w.quiet_lines = quiet_fact_lines(*args)
+        return w.quiet_lines
+
+    monkeypatch.setattr(quiet_note_module, "quiet_fact_lines", quiet_lines)
     monkeypatch.setattr(pipeline, "build_fact_pool", pooled)
     monkeypatch.setattr(pipeline, "build_facts", facts)
     monkeypatch.setattr(pipeline, "written_brief", written)
@@ -962,15 +1000,33 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         return MemorySearchResult(memories=facts, has_confident_match=bool(facts))
 
     async def chat_target(user_id: str) -> ChatChannel | InApp:
-        return w.chat if user_id == USER and w.chat else InApp(reason="no_chat_app")
+        return w.chat if user_id == USER and w.chat else InApp()
 
     async def calendar_of(user_id: str, start: datetime, end: datetime) -> object:
         if isinstance(w.calendar, CalendarGap):
             return w.calendar
         return [from_google(e) for e in w.calendar] if user_id == USER else []
 
-    async def scouts_of(user: UserDocument) -> list[ScoutResult]:
-        return w.scouts if user.id == USER else []
+    async def scouted(user_id: str) -> list[ScoutIntegration]:
+        """Each of the world's scout results is an app the user connected, or one signed out."""
+        if user_id != USER:
+            return []
+        for result in w.scouts:
+            signed_out = result.skip_reason is ScoutSkipReason.SIGNED_OUT
+            status = IntegrationStatus.EXPIRED if signed_out else IntegrationStatus.CONNECTED
+            w.integrations.keep(USER, result.integration_id, status)
+        return [ScoutIntegration(r.integration_id, r.app) for r in w.scouts]
+
+    async def turn_of(
+        user: UserDocument, integration: ScoutIntegration, cap_at: float, slot: object
+    ) -> ScoutResult:
+        return next(r for r in w.scouts if r.integration_id == integration.integration_id)
+
+    async def pro(user_id: str) -> bool:
+        return True
+
+    async def active(user_id: str) -> ActivityStatus:
+        return ActivityStatus.ACTIVE
 
     async def questions_of(user_id: str) -> dict[str, str]:
         return dict(w.questions) if user_id == USER else {}
@@ -981,7 +1037,12 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
     monkeypatch.setattr(memory_engine, "recall", recall)
     monkeypatch.setattr(checked_call, "ainvoke_structured", _model(w))
     monkeypatch.setattr(composition_headings, "ainvoke_structured", w.headings)
-    monkeypatch.setattr(scout_service, "run_scouts", scouts_of)
+    monkeypatch.setattr(scout_service, "scout_integrations", scouted)
+    monkeypatch.setattr(scout_service, "scout_turn", turn_of)
+    monkeypatch.setattr(scout_service, "is_paid", pro)
+    monkeypatch.setattr(scout_service, "activity_status_of", active)
+    monkeypatch.setattr(read_status, "invalidate_user_integration_caches", AsyncMock())
+    monkeypatch.setattr(read_status, "announce_integration_changed", AsyncMock())
     monkeypatch.setattr(calendar_read, "fetch_calendar", w.fetch_calendar)
     monkeypatch.setattr(prose, "attach_link", _attached(w.mint))
     monkeypatch.setattr(store, "attach_link", _attached(w.mint))
@@ -1014,6 +1075,7 @@ def run_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
                 email="a@b.c",
                 name="Ada",
                 last_active_at=LAST_SEEN,
+                created_at=SIGNED_UP,
             )
         )
     )

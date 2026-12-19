@@ -135,7 +135,7 @@ GATED_ARGS: dict[str, Any] = {"to": "b@x"}
 # The plain-words headline of GATED_TOOL / GATED_ARGS (services/hil/describe.py).
 GATED_SUMMARY = "Email"
 # What its single-action prompt asks.
-GATED_QUESTION = "OK to email?"
+GATED_QUESTION = "Can I email?"
 GATED_ACCOUNT = "work@acme.com"
 GATED_ACCOUNT_SUMMARY = "Email as work@acme.com"
 GATE_MODULE = "app.services.hil.gate"
@@ -263,22 +263,6 @@ def account_gated_request(account: str = GATED_ACCOUNT) -> ToolCallRequest:
         "account": account,
     }
     return gated_request(name=EXECUTE_TOOL_NAME, args=proxy_args)
-
-
-def jev_reply_body(*verdicts: tuple[str, float]) -> dict[str, Any]:
-    """Build a Decisions body answering action_1..N, one (choice, confidence) each."""
-    return {
-        "answers": {
-            f"action_{number}": {
-                "type": "choice",
-                "choice": choice,
-                "confidence": confidence,
-                "probabilities": {choice: confidence},
-            }
-            for number, (choice, confidence) in enumerate(verdicts, start=1)
-        },
-        "usage": {"input_tokens": 400, "output_tokens": 40},
-    }
 
 
 @contextmanager

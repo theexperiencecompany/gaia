@@ -49,7 +49,6 @@ class TurnStep(StrEnum):
 class Store(StrEnum):
     """Backing stores whose round trips a turn counts."""
 
-    MONGO = "mongo"
     REDIS = "redis"
     POSTGRES = "postgres"
 

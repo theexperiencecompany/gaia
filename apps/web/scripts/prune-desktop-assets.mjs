@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 /**
- * Remove desktop-only wake-word ONNX assets (~17MiB: WASM + ONNX models, used only by Electron's own embedded server via apps/desktop server.ts / windows/load-url.ts) from the Cloudflare build output — dead weight since no Cloudflare-served browser needs them.
- * OpenNext copies public/ into two places that must both be pruned: .open-next/assets/ (25MiB per-file limit, tripped by the JSEP wasm) and .open-next/server-functions/<fn>/apps/web/public/ (10MiB total-script limit, tripped by the 12.7MiB CPU wasm).
- * Run after `opennextjs-cloudflare build`, alongside promote-static; the Electron standalone build keeps public/wake-word/ intact.
+ * Remove the desktop-only wake-word ONNX assets (~17MiB: WASM + ONNX models) from the Worker script bundle.
+ * OpenNext copies public/ into .open-next/server-functions/<fn>/apps/web/public/, where the 12.7MiB CPU wasm trips the 10MiB total-script limit.
+ * .open-next/assets/ keeps them: the desktop app loads heygaia.io/wake-listener, which fetches them as static assets (25MiB per-file limit).
+ * Run after `opennextjs-cloudflare build`, alongside promote-static.
  */
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const OPEN_NEXT_DIR = join(root, ".open-next");
+const SERVER_FUNCTIONS_DIR = join(root, ".open-next", "server-functions");
 
 // Asset directory names that exist only for the Electron desktop shell.
 const DESKTOP_ONLY_DIRS = new Set(["wake-word"]);
 
-if (!existsSync(OPEN_NEXT_DIR)) {
+if (!existsSync(SERVER_FUNCTIONS_DIR)) {
   console.error(
-    `[prune-desktop-assets] .open-next missing: ${OPEN_NEXT_DIR} — run the build first.`,
+    `[prune-desktop-assets] ${SERVER_FUNCTIONS_DIR} missing — run the build first.`,
   );
   process.exit(1);
 }
@@ -48,14 +49,14 @@ function collect(dir, found) {
   return found;
 }
 
-const targets = collect(OPEN_NEXT_DIR, []);
+const targets = collect(SERVER_FUNCTIONS_DIR, []);
 for (const target of targets) {
   rmSync(target, { recursive: true, force: true });
 }
 
 console.log(
   targets.length
-    ? `[prune-desktop-assets] removed ${targets.length} desktop-only tree(s) from the Cloudflare build:\n${targets
+    ? `[prune-desktop-assets] removed ${targets.length} desktop-only tree(s) from the Worker bundle:\n${targets
         .map((t) => `  - ${relative(root, t)}`)
         .join("\n")}`
     : "[prune-desktop-assets] no desktop-only assets present — nothing to prune.",

@@ -72,9 +72,10 @@ services:
       # feeds POSTGRES_URL straight to psycopg, and db/postgresql.py adapts
       # this same URL for the asyncpg SQLAlchemy engine. The +asyncpg dialect
       # form makes psycopg fail with: missing "=" after "postgresql+asyncpg://".
-      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/langgraph
+      # A worktree's own Postgres database (`mise dev:vm` sets it from .env.worktree), so one
+      # branch's rows never reach another branch's migrations; `langgraph` in the main checkout.
+      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       REDIS_URL: redis://redis:6379/0
-      MONGO_DB: mongodb://mongo:27017/
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       # Dev overrides the Infisical/cloud JUICEFS_META_URL_TEMPLATE (redis DB
       # numbers, {shard} = the DB index) with the local jfs-meta-redis service.
@@ -117,7 +118,7 @@ services:
     security_opt:
       - apparmor:unconfined
     ports:
-      - "${API_HOST_PORT:-8000}:80"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8000}:80"
     restart: on-failure
     tty: true
     stdin_open: true
@@ -127,8 +128,6 @@ services:
       redis:
         condition: service_healthy
       jfs-meta-redis:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -158,7 +157,7 @@ services:
       # suite). JuiceFS metadata now lives in jfs-meta-redis, not Postgres.
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
     restart: on-failure
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
@@ -175,7 +174,7 @@ services:
     image: redis:8-alpine
     container_name: redis
     ports:
-      - "${REDIS_HOST_PORT:-6379}:6379"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     restart: on-failure
@@ -216,7 +215,7 @@ services:
         "60 10000",
       ]
     ports:
-      - "${JFS_META_REDIS_HOST_PORT:-6380}:6379"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${JFS_META_REDIS_HOST_PORT:-6380}:6379"
     volumes:
       - jfs_meta_data:/data
     restart: on-failure
@@ -228,44 +227,14 @@ services:
     networks:
       - gaia_network
 
-  # MongoDB Service
-  mongo:
-    image: mongo:8.3.13
-    container_name: mongo
-    volumes:
-      - mongo_data:/data/db
-    restart: on-failure
-    environment:
-      # Required for Linux kernel 7.x (6.19+): disables glibc rseq registration
-      # so TCMalloc's per-CPU caches don't conflict with the kernel's rseq ABI.
-      GLIBC_TUNABLES: glibc.pthread.rseq=0
-    security_opt:
-      # Required for Linux kernel 7.x: block rseq (ENOSYS) so TCMalloc falls
-      # back from per-CPU caches to a safe path. Using rseq on kernel 7.x causes
-      # a SIGSEGV in mongo:8's TCMalloc ~30s after startup (SERVER-121912).
-      - seccomp:../../packages/cli/selfhost/seccomp-mongo.json
-    ports:
-      - "${MONGO_HOST_PORT:-27017}:27017"
-    healthcheck:
-      # A TCP probe, not mongosh: each mongosh run boots a Node.js shell (3-5s of
-      # CPU, past the timeout under load). mongod only listens once it is ready.
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/27017"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-    networks:
-      - gaia_network
-
   # RabbitMQ Service
   rabbitmq:
     image: rabbitmq:4.1.8-management
     container_name: rabbitmq
     ports:
-      - "${RABBITMQ_HOST_PORT:-5672}:5672" # AMQP protocol
-      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
-      - "${RABBITMQ_PROM_PORT:-15692}:15692" # Prometheus metrics
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_HOST_PORT:-5672}:5672" # AMQP protocol
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_MGMT_PORT:-15672}:15672"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_PROM_PORT:-15692}:15692" # Prometheus metrics
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
       - ./observability/rabbitmq-enabled-plugins:/etc/rabbitmq/enabled_plugins:ro
@@ -282,7 +251,7 @@ services:
     networks:
       - gaia_network
 
-  # The release's data migrations (apps/api/scripts/post_deploy.py), run to the end
+  # The release step (apps/api/scripts/post_deploy.py: schema, then data migrations), run to the end
   # before the dockered API starts, as in production. Natively, `nx dev api` runs
   # them first through the api:migrate target.
   migrate:
@@ -295,9 +264,8 @@ services:
       - GAIA_SERVICE_NAME=migrate
       - PYTHONPATH=/app/apps/api
       - UV_NO_SYNC=1
-      - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
+      - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       - REDIS_URL=redis://redis:6379/0
-      - MONGO_DB=mongodb://mongo:27017/
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     command: ["python", "-m", "scripts.post_deploy", "--apply"]
     restart: "no"
@@ -307,26 +275,7 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      mongo:
-        condition: service_healthy
       postgres:
-        condition: service_healthy
-    networks:
-      - gaia_network
-
-  # Mongo Express Service
-  mongo_express:
-    image: mongo-express:1.0.2-20-alpine3.19
-    container_name: mongo_express
-    environment:
-      ME_CONFIG_MONGODB_SERVER: mongo
-      ME_CONFIG_MONGODB_PORT: 27017
-      ME_CONFIG_BASICAUTH_USERNAME: admin
-      ME_CONFIG_BASICAUTH_PASSWORD: password # pragma: allowlist secret
-    ports:
-      - "${MONGO_EXPRESS_HOST_PORT:-8083}:8081"
-    depends_on:
-      mongo:
         condition: service_healthy
     networks:
       - gaia_network
@@ -350,7 +299,7 @@ services:
       # any host-oriented RABBITMQ_URL from apps/bots/.env.
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
-      - "${DISCORD_BOT_PORT:-3200}:3200"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${DISCORD_BOT_PORT:-3200}:3200"
     restart: on-failure
     depends_on:
       gaia-backend:
@@ -377,7 +326,7 @@ services:
       - LOG_COLORIZE=false
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
-      - "${SLACK_BOT_PORT:-3201}:3201"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${SLACK_BOT_PORT:-3201}:3201"
     restart: on-failure
     depends_on:
       gaia-backend:
@@ -405,7 +354,7 @@ services:
       - LOG_COLORIZE=false
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
-      - "${TELEGRAM_BOT_PORT:-3202}:3202"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${TELEGRAM_BOT_PORT:-3202}:3202"
     restart: on-failure
     depends_on:
       gaia-backend:
@@ -432,7 +381,7 @@ services:
       - LOG_COLORIZE=false
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
-      - "${WHATSAPP_BOT_PORT:-3203}:3203"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${WHATSAPP_BOT_PORT:-3203}:3203"
     restart: on-failure
     depends_on:
       gaia-backend:
@@ -459,7 +408,7 @@ services:
       - LOG_COLORIZE=false
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     ports:
-      - "${IMESSAGE_BOT_PORT:-3204}:3204"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${IMESSAGE_BOT_PORT:-3204}:3204"
     restart: on-failure
     depends_on:
       gaia-backend:
@@ -502,7 +451,7 @@ services:
     container_name: loki
     profiles: ["observability", "all"]
     ports:
-      - "${LOKI_HOST_PORT:-3100}:3100"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${LOKI_HOST_PORT:-3100}:3100"
     volumes:
       - ./observability/loki-config.yaml:/etc/loki/local-config.yaml
       - loki_data:/loki
@@ -574,7 +523,7 @@ services:
     container_name: grafana
     profiles: ["observability", "all"]
     ports:
-      - "${GRAFANA_HOST_PORT:-4000}:3000"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${GRAFANA_HOST_PORT:-4000}:3000"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./observability/grafana/provisioning:/etc/grafana/provisioning
@@ -629,7 +578,7 @@ services:
         cp /etc/searxng-template/settings.yml /etc/searxng/settings.yml
         exec /usr/local/searxng/entrypoint.sh
     ports:
-      - "${SEARXNG_HOST_PORT:-8888}:8080"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${SEARXNG_HOST_PORT:-8888}:8080"
     networks:
       - gaia_network
     restart: unless-stopped
@@ -649,7 +598,7 @@ services:
   #
   # SECURITY. The agent renders attacker-influenced pages, so these containers are
   # treated as hostile and kept off the data plane: they join ONLY gaia_browser_net,
-  # never gaia_network, so mongo/redis/postgres do not resolve here at all.
+  # never gaia_network, so redis/postgres do not resolve here at all.
   # Downloads are denied per browser context; the CDP proxy allowlists
   # navigation to explicit http(s) URLs and resolves every explicit navigation
   # target, refusing loopback, private, link-local (169.254.169.254) and other
@@ -758,7 +707,6 @@ volumes:
   pgdata:
   redis_data:
   jfs_meta_data:
-  mongo_data:
   rabbitmq_data:
   voice_agent_models:
   loki_data:

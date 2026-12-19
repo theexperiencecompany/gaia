@@ -5,8 +5,8 @@
   "toolB": "Google Sheets",
   "toolBSlug": "google-sheets",
   "tagline": "Sync Airtable records to Google Sheets and log sheet rows back to your base",
-  "metaTitle": "Airtable + Google Sheets Integration: Records to Rows",
-  "metaDescription": "Append new Airtable records to Google Sheets and sync updates to existing rows. GAIA logs form responses too. See the setup steps.",
+  "metaTitle": "Airtable to Google Sheets: Sync Records to Rows",
+  "metaDescription": "Sync Airtable records to Google Sheets instead of stale CSV exports: append new records, update existing rows or sync a filtered view. GAIA logs form responses.",
   "keywords": [
     "airtable google sheets integration",
     "connect airtable to google sheets",

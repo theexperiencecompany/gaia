@@ -36,6 +36,13 @@ from mcp_use.client.connectors.base import BaseConnector
 from mcp_use.errors.error_formatting import format_error
 from pydantic import BaseModel, JsonValue, TypeAdapter
 
+from app.agents.llm.image_codec import ImageCodec, InvalidImageError
+from app.agents.llm.multimodal import (
+    ContentBlock,
+    extract_text_content,
+    has_media_blocks,
+    text_content_block,
+)
 from app.constants.mcp import (
     EMPTY_TOOL_RESULT,
     MCP_MEDIA_DROPPED_NOTICE,
@@ -44,13 +51,6 @@ from app.constants.mcp import (
 from app.constants.media import MAX_MEDIA_BLOCKS_PER_TOOL_RESULT
 from app.models.json_schema_models import JsonSchemaNode
 from app.services.mcp.mcp_errors import McpToolResultError
-from app.utils.image_codec import ImageCodec, InvalidImageError
-from app.utils.multimodal import (
-    ContentBlock,
-    extract_text_content,
-    has_media_blocks,
-    text_content_block,
-)
 
 
 class _FormattedToolError(TypedDict):

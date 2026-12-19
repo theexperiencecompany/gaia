@@ -188,6 +188,9 @@ const config: KnipConfig = {
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
+    // The e2e database helpers shell out to psql, which the CI test services
+    // and a developer's Docker Postgres both provide.
+    "psql",
     "wrangler",
     // shadow-utils on the self-host box: the CLI re-runs itself under the
     // docker group right after adding the user to it (packages/cli docker-group).
@@ -209,9 +212,6 @@ const config: KnipConfig = {
     "check",
     "fix",
     "format",
-    // Provided by @playwright/test (declared in apps/web) but invoked from an
-    // nx project.json target, which knip can't associate with the dependency.
-    "playwright",
     "type",
     "type-check",
     "deploy-commands",
@@ -257,7 +257,15 @@ const config: KnipConfig = {
     ".": {
       // The OpenUI prompt generator: run by checks.mjs openui-prompts through `pnpm exec tsx`, a
       // subprocess knip can't trace. An entry, not an ignore, so the specs it imports count as used.
-      entry: ["scripts/openui/generate-prompts.ts"],
+      entry: [
+        "scripts/openui/generate-prompts.ts",
+        // The e2e config and its specs are launched by the runner, never imported.
+        "e2e.config.ts",
+        "e2e.explore.config.ts",
+        "e2e.selfhost.config.ts",
+        "e2e.worker.config.ts",
+        "tests/**/*.e2e.ts",
+      ],
       ignoreDependencies: [
         // Spawned by scripts/ts/type-check.mjs at runtime. knip only traces
         // imports, so a compiler invoked through spawnSync reads as unused.
@@ -277,7 +285,7 @@ const config: KnipConfig = {
         // pnpm workspace hoisting, so knip reads them as unlisted at the root.
         "@babel/parser",
         "@babel/traverse",
-        // Invoked dynamically as `pnpm exec jscpd` inside
+        // Run as a binary from node_modules/.bin by
         // scripts/ci/checks.mjs duplication, so knip can't see the usage.
         "jscpd",
         // Imported by scripts/openui/generate-prompts.ts (the OpenUI prompt
@@ -375,14 +383,13 @@ const config: KnipConfig = {
         "scripts/mac-sign.cjs",
       ],
       ignoreDependencies: [
-        "wait-on",
         // Bundled into out/ by electron-vite at build time, so it's not a runtime dependency
         // electron-builder should pack into the asar (declaring it breaks packaging: libs/shared/ts
         // is outside apps/desktop). Same handling as apps/web and apps/mobile.
         "@gaia/shared",
         // bridge-core (bundled from @gaia/shared source via the vite alias) imports
-        // these; externalizeDepsPlugin keeps them external for electron-builder to
-        // pack into the asar — no src file imports them directly, so knip can't trace them.
+        // these; electron-vite bundles them into out/ — no src file imports them
+        // directly, so knip can't trace them.
         "@modelcontextprotocol/sdk",
         "ws",
         "zod",
@@ -502,6 +509,13 @@ const config: KnipConfig = {
       includeEntryExports: false,
       // Peers of @openuidev/react-ui that the validator bundle inlines; nothing imports them directly.
       ignoreDependencies: ["react", "react-dom"],
+    },
+
+    // ── TLA-ts models ────────────────────────────────────────────────
+    "verification/typescript": {
+      // The tla CLI loads each model by glob and calls its exported actions and invariants.
+      entry: ["**/*.tla.ts"],
+      includeEntryExports: false,
     },
 
     // ── Wake-word Library ────────────────────────────────────────────

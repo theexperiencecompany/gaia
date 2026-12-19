@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from langchain_core.tools import BaseTool
 
-from app.constants.execute import MCP_SHAPE_SCOPE_PREFIX
+from app.constants.execute import MCP_TOOL_KEY_PREFIX
 from app.constants.hil import GATE_COMPUTED_ARGUMENTS
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 
@@ -45,7 +45,7 @@ def mcp_tool_identity(tool: BaseTool | None) -> MCPToolIdentity | None:
 
 def mcp_tool_key(mcp_tool: MCPToolIdentity) -> str:
     """Return the key an MCP tool's rules are stored under: its server and its name there."""
-    return f"{MCP_SHAPE_SCOPE_PREFIX}{mcp_tool.integration_id}:{mcp_tool.server_name}"
+    return f"{MCP_TOOL_KEY_PREFIX}{mcp_tool.integration_id}:{mcp_tool.server_name}"
 
 
 def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
@@ -123,9 +123,9 @@ def check_rule_key(key: str) -> None:
 
 def parse_hil_tool_key(key: str) -> MCPToolIdentity | None:
     """Return the MCP identity a scoped key names, or None for a bare registry key."""
-    if not key.startswith(MCP_SHAPE_SCOPE_PREFIX):
+    if not key.startswith(MCP_TOOL_KEY_PREFIX):
         return None
-    integration_id, _, server_name = key.removeprefix(MCP_SHAPE_SCOPE_PREFIX).partition(":")
+    integration_id, _, server_name = key.removeprefix(MCP_TOOL_KEY_PREFIX).partition(":")
     if not integration_id or not server_name:
         raise ValueError(f"Malformed HIL tool key: {key}")
     return MCPToolIdentity(integration_id=integration_id, server_name=server_name)

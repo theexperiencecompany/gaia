@@ -1,6 +1,5 @@
 """Unit tests for app.agents.tools.notification_tool."""
 
-from datetime import UTC, datetime
 import inspect
 from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -24,7 +23,7 @@ from app.agents.tools.notification_tool import (
     search_notifications,
     send_notification,
 )
-from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES
+from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES, NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, AgentTurn, build_agent_config
 from app.models.agent_config import agent_configurable, read_agent_configurable
@@ -450,7 +449,7 @@ class TestSendNotificationChannels:
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
         mock_resolve.return_value = ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
+            source=ConversationSource.TELEGRAM, platform_user_id="tg-1"
         )
         mock_service.notify = AsyncMock(side_effect=_delivered_on_every_channel)
 
@@ -477,7 +476,7 @@ class TestSendNotificationChannels:
         self, mock_resolve: AsyncMock, mock_service: MagicMock, mock_writer_factory: MagicMock
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_resolve.return_value = InApp(reason="no_chat_app")
+        mock_resolve.return_value = InApp()
         mock_service.notify = AsyncMock(side_effect=_delivered_on_every_channel)
 
         await tool_coroutine(send_notification, object)(
@@ -497,7 +496,7 @@ class TestSendNotificationChannels:
         self, mock_resolve: AsyncMock, mock_service: MagicMock, mock_writer_factory: MagicMock
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_resolve.return_value = InApp(reason="active_in_app")
+        mock_resolve.return_value = InApp()
 
         result = await tool_coroutine(send_notification, NotificationFoldedIntoReply)(
             tool_call_id="call-1",
@@ -516,7 +515,7 @@ class TestSendNotificationChannels:
         self, mock_resolve: AsyncMock, mock_service: MagicMock, mock_writer_factory: MagicMock
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_resolve.return_value = InApp(reason="active_in_app")
+        mock_resolve.return_value = InApp()
         mock_service.notify = AsyncMock(side_effect=_delivered_on_every_channel)
         config = _chat_run_config(None, workflow_id="wf-1", execution_mode="background")
         config["configurable"]["workflow_notify_on_completion"] = False
@@ -540,7 +539,7 @@ class TestSendNotificationChannels:
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
         mock_resolve.return_value = ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
+            source=ConversationSource.TELEGRAM, platform_user_id="tg-1"
         )
         mock_todos.get = AsyncMock(return_value=MagicMock(delivery=WorkflowDelivery.NOW))
 
@@ -568,7 +567,7 @@ class TestSendNotificationChannels:
         mock_writer_factory: MagicMock,
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_resolve.return_value = InApp(reason="active_in_app")
+        mock_resolve.return_value = InApp()
         mock_service.notify = AsyncMock(side_effect=_delivered_on_every_channel)
         mock_todos.get = AsyncMock(return_value=MagicMock(delivery=WorkflowDelivery.SILENT))
 
@@ -613,7 +612,7 @@ class TestSendNotificationChannels:
         mock_writer_factory: MagicMock,
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_resolve.return_value = InApp(reason="no_chat_app")
+        mock_resolve.return_value = InApp()
         mock_service.notify = AsyncMock(side_effect=_delivered_on_every_channel)
 
         await tool_coroutine(send_notification, object)(
@@ -634,7 +633,7 @@ class TestSendNotificationChannels:
     ) -> None:
         """The user is in the app and the reply lands there: a web run notifies nobody else."""
         mock_writer_factory.return_value = _writer_mock()
-        mock_resolve.return_value = InApp(reason="active_in_app")
+        mock_resolve.return_value = InApp()
 
         result = await tool_coroutine(send_notification, NotificationFoldedIntoReply)(
             tool_call_id="call-1", config=_chat_run_config("web"), message="Done", title="Done"
@@ -651,7 +650,7 @@ class TestSendNotificationChannels:
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
         mock_resolve.return_value = ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
+            source=ConversationSource.TELEGRAM, platform_user_id="tg-1"
         )
 
         result = await tool_coroutine(send_notification, NotificationFoldedIntoReply)(
@@ -690,16 +689,18 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
         return Notified(
             target=None,
             record=NotificationRecord(
-                id="notif-9",
-                user_id=FAKE_USER_ID,
+                id=request.id,
+                user_id=request.user_id,
                 status=NotificationStatus.DELIVERED,
-                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                created_at=request.created_at,
                 channels=[
                     ChannelDeliveryStatus(
-                        channel_type="inapp", status=NotificationStatus.DELIVERED
+                        channel_type=NotificationChannel.INAPP, status=NotificationStatus.DELIVERED
                     ),
                     ChannelDeliveryStatus(
-                        channel_type="telegram", status=NotificationStatus.DELIVERED, skipped=True
+                        channel_type=NotificationChannel.TELEGRAM,
+                        status=NotificationStatus.DELIVERED,
+                        skipped=True,
                     ),
                 ],
                 original_request=request,
@@ -721,7 +722,7 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
     # The rate-limiting decorator adds its own _rate_limit_info key.
     assert {k: v for k, v in result.items() if k != "_rate_limit_info"} == {
         "success": True,
-        "notification_id": "notif-9",
+        "notification_id": mock_service.notify.await_args.args[0].id,
         "title": "Build",
         "message": "Build done",
         "notification_type": NotificationType.INFO.value,
@@ -748,10 +749,10 @@ async def _delivered_on_every_channel(request: NotificationRequest) -> Notified:
     return Notified(
         target=None,
         record=NotificationRecord(
-            id="notif-7",
-            user_id=FAKE_USER_ID,
+            id=request.id,
+            user_id=request.user_id,
             status=NotificationStatus.DELIVERED,
-            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            created_at=request.created_at,
             channels=[
                 ChannelDeliveryStatus(
                     channel_type=ch.channel_type, status=NotificationStatus.DELIVERED
@@ -768,9 +769,7 @@ def _requested_channels(mock_service: MagicMock) -> list[str]:
     return [ch.channel_type for ch in request.channels]
 
 
-TELEGRAM_ACTIVE = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
-)
+TELEGRAM_ACTIVE = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 
 
 class TestSendNotificationIsMeasured:
@@ -783,16 +782,16 @@ class TestSendNotificationIsMeasured:
                 "web",
                 TELEGRAM_ACTIVE,
                 NotificationAgentSent(
-                    outcome="sent", destination="chat_app", destination_basis="recent_activity"
+                    outcome="sent", destination="chat_app", destination_basis="priority"
                 ),
             ),
             (
                 "web",
-                InApp(reason="active_in_app"),
+                InApp(),
                 NotificationAgentSent(
                     outcome="folded_into_reply",
                     destination="in_app",
-                    destination_basis="active_in_app",
+                    destination_basis="no_chat_app",
                 ),
             ),
             (
@@ -801,12 +800,12 @@ class TestSendNotificationIsMeasured:
                 NotificationAgentSent(
                     outcome="folded_into_reply",
                     destination="chat_app",
-                    destination_basis="recent_activity",
+                    destination_basis="priority",
                 ),
             ),
             (
                 None,
-                InApp(reason="no_chat_app"),
+                InApp(),
                 NotificationAgentSent(
                     outcome="sent", destination="in_app", destination_basis="no_chat_app"
                 ),
@@ -874,7 +873,7 @@ class TestSendNotificationIsMeasured:
         self, mock_service: MagicMock, mock_writer_factory: MagicMock, mock_capture: MagicMock
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
-        mock_service.notify = AsyncMock(side_effect=RuntimeError("mongo down"))
+        mock_service.notify = AsyncMock(side_effect=RuntimeError("database down"))
 
         result = await tool_coroutine(send_notification, SendNotificationFailure)(
             tool_call_id="call-1",

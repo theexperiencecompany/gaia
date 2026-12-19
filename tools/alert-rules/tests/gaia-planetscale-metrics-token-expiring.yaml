@@ -1,0 +1,25 @@
+# gaia-planetscale-metrics-token-expiring: warns 30 days before the metrics token expires.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 720h
+
+tests:
+  - name: gaia-planetscale-metrics-token-expiring fires 16 days before expiry
+    interval: 720h
+    alert_rule_test:
+      - eval_time: 507600h
+        alertname: gaia-planetscale-metrics-token-expiring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                When the token expires, Prometheus can no longer read PlanetScale's metrics and every gaia-planetscale-* alert goes silent. Create a new token with read_metrics_endpoints, store it as a new gaia_planetscale_metrics_token Swarm secret, redeploy, delete the old token, then update the expiry epoch in this rule.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-metrics-token-expiring'
+
+  - name: gaia-planetscale-metrics-token-expiring stays quiet 76 days before expiry
+    interval: 720h
+    alert_rule_test:
+      - eval_time: 506160h
+        alertname: gaia-planetscale-metrics-token-expiring
+        exp_alerts: []

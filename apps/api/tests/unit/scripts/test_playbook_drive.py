@@ -3,36 +3,68 @@
 from __future__ import annotations
 
 import argparse
-from unittest.mock import MagicMock, patch
+import asyncio
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from scripts.playbook_drive.observe import Store
 from scripts.playbook_drive.survey import _budget
 
+from app.models.workflow_execution_models import WorkflowExecutionDocument
+
 pytestmark = pytest.mark.unit
+
+_LATEST_RUN = WorkflowExecutionDocument(
+    execution_id="exec_1",
+    workflow_id="wf_1",
+    user_id="u_1",
+    started_at=datetime(2026, 12, 1, tzinfo=UTC),
+    conversation_id="conv_1",
+)
+
+
+@pytest.fixture
+def store() -> Iterator[Store]:
+    """Build a store on its own loop, with no database or Redis behind it."""
+    built = Store.__new__(Store)
+    built.user_id = "u_1"
+    built.redis = MagicMock()
+    built._loop = asyncio.new_event_loop()
+    yield built
+    built._loop.close()
+
+
+def _latest_runs(runs: list[WorkflowExecutionDocument]) -> AsyncMock:
+    return AsyncMock(return_value=(runs, len(runs)))
 
 
 class TestWaitForExecutorLock:
-    def test_a_lock_still_held_at_the_deadline_is_a_failure_not_a_fire(self) -> None:
+    def test_a_lock_still_held_at_the_deadline_is_a_failure_not_a_fire(self, store: Store) -> None:
         """Firing into a still-held lock is recorded as skipped, not as a scenario result."""
-        store = Store.__new__(Store)
-        store.db = MagicMock()
-        store.db.__getitem__.return_value.find_one.return_value = {"conversation_id": "conv_1"}
-        store.redis = MagicMock()
-        store.redis.exists.return_value = 1
+        store.redis = MagicMock(**{"exists.return_value": 1})
 
-        with patch("scripts.playbook_drive.observe.time.sleep"), pytest.raises(TimeoutError):
+        with (
+            patch(
+                "scripts.playbook_drive.observe.workflow_executions_repository.list_for_workflow",
+                _latest_runs([_LATEST_RUN]),
+            ),
+            patch("scripts.playbook_drive.observe.time.sleep"),
+            pytest.raises(TimeoutError),
+        ):
             store.wait_for_executor_lock("wf_1", limit=0)
 
-    def test_a_workflow_that_never_ran_has_no_lock_to_wait_on(self) -> None:
-        store = Store.__new__(Store)
-        store.db = MagicMock()
-        store.db.__getitem__.return_value.find_one.return_value = None
-        store.redis = MagicMock()
+    def test_a_workflow_that_never_ran_has_no_lock_to_wait_on(self, store: Store) -> None:
+        redis = MagicMock()
+        store.redis = redis
+        with patch(
+            "scripts.playbook_drive.observe.workflow_executions_repository.list_for_workflow",
+            _latest_runs([]),
+        ):
+            store.wait_for_executor_lock("wf_1", limit=0)
 
-        store.wait_for_executor_lock("wf_1", limit=0)
-
-        store.redis.exists.assert_not_called()
+        redis.exists.assert_not_called()
 
 
 class TestBudget:

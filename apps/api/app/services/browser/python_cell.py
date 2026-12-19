@@ -12,6 +12,7 @@ from functools import partial
 import hashlib
 import json
 
+from app.agents.llm.multimodal import ContentBlock, image_content_block, text_content_block
 from app.browser_host.sandbox_wire import (
     SUBMIT_CALL,
     Answer,
@@ -45,7 +46,6 @@ from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import check_page_change
 from app.services.browser.sandbox_runner import CellResult, run_cell
 from app.services.browser.store import FinalStep, StoppedStep
-from app.utils.multimodal import ContentBlock, image_content_block, text_content_block
 from app.utils.sites import host_of
 from shared.py.wide_events import log
 

@@ -14,6 +14,7 @@ from app.constants.browser import (
     SUBMIT_STEP_ARGUMENT,
     BrowserTool,
 )
+from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 
 
 class DetailRole(StrEnum):
@@ -28,7 +29,7 @@ class DetailRole(StrEnum):
 
 
 # How a question opens unless its tool says otherwise: "OK to email bob@x.com?".
-HIL_DEFAULT_ASK = "OK to"
+HIL_DEFAULT_ASK = "Can I"
 
 # Roles the sentence names, so their values are not repeated as detail lines.
 HIL_SENTENCE_ROLES = frozenset(
@@ -250,6 +251,21 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         "remove it",
         (DetailField("Permission", ("permission_id",), DetailRole.TITLE),),
     ),
+    CREATE_DRAFTED_WORKFLOW_TOOL: ToolDescription(
+        "Create a workflow",
+        ("create the workflow", " {title}"),
+        "create it",
+        (
+            DetailField("Workflow", ("title",), DetailRole.TITLE),
+            DetailField("What it does", ("description",)),
+            DetailField("Trigger", ("trigger_config.type",)),
+            DetailField("Schedule", ("trigger_config.cron_expression",)),
+            DetailField("Event", ("trigger_config.trigger_name",)),
+            DetailField("Runs only when", ("runs_only_when",)),
+            DetailField("Results", ("delivery",)),
+        ),
+        ask="Want me to",
+    ),
     "update_integration_instructions": ToolDescription(
         "Change GAIA's instructions for an integration",
         ("change my instructions", " for {place}"),
@@ -272,4 +288,4 @@ HIL_DESCRIPTION_MAX_LIST_ITEMS = 4
 HIL_CHANGE_LEAD = "Updated"
 HIL_CHANGE_JOIN = " and "
 # The re-ask itself: "Updated priority to high — still OK to add it?".
-HIL_REASK = "{change} \u2014 still OK to {confirm}?"
+HIL_REASK = "{change}. Still want me to {confirm}?"

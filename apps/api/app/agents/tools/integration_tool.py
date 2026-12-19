@@ -19,9 +19,9 @@ from app.constants.integrations import (
     ConnectMode,
 )
 from app.constants.log_tags import LogTag
+from app.db.tables.devices import Device
 from app.decorators import with_doc
 from app.models.agent_models import agent_configurable, current_stream_writer
-from app.models.device import Device
 from app.models.device_models import DeviceInfo, DeviceServerInfo, ListDevicesResult
 from app.models.integration_card_models import IntegrationListCard, SuggestedIntegrationCard
 from app.models.integration_models import (
@@ -32,6 +32,7 @@ from app.models.integration_models import (
 )
 from app.models.tool_card_registry import tool_card
 from app.services.device.bridge import online_device_ids
+from app.services.device.device_onboarding import request_device_approval, request_device_onboarding
 from app.services.device.device_service import (
     list_device_servers,
     list_devices as list_devices_service,
@@ -55,7 +56,6 @@ from app.templates.docstrings.integration_tool_docs import (
     LIST_DEVICES,
     RUN_ON_DEVICE,
 )
-from app.utils.device_onboarding import request_device_approval, request_device_onboarding
 from app.utils.errors import AppError
 from shared.py.wide_events import log
 
@@ -169,7 +169,7 @@ async def find_integrations(
         current_stream_writer()(
             tool_card(
                 "integration_list_data",
-                IntegrationListCard(has_suggestions=True, suggested=suggested),
+                IntegrationListCard(suggested=suggested),
             )
         )
     return result

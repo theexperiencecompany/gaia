@@ -15,10 +15,12 @@ from app.models.trigger_gate_models import GateEdit
 from app.models.workflow_card_models import WorkflowCreatedData, WorkflowCreatedTriggerConfig
 from app.models.workflow_models import (
     CreateWorkflowRequest,
+    DraftedWorkflow,
     TriggerConfig,
     TriggerType,
     UpdateWorkflowRequest,
     Workflow,
+    WorkflowOrigin,
 )
 from app.models.workflow_tool_models import (
     DataT,
@@ -26,8 +28,11 @@ from app.models.workflow_tool_models import (
     WorkflowToolError,
     WorkflowToolSuccess,
 )
+from app.services.analytics_service import capture
 from app.services.wait_service import wait_for_user
 from app.services.workflow.subagent_output import FinalizedOutput
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.workflows import WorkflowCreated
 from shared.py.wide_events import log
 
 
@@ -176,19 +181,86 @@ def can_create_directly(draft: FinalizedOutput) -> bool:
     return draft.trigger_type != "integration"
 
 
+def drafted_workflow(
+    draft: FinalizedOutput, delivery: WorkflowDelivery, user_timezone: str
+) -> DraftedWorkflow:
+    """Return the workflow the workflow assistant drafted, as the user reviews and creates it."""
+    # description is the one-line card copy, prompt the run's goal: collapsing them put the
+    # whole numbered instruction blob on the card.
+    return DraftedWorkflow(
+        title=draft.title,
+        description=draft.description or draft.title,
+        prompt=draft.prompt or draft.description or draft.title,
+        trigger_config=TriggerConfig(
+            type=draft.backend_trigger_type,
+            cron_expression=draft.cron_expression,
+            trigger_name=draft.trigger_slug,
+            timezone=user_timezone,
+        ),
+        runs_only_when=draft.runs_only_when,
+        integration_ids=draft.integration_ids,
+        delivery=delivery,
+    )
+
+
+async def create_drafted(
+    drafted: DraftedWorkflow,
+    user_id: str,
+    writer: StreamWriter,
+    user_timezone: str,
+    *,
+    source_conversation_id: str | None,
+) -> WorkflowToolSuccess[WorkflowStatusData]:
+    """Create a drafted workflow the chat agent made and show its workflow_created card."""
+    from app.services.workflow.service import WorkflowService
+
+    request = CreateWorkflowRequest(**drafted.model_dump(), generate_immediately=True)
+    workflow = await WorkflowService.create_workflow(
+        request=request,
+        user_id=user_id,
+        user_timezone=user_timezone,
+        created_via=WorkflowOrigin.CHAT_AGENT,
+        source_conversation_id=source_conversation_id,
+    )
+    created = WorkflowCreatedData(
+        id=workflow.id,
+        title=workflow.title,
+        description=workflow.description,
+        trigger_config=WorkflowCreatedTriggerConfig(
+            type=workflow.trigger_config.type,
+            cron_expression=workflow.trigger_config.cron_expression,
+            trigger_name=workflow.trigger_config.trigger_name,
+            timezone=workflow.trigger_config.timezone,
+        ),
+        integration_ids=workflow.integration_ids,
+        activated=workflow.activated,
+    )
+    writer(tool_card("workflow_created", created))
+    log.info(f"{LogTag.WORKFLOW} Created workflow", id=workflow.id)
+    capture(
+        UserId(user_id),
+        WorkflowCreated(
+            origin="chat_agent",
+            trigger_type=drafted.trigger_config.type.value,
+            delivery=drafted.delivery.value,
+        ),
+    )
+    return success_response(
+        {"status": "created", "workflow_id": workflow.id},
+        f"Workflow '{workflow.title}' created and activated.",
+    )
+
+
 async def create_workflow_directly(
     draft: FinalizedOutput,
     user_id: str,
     writer: StreamWriter,
     delivery: WorkflowDelivery,
     user_timezone: str = "UTC",
+    *,
+    source_conversation_id: str | None,
 ) -> WorkflowToolSuccess[WorkflowStatusData] | None:
-    """
-    Create a workflow directly from a finalized draft.
-
-    Returns success_response on success, or None if creation fails
-    (caller should fall back to streaming draft).
-    """
+    """Create a workflow straight from a finalized draft; None when that fails, so the draft is asked about instead."""
     log.set(
         operation="create_workflow_directly",
         user_id=user_id,
@@ -197,59 +269,13 @@ async def create_workflow_directly(
         user_timezone=user_timezone,
     )
     try:
-        from app.services.workflow.service import WorkflowService
-
-        trigger_config = TriggerConfig(
-            type=draft.backend_trigger_type,
-            enabled=True,
-            cron_expression=draft.cron_expression,
-            trigger_name=draft.trigger_slug,
-            timezone=user_timezone,
+        return await create_drafted(
+            drafted_workflow(draft, delivery, user_timezone),
+            user_id,
+            writer,
+            user_timezone,
+            source_conversation_id=source_conversation_id,
         )
-
-        # The two fields are not interchangeable: description is the one-line card
-        # copy, prompt is what the executor reads as the run's goal. Collapsing
-        # them put the whole numbered instruction blob on the card.
-        request = CreateWorkflowRequest(
-            title=draft.title,
-            description=draft.description or draft.title,
-            prompt=draft.prompt or draft.description or draft.title,
-            trigger_config=trigger_config,
-            steps=None,
-            generate_immediately=True,
-            integration_ids=draft.integration_ids,
-            delivery=delivery,
-        )
-
-        workflow = await WorkflowService.create_workflow(
-            request=request,
-            user_id=user_id,
-            user_timezone=user_timezone,
-        )
-
-        created = WorkflowCreatedData(
-            id=workflow.id,
-            title=workflow.title,
-            description=workflow.description,
-            trigger_config=WorkflowCreatedTriggerConfig(
-                type=workflow.trigger_config.type,
-                cron_expression=workflow.trigger_config.cron_expression,
-                trigger_name=workflow.trigger_config.trigger_name,
-                enabled=workflow.trigger_config.enabled,
-                timezone=workflow.trigger_config.timezone,
-            ),
-            integration_ids=workflow.integration_ids,
-            activated=workflow.activated,
-        )
-        writer(tool_card("workflow_created", created))
-
-        log.info(f"{LogTag.WORKFLOW} Created workflow directly", id=workflow.id)
-
-        return success_response(
-            {"status": "created", "workflow_id": workflow.id},
-            f"Workflow '{workflow.title}' created and activated.",
-        )
-
     except asyncio.CancelledError:
         raise
     except Exception as e:
@@ -300,7 +326,7 @@ Current workflow:
 - Description: {workflow.description}
 - Trigger: {trigger_desc}
 {gate_line}- Prompt:
-{workflow.effective_prompt}
+{workflow.prompt}
 
 The user wants to change:
 "{user_request}"
@@ -346,7 +372,7 @@ async def _edited_fields(
     if draft.description and draft.description != (workflow.description or ""):
         update_fields["description"] = draft.description
     new_prompt = draft.prompt or draft.description
-    if new_prompt and new_prompt != workflow.effective_prompt:
+    if new_prompt and new_prompt != workflow.prompt:
         update_fields["prompt"] = new_prompt
     # An empty list means "the draft omitted the field", not "clear them" — a
     # draft that forgot to re-emit integration_ids must not silently strip
@@ -387,7 +413,6 @@ def _edited_trigger(
     return (
         TriggerConfig(
             type=new_type,
-            enabled=workflow.activated,
             cron_expression=draft.cron_expression,
             trigger_name=draft.trigger_slug,
             # Keep the zone the schedule was authored in. "Move it to 8am"

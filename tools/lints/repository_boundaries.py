@@ -1,40 +1,26 @@
-"""The repository layer is the only path to MongoDB — enforce its boundary.
+"""The repository layer is the only path to the database: hold its typed boundary.
 
-``app/db/repositories/CLAUDE.md``: services reach Mongo through typed domain
-repositories; raw ``ObjectId``, Mongo filters, and dict-shaped documents never
-cross that boundary. mypy strictness alone cannot catch a leak (a strict module
-can still hand a ``dict[str, Any]`` outward), so this AST rule mechanically holds
-six lines:
+``app/db/repositories/CLAUDE.md``: services reach Postgres through typed domain
+repositories; rows and dict-shaped documents never cross that boundary. mypy
+strictness alone cannot catch a leak (a strict module can still hand a
+``dict[str, Any]`` outward), so this AST rule mechanically holds two lines
+(sql-boundary holds the third: SQL and connections stay in ``app/db/``):
 
-1. ``app.db.mongodb.collections`` may be imported only inside ``app/db/repositories/``
-   and ``app/db/mongodb/`` — everywhere else goes through a repository.
-2. ``bson`` / ``ObjectId`` may be imported only inside ``app/db/`` — id-codec is a
-   repository-internal concern.
-3. Public methods of classes in ``app/db/repositories/`` must be fully annotated
-   with no ``Any`` / ``dict[str, Any]`` — the typed boundary is the whole point.
+1. Public methods of classes in ``app/db/repositories/`` must be fully annotated
+   with no ``Any`` / ``dict[str, Any]``: the typed boundary is the whole point.
    Underscore-prefixed methods (the subclass seam) are exempt.
-4. The entity-cache helpers (``get_cache`` / ``set_cache`` / ``delete_cache`` /
+2. The entity-cache helpers (``get_cache`` / ``set_cache`` / ``delete_cache`` /
    ``delete_cache_by_pattern`` / ``get_and_delete_cache``) may be imported only
    inside ``app/db/`` (the repository ``CachePolicy`` machinery) and
-   ``app/decorators/`` (the ``@Cacheable`` / ``@CacheInvalidator`` machinery) —
+   ``app/decorators/`` (the ``@Cacheable`` / ``@CacheInvalidator`` machinery),
    plus a ratchet allowlist of the *non-entity* caches that legitimately cache by
    hand (aggregate rollups, tokens, external-data / derived-display caches). This
    stops a NEW service from hand-caching a repository-managed entity behind the
    repository's back, where it would drift from the entity CachePolicy. The raw
    ``redis_cache`` client (locks / rate-limits) is a different concern, not banned.
-5. The Mongo client itself — ``app.db.mongodb.mongodb`` (``MongoDB`` /
-   ``init_mongodb``) and any ``.get_collection(...)`` call — stays inside
-   ``app/db/`` and ``app/scripts/``. A service handed a ``MongoDB`` builds its own
-   collection handle and never imports ``collections``, so check 1 cannot see it.
-6. ``pymongo`` / ``motor`` may be imported only inside ``app/db/`` and ``app/scripts/``
-   — a repository raises its own ``RepositoryError`` / ``AlreadyExistsError``
-   (``app/db/repositories/errors.py``), so no caller names a driver type.
 
-Checks 1, 4 and 5 carry ratchet ``ALLOWLIST``s of the call sites that predate the
-repository layer. Entries are removed as each domain is migrated — never added. A
-new violation cannot be allowlisted away; it must be fixed, which is the point.
-Check 5's two allowlists are not debt: they name the startup caller and the
-
+Check 2 carries a ratchet ``ALLOWLIST``: entries are removed as caches retire,
+never added. A new violation cannot be allowlisted away; it must be fixed.
 """
 
 from __future__ import annotations
@@ -42,50 +28,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, app_relative
 
 RULE = "repository-boundaries"
-WHY = "services must reach Mongo through typed repositories; raw collections/ObjectId/dict must not cross the boundary"
+WHY = "services reach the database through typed repositories; rows and untyped dicts must not cross the boundary"
 DOC = "tools/lints/README.md#repository-boundaries"
-
-_MONGODB_PACKAGE = "app.db.mongodb"
-_COLLECTIONS_SUBMODULE = "collections"
-_CLIENT_SUBMODULE = "mongodb"
-
-# Directories where each restricted import is legitimately allowed.
-_COLLECTIONS_ALLOWED_DIRS = ("db/repositories/", "db/mongodb/")
-# scripts/: operational one-shot tooling (run manually against the DB, never on
-# a request path) deliberately works on raw documents across every store, so the
-# repository boundary does not apply there.
-_BSON_ALLOWED_DIRS = ("db/", "scripts/")
-_DRIVER_ALLOWED_DIRS = _BSON_ALLOWED_DIRS
-_DRIVER_ROOTS = frozenset({"pymongo", "motor"})
-
-# Ratchet allowlist: files importing app.db.mongodb.collections from outside the
-# repository layer. Every domain is migrated and the per-collection module
-# attributes have been removed, so ``get_async_collection`` is the only thing left
-# to import — this allowlist is at its final, legitimate remainder.
-# Entries are removed if a script is retired — never added.
-COLLECTIONS_IMPORT_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        # One-shot backfill script that resolves the workflows collection through
-        # the supported ``get_async_collection`` accessor; it predates the
-        # repository and is run manually, not part of any request path.
-        "scripts/backfill_public_workflow_descriptions.py",
-    }
-)
-
-# Where the Mongo client module and raw ``.get_collection(...)`` calls may live.
-_CLIENT_ALLOWED_DIRS = ("db/", "scripts/")
-
-# Files outside those directories that import ``app.db.mongodb.mongodb``.
-CLIENT_IMPORT_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        # Startup opens the connection and builds the indexes before any
-        # repository runs; it never reads or writes a collection.
-        "helpers/lifespan_helpers.py",
-    }
-)
 
 # The entity-cache helpers that must not be hand-called outside the cache layers.
 # (``redis_cache`` — the raw client for locks / rate-limits — is deliberately absent.)
@@ -133,56 +80,6 @@ CACHE_CALL_ALLOWLIST: frozenset[str] = frozenset(
         "services/mcp/mcp_tools_service.py",
     }
 )
-
-
-def _app_relative(path: Path) -> str | None:
-    """Path relative to the ``app/`` package root, e.g. ``services/notes_service.py``."""
-    posix = path.as_posix()
-    marker = "/app/"
-    idx = posix.rfind(marker)
-    if idx == -1:
-        return posix if posix.startswith("app/") else None
-    return posix[idx + len(marker) :]
-
-
-def _mongodb_submodule_imports(tree: ast.Module, submodule: str) -> list[tuple[int, str]]:
-    """Return every import of app.db.mongodb.<submodule>, in any of its three spellings."""
-    module = f"{_MONGODB_PACKAGE}.{submodule}"
-    hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            if node.module == module:
-                hits.append((node.lineno, f"from {module} import ..."))
-            elif node.module == _MONGODB_PACKAGE and any(a.name == submodule for a in node.names):
-                hits.append((node.lineno, f"from {_MONGODB_PACKAGE} import {submodule}"))
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == module:
-                    hits.append((node.lineno, f"import {module}"))
-    return hits
-
-
-def _get_collection_calls(tree: ast.Module) -> list[int]:
-    return [
-        node.lineno
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "get_collection"
-    ]
-
-
-def _package_imports(tree: ast.Module, roots: frozenset[str]) -> list[tuple[int, str]]:
-    """Return imports of any module under the top-level packages in roots."""
-    hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in roots:
-            hits.append((node.lineno, f"from {node.module} import ..."))
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.split(".")[0] in roots:
-                    hits.append((node.lineno, f"import {alias.name}"))
-    return hits
 
 
 def _cache_imports(tree: ast.Module) -> list[tuple[int, str]]:
@@ -273,78 +170,6 @@ def _signature_violations(tree: ast.Module) -> list[tuple[int, str, str]]:
     return hits
 
 
-def _collections_violations(path: Path, app_rel: str, tree: ast.Module) -> list[Violation]:
-    if any(app_rel.startswith(d) for d in _COLLECTIONS_ALLOWED_DIRS):
-        return []
-    if app_rel in COLLECTIONS_IMPORT_ALLOWLIST:
-        return []
-    return [
-        Violation(
-            path=path,
-            line=line,
-            detail=f"imports collections outside the repository layer ({detail})",
-            fix="call the domain repository in app.db.repositories instead of the collection",
-        )
-        for line, detail in _mongodb_submodule_imports(tree, _COLLECTIONS_SUBMODULE)
-    ]
-
-
-def _client_violations(path: Path, app_rel: str, tree: ast.Module) -> list[Violation]:
-    if any(app_rel.startswith(d) for d in _CLIENT_ALLOWED_DIRS):
-        return []
-    fix = "call the domain repository in app.db.repositories; only app/db/ holds a Mongo handle"
-    violations: list[Violation] = []
-    if app_rel not in CLIENT_IMPORT_ALLOWLIST:
-        violations.extend(
-            Violation(
-                path=path,
-                line=line,
-                detail=f"imports the Mongo client outside app/db/ ({detail})",
-                fix=fix,
-            )
-            for line, detail in _mongodb_submodule_imports(tree, _CLIENT_SUBMODULE)
-        )
-    violations.extend(
-        Violation(
-            path=path,
-            line=line,
-            detail="calls .get_collection() outside app/db/",
-            fix=fix,
-        )
-        for line in _get_collection_calls(tree)
-    )
-    return violations
-
-
-def _bson_violations(path: Path, app_rel: str, tree: ast.Module) -> list[Violation]:
-    if any(app_rel.startswith(d) for d in _BSON_ALLOWED_DIRS):
-        return []
-    return [
-        Violation(
-            path=path,
-            line=line,
-            detail=f"imports bson/ObjectId outside app/db/ ({detail})",
-            fix="keep ObjectId conversion inside the repository (ids are str above it)",
-        )
-        for line, detail in _package_imports(tree, frozenset({"bson"}))
-    ]
-
-
-def _driver_violations(path: Path, app_rel: str, tree: ast.Module) -> list[Violation]:
-    if any(app_rel.startswith(d) for d in _DRIVER_ALLOWED_DIRS):
-        return []
-    return [
-        Violation(
-            path=path,
-            line=line,
-            detail=f"imports pymongo/motor outside app/db/ ({detail})",
-            fix="catch RepositoryError / AlreadyExistsError from app.db.repositories.errors; "
-            "only the repository layer talks to the driver",
-        )
-        for line, detail in _package_imports(tree, _DRIVER_ROOTS)
-    ]
-
-
 def _cache_violations(path: Path, app_rel: str, tree: ast.Module) -> list[Violation]:
     if any(app_rel.startswith(d) for d in _CACHE_ALLOWED_DIRS):
         return []
@@ -366,15 +191,10 @@ def check(files: list[Path]) -> list[Violation]:
     """Flag repository-boundary violations (imports, signatures, hand-caching) in ``files``."""
     violations: list[Violation] = []
     for path in files:
-        app_rel = _app_relative(path)
+        app_rel = app_relative(path)
         if app_rel is None:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
-
-        violations.extend(_collections_violations(path, app_rel, tree))
-        violations.extend(_bson_violations(path, app_rel, tree))
-        violations.extend(_client_violations(path, app_rel, tree))
-        violations.extend(_driver_violations(path, app_rel, tree))
 
         if app_rel.startswith("db/repositories/"):
             for line, detail, fix in _signature_violations(tree):

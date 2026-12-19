@@ -14,7 +14,6 @@ from app.constants.notifications import (
     APPROVAL_CHAT_LINK_LABEL,
     APPROVAL_PUSH_TITLE,
     QUESTION_CHAT_LINK_LABEL,
-    QUESTION_REPLY_PROMPT,
     QUESTION_TITLE,
     NotificationKind,
 )
@@ -63,7 +62,7 @@ async def notify_question_pending(asked: WaitDocument, asked_by: str) -> None:
         return
     chat = await unwatched_chat(user_id, conversation_id)
     if chat is not None:
-        # A reply in that chat answers it (question_reply.answer_from_bot_reply).
+        # A reply in that chat answers it: it is one of that chat's open items (open_items.py).
         await wait_repository.address(asked.id, reply_to=bot_chat_address(chat.source, user_id))
     await notification_service.notify(
         NotificationRequest(
@@ -75,19 +74,12 @@ async def notify_question_pending(asked: WaitDocument, asked_by: str) -> None:
             details=QuestionNotification(
                 kind=NotificationKind.QUESTION, conversation_id=conversation_id
             ),
-            message=_asked_in(
-                conversation_id,
-                question if asked.number is None else f"{asked.number}. {question}",
-                QUESTION_CHAT_LINK_LABEL,
-                lead=QUESTION_REPLY_PROMPT if chat is not None else None,
-            ),
+            message=_asked_in(conversation_id, question, QUESTION_CHAT_LINK_LABEL),
         )
     )
 
 
-def _asked_in(
-    conversation_id: str, question: str, link_label: str, *, lead: str | None = None
-) -> str:
-    """Word what waits as its question, how to answer it when there is a way, then a link to its chat."""
+def _asked_in(conversation_id: str, question: str, link_label: str) -> str:
+    """Word what waits as its question, then a link to its chat."""
     link = f"[{link_label}]({FILE_LINKS.conversation_page(conversation_id)})"
-    return "\n\n".join(part for part in (f"**{question}**", lead, link) if part)
+    return f"**{question}**\n\n{link}"

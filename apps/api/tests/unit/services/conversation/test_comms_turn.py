@@ -19,6 +19,7 @@ from app.constants.conversation import (
     DECIDED_APPROVAL_LINE,
     DECIDED_APPROVALS_NOTE,
     WORK_CARDS_NOTE,
+    WORK_FILES_NOTE,
 )
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
@@ -117,7 +118,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.runtime_ports", return_value=SimpleNamespace(log=log)),
         patch(
             f"{MODULE}.resolve_proactive_target",
-            AsyncMock(return_value=InApp(reason="active_in_app")),
+            AsyncMock(return_value=InApp()),
         ) as target,
     ):
         conversations.get_todo_id = AsyncMock(return_value=None)
@@ -318,9 +319,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     assert turn.run_started.mode == "background"
 
 
-TELEGRAM_TARGET = ChatChannel(
-    source=ConversationSource.TELEGRAM, platform_user_id="tg_1", basis="priority"
-)
+TELEGRAM_TARGET = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
 
 
 @pytest.mark.parametrize("kind", ["todo", "workflow"])
@@ -402,6 +401,29 @@ async def test_finished_works_cards_are_not_named_where_the_reply_is_not_read_be
     assert turn.closing == [seams.context.clock]
 
 
+def _with_files() -> Entry:
+    cards = (
+        {"tool_name": "artifact_data", "data": {"event": "upsert", "path": "summary.md"}},
+        {"tool_name": "artifact_data", "data": {"event": "upsert", "path": "scratch.txt"}},
+    )
+    return finished("w6", "t1").model_copy(update={"tool_data": cards})
+
+
+@pytest.mark.parametrize(
+    "surface", [ConversationSource.TELEGRAM, ConversationSource.VOICE, ConversationSource.WEB]
+)
+async def test_finished_works_files_are_named_on_every_surface_so_the_reply_can_attach_them(
+    seams: Seams, surface: ConversationSource
+) -> None:
+    seams.conversations.get_source.return_value = surface
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [_with_files()]))
+
+    assert turn.closing[0] == HumanMessage(
+        content=WORK_FILES_NOTE.format(paths="summary.md, scratch.txt")
+    )
+
+
 async def test_a_workflows_finished_work_is_written_for_a_plain_text_platform(
     seams: Seams,
 ) -> None:
@@ -433,6 +455,24 @@ async def test_finished_work_in_a_conversation_with_no_head_is_refused_not_answe
         await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
     seams.turn_context.assert_not_awaited()
+
+
+async def test_an_asked_for_reply_and_its_handed_off_result_stay_in_the_chat_the_user_wrote_from(
+    seams: Seams,
+) -> None:
+    """Only proactive messages follow the chat priority: with iMessage first, a Telegram ask is answered on Telegram."""
+    seams.target.return_value = ChatChannel(
+        source=ConversationSource.IMESSAGE, platform_user_id="im-1"
+    )
+    seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
+
+    await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.TELEGRAM)]))
+    reply = seams.agent_config.await_args.kwargs["turn"].source
+    await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
+    handed_off_result = seams.agent_config.await_args.kwargs["turn"].source
+
+    assert (reply, handed_off_result) == ("telegram", "telegram")
+    seams.target.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

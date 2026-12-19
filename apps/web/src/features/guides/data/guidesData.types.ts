@@ -43,4 +43,6 @@ export interface GuideData {
   };
   readonly faqs: GuideFaq[];
   readonly related: readonly GuideLink[];
+  /** ISO date the guide's copy last changed; emitted as WebPage dateModified. */
+  readonly updated: string;
 }

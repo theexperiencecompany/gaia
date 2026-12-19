@@ -99,6 +99,17 @@
       "href": "/alternative-to/chatgpt-atlas",
       "label": "ChatGPT Atlas alternative",
       "description": "How GAIA compares with a browser built around an agent."
+    },
+    {
+      "href": "/ai-assistant-like-jarvis",
+      "label": "An AI assistant like Jarvis",
+      "description": "What a real-life Jarvis can do today, on your computer and across your tools."
+    },
+    {
+      "href": "/ai-assistant",
+      "label": "AI assistant: what it does",
+      "description": "What an AI assistant should handle, what GAIA does on its own, and where its limits are."
     }
-  ]
+  ],
+  "updated": "2026-12-18"
 }

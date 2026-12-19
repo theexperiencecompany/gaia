@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 
+from app.agents.llm.multimodal import ContentBlock, extract_text_content, text_content_block
 from app.constants.browser import (
     ALREADY_ON_PAGE,
     BROWSER_CLOSED,
@@ -62,7 +63,6 @@ from app.templates.docstrings.browser_docs import (
     BROWSER_PYTHON,
     BROWSER_SUBMIT,
 )
-from app.utils.multimodal import ContentBlock, extract_text_content, text_content_block
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.wide_events import log
 

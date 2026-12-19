@@ -38,12 +38,12 @@ async def test_a_dry_run_names_the_paying_gmail_users_and_opens_nothing() -> Non
 
 
 async def test_it_provisions_each_paying_gmail_user_past_a_failure() -> None:
-    provision = AsyncMock(side_effect=[ConnectionError("mongo down"), None])
+    provision = AsyncMock(side_effect=[ConnectionError("database down"), None])
 
     result = await _run(provision, dry_run=False)
 
     assert [c.args[0] for c in provision.await_args_list] == ["u2", "u3"]
-    assert result.failures == {"u2": "ConnectionError: mongo down"}
+    assert result.failures == {"u2": "ConnectionError: database down"}
 
 
 @pytest.mark.regression

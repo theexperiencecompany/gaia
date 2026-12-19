@@ -1,9 +1,11 @@
 """Unit tests for the nightly memory expiry sweep ARQ task."""
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.memory import EXPIRY_REPAIR_CONCURRENCY
 from app.memory import pg_store
 from app.memory.pg_store.memories import SweptMemory
 from app.workers.tasks import memory_sweep_tasks
@@ -84,6 +86,29 @@ class TestSweepExpiredMemoriesTask:
             ]
         )
 
-        assert mocks["render"].await_count == 2
-        assert mocks["set_count"].await_count == 2
-        assert mocks["invalidate"].await_count == 2
+        for seam in ("render", "invalidate"):
+            assert sorted(call.args for call in mocks[seam].await_args_list) == [("u1",), ("u2",)]
+        assert sorted(call.args for call in mocks["count"].await_args_list) == [("u1",), ("u2",)]
+        assert sorted(call.args for call in mocks["set_count"].await_args_list) == [
+            ("u1", 3),
+            ("u2", 3),
+        ]
+
+    async def test_users_are_repaired_concurrently_up_to_the_bound(self) -> None:
+        mocks = self._patches(
+            swept=[SweptMemory(user_id=f"u{n}", memory_id=f"m{n}") for n in range(20)]
+        )
+        running = peak = 0
+
+        async def render(_user_id: str) -> None:
+            nonlocal running, peak
+            running += 1
+            peak = max(peak, running)
+            await asyncio.sleep(0)
+            running -= 1
+
+        mocks["render"].side_effect = render
+        await self._run_with(mocks)
+
+        assert 1 < peak <= EXPIRY_REPAIR_CONCURRENCY
+        assert mocks["render"].await_count == 20

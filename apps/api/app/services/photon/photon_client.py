@@ -6,7 +6,7 @@ registration assigns them their pool number. Runtime messaging is NOT done
 here — the iMessage bot process owns that via the spectrum-ts SDK.
 """
 
-from typing import Any, TypeVar
+from typing import TypeVar
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -35,6 +35,21 @@ class _ListedPhotonUser(PhotonUser):
     type: str
 
 
+class _Envelope(BaseModel):
+    """The {succeed, data} envelope every Photon management response is wrapped in."""
+
+    succeed: object = None
+    code: object = None
+    message: object = None
+    data: object = None
+
+
+class _UserListing(BaseModel):
+    """The data of a user listing: the users array."""
+
+    users: object = None
+
+
 _PhotonUserT = TypeVar("_PhotonUserT", bound=PhotonUser)
 
 
@@ -56,7 +71,7 @@ async def _photon_request(
     *,
     payload: dict[str, str] | None = None,
     params: dict[str, str] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Call the project-scoped Photon management API and unwrap its {succeed, data} envelope."""
     auth = _auth()
     url = f"{SPECTRUM_API_BASE}/projects/{auth[0]}{path}"
@@ -106,7 +121,8 @@ async def _photon_request(
             upstream={"method": method, "path": path, "body_type": type(body).__name__},
         )
 
-    if body.get("succeed") is not True:
+    envelope = _Envelope.model_validate(body)
+    if envelope.succeed is not True:
         raise create_error(
             message=failure_message,
             why=_UPSTREAM_WHY,
@@ -115,12 +131,12 @@ async def _photon_request(
             upstream={
                 "method": method,
                 "path": path,
-                "code": body.get("code"),
-                "message": body.get("message"),
+                "code": envelope.code,
+                "message": envelope.message,
             },
         )
 
-    data = body.get("data")
+    data = envelope.data
     if not isinstance(data, dict):
         raise create_error(
             message=failure_message,
@@ -164,7 +180,7 @@ async def unregister_shared_user(phone_number: str) -> bool:
         _UNREGISTER_FAILURE,
         params={"type": _SHARED_USER_TYPE, "search": phone_number},
     )
-    entries = listing.get("users")
+    entries = _UserListing.model_validate(listing).users
     if not isinstance(entries, list):
         raise create_error(
             message=_UNREGISTER_FAILURE,
