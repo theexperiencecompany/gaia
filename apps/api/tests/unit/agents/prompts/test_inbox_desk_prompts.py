@@ -950,5 +950,6 @@ def test_a_thread_the_user_started_is_followed_up_when_it_asks_for_an_answer() -
 
     assert f'"<window> {SENT_EMAIL_QUERY}"' in fetch
     assert "a thread whose first message is the user's" in fetch
+    assert "on a thread the user started it counts for nothing" in fetch
     assert "asks something or needs an answer" in awaiting
     assert "FYI, a receipt or a reply to automated mail" in awaiting
