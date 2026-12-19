@@ -116,6 +116,7 @@ class TestShareMintRedeemRoundtrip:
             assert await redeem_share_grant(token) is None
 
 
+@pytest.mark.usefixtures("no_stored_home_timezone")
 class TestSandboxTokenBudgetChain:
     def _payload(self) -> SandboxExecuteRequest:
         return SandboxExecuteRequest(tool_name="GMAIL_FETCH_EMAILS", data={"max_results": 3})
