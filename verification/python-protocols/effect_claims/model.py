@@ -2,19 +2,19 @@
 
 Rules: (1) the tool acts at most once per (thread, tool call id); (2) a rerun answers with a kept
 result only after the tool acted; (3) a rerun is told "check the effect" (EffectInterrupted) only
-when an earlier run took the claim and stopped without settling it (crashed, timed out, raised).
+when an earlier run took the claim and stopped without settling it (crashed, timed out).
 
 Why: the executor replays a superstep after a crash and a resumed run re-issues its tool calls
 under the same ids; acting twice sends an email or creates a document twice.
 
 Code (apps/api/app/agents/tools/execute/), one atomic step per await:
   start     dispatch.py:302 dispatch_tool -> _admit (:177) -> _earlier_run (:427)
-  set_nx    effect_claims.py:66   SET key "" NX EX                 (EffectClaim.take)
+  set_nx    effect_claims.py      SET key <the call's digest> NX EX  (EffectClaim.take)
   get       effect_claims.py:68   GET key; empty or gone -> EffectInterrupted (:69-70)
   account   dispatch.py:194       choose_account; refused -> release (:198)
   release   effect_claims.py:89   DEL key                          (refused, or paused)
-  invoke    dispatch.py:420       invoke_tool; GraphBubbleUp -> release (:423-426);
-                                  TimeoutError (:338) and other errors leave the claim in flight
+  invoke    dispatch.py _run_claimed  _run; a raise or a pause -> release; a timeout leaves the
+                                  claim in flight
   keep      effect_claims.py:85   SET key <result> EX              (dispatch.py:373)
   crash     a process dying at any await: the claim stays as it is
 Runs of one call never overlap: the executor busy lock lets one run of a thread act at a time, so
@@ -97,7 +97,7 @@ def invoke(run: Run) -> None:
         phase[run] = "done"
         return
     answer[run] = "raised"
-    phase[run] = "done"
+    phase[run] = "release"
 
 
 def release(run: Run) -> None:
