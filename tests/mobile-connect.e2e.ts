@@ -11,16 +11,21 @@ test.describe("link mobile from settings", () => {
   }) => {
     await app.open("/settings/mobile");
 
-    const trigger = screen.getByTestId("connect-phone-button");
-    await trigger.waitFor();
-    await trigger.tap();
-
+    // The tab opens with the QR already generated; closing leaves the Show QR button.
     await expect(screen.getByTestId("connect-phone-modal")).toBeVisible();
     await expect(screen.getByTestId("connect-phone-qr")).toBeVisible();
     await expect(screen.getByTestId("connect-phone-countdown")).toContainText(
       "Expires in",
     );
 
+    await screen.getByTestId("connect-phone-close").tap();
+    await expect(screen.getByTestId("connect-phone-modal")).toHaveCount(0);
+
+    const trigger = screen.getByTestId("connect-phone-button");
+    await trigger.waitFor();
+    await trigger.tap();
+    await expect(screen.getByTestId("connect-phone-modal")).toBeVisible();
+    await expect(screen.getByTestId("connect-phone-qr")).toBeVisible();
     await screen.getByTestId("connect-phone-close").tap();
     await expect(screen.getByTestId("connect-phone-modal")).toHaveCount(0);
 
