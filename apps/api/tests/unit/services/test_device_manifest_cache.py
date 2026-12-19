@@ -124,6 +124,9 @@ def manifest_cache(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 def invalidate(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     spy = AsyncMock()
     monkeypatch.setattr(device_service, "_invalidate_device_manifest", spy)
+    monkeypatch.setattr(
+        device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
+    )
     return spy
 
 

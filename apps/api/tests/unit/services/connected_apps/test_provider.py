@@ -211,6 +211,19 @@ class TestAuthorize:
             await consent.consent_prompt(request_id, user_id)
         ).offered is ConnectedAppAccess.READ_WRITE
 
+    async def test_an_app_registered_read_only_that_names_no_scope_is_offered_read(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        read_only = await provider.get_client(DCR_CLIENT)
+        assert read_only is not None
+
+        location = await provider.authorize(read_only, _params(None))
+
+        request_id = parse_qs(urlsplit(location).query)[CONSENT_REQUEST_PARAM][0]
+        assert (
+            await consent.consent_prompt(request_id, user_id)
+        ).offered is ConnectedAppAccess.READ
+
     async def test_a_token_for_another_resource_is_refused(
         self, provider: GaiaAuthorizationServerProvider
     ) -> None:
