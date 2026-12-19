@@ -607,6 +607,9 @@ class TestMappingAnAnswerByItsKeys:
         source = auto_source(answer, "baseline", "items")
 
         assert source is not None and source.items_path == "open"
+        flipped = {"closed": answer["closed"], "open": answer["open"]}
+        first = auto_source(flipped, "baseline", "items")
+        assert first is not None and first.items_path == "closed"
 
     def test_an_empty_id_is_passed_over_for_the_next_id_key(self) -> None:
         source = auto_source([{"id": "", "key": "K-1", "title": "a"}], "baseline", "items")
@@ -654,6 +657,9 @@ class TestReadingText:
             {"id": "1", "title": "y"},
             {"note": "z"},
         ]
+
+    def test_a_bullet_holding_one_pair_is_titled_by_its_whole_text(self) -> None:
+        assert text_records("- Note: call Rick") == [{"title": "Note: call Rick"}]
 
     def test_a_bullet_is_a_record_titled_by_its_text(self) -> None:
         assert text_records("Open items:\n- Sign the agreement\n* Review the delivery") == [
@@ -886,8 +892,9 @@ def test_an_answers_own_figures_skip_unlabelled_and_dotted_keys_and_read_nested_
 
 
 def test_an_empty_person_field_is_passed_over_for_the_next() -> None:
-    answer = [{"id": "T-1", "title": "Pay invoice", "assignees": [], "assignee": "ana"}]
+    for empty in ([], ""):
+        answer = [{"id": "T-1", "title": "Pay invoice", "assignees": empty, "assignee": "ana"}]
 
-    source = auto_source(answer, "tasks", "tasks")
+        source = auto_source(answer, "tasks", "tasks")
 
-    assert source is not None and source.fields.people == "assignee"
+        assert source is not None and source.fields.people == "assignee"
