@@ -905,6 +905,10 @@ class TestActions:
         expires_at = update.await_args.kwargs["update"].expires_at
         assert update.await_args.args == (TODO_ID,)
         assert before + timedelta(days=7) <= expires_at <= datetime.now(UTC) + timedelta(days=7)
+        assert deps.activity.await_args_list[-1].args[2:] == (
+            TodoActivityEvent.EXPIRY_CHANGED,
+            f"new mail on the thread: expires {expires_at.isoformat()} unless a reply is owed",
+        )
 
     async def test_an_action_that_fails_is_on_the_timeline_after_the_fire(self, deps) -> None:
         """Regression: a failed action left only "trigger_fired", reading as if it had run."""
