@@ -221,6 +221,9 @@ backend = [
   "sqlalchemy[asyncio]>=2.0.45",
 ]
 
+# CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
+contracts = ["crosshair-tool==0.0.118"]
+
 [tool.uv.sources]
 gaia-shared = { workspace = true }
 gaia-db-migration = { workspace = true }

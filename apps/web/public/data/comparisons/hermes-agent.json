@@ -1,0 +1,106 @@
+{
+  "slug": "hermes-agent",
+  "name": "Hermes Agent",
+  "domain": "hermes-agent.nousresearch.com",
+  "tagline": "Open-source self-improving agent from Nous Research",
+  "description": "Hermes Agent is an MIT-licensed agent from Nous Research that learns skills, remembers across sessions, runs scheduled jobs and talks to you on Telegram, Slack, WhatsApp and more. GAIA is a hosted-first assistant built around your Gmail, calendar and todos.",
+  "metaTitle": "Hermes Agent Alternative: Built for Email and Calendar",
+  "metaDescription": "Hermes Agent is an open agent that learns skills. GAIA is built around your Gmail, calendar, todos and a morning briefing. Compare license and cost.",
+  "keywords": [
+    "Hermes Agent alternative",
+    "Hermes Agent vs GAIA",
+    "Nous Research Hermes Agent",
+    "self-hosted AI agent",
+    "open source AI agent",
+    "personal AI assistant",
+    "proactive AI assistant",
+    "AI assistant for email and calendar"
+  ],
+  "intro": "Hermes Agent, from Nous Research, is an open-source agent that you can install with one command and run on a laptop, a $5 VPS or a cloud sandbox. It keeps persistent memory, writes and improves its own skills, runs scheduled jobs in natural language and answers you on Telegram, Discord, Slack, WhatsApp, Signal and many other platforms. It works with any model you point it at. GAIA is closer to a finished product than a toolkit: it ships an inbox desk for Gmail, calendar actions in Google Calendar and Outlook, todo integrations, a morning briefing and an approval model. If you want a hackable open agent that you shape yourself, Hermes Agent is a strong choice. If you want email, calendar and todos handled out of the box, GAIA is the closer fit.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "Self-improving open agent with a learning loop: it creates skills from experience, keeps persistent memory and works with any model you choose"
+    },
+    {
+      "feature": "Email and inbox",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "Email appears in the docs as a channel for talking to Hermes; built-in inbox triage is not described on the pages read as of 2026-12-19"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
+      "competitor": "A built-in calendar assistant is not described on the pages read as of 2026-12-19; tools can be added through MCP and skills"
+    },
+    {
+      "feature": "Tasks and daily briefing",
+      "gaia": "Tracked todos plus Todoist, Linear, Asana, ClickUp, Trello and Google Tasks; a morning briefing shows what needs your decision, what GAIA is handling and the day's calendar",
+      "competitor": "Built-in cron scheduler with delivery to any platform for reports, backups and briefings in natural language; todo app integrations are not described"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Agent-curated memory with periodic nudges, searchable past sessions with LLM summaries and Honcho user modeling across sessions"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server",
+      "competitor": "60+ built-in tools, MCP integration, subagents, web search and browser automation, voice mode and a messaging gateway covering Telegram, Discord, Slack, WhatsApp, Signal, Teams and iMessage via BlueBubbles"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on WhatsApp, Telegram and iMessage. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
+      "competitor": "CLI, Hermes Desktop, Hermes Web and Hermes Mobile (iOS and Android). Self-host on a laptop, a $5 VPS, Docker, SSH, Modal or Daytona; plans also include a cloud-hosted agent"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license; self-hosting is free for personal and other noncommercial use only, and a business needs an enterprise license",
+      "competitor": "MIT license, open source (github.com/NousResearch/hermes-agent)"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
+      "competitor": "Free plan at $0 pay as you go; Plus (paid monthly), Super $100/month, Ultra $200/month (hermes-agent.nousresearch.com, 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Acts on your email, calendar and todos on its own: the inbox desk sorts Gmail every day and drafts replies that wait in Gmail for you",
+    "Runs workflows on a schedule or when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
+    "Long-term memory you can view, edit and delete, plus a morning briefing of what needs your decision",
+    "Source-available (PolyForm Noncommercial) with Docker self-hosting on OpenAI, OpenRouter, Gemini or local Ollama"
+  ],
+  "competitorAdvantages": [
+    "MIT-licensed open source, model-agnostic, and runs on a $5 VPS, in Docker or on serverless backends",
+    "A learning loop that turns finished tasks into reusable skills, plus searchable memory of past sessions",
+    "Much wider platform reach: its gateway lists Telegram, Discord, Slack, WhatsApp, Signal, SMS, Teams, Matrix and more, and it has desktop, web and mobile apps"
+  ],
+  "verdict": "Choose Hermes Agent if you want an open-source, model-agnostic agent that you can host anywhere, extend with skills and MCP, and reach from almost any chat app. Choose GAIA if the jobs you care about are email, calendar and todos: its inbox desk, calendar actions, morning briefing and approval rules are already built. Some people will run both, with Hermes for tinkering and GAIA for the daily inbox and calendar.",
+  "faqs": [
+    {
+      "question": "Is Hermes Agent better than GAIA?",
+      "answer": "It depends on the job. Hermes Agent is a general, open-source agent with a learning loop, many messaging platforms and 60+ tools. GAIA is built around Gmail, calendar and todos, with an inbox desk, a morning briefing and per-tool approval rules. For hacking on an agent, pick Hermes; for email and calendar out of the box, pick GAIA."
+    },
+    {
+      "question": "Does Hermes Agent triage email and manage a calendar?",
+      "answer": "The pages read as of 2026-12-19 describe Email as a channel for chatting with Hermes, plus scheduled jobs and MCP and skills for adding tools. A built-in inbox triage or calendar assistant is not described. GAIA's inbox desk sorts each new Gmail email every day into reply, act, FYI or junk, and it creates and moves events in Google Calendar and Outlook."
+    },
+    {
+      "question": "Can I self-host Hermes Agent and GAIA?",
+      "answer": "Yes to both. Hermes Agent installs with one command on Linux, macOS, WSL2 or native Windows and can run on a $5 VPS, in Docker or on Modal and Daytona. GAIA self-hosts with Docker on 8 GB RAM and 2+ cores, using OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama; voice and browser automation are not available on self-host."
+    },
+    {
+      "question": "Is Hermes Agent open source and is GAIA?",
+      "answer": "Hermes Agent is MIT-licensed. GAIA is source-available under the PolyForm Noncommercial license, which is not an OSI open source license: self-hosting is free for personal and other noncommercial use, and a business needs an enterprise license."
+    },
+    {
+      "question": "How much does Hermes Agent cost compared with GAIA?",
+      "answer": "On hermes-agent.nousresearch.com as of 2026-12-19, plans are Free at $0 pay as you go, Plus as a paid monthly plan, Super at $100/month and Ultra at $200/month. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "indie-hackers",
+    "startup-founders"
+  ]
+}

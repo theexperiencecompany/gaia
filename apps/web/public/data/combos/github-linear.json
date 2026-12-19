@@ -5,8 +5,8 @@
   "toolB": "Linear",
   "toolBSlug": "linear",
   "tagline": "Sync PRs and issues with Linear tickets automatically",
-  "metaTitle": "Linear GitHub Integration: Auto Status Updates on PR Merge",
-  "metaDescription": "Stop moving Linear issues by hand after every merge. GAIA updates issue status as pull requests open and merge, and tracks PR cycle time. See the setup steps.",
+  "metaTitle": "Linear GitHub Integration: Mark Issues Done on PR Merge",
+  "metaDescription": "Linear's GitHub integration links PRs to issues and moves their status: put the issue ID (like ENG-123) in the branch name or PR title. GAIA adds PR cycle time.",
   "keywords": [
     "GitHub Linear integration",
     "GitHub Linear sync",
