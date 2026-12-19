@@ -15,10 +15,11 @@ import pytest
 from app.constants.cache import ONE_DAY_TTL
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
 from app.db.tables.devices import DeviceMCPServer
-from app.models.device_models import DeviceStatus
 from app.schemas.device.manifest import DeviceManifestEntry
 from app.services.device import device_service
+from app.services.refresh_credential import hash_refresh_token
 from app.utils.errors import AppError
+from tests.refresh_credential_fakes import InMemoryDeviceStore, device_document
 
 pytestmark = pytest.mark.unit
 
@@ -123,6 +124,9 @@ def manifest_cache(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 def invalidate(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     spy = AsyncMock()
     monkeypatch.setattr(device_service, "_invalidate_device_manifest", spy)
+    monkeypatch.setattr(
+        device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
+    )
     return spy
 
 
@@ -283,10 +287,11 @@ class TestWritersInvalidateTheManifest:
     async def test_revoke_device(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
-        session = _Session(SimpleNamespace(status=DeviceStatus.ACTIVE))
-        monkeypatch.setattr(device_service, "get_db_session", _session_cm(session))
+        monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session()))
         monkeypatch.setattr(
-            device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
+            device_service,
+            "bridge_device_repository",
+            InMemoryDeviceStore(device_document(id="d1")),
         )
         monkeypatch.setattr(device_service, "_teardown_revoked_device", AsyncMock())
 
@@ -294,14 +299,32 @@ class TestWritersInvalidateTheManifest:
 
         invalidate.assert_awaited_once_with("u1")
 
+    async def test_revoking_another_users_device_is_refused_and_tears_nothing_down(
+        self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
+    ) -> None:
+        monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session()))
+        monkeypatch.setattr(
+            device_service,
+            "bridge_device_repository",
+            InMemoryDeviceStore(device_document(id="d1", user_id="u2")),
+        )
+        teardown = AsyncMock()
+        monkeypatch.setattr(device_service, "_teardown_revoked_device", teardown)
+
+        assert await device_service.revoke_device("u1", "d1") is False
+
+        teardown.assert_not_awaited()
+        invalidate.assert_not_awaited()
+
     async def test_invalidation_survives_a_post_commit_failure(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
         """Invalidation runs before the fallible cleanup; the write is already committed."""
-        session = _Session(SimpleNamespace(status=DeviceStatus.ACTIVE))
-        monkeypatch.setattr(device_service, "get_db_session", _session_cm(session))
+        monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session()))
         monkeypatch.setattr(
-            device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
+            device_service,
+            "bridge_device_repository",
+            InMemoryDeviceStore(device_document(id="d1")),
         )
         monkeypatch.setattr(
             device_service, "_teardown_revoked_device", AsyncMock(side_effect=RuntimeError("boom"))
@@ -312,15 +335,14 @@ class TestWritersInvalidateTheManifest:
 
         invalidate.assert_awaited_once_with("u1")
 
+    @pytest.mark.usefixtures("fake_redis")
     async def test_refresh_token_reuse_revocation(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
-        replayed = SimpleNamespace(id="d1", user_id="u1", status=DeviceStatus.ACTIVE)
-        session = _Session(None, replayed)
-        monkeypatch.setattr(device_service, "get_db_session", _session_cm(session))
-        monkeypatch.setattr(device_service, "get_cache", AsyncMock(return_value=None))
+        replayed = device_document(previous_refresh_token_hash=hash_refresh_token("replayed-token"))
+        monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session()))
         monkeypatch.setattr(
-            device_service, "_device_server_integration_ids", AsyncMock(return_value=[])
+            device_service, "bridge_device_repository", InMemoryDeviceStore(replayed)
         )
         monkeypatch.setattr(device_service, "_teardown_revoked_device", AsyncMock())
 

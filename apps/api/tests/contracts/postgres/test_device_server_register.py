@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import worker_database_url
 
 from app.constants.device_bridge import DEVICE_CATEGORY
 from app.constants.integrations import IntegrationStatus
-from app.db.postgresql import get_db_session
+import app.db.postgresql as postgresql_module
+from app.db.postgresql import create_postgres_engine, get_db_session
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.devices import Device, DeviceMCPServer
@@ -23,6 +27,28 @@ from shared.py.ids import new_object_id
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
 DEVICE_ID = "dev-register"
+SINGLE_CONNECTION_CHECKOUT_TIMEOUT_SECONDS = 2
+
+
+@pytest.fixture
+async def single_connection_pool(
+    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[None]:
+    """Serve the app from a pool of exactly one connection, so a unit that checks out a second one times out."""
+    engine = create_postgres_engine(
+        worker_database_url("pgrepo"),
+        poolclass=AsyncAdaptedQueuePool,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=SINGLE_CONNECTION_CHECKOUT_TIMEOUT_SECONDS,
+    )
+
+    async def engine_accessor() -> AsyncEngine:
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    yield
+    await engine.dispose()
 
 
 async def _seed_device(user_id: str) -> None:
@@ -118,3 +144,17 @@ async def test_a_server_that_cannot_be_stored_leaves_no_integration(
             {"user_id": user_id},
         )
     assert created.scalar_one() == 0
+
+
+async def test_revoking_a_device_with_servers_needs_one_connection(
+    make_user: MakeUser, single_connection_pool: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _seed_device(user_id)
+    monkeypatch.setattr(device_service, "invalidate_user_integration_caches", AsyncMock())
+    monkeypatch.setattr(device_service, "_invalidate_device_manifest", AsyncMock())
+    server = await device_service.register_device_server(user_id, DEVICE_ID, "fs", "Files")
+
+    assert await device_service._revoke_with_integrations(user_id, DEVICE_ID) is True
+
+    assert await integration_repository.get(server.integration_id) is None

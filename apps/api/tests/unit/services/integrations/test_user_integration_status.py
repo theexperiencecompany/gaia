@@ -14,6 +14,7 @@ from app.constants.scouts import LEARN_SCOUT_TASK
 from app.constants.todos import PROVISION_APP_LEARNER_TASK
 from app.constants.triggers import DISPATCH_TODO_SUBSCRIPTIONS_TASK, INTEGRATION_CONNECTED_TRIGGER
 from app.constants.waits import WaitCondition
+from app.constants.workflows import RESUME_PAUSED_WORK_TASK
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.user_integrations import ConnectTransition
 from app.models.integration_models import IntegrationAccount
@@ -31,6 +32,7 @@ LIFECYCLE = "app.services.briefing.scouts.lifecycle"
 HOOKS = "app.services.integrations.hook_registry"
 LEARNER_HOOKS = "app.services.todos.app_learner_hooks"
 EVENTS = "app.services.integrations.integration_events"
+PAUSED_WORK = "app.services.workflow.paused_work_hooks"
 
 
 async def _answer(value: bool) -> bool:
@@ -65,13 +67,16 @@ class TestReconnectOrUnknown:
             await reconnect_or_unknown(_raise(RuntimeError("bug")), "gmail")
 
 
-def _connection(integration_id: str, *, newly_connected: bool = True) -> IntegrationConnection:
+def _connection(
+    integration_id: str, *, newly_connected: bool = True, primary_live: bool = True
+) -> IntegrationConnection:
     return IntegrationConnection(
         user_id="user-1",
         integration_id=integration_id,
         account=IntegrationAccount(id="acct-1", connected_account_id="ca_1", label="ada@x.com"),
         newly_connected=newly_connected,
         reconnected=False,
+        primary_live=primary_live,
     )
 
 
@@ -87,6 +92,7 @@ def _connect_seams(
         patch(f"{LIFECYCLE}.enqueue_worker_job", enqueue),
         patch(f"{LEARNER_HOOKS}.enqueue_worker_job", enqueue),
         patch(f"{EVENTS}.enqueue_worker_job", enqueue),
+        patch(f"{PAUSED_WORK}.enqueue_worker_job", enqueue),
         patch(f"{MODULE}.websocket_manager.broadcast_to_user", broadcast),
         patch(f"{MODULE}.report_wait_met", report or AsyncMock()),
     ):
@@ -145,12 +151,14 @@ class TestPublishConnected:
         ]
         assert fired.args[2:] == ([INTEGRATION_CONNECTED_TRIGGER], None, "user-1", connected)
 
-    async def test_a_reauth_of_a_live_connection_queues_only_the_scout(self) -> None:
+    async def test_a_reauth_of_a_live_connection_queues_only_the_scout_and_the_resume(
+        self,
+    ) -> None:
         enqueue = AsyncMock()
         with _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue):
             await publish_connected(_connection("linear", newly_connected=False))
 
-        assert _queued_tasks(enqueue) == [LEARN_SCOUT_TASK]
+        assert _queued_tasks(enqueue) == [LEARN_SCOUT_TASK, RESUME_PAUSED_WORK_TASK]
 
     async def test_gmail_is_learned_like_any_other_app(self) -> None:
         enqueue = AsyncMock()
@@ -216,6 +224,37 @@ class TestConnectTransition:
             "user-1", "linear", status=IntegrationStatus.EXPIRED, expired_reason=None
         )
         publish.assert_not_awaited()
+
+
+class TestPausedWorkResumes:
+    async def test_an_mcp_reconnect_of_a_row_still_marked_connected_queues_the_resume(
+        self,
+    ) -> None:
+        """Regression: PostHog's MCP reconnect left its paused report paused for good."""
+        enqueue = AsyncMock()
+        still_connected = ConnectTransition(newly_connected=False, reconnected=True)
+        with (
+            _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue),
+            patch(
+                f"{MODULE}.user_integration_repository.mark_connected",
+                AsyncMock(return_value=still_connected),
+            ),
+            patch(f"{MODULE}.websocket_manager.announce", AsyncMock()),
+        ):
+            await update_user_integration_status("user-1", "posthog", IntegrationStatus.CONNECTED)
+
+        enqueue.assert_any_await(
+            sentinel.pool, RESUME_PAUSED_WORK_TASK, "user-1", "posthog", None, True
+        )
+
+    async def test_an_account_connect_queues_the_resume_for_that_account(self) -> None:
+        enqueue = AsyncMock()
+        with _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue):
+            await publish_connected(_connection("gmail", primary_live=False))
+
+        enqueue.assert_any_await(
+            sentinel.pool, RESUME_PAUSED_WORK_TASK, "user-1", "gmail", "acct-1", False
+        )
 
 
 class TestUpdateUserIntegrationStatus:
