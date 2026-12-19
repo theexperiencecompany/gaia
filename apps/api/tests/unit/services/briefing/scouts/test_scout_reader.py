@@ -770,7 +770,7 @@ class TestReadingProse:
 
     def test_each_heading_is_one_record_with_its_section_as_text(self) -> None:
         text = (
-            "## Weekly sync with Rick\nAction: send the deck by Friday.\n\n"
+            "## Weekly sync with Rick\nAction: send the deck\nby Friday.\n\n"
             "## Pricing call\nRick asked for annual billing."
         )
 
