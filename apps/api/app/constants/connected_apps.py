@@ -54,3 +54,8 @@ CONNECTED_APP_AUTH_PROVIDER: Final[str] = "connected_app"
 CONNECTED_INTEGRATIONS_CONSENT_PREFIX: Final[str] = "Your connected apps: "
 
 CONNECTED_APP_REFRESH_RETRY_PREFIX: Final[str] = "connectedapp:refreshretry:"
+
+
+def is_mcp_path(path: str) -> bool:
+    """Whether path is the MCP resource; /api/v1/mcp is a different surface and never matches."""
+    return path == MCP_RESOURCE_PATH or path.startswith(f"{MCP_RESOURCE_PATH}/")

@@ -1,4 +1,4 @@
-"""Unit tests for app.models.connected_app_models: a grant's revocation is recorded whole or not at all."""
+"""Unit tests for app.models.connected_app_models: a grant's revocation and what an access lets dispatch run."""
 
 from datetime import UTC, datetime
 
@@ -6,11 +6,13 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.connected_app_models import (
+    ConnectedAppAccess,
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
     ConnectedAppScope,
 )
+from app.models.execute_models import AllowedEffect
 
 AT = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 _HALF_RECORDED = "a revoked grant records when and why, and only a revoked grant does"
@@ -74,3 +76,9 @@ class TestScopeOrder:
         grant = _grant(scopes=[ConnectedAppScope.WRITE, ConnectedAppScope.READ])
 
         assert grant.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
+
+
+@pytest.mark.unit
+def test_only_read_and_write_access_lets_dispatch_run_a_write() -> None:
+    assert ConnectedAppAccess.READ.effect is AllowedEffect.READ_ONLY
+    assert ConnectedAppAccess.READ_WRITE.effect is AllowedEffect.READ_WRITE
