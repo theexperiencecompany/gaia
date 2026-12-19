@@ -93,6 +93,11 @@ class TestConnectedAppGrantsRepository:
         assert (await repo.get(idle.id, user_id=USER)).status is ConnectedAppGrantStatus.ACTIVE
         assert (await repo.get(others.id, user_id=OTHER)).status is ConnectedAppGrantStatus.ACTIVE
 
+    async def test_a_grant_last_seen_exactly_at_the_cutoff_is_still_live(self, repo):
+        at_cutoff = await repo.create(_grant(last_seen_at=CUTOFF))
+
+        assert await _revoke(repo) == [at_cutoff.id]
+
     async def test_a_revoked_grant_is_not_revoked_again(self, repo):
         await repo.create(_grant())
         await _revoke(repo)
