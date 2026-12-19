@@ -92,7 +92,7 @@
   kind: sequence/concurrency
   tool: tla-py model
   harm: 'medium - quota spent and events lost on a run that never happens'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_workflow_overlap.py'
 
 - id: 'workflows.overlap_recorded_as_skipped'
   rule: 'An overlapped fire leaves one skipped OVERLAPPED run in history and is not counted as a failure.'
@@ -101,7 +101,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'low - misleading run history and failure alerts'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_workflow_overlap.py'
 
 - id: 'workflows.unpaid_owner_skipped_and_deactivated'
   rule: 'A fire whose owner is not paid does not run, on every trigger type, and the workflow is deactivated rather than re-armed.'
@@ -299,7 +299,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'high - a workflow silently stops firing after an edit'
-  status: 'unchecked'
+  status: 'known-broken:scan-money-scheduling (verification/python-protocols/awaiting_founder/workflows_update_trigger_saga)'
 
 - id: 'workflows.shared_trigger_refcount'
   rule: 'Unregistering one workflow''s or todo''s Composio trigger never deletes a trigger another workflow or todo still references, and a reference-count failure keeps the trigger.'
