@@ -356,7 +356,7 @@ async def narrow_to_read(user_id: str, grant_id: str) -> GrantedApp | None:
         return None
     # Every device too, so a later write consent on one cannot hand write back to another.
     await connected_app_credential_repository.narrow_all_under(grant_id, read_only)
-    registration = found.client.registration.value
+    registration: ConnectedAppRegistrationName = found.client.registration.value
 
     async def report() -> None:
         log.audit("connected app grant narrowed", actor=user_id, resource=grant_id)

@@ -17,7 +17,11 @@ from app.api.authorization_server import authorization_server_routes
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import CONSENT_REQUEST_PARAM
 from app.db.repositories.users import user_repository
-from app.models.connected_app_models import ConnectedAppAccess, ConnectedAppGrantDocument, ConnectedAppRevokeReason
+from app.models.connected_app_models import (
+    ConnectedAppAccess,
+    ConnectedAppGrantDocument,
+    ConnectedAppRevokeReason,
+)
 from app.services.connected_apps import access, consent, grants
 from tests.helpers import users_get
 from tests.refresh_credential_fakes import RotationRetryCache

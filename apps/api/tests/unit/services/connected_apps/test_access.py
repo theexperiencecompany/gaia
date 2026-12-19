@@ -19,7 +19,11 @@ from app.constants.connected_apps import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.users import user_repository
-from app.models.connected_app_models import ConnectedAppAccess, ConnectedAppGrantDocument, ConnectedAppScope
+from app.models.connected_app_models import (
+    ConnectedAppAccess,
+    ConnectedAppGrantDocument,
+    ConnectedAppScope,
+)
 from app.services.connected_apps import access, grants
 from app.services.connected_apps.access import AccessTokenRecord, ConnectedAppPrincipal
 from app.services.connected_apps.grants import IssuedGrant

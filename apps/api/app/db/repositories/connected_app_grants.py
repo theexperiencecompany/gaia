@@ -91,7 +91,9 @@ class ConnectedAppGrantsRepository(
         )
         return revoked[0] if revoked else None
 
-    async def revoke_on_replay(self, grant_id: str, *, at: datetime) -> ConnectedAppGrantDocument | None:
+    async def revoke_on_replay(
+        self, grant_id: str, *, at: datetime
+    ) -> ConnectedAppGrantDocument | None:
         """End an active grant because one of its refresh tokens was replayed, idle or not."""
         revoked = await self._revoke(
             ConnectedAppRevokeReason.REFRESH_REUSE, at, ConnectedAppGrantRow.id == grant_id
@@ -101,7 +103,7 @@ class ConnectedAppGrantsRepository(
     async def active_for_app_locked(
         self, user_id: str, client_id: str
     ) -> ConnectedAppGrantDocument | None:
-        """The user's active grant to one app, row-locked so a concurrent consent waits for this one."""
+        """Read and row-lock the user's active grant to one app, so a concurrent consent waits for it."""
         statement = (
             self._document_select()
             .where(
@@ -132,10 +134,19 @@ class ConnectedAppGrantsRepository(
         return stored, stored.id == grant.id
 
     async def live_for_user(
-        self, user_id: str, *, seen_since: datetime, grant_id: str | None = None, client_id: str | None = None
+        self,
+        user_id: str,
+        *,
+        seen_since: datetime,
+        grant_id: str | None = None,
+        client_id: str | None = None,
     ) -> list[ConnectedAppGrantDocument]:
-        """The user's active grants used since seen_since, newest first; narrowed to one grant or app when given."""
-        where = [ConnectedAppGrantRow.user_id == user_id, GRANT_IS_ACTIVE, ConnectedAppGrantRow.last_seen_at >= seen_since]
+        """List the user's active grants used since seen_since, newest first, optionally for one grant or app."""
+        where = [
+            ConnectedAppGrantRow.user_id == user_id,
+            GRANT_IS_ACTIVE,
+            ConnectedAppGrantRow.last_seen_at >= seen_since,
+        ]
         if grant_id is not None:
             where.append(ConnectedAppGrantRow.id == grant_id)
         if client_id is not None:
@@ -144,13 +155,17 @@ class ConnectedAppGrantsRepository(
 
     async def touch(self, grant_id: str, at: datetime) -> None:
         """Record a use of the grant, which the idle expiry reads."""
-        await self._update_one(ConnectedAppGrantScopes(last_seen_at=at), ConnectedAppGrantRow.id == grant_id)
+        await self._update_one(
+            ConnectedAppGrantScopes(last_seen_at=at), ConnectedAppGrantRow.id == grant_id
+        )
 
     async def set_scopes(
         self, grant_id: str, scopes: list[ConnectedAppScope]
     ) -> ConnectedAppGrantDocument | None:
         return await self._update_one(
-            ConnectedAppGrantScopes(scopes=scopes), ConnectedAppGrantRow.id == grant_id, GRANT_IS_ACTIVE
+            ConnectedAppGrantScopes(scopes=scopes),
+            ConnectedAppGrantRow.id == grant_id,
+            GRANT_IS_ACTIVE,
         )
 
     async def _revoke(

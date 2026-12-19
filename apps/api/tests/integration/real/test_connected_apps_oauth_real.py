@@ -35,7 +35,6 @@ from app.db.repositories.connected_app_clients import connected_app_client_repos
 from app.db.repositories.connected_app_grants import connected_app_grant_repository
 from app.db.repositories.users import user_repository
 from app.models.connected_app_models import (
-    ConnectedAppClientDocument,
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRegistration,

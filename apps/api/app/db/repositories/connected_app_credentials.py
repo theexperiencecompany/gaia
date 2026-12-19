@@ -37,7 +37,9 @@ class ConnectedAppCredentialsRepository(
         """
         return await self._update_one(
             ConnectedAppCredentialUpdate(
-                previous_refresh_token_hash=current_hash, refresh_token_hash=new_hash, last_seen_at=at
+                previous_refresh_token_hash=current_hash,
+                refresh_token_hash=new_hash,
+                last_seen_at=at,
             ),
             ConnectedAppCredentialRow.refresh_token_hash == current_hash,
             _ACTIVE,
@@ -47,12 +49,16 @@ class ConnectedAppCredentialsRepository(
         return await self._find_one(ConnectedAppCredentialRow.refresh_token_hash == token_hash)
 
     async def find_by_previous_hash(self, token_hash: str) -> ConnectedAppCredentialDocument | None:
-        return await self._find_one(ConnectedAppCredentialRow.previous_refresh_token_hash == token_hash)
+        return await self._find_one(
+            ConnectedAppCredentialRow.previous_refresh_token_hash == token_hash
+        )
 
     async def revoke(self, credential_id: str) -> ConnectedAppCredentialDocument | None:
         """End one active credential; None when it was not active."""
         return await self._apply_update(
-            credential_id, ConnectedAppCredentialUpdate(status=ConnectedAppGrantStatus.REVOKED), _ACTIVE
+            credential_id,
+            ConnectedAppCredentialUpdate(status=ConnectedAppGrantStatus.REVOKED),
+            _ACTIVE,
         )
 
     async def has_active_under(self, grant_id: str) -> bool:

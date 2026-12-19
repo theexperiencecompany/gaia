@@ -6,7 +6,11 @@ from unittest.mock import AsyncMock, patch
 from httpx import AsyncClient
 import pytest
 
-from app.models.connected_app_models import ConnectedAppAccess, ConnectedAppGrantDocument, ConnectedAppScope
+from app.models.connected_app_models import (
+    ConnectedAppAccess,
+    ConnectedAppGrantDocument,
+    ConnectedAppScope,
+)
 from app.services.connected_apps.clients import client_identity
 from app.services.connected_apps.consent import (
     AccessNotOffered,

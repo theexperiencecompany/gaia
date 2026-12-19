@@ -66,7 +66,9 @@ async def get_client(client_id: str) -> ConnectedAppClientDocument | None:
         return await connected_app_client_repository.get(client_id)
     fresh_after = datetime.now(UTC) - CIMD_DOCUMENT_TTL
     stored = await connected_app_client_repository.get(client_id)
-    if stored is not None and await connected_app_client_repository.is_fresh(client_id, fresh_after):
+    if stored is not None and await connected_app_client_repository.is_fresh(
+        client_id, fresh_after
+    ):
         return stored
     try:
         metadata = await _fetch_document(client_id)
@@ -132,7 +134,9 @@ def hash_client_secret(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def client_identity(client: ConnectedAppClientDocument, redirect_uri: str | None = None) -> ClientIdentity:
+def client_identity(
+    client: ConnectedAppClientDocument, redirect_uri: str | None = None
+) -> ClientIdentity:
     """Describe an app for the consent page and Settings.
 
     A CIMD app is verified and known by its document's host; a DCR app's name is self-asserted
