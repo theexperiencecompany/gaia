@@ -452,6 +452,10 @@ Each app has its own `.env` file:
 
 Refer to `.env.example` files in each directory for required variables.
 
+## Formal Verification
+
+`verification/` holds model checks that run every interleaving of a protocol's steps, with crashes, and replay them on the real code: claims, locks, dedupe, retries, webhooks, reminders, payments, approvals, bot delivery. Before changing code where two things can run at once or a step can fail halfway, or when `protocol-models`, `formal-ts` or `python-contracts` goes red, read the `formal-verification` skill (`.agents/skills/formal-verification/`). The rules for what "correct" means are in `verification/rules/`.
+
 ## Agent-Driven E2E Testing
 
 To verify a change in the real running app (not just lint/type-check), operate the live stack instead of trusting stdout — use the `driving-gaia` skill (boot the stack, dev-bypass auth, drive API/browser/bots, verify in Postgres), `reading-gaia-logs` to debug a failing run, and `parallel-worktrees` to run branches in parallel.
