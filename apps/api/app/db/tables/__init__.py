@@ -6,6 +6,7 @@ from app.db.tables import (
     billing,
     briefings,
     browser_sandbox,
+    connected_apps,
     content,
     conversations,
     devices,
@@ -26,6 +27,7 @@ from app.db.tables.schema_rules import apply_schema_rules
 TABLE_MODULES = (
     oauth,
     devices,
+    connected_apps,
     memory,
     identity,
     conversations,
