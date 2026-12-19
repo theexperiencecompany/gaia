@@ -252,6 +252,7 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
     assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
     [told] = shown.told
     assert told.id == notification_id(_USER, "browser_handoff", card.handoff_id)
+    assert told.conversation_id == "c1"
     assert [c.channel_type for c in told.channels] == ["push", "whatsapp"]
     # Facts and the live link, never words: GAIA writes the ask.
     assert told.facts == (
