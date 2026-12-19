@@ -924,10 +924,23 @@ NEIGHBOURS_QUERY = """
 query($owner: String!, $name: String!, $base: String!, $head: String!) {
   repository(owner: $owner, name: $name) {
     parents: pullRequests(headRefName: $base, states: [OPEN], first: 20) {
-      nodes { number isCrossRepository isInMergeQueue }
+      totalCount nodes { number isCrossRepository isInMergeQueue }
     }
     children: pullRequests(baseRefName: $head, states: [OPEN], first: 20) {
-      nodes { number isCrossRepository headRefOid }
+      totalCount nodes { number isCrossRepository headRefOid }
+    }
+  }
+}
+"""
+# A native gh stack keeps a merged PR as an entry. Merging one retargets its
+# child to master with no `edited` event (#2188 -> #2193, 2026-12-19), so only
+# the stack still names the child of a PR whose base branch no PR has any more.
+LINKED_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      stackEntry { position }
+      stack { entries(first: 100) { nodes { position pullRequest { number state } } } }
     }
   }
 }
@@ -999,16 +1012,41 @@ def _pull(gh: GitHub, repo: str, number: int) -> tuple[Json, str]:
     return field_of(data, "pullRequest", dict), default
 
 
+def _every_node(repository: Json, key: str) -> list[Json]:
+    connection = field_of(repository, key, dict)
+    nodes = records(connection, "nodes")
+    if field_of(connection, "totalCount", int) > len(nodes):
+        raise GitHubError(
+            f"more open {key} PRs than one page holds: the stack cannot be read whole"
+        )
+    return nodes
+
+
 def _neighbours(gh: GitHub, repo: str, base: str, head: str) -> tuple[list[Json], list[Json]]:
     data = gh.graphql(NEIGHBOURS_QUERY, {**_owner_name(repo), "base": base, "head": head})
     repository = field_of(data, "repository", dict)
-    parents = records(field_of(repository, "parents", dict), "nodes")
-    children = records(field_of(repository, "children", dict), "nodes")
+    parents, children = (_every_node(repository, key) for key in ("parents", "children"))
 
     def same_repo(prs: list[Json]) -> list[Json]:
         return [pr for pr in prs if pr.get("isCrossRepository") is False]
 
     return same_repo(parents), same_repo(children)
+
+
+def _linked_neighbours(gh: GitHub, repo: str, number: int) -> set[int]:
+    """Return the open PRs right below and above number in its native gh stack."""
+    data = gh.graphql(LINKED_QUERY, {**_owner_name(repo), "number": number})
+    pull = field_of(field_of(data, "repository", dict), "pullRequest", dict)
+    entry, stack = pull.get("stackEntry"), pull.get("stack")
+    if not isinstance(entry, dict) or not isinstance(stack, dict):
+        return set()
+    position = field_of(entry, "position", int)
+    adjacent = [
+        field_of(node, "pullRequest", dict)
+        for node in records(field_of(stack, "entries", dict), "nodes")
+        if abs(field_of(node, "position", int) - position) == 1
+    ]
+    return {field_of(pr, "number", int) for pr in adjacent if field_of(pr, "state", str) == "OPEN"}
 
 
 def _contains(gh: GitHub, repo: str, sha: str, descendant: str) -> bool:
@@ -1077,6 +1115,8 @@ def _decide_scope(gh: GitHub, repo: str, number: int, sha: str) -> StackScope:
         decided = stack_scope(stack_position(gh, repo, number, sha))
         if decided.scope is Scope.DEFERRED:
             _post_stack_status(gh, repo, sha, "pending", decided.reason)
+            # A restack that ran before the write saw no deferral: decide again after it.
+            decided = stack_scope(stack_position(gh, repo, number, sha))
     except GitHubError as err:
         warn(
             f"stack-scope: {err} — running full CI, never a deferred run on a fact it could not read"
@@ -1120,7 +1160,10 @@ def cmd_restack(args: list[str]) -> int:
     parents, children = _neighbours(gh, repo, base, head)
     if old_base := os.environ.get("OLD_BASE", ""):
         parents += _neighbours(gh, repo, old_base, head)[0]
-    numbers = sorted({field_of(pr, "number", int) for pr in parents + children} - {number})
+    linked = _linked_neighbours(gh, repo, number)
+    numbers = sorted(
+        ({field_of(pr, "number", int) for pr in parents + children} | linked) - {number}
+    )
     for other in numbers:
         position = stack_position(gh, repo, other)
         if _stack_status(gh, repo, position.head_sha) != "pending":

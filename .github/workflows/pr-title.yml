@@ -73,8 +73,9 @@ jobs:
 
       # `changes.base` is in the payload only on a retarget; absent it is null,
       # which compares equal to ''.
+      # !cancelled(): a child with a bad title still re-runs the parent it stopped covering.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
+        if: "!cancelled() && github.event_name == 'pull_request'"
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -90,7 +91,7 @@ jobs:
       # next: its child closed or retargeted away, a push that drops it from
       # the child, its parent merged, closed or queued.
       - name: Re-run CI on a deferred PR this event made the top or next to merge
-        if: github.event_name == 'pull_request' && github.event.action != 'opened' && github.event.action != 'reopened' && (github.event.action != 'edited' || github.event.changes.base != '')
+        if: "!cancelled() && github.event_name == 'pull_request' && github.event.action != 'opened' && github.event.action != 'reopened' && (github.event.action != 'edited' || github.event.changes.base != '')"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

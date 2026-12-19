@@ -1982,6 +1982,19 @@ def test_a_deferred_stacked_pr_says_why_its_gate_never_reports(
     out = capsys.readouterr().out
     assert "CI is deferred (stacked below #3;" in out
     assert "still running: `mise ci:watch" not in out
+    # A push the child still contains is deferred again.
+    assert "push to run it now" not in out
+
+
+def test_a_deferral_from_a_superseded_run_does_not_stop_the_run_that_replaced_it(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A reopen starts run 100 on the same head; run 99's deferral is history.
+    fake = wire(FakeGh(checks=[PASSED_CHECK]))
+    fake.statuses = [DEFERRED_STATUS]
+    fake.workflow_runs = [ci_run(99, "completed", "success"), ci_run(100, "in_progress")]
+    run_cli(monkeypatch, ["--json", "--compact", "--no-stack"])
+    assert json.loads(capsys.readouterr().out)["deferred"] is None
 
 
 def test_a_watch_on_a_deferred_pr_stops_at_once_instead_of_waiting_out_its_budget(

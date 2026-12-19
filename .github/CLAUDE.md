@@ -342,7 +342,9 @@ merged, closed or queued, the top, forks, and any run whose stack facts or
 status write failed. pr-title.yml's `runner.py restack` re-runs a deferred PR's
 latest run in full on the event that makes it the top or next to merge (its
 child closed, retargeted away or pushed without it; its parent merged, closed or
-enqueued), and the re-run's detect decides again from the live API. The merge
+enqueued), and the re-run's detect decides again from the live API. Merging a
+native `gh stack` PR retargets its child to `master` with no event on the child,
+so restack also reads the PRs next to the closed one in its `gh stack`. The merge
 queue is untouched: a PR is enqueued only with a real `quality-gate`, and
 every PR is tested in full there.
 

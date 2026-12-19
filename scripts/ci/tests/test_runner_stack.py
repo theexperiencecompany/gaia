@@ -51,6 +51,10 @@ class Stack:
     statuses: dict[str, str] = field(default_factory=dict)
     runs: dict[str, list[dict[str, object]]] = field(default_factory=dict)
     broken: str = ""
+    # A PR that closes the moment a pending deferral is written (a race with restack).
+    closes_on_pending: int | None = None
+    # The native gh stack, bottom first; None for a chain of bases never linked.
+    linked: list[int] | None = field(default_factory=lambda: [1, 2, 3])
 
     def pr(self, number: int) -> Pr:
         return next(p for p in self.prs if p.number == number)
@@ -70,6 +74,8 @@ class Stack:
             return Reply(502, {"message": "bad gateway"})
         assert isinstance(req.body, dict)
         variables = req.body["variables"]
+        if "stackEntry" in str(req.body["query"]):
+            return Reply(200, {"data": {"repository": {"pullRequest": self._stack_of(variables)}}})
         if "number" in variables:
             pr = self.pr(int(variables["number"]))
             node = {
@@ -82,18 +88,37 @@ class Stack:
             repo = {"defaultBranchRef": {"name": DEFAULT}, "pullRequest": node}
             return Reply(200, {"data": {"repository": repo}})
         live = [p for p in self.prs if p.is_open]
-        parents = [
+        parents: list[dict[str, object]] = [
             {"number": p.number, "isCrossRepository": p.fork, "isInMergeQueue": p.queued}
             for p in live
             if p.head == variables["base"]
         ]
-        children = [
+        children: list[dict[str, object]] = [
             {"number": p.number, "isCrossRepository": p.fork, "headRefOid": p.sha}
             for p in live
             if p.base == variables["head"]
         ]
-        repo = {"parents": {"nodes": parents}, "children": {"nodes": children}}
+        repo = {"parents": page(parents), "children": page(children)}
         return Reply(200, {"data": {"repository": repo}})
+
+    def _stack_of(self, variables: dict[str, object]) -> dict[str, object]:
+        number = int(str(variables["number"]))
+        if self.linked is None or number not in self.linked:
+            return {"stackEntry": None, "stack": None}
+        entries = [
+            {
+                "position": position,
+                "pullRequest": {
+                    "number": n,
+                    "state": "OPEN" if self.pr(n).is_open else "MERGED",
+                },
+            }
+            for position, n in enumerate(self.linked, start=1)
+        ]
+        return {
+            "stackEntry": {"position": self.linked.index(number) + 1},
+            "stack": {"entries": {"nodes": entries}},
+        }
 
     def _compare(self, req: Request) -> Reply:
         if self.broken == "compare":
@@ -114,10 +139,17 @@ class Stack:
             return Reply(403, {"message": "Resource not accessible by integration"})
         assert isinstance(req.body, dict)
         self.statuses[req.path.rsplit("/", 1)[1]] = str(req.body["state"])
+        if req.body["state"] == "pending" and self.closes_on_pending is not None:
+            self.pr(self.closes_on_pending).is_open = False
         return Reply(201, {})
 
     def _runs(self, req: Request) -> Reply:
         return Reply(200, {"workflow_runs": self.runs.get(req.query["head_sha"], [])})
+
+
+def page(nodes: list[dict[str, object]]) -> dict[str, object]:
+    """Answer a connection the way GitHub does with first: 20."""
+    return {"totalCount": len(nodes), "nodes": nodes[:20]}
 
 
 def scope(github: FakeGitHub, stack: Stack, number: int, tmp_path: Path) -> dict[str, str]:
@@ -143,6 +175,10 @@ def restack(
 
 def reruns(github: FakeGitHub) -> list[str]:
     return [r.path.split("/")[-2] for r in github.requests if r.path.endswith("/rerun")]
+
+
+DEFERRED_B = {"b" * 40: "pending"}
+B_RUN = {"b" * 40: [{"id": 22, "status": "completed"}]}
 
 
 # --- stack-scope: who is deferred --------------------------------------------
@@ -215,6 +251,27 @@ def test_any_fact_it_cannot_read_or_write_means_a_full_run(
     assert scope(github, stack, 2, tmp_path)["scope"] == "full"
 
 
+def test_a_child_closing_while_the_deferral_is_written_leaves_the_pr_full(
+    github: FakeGitHub, tmp_path: Path
+) -> None:
+    # The close's restack read no pending status yet, so this run is the last chance.
+    stack = Stack(closes_on_pending=3)
+    assert scope(github, stack, 2, tmp_path)["scope"] == "full"
+    assert stack.statuses["b" * 40] == "success"
+
+
+def test_more_children_than_one_page_runs_full_and_restack_fails_loud(
+    github: FakeGitHub, tmp_path: Path
+) -> None:
+    stack = Stack(statuses=dict(DEFERRED_B), runs=dict(B_RUN))
+    stack.prs += [Pr(100 + i, "b", f"x{i}", f"{i:040x}") for i in range(20)]
+    assert scope(github, stack, 2, tmp_path)["scope"] == "full"
+    stack.statuses = dict(DEFERRED_B)
+    proc = restack(github, stack, 1)
+    assert proc.returncode == 1
+    assert "::error::" in proc.stderr
+
+
 def test_a_full_run_clears_the_deferral_an_earlier_run_left(
     github: FakeGitHub, tmp_path: Path
 ) -> None:
@@ -225,9 +282,6 @@ def test_a_full_run_clears_the_deferral_an_earlier_run_left(
 
 
 # --- restack: every event that makes a deferred PR the top or next to merge ---
-
-DEFERRED_B = {"b" * 40: "pending"}
-B_RUN = {"b" * 40: [{"id": 22, "status": "completed"}]}
 
 
 def test_closing_the_child_reruns_the_deferred_parent(github: FakeGitHub) -> None:
@@ -252,12 +306,19 @@ def test_a_child_push_that_drops_the_parent_reruns_it(github: FakeGitHub) -> Non
     assert reruns(github) == ["22"], proc.stdout + proc.stderr
 
 
-@pytest.mark.parametrize("parent_event", ["merged", "queued"])
+@pytest.mark.parametrize("parent_event", ["merged", "merged-unlinked", "queued"])
 def test_the_parent_merging_or_queueing_reruns_the_deferred_child(
     github: FakeGitHub, parent_event: str
 ) -> None:
     stack = Stack(statuses=dict(DEFERRED_B), runs=dict(B_RUN))
     if parent_event == "merged":
+        # GitHub retargets a native stack's child to master as the parent merges
+        # (#2188 -> #2193 at 17:54:25 on 2026-12-19), so no PR has a as its base.
+        stack.pr(1).is_open = False
+        stack.pr(2).base = DEFAULT
+    elif parent_event == "merged-unlinked":
+        # A chain of bases never linked with gh stack keeps its base branch.
+        stack.linked = None
         stack.pr(1).is_open = False
     else:
         stack.pr(1).queued = True
@@ -271,6 +332,15 @@ def test_a_still_covered_deferred_pr_is_left_alone(github: FakeGitHub) -> None:
     proc = restack(github, stack, 3)
     assert reruns(github) == [], proc.stdout + proc.stderr
     assert "stays deferred" in proc.stdout
+
+
+def test_a_closed_deferred_pr_in_the_stack_is_never_rerun(github: FakeGitHub) -> None:
+    # #2 was abandoned while deferred; closing #3 must not spend a full run on it.
+    stack = Stack(statuses=dict(DEFERRED_B), runs=dict(B_RUN))
+    stack.pr(2).is_open = False
+    stack.pr(3).is_open = False
+    proc = restack(github, stack, 3)
+    assert reruns(github) == [], proc.stdout + proc.stderr
 
 
 def test_a_pr_that_was_never_deferred_is_never_rerun(github: FakeGitHub) -> None:

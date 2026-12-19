@@ -1464,7 +1464,8 @@ def state_advice(report: dict, branch: str) -> list[str]:
         advice.append(
             f"CI is deferred ({report['deferred']}): no lane ran and quality-gate stays "
             "unreported. It re-runs in full by itself once the PR stacked on it closes, is "
-            "retargeted or drops it, or its parent merges or is queued; push to run it now."
+            "retargeted or drops it, or its parent merges or is queued. A push runs it now only "
+            "if the PR stacked on it does not contain the new head."
         )
     elif counts["pending"]:
         advice.append(
@@ -1649,7 +1650,13 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
         for s in statuses
         if s.get("context") == STACK_STATUS_CONTEXT and s.get("state") == "pending"
     ]
-    report["deferred"] = deferral[0] if deferral and counts["pending"] == 1 else None
+    # Read from the live checks: a superseded run's deferral says nothing about its successor.
+    live_deferral = any(
+        c["name"] == STACK_STATUS_CONTEXT and c["status"] == "pending" for c in checks
+    )
+    report["deferred"] = (
+        deferral[0] if deferral and live_deferral and counts["pending"] == 1 else None
+    )
     # On a push past its gate, what still runs is the deploy, rollback included.
     report["gate_passed"] = (
         bool(gate.required)

@@ -106,7 +106,9 @@ def test_every_event_that_can_end_a_deferral_runs_restack(title_workflow: Workfl
         assert f"github.event.action != '{skipped}'" in step["if"]
     assert BASE_CHANGE_GUARD in step["if"]
     (checkout,) = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout")]
-    assert checkout["if"] == "github.event_name == 'pull_request'"
+    assert checkout["if"] == "!cancelled() && github.event_name == 'pull_request'"
+    # A child with a bad title must still re-run the parent it stopped covering.
+    assert step["if"].startswith("!cancelled() && ")
     assert job["permissions"]["statuses"] == "read"
 
 
