@@ -18,7 +18,7 @@
     "amqplib": "^0.10.9",
     "discord.js": "^14.26.5",
     "grammy": "^1.44.0",
-    "hono": "^4.13.14",
+    "hono": "^4.13.16",
     "spectrum-ts": "^12.7.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.7",
