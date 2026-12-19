@@ -17,7 +17,6 @@ from urllib.parse import quote
 import uuid
 
 from sqlalchemy import delete, func, insert, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.cache import DEVICE_MANIFEST_CACHE_PREFIX, ONE_DAY_TTL
 from app.constants.device_bridge import (
@@ -663,15 +662,12 @@ async def enqueue_device_server_warmup(
     )
 
 
-async def _device_server_integration_ids(session: AsyncSession, device_id: str) -> list[str]:
-    """Integration ids of every MCP server a device exposes (for revoke teardown)."""
-    return list(
-        (
-            await session.execute(
-                select(DeviceMCPServer.integration_id).where(DeviceMCPServer.device_id == device_id)
-            )
-        ).scalars()
+async def _device_server_integration_ids(device_id: str) -> list[str]:
+    """Integration ids of every MCP server a device exposes, read in the open unit of work."""
+    rows = await current_unit().execute(
+        select(DeviceMCPServer.integration_id).where(DeviceMCPServer.device_id == device_id)
     )
+    return [str(integration_id) for integration_id in rows.scalars()]
 
 
 @unit_of_work
@@ -679,9 +675,7 @@ async def _revoke_with_integrations(user_id: str, device_id: str) -> bool:
     """Mark the device revoked and drop its server integrations together; False when the user holds no such device."""
     if await bridge_device_repository.revoke(device_id, user_id=user_id) is None:
         return False
-    async with get_db_session() as session:
-        integration_ids = await _device_server_integration_ids(session, device_id)
-    for integration_id in integration_ids:
+    for integration_id in await _device_server_integration_ids(device_id):
         await integration_repository.delete(integration_id)
     return True
 
