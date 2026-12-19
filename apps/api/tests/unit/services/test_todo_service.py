@@ -225,8 +225,11 @@ def mock_todo_repo():
     with (
         patch("app.services.todos.todo_service.todo_repository") as repo,
         patch("app.services.todos.thread_expiry.todo_repository", repo),
-        patch("app.services.todos.thread_expiry.record_todo_activity", new_callable=AsyncMock),
+        patch(
+            "app.services.todos.thread_expiry.record_todo_activity", new_callable=AsyncMock
+        ) as thread_activity,
     ):
+        repo.thread_activity = thread_activity
         repo.create = AsyncMock()
         repo.get = AsyncMock(return_value=None)
         repo.update = AsyncMock(return_value=None)
@@ -2763,6 +2766,10 @@ class TestAReopenedTrackedTodoIsOpenAgain:
 
         restarted = mock_todo_repo.update.await_args_list[-1].kwargs["update"].expires_at
         assert before + timedelta(days=7) <= restarted <= datetime.now(UTC) + timedelta(days=7)
+        assert mock_todo_repo.thread_activity.await_args.args[2:] == (
+            TodoActivityEvent.EXPIRY_CHANGED,
+            f"reopened: expires {restarted.isoformat()} unless a reply is owed",
+        )
 
     async def test_a_bulk_reopen_settles_only_the_tracked_todos_it_reopened(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reopen_seams
