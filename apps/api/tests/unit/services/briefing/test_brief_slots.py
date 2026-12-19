@@ -247,12 +247,25 @@ class TestProblems:
         assert slot_problems("message", "Three 1:1s, then a demo.", values) == []
         assert slot_problems("message", "Two 2:1s.", values) != []
 
+    @pytest.mark.regression
     def test_a_title_figure_said_as_a_possessive_is_the_same_figure(self) -> None:
         """Replay (Dec 16): "Mem0's" was refused as a figure, sending the Dec 13 and 14 voices back."""
         values = SlotValues(facts={1: BriefFact(title="Mem0 security notice")}, counts={})
 
         assert slot_problems("message", "Mem0's notice, and Mem0’s keys.", values) == []
         assert slot_problems("message", "Mem1's notice.", values) != []
+
+    def test_a_possessive_title_word_and_an_app_named_in_other_case_are_the_same_figure(
+        self,
+    ) -> None:
+        """Regression: "Mem0's" in a title and "context7" for an unread "Context7" were refused as figures."""
+        values = SlotValues(
+            facts={1: BriefFact(title="Mem0's security notice")}, counts={}, unread=("Context7",)
+        )
+
+        assert (
+            slot_problems("message", "Mem0's notice; I couldn't read context7 today.", values) == []
+        )
 
     def test_a_typed_web_address_is_named(self) -> None:
         problems = slot_problems("message", "open https://linear.app/acme now", _VALUES)
