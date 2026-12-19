@@ -4,8 +4,6 @@ from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
 
-from app.constants.briefing import BriefOutcome
-
 
 class GroupState(StrEnum):
     """What every item of a composed group is: waiting on the user, done, or still running."""
@@ -42,11 +40,6 @@ class ItemState(StrEnum):
         """Whether the item waits on the reader: their own asks and work that failed."""
         return self.group is GroupState.NEEDS_YOU
 
-    @property
-    def unsaid_outcome(self) -> BriefOutcome:
-        """Return the outcome an item gets when its producer named none."""
-        return _UNSAID_OUTCOMES[self]
-
 
 _LABELS: Mapping[ItemState, str] = MappingProxyType(
     {
@@ -64,15 +57,5 @@ _GROUPS: Mapping[ItemState, GroupState | None] = MappingProxyType(
         ItemState.LOOKBACK: GroupState.DONE,
         ItemState.GAIA: GroupState.IN_PROGRESS,
         ItemState.NOTE: None,
-    }
-)
-# Done work finished, GAIA's open work started, the rest changed.
-_UNSAID_OUTCOMES: Mapping[ItemState, BriefOutcome] = MappingProxyType(
-    {
-        ItemState.LOOKBACK: BriefOutcome.FINISHED,
-        ItemState.GAIA: BriefOutcome.STARTED,
-        ItemState.NOTE: BriefOutcome.CHANGED,
-        ItemState.YOU: BriefOutcome.CHANGED,
-        ItemState.FAILED: BriefOutcome.CHANGED,
     }
 )
