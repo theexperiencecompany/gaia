@@ -300,6 +300,9 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         ("old", True),
         ("ENG-1", False),
     ]
+    rules = scout_service.rules_of
+    assert isinstance(rules, AsyncMock)
+    rules.assert_awaited_once_with(USER_ID)
 
 
 class TestWhatChangedSinceTheLastBrief:

@@ -30,6 +30,7 @@ from app.db.redis import redis_cache
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
 from app.models.brief_payload_models import UnreadSource
+from app.models.brief_preference_models import BriefAppPreferenceDocument, BriefPreferenceKind
 from app.models.payment_models import PlanType
 from app.models.playbook_models import ToolStep
 from app.models.scout_models import (
@@ -866,6 +867,23 @@ class TestWhatEachScoutIsHanded:
         await service.run_scouts(USER)
 
         scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), [])
+
+    async def test_a_learn_is_handed_only_its_own_apps_rules(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rules = [
+            BriefAppPreferenceDocument(
+                user_id=USER_ID, integration_id=app, kind=BriefPreferenceKind.ONLY, rule=rule
+            )
+            for app, rule in (("linear", "my issues"), ("slack", "DMs"))
+        ]
+        rules_of = AsyncMock(return_value=rules)
+        monkeypatch.setattr(turn, "rules_of", rules_of)
+
+        await service.run_scouts(USER)
+
+        rules_of.assert_awaited_once_with(USER_ID)
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), ["only: my issues"])
 
     async def test_a_user_with_no_profile_learns_as_nobody_in_utc(self, scouts: Scouts) -> None:
         bare = UserDocument(id=USER_ID, email="a@b.c", name=None, timezone=None)
