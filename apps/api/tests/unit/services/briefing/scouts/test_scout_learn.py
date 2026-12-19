@@ -138,7 +138,8 @@ class Apps:
 def apps(monkeypatch: pytest.MonkeyPatch) -> Iterator[Apps]:
     found = Apps()
 
-    async def decide(_run: object, prompt: str) -> LearnAnswer:
+    async def decide(run: object, prompt: str) -> LearnAnswer:
+        assert isinstance(run, learn._Run)
         found.prompts.append(prompt)
         return found.decided
 
