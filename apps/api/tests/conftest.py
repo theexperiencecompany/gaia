@@ -253,6 +253,12 @@ class _FenceAsyncRedis:
 
 _fence_redis_client = _FenceAsyncRedis()
 
+
+async def _fence_arq_pool(*_args: object, **_kwargs: object) -> ArqRedis:
+    """Serve the ARQ pool from a fresh in-process fakeredis instead of arq's 5 x 1 s connect retries."""
+    return ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
+
+
 # Only fence Redis when real services are NOT available. When
 # USE_REAL_SERVICES=1 the CI service containers are running Postgres/Redis and
 # integration/e2e/service tests should reach them.
@@ -264,6 +270,7 @@ _infra_patches = (
             "app.db.redis.TimedRedis.from_url",
             return_value=_fence_redis_client,
         ),
+        patch("arq.create_pool", new_callable=AsyncMock, side_effect=_fence_arq_pool),
     ]
 )
 

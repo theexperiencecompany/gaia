@@ -8,6 +8,7 @@ repo-scanning invariant tests (git ls-files, assert offenders == []).
 from __future__ import annotations
 
 import ast
+import functools
 import importlib
 import logging
 import os
@@ -85,6 +86,7 @@ def test_the_configurable_key_matches_langgraphs() -> None:
     assert CONFIGURABLE_KEY == CONF
 
 
+@functools.cache
 def _calls(path: Path) -> list[ast.Call]:
     return [node for node in ast.walk(ast.parse(path.read_text())) if isinstance(node, ast.Call)]
 

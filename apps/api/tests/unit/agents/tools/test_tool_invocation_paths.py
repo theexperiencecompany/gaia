@@ -13,6 +13,7 @@ record back.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -88,6 +89,7 @@ WORKFLOW_ID = "wf-paths"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
 
+@functools.cache
 def _invoking_sites() -> list[tuple[str, str]]:
     sites: list[tuple[str, str]] = []
     for path in sorted(APP.rglob("*.py")):
