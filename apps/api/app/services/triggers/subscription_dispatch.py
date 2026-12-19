@@ -30,6 +30,7 @@ from app.constants.todos import (
     TodoCompleter,
 )
 from app.constants.trigger_gates import GateOwner
+from app.constants.triggers import GMAIL_THREAD_MAIL_TRIGGER_NAMES
 from app.db.redis import redis_cache
 from app.db.repositories.todos import todo_repository
 from app.models.notification.details_models import TodoTriggerFiredNotification
@@ -50,6 +51,7 @@ from app.models.trigger_subscription_models import (
 from app.services.analytics_service import capture
 from app.services.conversation.tell import tell_user
 from app.services.todo_activity import record_todo_activity
+from app.services.todos.thread_expiry import restart_quiet_week
 from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
@@ -483,6 +485,9 @@ async def _perform_action(
         f"{subscription.trigger_name} matched; action: {subscription.action.value}{note}",
     )
     try:
+        # An email on a mail-thread todo's thread restarts its quiet week; an account event does not.
+        if subscription.trigger_name in GMAIL_THREAD_MAIL_TRIGGER_NAMES:
+            await restart_quiet_week(todo, datetime.now(UTC), because="new mail on the thread")
         match subscription.action:
             case SubscriptionAction.EXECUTE:
                 await _execute(

@@ -8,7 +8,7 @@ and the ProjectService guards.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -222,7 +222,14 @@ def _make_project_doc(
 
 @pytest.fixture
 def mock_todo_repo():
-    with patch("app.services.todos.todo_service.todo_repository") as repo:
+    with (
+        patch("app.services.todos.todo_service.todo_repository") as repo,
+        patch("app.services.todos.thread_expiry.todo_repository", repo),
+        patch(
+            "app.services.todos.thread_expiry.record_todo_activity", new_callable=AsyncMock
+        ) as thread_activity,
+    ):
+        repo.thread_activity = thread_activity
         repo.create = AsyncMock()
         repo.get = AsyncMock(return_value=None)
         repo.update = AsyncMock(return_value=None)
@@ -2739,6 +2746,30 @@ class TestAReopenedTrackedTodoIsOpenAgain:
             FAKE_TODO_ID, FAKE_USER_ID, TodoActivityEvent.REOPENED, "via UI"
         )
         reopen_seams.sync.assert_called_once_with(FAKE_USER_ID)
+
+    async def test_reopening_a_mail_thread_restarts_its_quiet_week_on_every_path(
+        self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reopen_seams
+    ):
+        """Regression: only the agent's create path reset a reopened thread's expiry, so the app's untick expired it at once."""
+        thread = _tracked(FAKE_TODO_ID, completed=True).model_copy(
+            update={"external_ref": ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")}
+        )
+        mock_todo_repo.find_by_ids = AsyncMock(return_value=[thread])
+        mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
+        mock_todo_repo.update = AsyncMock(return_value=_tracked(FAKE_TODO_ID, completed=False))
+        before = datetime.now(UTC)
+
+        with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered):
+            await TodoService.update_todo(
+                FAKE_TODO_ID, TodoUpdateRequest(completed=False), FAKE_USER_ID
+            )
+
+        restarted = mock_todo_repo.update.await_args_list[-1].kwargs["update"].expires_at
+        assert before + timedelta(days=7) <= restarted <= datetime.now(UTC) + timedelta(days=7)
+        assert mock_todo_repo.thread_activity.await_args.args[2:] == (
+            TodoActivityEvent.EXPIRY_CHANGED,
+            f"reopened: expires {restarted.isoformat()} unless a reply is owed",
+        )
 
     async def test_a_bulk_reopen_settles_only_the_tracked_todos_it_reopened(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reopen_seams

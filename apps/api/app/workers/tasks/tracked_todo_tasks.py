@@ -96,6 +96,7 @@ from app.services.todos.open_state import (
     parked_check_at,
     spread_offset,
 )
+from app.services.todos.thread_expiry import has_expired
 from app.services.todos.todo_notifications import todo_link
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
@@ -801,11 +802,11 @@ async def _skip_reason(
 
     # Skip expired todos — let maintenance sweep handle gracefully. Clearing the
     # schedule stops the safety net re-queueing this skip every 30 minutes.
-    if doc.expires_at and doc.expires_at <= datetime.now(UTC):
+    if has_expired(doc, datetime.now(UTC)):
         log.info(
             "tracked_todo.execute_expired",
             todo_id=todo_id,
-            expires_at=doc.expires_at.isoformat(),
+            expires_at=doc.expires_at.isoformat() if doc.expires_at else None,
         )
         if doc.scheduled_at is not None:
             await todo_repository.update(
@@ -815,7 +816,9 @@ async def _skip_reason(
                 todo_id,
                 doc.user_id,
                 TodoActivityEvent.RUN_SKIPPED,
-                f"not run: the todo expired at {doc.expires_at.isoformat()}",
+                f"not run: the todo expired at {doc.expires_at.isoformat()}"
+                if doc.expires_at
+                else "not run: the todo expired",
             )
         return f"expired:{todo_id}"
 

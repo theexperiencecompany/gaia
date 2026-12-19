@@ -71,6 +71,7 @@ from app.services.todos.errors import (
     TrackedTodoWorkflowError,
 )
 from app.services.todos.external_ref_watch import release_watches, watch_external_ref
+from app.services.todos.thread_expiry import restart_quiet_week
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.user_todos_fs import schedule_user_todos_sync
 from app.utils.auth_utils import require_owner
@@ -297,7 +298,10 @@ async def reopening_todos(
                 if todo_id in still_completed:
                     await release_watches(todo_id, user_id, watches)
         raise
-    reopened_tracked = [todo.id for todo in todos if todo.completed and todo.vfs_path]
+    reopened = [todo for todo in todos if todo.completed]
+    for todo in reopened:
+        await restart_quiet_week(todo, datetime.now(UTC), because="reopened")
+    reopened_tracked = [todo.id for todo in reopened if todo.vfs_path]
     for todo_id in reopened_tracked:
         await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, detail)
     if reopened_tracked:
