@@ -415,8 +415,8 @@ def _check_required_args(
         )
 
 
-def required_args(tool: BaseTool) -> set[str]:
-    """Return the arg names a tool cannot be called without, from its own call schema.
+def call_schema(tool: BaseTool) -> JsonSchemaNode:
+    """Return the tool's own call schema, with its required list and property map.
 
     tool.args is only the property map; the required list lives one
     level up, on the schema that tool_call_schema renders. langchain hands
@@ -430,7 +430,12 @@ def required_args(tool: BaseTool) -> set[str]:
         rendered = schema.model_json_schema()
     else:
         rendered = schema.schema()
-    return set(JsonSchemaNode.model_validate(rendered).required or [])
+    return JsonSchemaNode.model_validate(rendered)
+
+
+def required_args(tool: BaseTool) -> set[str]:
+    """Return the arg names a tool cannot be called without, from its own call schema."""
+    return set(call_schema(tool).required or [])
 
 
 def _check_ask_slot(slot: Mapping[str, object], where: str, walk: _Walk) -> None:
