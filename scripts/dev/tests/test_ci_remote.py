@@ -2139,6 +2139,30 @@ def test_a_superseded_runs_failed_gate_does_not_stop_the_watch(
     assert "FAIL" not in capsys.readouterr().out
 
 
+def test_a_running_jobs_own_red_status_still_stops_the_watch(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lane posts its statuses before it ends; a sibling job starting later must not hide them."""
+    lane = dict(
+        PENDING_CHECK,
+        name="lint-node",
+        html_url="https://github.com/o/r/actions/runs/99/job/1300",
+        started_at="2026-12-18T23:10:00Z",
+    )
+    later = dict(
+        PENDING_CHECK,
+        name="coverage",
+        html_url="https://github.com/o/r/actions/runs/99/job/1500",
+        started_at="2026-12-18T23:12:00Z",
+    )
+    fake = SequencedGh([[lane, later]], run_polls=[[ci_run(99, "in_progress")]], job_log="")
+    fake.statuses = [dict(BIOME_STATUS, updated_at="2026-12-18T23:11:00Z")]
+    wire(fake)
+
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 1
+    assert fake.check_polls == 1
+
+
 def test_a_rerun_jobs_older_attempt_status_does_not_stop_the_watch(
     wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

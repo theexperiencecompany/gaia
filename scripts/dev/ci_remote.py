@@ -374,6 +374,11 @@ def run_id_of(url: str | None) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def job_id_of(url: str | None) -> int | None:
+    match = JOB_ID_RE.search(url or "")
+    return int(match.group(1)) if match else None
+
+
 def superseded_runs(runs: list[tuple[int, int]]) -> set[int]:
     """Return the run ids a newer run of the same workflow replaced, from (run id, workflow id) pairs.
 
@@ -411,24 +416,24 @@ def live_checks(raw: list[dict], workflow_runs: list[dict], gate: MergeGate) -> 
 
 
 def rerun_attempt_status(row: dict, raw: list[dict], workflow_runs: list[dict]) -> bool:
-    """Return whether a commit status predates a job of its live run that (re)started after it.
+    """Return whether a commit status links to a job its live run has since replaced.
 
-    A re-run keeps the run id and the old attempt's statuses, so a red one would read
-    as the verdict of a job still running; that job's own check reports for it instead.
+    A re-run keeps the run id and the old attempt's statuses but gives every job a new
+    id, so a red one would read as the verdict of a job running again; that job's own
+    check reports for it instead. A status from a job still listed is kept.
     """
     if (row.get("app") or {}).get("slug") != STATUS_APP:
         return False
     run_id = run_id_of(row.get("html_url"))
     if run_id not in {run["id"] for run in workflow_runs if run["status"] != "completed"}:
         return False
-    posted = row.get("completed_at") or ""
-    return any(
-        (check.get("app") or {}).get("slug") != STATUS_APP
-        and run_id_of(check.get("html_url")) == run_id
-        and check.get("status") != "completed"
-        and (check.get("started_at") or posted) >= posted
+    current_jobs = {
+        job_id_of(check.get("html_url"))
         for check in raw
-    )
+        if (check.get("app") or {}).get("slug") != STATUS_APP
+        and run_id_of(check.get("html_url")) == run_id
+    }
+    return job_id_of(row.get("html_url")) not in current_jobs
 
 
 def status_checks(statuses: list[dict]) -> list[dict]:
@@ -527,7 +532,6 @@ def normalize(runs: list[dict], gate: MergeGate) -> list[Check]:
         else:
             status = CONCLUSION_MAP.get(conclusion, "error")
         url = run.get("html_url") or ""
-        job_match = JOB_ID_RE.search(url)
         name = run.get("name", "?")
         run_id = run_id_of(url)
         out.append(
@@ -537,7 +541,7 @@ def normalize(runs: list[dict], gate: MergeGate) -> list[Check]:
                 status=status,
                 url=run.get("html_url"),
                 run_id=run_id,
-                job_id=int(job_match.group(1)) if job_match else None,
+                job_id=job_id_of(url),
                 started_at=run.get("started_at"),
                 completed_at=run.get("completed_at"),
                 blocks_merge=gate.blocks(name, run_id),
