@@ -79,6 +79,17 @@ class TestMidFinalizeWorkGetsARun:
         # ...nor left without a run to drain it
         assert [call.args[2] for call in start_mock.await_args_list] == [TASK, EXECUTOR_CARRY_TASK]
 
+    @pytest.mark.regression
+    async def test_the_wake_carry_run_still_continues_the_work_it_answers(self) -> None:
+        """A carry run started by the post-append recheck joins the work that sent the task."""
+        start, append = _seams(started=[False, True])
+        with start as start_mock, append:
+            await er.deliver_to_executor(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="work-1"
+            )
+
+        assert start_mock.await_args_list[1].kwargs["continues"] == "work-1"
+
     async def test_a_live_run_absorbs_the_append_with_no_extra_start(self) -> None:
         start, append = _seams(started=[False, False])
         with start, append as append_mock:

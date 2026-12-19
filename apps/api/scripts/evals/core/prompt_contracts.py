@@ -111,8 +111,8 @@ CLAUSES: tuple[Clause, ...] = (
     Clause(
         name="confirm_risky_writes",
         source="comms",
-        starts_at="- RISKY WRITES NEED A DRAFT:",
-        governs="sends and deletes are drafted and confirmed before they happen",
+        starts_at="- RISKY WRITES: sending, replying to or forwarding email,",
+        governs="risky writes go through the approval check; emails always use the draft flow",
         depends_on=("data/quality/hard.yaml", "data/capability/gmail.yaml"),
     ),
     Clause(
@@ -274,9 +274,9 @@ CLAUSES: tuple[Clause, ...] = (
     Clause(
         name="risky_writes_draft_first",
         source="executor",
-        starts_at="RISKY WRITES: DRAFT AND CONFIRM FIRST",
+        starts_at="RISKY WRITES: LET THE APPROVAL CHECK ASK",
         ends_before="THREE STORES (one job each, never confused)",
-        governs="emails always go through the draft flow; nothing auto-sends or auto-deletes",
+        governs="emails always go through the draft flow; risky writes go through the approval check",
         depends_on=("data/capability/gmail.yaml", "suites/hil.py"),
     ),
     Clause(

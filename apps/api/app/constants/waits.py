@@ -55,7 +55,5 @@ RESUME_WAITER_RETRY_DELAY: Final = timedelta(seconds=30)
 WAIT_MET_TRIGGER: Final = "gaia_wait_met"
 #: The trigger name of the run its question's answer continues, on the thread that asked.
 QUESTION_ANSWERED_TRIGGER: Final = "gaia_question_answered"
-#: How long a yes to GAIA's question still confirms an irreversible action (a send, a payment, a delete).
-IRREVERSIBLE_CONFIRM_WINDOW: Final = timedelta(hours=1)
 #: The workflow run context key carrying why the run was started.
 WAIT_MET_CONTEXT_KEY: Final = "wait_met"

@@ -74,9 +74,10 @@ Before creating, collect:
 - Avoid duplicates
 
 ### Step 3: Create Issue
-Call GITHUB_CREATE_AN_ISSUE with all gathered info.
+Call GITHUB_CREATE_AN_ISSUE with all gathered info; the approval check asks the user
+before it creates.
 
-### Step 4: Present Confirmation
+### Step 4: Report the Issue
 Show user:
 - Issue number (#123)
 - Full URL to issue
@@ -125,7 +126,7 @@ Other approaches considered
 ```
 
 ## Important Rules
-1. **Confirm before creating** - Show user the issue first
+1. **Prepare the issue** - Resolve the repository, title, body, labels and assignee before calling the tool
 2. **Use templates** - Follow bug report / feature request formats
 3. **Add relevant labels** - Helps with triage
 4. **Be descriptive** - Include all relevant details

@@ -1,6 +1,6 @@
 ---
 name: gmail-draft-send
-description: Create and send Gmail emails using draft-first workflow. Always draft first, get user approval, then send.
+description: Create and send Gmail emails using draft-first workflow. Always draft first; the approval check asks before sending.
 target: gmail_agent
 ---
 
@@ -94,28 +94,30 @@ Following up on our discussion yesterday...
 Best regards
 ```
 
-**Always ask for confirmation:**
-- "Would you like me to send this?"
-- "Shall I proceed with sending?"
-- "Does this look good?"
+Do not ask the user to confirm in prose when the approval check is active: it asks when
+`GMAIL_SEND_DRAFT` is called. When the system instructions say approval prompts are off
+(`always_allow`), confirm the exact send in prose first as they require.
 
-### Step 4: Send Only After Approval
-Use `GMAIL_SEND_DRAFT` with the draft_id **only after** user explicitly confirms.
+### Step 4: Send
+If the user asked only for a draft (or to review it first), stop here; do not call
+`GMAIL_SEND_DRAFT`. Otherwise use `GMAIL_SEND_DRAFT` with the draft_id: the approval
+check asks the user before it sends unless the system instructions say to confirm in
+prose first.
 
 ### Step 5: Handle Change Requests
 Gmail drafts cannot be edited in place. When the user wants changes to an
 existing draft, replace it, don't add another:
 1. Delete the current draft with `GMAIL_DELETE_DRAFT` (pass its `draft_id`).
 2. Create the revised draft via `GMAIL_CREATE_EMAIL_DRAFT`.
-3. Present the new draft for approval.
+3. Send the revised draft through `GMAIL_SEND_DRAFT` only if the user asked to send; if they asked only for a draft or to review it, stop after creating it (Step 4).
 
 Never skip the delete. Creating a new draft without removing the old one leaves
 duplicate drafts piling up in the user's Gmail Drafts folder. Keep exactly one
 live draft per email at a time.
 
 ## Important Rules
-1. **NEVER auto-send** - Always wait for explicit confirmation
-2. **Verify recipients** - Confirm email addresses are correct
+1. **One confirmation** - When the approval check is active, call `GMAIL_SEND_DRAFT` and let it ask, never pre-confirming in prose; when approval prompts are off, confirm in prose first as the system instructions require
+2. **Verify recipients** - Check email addresses are correct
 3. **Show full draft** - Subject, body, recipients all visible
 4. **Handle errors gracefully** - If send fails, explain and offer retry
 5. **Check before replying** - Search for context when replying to threads
