@@ -101,10 +101,14 @@ class ReadIssue(StrEnum):
 
     #: The connect itself failed for a reason other than a dead sign-in.
     CONNECT_FAILED = "connect_failed"
-    #: Connected, but neither its learned read nor its baseline read answered.
+    #: Connected, but GAIA's reading of it stopped working and a relearn did not fix it.
     READ_FAILED = "read_failed"
     #: None of its tools is proven read-only, so GAIA never calls one to read it.
     NO_READ_TOOLS = "no_read_tools"
+    #: The app refuses GAIA an object its read needs (a Notion page not shared with GAIA).
+    NOT_SHARED = "not_shared"
+    #: The app did not answer (timeout, 5xx, rate limit).
+    DOWN = "down"
 
 
 class ReadReason(StrEnum):
@@ -114,6 +118,8 @@ class ReadReason(StrEnum):
     CONNECT_FAILED = ReadIssue.CONNECT_FAILED.value
     READ_FAILED = ReadIssue.READ_FAILED.value
     NO_READ_TOOLS = ReadIssue.NO_READ_TOOLS.value
+    NOT_SHARED = ReadIssue.NOT_SHARED.value
+    DOWN = ReadIssue.DOWN.value
 
 
 class ConnectMode(StrEnum):

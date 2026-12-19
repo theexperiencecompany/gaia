@@ -88,6 +88,7 @@ from app.models.memory_models import (
 )
 from app.models.notification.notification_models import ChannelDeliveryStatus, NotificationStatus
 from app.models.scout_models import (
+    AppState,
     ScoutOutcome,
     ScoutResult,
     ScoutSkipReason,
@@ -435,8 +436,14 @@ def notified(*channels: ChannelDeliveryStatus) -> SimpleNamespace:
 
 
 def skipped(app: str, reason: ScoutSkipReason = ScoutSkipReason.FAILED) -> ScoutResult:
+    """Return a scout that could not read the app: signed out, or a read that failed (broken)."""
+    state = AppState.SIGNED_OUT if reason is ScoutSkipReason.SIGNED_OUT else AppState.BROKEN
     return ScoutResult(
-        integration_id=app.lower(), app=app, outcome=ScoutOutcome.SKIPPED, skip_reason=reason
+        integration_id=app.lower(),
+        app=app,
+        outcome=ScoutOutcome.SKIPPED,
+        skip_reason=reason,
+        state=state,
     )
 
 
@@ -1015,7 +1022,7 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         return [ScoutIntegration(r.integration_id, r.app) for r in w.scouts]
 
     async def turn_of(
-        user: UserDocument, integration: ScoutIntegration, cap_at: float, slot: object
+        user: UserDocument, integration: ScoutIntegration, cap_at: float
     ) -> ScoutResult:
         return next(r for r in w.scouts if r.integration_id == integration.integration_id)
 

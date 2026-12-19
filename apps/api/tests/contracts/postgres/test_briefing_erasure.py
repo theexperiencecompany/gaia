@@ -40,7 +40,6 @@ _BRIEF_TABLES = {
     "pending_brief_items",
     "scouts",
     "scout_recipes",
-    "scout_recipe_failures",
 }
 
 
@@ -93,7 +92,6 @@ async def _brief_rows(user_id: str) -> None:
             integration_id="linear", tool_fingerprint="fp", user_id=user_id, learned_at=AT
         )
     )
-    await scout_recipes_repository.add_failed_user(own.id, user_id)
     await scouts_repository.replace(
         ScoutDocument(
             user_id=user_id,
@@ -117,7 +115,6 @@ async def test_erasure_takes_every_brief_row_of_the_user_and_spares_the_rest(
     shared = await scout_recipes_repository.store(
         ScoutRecipeDocument(integration_id="linear", tool_fingerprint="fp", learned_at=AT)
     )
-    await scout_recipes_repository.add_failed_user(shared.id, GONE)
     kept_before = await _pg_inventory(KEPT)
 
     assert set(await _pg_inventory(GONE)) >= _BRIEF_TABLES
@@ -131,7 +128,7 @@ async def test_erasure_takes_every_brief_row_of_the_user_and_spares_the_rest(
     assert await _pg_inventory(KEPT) == kept_before
     assert (await briefing_state_repository.state_for(KEPT)).shuffle_bags != {}
     still_shared = await scout_recipes_repository.get(shared.id)
-    assert still_shared is not None and still_shared.failed_user_ids == set()
+    assert still_shared is not None
 
 
 pytestmark = pytest.mark.usefixtures("pg_engine")

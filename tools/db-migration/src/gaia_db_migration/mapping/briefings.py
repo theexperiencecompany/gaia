@@ -7,7 +7,6 @@ from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
 from app.models.briefing_state_models import BriefingStateDocument
-from app.models.scout_models import ScoutRecipeDocument
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.integrations import current_spelling
 from gaia_db_migration.mapping.keys import INTEGRATIONS, SCOUT_RECIPES, USERS
@@ -69,14 +68,6 @@ def scout_watch_leftovers(document: RawDocument) -> RawDocument:
     return {key: value for key, value in document.items() if key not in SCOUT_WATCH_FIELDS}
 
 
-def recipe_failures(doc: ScoutRecipeDocument, row: Row) -> TableRows:
-    return {
-        "scout_recipe_failures": [
-            {"recipe_id": str(row["id"]), "user_id": user_id} for user_id in doc.failed_user_ids
-        ]
-    }
-
-
 BRIEFING_SPECS: tuple[CollectionSpec, ...] = (
     collection("briefings", briefing_repository, Rules(references=(OWNED,))),
     collection(
@@ -98,13 +89,10 @@ BRIEFING_SPECS: tuple[CollectionSpec, ...] = (
         scout_recipes_repository,
         Rules(
             normalisers=(current_spelling,),
-            references=(
-                OWNED,
-                Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),
-                Reference(("failed_user_ids",), USERS, OnMissing.PRUNE),
-            ),
+            references=(OWNED, Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP)),
+            # Replay failures were counted per user; app states replaced the count (0017).
+            dropped=frozenset({"failed_user_ids"}),
         ),
-        Shape(children=recipe_failures, child_tables=("scout_recipe_failures",)),
     ),
     collection(
         "scouts",

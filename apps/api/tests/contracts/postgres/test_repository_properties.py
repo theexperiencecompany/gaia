@@ -300,7 +300,6 @@ _PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "briefing_state": _pinned(wind_down=None, shuffle_bags={}),
     "llm_calls": _pinned(conversation_id=None, workflow_id=None, workflow_execution_id=None),
     "notifications": _as_one_request,
-    "scout_recipes": _pinned(failed_user_ids=set()),
     "users": _as_a_new_user,
     "workflows": _pinned(total_executions=0, successful_executions=0, last_executed_at=None),
 }

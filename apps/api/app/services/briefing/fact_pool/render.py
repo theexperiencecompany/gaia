@@ -10,6 +10,8 @@ from app.agents.prompts.brief_fact_prompts import (
     CALENDAR_LISTED_IN,
     CALENDAR_UNAVAILABLE,
     DONE_BY,
+    DOWN_ASK_NOTE,
+    DOWN_NOTE,
     GOAL_WORK,
     GROUP_CHANGES,
     GROUP_LINE,
@@ -18,6 +20,7 @@ from app.agents.prompts.brief_fact_prompts import (
     MOVED_SINCE,
     MUST_SHOW_MARK,
     NO_CALENDAR_CONNECTED,
+    NOT_SHARED_NOTE,
     ON_ONE_SUBJECT,
     OPEN_STATE,
     POOL_PART_EMPTY,
@@ -34,6 +37,7 @@ from app.agents.prompts.brief_fact_prompts import (
 )
 from app.constants.briefing import BRIEF_GROUP_LINES_CHARS, BRIEF_GROUP_TITLES_CHARS
 from app.constants.integrations import ReadReason
+from app.constants.scouts import SCOUT_DOWN_DAYS_BEFORE_ASK
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import UnreadSource
@@ -337,14 +341,26 @@ def _calendar_line(context: PoolContext) -> str:
     return CALENDAR_LISTED_IN.format(span=context.calendar_span, count=context.calendar)
 
 
+#: What the brief is told of each reason an app went unread, beyond its name.
+_REASON_NOTES = {
+    ReadReason.SIGNED_OUT: SIGNED_OUT_NOTE,
+    ReadReason.NOT_SHARED: NOT_SHARED_NOTE,
+    ReadReason.DOWN: DOWN_NOTE,
+}
+
+
 def unread_note(unread: list[UnreadSource]) -> str | None:
     """Say which connected apps went unread, and which of them need a reconnect; None when all were read."""
     if not unread:
         return None
     note = UNREAD_NOTE.format(apps=", ".join(dict.fromkeys(source.app for source in unread)))
-    signed_out = [s.app for s in unread if s.reason is ReadReason.SIGNED_OUT]
-    if signed_out:
-        note += SIGNED_OUT_NOTE.format(apps=", ".join(dict.fromkeys(signed_out)))
+    for reason, said in _REASON_NOTES.items():
+        apps = [s.app for s in unread if s.reason is reason]
+        if apps:
+            note += said.format(apps=", ".join(dict.fromkeys(apps)))
+    for source in unread:
+        if source.reason is ReadReason.DOWN and source.down_days == SCOUT_DOWN_DAYS_BEFORE_ASK:
+            note += DOWN_ASK_NOTE.format(app=source.app, days=source.down_days)
     return note
 
 
