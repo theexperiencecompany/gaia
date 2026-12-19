@@ -1,8 +1,8 @@
 import { BrandIcon } from "@/components/seo/BrandIcon";
 import ComparisonTable from "@/components/seo/ComparisonTable";
-import { SponsoredTag } from "./BestHubRankedSections";
 import type { BestHubConfigProps } from "./BestHubSections";
 import type { HubEntry } from "./bestAssistantHubData";
+import { SponsoredTag } from "./PickCard";
 
 export function BestHubIntro({ config }: BestHubConfigProps) {
   return (

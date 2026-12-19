@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import type { SponsoredPlacementData } from "@/components/seo/SponsoredPlacement";
 import { fillCurrentYear } from "@/lib/feature-data";
 import { generatePageMetadata } from "@/lib/seo";
+import type { SponsoredPlacementData } from "@/types/features/sponsoredTypes";
 
 export interface BestHubUseCase {
   readonly heading: string;
@@ -12,11 +12,8 @@ export interface BestHubUseCase {
 export interface SponsoredPick extends SponsoredPlacementData {
   /** Position in the full ranking, GAIA being 1. */
   readonly rank: number;
-  readonly tagline: string;
   readonly bestFor: string;
   readonly take: string;
-  readonly paragraphs: readonly string[];
-  readonly links: readonly { readonly href: string; readonly label: string }[];
 }
 
 export interface BestHubConfig {

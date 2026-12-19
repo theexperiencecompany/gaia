@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import BestAiExecutiveAssistantPage from "@/app/[locale]/(landing)/best-ai-executive-assistant/page";
 import BestAssistantHub from "@/components/seo/BestAssistantHub";
 import type { BestHubConfig } from "@/components/seo/bestAssistantHubConfig";
-import { SponsoredPlacement } from "@/components/seo/SponsoredPlacement";
+import { PickCard } from "@/components/seo/PickCard";
 import { getAlternative } from "@/features/alternatives/data/alternativesData";
 import { getTranslatedAlternative } from "@/features/alternatives/data/getTranslatedAlternative";
 
@@ -18,20 +18,24 @@ const PLACEMENT = {
   label: "Sponsored",
   name: "Town",
   slug: "town",
-  description: " is an AI work assistant with its own @town.com address.",
   href: "https://town.com",
+  tagline: "An AI work assistant with its own @town.com email address",
+  paragraphs: ["Town gives every user a named AI assistant."],
+  links: [{ href: "https://town.com", label: "Visit Town" }],
 };
 
 describe("sponsored placements", () => {
-  it("renders an inline mention and tags the outbound link as sponsored", () => {
+  it("renders a sponsored card, disclosed and with its outbound link tagged as paid", () => {
     const html = renderToStaticMarkup(
-      <SponsoredPlacement placement={PLACEMENT} />,
+      <PickCard
+        {...PLACEMENT}
+        links={PLACEMENT.links.map((link) => ({ ...link, sponsored: true }))}
+        sponsoredLabel={PLACEMENT.label}
+      />,
     );
 
-    expect(html).toContain(">Sponsored:</span>");
-    expect(html).toContain("Town");
-    expect(html).toContain("is an AI work assistant");
-    expect(html).not.toContain("<aside");
+    expect(html).toContain("Sponsored");
+    expect(html).toContain("Town gives every user");
     expect(html).toMatch(
       /<a[^>]*href="https:\/\/town\.com"[^>]*rel="sponsored noopener noreferrer"/,
     );
@@ -52,6 +56,12 @@ describe("sponsored placements", () => {
       });
       expect(translated?.sponsoredPlacement?.label, locale).not.toBe(
         "Sponsored",
+      );
+      expect(translated?.sponsoredPlacement?.paragraphs, locale).toHaveLength(
+        2,
+      );
+      expect(translated?.sponsoredPlacement?.links[0]?.href, locale).toBe(
+        "https://town.com",
       );
     }
   });
