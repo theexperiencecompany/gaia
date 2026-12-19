@@ -69,6 +69,11 @@ async def tool_effect(resolved: ResolvedTool) -> ToolEffect:
         return ToolEffect.WRITE
 
 
+async def reads_only(resolved: ResolvedTool | None) -> bool:
+    """Whether the tool is shown to only read; None, a name that is no tool, never is."""
+    return resolved is not None and await tool_effect(resolved) is ToolEffect.READ
+
+
 async def effect_refusal(
     allowed: AllowedEffect, tool_name: str, resolved: ResolvedTool | None
 ) -> DispatchError | None:
@@ -77,9 +82,7 @@ async def effect_refusal(
     resolved is None for a name that is no tool (a ticket, an unresolvable name): nothing
     shows it only reads, so a READ_ONLY caller is refused it.
     """
-    if allowed is AllowedEffect.READ_WRITE:
-        return None
-    if resolved is not None and await tool_effect(resolved) is ToolEffect.READ:
+    if allowed is AllowedEffect.READ_WRITE or await reads_only(resolved):
         return None
     log.warning(f"{LogTag.TOOL} write refused on a read-only space", tool_name=tool_name)
     return DispatchError(

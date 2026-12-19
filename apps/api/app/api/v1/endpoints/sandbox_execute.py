@@ -27,7 +27,7 @@ from app.constants.execute import (
     SANDBOX_EXECUTE_MAX_CALLS_PER_MINUTE,
     SANDBOX_EXECUTE_MAX_CALLS_PER_TOKEN,
 )
-from app.models.execute_models import DispatchError
+from app.models.execute_models import DispatchError, Exposure
 from app.services.sandbox.execute_token import SandboxExecuteClaims, claims_from_authorization
 from app.services.sandbox.token_budget import TokenBudget, enforce_token_budget
 from app.utils.errors import AppError
@@ -100,6 +100,7 @@ async def sandbox_execute(
         # minting agent's tool space so a script cannot escape a subagent's scope.
         space=ToolSpace(
             effect=claims.effect,
+            exposure=Exposure.INTERNAL,
             integration_only=True,
             tool_names=None if claims.scoped_tool_names is None else set(claims.scoped_tool_names),
         ),

@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.chat import ConversationSource
-from app.constants.hil import BackgroundOwner
+from app.constants.hil import CONNECTED_APP_OWNER, BackgroundOwner
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, Process, external_id, own_handle, process_id
@@ -330,7 +330,7 @@ class ApprovalLedgerRow(Base):
         owner_key("approval_id"),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),
-        one_of("owner_run_type", get_args(BackgroundOwner)),
+        one_of("owner_run_type", (*get_args(BackgroundOwner), CONNECTED_APP_OWNER)),
         CheckConstraint("(owner_run_type IS NULL) = (owner_id IS NULL)", name="owner_whole"),
         # Dedup atomicity: the loser of a concurrent propose reads the winner's live row.
         Index(
@@ -341,6 +341,13 @@ class ApprovalLedgerRow(Base):
             postgresql_where=APPROVAL_LIVE,
         ),
         Index("ix_approval_ledger_conversation_id_outcome", "conversation_id", "outcome"),
+        # find_latest_ended: a call's newest ended ask in a chat, the refusal an identical call hears.
+        Index(
+            "ix_approval_ledger_conversation_id_fingerprint_created_at",
+            "conversation_id",
+            "fingerprint",
+            "created_at",
+        ),
         # find_waiting_from_run: a run's approvals still waiting on the user.
         Index(
             "ix_approval_ledger_conversation_id_proposing_run_id_undecided",

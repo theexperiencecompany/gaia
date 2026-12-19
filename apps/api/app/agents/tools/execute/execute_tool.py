@@ -12,6 +12,7 @@ from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
 from app.agents.tools.execute.effect import run_effect
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.models.agent_models import AgentConfigurable, agent_configurable
+from app.models.execute_models import Exposure
 from app.utils.json_args import decode_json_container
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -96,6 +97,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
             account=account,
             space=ToolSpace(
                 effect=run_effect(configurable),
+                exposure=Exposure.INTERNAL,
                 tool_names=None if scoped_tools is None else set(scoped_tools),
             ),
         )
