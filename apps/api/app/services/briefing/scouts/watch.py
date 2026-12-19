@@ -149,7 +149,7 @@ class CallRead:
     """One call's records and whether they hold everything it watches; error when it failed."""
 
     signals: list[Signal]
-    complete: bool
+    complete: bool = False
     error: AppError | None = None
 
 
@@ -171,7 +171,7 @@ async def _read_one(
             step_id=call.step_id,
             reason=str(exc),
         )
-        return CallRead([], complete=False, error=exc)
+        return CallRead([], error=exc)
     return CallRead(signals, call_is_complete(call, values, len(signals)))
 
 
