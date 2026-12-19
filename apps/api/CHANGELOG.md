@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.29.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.28.0...api-v0.29.0) (2026-12-19)
+
+
+### Features
+
+* **agents:** turn-budget watcher with agentic check-ins and Langfuse run identity ([#2259](https://github.com/theexperiencecompany/gaia/issues/2259)) ([fa1a6b8](https://github.com/theexperiencecompany/gaia/commit/fa1a6b8d60811b757801acd750396fff5ed310b2))
+* **api:** BACKGROUND_WORK=false starts the API with no background work ([#2262](https://github.com/theexperiencecompany/gaia/issues/2262)) ([23ee772](https://github.com/theexperiencecompany/gaia/commit/23ee772dd9b2e8c9e67bc58b0ab1bde3c33bee0e))
+* **billing:** truthful subscription state, customer portal, history and invoices ([#2260](https://github.com/theexperiencecompany/gaia/issues/2260)) ([fd8630c](https://github.com/theexperiencecompany/gaia/commit/fd8630c16a03d9187c4804e8797b282b39486c54))
+* **bots:** remove web search widget and Gmail thread view from all bots (web only), prefer direct tools over browser ([#2257](https://github.com/theexperiencecompany/gaia/issues/2257)) ([42500e1](https://github.com/theexperiencecompany/gaia/commit/42500e1d30d7b2ae240380d0db21592fa10bb94e))
+* **briefing:** read every connected app every brief and say what it couldn't read ([#2270](https://github.com/theexperiencecompany/gaia/issues/2270)) ([4fdd56d](https://github.com/theexperiencecompany/gaia/commit/4fdd56de6e215b69de061008d8eb353bdc91f7d8))
+* **db:** move GAIA from MongoDB to Postgres ([#2232](https://github.com/theexperiencecompany/gaia/issues/2232)) ([9d2225d](https://github.com/theexperiencecompany/gaia/commit/9d2225da82a0eff2816f0d0dd4524be9319a8511))
+* **hil:** replies reach the right open item; drafted workflows are created by approving them ([#2237](https://github.com/theexperiencecompany/gaia/issues/2237)) ([f47c798](https://github.com/theexperiencecompany/gaia/commit/f47c798159e137f4864ad7deb750c9305b2db5b8))
+* **integrations:** learn the user from every connected app account ([#2223](https://github.com/theexperiencecompany/gaia/issues/2223)) ([16a229f](https://github.com/theexperiencecompany/gaia/commit/16a229fde3468929d7c4691d95737d286df0d8e5))
+* **mail:** a routine account notice is worth knowing, a real action still needs the user ([#2287](https://github.com/theexperiencecompany/gaia/issues/2287)) ([aac3b38](https://github.com/theexperiencecompany/gaia/commit/aac3b3854c41aaf3f9efa59011cd79340365ff4e))
+* maintenance mode for the database cutover ([#2226](https://github.com/theexperiencecompany/gaia/issues/2226)) ([9e5a75d](https://github.com/theexperiencecompany/gaia/commit/9e5a75d91e544a97d4154377e7b9eea13c4ffe14))
+* **verification:** CrossHair proves twelve rules in GAIA's pure Python logic ([#2346](https://github.com/theexperiencecompany/gaia/issues/2346)) ([d835339](https://github.com/theexperiencecompany/gaia/commit/d83533994d49e7284d3943e1fad153255d8bb700))
+* **verification:** TLA+ models of the backend's stateful protocols, checked by TLC in CI ([#2344](https://github.com/theexperiencecompany/gaia/issues/2344)) ([9422d54](https://github.com/theexperiencecompany/gaia/commit/9422d5442c99fafa42b9c725d31aeb05356175c0))
+
+
+### Bug Fixes
+
+* **agents:** a winding-down call leaves pending work for the run that carries it ([0a1162b](https://github.com/theexperiencecompany/gaia/commit/0a1162b53e362734fe73b3fa7099e68e6319f5e5))
+* **agents:** an approval's change is never lost to a run's tool-less last call ([#2225](https://github.com/theexperiencecompany/gaia/issues/2225)) ([0a1162b](https://github.com/theexperiencecompany/gaia/commit/0a1162b53e362734fe73b3fa7099e68e6319f5e5))
+* **agents:** single Langfuse callback per trace and restore folded reuse ([#2288](https://github.com/theexperiencecompany/gaia/issues/2288)) ([349e0e4](https://github.com/theexperiencecompany/gaia/commit/349e0e4834719dd9b0e449a3051d8c841caf9fc0))
+* **agents:** soft Gmail field projection, activation reuse, expired-account reconnect ([#2279](https://github.com/theexperiencecompany/gaia/issues/2279)) ([e0b2b73](https://github.com/theexperiencecompany/gaia/commit/e0b2b73f8893250955907a35911004da8bbe3a33))
+* **api:** remove the fake schedule-tweet tool ([#2217](https://github.com/theexperiencecompany/gaia/issues/2217)) ([9517656](https://github.com/theexperiencecompany/gaia/commit/95176560fda1881b0962358adce97a375e8042ad))
+* **briefing:** share a scout recipe only when its steps are shape-only ([#2268](https://github.com/theexperiencecompany/gaia/issues/2268)) ([50d48b0](https://github.com/theexperiencecompany/gaia/commit/50d48b0fdf8c6ff045aa4e0d38d30e1c7582a474))
+* **briefs:** files go out only when a reply names them; failures and deadlines always show ([#2234](https://github.com/theexperiencecompany/gaia/issues/2234)) ([ba3abfb](https://github.com/theexperiencecompany/gaia/commit/ba3abfb03841a2c2d91b9868e9c5c3192a3544de))
+* **ci:** split a mutation module over the shard budget into parts, run contract mutants in parallel ([#2243](https://github.com/theexperiencecompany/gaia/issues/2243)) ([e91f233](https://github.com/theexperiencecompany/gaia/commit/e91f2339995740082b1ed95487fbc1f0a139c915))
+* **dev:** the sim stack embeds memories on the scripted stub ([#2171](https://github.com/theexperiencecompany/gaia/issues/2171)) ([fe37b71](https://github.com/theexperiencecompany/gaia/commit/fe37b718293c5435cd6e02d7b237ace03523a72b))
+* **hil:** a new request never answers a waiting question; answers carry reasons code checks ([#2278](https://github.com/theexperiencecompany/gaia/issues/2278)) ([546ba03](https://github.com/theexperiencecompany/gaia/commit/546ba03e8b851fe758b27df30bfe318d567bffc7))
+* **hil:** a plain yes or no with several approvals open is left to the chat agent ([#2253](https://github.com/theexperiencecompany/gaia/issues/2253)) ([f7b8e40](https://github.com/theexperiencecompany/gaia/commit/f7b8e40f59b422105f9a3b0ec4f0a045238e5607))
+* master's broken Mongo test and two stale Grafana rules ([#2269](https://github.com/theexperiencecompany/gaia/issues/2269)) ([3175aee](https://github.com/theexperiencecompany/gaia/commit/3175aee7273d94e9fa2f3391253a90c81a466afe))
+* **mcp:** compute GAIA tool names on lookup, never rename shared tools ([#2289](https://github.com/theexperiencecompany/gaia/issues/2289)) ([8908920](https://github.com/theexperiencecompany/gaia/commit/89089207e138818ad5659112692f90c41759a0f0))
+* **mcp:** renew OAuth grants before they die, treat declared in-body auth errors as a 401 ([#2235](https://github.com/theexperiencecompany/gaia/issues/2235)) ([8f07a51](https://github.com/theexperiencecompany/gaia/commit/8f07a519bcb9fa0c4173fb8a10d39dd681945e17))
+* **notifications:** proactive messages go to the first chat in the user's priority, and nowhere else ([#2276](https://github.com/theexperiencecompany/gaia/issues/2276)) ([2ba12c7](https://github.com/theexperiencecompany/gaia/commit/2ba12c7324e539bc11a2e3e98a71dde064905adc))
+* **notifications:** todo run reports reach the user only as the AI write-up; reminders and pause notices are plain ([#2236](https://github.com/theexperiencecompany/gaia/issues/2236)) ([d179e27](https://github.com/theexperiencecompany/gaia/commit/d179e27dc5ba44a6c8739ec0a0fe8aaf9f7504be))
+* **security:** harden auth, sandboxes, SSRF and secret handling ([#2280](https://github.com/theexperiencecompany/gaia/issues/2280)) ([b7575e5](https://github.com/theexperiencecompany/gaia/commit/b7575e595edf6f2cd366ea65575b2fb8b6f1d527))
+* **tests:** a contract test waits for its Motor client's threads before the next one starts ([#2250](https://github.com/theexperiencecompany/gaia/issues/2250)) ([b0710a6](https://github.com/theexperiencecompany/gaia/commit/b0710a659c69ae088942a98a72c4b65839900e31))
+* **tests:** the oauth lifecycle fake matches the repository [#2223](https://github.com/theexperiencecompany/gaia/issues/2223) changed ([#2246](https://github.com/theexperiencecompany/gaia/issues/2246)) ([136f9fc](https://github.com/theexperiencecompany/gaia/commit/136f9fcd182fa13130c0e59211878bb06b803304))
+* **tests:** the subagent-middleware e2e test checks routing only, never a live spawn ([#2301](https://github.com/theexperiencecompany/gaia/issues/2301)) ([320f5ad](https://github.com/theexperiencecompany/gaia/commit/320f5adbbf9856232636e722c5b6845f4e3a0801))
+* **web:** blog images fill the article and close cleanly; worker smoke ignores other origins ([#2281](https://github.com/theexperiencecompany/gaia/issues/2281)) ([24a934b](https://github.com/theexperiencecompany/gaia/commit/24a934b0436c7e195474eccca07fcf90e57a5282))
+* **web:** blog images fill the article and close cleanly; worker smoke ignores other origins; less repetitive exam revision copy ([24a934b](https://github.com/theexperiencecompany/gaia/commit/24a934b0436c7e195474eccca07fcf90e57a5282))
+* **web:** signed-out blog readers get link previews for GitHub links ([#2277](https://github.com/theexperiencecompany/gaia/issues/2277)) ([f59f375](https://github.com/theexperiencecompany/gaia/commit/f59f375ae753e1256fd454edcbadc55778685e6e))
+* **workflows:** capture workflow:executed for agent-started runs ([#2191](https://github.com/theexperiencecompany/gaia/issues/2191)) ([07dda8a](https://github.com/theexperiencecompany/gaia/commit/07dda8a4ba9fbc2908738bfdb7fe6cbab02e668a))
+
+
+### Performance Improvements
+
+* cut PlanetScale load and pool waits from seven paths that read far more than they use ([#2302](https://github.com/theexperiencecompany/gaia/issues/2302)) ([17ba4ea](https://github.com/theexperiencecompany/gaia/commit/17ba4ea23cef683a4c55b18e51de4c871c6d3d2d))
+
 ## [0.28.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.27.0...api-v0.28.0) (2026-12-08)
 
 
