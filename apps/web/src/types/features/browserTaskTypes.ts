@@ -37,13 +37,14 @@ export interface BrowserFrameMessage {
 }
 
 /** Where the agent's pointer is, in the same page CSS pixels as the frame; `clicks`
- * grows by one with each press, so a viewer can pulse a click even when the move
- * and the press arrive together. */
+ * grows by one with each press, and `pressed` marks an update that carries a press
+ * this viewer has not seen, so a viewer joining late never pulses an old click. */
 export interface BrowserCursorMessage {
   type: "cursor";
   x: number;
   y: number;
   clicks: number;
+  pressed: boolean;
 }
 
 export type BrowserMouseEvent =

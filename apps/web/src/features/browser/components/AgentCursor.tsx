@@ -3,11 +3,7 @@
 import { Cursor01Icon } from "@icons";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useEffect, useRef, useState } from "react";
 import type { LiveCursor } from "../hooks/useLiveBrowser";
-
-/** The cursor fades out once GAIA has not pointed anywhere for this long. */
-const CURSOR_IDLE_MS = 4000;
 
 /** Moves are drawn as one glide; the next arrives well within it while GAIA is working. */
 const GLIDE =
@@ -16,29 +12,13 @@ const GLIDE =
 /**
  * Where GAIA is pointing and clicking on the live screen: an accent cursor that
  * glides between the points the browser host reports, with a ring that pulses
- * on each click. It sits over the canvas without taking input, and fades out
- * when GAIA stops pointing.
+ * on each new press. It sits over the canvas without taking input; the live
+ * browser clears the cursor once GAIA stops pointing, which fades it out.
  */
 export function AgentCursor({ cursor }: { cursor: LiveCursor | null }) {
-  const [idle, setIdle] = useState(false);
-  // The click being pulsed: the host's count only grows, and a move repeats it unchanged.
-  const [pulsedClick, setPulsedClick] = useState<number | null>(null);
-  const seenClicks = useRef(0);
-  useEffect(() => {
-    if (!cursor) return undefined;
-    setIdle(false);
-    if (cursor.clicks > seenClicks.current) setPulsedClick(cursor.clicks);
-    seenClicks.current = cursor.clicks;
-    const timer = setTimeout(() => {
-      setIdle(true);
-      setPulsedClick(null);
-    }, CURSOR_IDLE_MS);
-    return () => clearTimeout(timer);
-  }, [cursor]);
-
   return (
     <AnimatePresence>
-      {cursor && !idle && (
+      {cursor && (
         <m.div
           key="agent-cursor"
           data-testid="agent-cursor"
@@ -50,9 +30,9 @@ export function AgentCursor({ cursor }: { cursor: LiveCursor | null }) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          {pulsedClick !== null && (
+          {cursor.pressed && (
             <m.span
-              key={pulsedClick}
+              key={cursor.clicks}
               data-testid="agent-cursor-click"
               className="absolute -top-3 -left-3 size-6 rounded-full bg-accent/40 ring-2 ring-accent"
               initial={{ scale: 0.4, opacity: 1 }}
