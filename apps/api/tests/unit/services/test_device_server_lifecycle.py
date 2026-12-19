@@ -34,6 +34,7 @@ from app.models.device_models import DeviceServerStatus, DeviceStatus
 from app.services.device import device_service
 from app.services.refresh_credential import RetryRecordNotStored, hash_refresh_token
 from app.utils.errors import AppError
+from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
 from tests.refresh_credential_fakes import InMemoryDeviceStore, device_document
 
@@ -653,7 +654,25 @@ class TestDeregisterScopesToDevice:
 
 
 class TestTeardownRevokedDevice:
-    async def test_drops_integrations_clears_rows_and_revokes(self, sqlite_session) -> None:
+    async def test_revoke_drops_only_that_devices_integrations(self, sqlite_session) -> None:
+        async with sqlite_session() as s:
+            s.add(_server("dev1", "a", "int-a"))
+            s.add(_server("dev2", "b", "int-b"))
+            await s.commit()
+        delete_mock = AsyncMock()
+        with (
+            patch.object(
+                device_service,
+                "bridge_device_repository",
+                InMemoryDeviceStore(device_document()),
+            ),
+            patch.object(integration_repository, "delete", delete_mock),
+        ):
+            assert await device_service._revoke_with_integrations("u1", "dev1") is True
+            assert await device_service._revoke_with_integrations("u2", "dev1") is False
+        assert [c.args[0] for c in delete_mock.await_args_list] == ["int-a"]
+
+    async def test_clears_rows_and_revokes(self, sqlite_session) -> None:
         # Servers on two devices: the DELETE must clear ONLY the revoked device's
         # rows. where(None) deletes all; != deletes the other device's — both leave
         # the wrong survivor.
@@ -661,19 +680,14 @@ class TestTeardownRevokedDevice:
             s.add(_server("dev1", "a", "int-a"))
             s.add(_server("dev2", "b", "int-b"))
             await s.commit()
-        delete_mock = AsyncMock()
         invalidate_mock = AsyncMock()
         revoke_mock = AsyncMock()
         with (
-            patch.object(integration_repository, "delete", delete_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
             patch.object(device_service, "request_revoke", revoke_mock),
         ):
-            await device_service._teardown_revoked_device("u1", "dev1", ["int-a"])
-        # Every integration passed is dropped (its user link cascades), then the user's caches.
-        assert [c.args[0] for c in delete_mock.await_args_list] == ["int-a"]
+            await device_service._teardown_revoked_device("u1", "dev1")
         invalidate_mock.assert_awaited_once_with("u1")
-        # Only dev1's server rows are cleared; dev2's remain. Revoke is fanned out.
         async with sqlite_session() as s:
             remaining = (await s.execute(select(DeviceMCPServer.device_id))).scalars().all()
         assert remaining == ["dev2"]
@@ -747,17 +761,20 @@ class TestRefreshTokenRotation:
         await device_service.rotate_refresh_token("old-token")
         await fake_redis.flushall()
         teardown = AsyncMock()
+        delete_integration = AsyncMock()
 
         with (
+            patch.object(integration_repository, "delete", delete_integration),
             patch.object(device_service, "_invalidate_device_manifest", AsyncMock()),
             patch.object(device_service, "_teardown_revoked_device", teardown),
-            patch.object(device_service.log, "audit") as audit,
+            patch.object(log, "audit") as audit,
             pytest.raises(device_service.PairingError, match="invalid"),
         ):
             await device_service.rotate_refresh_token("old-token")
 
         assert devices.rows["dev1"].status == DeviceStatus.REVOKED
-        teardown.assert_awaited_once_with("u1", "dev1", ["int-a"])
+        delete_integration.assert_awaited_once_with("int-a")
+        teardown.assert_awaited_once_with("u1", "dev1")
         audit.assert_called_once_with(
             "device revoked", actor="u1", resource="dev1", reason="refresh_token_reuse"
         )

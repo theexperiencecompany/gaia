@@ -674,12 +674,20 @@ async def _device_server_integration_ids(session: AsyncSession, device_id: str) 
     )
 
 
-async def _teardown_revoked_device(
-    user_id: str, device_id: str, integration_ids: list[str]
-) -> None:
-    """Drop the device's server integrations and fan out a revoke to close its live socket."""
+@unit_of_work
+async def _revoke_with_integrations(user_id: str, device_id: str) -> bool:
+    """Mark the device revoked and drop its server integrations together; False when the user holds no such device."""
+    if await bridge_device_repository.revoke(device_id, user_id=user_id) is None:
+        return False
+    async with get_db_session() as session:
+        integration_ids = await _device_server_integration_ids(session, device_id)
     for integration_id in integration_ids:
         await integration_repository.delete(integration_id)
+    return True
+
+
+async def _teardown_revoked_device(user_id: str, device_id: str) -> None:
+    """Drop a revoked device's server rows and the user's integration caches, and close its live socket."""
     await invalidate_user_integration_caches(user_id)
     # Drop the device's server rows too, so a revoked device leaves nothing
     # dangling behind (the FK cascade only fires on a hard device delete).
@@ -690,13 +698,11 @@ async def _teardown_revoked_device(
 
 
 async def _revoke_and_tear_down(user_id: str, device_id: str) -> bool:
-    """Mark the device revoked, then drop its server integrations and live socket; False when the user holds no such device."""
-    if await bridge_device_repository.revoke(device_id, user_id=user_id) is None:
+    """Revoke the device, then drop its server rows and live socket; False when the user holds no such device."""
+    if not await _revoke_with_integrations(user_id, device_id):
         return False
-    async with get_db_session() as session:
-        integration_ids = await _device_server_integration_ids(session, device_id)
     await _invalidate_device_manifest(user_id)
-    await _teardown_revoked_device(user_id, device_id, integration_ids)
+    await _teardown_revoked_device(user_id, device_id)
     return True
 
 

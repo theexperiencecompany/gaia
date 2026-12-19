@@ -43,7 +43,9 @@ class RefreshCredentialStore(Protocol[CredentialT_co]):
 
     async def get(self, credential_id: str) -> CredentialT_co | None: ...
 
-    async def rotate(self, current_hash: str, new_hash: str, *, at: datetime) -> CredentialT_co | None:
+    async def rotate(
+        self, current_hash: str, new_hash: str, *, at: datetime
+    ) -> CredentialT_co | None:
         """Move an active credential from current_hash to new_hash in one guarded write; None when none qualified."""
         ...
 
