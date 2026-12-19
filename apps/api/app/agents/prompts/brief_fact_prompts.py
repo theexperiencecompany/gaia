@@ -39,6 +39,10 @@ GROUP_LINE = "{group} | {app} | items {ids} | {news} with news"
 GROUP_CHANGES = ": {new} new since the last brief, {moved} moved"
 #: How an item of GAIA's own that moved since the last brief says where it stood then.
 MOVED_SINCE = "moved since the last brief: was {was}"
+#: An item past its group's share of the prompt for whole lines: its title alone.
+TITLE_ONLY_LINE = "{id}. [{app}] {title}"
+#: The items past even their group's share for titles: counted, for the group's note to sum up.
+UNLISTED_LINE = "and {count} more items of {group}, not listed: sum them up in the group's note"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.

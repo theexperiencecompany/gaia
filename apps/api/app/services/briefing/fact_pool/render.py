@@ -1,5 +1,6 @@
 """Lay the fact pool out as the plain text the composition reads, one line per item that the voice reads too."""
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -26,9 +27,12 @@ from app.agents.prompts.brief_fact_prompts import (
     SCOUT_STATE,
     SHOWN_NOT_TOTAL_SERIES,
     SIGNED_OUT_NOTE,
+    TITLE_ONLY_LINE,
+    UNLISTED_LINE,
     UNREAD_NOTE,
     WAITING_ON_YOU,
 )
+from app.constants.briefing import BRIEF_GROUP_LINES_CHARS, BRIEF_GROUP_TITLES_CHARS
 from app.constants.integrations import ReadReason
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_item_models import ItemState
@@ -246,6 +250,38 @@ def goal_line(goal: GoalState) -> str:
     return f"{line} | stuck a week or more: {'; '.join(goal.stalled)}" if goal.stalled else line
 
 
+def item_lines(pool: FactPool) -> list[str]:
+    """Lay out every item, each group in a bounded share of the prompt, never one it must show.
+
+    A group's items get their whole line while BRIEF_GROUP_LINES_CHARS lasts, then their title
+    while BRIEF_GROUP_TITLES_CHARS lasts; the rest are counted for its note to sum up.
+    """
+    clock = pool.context.clock
+    group_of = {i: group for group, ids in pool_groups(pool).items() for i in ids}
+    whole: Counter[str] = Counter()
+    titled: Counter[str] = Counter()
+    unlisted: Counter[str] = Counter()
+    lines: list[str] = []
+    for item_id, item in pool.items.items():
+        line = item_line(item_id, item, clock)
+        group = group_of.get(item_id)
+        if group is None or item.must_show:
+            lines.append(line)
+            continue
+        if whole[group] + len(line) <= BRIEF_GROUP_LINES_CHARS:
+            whole[group] += len(line)
+            lines.append(line)
+            continue
+        short = TITLE_ONLY_LINE.format(id=item_id, app=item.app, title=item.title)
+        if titled[group] + len(short) <= BRIEF_GROUP_TITLES_CHARS:
+            titled[group] += len(short)
+            lines.append(short)
+        else:
+            unlisted[group] += 1
+    lines += [UNLISTED_LINE.format(count=n, group=group) for group, n in unlisted.items()]
+    return lines
+
+
 def group_lines(pool: FactPool) -> list[str]:
     """Say each group: its id, its app, its items, how many are news, and of those how many arrived or moved."""
     news = news_groups(pool)
@@ -278,7 +314,7 @@ def pool_block(pool: FactPool) -> str:
     items, groups, series, quotes, goals = POOL_PARTS
     parts = [
         f"{items} ({legend})",
-        "\n".join(item_line(i, c, clock) for i, c in pool.items.items()) or POOL_PART_EMPTY,
+        "\n".join(item_lines(pool)) or POOL_PART_EMPTY,
         groups,
         "\n".join(group_lines(pool)) or POOL_PART_EMPTY,
         series,

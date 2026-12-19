@@ -1,9 +1,10 @@
 """App signals as candidates: what the scouts found in the user's connected apps."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import timedelta
 import math
 
+from app.constants.briefing import APP_ROW_NEWS_DAYS
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, OutsideRef
 from app.models.brief_item_models import ItemState
 from app.models.scout_models import RememberedSignal, SignalImportance
@@ -28,31 +29,10 @@ def _rank(item: RememberedSignal) -> tuple[bool, float]:
     return (item.signal.importance is not SignalImportance.HIGH, -_touched(item))
 
 
-def _passed_over(item: RememberedSignal, last_brief: datetime | None) -> bool:
-    """Whether the last stored brief weighed this undated row, left it out, and nothing changed since.
-
-    last_brief is when the last stored brief was made: a row first read after it, by a run that
-    never went out, was never weighed, and before any brief nothing was.
-    """
-    memory, signal = item.memory, item.signal
-    if last_brief is None or memory is None or memory.times_shown:
-        return False
-    if memory.last_state != signal.state:
-        return False
-    first, updated, seen = (
-        as_utc(memory.first_seen),
-        as_utc(signal.updated_at),
-        as_utc(memory.last_seen),
-    )
-    weighed = first is not None and first < last_brief
-    edited_since = updated is not None and seen is not None and updated > seen
-    return weighed and signal.due_at is None and not edited_since
-
-
 def app_signal_candidates(
-    remembered: Sequence[RememberedSignal], clock: UserClock, last_brief: datetime | None
+    remembered: Sequence[RememberedSignal], clock: UserClock
 ) -> list[BriefCandidate]:
-    """Return one candidate per signal not passed over before, important then most recently moved first."""
+    """Return one candidate per signal, important then most recently moved first."""
     return [
         BriefCandidate(
             origin=CandidateOrigin.APP_SIGNAL,
@@ -72,21 +52,23 @@ def app_signal_candidates(
             ),
             memory=item.memory,
             moved=item.previous_state is not None,
-            seen_before=item.baseline or _seen_before(item, last_brief),
+            seen_before=item.baseline or _stale(item, clock),
         )
         for item in sorted(_newest_per_thread(remembered), key=_rank)
-        if not _passed_over(item, last_brief)
     ]
 
 
-def _seen_before(item: RememberedSignal, last_brief: datetime | None) -> bool:
-    """Whether a brief before this one already saw the row as it stands: first seen before it, unedited since."""
-    memory, signal = item.memory, item.signal
-    if last_brief is None or memory is None or item.previous_state is not None:
+def _stale(item: RememberedSignal, clock: UserClock) -> bool:
+    """Whether an unmoved row is past its news: its app last touched it APP_ROW_NEWS_DAYS ago or more.
+
+    A row its app gives no date carries its news from when GAIA first read it.
+    """
+    if item.previous_state is not None:
         return False
-    first, updated = as_utc(memory.first_seen), as_utc(signal.updated_at)
-    edited_since = updated is not None and updated > last_brief
-    return first is not None and first < last_brief and not edited_since
+    touched = as_utc(item.signal.updated_at or item.signal.created_at)
+    if touched is None and item.memory is not None:
+        touched = as_utc(item.memory.first_seen)
+    return touched is not None and clock.now_local - touched >= timedelta(days=APP_ROW_NEWS_DAYS)
 
 
 def _touched(item: RememberedSignal) -> float:
