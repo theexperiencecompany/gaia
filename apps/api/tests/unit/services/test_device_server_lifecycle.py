@@ -7,33 +7,35 @@ bridge send/revoke calls, and the integration repo/user-integration seams are
 the only fakes — every function's real branching and string-building runs.
 """
 
-from collections.abc import Iterator
 import contextlib
 from datetime import UTC, datetime
 import hashlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import fakeredis.aioredis
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.constants.device_bridge import (
     DEVICE_CATEGORY,
+    DEVICE_REFRESH_RETRY_PREFIX,
     DEVICE_TRANSPORT,
     FRAME_SERVER_REMOVE,
     MAX_ACTIVE_DEVICES_PER_USER,
-    REFRESH_TOKEN_RETRY_GRACE_SECONDS,
 )
 from app.db.postgresql import Base
 from app.db.repositories.integrations import integration_repository
 from app.db.tables.devices import Device, DeviceMCPServer
 from app.models.device_models import DeviceServerStatus, DeviceStatus
 from app.services.device import device_service
-from app.services.device.device_auth import hash_refresh_token
+from app.services.refresh_credential import RetryRecordNotStored, hash_refresh_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
+from tests.refresh_credential_fakes import InMemoryDeviceStore, device_document
 
 pytestmark = pytest.mark.unit
 
@@ -486,8 +488,6 @@ class TestCreateDeviceCapQueries:
         )
         assert device_id
         # And the minted credential is the stored hash (same-row write check).
-        from app.services.device.device_auth import hash_refresh_token
-
         async with sqlite_session() as s:
             row = (await s.execute(select(Device).where(Device.id == device_id))).scalar_one()
         assert hash_refresh_token(refresh_token) == row.refresh_token_hash
@@ -680,77 +680,84 @@ class TestTeardownRevokedDevice:
         revoke_mock.assert_awaited_once_with("dev1")
 
 
-class _DictCache:
-    """In-memory get_cache/set_cache pair, so a rotation's retry record is read back for real."""
-
-    def __init__(self) -> None:
-        self.store: dict[str, object] = {}
-        self.ttls: dict[str, int] = {}
-
-    async def get(self, key: str) -> object:
-        return self.store.get(key)
-
-    async def set(self, key: str, value: object, ttl: int) -> None:
-        self.store[key] = value
-        self.ttls[key] = ttl
-
-
+@pytest.mark.usefixtures("fake_redis")
 class TestRefreshTokenRotation:
-    """A lost rotation response must be answered with the same replacement, never brick the device."""
+    """The device host of the shared rotation: its errors, its retry namespace and its replay teardown."""
 
-    async def _seed_device(self, sqlite_session: async_sessionmaker) -> None:
-        async with sqlite_session() as s:
-            s.add(
-                Device(
-                    id="dev1",
-                    user_id="u1",
-                    name="Laptop",
-                    refresh_token_hash=hash_refresh_token("old-token"),
-                    status=DeviceStatus.ACTIVE,
-                )
-            )
-            await s.commit()
+    @pytest.fixture
+    def devices(self, monkeypatch: pytest.MonkeyPatch) -> InMemoryDeviceStore:
+        store = InMemoryDeviceStore(device_document())
+        monkeypatch.setattr(device_service, "bridge_device_repository", store)
+        return store
 
-    @contextlib.contextmanager
-    def _cache(self) -> Iterator[_DictCache]:
-        cache = _DictCache()
-        with (
-            patch.object(device_service, "get_cache", cache.get),
-            patch.object(device_service, "set_cache", cache.set),
-        ):
-            yield cache
-
-    async def test_a_rotation_records_its_replacement_for_the_grace_window(
-        self, sqlite_session: async_sessionmaker
+    async def test_a_rotation_returns_the_device_and_records_its_retry_under_the_device_prefix(
+        self, devices: InMemoryDeviceStore, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        await self._seed_device(sqlite_session)
-        with self._cache() as cache:
-            device_id, user_id, new_token = await device_service.rotate_refresh_token("old-token")
+        device_id, user_id, new_token = await device_service.rotate_refresh_token("old-token")
 
-        key = device_service._refresh_retry_key(hash_refresh_token("old-token"))
         assert (device_id, user_id) == ("dev1", "u1")
-        assert cache.store == {key: {"device_id": "dev1", "user_id": "u1", "new_token": new_token}}
-        assert cache.ttls[key] == REFRESH_TOKEN_RETRY_GRACE_SECONDS
+        assert devices.rows["dev1"].refresh_token_hash == hash_refresh_token(new_token)
+        assert await fake_redis.keys("*") == [
+            f"{DEVICE_REFRESH_RETRY_PREFIX}{hash_refresh_token('old-token')}"
+        ]
 
     async def test_a_retry_inside_the_grace_window_gets_the_same_replacement(
-        self, sqlite_session: async_sessionmaker
+        self, devices: InMemoryDeviceStore
     ) -> None:
-        await self._seed_device(sqlite_session)
-        with self._cache():
-            first = await device_service.rotate_refresh_token("old-token")
-            retried = await device_service.rotate_refresh_token("old-token")
+        first = await device_service.rotate_refresh_token("old-token")
 
-        assert retried == first
+        assert await device_service.rotate_refresh_token("old-token") == first
 
     async def test_a_retry_for_a_device_revoked_inside_the_window_is_rejected(
-        self, sqlite_session: async_sessionmaker
+        self, devices: InMemoryDeviceStore
     ) -> None:
-        await self._seed_device(sqlite_session)
-        with self._cache():
+        await device_service.rotate_refresh_token("old-token")
+        await devices.revoke("dev1", user_id="u1")
+
+        with pytest.raises(device_service.PairingError, match="revoked"):
             await device_service.rotate_refresh_token("old-token")
-            async with sqlite_session() as s:
-                row = (await s.execute(select(Device).where(Device.id == "dev1"))).scalar_one()
-                row.status = DeviceStatus.REVOKED
-                await s.commit()
-            with pytest.raises(device_service.PairingError, match="revoked"):
-                await device_service.rotate_refresh_token("old-token")
+
+    async def test_a_rotation_whose_retry_record_was_not_stored_is_not_taken_for_a_rejected_token(
+        self, devices: InMemoryDeviceStore, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        with (
+            patch.object(fake_redis, "set", AsyncMock(side_effect=RedisConnectionError("down"))),
+            pytest.raises(RetryRecordNotStored),
+        ):
+            await device_service.rotate_refresh_token("old-token")
+
+        assert devices.rows["dev1"] == device_document()
+
+    async def test_an_unknown_token_is_rejected_as_invalid(
+        self, devices: InMemoryDeviceStore
+    ) -> None:
+        with pytest.raises(device_service.PairingError, match="invalid"):
+            await device_service.rotate_refresh_token("never-issued")
+
+    async def test_a_replayed_token_revokes_the_device_and_tears_it_down(
+        self,
+        devices: InMemoryDeviceStore,
+        fake_redis: fakeredis.aioredis.FakeRedis,
+        sqlite_session: async_sessionmaker,
+    ) -> None:
+        async with sqlite_session() as s:
+            s.add(_server("dev1", "fs", "int-a"))
+            s.add(_server("dev2", "fs", "int-b"))
+            await s.commit()
+        await device_service.rotate_refresh_token("old-token")
+        await fake_redis.flushall()
+        teardown = AsyncMock()
+
+        with (
+            patch.object(device_service, "_invalidate_device_manifest", AsyncMock()),
+            patch.object(device_service, "_teardown_revoked_device", teardown),
+            patch.object(device_service.log, "audit") as audit,
+            pytest.raises(device_service.PairingError, match="invalid"),
+        ):
+            await device_service.rotate_refresh_token("old-token")
+
+        assert devices.rows["dev1"].status == DeviceStatus.REVOKED
+        teardown.assert_awaited_once_with("u1", "dev1", ["int-a"])
+        audit.assert_called_once_with(
+            "device revoked", actor="u1", resource="dev1", reason="refresh_token_reuse"
+        )
