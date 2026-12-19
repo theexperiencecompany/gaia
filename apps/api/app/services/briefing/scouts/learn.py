@@ -411,7 +411,7 @@ async def _decide(run: _Run, prompt: str) -> LearnAnswer:
         prompt,
         label=SCOUT_LEARN_LABEL,
         config=metered_config(run.user_id),
-        options=StructuredCallOptions(use=ModelUse.HELPER, reasoning=ReasoningLevel.LIGHT),
+        options=StructuredCallOptions(reasoning=ReasoningLevel.LIGHT),
     )
 
 
