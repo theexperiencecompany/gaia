@@ -331,3 +331,10 @@ OPEN_ITEMS_ANSWER_LINE = (
     "recorded, say back in a few words what you took it as."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'
+#: Opens a resumed workflow run's ticket: the run picks up where the one that asked stopped.
+RESUMED_WORKFLOW_LEAD = (
+    "This run continues the workflow's previous run, which stopped to ask the user. They "
+    "approved what it asked, which is the approval the workflow waited for: the steps before it "
+    "are done, so never redo them or ask again. Run the approved step, then do only what comes "
+    "after it."
+)

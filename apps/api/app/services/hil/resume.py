@@ -21,6 +21,7 @@ from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.analytics_service import capture
 from app.services.hil.errors import ResumeNotQueuedError, UnknownResumeOwnerError
+from app.services.hil.prompts import RESUMED_WORKFLOW_LEAD
 from app.services.hil.ticket import approval_ticket
 from app.services.todo_activity import record_todo_activity
 from app.services.workflow.queue_service import WorkflowQueueService
@@ -90,7 +91,7 @@ async def _resume_workflow(row: ApprovalLedgerDocument, decision: ApprovalDecide
     queued = await WorkflowQueueService.queue_workflow_execution(
         row.owner_id,
         row.user_id,
-        {APPROVAL_TICKET_CONTEXT_KEY: approval_ticket(row, decision)},
+        {APPROVAL_TICKET_CONTEXT_KEY: f"{RESUMED_WORKFLOW_LEAD}\n{approval_ticket(row, decision)}"},
     )
     if not queued:
         raise ResumeNotQueuedError(row.approval_id, row.owner_run_type)

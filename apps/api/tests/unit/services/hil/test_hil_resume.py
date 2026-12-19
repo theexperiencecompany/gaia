@@ -18,6 +18,7 @@ from app.constants.hil import APPROVAL_TICKET_CONTEXT_KEY
 from app.constants.todos import TodoActivityEvent
 from app.models.conversation_log_models import ApprovalDecided
 from app.services.hil.errors import ResumeNotQueuedError, UnknownResumeOwnerError
+from app.services.hil.prompts import RESUMED_WORKFLOW_LEAD
 from app.services.hil.resume import (
     _resume_todo,
     _resume_workflow,
@@ -129,6 +130,10 @@ class TestResumeWorkflow:
         assert queued["workflow_id"] == "wf-7"
         assert queued["context"] == {
             APPROVAL_TICKET_CONTEXT_KEY: (
+                "This run continues the workflow's previous run, which stopped to ask the user. "
+                "They approved what it asked, which is the approval the workflow waited for: the "
+                "steps before it are done, so never redo them or ask again. Run the approved "
+                "step, then do only what comes after it.\n"
                 "APPROVAL_READY ap_bg1: the user approved Send briefing (0h0m old). "
                 'Run it now with execute(tool_name="approve", data={"id": "ap_bg1"}) and continue '
                 "with its result. If it is no longer needed, say so instead of running it."
@@ -261,7 +266,11 @@ class TestResumeRouting:
         seams.queue_workflow.assert_awaited_once_with(
             "wf-7",
             USER_ID,
-            {APPROVAL_TICKET_CONTEXT_KEY: approval_ticket(_row(owner_run_type="workflow"), _YES)},
+            {
+                APPROVAL_TICKET_CONTEXT_KEY: (
+                    f"{RESUMED_WORKFLOW_LEAD}\n{approval_ticket(_row(owner_run_type='workflow'), _YES)}"
+                )
+            },
         )
         seams.enqueue.assert_not_awaited()
 
