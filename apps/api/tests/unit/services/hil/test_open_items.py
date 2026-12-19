@@ -25,6 +25,7 @@ from app.models.conversation_log_models import ApprovalRequested, Entry, Notice,
 from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
 from app.services.conversation.ports import PlainReplyAnswer
+from app.services.hil import open_items as open_items_module
 from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import LedgerDecision
@@ -35,7 +36,6 @@ from app.services.hil.open_items import (
     OpenItemKind,
     answer_open_item,
     answer_plain_reply,
-    chat_question_answered,
     open_items,
 )
 from app.services.hil.pending import PendingApproval
@@ -754,7 +754,9 @@ class TestAChatQuestionAnsweredByTheHandOff:
     ) -> WaitDocument | None:
         seams.asked.return_value = questions
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=said)) as load, _waiting():
-            found = await chat_question_answered(USER, CHAT, 9, words, choice, requests)
+            found = await open_items_module.chat_question_answered(
+                USER, CHAT, 9, words, choice, requests
+            )
         load.assert_awaited_once_with(CHAT, USER, 9)
         seams.asked.assert_awaited_with(USER, CHAT)
         return found
@@ -833,4 +835,7 @@ class TestAChatQuestionAnsweredByTheHandOff:
     async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
         seams.asked.return_value = [_chat_question()]
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=None)):
-            assert await chat_question_answered(USER, CHAT, 9, "yes", None, ()) is None
+            assert (
+                await open_items_module.chat_question_answered(USER, CHAT, 9, "yes", None, ())
+                is None
+            )
