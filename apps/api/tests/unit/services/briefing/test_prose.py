@@ -665,6 +665,7 @@ class TestTheBriefsWideEvent:
 
 
 class TestALongVoiceLineNeverCostsTheBrief:
+    @pytest.mark.regression
     async def test_a_headline_lede_and_caption_past_their_guidance_once_filled_make_the_brief(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

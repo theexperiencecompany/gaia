@@ -371,6 +371,13 @@ class TestWhatChangedSinceTheLastBrief:
         assert "no longer has a due date" not in found.detail
         assert changes(self._row(due_at=due), self._held()) is None
 
+    def test_the_same_assignees_listed_in_another_order_are_no_reassignment(self) -> None:
+        """Regression: [Ana, Bo] then [Bo, Ana] read as "reassigned from Ana, Bo to Bo, Ana"."""
+        held = self._held(last_assignees=["Ana", "Bo"])
+        row = self._row(people=["Bo", "Ana"], people_role=PeopleRole.ASSIGNEE)
+
+        assert changes(row, held) is None
+
     def test_several_assignees_and_a_unitless_amount_read_plainly(self) -> None:
         held = self._held(last_assignees=["Ana", "Cy"], last_amount=3.0)
         row = self._row(people=["Bo", "Di"], people_role=PeopleRole.ASSIGNEE, amount=4.0)
@@ -462,3 +469,15 @@ async def test_a_gone_row_with_no_state_on_record_was_last_seen_open(
     assert found.title == "ENG-8"
     assert found.detail is not None
     assert "(last seen open)" in found.detail
+
+
+async def test_a_gone_row_whose_app_was_not_read_this_run_is_left_for_the_run_that_reads_it(
+    store: dict[str, AsyncMock],
+) -> None:
+    """Regression: a lapsed subscription left a gone row's app out of the run, and its KeyError stopped the brief."""
+    gone = _memory("ENG-7", last_state="In Review").model_copy(
+        update={"last_title": "Auth refactor", "gone_at": NOW, "gone_state": "In Review"}
+    )
+    store["find_gone_since"].return_value = [gone]
+
+    assert await gone_candidates(USER_ID, NOW - timedelta(days=1), {"github": "GitHub"}) == []

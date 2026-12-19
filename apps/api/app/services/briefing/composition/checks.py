@@ -73,7 +73,7 @@ def _item_problems(where: str, item: ComposedItem, pool: FactPool, *, leads: boo
     problems = _missing(at, "title", item.title)
     if (item.action is None) == (item.outcome is None):
         problems.append(says.ACTION_OR_OUTCOME.format(at=at))
-    elif _opens_with(_shown(item.title, values), side := (item.action or item.outcome)):
+    elif _opens_with(item.title, side := (item.action or item.outcome)):
         problems.append(says.TITLE_REPEATS_SIDE.format(at=at, side=side))
     if candidate.outcome is not None and item.outcome is None:
         problems.append(says.LINE_GIVES_OUTCOME.format(at=at, outcome=candidate.outcome.value))
