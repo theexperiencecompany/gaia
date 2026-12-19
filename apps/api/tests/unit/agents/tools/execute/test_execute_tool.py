@@ -340,7 +340,7 @@ class TestAConnectedAppsAsk:
                 "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=None)
             ),
         ):
-            answer = await execute.ainvoke(
+            answer = await build_execute_tool().ainvoke(
                 make_tool_call(
                     "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
                 ),

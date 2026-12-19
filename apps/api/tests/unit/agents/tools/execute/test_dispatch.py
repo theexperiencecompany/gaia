@@ -1483,8 +1483,17 @@ class TestAClaimsEdges:
         reused = await _send_in_graph(drafted)
 
         drafted.ainvoke.assert_not_awaited()
-        assert reused.error is not None
-        assert reused.error.kind is DispatchErrorKind.IDEMPOTENCY_KEY_REUSED
+        assert reused.error == DispatchError(
+            kind=DispatchErrorKind.IDEMPOTENCY_KEY_REUSED,
+            detail=(
+                "This idempotency key was already used for a different call; "
+                "'GMAIL_CREATE_EMAIL_DRAFT' was not run."
+            ),
+            hint=(
+                "Use a new idempotency key for each distinct call. Reuse a key only "
+                "to retry the exact same call with the same arguments."
+            ),
+        )
 
     async def test_the_same_call_id_on_another_thread_acts_again(self) -> None:
         tool = _tool()
