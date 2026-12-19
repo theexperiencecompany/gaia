@@ -64,7 +64,7 @@ class WorkflowFireOverlapped(Exception):
     """
 
     def __init__(
-        self, *, user_id: str, conversation_id: str, holder: str, awaiting_approval: bool
+        self, *, user_id: str, conversation_id: str | None, holder: str, awaiting_approval: bool
     ) -> None:
         super().__init__(
             f"Workflow fire overlapped an in-flight run of the same workflow (holder: {holder})"
@@ -78,9 +78,9 @@ class WorkflowFireOverlapped(Exception):
 class PlaybookReplayRefused(Exception):
     """The conversation log refused to start a replay: other work or a fire got there after admission."""
 
-    def __init__(self, conversation_id: str) -> None:
+    def __init__(self, workflow_id: str) -> None:
         super().__init__(
-            f"conversation {conversation_id} refused the replay: other work runs there"
+            f"workflow {workflow_id}'s conversation refused the replay: other work runs there"
         )
 
 

@@ -225,7 +225,7 @@ class TestWorkerRejectsStaleFire:
                 AsyncMock(return_value=None),
             ),
             patch(
-                "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
+                "app.workers.tasks.workflow_tasks.conversation_repository.find_workflow_conversation_id",
                 AsyncMock(return_value="conv_1"),
             ),
             patch(
