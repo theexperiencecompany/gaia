@@ -23,7 +23,7 @@ statement (or COMMIT) finish, then raises TimeoutError, as asyncpg's command tim
 reply is late. A crash terminates the actor's backends the same way, and its cleanup sends nothing.
 
 Reset: each replay starts from a migrated database (one per process, beside DATABASE_URL's) whose
-tables any earlier replay wrote are truncated; the area then seeds its rows through world.execute
+tables any earlier replay wrote are emptied (every table on a run's first replay); the area then seeds its rows through world.execute
 or the app's own repositories (outside any actor a statement runs at once). The replays of one
 area share one pooled engine, as one API process does; a replay ends by dropping the backends it
 left inside a transaction, so its locks never reach the next. Run check.py under
@@ -61,7 +61,7 @@ from unittest.mock import patch
 
 import asyncpg
 from harness.interleave import AFTER, BEFORE, Scheduler, actor_name
-from sqlalchemy import Delete, Executable, Insert, Result, Select, Update
+from sqlalchemy import Delete, Executable, Insert, Result, Select, Update, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncTransaction
 from tests.helpers import ensure_migrated_database, worker_database_url
 
@@ -192,13 +192,23 @@ async def _database_url() -> str:
     return url
 
 
-async def _reset(observer: asyncpg.Connection) -> None:
-    known = {table.name for table in metadata.sorted_tables}
-    stale = sorted(_written_tables & known)
-    if stale:
-        await observer.execute(
-            "TRUNCATE " + ", ".join(f'"{table}"' for table in stale) + " CASCADE"
-        )
+async def _reset(database: "_Database") -> None:
+    """Empty the tables written since the last reset: every table by TRUNCATE at first, else by DELETE.
+
+    DELETE, dependents first, with the foreign keys' own cascades, costs ~1 ms on a replay's few
+    rows; TRUNCATE ... CASCADE from users reaches ~100 tables and costs ~100 ms a replay.
+    """
+    tables = metadata.sorted_tables
+    async with database.engine.begin() as connection:
+        # A backend a replay leaked holding a lock fails the reset loud instead of hanging it.
+        await connection.execute(text(f"SET LOCAL lock_timeout = '{RESET_LOCK_TIMEOUT}'"))
+        if {table.name for table in tables} <= _written_tables:
+            names = ", ".join(f'"{table.name}"' for table in tables)
+            await connection.execute(text(f"TRUNCATE {names} CASCADE"))
+        else:
+            for table in reversed(tables):
+                if table.name in _written_tables:
+                    await connection.execute(table.delete())
     _written_tables.clear()
 
 
@@ -224,7 +234,6 @@ async def _database() -> _Database:
     if loop not in _databases:
         url = await _database_url()
         observer = await asyncpg.connect(url)
-        await observer.execute(f"SET lock_timeout = '{RESET_LOCK_TIMEOUT}'")
         engine = postgresql.create_postgres_engine(url, pool_pre_ping=True)
         _databases[loop] = _Database(url, engine, observer)
     return _databases[loop]
@@ -252,12 +261,17 @@ class _Gate:
             self.world.backends.setdefault(name, set()).add(pid)
         return pid
 
-    async def through(self, operation: str, pid: int | None, call: Awaitable[_T]) -> _T:
-        """Park on operation, then run call, failing it before or after as the step asked."""
+    async def through(
+        self, operation: str, pid: int | None, call: Callable[[], Awaitable[_T]]
+    ) -> _T:
+        """Park on operation, then run call, failing it before or after as the step asked.
+
+        call is a thunk, so an actor stopped at the gate leaves no coroutine unawaited.
+        """
         fault = await self.scheduler.gate(operation)
         if fault == BEFORE and (pid is None or not await self.world.terminate_backend(pid)):
             self.scheduler.harness_error(f"could not drop the connection before {operation}")
-        result = await call
+        result = await call()
         if fault == BEFORE:
             self.scheduler.harness_error(f"{operation} succeeded on a connection the fault dropped")
         if fault == AFTER:
@@ -281,8 +295,13 @@ class _Gate:
             elif operation == "pg.sql":
                 _written_tables.update(table.name for table in metadata.sorted_tables)
             pid = await self.remember(connection)
-            call = original(connection, statement, parameters, execution_options=execution_options)
-            return await self.through(operation, pid, call)
+            return await self.through(
+                operation,
+                pid,
+                lambda: original(
+                    connection, statement, parameters, execution_options=execution_options
+                ),
+            )
 
         return execute
 
@@ -291,7 +310,7 @@ class _Gate:
 
         async def end(transaction: AsyncTransaction) -> None:
             pid = self.backend_of.get(id(transaction.connection))
-            await self.through(operation, pid, original(transaction))
+            await self.through(operation, pid, lambda: original(transaction))
 
         return end
 
@@ -301,7 +320,7 @@ async def gated_postgres(scheduler: Scheduler) -> AsyncIterator[PostgresWorld]:
     """Back the app's engine with a real, emptied Postgres whose statements park at the scheduler."""
     database = await _database()
     world = PostgresWorld(database.url, database.engine, database.observer)
-    await _reset(database.observer)
+    await _reset(database)
     scheduler.watch(world.blocked, world.terminate)
     gate = _Gate(scheduler, world)
 
