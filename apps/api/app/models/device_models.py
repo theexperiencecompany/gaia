@@ -7,6 +7,7 @@ from typing import TypedDict
 from pydantic import BaseModel, ConfigDict
 
 from app.models.document_models import OwnedDocument
+from app.models.field_types import NonBlankStr
 
 
 class DeviceStatus(StrEnum):
@@ -26,7 +27,7 @@ class DeviceServerStatus(StrEnum):
 class DeviceDocument(OwnedDocument):
     """A paired bridge device; only SHA-256 hashes of its refresh credential are stored."""
 
-    id: str
+    id: NonBlankStr
     name: str
     platform: str | None
     daemon_version: str | None
