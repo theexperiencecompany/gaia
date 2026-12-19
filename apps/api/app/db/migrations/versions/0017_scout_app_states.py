@@ -3,8 +3,8 @@
 Drops the backoff and the replay-failure vote (failed_learns, next_learn_at, failed_replays and
 scout_recipe_failures), and lets a read issue say an app is not shared with GAIA or is down.
 
-Revision ID: 0016_scout_app_states
-Revises: 0015_scout_questions
+Revision ID: 0017_scout_app_states
+Revises: 0016_scout_questions
 Create Date: 2026-12-19
 """
 
@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0016_scout_app_states"
-down_revision: str | Sequence[str] | None = "0015_scout_questions"
+revision: str = "0017_scout_app_states"
+down_revision: str | Sequence[str] | None = "0016_scout_questions"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
