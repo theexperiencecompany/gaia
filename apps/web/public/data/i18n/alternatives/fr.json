@@ -890,7 +890,21 @@
     ],
     "sponsoredPlacement": {
       "label": "Sponsorisé",
-      "description": " est un assistant de travail IA avec sa propre adresse @town.com. Il trie la boîte de réception, coordonne l'agenda et gère les relances ; par défaut, rien n'est envoyé sans votre validation."
+      "tagline": "Un assistant de travail IA doté de sa propre adresse e-mail @town.com",
+      "paragraphs": [
+        "Town donne à chaque utilisateur un « Townie », un assistant IA nommé avec sa propre adresse @town.com, qui gère la boîte de réception, l'agenda et les relances autour de vos outils.",
+        "Choisissez Town si vous voulez plus qu'un agenda intelligent : il trie les e-mails, coordonne les réunions entre plusieurs agendas et relance ce qui doit l'être, avec des routines prêtes à l'emploi pour le recrutement, la vente et les assistants de direction. Il rédige avec votre style, demande votre accord avant tout envoi, propose une offre gratuite, et les forfaits payants commencent à 15 $ par mois."
+      ],
+      "links": [
+        {
+          "href": "https://town.com",
+          "label": "Découvrir Town"
+        },
+        {
+          "href": "https://town.com/pricing",
+          "label": "Tarifs de Town"
+        }
+      ]
     }
   },
   "reclaim": {

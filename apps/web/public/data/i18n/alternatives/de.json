@@ -890,7 +890,21 @@
     ],
     "sponsoredPlacement": {
       "label": "Gesponsert",
-      "description": " ist ein KI-Arbeitsassistent mit eigener @town.com-Adresse. Er sortiert den Posteingang, koordiniert den Kalender und übernimmt Follow-ups; standardmäßig wird nichts ohne Ihre Freigabe versendet."
+      "tagline": "Ein KI-Arbeitsassistent mit eigener @town.com-E-Mail-Adresse",
+      "paragraphs": [
+        "Town gibt jedem Nutzer einen „Townie“, einen KI-Assistenten mit eigenem Namen und eigener @town.com-Adresse, der Posteingang, Kalender und Follow-ups rund um Ihre Tools übernimmt.",
+        "Wählen Sie Town, wenn Sie mehr als einen smarteren Kalender wollen: Er sortiert E-Mails, koordiniert Termine über mehrere Kalender und hakt bei Follow-ups nach, mit fertigen Routinen für Recruiting, Vertrieb und Assistenz der Geschäftsführung. Er schreibt in Ihrem Stil, fragt vor jedem Versand nach, hat einen kostenlosen Tarif, und bezahlte Pläne beginnen bei 15 $ pro Monat."
+      ],
+      "links": [
+        {
+          "href": "https://town.com",
+          "label": "Town ansehen"
+        },
+        {
+          "href": "https://town.com/pricing",
+          "label": "Town-Preise"
+        }
+      ]
     }
   },
   "reclaim": {

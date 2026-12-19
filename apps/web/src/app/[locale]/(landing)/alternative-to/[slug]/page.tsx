@@ -9,9 +9,9 @@ import { GaiaVsTable } from "@/components/seo/GaiaVsTable";
 import JsonLd from "@/components/seo/JsonLd";
 import { LinkCard } from "@/components/seo/LinkCard";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
+import { PickCard } from "@/components/seo/PickCard";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { SponsoredPlacement } from "@/components/seo/SponsoredPlacement";
 import { VersusLogos } from "@/components/seo/VersusLogos";
 import { getAllAlternativeSlugs } from "@/features/alternatives/data/alternativesData";
 import {
@@ -158,10 +158,20 @@ function AlternativeArticle({
           className="text-lg leading-relaxed text-zinc-300"
         />
         {data.sponsoredPlacement && (
-          <SponsoredPlacement
-            placement={data.sponsoredPlacement}
-            className="mt-4 text-lg text-zinc-300"
-          />
+          <div className="mt-8">
+            <PickCard
+              name={data.sponsoredPlacement.name}
+              slug={data.sponsoredPlacement.slug}
+              tagline={data.sponsoredPlacement.tagline}
+              paragraphs={data.sponsoredPlacement.paragraphs}
+              links={data.sponsoredPlacement.links.map((link) => ({
+                ...link,
+                sponsored: true,
+              }))}
+              sponsoredLabel={data.sponsoredPlacement.label}
+              headingLevel="h2"
+            />
+          </div>
         )}
       </section>
 

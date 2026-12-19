@@ -15,7 +15,8 @@ const RANKED_SLUGS = [
   "sanebox",
 ] as const;
 
-const PICK_COUNT = RANKED_SLUGS.length + 1;
+// GAIA, the ranked picks and the sponsored Town entry.
+const PICK_COUNT = RANKED_SLUGS.length + 2;
 
 export const CONFIG: BestHubConfig = {
   pagePath: "/best-ai-executive-assistant",
@@ -153,10 +154,22 @@ export const CONFIG: BestHubConfig = {
   ],
   comparisonsTitle: "Compare GAIA with each app",
   alternativesTitle: "Alternative guides",
-  sponsoredPlacement: {
+  sponsoredPick: {
     label: "Sponsored",
     name: "Town",
     slug: "town",
     href: "https://town.com",
+    rank: PICK_COUNT,
+    tagline: "An AI work assistant with its own @town.com email address",
+    bestFor: "Recruiting, sales and EA teams",
+    take: "A named assistant with its own email address that runs routines across your tools.",
+    paragraphs: [
+      "Town gives every user a “Townie”, a named AI assistant with its own @town.com email address that handles the inbox, calendar and follow-up work around your tools.",
+      "Choose Town if your work runs through a CRM or ATS: it has ready-made routines for recruiting, sales and EA work, drafts in your voice and asks before anything sends. It has a free tier, and paid plans start at $15 per month.",
+    ],
+    links: [
+      { href: "https://town.com", label: "Visit Town" },
+      { href: "https://town.com/pricing", label: "Town pricing" },
+    ],
   },
 };

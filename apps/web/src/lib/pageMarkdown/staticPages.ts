@@ -137,7 +137,7 @@ function workflowLine(workflow: {
 }
 
 async function renderBestHub(config: BestHubConfig): Promise<string> {
-  const { ranked } = await loadBestHubData(config);
+  const { ranked, entries } = await loadBestHubData(config);
   const comparisons = ranked.map((pick) => ({
     title: pick.data.name,
     url: `${siteConfig.url}${pick.compareHref}`,
@@ -166,11 +166,13 @@ async function renderBestHub(config: BestHubConfig): Promise<string> {
         ["#", "Assistant", "Best for", "Short version"],
         [
           ["1", "GAIA (our pick)", config.gaiaBestFor, config.gaiaTake],
-          ...ranked.map((pick, index) => [
+          ...entries.map((entry, index) => [
             String(index + 2),
-            pick.data.name,
-            config.bestFor[pick.data.slug] ?? "",
-            config.shortVersion[pick.data.slug] ?? "",
+            entry.sponsoredLabel
+              ? `${entry.name} (${entry.sponsoredLabel})`
+              : entry.name,
+            entry.bestFor,
+            entry.take,
           ]),
         ],
       ),
