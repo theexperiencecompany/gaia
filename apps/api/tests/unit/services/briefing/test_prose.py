@@ -37,7 +37,7 @@ from app.models.brief_payload_models import (
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.todo_models import TodoDocument
 from app.models.user_models import OnboardingSubdocument, UserDocument
-from app.services.briefing import checked_call, prose
+from app.services.briefing import checked_call, formats, prose
 from app.services.briefing.artifacts import gather_artifacts
 from app.services.briefing.calendar_read import CalendarRead
 from app.services.briefing.candidates.tracked import gaia_work_candidates
@@ -46,7 +46,7 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.composition.compose import pool_values
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.facts import TODAY, Facts, FactSources, build_facts
-from app.services.briefing.formats import first_point, opening_line
+from app.services.briefing.formats import opening_line
 from app.services.briefing.prose import Writing, reader_block, written_brief
 from app.services.briefing.sections import Chosen
 from app.services.briefing.slots import BriefFact, SlotValues, render_slots, slot_problems
@@ -444,7 +444,7 @@ def test_a_messages_opening_is_its_first_non_blank_line(message: str, opening: s
 def test_a_messages_first_point_is_its_first_bullet_past_the_greeting(
     message: str, point: str
 ) -> None:
-    assert first_point(message) == point
+    assert formats.first_point(message) == point
 
 
 def _pitch_research_facts() -> Facts:
