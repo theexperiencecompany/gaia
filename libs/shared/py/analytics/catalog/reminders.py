@@ -4,7 +4,7 @@ from typing import ClassVar
 
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.delivery import ProactiveDestinationBasis, ProactiveDestinationKind
-from shared.py.analytics.catalog.properties import Identifier, ObjectIdStr
+from shared.py.analytics.catalog.properties import ObjectIdStr
 
 __all__ = [
     "ReminderCompleted",
@@ -53,7 +53,6 @@ class ReminderCompleted(ServerEvent):
     budget_per_user_day: ClassVar[int] = 50
 
     reminder_id: ObjectIdStr
-    agent: Identifier
     destination: ProactiveDestinationKind | None = None
     destination_basis: ProactiveDestinationBasis | None = None
 

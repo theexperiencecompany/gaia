@@ -139,5 +139,5 @@ Rollback: revert the deploy. The new `tenant_volumes` table is harmless if unuse
 ## Open Questions
 
 - **Cloudflare R2 sub-token API surface** — confirm the exact endpoint + scope language for prefix-restricted tokens against the current R2 API version before writing `r2_admin.py`.
-- **Should `tenant_volumes` live in Postgres or Mongo?** Postgres makes sense (it's relational config-like data adjacent to the meta DBs themselves and avoids reaching into Mongo from infrastructure-level code). Default to Postgres unless the codebase has a strong convention otherwise.
+- **`tenant_volumes` lives in Postgres**, GAIA's only database.
 - **Tests:** scope of unit coverage vs integration. Default per project rule: add tests only for the new modules (encrypt/decrypt, provisioning idempotency, resolver-on-provisioning state). Don't expand into a broader pass unless asked.

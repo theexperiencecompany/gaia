@@ -9,8 +9,10 @@ Note: All Composio tool responses are wrapped in ToolExecutionResponse with
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
 
-class GoogleSheetsSearchSpreadsheetsInput(BaseModel):
+
+class GoogleSheetsSearchSpreadsheetsInput(WireModel):
     """Input for GOOGLESHEETS_SEARCH_SPREADSHEETS."""
 
     created_after: str | None = Field(

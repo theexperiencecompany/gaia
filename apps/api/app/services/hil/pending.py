@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from app.constants.conversation import APPROVAL_EXPIRY_GRACE
-from app.constants.hil import HIL_APPROVAL_TIMEOUT_SECONDS
+from app.constants.hil import HIL_APPROVAL_TIMEOUT_SECONDS, BackgroundOwner
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import ApprovalRequested
@@ -62,7 +62,7 @@ async def pending_approvals(conversation_id: str, user_id: str) -> list[PendingA
 
 
 async def pending_approvals_by_owner(
-    owner_run_type: str, owner_ids: list[str]
+    owner_run_type: BackgroundOwner, owner_ids: list[str]
 ) -> dict[str, ApprovalLedgerDocument]:
     """Return each background owner's oldest approval its conversation's log still has pending."""
     asked_since = datetime.now(UTC) - (

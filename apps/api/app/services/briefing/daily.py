@@ -84,8 +84,8 @@ class DailyStanding(Standing):
         ladder = await wind_down.climb_idle_ladder(
             self.user,
             self.prior,
-            self.clock.date_str,
-            has_news=gathered.has_news,
+            self.clock.today,
+            has_news=gathered.has_news or any(c.must_show for c in pool.items.values()),
             has_goal=bool(self.goals),
         )
         return replace(self, ladder=ladder)
@@ -100,11 +100,14 @@ class DailyStanding(Standing):
 
         What an earlier brief already showed as it stands is no reason for an edition, nor a
         stalled goal's progress or a note about it; a chart or a quote shows something that moved.
+        A must-show fact (a failure, a deadline today) is never told: it is always news.
         A winback and a first brief always go out.
         """
         if self.winback.is_winback or self.is_first:
             return False
-        told = all(c.is_repeat for picked in laid.chosen.picked for _, c in picked)
+        told = all(
+            c.is_repeat and not c.must_show for picked in laid.chosen.picked for _, c in picked
+        )
         shows_movement = any(isinstance(b, ChartBlock | QuoteBlock) for b in laid.blocks)
         return (
             told
@@ -135,7 +138,7 @@ class DailyStanding(Standing):
             signals=inputs.signals,
         )
         prompt = build_briefing_voice_prompt(
-            date_local=self.clock.date_str,
+            date_local=self.clock.today,
             blocks=blocks,
             situation=VoiceSituation(
                 winback=self.winback.is_winback and ladder.wind_down is None,
@@ -160,6 +163,7 @@ class DailyStanding(Standing):
                 lead=None if quiet_lead else facts.lead,
                 recent=inputs.recent,
                 grounds=f"{facts.block}\n{inputs.signals}",
+                unread=facts.unread,
             ),
         )
 

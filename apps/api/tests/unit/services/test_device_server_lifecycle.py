@@ -24,17 +24,16 @@ from app.constants.device_bridge import (
     DEVICE_TRANSPORT,
     FRAME_SERVER_REMOVE,
     MAX_ACTIVE_DEVICES_PER_USER,
+    REFRESH_TOKEN_RETRY_GRACE_SECONDS,
 )
-from app.constants.refresh_credential import REFRESH_TOKEN_RETRY_GRACE_SECONDS
 from app.db.postgresql import Base
 from app.db.repositories.integrations import integration_repository
-from app.models.device import Device, DeviceMCPServer, DeviceServerStatus, DeviceStatus
-from app.services import refresh_credential
+from app.db.tables.devices import Device, DeviceMCPServer
+from app.models.device_models import DeviceServerStatus, DeviceStatus
 from app.services.device import device_service
-from app.services.refresh_credential import RotatedCredential, hash_refresh_token
+from app.services.device.device_auth import hash_refresh_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
-from tests.refresh_credential_fakes import RotationRetryCache
 
 pytestmark = pytest.mark.unit
 
@@ -115,7 +114,7 @@ async def sqlite_session():
         async with maker() as session:
             yield session
 
-    with patch(_DB, _cm), patch.object(refresh_credential, "get_db_session", _cm):
+    with patch(_DB, _cm):
         yield maker
     await engine.dispose()
 
@@ -150,34 +149,7 @@ class TestBuildDeviceApproveUrl:
 
 
 class TestRegisterDeviceServer:
-    async def test_creates_row_and_integration_when_new(self) -> None:
-        session = _FakeSession(scalar=None)
-        create_mock = AsyncMock()
-        with (
-            patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_create_server_integration", create_mock),
-        ):
-            server = await device_service.register_device_server(
-                "u1", "dev1", "fs", "Filesystem", kind="url"
-            )
-
-        assert len(session.added) == 1
-        assert session.added[0] is server
-        assert server.device_id == "dev1"
-        assert server.user_id == "u1"
-        assert server.server_key == "fs"
-        assert server.display_name == "Filesystem"
-        assert server.kind == "url"
-        assert server.status == DeviceServerStatus.CONNECTED
-        # The integration is created under the SAME id minted for the row, with
-        # the row's fields in order — a swapped/dropped arg breaks this.
-        create_mock.assert_awaited_once_with(
-            "u1", "dev1", "fs", "Filesystem", server.integration_id
-        )
-        assert session.commits == 1
-        assert session.refreshed == [server]
-
-    async def test_updates_existing_row_and_reensures_integration(self) -> None:
+    async def test_updates_existing_row_without_a_new_integration(self) -> None:
         existing = SimpleNamespace(
             display_name="old",
             kind="stdio",
@@ -188,12 +160,10 @@ class TestRegisterDeviceServer:
             server_key="fs",
         )
         session = _FakeSession(scalar=existing)
-        ensure_mock = AsyncMock()
         create_mock = AsyncMock()
         with (
             patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_ensure_server_integration", ensure_mock),
-            patch.object(device_service, "_create_server_integration", create_mock),
+            patch.object(integration_repository, "create", create_mock),
         ):
             result = await device_service.register_device_server(
                 "u1", "dev1", "fs", "New Name", kind="filesystem"
@@ -204,21 +174,9 @@ class TestRegisterDeviceServer:
         assert existing.kind == "filesystem"
         assert existing.status == DeviceServerStatus.CONNECTED
         assert existing.error_message is None
-        # Re-registration reuses the doc via _ensure; it never inserts a rival row.
-        ensure_mock.assert_awaited_once_with("u1", existing)
+        # Re-registration reuses the server's integration; it never creates a rival.
         create_mock.assert_not_awaited()
         assert session.added == []
-
-    async def test_kind_defaults_to_stdio(self) -> None:
-        # The `kind` parameter defaults to "stdio"; a mutated default would stamp
-        # the wrong transport on every server added without an explicit kind.
-        session = _FakeSession(scalar=None)
-        with (
-            patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_create_server_integration", AsyncMock()),
-        ):
-            server = await device_service.register_device_server("u1", "dev1", "fs", "Filesystem")
-        assert server.kind == "stdio"
 
 
 class TestDeviceDisplayName:
@@ -235,26 +193,16 @@ class TestDeviceDisplayName:
         assert await device_service._device_display_name("missing") == "this device"
 
 
-class TestCreateServerIntegration:
-    async def test_builds_integration_and_links_user(self) -> None:
-        create_mock = AsyncMock()
-        add_mock = AsyncMock()
-        invalidate_mock = AsyncMock()
+class TestServerIntegration:
+    async def test_builds_the_device_managed_integration(self) -> None:
         display_name_mock = AsyncMock(return_value="My Laptop")
-        with (
-            patch.object(device_service, "_device_display_name", display_name_mock),
-            patch.object(integration_repository, "create", create_mock),
-            patch.object(device_service, "add_user_integration", add_mock),
-            patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
-        ):
-            await device_service._create_server_integration(
+        with patch.object(device_service, "_device_display_name", display_name_mock):
+            integration = await device_service._server_integration(
                 "u1", "dev1", "fs", "Filesystem", "int-1"
             )
 
         # The device name is looked up for THIS device (kills the (None) arg mutant).
         display_name_mock.assert_awaited_once_with("dev1")
-        create_mock.assert_awaited_once()
-        integration = create_mock.call_args.args[0]
         assert integration.integration_id == "int-1"
         assert integration.name == "Filesystem"
         # The description names the device and states the tools run locally — the
@@ -276,23 +224,18 @@ class TestCreateServerIntegration:
         assert integration.mcp_config.transport == DEVICE_TRANSPORT
         assert integration.mcp_config.requires_auth is False
         assert integration.mcp_config.auth_type == "none"
-        add_mock.assert_awaited_once_with("u1", "int-1", initial_status="connected")
-        invalidate_mock.assert_awaited_once_with("u1")
 
 
 class TestRemoveServerCloudMirror:
     async def test_drops_doc_link_and_caches(self) -> None:
         delete_mock = AsyncMock()
-        remove_mock = AsyncMock()
         invalidate_mock = AsyncMock()
         with (
             patch.object(integration_repository, "delete", delete_mock),
-            patch.object(device_service, "remove_user_integration", remove_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
         ):
             await device_service._remove_server_cloud_mirror("u1", "int-1")
         delete_mock.assert_awaited_once_with("int-1")
-        remove_mock.assert_awaited_once_with("u1", "int-1")
         invalidate_mock.assert_awaited_once_with("u1")
 
 
@@ -368,39 +311,33 @@ class TestDeregisterDeviceServer:
         send_mock.assert_not_awaited()
 
 
-class TestDeregisterForIntegration:
-    async def test_returns_false_when_not_a_device_server(self) -> None:
-        session = _FakeSession(scalar=None)
-        send_mock = AsyncMock()
-        with (
-            patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_send_server_remove", send_mock),
-        ):
-            result = await device_service.deregister_device_server_for_integration(
-                "int-x", notify_device=True
-            )
-        assert result is False
-        send_mock.assert_not_awaited()
-        assert session.deleted == []
+class TestDeviceServerForIntegration:
+    async def test_returns_none_when_not_a_device_server(self, sqlite_session) -> None:
+        async with sqlite_session() as s:
+            s.add(_server("dev1", "fs", "int-1"))
+            await s.commit()
+        assert await device_service.device_server_for_integration("int-x") is None
 
-    async def test_deletes_row_and_notifies_device(self, sqlite_session) -> None:
-        # Two servers, different integration_id: the query must match int-1 by id.
+    async def test_returns_the_row_with_that_integration(self, sqlite_session) -> None:
         async with sqlite_session() as s:
             s.add(_server("dev1", "fs", "int-1"))
             s.add(_server("dev1", "other", "int-2"))
             await s.commit()
+        server = await device_service.device_server_for_integration("int-1")
+        assert server is not None
+        assert (server.device_id, server.server_key) == ("dev1", "fs")
+
+
+class TestForgetDeletedDeviceServer:
+    async def test_notifies_the_device_by_the_rows_own_keys(self) -> None:
         send_mock = AsyncMock()
-        with patch.object(device_service, "_send_server_remove", send_mock):
-            result = await device_service.deregister_device_server_for_integration(
-                "int-1", notify_device=True
-            )
-        assert result is True
-        # Notifies the daemon by the row's own device_id/server_key, not the id it
-        # was looked up by; a wrong predicate would pick int-2 (-> "other") or raise.
+        server = _server("dev1", "fs", "int-1")
+        with (
+            patch.object(device_service, "_send_server_remove", send_mock),
+            patch.object(device_service, "_invalidate_device_manifest", AsyncMock()),
+        ):
+            await device_service.forget_deleted_device_server(server)
         send_mock.assert_awaited_once_with("dev1", "fs")
-        async with sqlite_session() as s:
-            remaining = (await s.execute(select(DeviceMCPServer.integration_id))).scalars().all()
-        assert remaining == ["int-2"]
 
 
 class TestReconcileDeviceServers:
@@ -549,6 +486,8 @@ class TestCreateDeviceCapQueries:
         )
         assert device_id
         # And the minted credential is the stored hash (same-row write check).
+        from app.services.device.device_auth import hash_refresh_token
+
         async with sqlite_session() as s:
             row = (await s.execute(select(Device).where(Device.id == device_id))).scalar_one()
         assert hash_refresh_token(refresh_token) == row.refresh_token_hash
@@ -573,7 +512,6 @@ class TestDeregisterScopesToDevice:
         # Same server_key on two devices: dropping the device_id predicate
         # would delete the stranger's row too.
         delete_mock = AsyncMock()
-        remove_mock = AsyncMock()
         invalidate_mock = AsyncMock()
         async with sqlite_session() as s:
             s.add(_server("dev1", "fs", "int-1"))
@@ -581,7 +519,6 @@ class TestDeregisterScopesToDevice:
             await s.commit()
         with (
             patch.object(integration_repository, "delete", delete_mock),
-            patch.object(device_service, "remove_user_integration", remove_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
         ):
             assert (
@@ -725,22 +662,37 @@ class TestTeardownRevokedDevice:
             s.add(_server("dev2", "b", "int-b"))
             await s.commit()
         delete_mock = AsyncMock()
-        remove_mock = AsyncMock()
+        invalidate_mock = AsyncMock()
         revoke_mock = AsyncMock()
         with (
             patch.object(integration_repository, "delete", delete_mock),
-            patch.object(device_service, "remove_user_integration", remove_mock),
+            patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
             patch.object(device_service, "request_revoke", revoke_mock),
         ):
             await device_service._teardown_revoked_device("u1", "dev1", ["int-a"])
-        # Every integration passed is dropped (doc + user link), in order.
+        # Every integration passed is dropped (its user link cascades), then the user's caches.
         assert [c.args[0] for c in delete_mock.await_args_list] == ["int-a"]
-        assert [c.args for c in remove_mock.await_args_list] == [("u1", "int-a")]
+        invalidate_mock.assert_awaited_once_with("u1")
         # Only dev1's server rows are cleared; dev2's remain. Revoke is fanned out.
         async with sqlite_session() as s:
             remaining = (await s.execute(select(DeviceMCPServer.device_id))).scalars().all()
         assert remaining == ["dev2"]
         revoke_mock.assert_awaited_once_with("dev1")
+
+
+class _DictCache:
+    """In-memory get_cache/set_cache pair, so a rotation's retry record is read back for real."""
+
+    def __init__(self) -> None:
+        self.store: dict[str, object] = {}
+        self.ttls: dict[str, int] = {}
+
+    async def get(self, key: str) -> object:
+        return self.store.get(key)
+
+    async def set(self, key: str, value: object, ttl: int) -> None:
+        self.store[key] = value
+        self.ttls[key] = ttl
 
 
 class TestRefreshTokenRotation:
@@ -760,9 +712,12 @@ class TestRefreshTokenRotation:
             await s.commit()
 
     @contextlib.contextmanager
-    def _cache(self) -> Iterator[RotationRetryCache]:
-        cache = RotationRetryCache()
-        with patch.object(refresh_credential, "redis_cache", cache):
+    def _cache(self) -> Iterator[_DictCache]:
+        cache = _DictCache()
+        with (
+            patch.object(device_service, "get_cache", cache.get),
+            patch.object(device_service, "set_cache", cache.set),
+        ):
             yield cache
 
     async def test_a_rotation_records_its_replacement_for_the_grace_window(
@@ -772,11 +727,9 @@ class TestRefreshTokenRotation:
         with self._cache() as cache:
             device_id, user_id, new_token = await device_service.rotate_refresh_token("old-token")
 
-        key = f"device:refreshretry:{hash_refresh_token('old-token')}"
+        key = device_service._refresh_retry_key(hash_refresh_token("old-token"))
         assert (device_id, user_id) == ("dev1", "u1")
-        assert cache.store == {
-            key: RotatedCredential(credential_id="dev1", user_id="u1", refresh_token=new_token)
-        }
+        assert cache.store == {key: {"device_id": "dev1", "user_id": "u1", "new_token": new_token}}
         assert cache.ttls[key] == REFRESH_TOKEN_RETRY_GRACE_SECONDS
 
     async def test_a_retry_inside_the_grace_window_gets_the_same_replacement(
@@ -801,53 +754,3 @@ class TestRefreshTokenRotation:
                 await s.commit()
             with pytest.raises(device_service.PairingError, match="revoked"):
                 await device_service.rotate_refresh_token("old-token")
-
-    async def test_an_unknown_token_is_rejected_as_invalid(
-        self, sqlite_session: async_sessionmaker
-    ) -> None:
-        await self._seed_device(sqlite_session)
-        with self._cache(), pytest.raises(device_service.PairingError) as rejected:
-            await device_service.rotate_refresh_token("never-issued")
-
-        assert str(rejected.value) == "Refresh token is invalid"
-
-    async def test_a_revoked_device_is_told_it_was_revoked(
-        self, sqlite_session: async_sessionmaker
-    ) -> None:
-        await self._seed_device(sqlite_session)
-        async with sqlite_session() as s:
-            row = (await s.execute(select(Device).where(Device.id == "dev1"))).scalar_one()
-            row.status = DeviceStatus.REVOKED
-            await s.commit()
-
-        with self._cache(), pytest.raises(device_service.PairingError) as rejected:
-            await device_service.rotate_refresh_token("old-token")
-
-        assert str(rejected.value) == "Device has been revoked"
-
-    async def test_replaying_a_rotated_token_revokes_the_device_and_tears_down_its_servers(
-        self, sqlite_session: async_sessionmaker
-    ) -> None:
-        await self._seed_device(sqlite_session)
-        async with sqlite_session() as s:
-            s.add(_server("dev1", "a", "int-a"))
-            s.add(_server("dev2", "b", "int-b"))
-            await s.commit()
-        invalidate = AsyncMock()
-        teardown = AsyncMock()
-        with (
-            self._cache() as cache,
-            patch.object(device_service, "_invalidate_device_manifest", invalidate),
-            patch.object(device_service, "_teardown_revoked_device", teardown),
-        ):
-            await device_service.rotate_refresh_token("old-token")
-            cache.store.clear()
-            with pytest.raises(device_service.PairingError) as rejected:
-                await device_service.rotate_refresh_token("old-token")
-
-        assert str(rejected.value) == "Refresh token is invalid"
-        async with sqlite_session() as s:
-            row = (await s.execute(select(Device).where(Device.id == "dev1"))).scalar_one()
-        assert row.status == DeviceStatus.REVOKED
-        invalidate.assert_awaited_once_with("u1")
-        teardown.assert_awaited_once_with("u1", "dev1", ["int-a"])

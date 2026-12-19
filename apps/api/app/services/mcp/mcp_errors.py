@@ -5,8 +5,8 @@ import re
 from mcp_use.client.exceptions import OAuthAuthenticationError
 from pydantic import BaseModel, ConfigDict, JsonValue
 
+from app.agents.llm.multimodal import ContentBlock, extract_text_content
 from app.constants.log_tags import LogTag
-from app.utils.multimodal import ContentBlock, extract_text_content
 from shared.py.wide_events import log
 
 

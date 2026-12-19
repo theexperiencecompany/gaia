@@ -16,7 +16,7 @@ from typing import TypedDict, cast
 from urllib.parse import quote
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.cache import DEVICE_MANIFEST_CACHE_PREFIX, ONE_DAY_TTL
@@ -24,6 +24,7 @@ from app.constants.device_bridge import (
     DEVICE_CATEGORY,
     DEVICE_CODE_BYTES,
     DEVICE_PAIRING_PREFIX,
+    DEVICE_REFRESH_RETRY_PREFIX,
     DEVICE_TRANSPORT,
     DEVICE_USER_CODE_PREFIX,
     DEVICE_WARMUP_COALESCE_PREFIX,
@@ -32,40 +33,33 @@ from app.constants.device_bridge import (
     MAX_ACTIVE_DEVICES_PER_USER,
     PAIRING_POLL_INTERVAL_SECONDS,
     PAIRING_TTL_SECONDS,
+    REFRESH_TOKEN_RETRY_GRACE_SECONDS,
     USER_CODE_ALPHABET,
     USER_CODE_LENGTH,
     DeviceServerKind,
 )
-from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.db.redis import get_and_delete_cache, get_cache, redis_cache, set_cache
 from app.db.repositories.cache import CachePolicy, bump_generation, read_generation
 from app.db.repositories.integrations import integration_repository
+from app.db.tables.devices import Device, DeviceMCPServer
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_frontend_url
-from app.models.device import (
-    Device,
-    DeviceMCPServer,
-    DeviceServerStatus,
-    DeviceStatus,
-)
+from app.models.device_models import DeviceServerStatus, DeviceStatus
 from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig
 from app.schemas.device.manifest import DeviceManifestEntry
 from app.schemas.device.responses import PollPairingResponse, StartPairingResponse
 from app.services.device.bridge import request_revoke, send_down
+from app.services.device.device_auth import (
+    generate_refresh_token,
+    hash_refresh_token,
+)
 from app.services.integrations.user_integrations import (
     add_user_integration,
     invalidate_user_integration_caches,
-    remove_user_integration,
-)
-from app.services.refresh_credential import (
-    CredentialRevoked,
-    InvalidRefreshToken,
-    generate_refresh_token,
-    hash_refresh_token,
-    rotate_refresh_credential,
 )
 from app.utils.errors import create_error
 from app.utils.redis_utils import RedisPoolManager
@@ -101,12 +95,24 @@ class _UserCodeMapping(TypedDict, total=False):
     device_code: str
 
 
+class _RefreshRetryRecord(TypedDict, total=False):
+    """The replacement rotate_refresh_token hands a lost-response retry of the same token."""
+
+    device_id: str
+    user_id: str
+    new_token: str
+
+
 def _pairing_key(device_code: str) -> str:
     return f"{DEVICE_PAIRING_PREFIX}{device_code}"
 
 
 def _user_code_key(user_code: str) -> str:
     return f"{DEVICE_USER_CODE_PREFIX}{user_code}"
+
+
+def _refresh_retry_key(token_hash: str) -> str:
+    return f"{DEVICE_REFRESH_RETRY_PREFIX}{token_hash}"
 
 
 def _generate_user_code() -> str:
@@ -301,31 +307,92 @@ async def poll_pairing(device_code: str) -> PollPairingResponse:
     )
 
 
-async def _revoke_replayed_device(session: AsyncSession, device: Device) -> None:
-    """Revoke a device whose already-rotated refresh token was replayed."""
-    device_id, user_id = device.id, device.user_id
-    await _revoke_loaded_device(session, device)
-    log.warning(
-        f"{LogTag.API} Device refresh-token reuse detected — revoking device",
-        device_id=device_id,
-    )
-    log.audit(
-        "device revoked",
-        actor=user_id,
-        resource=device_id,
-        reason="refresh_token_reuse",
-    )
-
-
 async def rotate_refresh_token(refresh_token: str) -> tuple[str, str, str]:
-    """Validate + rotate a refresh credential. Returns (device_id, user_id, new_refresh_token)."""
-    try:
-        rotated = await rotate_refresh_credential(Device, refresh_token, _revoke_replayed_device)
-    except InvalidRefreshToken as e:
-        raise PairingError("Refresh token is invalid") from e
-    except CredentialRevoked as e:
-        raise PairingError("Device has been revoked") from e
-    return rotated.credential_id, rotated.user_id, rotated.refresh_token
+    """Validate + rotate a refresh credential. Returns (device_id, user_id, new_refresh_token).
+
+    A token matching previous_refresh_token_hash means it was captured and
+    replayed — the device is revoked and the exchange rejected. Within a brief
+    post-rotation grace window (REFRESH_TOKEN_RETRY_GRACE_SECONDS), a lost HTTP
+    response is instead handed the same replacement rather than bricking the device.
+    """
+    token_hash = hash_refresh_token(refresh_token)
+
+    # Lost-response retry, keyed by the consumed token's hash; expires after the
+    # grace window, after which a match below is treated as genuine reuse.
+    cached = await get_cache(_refresh_retry_key(token_hash))
+    retry: _RefreshRetryRecord = (
+        cast(_RefreshRetryRecord, cached) if isinstance(cached, dict) else {}
+    )
+    if retry.get("new_token"):
+        device_id = str(retry["device_id"])
+        # Enforce revocation on the retry path too: a device revoked inside the
+        # grace window must be rejected here, not handed the idempotent replay.
+        if await get_active_device(device_id) is None:
+            raise PairingError("Device has been revoked")
+        return device_id, str(retry["user_id"]), str(retry["new_token"])
+
+    async with get_db_session() as session:
+        current = (
+            await session.execute(select(Device).where(Device.refresh_token_hash == token_hash))
+        ).scalar_one_or_none()
+
+        if current is None:
+            replayed = (
+                await session.execute(
+                    select(Device).where(Device.previous_refresh_token_hash == token_hash)
+                )
+            ).scalar_one_or_none()
+            if replayed is not None and replayed.status == DeviceStatus.ACTIVE:
+                # Capture before commit: session.commit() expires every mapped
+                # attribute, and a post-commit access would raise MissingGreenlet
+                # rather than transparently refetch.
+                replayed_id = replayed.id
+                replayed_user_id = replayed.user_id
+                replayed.status = DeviceStatus.REVOKED
+                integration_ids = await _device_server_integration_ids(session, replayed_id)
+                await session.commit()
+                # Same teardown as an explicit revoke: otherwise the device drops
+                # out of the ACTIVE-only list with its integrations left dangling
+                # and any live tunnel stays up until the connect JWT expires.
+                await _invalidate_device_manifest(replayed_user_id)
+                await _teardown_revoked_device(replayed_user_id, replayed_id, integration_ids)
+                log.warning(
+                    f"{LogTag.API} Device refresh-token reuse detected — revoking device",
+                    device_id=replayed_id,
+                )
+                # Audited here, not in the route: this is where the revocation
+                # lands. The caller only sees a generic PairingError, so a
+                # handler-level record could not tell reuse from an unknown token.
+                log.audit(
+                    "device revoked",
+                    actor=replayed_user_id,
+                    resource=replayed_id,
+                    reason="refresh_token_reuse",
+                )
+            raise PairingError("Refresh token is invalid")
+
+        if current.status != DeviceStatus.ACTIVE:
+            raise PairingError("Device has been revoked")
+
+        new_token = generate_refresh_token()
+        current.previous_refresh_token_hash = current.refresh_token_hash
+        current.refresh_token_hash = hash_refresh_token(new_token)
+        current.last_seen_at = datetime.now(UTC)
+        # Capture identifiers while the row is still loaded; commit expires the
+        # instance, and the caller only needs these two fields — so we avoid the
+        # extra full-row SELECT that session.refresh() would issue.
+        device_id, user_id = current.id, current.user_id
+        await session.commit()
+
+    retry_record: _RefreshRetryRecord = {
+        "device_id": device_id,
+        "user_id": user_id,
+        "new_token": new_token,
+    }
+    await set_cache(
+        _refresh_retry_key(token_hash), retry_record, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS
+    )
+    return device_id, user_id, new_token
 
 
 async def get_active_device(device_id: str) -> Device | None:
@@ -368,25 +435,35 @@ async def register_device_server(
             await session.commit()
             await _invalidate_device_manifest(user_id)
             await session.refresh(existing)
-            await _ensure_server_integration(user_id, existing)
             return existing
 
-        integration_id = str(uuid.uuid4())
-        server = DeviceMCPServer(
-            device_id=device_id,
-            user_id=user_id,
-            integration_id=integration_id,
-            server_key=server_key,
-            display_name=display_name,
-            kind=kind,
-            status=DeviceServerStatus.CONNECTED,
-        )
-        session.add(server)
-        await session.commit()
-        await _invalidate_device_manifest(user_id)
-        await session.refresh(server)
+    integration_id = str(uuid.uuid4())
+    integration = await _server_integration(
+        user_id, device_id, server_key, display_name, integration_id
+    )
 
-    await _create_server_integration(user_id, device_id, server_key, display_name, integration_id)
+    # The integration row first: the server row references it, and both land or neither does.
+    @unit_of_work
+    async def create() -> DeviceMCPServer:
+        await integration_repository.create(integration)
+        await add_user_integration(user_id, integration_id)
+        inserted = await current_unit().execute(
+            insert(DeviceMCPServer)
+            .values(
+                device_id=device_id,
+                user_id=user_id,
+                integration_id=integration_id,
+                server_key=server_key,
+                display_name=display_name,
+                kind=kind,
+            )
+            .returning(*DeviceMCPServer.__table__.columns)
+        )
+        return DeviceMCPServer(**inserted.one()._mapping)
+
+    server = await create()
+    await invalidate_user_integration_caches(user_id)
+    await _invalidate_device_manifest(user_id)
     return server
 
 
@@ -404,14 +481,14 @@ async def _device_display_name(device_id: str) -> str:
     return name or "this device"
 
 
-async def _create_server_integration(
+async def _server_integration(
     user_id: str, device_id: str, server_key: str, display_name: str, integration_id: str
-) -> None:
+) -> Integration:
     device_name = await _device_display_name(device_id)
     # Synthetic device:// URL, so the dedup key is total — but compute it through
     # the same canonical helper as every other custom integration.
     device_url = _device_server_url(device_id, server_key)
-    integration = Integration(
+    return Integration(
         integration_id=integration_id,
         name=display_name,
         # The subagent's discovery description inherits this: it's how the agent
@@ -438,33 +515,15 @@ async def _create_server_integration(
         ),
         created_at=datetime.now(UTC),
         published_at=None,
-        clone_count=0,
     )
-    await integration_repository.create(integration)
-    await add_user_integration(user_id, integration_id, initial_status=IntegrationStatus.CONNECTED)
-    await invalidate_user_integration_caches(user_id)
-
-
-async def _ensure_server_integration(user_id: str, server: DeviceMCPServer) -> None:
-    """Recreate the integration doc if it was deleted out from under a known server."""
-    doc = await integration_repository.get(server.integration_id)
-    if doc is None:
-        await _create_server_integration(
-            user_id,
-            server.device_id,
-            server.server_key,
-            server.display_name,
-            server.integration_id,
-        )
 
 
 async def _remove_server_cloud_mirror(user_id: str, integration_id: str) -> None:
-    """Drop a device server's cloud-side mirror: the integration doc, user link, and caches.
+    """Drop a device server's cloud-side mirror: the integration row (its user link cascades) and caches.
 
     The Postgres row is deleted by callers, not here.
     """
     await integration_repository.delete(integration_id)
-    await remove_user_integration(user_id, integration_id)
     await invalidate_user_integration_caches(user_id)
 
 
@@ -491,8 +550,7 @@ async def deregister_device_server(
 ) -> bool:
     """Fully remove one device MCP server: Postgres row plus cloud mirror.
 
-    Deleting the Postgres row is what stops _ensure_server_integration from
-    resurrecting the doc. Returns False if the server was already gone.
+    Returns False if the server was already gone.
     """
     async with get_db_session() as session:
         server = (
@@ -516,32 +574,20 @@ async def deregister_device_server(
     return True
 
 
-async def deregister_device_server_for_integration(
-    integration_id: str, *, notify_device: bool
-) -> bool:
-    """Delete the Postgres server row behind an integration.
-
-    Its Mongo mirror is torn down by the integration-delete path that calls
-    this; used when a device integration is deleted from the integrations page.
-    Returns False if not a device server.
-    """
+async def device_server_for_integration(integration_id: str) -> DeviceMCPServer | None:
+    """Return the device server row behind an integration; None when it is not a device server."""
     async with get_db_session() as session:
-        server = (
+        return (
             await session.execute(
                 select(DeviceMCPServer).where(DeviceMCPServer.integration_id == integration_id)
             )
         ).scalar_one_or_none()
-        if server is None:
-            return False
-        device_id, server_key = server.device_id, server.server_key
-        server_user_id = server.user_id
-        await session.delete(server)
-        await session.commit()
 
-    await _invalidate_device_manifest(server_user_id)
-    if notify_device:
-        await _send_server_remove(device_id, server_key)
-    return True
+
+async def forget_deleted_device_server(server: DeviceMCPServer) -> None:
+    """Refresh the owner's manifest and tell the daemon to drop a server whose row went with its integration."""
+    await _invalidate_device_manifest(server.user_id)
+    await _send_server_remove(server.device_id, server.server_key)
 
 
 async def reconcile_device_servers(user_id: str, device_id: str, reported_keys: list[str]) -> None:
@@ -698,23 +744,13 @@ async def _teardown_revoked_device(
     """Drop the device's server integrations and fan out a revoke to close its live socket."""
     for integration_id in integration_ids:
         await integration_repository.delete(integration_id)
-        await remove_user_integration(user_id, integration_id)
+    await invalidate_user_integration_caches(user_id)
     # Drop the device's server rows too, so a revoked device leaves nothing
     # dangling behind (the FK cascade only fires on a hard device delete).
     async with get_db_session() as session:
         await session.execute(delete(DeviceMCPServer).where(DeviceMCPServer.device_id == device_id))
         await session.commit()
     await request_revoke(device_id)
-
-
-async def _revoke_loaded_device(session: AsyncSession, device: Device) -> None:
-    """Mark a loaded device revoked, then tear down its server integrations and live socket."""
-    device_id, user_id = device.id, device.user_id
-    device.status = DeviceStatus.REVOKED
-    integration_ids = await _device_server_integration_ids(session, device_id)
-    await session.commit()
-    await _invalidate_device_manifest(user_id)
-    await _teardown_revoked_device(user_id, device_id, integration_ids)
 
 
 async def revoke_device(user_id: str, device_id: str) -> bool:
@@ -727,6 +763,11 @@ async def revoke_device(user_id: str, device_id: str) -> bool:
         ).scalar_one_or_none()
         if device is None:
             return False
-        await _revoke_loaded_device(session, device)
+        device.status = DeviceStatus.REVOKED
+        integration_ids = await _device_server_integration_ids(session, device_id)
+        await session.commit()
+
+    await _invalidate_device_manifest(user_id)
+    await _teardown_revoked_device(user_id, device_id, integration_ids)
     log.set(device={"operation": "revoke", "device_id": device_id}, user={"id": user_id})
     return True

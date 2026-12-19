@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from http import HTTPStatus
 import json
 import os
@@ -40,15 +39,6 @@ from app.models.user_models import (
     OnboardingNeed,
     OnboardingRequest,
 )
-from app.models.webhook_models import (
-    DodoBillingData,
-    DodoCustomerData,
-    DodoPaymentData,
-    DodoSubscriptionData,
-    DodoSubscriptionMetadata,
-    DodoWebhookEvent,
-    DodoWebhookEventType,
-)
 from app.models.workflow_execution_models import WorkflowExecutionsResponse
 from app.models.workflow_models import (
     CreateWorkflowRequest,
@@ -61,6 +51,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
 from shared.py.conversation_wire import ReplyOutcome
 
+from .dodo_webhook import DODO_WEBHOOK_PATH, dodo_payment_events, signed_dodo_webhook
 from .posthog_api import REPO_ROOT
 
 DEV_USER_HEADER = "X-Dev-User"
@@ -71,10 +62,6 @@ HTTP_TIMEOUT_S = 120.0
 # The sim reply settles in seconds; past this the step is stuck.
 REPLY_TIMEOUT_S = 120.0
 BOT_SIM_TIMEOUT_S = 300
-# A Pro price in cents; the webhook reports it, nothing is charged.
-PRO_PRICE_CENTS = 2000
-CURRENCY = "USD"
-BILLING_COUNTRY = "US"
 SIM_REPLY = "[[say:analytics e2e]]"
 # The ARQ worker runs a manual workflow; a sim run finishes in seconds.
 WORKFLOW_RUN_TIMEOUT_S = 120.0
@@ -207,78 +194,16 @@ def paywall(stack: Stack) -> None:
         _expect(_send(api, stack, str(uuid4())), HTTPStatus.PAYMENT_REQUIRED)
 
 
-def _send_webhook(
-    api: httpx.Client,
-    signer: Webhook,
-    kind: DodoWebhookEventType,
-    data: DodoSubscriptionData | DodoPaymentData,
-) -> None:
-    now = datetime.now(UTC)
-    payload = DodoWebhookEvent(
-        business_id="analytics-e2e",
-        type=kind.value,
-        timestamp=now.isoformat(),
-        data=data.model_dump(mode="json"),
-    ).model_dump_json()
-    webhook_id = f"analytics-e2e-{uuid4()}"
-    headers = {
-        "webhook-id": webhook_id,
-        "webhook-timestamp": str(int(now.timestamp())),
-        "webhook-signature": signer.sign(webhook_id, now, payload),
-        "content-type": "application/json",
-    }
-    _expect(api.post("/payments/webhooks/dodo", content=payload, headers=headers), HTTPStatus.OK)
-
-
 def payment(stack: Stack) -> None:
     """Deliver a signed subscription.active and payment.succeeded for this user to the real route."""
     secret = os.environ.get(WEBHOOK_SECRET_ENV)
     if not secret:
         raise JourneyError(f"{WEBHOOK_SECRET_ENV} is not set; the API rejects unsigned webhooks")
     signer = Webhook(secret)
-    user_id = stack.owner().distinct_id
-    now = datetime.now(UTC).isoformat()
-    customer = DodoCustomerData(customer_id=f"cus_{user_id}", email=stack.email, name="E2E")
-    billing = DodoBillingData(country=BILLING_COUNTRY)
-    metadata = DodoSubscriptionMetadata(user_id=user_id)
-    subscription_id = f"sub_e2e_{uuid4().hex}"
-    subscription = DodoSubscriptionData(
-        subscription_id=subscription_id,
-        product_id="prod_e2e",
-        customer=customer,
-        billing=billing,
-        status="active",
-        currency=CURRENCY,
-        quantity=1,
-        recurring_pre_tax_amount=PRO_PRICE_CENTS,
-        payment_frequency_count=1,
-        payment_frequency_interval="Month",
-        subscription_period_count=1,
-        subscription_period_interval="Year",
-        created_at=now,
-        metadata=metadata,
-    )
-    paid = DodoPaymentData(
-        payment_id=f"pay_e2e_{uuid4().hex}",
-        subscription_id=subscription_id,
-        business_id="analytics-e2e",
-        brand_id="analytics-e2e",
-        customer=customer,
-        billing=billing,
-        currency=CURRENCY,
-        total_amount=PRO_PRICE_CENTS,
-        settlement_amount=PRO_PRICE_CENTS,
-        settlement_currency=CURRENCY,
-        tax=0,
-        settlement_tax=0,
-        status="succeeded",
-        payment_method="card",
-        created_at=now,
-        metadata=metadata,
-    )
     with stack.client() as api:
-        _send_webhook(api, signer, DodoWebhookEventType.SUBSCRIPTION_ACTIVE, subscription)
-        _send_webhook(api, signer, DodoWebhookEventType.PAYMENT_SUCCEEDED, paid)
+        for kind, data in dodo_payment_events(stack.owner().distinct_id, stack.email):
+            payload, headers = signed_dodo_webhook(signer, kind, data)
+            _expect(api.post(DODO_WEBHOOK_PATH, content=payload, headers=headers), HTTPStatus.OK)
 
 
 def chat(stack: Stack) -> None:

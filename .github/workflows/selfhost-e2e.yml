@@ -1,9 +1,9 @@
 name: Self-host end to end
 
 # `gaia up --code-sandbox` from this checkout's CLI build on a GitHub-hosted
-# runner, the scripted LLM stub as the `custom` provider, and a Playwright
+# runner, the scripted LLM stub as the `custom` provider, and an e2e
 # journey through setup, chat, tools, uploads, invites, roles, readiness and the
-# code sandbox (scripts/ci/selfhost.sh + apps/web/e2e/selfhost). ci.yml calls it
+# code sandbox (scripts/ci/selfhost.sh + tests/selfhost). ci.yml calls it
 # behind quality-gate in the merge queue and on dispatch when nx says
 # cli:selfhost-e2e is affected; selfhost-smoke.yml calls it on its own dispatch.
 on:
@@ -22,7 +22,7 @@ jobs:
   # Builds both images from the checkout (`gaia up --build`) unless image_tag
   # names a published tag. The stub runs on the runner's private address.
   selfhost-e2e:
-    name: Self-host end to end (gaia up + Playwright)
+    name: Self-host end to end (gaia up + e2e)
     runs-on: ubuntu-24.04
     # Measured 18 min (run 45281784353); with select-runner and detect's caps it stays under the queue's 60.
     timeout-minutes: 40
@@ -55,18 +55,18 @@ jobs:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: bash scripts/ci/selfhost.sh up
 
-      - name: Install Chromium for Playwright
-        run: bash scripts/ci/browser.sh install-playwright
+      - name: Install the e2e browser
+        run: pnpm exec e2e-web install chromium
 
       - name: Drive the self-host journey
         id: journey
-        working-directory: apps/web
-        shell: python3 ../../scripts/ci/verdict.py check --path-prefix apps/web/ -- bash -e {0}
+        shell: python3 scripts/ci/verdict.py check --path-prefix tests/selfhost/ -- bash -e {0}
         env:
           CI: "true"
           GAIA_REPO_ROOT: ${{ github.workspace }}
           LLM_STUB_BASE_URL: ${{ steps.stub.outputs.base_url }}
-        run: pnpm exec playwright test -c playwright.selfhost.config.ts
+          SELFHOST_URL: http://localhost:3000
+        run: pnpm exec e2e run --config e2e.selfhost.config.ts
       # Before the log collection below: the failing tests are readable now.
       - name: Upload the verdict so far (a step above failed)
         if: always() && env.GAIA_VERDICT_PENDING == '1'
@@ -88,8 +88,7 @@ jobs:
         with:
           name: selfhost-e2e
           path: |
-            apps/web/test-results/selfhost
-            apps/web/playwright-report/selfhost
+            .e2e/selfhost
             ${{ env.E2E_OUT }}
           if-no-files-found: warn
           retention-days: 14

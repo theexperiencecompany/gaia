@@ -1,0 +1,17 @@
+# tbls (mise db:schema-lint, db:erd) over the scratch database Alembic migrates to head.
+# apps/api/scripts/schema_db.py check adds the rules tbls has no lint for: a primary key on every
+# table, a comment on every JSONB column, the rollback triggers on every Mongo-born table.
+name: GAIA
+exclude:
+  - alembic_version
+er:
+  comment: true
+  distance: 1
+lint:
+  # Off: schema_db.py check runs pg-index-health's foreign_keys_without_index, the one owner of
+  # that rule, which also takes an index on a key's columns in another order, as the equality
+  # lookup Postgres runs on the child table needs.
+  requireForeignKeyIndex:
+    enabled: false
+  duplicateRelations:
+    enabled: true

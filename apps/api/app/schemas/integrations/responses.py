@@ -3,10 +3,10 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.models.oauth_models import IntegrationContent, IntegrationOrigin, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
@@ -19,16 +19,6 @@ class CamelModel(BaseModel):
         populate_by_name=True,
         alias_generator=to_camel,
     )
-
-
-class CloneCountMixin(BaseModel):
-    """Mixin to handle clone_count None -> 0 coercion."""
-
-    @field_validator("clone_count", mode="before", check_fields=False)
-    @classmethod
-    def coerce_clone_count(cls, v: object) -> object:
-        """Coerce None to 0 for clone_count."""
-        return v if v is not None else 0
 
 
 class IntegrationConfigItem(CamelModel):
@@ -115,7 +105,7 @@ class IntegrationToolApproval(IntegrationTool):
     )
 
 
-class IntegrationResponse(CamelModel, CloneCountMixin):
+class IntegrationResponse(CamelModel):
     """Integration details for API responses."""
 
     integration_id: str
@@ -153,7 +143,7 @@ class MarketplaceResponse(BaseModel):
 MyIntegrationStatus = IntegrationStatus | Literal["not_connected"]
 
 
-class MyIntegrationItem(CamelModel, CloneCountMixin):
+class MyIntegrationItem(CamelModel):
     """One integration as it pertains to the current user: catalog metadata plus
     their connection `status`, without the heavy per-tool schemas (only `tool_count`).
     Fetch full tools on demand from `GET /integrations/{id}/tools`.
@@ -168,6 +158,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     status: MyIntegrationStatus
     # When the upstream grant died, so the UI can say how long it has been broken.
     expired_at: datetime | None = None
+    # When the stored status was last confirmed against the provider.
+    last_verified_at: datetime | None = None
     requires_auth: bool = False
     auth_type: Literal["none", "oauth", "bearer"] | None = None
     is_featured: bool = False
@@ -181,6 +173,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     tool_count: int = 0
     # Where the post-connect tool discovery stands; the UI waits only while it is running.
     tools_setup: ToolsSetup | None = None
+    # Why GAIA could not read it the last time it tried; None while it reads.
+    read_issue: ReadIssue | None = None
     # Custom-integration fields (None/0 for platform entries).
     is_public: bool | None = None
     created_by: str | None = None
@@ -236,7 +230,7 @@ class CommunityIntegrationCreator(CamelModel):
     picture: str | None = None
 
 
-class CommunityIntegrationItem(ResponseModel, CamelModel, CloneCountMixin):
+class CommunityIntegrationItem(ResponseModel, CamelModel):
     """Integration item for community marketplace listing."""
 
     integration_id: str
@@ -268,7 +262,7 @@ class MCPConfigDetail(CamelModel):
     auth_type: Literal["none", "oauth", "bearer"] | None = None
 
 
-class PublicIntegrationDetailResponse(CamelModel, CloneCountMixin):
+class PublicIntegrationDetailResponse(CamelModel):
     """Full public integration details for public pages (SEO/sharing)."""
 
     integration_id: str
@@ -311,7 +305,7 @@ class AddIntegrationResponse(ResponseModel, CamelModel):
     error: str | None = None
 
 
-class SearchIntegrationItem(CamelModel, CloneCountMixin):
+class SearchIntegrationItem(CamelModel):
     """Integration item in search results."""
 
     integration_id: str

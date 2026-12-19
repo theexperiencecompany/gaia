@@ -44,7 +44,7 @@ describe("gaia backup on a stopped GAIA", () => {
     await expect(
       runBackup({ outputDir: path.join(install, "backups") }),
     ).rejects.toThrow(
-      "GAIA isn't running, so its databases can't be backed up.\nStart it with 'gaia start', then try again.",
+      "GAIA isn't running, so its database can't be backed up.\nStart it with 'gaia start', then try again.",
     );
     expect(fs.existsSync(path.join(install, "backups"))).toBe(false);
   });

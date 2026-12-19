@@ -3,7 +3,7 @@
 A section's *text* is the thing under test; the store it reads from is not. This
 module pins each of those reads to a declared value and — just as importantly —
 fences the real clients underneath them, so a section that grows a new read
-fails loudly here instead of quietly reaching Mongo/Redis in a unit test
+fails loudly here instead of quietly reaching Postgres/Redis in a unit test
 and passing for the wrong reason.
 """
 
@@ -59,14 +59,14 @@ class ContextSources:
         default_factory=lambda: PresenceSnapshot(captured_at=0, last_seen={})
     )
     #: The one place a proactive message would land on.
-    proactive_target: ProactiveTarget = field(default_factory=lambda: InApp(reason="no_chat_app"))
+    proactive_target: ProactiveTarget = field(default_factory=lambda: InApp())
 
 
 #: The real clients underneath the faked edges, reachable from some context
 #: section's call graph; fenced rather than stubbed so a section that grows
 #: a new read fails loudly instead of silently hitting a real store.
 _FENCED_CLIENTS = (
-    "app.db.mongodb.collections.get_async_collection",
+    "app.db.postgresql.get_postgresql_engine",
     "app.db.redis.get_cache",
     "app.db.redis.set_cache",
     "app.db.vector.catalog_store.get_catalog_store",

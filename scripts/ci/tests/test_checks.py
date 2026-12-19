@@ -595,7 +595,8 @@ def _add_text(repo: Path, rel: str, content: str) -> None:
 # with no `properties` cannot be twinned by anything.
 SHAPE_OPENAPI = (
     '{"components": {"schemas": {"TodoResponse": {"properties": '
-    '{"id": {}, "created_at": {}, "is_done": {}}}}}}'
+    '{"id": {}, "title": {}, "created_at": {}, "is_done": {}}}, '
+    '"TodoSummary": {"properties": {"id": {}, "title": {}, "description": {}}}}}}'
 )
 
 
@@ -717,6 +718,46 @@ def test_a_type_that_shares_too_few_fields_is_not_a_twin(tmp_path: Path) -> None
     assert process.returncode == 0, process.stdout
 
 
+def test_a_baselined_twin_stays_baselined_when_it_matches_another_model_first(
+    tmp_path: Path,
+) -> None:
+    # The model in a line is a label: models change, and the first one matched moves with them.
+    repo = _shape_repo(tmp_path)
+    _add_text(
+        repo,
+        "apps/web/src/components/TodoCard.tsx",
+        "export interface TodoCardModel {\n  id: string;\n  createdAt: string;\n  isDone: boolean;\n}\n",
+    )
+    _baseline(
+        repo,
+        "api-shape-twins.txt",
+        "# known\napps/web/src/components/TodoCard.tsx:TodoCardModel=OldName\n",
+    )
+
+    process = _run(repo, "api-schema-types")
+
+    assert process.returncode == 0, process.stdout
+    assert "no longer match" not in process.stdout
+
+
+def test_a_model_of_three_fields_is_too_generic_to_twin(tmp_path: Path) -> None:
+    repo = _shape_repo(tmp_path)
+    _add_text(
+        repo,
+        "apps/web/src/components/ReminderCard.tsx",
+        "export interface Reminder {\n"
+        "  id: string;\n"
+        "  title: string;\n"
+        "  description: string;\n"
+        "  dueAt: string;\n"
+        "}\n",
+    )
+
+    process = _run(repo, "api-schema-types")
+
+    assert process.returncode == 0, process.stdout
+
+
 def test_fields_after_a_callback_member_are_still_compared(tmp_path: Path) -> None:
     # The `>` of `=>` once closed the declaration, so every field after a callback went unread.
     repo = _shape_repo(tmp_path)
@@ -726,6 +767,7 @@ def test_fields_after_a_callback_member_are_still_compared(tmp_path: Path) -> No
         "export interface TodoCardProps {\n"
         "  onToggle: () => void;\n"
         "  id: string;\n"
+        "  title: string;\n"
         "  createdAt: string;\n"
         "  isDone: boolean;\n"
         "}\n",
@@ -1446,3 +1488,72 @@ def test_a_check_that_needs_node_modules_names_the_install_command(tmp_path: Pat
         "❌ checks.mjs doc-comments: node_modules is not installed in this checkout. "
         "Run: pnpm install --frozen-lockfile"
     ]
+
+
+def _block(name: str) -> str:
+    """Return a function long and varied enough for jscpd to call a copy of it a clone."""
+    body = "\n".join(
+        f"  const step{i} = input.items.filter((item) => item.weight > {i}).map((item) => item.label + '{name}{i}');"
+        for i in range(30)
+    )
+    return f"export function {name}(input: {{ items: {{ weight: number; label: string }}[] }}) {{\n{body}\n  return step0;\n}}\n"
+
+
+def _worktree_excluding_context(tmp_path: Path) -> Path:
+    """Return a detached worktree of a repo whose .git/info/exclude hides .context/ and zscratch/."""
+    main = tmp_path / "main"
+    main.mkdir()
+    _repo(main)
+    (main / "config").mkdir()
+    shutil.copy(REPO_ROOT / "config" / ".jscpd.json", main / "config" / ".jscpd.json")
+    subprocess.run(["git", "add", "config"], cwd=main, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base"],
+        cwd=main,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "update-ref", "refs/remotes/origin/master", "HEAD"], cwd=main, check=True
+    )
+    (main / ".git" / "info" / "exclude").write_text(".context/\nzscratch/\n")
+    # A worktree's .git is a file, so jscpd cannot read the shared info/exclude.
+    repo = tmp_path / "worktree"
+    subprocess.run(["git", "worktree", "add", "-q", "--detach", str(repo)], cwd=main, check=True)
+    return repo
+
+
+def _write(repo: Path, rel: str, content: str, *, stage: bool) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    if stage:
+        subprocess.run(["git", "add", rel], cwd=repo, check=True)
+
+
+def test_duplication_ignores_a_scratch_copy_git_excludes(tmp_path: Path) -> None:
+    """Regression: in a git worktree, a scratch copy excluded via .git/info/exclude read as a clone of the file it copied (12.7% on a clean stack)."""
+    repo = _worktree_excluding_context(tmp_path)
+    _write(repo, "src/feature.ts", _block("feature"), stage=True)
+    _write(repo, ".context/tmp/feature.ts", _block("feature"), stage=False)
+
+    result = _run(repo, "duplication")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "(0/" in result.stdout, result.stdout
+
+
+def test_duplication_still_reports_a_shipped_clone_beside_an_excluded_copy(
+    tmp_path: Path,
+) -> None:
+    """An excluded copy must not become jscpd's reference source and hide a clone between two shipped files."""
+    repo = _worktree_excluding_context(tmp_path)
+    _write(repo, "src/a.ts", _block("feature"), stage=True)
+    _write(repo, "src/b.ts", _block("feature"), stage=True)
+    # jscpd re-points a clone at a later-scanned copy, so this one must sort after src/.
+    _write(repo, "zscratch/copy.ts", _block("feature"), stage=False)
+
+    result = _run(repo, "duplication")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "(0/" not in result.stdout, result.stdout
+    assert "src/a.ts" in result.stdout and "src/b.ts" in result.stdout, result.stdout

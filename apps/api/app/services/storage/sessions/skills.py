@@ -139,7 +139,7 @@ def materialize_instructions(user_root: Path, instructions: dict[str, str]) -> i
     """Write per-user integration instructions under integrations/<id>/agent/.
 
     Each entry lands at integrations/<id>/agent/instructions.md as a
-    read-only projection of the user_instructions MongoDB collection.
+    read-only projection of the user_instructions table.
     Stale files (cleared instructions) are removed so the projection never
     outlives its source.
     """

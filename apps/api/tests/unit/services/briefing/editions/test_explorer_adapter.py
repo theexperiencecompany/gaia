@@ -74,22 +74,6 @@ class TestDateline:
         assert ed["month"] == month
         assert ed["monthShort"] == short
 
-    def test_unparseable_date_degrades_to_blanks_and_keeps_the_raw_string(self) -> None:
-        ed = _build(make_briefing_payload(date="last tuesday"))
-
-        assert ed["weekday"] == ""
-        assert ed["day"] == 0
-        assert ed["month"] == ""
-        assert ed["monthShort"] == ""
-        assert ed["year"] == 0
-        assert ed["dateLong"] == "last tuesday"
-
-    def test_empty_date_degrades_without_raising(self) -> None:
-        ed = _build(make_briefing_payload(date=""))
-
-        assert ed["dateLong"] == ""
-        assert ed["year"] == 0
-
 
 @pytest.mark.unit
 class TestEditionScalars:

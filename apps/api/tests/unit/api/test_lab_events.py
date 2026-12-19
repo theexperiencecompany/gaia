@@ -18,6 +18,7 @@ from app.constants import execute
 from app.constants.execute import SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS
 from app.constants.todos import TodoActivityEvent
 from app.models.todo_models import TodoDocument
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionResolution,
@@ -69,7 +70,7 @@ def _raw_request(payload: bytes) -> Request:
     return Request({"type": "http", "method": "POST", "headers": []}, receive)
 
 
-def _receipt(todo_id: str = "t1", kind: str = "Stop") -> AsyncMock:
+def _receipt(todo_id: str = "628b49d96dcde97a430dd4f5", kind: str = "Stop") -> AsyncMock:
     return AsyncMock(return_value=lab_events.LabEventReceipt(todo_id=todo_id, kind=kind))
 
 
@@ -84,7 +85,7 @@ def _redis(*counts: int) -> MagicMock:
 
 def _run_subscription(run_id: str) -> TriggerSubscription:
     return TriggerSubscription(
-        trigger_name=lab_runs.SANDBOX_RUN_TRIGGER,
+        trigger_name=SANDBOX_RUN_TRIGGER,
         action=SubscriptionAction.EXECUTE,
         cooldown_seconds=0,
         resolution=SubscriptionResolution.ACCOUNT,
@@ -92,7 +93,7 @@ def _run_subscription(run_id: str) -> TriggerSubscription:
     )
 
 
-def _todo(todo_id: str = "t1", *run_ids: str) -> TodoDocument:
+def _todo(todo_id: str = "628b49d96dcde97a430dd4f5", *run_ids: str) -> TodoDocument:
     return TodoDocument(
         id=todo_id,
         user_id=USER_ID,
@@ -338,7 +339,7 @@ class TestRecordLabEventGates:
         seams.enqueue.assert_not_awaited()
 
     async def test_run_no_open_todo_watches_is_404(self) -> None:
-        with _service_seams([_todo("t1", "run-other")]) as seams:
+        with _service_seams([_todo("628b49d96dcde97a430dd4f5", "run-other")]) as seams:
             with pytest.raises(AppError) as err:
                 await lab_events.record_lab_event("run-9", user_id=USER_ID, body={})
         assert err.value == AppError(
@@ -349,7 +350,7 @@ class TestRecordLabEventGates:
             code="agent_lab_run_unknown",
         )
         seams.repo.find_active_by_user_and_trigger.assert_awaited_once_with(
-            USER_ID, lab_runs.SANDBOX_RUN_TRIGGER
+            USER_ID, SANDBOX_RUN_TRIGGER
         )
         seams.enqueue.assert_not_awaited()
 
@@ -358,15 +359,20 @@ class TestRecordLabEventGates:
 class TestRecordLabEventWakesTheTodo:
     async def test_event_queues_the_watching_todo_with_the_raw_body(self) -> None:
         body: dict[str, object] = {"session_id": "claude-uuid", "hook_event_name": "Stop"}
-        todos = [_todo("t1", "run-other"), _todo("t2", "run-1")]
+        todos = [
+            _todo("628b49d96dcde97a430dd4f5", "run-other"),
+            _todo("c44474038d459e40e4714afe", "run-1"),
+        ]
         with _service_seams(todos) as seams:
             receipt = await lab_events.record_lab_event("run-1", user_id=USER_ID, body=body)
 
-        assert receipt == lab_events.LabEventReceipt(todo_id="t2", kind="Stop")
+        assert receipt == lab_events.LabEventReceipt(
+            todo_id="c44474038d459e40e4714afe", kind="Stop"
+        )
         _, job, todo_id, origin = seams.enqueue.await_args.args
-        assert (job, todo_id) == ("execute_tracked_todo", "t2")
+        assert (job, todo_id) == ("execute_tracked_todo", "c44474038d459e40e4714afe")
         assert isinstance(origin, TriggerOrigin)
-        assert origin.trigger_name == lab_runs.SANDBOX_RUN_TRIGGER
+        assert origin.trigger_name == SANDBOX_RUN_TRIGGER
         assert origin.subscription_id == todos[1].trigger_subscriptions[0].id
         assert origin.payload == {"kind": "Stop", "event": body}
 
@@ -374,7 +380,11 @@ class TestRecordLabEventWakesTheTodo:
         with _service_seams([_todo()]) as seams:
             await lab_events.record_lab_event("run-1", user_id=USER_ID, body={"kind": "idle"})
         todo_id, user_id, event, _ = seams.activity.await_args.args
-        assert (todo_id, user_id, event) == ("t1", USER_ID, TodoActivityEvent.TRIGGER_FIRED)
+        assert (todo_id, user_id, event) == (
+            "628b49d96dcde97a430dd4f5",
+            USER_ID,
+            TodoActivityEvent.TRIGGER_FIRED,
+        )
 
     async def test_fire_is_counted_for_the_owning_user(self) -> None:
         with _service_seams([_todo()]) as seams:
@@ -382,7 +392,7 @@ class TestRecordLabEventWakesTheTodo:
         distinct_id, event = seams.capture.call_args.args
         assert distinct_id == UserId(USER_ID)
         assert isinstance(event, TodosTriggerFired)
-        assert event.trigger_name == lab_runs.SANDBOX_RUN_TRIGGER
+        assert event.trigger_name == SANDBOX_RUN_TRIGGER
 
     async def test_oversize_body_still_wakes_the_todo_cut_down_with_a_marker(self) -> None:
         """A long final answer must not cost the completion wake; the cut is explicit."""

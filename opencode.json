@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "e2e": {
+        "type": "local",
+        "command": ["npx", "e2e", "mcp"]
+      }
+    }
+  }
+}

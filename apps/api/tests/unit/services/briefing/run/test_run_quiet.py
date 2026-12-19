@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from tests.brief_schedule_helpers import WEEKLY_ONLY
@@ -13,6 +13,7 @@ from tests.briefing_run_world import (
     EVENT,
     NOW,
     PROGRESS,
+    QUIET_HEADLINE,
     USER,
     World,
     completions,
@@ -23,6 +24,7 @@ from tests.briefing_run_world import (
     own,
     own_open,
     quiet_day,
+    read_by,
     shown_before,
     skipped,
     stored_brief,
@@ -39,6 +41,7 @@ from app.constants.briefing import (
     BriefingKind,
     BriefingRunOutcome,
 )
+from app.constants.integrations import ReadReason
 from app.constants.notifications import (
     NotificationKind,
 )
@@ -50,6 +53,7 @@ from app.models.brief_payload_models import (
 from app.models.brief_view_models import BriefNoteNotification
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
+    ScoutOutcome,
     ScoutSkipReason,
 )
 from app.services.briefing.calendar_read import CalendarGap
@@ -99,14 +103,20 @@ class TestAQuietDay:
     ) -> None:
         quiet_day(world)
         world.calendar = CalendarGap.UNAVAILABLE
-        world.scouts = [skipped("GitHub", ScoutSkipReason.SIGNED_OUT), skipped("Notion")]
+        world.scouts = [
+            skipped("GitHub", ScoutSkipReason.SIGNED_OUT),
+            skipped("Notion"),
+            read_by("Linear"),
+            read_by("Todoist"),
+            read_by("Slack", ScoutOutcome.BASELINE),
+        ]
         # Seventy past due, every one already shown as it stands: nothing new to place.
         overdue = own_open(70, overdue=70)
         world.todos.add(*overdue)
         shown_before(world, *(d.id or "" for d in overdue), times=2)
         unread = [
-            UnreadSource(app="GitHub", reason=ScoutSkipReason.SIGNED_OUT),
-            UnreadSource(app="Notion", reason=ScoutSkipReason.FAILED),
+            UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
+            UnreadSource(app="Notion", reason=ReadReason.READ_FAILED),
         ]
 
         await run_brief(USER, BriefingKind.DAILY)
@@ -117,19 +127,60 @@ class TestAQuietDay:
             QuietFacts(calendar=CalendarGap.UNAVAILABLE, overdue=70, unread=unread),
         )
         assert payload.sources_unavailable == unread
+        assert payload.headline == QUIET_HEADLINE
+
+    async def test_a_day_most_apps_went_unread_on_is_never_a_quiet_nothing_new(
+        self, world: World
+    ) -> None:
+        """Replay of Nov 24: nine apps went unread and the brief said "Nothing new in what I could read"."""
+        quiet_day(world)
+        world.scouts = [
+            *(skipped(app) for app in ("Airtable", "Asana", "ClickUp", "HubSpot", "Notion")),
+            skipped("Linear", ScoutSkipReason.SIGNED_OUT),
+            read_by("Todoist"),
+            read_by("GitHub", ScoutOutcome.BASELINE),
+        ]
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        payload = world.stored()
+        assert payload.form is BriefForm.EDITION
+        # The voice is held to naming every one; no line is written for it in code.
+        assert world.writing is not None
+        assert world.writing.unread == [
+            "Airtable",
+            "Asana",
+            "ClickUp",
+            "HubSpot",
+            "Linear",
+            "Notion",
+        ]
+        assert "Not read today" not in (payload.message or "")
+
+    async def test_an_app_read_again_is_no_longer_named(self, world: World) -> None:
+        """The record an earlier brief left says couldn't read; this brief read it, so it is cleared."""
+        quiet_day(world)
+        world.scouts = [skipped("Notion")]
+        await run_brief(USER, BriefingKind.DAILY)
+        world.scouts = [read_by("Notion", ScoutOutcome.BASELINE)]
+
+        await run_brief(USER, BriefingKind.WEEKLY)
+
+        assert world.today(BriefingKind.WEEKLY) is not None
+        assert world.stored().sources_unavailable == []
 
     async def test_a_quiet_note_accounts_for_the_held_results_it_carries(
         self, world: World
     ) -> None:
         quiet_day(world)
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
         world.composer.side_effect = None
         world.composer.return_value = BriefComposition(blocks=[])
 
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
         assert world.stored().form is BriefForm.QUIET_NOTE
-        assert world.pending.consumed == [["h1"]]
+        assert world.pending.consumed == [["33112ee14ee469c3eb52fe90"]]
 
     @pytest.mark.parametrize(
         ("blocked", "form"),
@@ -148,6 +199,35 @@ class TestAQuietDay:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.stored().form is form
+
+    async def test_a_failure_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+        self, world: World
+    ) -> None:
+        """Replay of Dec 8: briefs said "Nothing new" while a failure still needed the founder."""
+        quiet_day(world)
+        world.track(TrackedWork(failed=[tracked("f1", "Vercel build failures")]))
+        shown_before(world, "f1", times=2)
+        world.composer.side_effect = composed({})
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        payload = world.stored()
+        assert payload.form is BriefForm.EDITION
+        assert [i.text for s in payload.sections for i in s.items] == ["Vercel build failures"]
+
+    async def test_a_deadline_today_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+        self, world: World
+    ) -> None:
+        quiet_day(world)
+        world.todos.add(own("d1", "File the quarterly return", due_date=NOW))
+        shown_before(world, "d1", times=2)
+        world.composer.side_effect = composed({})
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        payload = world.stored()
+        assert payload.form is BriefForm.EDITION
+        assert [i.text for s in payload.sections for i in s.items] == ["File the quarterly return"]
 
     async def test_an_approval_no_brief_has_shown_is_placed_however_the_composer_leaves_it(
         self, world: World
@@ -219,7 +299,7 @@ class TestAQuietDay:
     ) -> None:
         """Founder: one quiet note says it is quiet; the days after it stay silent until something real."""
         quiet_day(world)
-        days = ["2026-10-13", "2026-10-12", "2026-10-11"]
+        days = [date(2026, 10, 13), date(2026, 10, 12), date(2026, 10, 11)]
         world.briefs_read([stored_brief(day, form) for day, form in zip(days, before)])
 
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SILENT
@@ -232,8 +312,8 @@ class TestAQuietDay:
         quiet_day(world)
         world.briefs_read(
             [
-                stored_brief("2026-10-13", BriefForm.QUIET_NOTE, BriefingKind.WEEKLY),
-                stored_brief("2026-10-13", BriefForm.EDITION),
+                stored_brief(date(2026, 10, 13), BriefForm.QUIET_NOTE, BriefingKind.WEEKLY),
+                stored_brief(date(2026, 10, 13), BriefForm.EDITION),
             ]
         )
 
@@ -284,8 +364,8 @@ class TestAQuietWeek:
         goal = StatedGoal("Launch Atlas", terms=("Atlas",))
         world.goals = [goal]
         world.todos.add(
-            own("a2", "Atlas pricing", updated_at=NOW - timedelta(days=9)),
-            own("a3", "Atlas press list", updated_at=NOW - timedelta(days=2)),
+            own("a2", "Atlas pricing", activity_at=NOW - timedelta(days=9)),
+            own("a3", "Atlas press list", activity_at=NOW - timedelta(days=2)),
         )
         world.composer.side_effect = lambda schema, _prompt, **_k: schema.model_validate(
             {"blocks": [PROGRESS]}
@@ -310,9 +390,9 @@ class TestAQuietWeek:
         world.todos.rows.clear()
         # A todo past due is due news, so a quiet week holds only their undated backlog.
         world.todos.add(own("u9", "Sort the garage"))
-        edition = stored_brief("2026-10-05", BriefForm.EDITION, BriefingKind.WEEKLY)
+        edition = stored_brief(date(2026, 10, 5), BriefForm.EDITION, BriefingKind.WEEKLY)
         world.briefs_read(
-            [stored_brief("2026-10-07", BriefForm.QUIET_NOTE, BriefingKind.WEEKLY), edition]
+            [stored_brief(date(2026, 10, 7), BriefForm.QUIET_NOTE, BriefingKind.WEEKLY), edition]
         )
 
         await run_brief(USER, BriefingKind.WEEKLY)

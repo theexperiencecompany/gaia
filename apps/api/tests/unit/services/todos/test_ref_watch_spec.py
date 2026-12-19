@@ -91,5 +91,13 @@ def test_the_same_conditions_on_another_trigger_do_not_watch_the_thread() -> Non
     assert not _watch().claims(on_calendar)
 
 
-def test_the_desk_keeps_no_watch() -> None:
-    assert ref_watch(ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")) is None
+@pytest.mark.parametrize(
+    "ref",
+    [
+        ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail"),
+        ExternalRef(source=ExternalRefSource.APP_LEARNER, id="connected_apps"),
+    ],
+    ids=["inbox-desk", "app-learner"],
+)
+def test_a_standing_todo_keeps_no_ref_watch(ref: ExternalRef) -> None:
+    assert ref_watch(ref) is None

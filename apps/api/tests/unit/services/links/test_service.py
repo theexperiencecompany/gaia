@@ -2,7 +2,7 @@
 
 The repository is mocked at the seam; the unique indexes these branches race
 against are enforced for real in tests/contracts/test_short_links_repository.py,
-and the full share/open/revoke flow runs over real Mongo in
+and the full share/open/revoke flow runs over real Postgres in
 tests/integration/real/test_links_real.py.
 """
 
@@ -19,10 +19,10 @@ import pytest
 import time_machine
 
 from app.config.settings import settings
-from app.db.repositories.errors import AlreadyExistsError, RepositoryError
-from app.db.repositories.short_links import LIVE_TARGET_UNIQUE_INDEX, SLUG_UNIQUE_INDEX
+from app.db.repositories.errors import RepositoryError
 from app.models.short_link_models import (
     ContentRestriction,
+    DeletedTarget,
     LinkAccess,
     LinkContent,
     LinkEnvelope,
@@ -79,12 +79,6 @@ OWNER = "507f1f77bcf86cd799439011"
 SLUG_SHAPE = re.compile(r"[A-Za-z0-9]{11}")
 
 
-def _dup(index: str) -> AlreadyExistsError:
-    """Build the AlreadyExistsError the repository raises for Mongo's duplicate key on index."""
-    msg = f"E11000 duplicate key error collection: gaia.short_links index: {index} dup key: {{ x: 1 }}"
-    return AlreadyExistsError(f"DuplicateKeyError: {msg}")
-
-
 def _link(slug: str, **overrides: object) -> ShortLink:
     data: dict[str, object] = {
         "slug": slug,
@@ -104,7 +98,7 @@ def repo():
     ):
         repo.get_live_for_target = AsyncMock(return_value=None)
         repo.get_latest_for_target = AsyncMock(return_value=None)
-        repo.create = AsyncMock()
+        repo.insert_unless_taken = AsyncMock()
         yield repo
 
 
@@ -127,14 +121,14 @@ class TestShare:
         repo.get_live_for_target.return_value = _link("existing")
 
         assert (await _share()).slug == "existing"
-        repo.create.assert_not_awaited()
+        repo.insert_unless_taken.assert_not_awaited()
 
     async def test_a_first_mint_stores_a_fresh_capability_slug_for_the_owner(self, repo, capture):
-        repo.create.side_effect = lambda link: link
+        repo.insert_unless_taken.side_effect = lambda link: link
 
         minted = await _share()
 
-        (stored,), _ = repo.create.await_args
+        (stored,), _ = repo.insert_unless_taken.await_args
         assert SLUG_SHAPE.fullmatch(stored.slug)
         assert (stored.user_id, stored.target) == (OWNER, TODO_T)
         assert stored.revoked is False
@@ -147,34 +141,28 @@ class TestShare:
         )
 
     async def test_losing_a_concurrent_mint_hands_out_the_winners_link(self, repo):
-        repo.get_live_for_target.side_effect = [None, _link("winner")]
-        repo.create.side_effect = _dup(LIVE_TARGET_UNIQUE_INDEX)
+        repo.get_live_for_target.side_effect = [None, _link("winner"), _link("winner")]
+        repo.insert_unless_taken.return_value = None
 
         assert (await _share()).slug == "winner"
-        assert repo.create.await_count == 1
+        assert repo.insert_unless_taken.await_count == 1
 
     async def test_the_winner_revoked_before_the_reread_mints_again(self, repo):
-        repo.create.side_effect = [_dup(LIVE_TARGET_UNIQUE_INDEX), _link("fresh")]
+        repo.insert_unless_taken.side_effect = [None, _link("fresh")]
 
         assert (await _share()).slug == "fresh"
-        assert repo.create.await_count == 2
+        assert repo.insert_unless_taken.await_count == 2
 
     async def test_a_slug_collision_draws_another_slug(self, repo):
-        repo.create.side_effect = [_dup(SLUG_UNIQUE_INDEX), _link("second")]
+        repo.insert_unless_taken.side_effect = [None, _link("second")]
 
         assert (await _share()).slug == "second"
-        assert repo.create.await_count == 2
-        first, second = (call.args[0].slug for call in repo.create.await_args_list)
+        assert repo.insert_unless_taken.await_count == 2
+        first, second = (call.args[0].slug for call in repo.insert_unless_taken.await_args_list)
         assert first != second
 
-    async def test_an_unrecognised_unique_violation_propagates(self, repo):
-        repo.create.side_effect = _dup("some_other_index")
-
-        with pytest.raises(AlreadyExistsError):
-            await _share()
-
     async def test_slug_exhaustion_fails_loudly(self, repo):
-        repo.create.side_effect = _dup(SLUG_UNIQUE_INDEX)
+        repo.insert_unless_taken.return_value = None
 
         async with captured_wide_event() as event:
             with pytest.raises(ShortLinkExhaustedError) as raised:
@@ -183,7 +171,7 @@ class TestShare:
         assert str(raised.value) == (
             f"Could not mint a unique slug for user {OWNER} after {MAX_SLUG_ATTEMPTS} attempts"
         )
-        assert repo.create.await_count == MAX_SLUG_ATTEMPTS
+        assert repo.insert_unless_taken.await_count == MAX_SLUG_ATTEMPTS
         assert event["errors"] == [{"msg": "short_link.slug_exhausted", "user_id": OWNER}]
 
 
@@ -205,7 +193,9 @@ class TestGaiaAttachedLinks:
 
     async def test_a_failed_mint_is_counted_where_the_alert_reads_it(self, repo):
         """The link-mint alert reads gaia_link_mint_total{outcome="failed"}; nothing emitted it, so it could never fire."""
-        repo.create.side_effect = RepositoryError("ServerSelectionTimeoutError: no primary")
+        repo.insert_unless_taken.side_effect = RepositoryError(
+            "ServerSelectionTimeoutError: no primary"
+        )
         before = _mints("failed")
 
         assert await attach_link(OWNER, TODO_T) is None
@@ -213,7 +203,7 @@ class TestGaiaAttachedLinks:
         assert _mints("failed") == before + 1
 
     async def test_a_minted_link_is_counted(self, repo):
-        repo.create.side_effect = lambda link: link
+        repo.insert_unless_taken.side_effect = lambda link: link
         before = _mints("minted")
 
         assert await attach_link(OWNER, TODO_T) is not None
@@ -232,7 +222,7 @@ class TestGaiaAttachedLinks:
     async def test_a_first_attachment_mints_as_gaia_attached_for_the_owner_alone(
         self, repo, capture
     ):
-        repo.create.side_effect = lambda link: link
+        repo.insert_unless_taken.side_effect = lambda link: link
 
         link = await attach_link(OWNER, TODO_T)
 
@@ -242,7 +232,7 @@ class TestGaiaAttachedLinks:
         assert capture.call_args.args[1].access == "owner"
 
     async def test_a_brief_item_attaches_at_the_briefs_access(self, repo):
-        repo.create.side_effect = lambda link: link
+        repo.insert_unless_taken.side_effect = lambda link: link
 
         link = await attach_link(OWNER, TODO_T, access=LinkAccess.UNLISTED)
 
@@ -330,7 +320,7 @@ def specs() -> Iterator[Specs]:
 
 @pytest.fixture
 def store(specs: Specs) -> Iterator[Store]:
-    """Patch the link collection and the content store at their seams; service.py's logic runs for real."""
+    """Patch the link repository and the content store at their seams; service.py's logic runs for real."""
     with (
         patch(f"{_SVC}.short_link_repository") as links,
         patch(f"{_SVC}.publish", AsyncMock(return_value=FRESH)) as publish_,
@@ -339,7 +329,7 @@ def store(specs: Specs) -> Iterator[Store]:
         links.get_live_for_target = AsyncMock(return_value=None)
         links.get_latest_for_target = AsyncMock(return_value=None)
         links.get_by_slug = AsyncMock(return_value=None)
-        links.create = AsyncMock(side_effect=lambda link: link)
+        links.insert_unless_taken = AsyncMock(side_effect=lambda link: link)
         links.revoke = AsyncMock(return_value=None)
         links.update_live = AsyncMock(return_value=None)
         links.live_pins_content = AsyncMock(return_value=False)
@@ -353,7 +343,7 @@ def frozen() -> Iterator[None]:
 
 
 def _stored(store: Store) -> ShortLink:
-    (stored,), _ = store.links.create.await_args
+    (stored,), _ = store.links.insert_unless_taken.await_args
     assert isinstance(stored, ShortLink)
     return stored
 
@@ -363,7 +353,7 @@ def _url(slug: str) -> str:
 
 
 def _written(store: Store) -> tuple[str, dict[str, object]]:
-    """Return the slug and the $set fields update_live writes: only what the update set."""
+    """Return the slug and the fields update_live writes: only what the update set."""
     (user_id, slug, update), _ = store.links.update_live.await_args
     assert user_id == OWNER
     return slug, update.model_dump(exclude_unset=True)
@@ -395,7 +385,7 @@ class TestMintSnapshot:
             await share(OWNER, FILE_T, LinkSettings())
 
         store.publish.assert_not_awaited()
-        store.links.create.assert_not_awaited()
+        store.links.insert_unless_taken.assert_not_awaited()
 
     async def test_a_non_file_target_is_checked_to_exist_and_pins_nothing(
         self, store: Store, specs: Specs
@@ -413,7 +403,7 @@ class TestMintSnapshot:
         with pytest.raises(LinkTargetNotFoundError):
             await share(OWNER, TODO_T, LinkSettings())
 
-        store.links.create.assert_not_awaited()
+        store.links.insert_unless_taken.assert_not_awaited()
 
 
 class TestMint:
@@ -439,7 +429,9 @@ class TestMint:
     async def test_an_insert_failure_releases_the_published_snapshot_and_reraises(
         self, store: Store
     ) -> None:
-        store.links.create.side_effect = RepositoryError("ServerSelectionTimeoutError: no primary")
+        store.links.insert_unless_taken.side_effect = RepositoryError(
+            "ServerSelectionTimeoutError: no primary"
+        )
 
         with pytest.raises(RepositoryError):
             await share(OWNER, FILE_T, LinkSettings())
@@ -448,7 +440,9 @@ class TestMint:
         store.delete_snapshot.assert_awaited_once_with(OWNER, FRESH)
 
     async def test_bytes_another_live_link_still_pins_are_kept(self, store: Store) -> None:
-        store.links.create.side_effect = RepositoryError("ServerSelectionTimeoutError: no primary")
+        store.links.insert_unless_taken.side_effect = RepositoryError(
+            "ServerSelectionTimeoutError: no primary"
+        )
         store.links.live_pins_content.return_value = True
 
         with pytest.raises(RepositoryError):
@@ -460,7 +454,9 @@ class TestMint:
         self, store: Store
     ) -> None:
         store.publish.return_value = _snap(None)
-        store.links.create.side_effect = RepositoryError("ServerSelectionTimeoutError: no primary")
+        store.links.insert_unless_taken.side_effect = RepositoryError(
+            "ServerSelectionTimeoutError: no primary"
+        )
 
         with pytest.raises(RepositoryError):
             await share(OWNER, FILE_T, LinkSettings())
@@ -472,16 +468,13 @@ class TestMint:
         self, store: Store
     ) -> None:
         winner = _link("winner", target=FILE_T)
-        store.links.get_live_for_target.side_effect = [None, winner]
-        store.links.create.side_effect = _dup(LIVE_TARGET_UNIQUE_INDEX)
+        store.links.get_live_for_target.side_effect = [None, winner, winner]
+        store.links.insert_unless_taken.side_effect = lambda link: None
 
         assert await share(OWNER, FILE_T, LinkSettings()) is winner
 
         store.delete_snapshot.assert_awaited_once_with(OWNER, FRESH)
-        assert store.links.get_live_for_target.await_args_list == [
-            call(OWNER, FILE_T),
-            call(OWNER, FILE_T),
-        ]
+        assert store.links.get_live_for_target.await_args_list == [call(OWNER, FILE_T)] * 3
 
 
 class TestLiveLink:
@@ -515,7 +508,7 @@ class TestLiveLink:
         minted = await share(OWNER, TODO_T, LinkSettings())
 
         assert SLUG_SHAPE.fullmatch(minted.slug)
-        store.links.create.assert_awaited_once()
+        store.links.insert_unless_taken.assert_awaited_once()
 
 
 class TestGaiaAttachedSharingRules:
@@ -536,7 +529,7 @@ class TestGaiaAttachedSharingRules:
 
         assert await attach_link(OWNER, TODO_T) is None
 
-        store.links.create.assert_not_awaited()
+        store.links.insert_unless_taken.assert_not_awaited()
 
     @pytest.mark.parametrize("reason", [RevokeReason.ROTATED, RevokeReason.TARGET_DELETED])
     async def test_a_link_gaia_retired_does_not_stop_a_fresh_attachment(
@@ -558,7 +551,7 @@ class TestGaiaAttachedSharingRules:
         attached = await attach_link(OWNER, TODO_T)
         assert attached is not None
         assert attached.slug == "live1"
-        store.links.create.assert_not_awaited()
+        store.links.insert_unless_taken.assert_not_awaited()
 
     async def test_a_failed_mint_logs_what_failed_and_where(self, store: Store) -> None:
         store.links.get_latest_for_target.side_effect = RepositoryError(
@@ -733,10 +726,12 @@ class TestUpdateSettings:
 
 class TestDeletedTargets:
     async def test_each_live_link_dies_as_target_deleted_and_drops_its_bytes(self, store: Store):
+        page_target = FILE_T.model_copy(update={"path": "a.md"})
+        raced_target = FILE_T.model_copy(update={"path": "b.png"})
         pinned = _link("file", target=FILE_T, snapshot=OLD)
-        page = _link("page", target=FILE_T.model_copy(update={"path": "a.md"}))
-        raced = _link("raced", target=FILE_T.model_copy(update={"path": "b.png"}), snapshot=FRESH)
-        targets: list[LinkTarget] = [pinned.target, page.target, raced.target]
+        page = _link("page", target=page_target)
+        raced = _link("raced", target=raced_target, snapshot=FRESH)
+        targets: list[LinkTarget] = [FILE_T, page_target, raced_target]
         store.links.live_for_targets = AsyncMock(return_value=[pinned, page, raced])
         # "raced" died between the read and the revoke: its bytes are someone else's to drop.
         store.links.revoke = AsyncMock(
@@ -801,7 +796,6 @@ class TestRotate:
         assert SLUG_SHAPE.fullmatch(stored.slug)
         assert stored.model_dump(exclude={"slug"}) == {
             **revoked.model_dump(exclude={"slug"}),
-            "id": "",
             "created_at": NOW,
             "updated_at": None,
             "revoked": False,
@@ -822,7 +816,7 @@ class TestRotate:
             await rotate(OWNER, "s1")
 
         assert raised.value.message == "Link not found"
-        store.links.create.assert_not_awaited()
+        store.links.insert_unless_taken.assert_not_awaited()
 
     async def test_a_share_racing_the_rotation_is_a_conflict(
         self, store: Store, frozen: None
@@ -830,7 +824,8 @@ class TestRotate:
         link = _link("s1")
         store.links.get_by_slug.return_value = link
         store.links.revoke.return_value = link.model_copy(update={"revoked": True})
-        store.links.create.side_effect = _dup(LIVE_TARGET_UNIQUE_INDEX)
+        store.links.insert_unless_taken.side_effect = lambda link: None
+        store.links.get_live_for_target.return_value = _link("racer")
 
         with pytest.raises(AppError) as raised:
             await rotate(OWNER, "s1")
@@ -842,6 +837,7 @@ class TestRotate:
             409,
             "link_rotate_conflict",
         )
+        store.links.get_live_for_target.assert_awaited_once_with(OWNER, link.live_target)
 
 
 class TestResolve:
@@ -898,6 +894,22 @@ class TestResolve:
             await resolve(link, viewer)
 
         assert raised.value.public == {"signed_in_as": "eve@x.com"}
+
+    async def test_the_owner_opening_a_turned_off_link_to_a_deleted_target_is_told_it_is_deleted(
+        self, specs: Specs, frozen: None
+    ) -> None:
+        link = _link(
+            "s1",
+            target=DeletedTarget(type=TODO),
+            revoked=True,
+            revoked_reason=RevokeReason.OWNER,
+        )
+
+        with pytest.raises(LinkDeniedError) as raised:
+            await resolve(link, AS_OWNER)
+
+        assert raised.value.code == "link_target_deleted"
+        specs.todo_project.assert_not_awaited()
 
     async def test_a_browser_open_of_a_deleted_target_is_denied_and_counted(
         self, specs: Specs, frozen: None

@@ -1,7 +1,7 @@
 """Unit tests for general utility functions."""
 
 import base64
-import re
+import time
 from typing import Any
 from unittest.mock import mock_open, patch
 
@@ -249,16 +249,21 @@ class TestTransformGmailMessage:
         assert result["snippet"] == "Hello from..."
         assert result["body"] == body_text
 
-    def test_gmail_api_format_uses_internalDate_for_time(self) -> None:
+    def test_gmail_api_format_renders_internalDate_in_utc_whatever_the_server_zone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         msg: dict[str, Any] = {
             "internalDate": "1705305600000",
             "payload": {"headers": []},
         }
-        result = transform_gmail_message(msg).model_dump(by_alias=True)
-        # Should produce a formatted datetime string
-        assert "2024" in result["time"]
-        # Rendered in the server's local zone, so pin the shape, not the hour.
-        assert re.fullmatch(r"2024-01-1[45] \d{2}:\d{2}", result["time"])
+        monkeypatch.setenv("TZ", "Asia/Kolkata")
+        time.tzset()
+        try:
+            result = transform_gmail_message(msg).model_dump(by_alias=True)
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+        assert result["time"] == "2024-01-15 08:00"
 
     def test_gmail_api_format_invalid_internalDate_returns_string(self) -> None:
         msg: dict[str, Any] = {

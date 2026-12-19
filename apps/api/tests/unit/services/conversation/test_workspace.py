@@ -24,7 +24,7 @@ from shared.py.wide_events import log
 class TestScheduleLastActiveTouch:
     async def test_plain_exception_is_caught_and_logged(self) -> None:
         """A non-JuiceFS failure must be swallowed, not raised into the caller."""
-        touch = AsyncMock(side_effect=RuntimeError("mongo timeout"))
+        touch = AsyncMock(side_effect=RuntimeError("db timeout"))
         with (
             patch.object(workspace, "spawn_background_task") as mock_spawn,
             patch.object(workspace, "touch_session_last_active", new=touch),
@@ -37,7 +37,7 @@ class TestScheduleLastActiveTouch:
 
         touch.assert_awaited_once_with("user-1", "conv-1")
         mock_warning.assert_called_once_with(
-            "[CHAT] last_active touch failed", error="mongo timeout", error_type="RuntimeError"
+            "[CHAT] last_active touch failed", error="db timeout", error_type="RuntimeError"
         )
 
     async def test_juicefs_unavailable_is_a_silent_no_op(self) -> None:

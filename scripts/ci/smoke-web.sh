@@ -24,6 +24,9 @@
 #           one page per template per locale plus every page the diff renders, held
 #           to squirrel-build.txt on those pages strictly: a fix the baseline does not
 #           record fails too, so the PR that fixes a finding drops its line. The PR gate.
+#   diff-base
+#           Print the commit the diff starts from (where HEAD left the PR's base),
+#           fetching the history a shallow checkout lacks without file contents.
 #   tighten
 #           Open (or update) the PR that commits the baseline a full crawl tightened,
 #           when it did.
@@ -266,7 +269,9 @@ start_web() {
 diff_base() {
   if [ "$(git -C "$REPO_ROOT" rev-parse --is-shallow-repository)" = true ]; then
     ci_group "smoke-web: fetch the history the diff needs (shallow checkout)" >&2
-    git -C "$REPO_ROOT" fetch --no-tags --unshallow origin >&2
+    # Commits and trees only: the full history's blobs (~400MB) broke mid-transfer on
+    # hosted runners; the few files the audit reads at the base download on demand.
+    git -C "$REPO_ROOT" fetch --no-tags --unshallow --filter=blob:none origin >&2
     ci_endgroup >&2
   fi
   local rev
@@ -335,9 +340,10 @@ main() {
     audit) cmd_audit ;;
     squirrel) cmd_squirrel ;;
     audit-build) cmd_audit_build ;;
+    diff-base) diff_base ;;
     tighten) cmd_tighten ;;
     indexnow) shift; cmd_indexnow "$@" ;;
-    *) echo "usage: $0 audit | squirrel | audit-build | tighten | indexnow [--dry-run] [--previous <sha>]" >&2; exit 2 ;;
+    *) echo "usage: $0 audit | squirrel | audit-build | diff-base | tighten | indexnow [--dry-run] [--previous <sha>]" >&2; exit 2 ;;
   esac
 }
 

@@ -14,9 +14,9 @@ from collections.abc import AsyncIterator
 from uuid import uuid4
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langgraph.checkpoint.base import empty_checkpoint
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import ChannelVersions, CheckpointMetadata, empty_checkpoint
 import psycopg
-import psycopg.conninfo
 import pytest
 
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
@@ -44,7 +44,7 @@ async def manager(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
 # ---------------------------------------------------------------------------
 
 
-def _thread_config(thread_id: str) -> dict:
+def _thread_config(thread_id: str) -> RunnableConfig:
     return {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
 
 
@@ -83,8 +83,8 @@ class TestCheckpointPersistence:
         config = _thread_config(thread_id)
 
         checkpoint = empty_checkpoint()
-        metadata: dict = {"source": "input", "step": 0, "writes": None, "parents": {}}
-        new_versions: dict = {}
+        metadata: CheckpointMetadata = {"source": "input", "step": 0, "parents": {}}
+        new_versions: ChannelVersions = {}
 
         saved_config = await checkpointer.aput(config, checkpoint, metadata, new_versions)
         assert saved_config is not None
@@ -114,8 +114,8 @@ class TestThreadIsolation:
         checkpoint_1 = empty_checkpoint()
         checkpoint_2 = empty_checkpoint()
 
-        metadata: dict = {"source": "input", "step": 0, "writes": None, "parents": {}}
-        empty_versions: dict = {}
+        metadata: CheckpointMetadata = {"source": "input", "step": 0, "parents": {}}
+        empty_versions: ChannelVersions = {}
 
         await checkpointer.aput(_thread_config(thread_1), checkpoint_1, metadata, empty_versions)
         await checkpointer.aput(_thread_config(thread_2), checkpoint_2, metadata, empty_versions)
@@ -138,7 +138,7 @@ class TestThreadIsolation:
         thread_2 = str(uuid4())
 
         checkpoint_1 = empty_checkpoint()
-        metadata: dict = {"source": "input", "step": 0, "writes": None, "parents": {}}
+        metadata: CheckpointMetadata = {"source": "input", "step": 0, "parents": {}}
 
         await checkpointer.aput(_thread_config(thread_1), checkpoint_1, metadata, {})
 
@@ -159,7 +159,7 @@ class TestThreadIsolation:
         thread_id = str(uuid4())
         config = _thread_config(thread_id)
 
-        metadata: dict = {"source": "input", "step": 0, "writes": None, "parents": {}}
+        metadata: CheckpointMetadata = {"source": "input", "step": 0, "parents": {}}
 
         cp_a = empty_checkpoint()
         cp_b = empty_checkpoint()
@@ -259,19 +259,6 @@ class TestCheckpointStorageStaysBounded:
             f"thread stored {total_bytes} bytes after {runs} runs "
             f"(budget {budget}); checkpoint growth is super-linear again"
         )
-
-
-@pytest.fixture
-async def fresh_database(postgres_url: str) -> AsyncIterator[str]:
-    """Create a database no checkpointer has set up yet, as a first deploy or a fresh CI service has."""
-    name = f"checkpointer_setup_{uuid4().hex[:12]}"
-    admin = await psycopg.AsyncConnection.connect(postgres_url, autocommit=True)
-    try:
-        await admin.execute(f'CREATE DATABASE "{name}"')
-        yield str(psycopg.conninfo.make_conninfo(postgres_url, dbname=name))
-        await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
-    finally:
-        await admin.close()
 
 
 @pytest.mark.service

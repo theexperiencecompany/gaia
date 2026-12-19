@@ -14,7 +14,7 @@ import {
 import { app, type BrowserWindow, net } from "electron";
 import { normalizeServerAddress, probeSelfHostServer } from "./server-address";
 import { updateDesktopSettings } from "./settings";
-import { loadBundledRoute } from "./windows/load-url";
+import { loadCloudRoute } from "./windows/load-url";
 
 function relaunchAfterReply(): void {
   // setImmediate lets the IPC reply reach the renderer before the app quits.
@@ -47,15 +47,13 @@ export function switchToGaiaCloud(): void {
   relaunchAfterReply();
 }
 
-/** Show the bundled server form, which works whether or not a server is reachable. */
+/** Show the server form on GAIA Cloud, which works whether or not the chosen server is reachable. */
 export function loadServerForm(
   win: BrowserWindow,
   reason: DesktopServerFormReason,
-  serverReady: () => boolean,
 ): Promise<void> {
-  return loadBundledRoute(
+  return loadCloudRoute(
     win,
     `/desktop-login?${DESKTOP_SERVER_FORM_PARAM}=${reason}`,
-    serverReady,
   );
 }

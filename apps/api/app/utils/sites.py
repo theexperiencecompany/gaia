@@ -1,8 +1,8 @@
 """What site an address is on, its registrable domain, and the placeholder a task names a credential by.
 
 One reading of each for every caller: the browser's saved logins, a secret's
-site, the agent's captions, where a bot check is put to the user, and the two
-typists (Jev and Browser-Use) that must agree on which placeholder they fill.
+site, the agent's captions, where a bot check is put to the user, and the
+placeholder a secret is masked from.
 """
 
 from __future__ import annotations

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from e2b import NotFoundException
+from langchain_core.runnables import RunnableConfig
 
 from app.agents.tools.coding.read_tool import (
     MAX_SANDBOX_READ_BYTES,
@@ -25,7 +26,7 @@ from app.agents.tools.coding.read_tool import (
 from app.services.storage import JuiceFSUnavailable
 
 MODULE = "app.agents.tools.coding.read_tool"
-CONFIG = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
+CONFIG: RunnableConfig = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
 
 
 def _sbx(*, info=None, info_error=None, read_bytes=b"") -> AsyncMock:
@@ -150,13 +151,13 @@ async def test_read_special_logs_unexpected_failure_exactly() -> None:
         patch(f"{MODULE}.system_file_body", return_value=None),
         patch(
             f"{MODULE}.gaia_task_files.resolve",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ),
         patch(f"{MODULE}.log") as mock_log,
     ):
         out = await _read_special(target, _page(), None)
 
-    assert out == "Error reading todo notes: mongo down"
+    assert out == "Error reading todo notes: database down"
     mock_log.error.assert_called_once_with(
         "read task file failed", error_type="RuntimeError", exc_info=True
     )
