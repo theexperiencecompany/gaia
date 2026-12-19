@@ -51,6 +51,8 @@ class PoolContext:
     recent_openings: list[str] = field(default_factory=list)
     #: The connected apps the brief could not read, the calendar aside (it has its own line).
     unread: list[UnreadSource] = field(default_factory=list)
+    #: Memory's note on who the reader is (where they live and work, what they use); "" when none.
+    profile: str = ""
 
 
 @dataclass(frozen=True)

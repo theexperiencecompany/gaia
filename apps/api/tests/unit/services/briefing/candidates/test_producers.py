@@ -96,6 +96,31 @@ class TestTrackedTodos:
         assert (waiting.detail, waiting.due_at) == (None, due)
         assert (running.detail, running.due_at) == (None, None)
 
+    def test_a_mail_threads_item_carries_its_emails_gist_and_a_question_wins(self) -> None:
+        """Founder review (Dec 16): "Grafana needs a review" said nothing of what the email reported."""
+        canvas = (
+            "## Key Details\nGrafana alert: Public API availability\n  below 99% from 02:10 to 02:40.\n"
+            "## Current State\ndraft r-1"
+        )
+        thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")
+        mail = make_todo("Grafana needs a review", id="mail")
+        mail = mail.model_copy(update={"external_ref": thread, "canvas_content": canvas})
+        other = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-2")
+        asked = make_todo("Asked", id="asked").model_copy(
+            update={"external_ref": other, "canvas_content": canvas}
+        )
+        own = make_todo("Plain todo", id="own")
+        own = own.model_copy(update={"canvas_content": canvas})
+        work = TrackedWork(blocked=[mail, asked, own], questions={asked.id or "": "Which day?"})
+
+        details = [c.detail for c in waiting_candidates(work)]
+
+        assert details == [
+            "Grafana alert: Public API availability below 99% from 02:10 to 02:40.",
+            "Which day?",
+            None,
+        ]
+
     def test_what_waits_on_the_user_comes_first_then_what_failed(self) -> None:
         work = TrackedWork(
             blocked=[

@@ -330,14 +330,16 @@ class TestLinks:
         world.track(
             TrackedWork(
                 completed=[tracked("c1", "Deck", canvas_content="Ten slides")],
-                blocked=[tracked("b1", "Reply", canvas_content="A draft reply")],
+                blocked=[tracked("b1", "Dan's draft reply", canvas_content="A draft reply")],
             )
         )
 
     async def test_a_linked_item_gets_its_link_on_its_phrase_and_an_unlinked_one_is_never_minted(
         self, world: World
     ) -> None:
-        world.replies = [wrote("the deck is done\n[the reply](fact:<fact of Reply>) waits on you")]
+        world.replies = [
+            wrote("the deck is done\n[the reply](fact:<fact of Dan's draft reply>) waits on you")
+        ]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -356,7 +358,7 @@ class TestLinks:
         world.mint.side_effect = lambda user_id, target_type, target_id: (
             None if target_type is ShortLinkTargetType.TODO_DELIVERABLE else BRIEF_LINK
         )
-        world.replies = [wrote("the [reply](fact:<fact of Reply>) waits")]
+        world.replies = [wrote("the [reply](fact:<fact of Dan's draft reply>) waits")]
 
         await run_brief(USER, BriefingKind.DAILY)
 

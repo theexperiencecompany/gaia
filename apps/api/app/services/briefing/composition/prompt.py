@@ -5,6 +5,7 @@ from app.agents.prompts.brief_composition_prompts import (
     COMPOSITION_PROMPT,
     CRITERIA_LINE,
     NO_CRITERIA,
+    NO_PROFILE,
 )
 from app.agents.prompts.briefing_prompts import UNTRUSTED_DATA_NOTE
 from app.constants.briefing import (
@@ -47,6 +48,7 @@ def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
         fence=fence,
         frame=frame.format(reader=context.reader, today=context.clock.today),
         reader=context.reader,
+        profile=context.profile or NO_PROFILE,
         criteria="\n".join(
             CRITERIA_LINE.format(app=app, text=text) for app, text in pool.criteria.items()
         )

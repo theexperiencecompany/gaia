@@ -173,7 +173,7 @@ class TestAQuietDay:
     ) -> None:
         """Replay: the same three undated todos were drawn as a fresh edition day after day."""
         quiet_day(world)
-        titles = {"b1": "Approve the Acme MSA", "b2": "Reply to Daniel"}
+        titles = {"b1": "Approve the Acme MSA", "b2": "Daniel's question"}
         world.track(TrackedWork(blocked=[tracked(t, titles[t]) for t in blocked]))
         shown_before(world, "b1", times=2)
 

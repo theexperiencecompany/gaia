@@ -141,6 +141,80 @@ class TestAVoiceThatBreaksItsFacts:
                 _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
             )
 
+    async def test_a_message_written_as_a_paragraph_is_sent_back_for_bullets(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Live brief, Dec 16: eight sentences in one paragraph under the image, no bullets."""
+        paragraph = _voice(
+            message="Good morning, Aryan. [Reply to Dan](fact:1) today. Blacksmith's invoices "
+            "are overdue. Google Cloud wants a review. Vercel builds failed."
+        )
+        bullets = _voice(
+            message="Good morning, Aryan.\n- [Reply to Dan](fact:1) today.\n- Blacksmith's "
+            "invoices are overdue; Google Cloud wants a review.\n- Vercel builds failed."
+        )
+        asked = AsyncMock(side_effect=[paragraph, bullets])
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
+
+        problem = (
+            "the message's line 1 holds 4 sentences after the greeting; write one bullet per "
+            "point, a sentence or two each"
+        )
+        assert asked.await_args_list[1].args[1] == (
+            f"PROMPT\n\n{voice_correction_note([problem], paragraph.model_dump_json(indent=2))}"
+        )
+        assert voiced.written == bullets
+
+    async def test_a_later_line_of_three_sentences_is_sent_back_with_no_greeting_spared(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        long_bullet = _voice(
+            message="Good morning, Aryan.\n[Reply to Dan](fact:1) today. Dan is waiting. "
+            "It matters."
+        )
+        asked = AsyncMock(side_effect=[long_bullet, _voice()])
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
+
+        problem = (
+            "the message's line 2 holds 3 sentences; write one bullet per point, a sentence or "
+            "two each"
+        )
+        assert asked.await_args_list[1].args[1] == (
+            f"PROMPT\n\n{voice_correction_note([problem], long_bullet.model_dump_json(indent=2))}"
+        )
+
+    async def test_a_bullet_of_two_sentences_and_a_greeting_line_stand(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = _voice(
+            message="Good morning, Aryan. [Reply to Dan](fact:1) today; it's due soon. "
+            "Dan is waiting.\n- Blacksmith's invoices are overdue. Pay them by Friday."
+        )
+        asked = AsyncMock(return_value=held)
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
+
+        assert (asked.await_count, voiced.written) == (1, held)
+
+    async def test_a_title_abbreviation_does_not_end_a_sentence(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression: "Ask Dr. Smith about Acme." counted as two sentences and sent a good bullet back."""
+        held = _voice(
+            message="Good morning, Aryan.\n- [Reply to Dan](fact:1) today. Ask Dr. Smith about Acme."
+        )
+        asked = AsyncMock(return_value=held)
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
+
+        assert (asked.await_count, voiced.written) == (1, held)
+
     async def test_a_message_claiming_a_state_its_fact_does_not_hold_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
