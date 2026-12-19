@@ -1,7 +1,7 @@
 """Replay the member-removal model on the real stop_acting_for_removed_member.
 
 Real: stop_acting_for_removed_member, its step list, its per-item failure handling and the 503.
-Stubbed at seams: the repositories that say what still runs (they follow the replay's world) and
+Stubbed at seams: the link and connected-app revocations, the repositories that say what still runs (they follow the replay's world) and
 the two stop calls, which park at "stop_w" / "stop_r" and then work or raise as the model says.
 """
 
@@ -77,6 +77,7 @@ async def replay(behaviour: Behaviour) -> None:
 
     with (
         patch.object(member_offboarding, "revoke_all_links_for_user", AsyncMock()),
+        patch.object(member_offboarding, "revoke_all_for_removed_member", AsyncMock()),
         patch.object(member_offboarding.workflow_repository, "find_activated_for_user", activated),
         patch.object(
             member_offboarding.WorkflowService, "deactivate_workflow", stopper("w", "stop_w")
