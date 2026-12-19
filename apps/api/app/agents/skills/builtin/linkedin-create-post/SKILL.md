@@ -57,7 +57,7 @@ Composio fallback tools may require explicit author URNs:
 For creating posts:
 
 1. Draft the post copy first. If the user asked only for a draft, return the copy and do not call a post-creation tool.
-2. Otherwise call the chosen post-creation tool with that copy; never ask for confirmation in prose.
+2. Otherwise call the chosen post-creation tool with that copy.
 
 ## Step 1: Determine Author and Goal
 

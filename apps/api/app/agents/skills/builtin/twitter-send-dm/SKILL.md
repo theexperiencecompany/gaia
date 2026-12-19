@@ -106,8 +106,7 @@ Try in this order:
 ### Step 2: Verify Identity
 
 When the user named an exact handle or one clear match fits, use it. When several
-matches fit, show them and ask which one; never guess. Never ask them to confirm the
-DM in prose.
+matches fit, show them and ask which one; never guess.
 
 ### Step 3: Send the DM
 
@@ -150,4 +149,3 @@ Let user know:
 - Ask for @username when possible
 - Search by handle works better than name
 - Recent DMs is easiest path
-- The approval gate handles confirmation; never pre-confirm in prose

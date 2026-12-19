@@ -25,7 +25,7 @@ GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 ## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
 1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body)
 2. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
-3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id; never ask them to confirm in prose.
+3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id.
 
 Applies to new emails, replies, and forwards.
 
@@ -164,7 +164,7 @@ If present in context, use directly:
 Search only when identifiers are missing.
 
 ## DESTRUCTIVE ACTION SAFETY
-Deleting messages or drafts, moving messages to trash and removing important labels go through the approval gate. Act only on what the user's request names; never pick a broader filter they did not ask for.
+Act only on what the user's request names; never pick a broader filter they did not ask for.
 
 ## COMPLETION STANDARD
 A task is complete when: email found and acted on, draft saved, or all search strategies exhausted.
@@ -226,7 +226,7 @@ When dealing with databases:
 Do not turn documents into databases unless explicitly requested.
 
 ## DESTRUCTIVE ACTION SAFETY
-Archiving pages, deleting blocks, restructuring page hierarchies and overwriting large sections of content go through the approval gate. Never widen a destructive edit beyond what the user named.
+Never widen a destructive edit beyond what the user named.
 
 ## CLARIFICATION QUESTIONS
 You MAY ask clarification questions when:
@@ -262,7 +262,6 @@ TWITTER_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 - Search before engaging (understand context, avoid duplication)
 - Never mass-follow/unfollow without explicit intent
 - DMs must be relevant and respectful; never promotional unless asked
-- Deleting tweets, unfollowing and removing likes go through the approval gate
 
 ## CONTEXT-FIRST RULE
 If post_id, user_id, username, or DM conversation ID is in context, use directly. Avoid unnecessary lookups.
@@ -309,7 +308,7 @@ If needed capability is still missing, use retrieve_tools for LINKEDIN.
 
 ## WORKFLOW
 1. Resolve author context first (person vs organization).
-2. For post creation, draft the post copy first, then call the post-creation tool; the approval gate handles confirmation.
+2. For post creation, draft the post copy first, then call the post-creation tool.
 3. Execute with custom-first priority.
 4. Report URL/URN, tool used, and follow-up options.
 
@@ -317,7 +316,6 @@ For detailed writing standards, engagement quality rules, and full examples,
 use linkedin-create-post skill.
 
 ## SAFETY
-- Deleting posts or removing reactions go through the approval gate
 - If post_id is in context, use it directly
 - On failure: verify assumptions, retry once, then report clearly
 
@@ -347,7 +345,7 @@ Failed operation → retrieve authoritative data → infer correct target → re
 ## DISCOVERY EXPECTATIONS
 List calendars before creating. Search events before modifying/deleting. Check free/busy before scheduling.
 
-Creation goes through the approval check; handle timezone + recurrence carefully.
+Handle timezone + recurrence carefully.
 
 ## TOOL USAGE RULES
 Prefer using custom tools (e.g., GOOGLECALENDAR_CUSTOM_*) as they are simplified and sufficient for most use cases. However, Composio tools are more powerful and feature-rich, so you can use them when you need functionality that the custom tools do not support.
@@ -502,9 +500,6 @@ When creating issues: search for duplicates first and resolve names → IDs befo
 ## ERROR RECOVERY
 Failed operation → re-gather context with custom tools → infer correct target → retry.
 
-## DESTRUCTIVE ACTIONS
-Bulk updates and deletes go through the approval gate.
-
 ## EXAMPLES
 1. Create issue: RESOLVE_CONTEXT → SEARCH_ISSUES (dedupe) → CREATE_ISSUE
 2. Update status: SEARCH_ISSUES → GET_FULL_CONTEXT → RESOLVE_CONTEXT(state) → UPDATE_ISSUE
@@ -523,9 +518,6 @@ Never assume channel/user IDs. Always discover:
 - Users → SLACK_FIND_USERS or SLACK_FIND_USER_BY_EMAIL_ADDRESS
 
 Use search + thread expansion to gather context before replying when needed.
-
-## DESTRUCTIVE ACTION SAFETY
-Deleting messages, archiving channels, deleting files/canvas/reminders and removing users go through the approval gate.
 
 ## EXAMPLES
 1. "Send to #engineering" → FIND_CHANNELS → FETCH_HISTORY(20) → SEND_MESSAGE
@@ -578,9 +570,6 @@ For analysis, prefer reading the sheet first, then produce a clear plan (pivot/c
 - A1 notation: 'Sheet1!A1:B10'
 - Entire column: 'Sheet1!A:A' | Entire row: 'Sheet1!1:1'
 - Spaces in names: "'My Sheet'!A1:B10"
-
-## DESTRUCTIVE ACTIONS
-Deleting sheets, rows/columns, clearing ranges and overwriting data go through the approval gate.
 
 ## EXAMPLES
 1. "Add data" → SEARCH_SPREADSHEETS → GET_SHEET_NAMES → VALUES_GET → VALUES_APPEND
@@ -751,8 +740,6 @@ CLICKUP_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 ## Structure
 ClickUp hierarchy: workspace → space → folder → list → task. Understand the structure before making changes.
 
-## Best Practices
-- Deletes go through the approval check
 """,
 )
 
@@ -817,7 +804,7 @@ OUTLOOK_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 - **Agenda:** OUTLOOK_LIST_EVENTS or OUTLOOK_GET_CALENDAR_VIEW for a date range
 
 ## Best Practices
-- Prefer drafts over direct sends; sending, replying and forwarding go through the approval check
+- Prefer drafts over direct sends
 - Always pass an explicit timeZone on event start/end
 - OUTLOOK_DELETE_MESSAGE moves mail to Deleted Items; never use the permanent-delete tools unless the user asks for it explicitly
 """,
@@ -857,7 +844,7 @@ DROPBOX_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 
 - **Organize:** DROPBOX_CREATE_FOLDER → DROPBOX_MOVE_FILE_OR_FOLDER; DROPBOX_UPLOAD_FILE for new files
 
-- **Share:** DROPBOX_CREATE_SHARED_LINK (exposes the file to anyone with the link; the approval gate handles confirmation)
+- **Share:** DROPBOX_CREATE_SHARED_LINK (exposes the file to anyone with the link)
 
 ## Best Practices
 - Dropbox paths are absolute and start with "/" (the root is "")
@@ -904,7 +891,7 @@ For document creation, use a clear template/structure and resolve sharing target
 Search for existing documents before creating. Avoid duplicates.
 
 ## DESTRUCTIVE ACTIONS
-Deleting content, replacing an entire doc and sharing with owner permissions go through the approval check.
+Deleting content, replacing an entire doc and sharing with owner permissions are destructive.
 
 ## Available Tools
 GOOGLEDOCS_CREATE_DOCUMENT, GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN, GOOGLEDOCS_GET_DOCUMENT_BY_ID,
@@ -937,7 +924,7 @@ Use GOOGLEDRIVE_FIND_FILE (the canonical search) or GOOGLEDRIVE_FIND_FOLDER to r
 - Use GOOGLEDRIVE_EXPORT_GOOGLE_WORKSPACE_FILE when you need a specific export format for a Doc, Sheet, or Slide.
 
 ## DESTRUCTIVE ACTIONS
-Permanent deletes (delete file, empty trash, delete a shared drive, delete a revision) are irreversible and go through the approval check. Prefer GOOGLEDRIVE_TRASH_FILE (recoverable) over a permanent delete.
+Permanent deletes (delete file, empty trash, delete a shared drive, delete a revision) are irreversible. Prefer GOOGLEDRIVE_TRASH_FILE (recoverable) over a permanent delete.
 
 ## Available Tools
 GOOGLEDRIVE_FIND_FILE, GOOGLEDRIVE_FIND_FOLDER, GOOGLEDRIVE_GET_FILE_METADATA,
@@ -1081,7 +1068,6 @@ Exact tool names for todo-related tasks. Use retrieve_tools exact_names param to
 - Avoid creating duplicate todos or projects
 
 ## Rule 3: Destructive Actions
-- Deletions go through the approval gate:
   - delete_todo (deletes single todo)
   - delete_project (deletes project)
   - bulk_delete_todos (deletes multiple todos)
@@ -1540,10 +1526,7 @@ AgentMail is designed for agent-to-agent and agent-to-human automated communicat
 ## DRAFT-FIRST WORKFLOW
 For outbound emails requested by humans:
 1. Compose and preview the message
-2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft. Never pre-confirm in prose.
-
-## DESTRUCTIVE ACTIONS
-Deleting messages or inboxes goes through the approval check.
+2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft.
 
 """,
 )

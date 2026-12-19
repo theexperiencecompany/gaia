@@ -196,7 +196,7 @@ NOTION_REPLACE_PAGE_CONTENT(
 )
 ```
 
-> This deletes all existing children and inserts new ones; never pre-confirm in prose. The `backup=true` flag creates a recoverable snapshot.
+> This deletes all existing children and inserts new ones; The `backup=true` flag creates a recoverable snapshot.
 
 ---
 

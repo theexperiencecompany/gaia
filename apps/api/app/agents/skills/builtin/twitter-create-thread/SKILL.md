@@ -1,6 +1,6 @@
 ---
 name: twitter-create-thread
-description: Create Twitter/X threads with research-backed storytelling - research the topic, structure narrative, draft, then post through the approval check.
+description: Create Twitter/X threads with research-backed storytelling - research the topic, structure narrative, draft, then post.
 target: twitter_agent
 ---
 
@@ -98,7 +98,7 @@ Compose the complete thread:
 
 ### Step 5: Post the Thread
 
-Call the post tool with the drafted tweets; never ask them to confirm in prose yourself:
+Call the post tool with the drafted tweets:
 ```
 TWITTER_CUSTOM_CREATE_THREAD(tweets=[
     "Tweet 1 text",
@@ -129,6 +129,6 @@ Report back with:
 ## Important Rules
 1. **Research first**: Understand what's already being said
 2. **Hook is everything**: First tweet determines if people read the rest
-3. **Draft before posting**: Compose the full thread before calling the post tool; never pre-confirm in prose
+3. **Draft before posting**: Compose the full thread before calling the post tool
 4. **One idea per tweet**: Keep each tweet focused and standalone
 5. **4-8 tweets sweet spot**: Respect the reader's time

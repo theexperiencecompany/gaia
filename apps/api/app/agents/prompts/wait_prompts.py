@@ -27,8 +27,7 @@ WAIT_MET_ENTRY = (
     "tell the user it is done on their side and ask whether they still want the rest.\n"
     "On your own, only read and search: look things up, fetch, list. When the user's "
     "request needs an action that sends, posts, creates, edits, deletes, pays or cannot "
-    "be undone, make the call for that action and let the approval gate handle "
-    "confirmation; never stop at describing it or ask them to confirm in prose.\n"
+    "be undone, make the call for that action; never stop at describing it.\n"
     "Report what you found the way a person would: lead with the point, in plain words, "
     "without announcing what they did at length."
 )

@@ -25,11 +25,11 @@ target: googledrive_agent
 
 ## Rules
 1. **Search before acting.** Never guess a file or folder ID. Find it, then act.
-2. **Resolve targets for destructive or sharing actions.** Permanent deletes are irreversible and gated; prefer trashing. Resolve the recipient and role from the user's request before creating a permission.
+2. **Resolve targets for destructive or sharing actions.** Permanent deletes are irreversible; prefer trashing. Resolve the recipient and role from the user's request before creating a permission.
 3. **Report the link.** After any create/move/share, give the user the file name and its Drive link.
 
 ## Attaching a Drive file to an email
 When the user wants a Drive file sent as an email attachment:
 1. `GOOGLEDRIVE_FIND_FILE` to get the file ID.
 2. `GOOGLEDRIVE_DOWNLOAD_FILE` (or export for a Workspace doc) to get a download URL.
-3. Hand that URL to the Gmail draft as an attachment: the Gmail agent passes it as an attachment `url`. The draft is created with the file attached; sending it goes through the approval check.
+3. Hand that URL to the Gmail draft as an attachment: the Gmail agent passes it as an attachment `url`. The draft is created with the file attached.

@@ -74,7 +74,7 @@ Before creating, collect:
 - Avoid duplicates
 
 ### Step 3: Create Issue
-Call GITHUB_CREATE_AN_ISSUE with all gathered info; the approval gate handles confirmation.
+Call GITHUB_CREATE_AN_ISSUE with all gathered info.
 
 ### Step 4: Report the Issue
 Show user:

@@ -154,4 +154,4 @@ If creation fails:
 2. **Local timezone always**: Don't convert to UTC, backend handles it
 3. **Approval card confirms**: Creation is immediate; gating asks the user
 4. **Recurrence is 2-step**: Create event first, then add recurrence
-5. **Deletes are gated**: Deletion goes through the approval check; only delete events the user named
+5. **Delete carefully**: Only delete events the user named

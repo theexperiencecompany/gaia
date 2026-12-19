@@ -187,12 +187,9 @@ GAIA_KNOWLEDGE_HEADER = "About Gaia (your identity and capabilities):"
 
 #: One rule for every worker tier: the approval gate owns confirmation, not the prompt.
 APPROVAL_GATE_RULE: Final[str] = (
-    "APPROVALS: the approval gate handles confirmation for risky actions (sending, "
-    "posting, deleting, paying). Prepare the action and call the tool directly; never "
-    "ask the user to confirm in prose or with ask_user yourself. The gate asks the user "
-    "directly when it needs their approval, or runs the call without asking when they "
-    "turned approval prompts off. If a call returns PENDING, the request reaches the "
-    "user directly and you cannot approve it yourself: leave it and move on or exit."
+    "APPROVALS: the approval gate owns confirmation. Call the tool directly; never ask "
+    "the user to confirm in prose or with ask_user. If a call returns PENDING, the "
+    "request is already with the user, so leave it for them to decide."
 )
 
 #: Tells the model its view is partial when the volatile block overruns the

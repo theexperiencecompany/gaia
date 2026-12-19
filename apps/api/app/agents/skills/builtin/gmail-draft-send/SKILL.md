@@ -1,6 +1,6 @@
 ---
 name: gmail-draft-send
-description: Create and send Gmail emails using draft-first workflow. Always draft first; the approval gate handles confirmation before sending.
+description: Create and send Gmail emails using draft-first workflow. Always draft first.
 target: gmail_agent
 ---
 
@@ -94,8 +94,6 @@ Following up on our discussion yesterday...
 Best regards
 ```
 
-Do not ask the user to confirm in prose; the approval gate handles confirmation.
-
 ### Step 4: Send
 If the user asked only for a draft (or to review it first), stop here; do not call
 `GMAIL_SEND_DRAFT`. Otherwise use `GMAIL_SEND_DRAFT` with the draft_id.
@@ -112,12 +110,11 @@ duplicate drafts piling up in the user's Gmail Drafts folder. Keep exactly one
 live draft per email at a time.
 
 ## Important Rules
-1. **One confirmation** - The approval gate handles confirmation; never pre-confirm in prose
-2. **Verify recipients** - Check email addresses are correct
-3. **Show full draft** - Subject, body, recipients all visible
-4. **Handle errors gracefully** - If send fails, explain and offer retry
-5. **Check before replying** - Search for context when replying to threads
-6. **One live draft per email** - To revise, delete the old draft (GMAIL_DELETE_DRAFT with its draft_id) before creating the new one; never leave stale drafts behind
+1. **Verify recipients** - Check email addresses are correct
+2. **Show full draft** - Subject, body, recipients all visible
+3. **Handle errors gracefully** - If send fails, explain and offer retry
+4. **Check before replying** - Search for context when replying to threads
+5. **One live draft per email** - To revise, delete the old draft (GMAIL_DELETE_DRAFT with its draft_id) before creating the new one; never leave stale drafts behind
 
 ## Writing Style
 - If the user context includes a **Learned Writing Style** section, use it as the primary guide for tone, voice, and phrasing when composing the email body.

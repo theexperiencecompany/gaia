@@ -16,7 +16,7 @@ target: executor
 3. **Zoom or Microsoft Teams:** When creating a meeting for a platform *other* than Google Meet, do not attempt to "create a calendar event with attendees". Instead, use the exact platform tools to generate a meeting link:
    - For Zoom, use `ZOOM_CREATE_A_MEETING`
    - For Teams, use `MICROSOFT_TEAMS_CREATE_USER_ONLINE_MEETING` (or `MICROSOFT_TEAMS_CREATE_MEETING`)
-4. **Drafting Emails for Links:** If sharing the link via email is requested or necessary (e.g., for Zoom/Teams links), use `GMAIL_CREATE_EMAIL_DRAFT` to draft an email with the generated link, then call `GMAIL_SEND_DRAFT` only if the user asked to send it; never pre-confirm in prose.
+4. **Drafting Emails for Links:** If sharing the link via email is requested or necessary (e.g., for Zoom/Teams links), use `GMAIL_CREATE_EMAIL_DRAFT` to draft an email with the generated link, then call `GMAIL_SEND_DRAFT` only if the user asked to send it.
 5. Resolve participant identities before inviting; ask which one only when ambiguous.
 
 ## Tools
