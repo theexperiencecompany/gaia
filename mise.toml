@@ -898,7 +898,7 @@ description = "One normalized read of a PR's CI: red lanes, verdict findings, fa
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
 
 [tasks."pr:ship"]
-description = "Ship PRs: `mise pr:ship <PR> [<PR>…]` waits for each quality-gate, enqueues it (gh stack merge for a stacked PR), follows it through the merge queue (an ejection prints the reason and the red lanes), then watches the master deploy as ci:watch does. Exits 0 only once the deploy succeeded"
+description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a draft, a PR with unresolved threads, a non-conventional title or more than 50 files, then merges origin/master and squashes the branch to one commit (a gh stack is rebased instead, and only its top PR labelled), adds the merge-queue label, force-pushes, and prints the queue dashboard URL. Never waits"
 run = "uv run python scripts/dev/pr_ship.py"
 
 [tasks."mutation:one"]
