@@ -74,11 +74,11 @@ class GaiaAuthorizationServerProvider(
             raise AuthorizeError("invalid_request", "resource must be this server's MCP endpoint")
         if client.client_id is None:
             raise AuthorizeError("unauthorized_client")
-        offered = (
-            ConnectedAppAccess.READ_WRITE
-            if params.scopes is None
-            else ConnectedAppAccess.of(_scopes(params.scopes))
+        # An omitted scope asks for what the app registered, never more (RFC 6749 section 3.3).
+        requested = (
+            (client.scope or _EVERY_SCOPE).split() if params.scopes is None else params.scopes
         )
+        offered = ConnectedAppAccess.of(_scopes(requested))
         pending = PendingAuthorization(
             client_id=client.client_id,
             redirect_uri=str(params.redirect_uri),
