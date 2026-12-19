@@ -124,6 +124,70 @@ class TestConnectedAppGrantsRepository:
                 )
 
 
+class TestConsentUpsert:
+    async def test_a_first_consent_inserts_the_grant(self, repo):
+        stored, inserted = await repo.upsert_active(_grant())
+
+        assert inserted
+        assert await repo.get(stored.id, user_id=USER) == stored
+
+    async def test_consenting_again_widens_the_active_grant_in_place(self, repo):
+        first, _ = await repo.upsert_active(_grant())
+        later = NOW + timedelta(hours=1)
+        wider = _grant(last_seen_at=later).model_copy(
+            update={"scopes": [ConnectedAppScope.READ, ConnectedAppScope.WRITE]}
+        )
+
+        stored, inserted = await repo.upsert_active(wider)
+
+        assert not inserted
+        assert stored.id == first.id
+        assert (stored.scopes, stored.last_seen_at) == (wider.scopes, later)
+
+    async def test_consenting_after_a_revoke_inserts_a_new_grant(self, repo):
+        first, _ = await repo.upsert_active(_grant())
+        await _revoke(repo)
+
+        stored, inserted = await repo.upsert_active(_grant())
+
+        assert inserted
+        assert stored.id != first.id
+
+    async def test_consent_runs_more_than_five_times_on_one_connection(self, repo):
+        """Regression: a bound status in the conflict target stopped matching the partial index."""
+        for _ in range(7):
+            _, inserted = await repo.upsert_active(_grant())
+            assert inserted
+            assert len(await _revoke(repo)) == 1
+
+
+class TestLiveReads:
+    async def test_live_grants_are_the_users_active_ones_seen_since_the_cutoff(self, repo):
+        recent = await repo.create(_grant())
+        await repo.create(_grant(client_id=SECOND_APP, last_seen_at=CUTOFF - timedelta(1)))
+        await repo.create(_grant(user_id=OTHER))
+
+        live = await repo.live_for_user(USER, seen_since=CUTOFF)
+
+        assert [grant.id for grant in live] == [recent.id]
+
+    async def test_an_idle_grant_is_revoked_as_idle_and_a_live_one_is_kept(self, repo):
+        idle = await repo.create(_grant(last_seen_at=CUTOFF - timedelta(1)))
+        live = await repo.create(_grant(client_id=SECOND_APP))
+
+        assert (await repo.revoke_if_idle(idle.id, seen_before=CUTOFF, at=NOW)).revoke_reason is (
+            ConnectedAppRevokeReason.IDLE
+        )
+        assert await repo.revoke_if_idle(live.id, seen_before=CUTOFF, at=NOW) is None
+
+    async def test_a_touch_moves_last_use(self, repo):
+        grant = await repo.create(_grant(last_seen_at=CUTOFF - timedelta(1)))
+
+        await repo.touch(grant.id, NOW)
+
+        assert (await repo.get(grant.id, user_id=USER)).last_seen_at == NOW
+
+
 class TestErasure:
     async def test_deleting_the_user_deletes_their_grants(self, repo):
         await repo.create(_grant())

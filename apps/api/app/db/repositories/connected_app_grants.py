@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Final
 
 from sqlalchemy import ColumnElement, literal
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.tables.connected_apps import ConnectedAppGrantRow
@@ -119,7 +120,8 @@ class ConnectedAppGrantsRepository(
         self, grant: ConnectedAppGrantDocument
     ) -> tuple[ConnectedAppGrantDocument, bool]:
         """Insert the active grant, or widen the existing one's scopes and last use; True when it inserted."""
-        insertion = self._insert_statement(grant)
+        values = self._insert_values(grant)
+        insertion = pg_insert(ConnectedAppGrantRow).values(values)
         statement = insertion.on_conflict_do_update(
             index_elements=[ConnectedAppGrantRow.user_id, ConnectedAppGrantRow.client_id],
             index_where=GRANT_IS_ACTIVE,
@@ -131,7 +133,7 @@ class ConnectedAppGrantsRepository(
         stored = await self._one(statement)
         if stored is None:
             raise RuntimeError("connected_app_grants upsert returned no row")
-        return stored, stored.id == grant.id
+        return stored, stored.id == values["id"]
 
     async def live_for_user(
         self,
