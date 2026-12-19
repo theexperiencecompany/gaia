@@ -2127,7 +2127,9 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         short_name="posthog",
         managed_by="mcp",
         mcp_config=MCPConfig(
-            server_url="https://mcp.posthog.com/mcp",
+            # split_writes: PostHog's default mode lists one exec tool its server declares
+            # not read-only, so nothing reads it; split, exec-read is declared read-only.
+            server_url="https://mcp.posthog.com/mcp?split_writes=true",
             requires_auth=True,
         ),
         result_auth_error_codes=("INVALID_API_KEY",),
@@ -2139,9 +2141,9 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             capabilities="tracking events, analyzing funnels, running A/B tests, managing feature flags, querying session recordings, creating dashboards",
             use_cases="product analytics, user behavior analysis, A/B testing, feature flag management, session replay analysis",
             system_prompt=POSTHOG_AGENT_SYSTEM_PROMPT,
-            # PostHog's MCP runs in CLI mode: one `exec` tool wraps every
+            # PostHog's MCP runs in CLI mode, split: exec-read and exec-write wrap every
             # PostHog tool, reached via search/info/schema/call subcommands.
-            auto_bind_tools=["exec"],
+            auto_bind_tools=["exec-read", "exec-write"],
             memory_prompt=POSTHOG_MEMORY_PROMPT,
         ),
         content=POSTHOG_CONTENT,
@@ -2243,6 +2245,10 @@ def get_integration_by_id(integration_id: str) -> OAuthIntegration | None:
     return next((i for i in known_integrations() if i.id == integration_id), None)
 
 
+#: Other URLs users paste for a built-in server; each resolves to that integration.
+SERVER_URL_ALIASES: dict[str, tuple[str, ...]] = {"posthog": ("https://mcp.posthog.com/mcp",)}
+
+
 def get_integration_by_server_url(server_url: str) -> OAuthIntegration | None:
     """Return the MCP integration served at the given server URL (normalized match), or None."""
     normalized = normalize_server_url(server_url)
@@ -2250,7 +2256,12 @@ def get_integration_by_server_url(server_url: str) -> OAuthIntegration | None:
         (
             i
             for i in known_integrations()
-            if i.mcp_config and normalize_server_url(i.mcp_config.server_url) == normalized
+            if i.mcp_config
+            and normalized
+            in {
+                normalize_server_url(url)
+                for url in (i.mcp_config.server_url, *SERVER_URL_ALIASES.get(i.id, ()))
+            }
         ),
         None,
     )

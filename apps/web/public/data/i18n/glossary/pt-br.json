@@ -385,8 +385,8 @@
   },
   "ai-assistant": {
     "term": "Assistente de IA",
-    "metaTitle": "O que é um assistente de IA? Funções, tipos e vs ChatGPT",
-    "metaDescription": "Um assistente de IA entende o que você pede e faz o trabalho: e-mail, reuniões, tarefas. Veja o que ele faz, os principais tipos e como se compara ao ChatGPT.",
+    "metaTitle": "Assistente de IA: o que é, tipos e vs ChatGPT",
+    "metaDescription": "Um assistente de IA entende o que você pede e age: redige e-mails, agenda reuniões e acompanha tarefas. As 5 capacidades, os tipos e a diferença para o ChatGPT.",
     "definition": "Um assistente de IA é um software que entende pedidos feitos em linguagem natural e age a partir deles: responde perguntas, mas também redige e envia e-mails, agenda reuniões, acompanha tarefas e executa fluxos de várias etapas dentro dos aplicativos que você já usa. Siri, Alexa, Google Assistente, ChatGPT e GAIA são todos assistentes de IA; o que os separa é quanto trabalho real cada um consegue fazer por você.",
     "extendedDescription": "O que um assistente de IA faz se resume a cinco capacidades. Ele entende linguagem natural, digitada ou falada. Encontra informações, na web ou no seu próprio e-mail, arquivos e agenda. Age por meio de integrações, por exemplo respondendo a uma conversa ou mudando uma reunião de horário. Lembra o contexto, como quem é seu gestor ou como você gosta de escrever respostas. E os mais capazes agem sozinhos: rodam em um horário programado ou reagem a um e-mail novo, sem esperar um comando.\n\nOs assistentes de IA se dividem em três grandes grupos. Assistentes de voz como Siri, Alexa e Google Assistente são feitos para comandos falados rápidos: timers, casa inteligente, previsão do tempo. Assistentes de chat como ChatGPT, Claude e Gemini são feitos para trabalho intelectual: escrever, resumir, explicar, programar. Assistentes de produtividade como a GAIA são feitos para dar seguimento: conectam-se às suas contas e continuam trabalhando na sua caixa de entrada, agenda e lista de tarefas entre uma conversa e outra.\n\nEm comparação com o ChatGPT, a vantagem de um assistente conectado não é um modelo mais inteligente, e sim acesso e iniciativa. O ChatGPT gira em torno de uma conversa que você começa, o que o torna a melhor ferramenta para uma pergunta pontual ou um rascunho que você mesmo vai colar em outro lugar. Um assistente ligado ao Gmail, ao Google Agenda e ao seu gerenciador de tarefas pode assumir o trabalho recorrente: triar os e-mails da madrugada, preparar um resumo antes de cada reunião e transformar uma promessa feita em uma conversa em uma tarefa acompanhada.\n\nUm chatbot é uma ideia mais restrita: um software que conversa e responde, geralmente sem agir nas suas ferramentas. A maioria dos assistentes de IA usa uma janela de chat como interface, e por isso os dois termos se confundem. Para uma comparação lado a lado, veja Chatbot vs assistente de IA.\n\nAntes de dar acesso às suas contas a um assistente, verifique quatro pontos: a quais aplicativos ele se conecta, se pede confirmação antes de enviar ou apagar algo, o que ele lembra e se você pode revisar essa memória, e se ele continua trabalhando quando você não está conversando com ele (em horário programado ou quando chega um e-mail novo). Assistentes ainda entendem errado a intenção às vezes, então mantenha uma revisão em tudo o que sai em seu nome.",
     "keywords": [
@@ -454,13 +454,13 @@
     "definition": "IA source-available refere-se a softwares de inteligência artificial cujo código-fonte é publicamente disponível, permitindo que qualquer pessoa inspecione, modifique, distribua e contribua com o projeto.",
     "extendedDescription": "A IA source-available é importante por diversos motivos. A transparência permite que os usuários verifiquem o que o software faz com seus dados. A contribuição da comunidade acelera o desenvolvimento e a correção de bugs. A capacidade de auto-hospedagem garante controle total dos dados. A independência de fornecedores evita o lock-in. E a possibilidade de inspecionar o funcionamento da IA gera confiança. No universo dos assistentes de IA, o source-available é especialmente valioso porque esses sistemas lidam com dados pessoais e empresariais sensíveis. Os usuários precisam poder verificar que seus e-mails, eventos de calendário e comunicações são tratados com segurança.",
     "keywords": [
-      "IA de código aberto",
-      "assistente de IA de código aberto",
+      "IA de código disponível",
+      "assistente de IA de código disponível",
       "IA transparente",
       "IA comunitária",
       "código-fonte de IA"
     ],
-    "howGaiaUsesIt": "A GAIA é totalmente de código aberto, com todo o código disponível no GitHub. Isso inclui os agentes de IA, API backend, frontend web, aplicativo para desktop, aplicativo móvel e todas as integrações. Qualquer pessoa pode inspecionar como a GAIA processa dados, contribuir com novas funcionalidades, criar integrações personalizadas e hospedar a plataforma por conta própria. O caráter source-available da GAIA garante que você nunca precisa confiar seus dados pessoais a uma caixa-preta. A comunidade contribui ativamente com integrações, correções de bugs e melhorias de recursos.",
+    "howGaiaUsesIt": "A GAIA é de código disponível, com todo o código disponível no GitHub. Isso inclui os agentes de IA, API backend, frontend web, aplicativo para desktop, aplicativo móvel e todas as integrações. Qualquer pessoa pode inspecionar como a GAIA processa dados, contribuir com novas funcionalidades, criar integrações personalizadas e hospedar a plataforma por conta própria. O caráter source-available da GAIA garante que você nunca precisa confiar seus dados pessoais a uma caixa-preta. A comunidade contribui ativamente com integrações, correções de bugs e melhorias de recursos.",
     "faqs": [
       {
         "question": "Dá para usar a GAIA de graça? Ela é source-available?",
@@ -628,7 +628,7 @@
   },
   "ai-email-assistant": {
     "term": "Assistente de E-mail com IA",
-    "metaTitle": "Assistente de e-mail com IA: muito além dos filtros",
+    "metaTitle": "Assistente de IA para e-mail: revisar, responder e organizar",
     "metaDescription": "Um assistente de e-mail com IA lê, organiza e rascunha respostas. Veja como ele difere dos filtros, se deixa passar algo importante e como o GAIA usa o Gmail.",
     "definition": "Um assistente de e-mail com IA é um software que usa inteligência artificial para ler, categorizar, priorizar e responder e-mails em seu nome, reduzindo o tempo e o esforço gastos no gerenciamento da caixa de entrada.",
     "extendedDescription": "O trabalhador do conhecimento médio recebe mais de 120 e-mails por dia. Um assistente de e-mail com IA resolve isso entendendo o conteúdo e a intenção de cada mensagem, e não apenas analisando palavras-chave. Ele pode organizar e-mails por urgência e assunto, redigir respostas que combinem com seu tom e estilo de comunicação, extrair tarefas e prazos, agendar acompanhamentos e sinalizar mensagens que exigem sua atenção pessoal. Os melhores assistentes de e-mail com IA vão além de filtrar mensagens. Eles compreendem os relacionamentos entre remetentes, conversas em andamento e o contexto de projetos para tomar decisões que um simples filtro de regras nunca conseguiria.",
@@ -1736,8 +1736,8 @@
   },
   "ai-copilot": {
     "term": "Copiloto de IA",
-    "metaTitle": "Copiloto de IA: o que é e diferença para um agente de IA",
-    "metaDescription": "Um copiloto de IA redige e sugere enquanto você decide. Veja a diferença para um agente de IA, como o GAIA atua e se ele é uma alternativa ao Microsoft Copilot.",
+    "metaTitle": "Copiloto: o que é e o que é um copiloto de IA",
+    "metaDescription": "Um copiloto acompanha o piloto sem assumir os comandos; um copiloto de IA sugere e redige enquanto você decide. A diferença para um agente de IA e o Copilot.",
     "definition": "Um copiloto de IA é um sistema de inteligência artificial que trabalha ao lado do usuário humano, fornecendo sugestões, redigindo conteúdos, apresentando informações relevantes e automatizando tarefas secundárias, enquanto o controle final das decisões permanece com a pessoa.",
     "extendedDescription": "A metáfora do copiloto ilustra uma distinção importante na assistência por IA: a IA atua como uma parceira qualificada, não como um substituto. Em aviação, o copiloto auxilia o piloto, lida com tarefas rotineiras, monitora sistemas e oferece informações críticas, mas quem comanda a aeronave é o piloto. Copilotos de IA funcionam de forma semelhante: eles assumem aspectos mecânicos e repetitivos do trabalho do conhecimento, enquanto o humano foca em julgamento, criatividade e decisões que exigem discernimento humano.\n\nO GitHub Copilot popularizou o termo ao ajudar desenvolvedores a escrever código por meio de sugestões em tempo real. O conceito agora se expandiu para todas as áreas do trabalho do conhecimento: copilotos de IA para redação, design, advocacia, finanças, vendas e gestão de produtividade. O ponto comum é o design com o humano no centro, onde a IA complementa — e não substitui — o julgamento humano.\n\nA diferença entre um copiloto e um agente totalmente autônomo está no modelo de aprovação. Um copiloto sugere, e a pessoa aprova. Já um agente autônomo age e pode apenas comunicar depois. A maioria dos sistemas de IA, incluindo o GAIA, oferece comportamento configurável nesse espectro: pode agir de forma autônoma em tarefas rotineiras e de baixo risco ou exigir aprovação para ações significativas ou sensíveis.\n\nCopilotos de IA eficazes oferecem sugestões proativas sem sobrecarregar o usuário. Eles apresentam a informação certa no momento certo, redigem conteúdos alinhados à intenção do usuário e facilitam a aceitação, modificação ou rejeição das sugestões com o mínimo de esforço.",
     "keywords": [
@@ -1783,7 +1783,7 @@
     "faqs": [
       {
         "question": "GAIA é uma plataforma low-code ou no-code?",
-        "answer": "GAIA é uma plataforma de automação por linguagem natural que vai além do low-code e do no-code. Você descreve o que deseja em português simples e a GAIA constrói e executa a automação. Sem construtor visual, sem telas de configuração, sem necessidade de código. Para desenvolvedores, o código aberto da GAIA garante total personalização."
+        "answer": "GAIA é uma plataforma de automação por linguagem natural que vai além do low-code e do no-code. Você descreve o que deseja em português simples e a GAIA constrói e executa a automação. Sem construtor visual, sem telas de configuração, sem necessidade de código. Para desenvolvedores, o código disponível da GAIA garante total personalização."
       },
       {
         "question": "Como a GAIA se compara a ferramentas low-code como o n8n?",
@@ -2273,8 +2273,8 @@
   },
   "temperature": {
     "term": "Temperatura (IA)",
-    "metaTitle": "Temperatura em IA: o que é e qual valor usar",
-    "metaDescription": "A temperatura controla o quão aleatórias são as palavras de um LLM. Veja quais valores servem para extrair dados, redigir e gerar ideias, e como o GAIA a usa.",
+    "metaTitle": "Temperatura em IA: valores de 0 a 1 e qual usar",
+    "metaDescription": "A temperatura define quão aleatórias são as palavras de um LLM. Use 0,0 a 0,3 para extrair dados, 0,3 a 0,7 para redigir, 0,7 a 1,0 para ideias. O GAIA usa 0,1.",
     "definition": "Temperatura é um parâmetro na inferência de modelos de linguagem que controla a aleatoriedade na escolha de tokens — temperaturas mais altas produzem saídas mais variadas e criativas, enquanto temperaturas mais baixas geram respostas mais consistentes e determinísticas.",
     "extendedDescription": "Quando um LLM gera texto, ele calcula uma distribuição de probabilidade sobre os próximos possíveis tokens. A temperatura ajusta essa distribuição antes da amostragem. Com temperatura 0, o modelo sempre escolhe o token de maior probabilidade (decodificação gananciosa), produzindo uma saída determinística. Em temperaturas mais altas (0,7-1,0), o modelo amostra de uma distribuição mais ampla, trazendo variedade e, por vezes, resultados surpreendentes, ou incorretos.\n\nTemperatura é um controle entre criatividade e consistência. Para tarefas que exigem precisão, como resumir um e-mail ou extrair tarefas de uma reunião, recomenda-se baixa temperatura (0,0-0,3). Para tarefas criativas, como brainstorming, redação variada ou geração de nomes, temperaturas mais altas (0,7-1,0) produzem resultados mais interessantes.\n\nParâmetros relacionados incluem top-p (amostragem por núcleo), que limita a amostragem à maior massa de probabilidade, e top-k, que limita aos k tokens mais prováveis. Juntos, esses parâmetros oferecem aos desenvolvedores um controle refinado sobre as características da saída.\n\nA maioria das APIs de assistentes de IA expõe a temperatura como um parâmetro configurável. A GAIA mantém uma temperatura padrão baixa, de 0,1, para quase tudo, para que triagem, extração e chamadas de ferramentas sejam consistentes.",
     "keywords": [
@@ -2607,8 +2607,8 @@
   },
   "oauth": {
     "term": "OAuth",
-    "metaTitle": "O que é OAuth? Acesso sem compartilhar sua senha",
-    "metaDescription": "Com OAuth, um app usa seu Gmail ou Agenda sem ver sua senha. Veja como os escopos limitam o acesso e se o GAIA consegue ir além do que você autorizou.",
+    "metaTitle": "OAuth: o que é e como funciona sem expor sua senha",
+    "metaDescription": "OAuth deixa um app acessar seu Gmail ou Agenda sem ver sua senha. Veja como os escopos limitam o acesso e se o GAIA vai além do que você autorizou.",
     "definition": "OAuth (Open Authorization) é um padrão aberto de autorização delegada que permite que um aplicativo de terceiros acesse dados do usuário em outro serviço sem que o usuário precise compartilhar sua senha.",
     "extendedDescription": "O OAuth resolve um problema fundamental em integrações: como o App A acessa seus dados no App B sem que você precise passar sua senha do App B para o App A? Compartilhar senhas é perigoso — se o App A for comprometido, suas credenciais do App B também estarão em risco. O OAuth cria uma alternativa mais segura por meio de tokens de autorização.\n\nO fluxo do OAuth funciona assim: você clica em 'Conectar ao Gmail' no GAIA, é redirecionado para a página de autorização do Google, aprova as permissões específicas que o GAIA está solicitando (ler e-mail, enviar e-mail, gerenciar agenda), o Google emite um token de acesso para o GAIA e o GAIA usa esse token para fazer chamadas de API em seu nome. Sua senha do Google nunca é compartilhada com o GAIA.\n\nO OAuth 2.0 (padrão atual) suporta vários fluxos para diferentes contextos: Authorization Code (para aplicativos web, o mais seguro), Client Credentials (para integrações servidor a servidor) e Device Code (para dispositivos sem navegador). A maioria das integrações voltadas para o usuário usa o fluxo Authorization Code.\n\nScopes são um recurso fundamental de segurança do OAuth. Em vez de conceder acesso total, os 'scopes' permitem permissões granulares — o GAIA pode solicitar o escopo de 'ler e-mail', mas não o de 'excluir e-mail'. Os usuários veem exatamente quais permissões estão concedendo e podem revogá-las a qualquer momento.",
     "keywords": [
@@ -2853,7 +2853,7 @@
       "soberania de dados com auto-hospedagem",
       "soberania de dados GAIA"
     ],
-    "howGaiaUsesIt": "A arquitetura de código aberto e auto-hospedável do GAIA aborda diretamente a soberania de dados. Quando você hospeda o GAIA por conta própria, todos os seus e-mails, tarefas, compromissos de calendário e interações com IA permanecem na sua infraestrutura. O GAIA nunca envia seus dados para a Anthropic ou para os servidores do próprio GAIA — ele apenas se comunica com o provedor de LLM que você configurar, usando sua própria chave de API.",
+    "howGaiaUsesIt": "A arquitetura de código disponível e auto-hospedável do GAIA aborda diretamente a soberania de dados. Quando você hospeda o GAIA por conta própria, todos os seus e-mails, tarefas, compromissos de calendário e interações com IA permanecem na sua infraestrutura. O GAIA nunca envia seus dados para a Anthropic ou para os servidores do próprio GAIA — ele apenas se comunica com o provedor de LLM que você configurar, usando sua própria chave de API.",
     "faqs": [
       {
         "question": "O GAIA utiliza meus dados para treinar modelos de IA?",
@@ -2945,8 +2945,8 @@
   },
   "cron-job": {
     "term": "Cron Job",
-    "metaTitle": "Cron job: o que é, sintaxe cron e exemplos de uso",
-    "metaDescription": "Um cron job executa uma tarefa automaticamente em horários definidos pela sintaxe cron. Veja como ela funciona e como agendar um briefing diário no GAIA.",
+    "metaTitle": "Cron job: o que é, sintaxe cron e o exemplo 0 9 * * 1-5",
+    "metaDescription": "Cron job é um comando que roda sozinho em horário recorrente. Leia os cinco campos cron, o exemplo 0 9 * * 1-5 (dias úteis, 9h) e agende um briefing no GAIA.",
     "definition": "Um cron job é um comando ou script que roda sozinho em um horário que se repete, por exemplo toda noite às 2h ou toda segunda-feira às 9h. O horário é escrito como uma expressão cron de cinco campos (minuto, hora, dia do mês, mês e dia da semana), e o agendador cron do Linux, do macOS e de outros sistemas Unix confere essa expressão a cada minuto e inicia a tarefa quando o horário bate.",
     "extendedDescription": "O nome vem de Chronos, a personificação grega do tempo. O cron é uma utilidade do Unix que executa comandos programados com base em um arquivo de configuração (crontab) contendo expressões que definem quando cada tarefa deve ser executada. A sintaxe permite especificar minutos, horas, dias, meses e dias da semana.\n\nUma expressão cron como \"0 9 * * 1-5\" significa: no minuto 0, hora 9, qualquer dia do mês, qualquer mês, nos dias úteis (segunda a sexta), ou seja, às 9h da manhã durante a semana. Isso permite agendar tarefas recorrentes de forma precisa.\n\nCron jobs impulsionam automações em segundo plano: backups noturnos de banco de dados, sincronizações horárias de dados, geração diária de relatórios, envio semanal de e-mails resumo e ciclos de cobrança mensais são normalmente implementados como cron jobs. Para assistentes de IA, cron jobs disparam fluxos de trabalho agendados como briefings matinais, resumos de fim de dia e e-mails de revisão semanal.\n\nAmbientes modernos em nuvem evoluíram além do cron do Unix e oferecem serviços gerenciados de agendamento (AWS EventBridge, Google Cloud Scheduler) e agendadores de nível de aplicação (Celery Beat, APScheduler, ARQ). Estes fornecem mais confiabilidade, logs e monitoramento do que o cron puro.\n\nComo ler uma expressão cron: os cinco campos são minuto (0-59), hora (0-23), dia do mês (1-31), mês (1-12) e dia da semana (0-6, em que 0 é domingo). Um asterisco significa qualquer valor, a vírgula separa valores (1,15), o hífen define um intervalo (1-5) e a barra define um passo (*/15 no campo de minutos significa a cada 15 minutos). Exemplos comuns: 0 2 * * * roda todo dia às 2h, */15 * * * * a cada 15 minutos, 0 9 1 * * às 9h do primeiro dia de cada mês e 30 17 * * 5 às sextas às 17h30. Se você restringir ao mesmo tempo o dia do mês e o dia da semana, o cron clássico roda a tarefa quando qualquer um dos dois bate, o que surpreende muita gente.\n\nComo criar um cron job no Linux ou no macOS: rode crontab -e para editar o crontab do seu usuário, adicione uma linha por tarefa com a expressão seguida do comando (por exemplo 0 2 * * * /home/eu/backup.sh), salve e confira com crontab -l. O cron inicia as tarefas com um ambiente mínimo, então use caminhos absolutos, defina PATH ou outras variáveis no topo do arquivo e mande a saída para um arquivo de log; caso contrário, os erros somem ou vão parar em uma caixa de email local que ninguém lê. As tarefas usam o fuso horário da máquina, a menos que você configure outro.\n\nOnde o cron deixa a desejar: ele não tenta de novo uma tarefa que falhou, não roda as tarefas que venceram enquanto a máquina estava desligada (o anacron e os timers do systemd conseguem) e não impede que duas cópias de uma tarefa lenta se sobreponham (envolver o comando com flock resolve). O Kubernetes oferece o recurso CronJob com a mesma sintaxe para contêineres, e agendadores em nuvem como AWS EventBridge Scheduler e Google Cloud Scheduler também aceitam expressões cron. Quando o gatilho é algo que acontece, e não um horário, como um email novo ou uma issue nova, a automação orientada a eventos funciona melhor que um cron job.",
     "keywords": [
@@ -3515,7 +3515,7 @@
   "zeigarnik-effect": {
     "term": "Efeito Zeigarnik",
     "metaTitle": "Efeito Zeigarnik: por que o inacabado não sai da cabeça",
-    "metaDescription": "O efeito Zeigarnik mantém tarefas inacabadas rodando na sua mente. Veja como ele rouba foco, por que anotar a tarefa alivia e como o GAIA captura cada uma.",
+    "metaDescription": "O efeito Zeigarnik, de Bluma Zeigarnik nos anos 1920, mantém tarefas inacabadas ocupando sua mente até serem resolvidas ou anotadas. Veja o impacto no foco.",
     "definition": "O efeito Zeigarnik é o fenômeno psicológico em que o cérebro mantém atenção ampliada para tarefas incompletas ou interrompidas, fazendo com que elas invadam o pensamento consciente até que sejam resolvidas ou registradas em um sistema confiável.",
     "extendedDescription": "Descoberto pela psicóloga russa Bluma Zeigarnik nos anos 1920, esse efeito explica por que tarefas inacabadas ocupam espaço mental mesmo quando você não está trabalhando nelas. Uma pendência não registrada cria um ciclo aberto em sua mente — o cérebro continua voltando nela para não esquecer. Isso é útil para a memória de curto prazo, mas gera uma sobrecarga cognitiva de fundo quando você tem dezenas de ciclos abertos por causa de e-mails, compromissos e projetos inacabados. A metodologia GTD aborda explicitamente o efeito Zeigarnik ao recomendar registrar tudo em um sistema externo confiável, fechando assim o ciclo mental sem necessariamente concluir a tarefa.",
     "keywords": [
@@ -3701,8 +3701,8 @@
   },
   "speech-to-text": {
     "term": "Reconhecimento de Voz",
-    "metaTitle": "Speech-to-text: como funciona o reconhecimento de fala",
-    "metaDescription": "Speech-to-text (reconhecimento de fala) converte áudio em texto. Veja como funciona com IA e como o agente de voz do GAIA transforma o que você diz em ações.",
+    "metaTitle": "Speech-to-text: o que é e como funciona a fala em texto",
+    "metaDescription": "Speech-to-text (STT ou ASR) converte áudio falado em texto. Veja como funciona, se é IA generativa, como funciona um chatbot de voz e a tecnologia do GAIA.",
     "definition": "Reconhecimento de voz (Speech-to-Text, STT), também chamado de reconhecimento automático de fala (ASR), é a tecnologia de IA que converte áudio falado em texto escrito: você fala e o software escreve o que você disse. Ele está por trás do ditado no celular, das legendas ao vivo, dos assistentes de voz e dos chatbots de voz, e é o primeiro passo sempre que um sistema de IA precisa entender a fala.",
     "extendedDescription": "O reconhecimento de voz avançou enormemente com o uso de deep learning. Sistemas modernos de ASR, como o Whisper da OpenAI, atingem precisão de transcrição em nível humano, inclusive entre diferentes sotaques, idiomas e condições acústicas. Essa precisão tornou a entrada por voz viável para cenários profissionais, indo além de simples comandos. Transcrição de reuniões, gravação de notas de voz, criação de tarefas por voz e assistentes de IA controlados por voz dependem de um STT confiável. A combinação de STT com compreensão baseada em LLM possibilita interfaces de voz realmente naturais, em que você fala de forma espontânea e a IA entende a intenção, sem depender de comandos rígidos.\n\nComo funciona o reconhecimento de voz: os sistemas modernos trabalham em três etapas. Primeiro, o áudio é dividido em quadros curtos (normalmente de 10 a 25 milissegundos) e convertido em um espectrograma, uma imagem de quais frequências estão mais fortes a cada instante. Depois, uma rede neural, em geral um transformer ou conformer treinado com centenas de milhares de horas de fala transcrita, associa esses quadros a sons e palavras prováveis. Por fim, um decodificador escolhe a frase mais provável usando o que sabe do idioma para diferenciar, por exemplo, \"concerto\" de \"conserto\" pelo contexto. Os sistemas antigos tinham modelos acústico, de pronúncia e de linguagem separados; os modelos atuais de ponta a ponta aprendem os três juntos.\n\nSpeech-to-text é IA generativa? Normalmente é classificado como reconhecimento, não como geração: o trabalho dele é reproduzir o que foi dito, não criar conteúdo novo. Mas a fronteira ficou menos nítida. Modelos como o Whisper usam o mesmo desenho de transformer codificador-decodificador dos modelos de linguagem generativos e escrevem a transcrição token por token, e é por isso que às vezes \"alucinam\" palavras que ninguém disse, principalmente em silêncios ou com ruído de fundo. O text-to-speech, a direção contrária, é a parte generativa de um sistema de voz.\n\nReconhecimento de voz em chatbots: em um chatbot ou assistente de voz, o STT é um elo de uma cadeia. O reconhecimento de voz transforma suas palavras em texto, um grande modelo de linguagem lê esse texto e decide o que dizer ou fazer, e a síntese de voz lê a resposta em voz alta. O STT em streaming envia transcrições parciais enquanto você ainda está falando, e a detecção de fim de fala percebe quando você terminou, então a resposta pode começar em cerca de um segundo. Alguns modelos novos de voz para voz pulam a etapa do texto, mas a maioria dos assistentes em produção mantém a cadeia de três partes porque cada peça pode ser trocada e verificada. O reconhecimento de intenção (speech to intent) vai um passo além da transcrição: \"me lembra às 17h\" vira um lembrete, não só uma frase.\n\nUsos e limites: ditado de mensagens e documentos, legendas para vídeos e eventos ao vivo, análise de chamadas em centrais de atendimento, ditado médico e jurídico, busca por voz e controle sem as mãos ao dirigir ou cozinhar. A precisão é medida pela taxa de erro de palavras (WER), a proporção de palavras inseridas, omitidas ou trocadas. Um ditado limpo com o microfone perto da boca costuma ficar na casa de um dígito baixo, enquanto vozes sobrepostas, sotaques fortes, jargão e áudio com qualidade de telefone elevam bastante a taxa. Para um registro literal de uma reunião com identificação de quem falou, use um serviço de transcrição dedicado; para um assistente que age com base no que você diz, STT mais um LLM é o desenho certo.",
     "keywords": [
@@ -3763,8 +3763,8 @@
   },
   "cognitive-architecture": {
     "term": "Arquitetura Cognitiva",
-    "metaTitle": "Arquitetura cognitiva: raciocínio e memória em agentes de IA",
-    "metaDescription": "A arquitetura cognitiva define como um agente de IA percebe, lembra, raciocina e age. Veja por que ela importa e como inspecionar ou mudar a do GAIA.",
+    "metaTitle": "Arquitetura cognitiva: como agentes de IA pensam e lembram",
+    "metaDescription": "Arquitetura cognitiva em IA define como um agente percebe, lembra, raciocina e age: cinco módulos, da percepção à ação. Veja por que importa e como é a do GAIA.",
     "definition": "Arquitetura cognitiva em IA é o framework estrutural que define como um agente inteligente percebe seu ambiente, processa informações, armazena e recupera conhecimento, toma decisões e executa ações.",
     "extendedDescription": "Assim como a arquitetura cognitiva na psicologia descreve as estruturas mentais fundamentais da inteligência humana, a arquitetura cognitiva de IA descreve as estruturas computacionais que sustentam a inteligência de agentes. Uma arquitetura cognitiva bem projetada especifica o módulo de percepção (como o agente lê entradas), memória de trabalho (informações ativas em determinado momento), memória de longo prazo (como o conhecimento é armazenado e acessado), módulo de raciocínio (como as decisões são tomadas), módulo de ação (como o agente interage com o mundo) e módulo de aprendizado (como o agente melhora com a experiência). O LangGraph fornece uma arquitetura cognitiva baseada em grafos para estruturar esses componentes em agentes de IA.",
     "keywords": [
@@ -4064,8 +4064,8 @@
   },
   "email-threading": {
     "term": "Encadeamento de e-mails",
-    "metaTitle": "Thread de email: significado e por que ler a conversa toda",
-    "metaDescription": "Uma thread de email agrupa respostas e encaminhamentos em uma só conversa. Veja como ela funciona e por que o GAIA lê a thread inteira antes de responder.",
+    "metaTitle": "Thread de email: o que significa e como funciona",
+    "metaDescription": "Thread de email é o conjunto de mensagens de uma conversa: o original, respostas e encaminhamentos, em ordem. Por que o GAIA lê a thread toda.",
     "definition": "Thread de email (ou thread de e-mail) é o conjunto de mensagens de uma mesma conversa: o email original e todas as respostas e encaminhamentos ligados a ele, exibidos juntos e em ordem. A palavra thread vem do inglês e significa fio, porque as mensagens ficam presas ao mesmo fio da conversa. Em português também se diz encadeamento de e-mails ou simplesmente conversa.",
     "extendedDescription": "Clientes de e-mail agrupam mensagens por thread para que trocas relacionadas fiquem juntas, em vez de separadas em uma caixa de entrada linear. O encadeamento facilita acompanhar o histórico da conversa e compreender o contexto de cada nova mensagem. Para o gerenciamento de e-mails com IA, o encadeamento é essencial: entender que uma nova mensagem faz parte de uma conversa em andamento sobre um projeto de cliente muda a prioridade e a forma como deve ser respondida, diferentemente de um e-mail isolado sobre o mesmo assunto.\n\nComo os clientes de email montam uma thread: cada mensagem tem um cabeçalho Message-ID único. Quando você responde, o seu programa de email acrescenta os cabeçalhos In-Reply-To e References com os IDs das mensagens anteriores, e é por eles que Outlook, Apple Mail e outros clientes sabem o que pertence a cada conversa. O Gmail também leva o assunto em conta: se você muda o assunto ao responder, a mensagem pode abrir uma thread nova. O Gmail ainda divide em duas as conversas que passam de 100 mensagens.\n\nComo ativar ou desativar a visualização em threads: no Gmail, a opção Visualização de conversas fica nas Configurações, na aba Geral; com ela desligada, cada mensagem aparece separada na caixa de entrada. No Outlook, a opção Mostrar como conversas fica no menu Exibir. Nos apps de celular do Gmail e do Outlook, a mesma opção está nas configurações.\n\nBoas práticas em uma thread: use Responder a todos só quando todos precisam da resposta. Quem você adiciona no meio da conversa recebe junto o histórico citado abaixo, então revise esse trecho antes de incluir alguém de fora. Para um assunto novo, comece um email novo em vez de reaproveitar uma thread antiga, assim a busca e o histórico continuam organizados. Encaminhar manda a thread para outra pessoa sem colocá-la nas próximas respostas.",
     "keywords": [
@@ -4272,7 +4272,7 @@
     "faqs": [
       {
         "question": "A GAIA armazena minhas senhas?",
-        "answer": "Não. A GAIA utiliza OAuth para todas as integrações, o que significa que recebe tokens de acesso em vez das suas senhas. Suas senhas permanecem em suas contas e no gerenciador de senhas. A arquitetura de código aberto da GAIA permite que você verifique esse comportamento diretamente."
+        "answer": "Não. A GAIA utiliza OAuth para todas as integrações, o que significa que recebe tokens de acesso em vez das suas senhas. Suas senhas permanecem em suas contas e no gerenciador de senhas. A arquitetura de código disponível da GAIA permite que você verifique esse comportamento diretamente."
       },
       {
         "question": "Qual gerenciador de senhas é recomendado para usuários da GAIA?",
@@ -4560,8 +4560,8 @@
   },
   "screen-sharing": {
     "term": "Compartilhamento de tela",
-    "metaTitle": "O que é compartilhamento de tela? Diferença da videochamada",
-    "metaDescription": "O compartilhamento de tela mostra sua tela ao vivo em uma chamada. Veja a diferença da videoconferência, quando enviar um documento e como o GAIA ajuda.",
+    "metaTitle": "O que é compartilhar tela: diferença da videochamada",
+    "metaDescription": "Compartilhar tela transmite sua tela ou uma janela de app em tempo real numa chamada. A diferença para a videoconferência e quando usar em vez de um arquivo.",
     "definition": "O compartilhamento de tela é a tecnologia que permite que um participante de uma chamada de vídeo transmita sua tela de computador ou uma janela de aplicativo específica para os demais participantes em tempo real, possibilitando colaboração visual e demonstrações remotas.",
     "extendedDescription": "O compartilhamento de tela é o recurso que torna a videoconferência realmente colaborativa e não apenas uma conversa. Em vez de descrever o que você vê, você mostra: um documento sendo editado, uma revisão de código em andamento, um design sendo avaliado, um bug sendo demonstrado. O compartilhamento de tela atual suporta compartilhar toda a sua área de trabalho, uma única janela de aplicativo ou uma guia do navegador. Algumas plataformas permitem anotações sobre a tela compartilhada, e muitas oferecem controle remoto, permitindo que os participantes interajam diretamente com a tela compartilhada. O compartilhamento de tela é essencial para colaboração técnica, apresentações e em qualquer situação em que ver a mesma coisa ao mesmo tempo facilite a comunicação.",
     "keywords": [
@@ -4689,8 +4689,8 @@
   },
   "token": {
     "term": "Token",
-    "metaTitle": "O que são tokens em IA? Entrada, saída e custos",
-    "metaDescription": "Token é o pedaço de texto que um modelo de IA lê e cobra. Veja quantos tokens uma conversa usa, por que as APIs cobram assim e como o GAIA economiza tokens.",
+    "metaTitle": "Tokens em IA: o que são, quantos uma conversa usa e custo",
+    "metaDescription": "Token é o pedaço de texto que um modelo lê e cobra: cerca de 4 caracteres ou ¾ de palavra. Uma conversa de 10 mensagens usa 500 a 2.000 tokens. Veja o custo.",
     "definition": "Em IA, um token é a unidade básica de texto processada por modelos de linguagem — aproximadamente equivalente a 4 caracteres ou ¾ de uma palavra inglesa média. Tokens são usados para medir a capacidade da janela de contexto e determinar os custos de uso da API.",
     "extendedDescription": "Modelos de linguagem não processam texto caractere por caractere ou palavra por palavra. Em vez disso, operam com tokens — unidades sublexicais produzidas por um tokenizador que divide o texto em segmentos com base na frequência de ocorrências no corpus de treinamento. Palavras curtas comuns como \"the\" ou \"is\" normalmente correspondem a um único token, enquanto palavras mais longas ou raras podem ser divididas em dois ou mais tokens.\n\nEntender sobre tokens é essencial por dois motivos. Primeiro, cada modelo possui uma janela de contexto medida em tokens — a quantidade máxima de texto que pode ser considerada de uma vez. O GPT-4o possui uma janela de contexto de 128.000 tokens; o Claude 3.5 Sonnet suporta 200.000. Segundo, a maioria das APIs de LLM cobra por token consumido (entrada + saída), por isso a atenção ao uso de tokens impacta diretamente o custo.\n\nComo regra geral: 1.000 tokens ≈ 750 palavras, ou cerca de 1.500 caracteres. Um e-mail comercial típico possui de 200 a 400 tokens. Um artigo científico longo pode passar de 8.000 tokens. Ao criar aplicações de IA, o design dos prompts frequentemente envolve o gerenciamento cuidadoso do uso de tokens para maximizar a eficiência do contexto e controlar os custos.",
     "keywords": [
@@ -4791,8 +4791,8 @@
   },
   "ical": {
     "term": "iCal (iCalendar)",
-    "metaTitle": "iCal: o que é, arquivos .ics e importar vs assinar",
-    "metaDescription": "iCal (iCalendar) é o formato aberto dos arquivos .ics. Veja quando importar ou assinar uma agenda, a relação com o Google Agenda e o suporte do GAIA.",
+    "metaTitle": "iCal: o que é, arquivo .ics e como importar ou assinar",
+    "metaDescription": "iCal é o iCalendar (RFC 5545), formato dos arquivos .ics. Importar copia os eventos uma vez; assinar os mantém atualizados. Veja a relação com o Google Agenda.",
     "definition": "iCal é a abreviação de iCalendar, o formato padrão aberto (RFC 5545) que os apps de calendário usam para trocar eventos. Um arquivo iCal é um arquivo de texto com extensão .ics, e um link iCal é uma URL que aponta para um desses arquivos: Google Agenda, Outlook, Calendário da Apple e quase qualquer outro calendário conseguem importar os eventos uma vez ou assinar o link para que eles se atualizem sozinhos. iCal também era o nome do app de calendário da Apple no Mac até 2012, quando passou a se chamar Calendário, por isso a palavra tem os dois sentidos.",
     "extendedDescription": "O padrão iCalendar foi publicado em 1998 e tornou-se o idioma universal dos dados de calendário. Um arquivo .ics (ou feed iCal) contém texto estruturado que descreve eventos do calendário, incluindo título, horários de início e término, regras de repetição, participantes, local e descrição. Qualquer aplicativo de calendário que suporte iCalendar pode ler, importar e assinar esses arquivos, independentemente da plataforma que os criou.\n\nO padrão suporta dois principais casos de uso. Primeiro, exportação/importação estática de arquivos .ics: você baixa um arquivo de um calendário e importa em outro. Segundo, assinaturas de calendários ao vivo: seu aplicativo de calendário assina uma URL que retorna um arquivo .ics atualizado, que é renovado periodicamente para que mudanças feitas na origem se propaguem para os assinantes.\n\nPara produtividade pessoal, o iCal é o mecanismo que possibilita o compartilhamento de calendários entre diferentes plataformas. Adicionar uma programação de conferência, jogos de um time de esportes ou um calendário de feriados ao seu calendário pessoal quase sempre utiliza uma URL de assinatura iCal. Para desenvolvedores, o formato iCalendar é essencial para criar, ler ou sincronizar eventos de calendário entre plataformas.\n\nCampos comuns do iCalendar incluem DTSTART e DTEND para horários de eventos, RRULE para padrões de recorrência (por exemplo, 'toda segunda-feira às 9h'), ATTENDEE para endereços de e-mail de participantes e ORGANIZER para o criador do evento. Os componentes VTIMEZONE lidam com conversões de fuso horário, que frequentemente causam problemas em integrações de calendário.\n\nO que tem dentro de um arquivo .ics: é texto simples, que abre em qualquer editor. Ele começa com BEGIN:VCALENDAR, seguido de VERSION:2.0 e de uma linha PRODID com o nome do app que o gerou. Cada evento fica em um bloco próprio, de BEGIN:VEVENT a END:VEVENT, com UID (um identificador fixo, para que uma atualização substitua o evento certo), DTSTAMP, DTSTART, DTEND e SUMMARY, além de LOCATION, DESCRIPTION, RRULE e ATTENDEE opcionais. END:VCALENDAR fecha o arquivo. Cada propriedade é uma linha NOME:valor, e linhas com mais de 75 octetos continuam na linha seguinte, que começa com um espaço. Um horário terminado em Z está em UTC; qualquer outro leva um parâmetro TZID que aponta para um bloco VTIMEZONE.\n\nComo usar iCal no Google Agenda, no Outlook e no Calendário da Apple: no Google Agenda você adiciona um feed em Outras agendas, pela opção de URL, e carrega um arquivo em Importar e exportar, nas configurações. O Outlook chama um feed assinado de calendário da Internet, e os convites de reunião que ele envia e recebe são anexos .ics: é isso que o Outlook chama de arquivo iCalendar. No Mac, o app Calendário assina pelo menu Arquivo, Nova Assinatura de Calendário. Um link webcal:// é o mesmo feed servido por HTTP; o prefixo webcal só avisa o dispositivo para abri-lo no app de calendário.\n\nConexão iCal ou conexão por API: ferramentas de agendamento, gerenciadores de projetos e portais escolares costumam oferecer uma conexão iCal, que é uma URL privada de feed lida pelo seu calendário. Ela funciona em um só sentido e é somente leitura. O app de calendário decide de quanto em quanto tempo busca o feed de novo, então mudanças podem levar horas para aparecer, você não consegue editar nem responder a esses eventos, e qualquer pessoa com a URL consegue ler o feed, então trate-a como uma senha. Uma conexão por API (direta) faz login no provedor do calendário com OAuth, por exemplo a API do Google Agenda ou o Microsoft Graph no caso do Outlook. Ela funciona nos dois sentidos: o app pode criar, mover e excluir eventos, e as mudanças aparecem em minutos. Use um feed iCal para publicar ou acompanhar uma agenda; use uma conexão por API quando uma ferramenta precisar gerenciar seu calendário.\n\niCal não é CalDAV: iCalendar é o formato dos dados, enquanto CalDAV (RFC 4791) é o protocolo que servidores como iCloud e Fastmail usam para sincronizar calendários nos dois sentidos, levando dados iCalendar por baixo. O antigo produto iCal Server, da Apple, era um servidor CalDAV, não outro formato de arquivo.",
     "keywords": [
@@ -4876,8 +4876,8 @@
   },
   "instinct": {
     "term": "Instinct",
-    "metaTitle": "O que é Instinct? O que o agente por SMS faz e quem usa",
-    "metaDescription": "Instinct é o agente de IA da Spear Street para viagens e recados por SMS e WhatsApp. Saiba como funciona e onde GAIA ajuda com e-mail e agenda.",
+    "metaTitle": "O que é Instinct: agente de IA por SMS e WhatsApp",
+    "metaDescription": "Instinct é um agente de IA da Spear Street para viagens e recados por texto ou chamada. O que faz, se é aberto a todos e quando a GAIA serve melhor.",
     "definition": "Instinct é um agente de IA da Spear Street que resolve reservas de viagens e recados por texto ou chamada. Você fala com ele por WhatsApp, iMessage ou e-mail, e ele trabalha em seus apps e dispositivos conectados.",
     "extendedDescription": "Instinct funciona onde você já escreve. Não há app para aprender nem painel para conferir. Você manda uma mensagem sobre um voo, uma reserva ou um recado, e o agente resolve para você.\n\nO produto cresceu com lista de espera, focado em acertar viagens e recados antes de se expandir. Esse foco estreito é a ideia: Instinct quer ser o jeito mais rápido de delegar uma tarefa por texto.\n\nAgentes de texto trocam abertura por comodidade. Instinct conecta e-mail, mensagens, agenda e dispositivos, e guarda suas preferências. O custo é controle: é um produto fechado por convite que você não pode ver nem rodar você mesmo.",
     "keywords": [
@@ -4901,8 +4901,8 @@
   },
   "openai-dots": {
     "term": "OpenAI Dots",
-    "metaTitle": "O que é OpenAI Dots? Diferença para um assistente completo",
-    "metaDescription": "Dots é o agente sempre ativo da OpenAI em seu próprio computador na nuvem. Veja o que cobre, como difere de um assistente completo e quando o GAIA é melhor.",
+    "metaTitle": "OpenAI Dots: o que é e como difere de um assistente",
+    "metaDescription": "Dots é o agente persistente da OpenAI: aprende suas metas, roda no próprio computador na nuvem e conecta milhares de apps. O que cobre e quando a GAIA serve.",
     "definition": "Dots é o agente persistente da OpenAI para trabalho contínuo. Aprende suas preferências e metas, roda no próprio computador na nuvem e conecta milhares de apps por ChatGPT, Slack e Teams.",
     "extendedDescription": "A ideia por trás de Dots é simples: um agente que segue no trabalho após o chat. Guarda suas metas, aprende com retornos e segue trabalhando em segundo plano.\n\nEm 2026 a superfície ainda evolui, então trate o que lê sobre Dots como foto do momento, não como ficha técnica.\n\nDots divide um limite com todo agente fechado: roda na nuvem da OpenAI, então você não pode ver o código nem hospedar você mesmo. Essa falta de controle um assistente aberto cobre.",
     "keywords": [
@@ -4926,8 +4926,8 @@
   },
   "dot-app": {
     "term": "Dot",
-    "metaTitle": "O que era o app Dot? O que houve e para onde ir",
-    "metaDescription": "Dot era um app de companhia com IA para iPhone que lembrava suas conversas até ser encerrado. Saiba o que houve e para onde seus usuários foram, como o GAIA.",
+    "metaTitle": "App Dot: o que era e por que encerrou em outubro de 2025",
+    "metaDescription": "O Dot era um app de companhia com IA para iPhone que lembrava suas conversas e encerrou em outubro de 2025. Veja o que houve e para onde foram os usuários.",
     "definition": "Dot era um app de companhia com IA para iPhone que conversava com você e lembrava o contexto entre conversas. Encerrou em outubro de 2025.",
     "extendedDescription": "Dot morava no seu iPhone como um companheiro com quem você falava todo dia. Lembrava o que você contava e construía sobre conversas passadas, o que parecia mais pessoal que uma caixa de busca.\n\nO app encerrou em outubro de 2025 e seus usuários precisaram achar um novo lar para o hábito. Ex-usuários de Dot costumam sentir falta de duas coisas: a relação contínua e a memória de conversas passadas.\n\nApps de companhia e assistentes de produtividade resolvem problemas diferentes. Uma companhia faz companhia. Um assistente zera sua caixa, planeja seu dia e conclui tarefas.",
     "keywords": [
@@ -4976,8 +4976,8 @@
   },
   "omi": {
     "term": "OMI",
-    "metaTitle": "O que é OMI? Preço do pingente e quão aberto ele é",
-    "metaDescription": "OMI é um pingente de IA source-available que grava conversas para lembrar depois. Saiba como funciona e como GAIA age sobre o contexto.",
+    "metaTitle": "OMI: o que é o pingente de IA e o que ele não faz",
+    "metaDescription": "OMI é um pingente de IA source-available e barato que ouve conversas para você buscar depois. Veja o que ele faz, o que deixa de fazer e como o GAIA age.",
     "definition": "OMI é um pingente de IA source-available que ouve conversas e deixa para buscar depois. O hardware é aberto e barato.",
     "extendedDescription": "OMI aposta na via aberta em wearables. O hardware ouve seu dia e o software aberto vira essas conversas em um registro pesquisável que você controla.\n\nPor ser source-available, você pode conferir o que faz com seu áudio e rodar partes por conta própria. Essa transparência é rara numa categoria feita de microfones sempre ligados.\n\nCapturar é só meia tarefa. OMI lembra o que foi dito. Não redige o e-mail de follow-up, não cria a tarefa nem atualiza a agenda. Lembrar sem agir igual deixa a lista pendente.",
     "keywords": [
@@ -5026,8 +5026,8 @@
   },
   "siri": {
     "term": "Siri",
-    "metaTitle": "O que é Siri? O que faz bem e onde para",
-    "metaDescription": "Siri é o assistente de voz integrado em iPhone e Mac. Saiba o que faz bem e onde um assistente proativo vai ainda mais longe.",
+    "metaTitle": "Siri: o que é, o que faz bem e onde ele para",
+    "metaDescription": "Siri é o assistente de voz de todo iPhone, iPad e Mac. Veja por que pedidos de várias etapas quebram, por que não há memória e quando a GAIA ajuda mais.",
     "definition": "Siri é o assistente de voz integrado em cada iPhone, iPad e Mac. Cuida de comandos rápidos como temporizadores, ligações e perguntas simples.",
     "extendedDescription": "Siri foi o primeiro assistente de voz de massa e ainda domina a camada de comandos rápidos em aparelhos Apple. Peça um temporizador, uma ligação, direções ou o clima, e responde em um segundo.\n\nO teto é conhecido. Pedidos de várias etapas quebram, não há memória entre conversas e não trabalha dentro do seu e-mail ou ferramentas de projeto. Usuários avançados batem nesse teto rápido.\n\nSiri cuida do seu aparelho. Nunca foi feita para carregar sua jornada, que é justo a lacuna que um assistente proativo preenche.",
     "keywords": [
@@ -5271,8 +5271,8 @@
   },
   "bee": {
     "term": "Bee",
-    "metaTitle": "O que é o Bee? O wearable de IA da Amazon, da memória à ação",
-    "metaDescription": "O Bee é o wearable de IA pago da Amazon que transforma conversas em pontos principais pesquisáveis. Veja o que ele faz e onde os usuários buscam ação.",
+    "metaTitle": "Amazon Bee: o que é e o que o wearable faz",
+    "metaDescription": "O Bee é o wearable de IA da Amazon: pulseira ou clipe Frontier, pago, que vira conversas em pontos pesquisáveis e tarefas. O que faz e falta.",
     "definition": "O Bee é a IA vestível da Amazon: uma pulseira ou clipe Frontier, pago, que escuta ao longo do seu dia e transforma conversas em pontos principais pesquisáveis, resumos e tarefas.",
     "extendedDescription": "A proposta do Bee é simples: um wearable que lembra para que você não precise. O Frontier se prende à roupa ou fica no pulso, dura 7 dias por carga e converte as conversas do dia em uma linha do tempo pesquisável de pontos principais, resumos, sugestões de tarefas e rascunhos de e-mails e eventos de agenda.\n\nLembrar é realmente útil, mas é só metade do ciclo. Um registro pesquisável de uma conversa não envia o acompanhamento, não remarca a reunião nem registra a tarefa. É nessa segunda metade que assistentes como o GAIA começam: pegam o contexto capturado e agem sobre ele em e-mail, agenda e tarefas.\n\nO posicionamento importa mais do que o hardware. Wearables vêm e vão, mas o padrão se repete: captura sem ação deixa o trabalho com você. Os usuários que mais aproveitam o Bee combinam a memória com algo que faça o trabalho.",
     "keywords": [

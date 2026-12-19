@@ -8,7 +8,6 @@ Custom tools:
 - CUSTOM_BATCH_UNFOLLOW: Unfollow multiple users at once
 - CUSTOM_CREATE_THREAD: Create tweet threads in one call
 - CUSTOM_SEARCH_USERS: Find users by name/bio when username unknown
-- CUSTOM_SCHEDULE_TWEET: Schedule a tweet for later (draft)
 
 Note: Errors are raised as exceptions - Composio wraps responses automatically.
 """
@@ -35,7 +34,6 @@ from app.models.twitter_models import (
     BatchFollowInput,
     BatchUnfollowInput,
     CreateThreadInput,
-    ScheduleTweetInput,
     SearchUsersInput,
 )
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
@@ -43,7 +41,6 @@ from app.templates.docstrings.twitter_tool_docs import (
     CUSTOM_BATCH_FOLLOW_DOC,
     CUSTOM_BATCH_UNFOLLOW_DOC,
     CUSTOM_CREATE_THREAD_DOC,
-    CUSTOM_SCHEDULE_TWEET_DOC,
     CUSTOM_SEARCH_USERS_DOC,
 )
 from app.utils.twitter_utils import (
@@ -349,39 +346,6 @@ def CUSTOM_SEARCH_USERS(
     }
 
 
-@with_doc(CUSTOM_SCHEDULE_TWEET_DOC)
-def CUSTOM_SCHEDULE_TWEET(
-    request: ScheduleTweetInput,
-    execute_request: ExecuteRequestFn,
-    auth_credentials: dict[str, object],
-) -> dict[str, object]:
-    """Schedule a tweet for later posting (creates a draft with scheduled time).
-
-    Note: Twitter API doesn't support scheduled tweets directly for free tier.
-    This creates a draft that can be stored and posted later by a scheduler.
-    """
-    del execute_request  # unused: framework-mandated custom-tool signature
-    writer = current_stream_writer()
-    _user_id(auth_credentials)
-
-    draft = {
-        "text": request.text,
-        "scheduled_time": request.scheduled_time,
-        "media_urls": request.media_urls,
-        "reply_to_tweet_id": request.reply_to_tweet_id,
-    }
-
-    writer({"twitter_scheduled_draft": draft})
-
-    return {
-        "draft": draft,
-        "message": (
-            f"Tweet scheduled for {request.scheduled_time}. "
-            "Note: Actual scheduling requires a backend scheduler service."
-        ),
-    }
-
-
 def CUSTOM_GATHER_CONTEXT(
     request: GatherContextInput,
     execute_request: ExecuteRequestFn,
@@ -464,7 +428,6 @@ def register_twitter_custom_tools(composio: Composio) -> list[str]:
         CUSTOM_BATCH_UNFOLLOW,
         CUSTOM_CREATE_THREAD,
         CUSTOM_SEARCH_USERS,
-        CUSTOM_SCHEDULE_TWEET,
         CUSTOM_GATHER_CONTEXT,
     ):
         composio.tools.custom_tool(toolkit="TWITTER")(custom_tool)
@@ -474,6 +437,5 @@ def register_twitter_custom_tools(composio: Composio) -> list[str]:
         "TWITTER_CUSTOM_BATCH_UNFOLLOW",
         "TWITTER_CUSTOM_CREATE_THREAD",
         "TWITTER_CUSTOM_SEARCH_USERS",
-        "TWITTER_CUSTOM_SCHEDULE_TWEET",
         "TWITTER_CUSTOM_GATHER_CONTEXT",
     ]

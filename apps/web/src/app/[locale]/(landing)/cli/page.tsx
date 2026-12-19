@@ -1,6 +1,7 @@
 import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 import JsonLd from "@/components/seo/JsonLd";
+import { CLI_FAQS } from "@/features/landing/data/cliContent";
 import {
   generateBreadcrumbSchema,
   generateFAQSchema,
@@ -9,7 +10,6 @@ import {
   generateWebPageSchema,
   siteConfig,
 } from "@/lib/seo";
-import { CLI_FAQS } from "./cliContent";
 import { InstallPageClient } from "./InstallPageClient";
 
 export const metadata: Metadata = generatePageMetadata({
@@ -17,6 +17,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Self-host GAIA with one command: the installer sets up the GAIA CLI, downloads GAIA and starts it. Keep it running with gaia status, doctor, update and backup.",
   path: "/cli",
+  markdown: true,
   keywords: [
     "GAIA CLI",
     "Install GAIA",

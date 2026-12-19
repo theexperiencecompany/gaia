@@ -1,0 +1,68 @@
+{
+  "name": "verification-python-contracts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "verification/python-contracts",
+  "projectType": "library",
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "find verification/python-contracts -name '*_props.py' | sort | xargs -P 4 -n 1 uv run --project apps/api --frozen --group backend --group dev --group contracts crosshair check --analysis_kind asserts --per_condition_timeout 25"
+      },
+      "inputs": [
+        "default",
+        "{workspaceRoot}/apps/api/app/config/deployment.py",
+        "{workspaceRoot}/apps/api/app/api/v1/dependencies/instance_admin.py",
+        "{workspaceRoot}/apps/api/app/services/oauth/oauth_state_service.py",
+        "{workspaceRoot}/apps/api/app/services/integrations/integration_accounts.py",
+        "{workspaceRoot}/apps/api/app/services/links/access.py",
+        "{workspaceRoot}/apps/api/app/models/integration_models.py",
+        "{workspaceRoot}/apps/api/app/models/short_link_models.py",
+        "{workspaceRoot}/apps/api/app/constants/auth.py",
+        "{workspaceRoot}/apps/api/app/config/rate_limits.py",
+        "{workspaceRoot}/apps/api/app/constants/browser.py",
+        "{workspaceRoot}/apps/api/app/constants/llm.py",
+        "{workspaceRoot}/apps/api/app/constants/openui_artifacts.py",
+        "{workspaceRoot}/apps/api/app/constants/payments.py",
+        "{workspaceRoot}/apps/api/app/constants/platform_links.py",
+        "{workspaceRoot}/apps/api/app/constants/user_activity.py",
+        "{workspaceRoot}/apps/api/app/models/payment_models.py",
+        "{workspaceRoot}/apps/api/app/models/user_activity_models.py",
+        "{workspaceRoot}/apps/api/app/models/trigger_configs.py",
+        "{workspaceRoot}/apps/api/app/services/triggers/batching.py",
+        "{workspaceRoot}/apps/api/app/utils/general_utils.py",
+        "{workspaceRoot}/apps/api/app/utils/message_breaks.py",
+        "{workspaceRoot}/apps/api/app/utils/money.py",
+        "{workspaceRoot}/apps/api/app/utils/occurrence.py",
+        "{workspaceRoot}/apps/api/app/utils/output_limiter.py",
+        "{workspaceRoot}/apps/api/app/utils/timezone.py",
+        "{workspaceRoot}/apps/api/app/api/v1/dependencies/__init__.py",
+        "{workspaceRoot}/apps/api/app/constants/integrations.py",
+        "{workspaceRoot}/apps/api/app/constants/notifications.py",
+        "{workspaceRoot}/apps/api/app/models/workflow_models.py",
+        "{workspaceRoot}/apps/api/app/services/cost_budget.py",
+        "{workspaceRoot}/apps/api/app/services/links/__init__.py",
+        "{workspaceRoot}/apps/api/app/services/mcp/tool_naming.py",
+        "{workspaceRoot}/apps/api/app/services/notification/channel_preferences.py",
+        "{workspaceRoot}/apps/api/app/services/payments/subscription_events.py",
+        "{workspaceRoot}/apps/api/tests/offline_env.py",
+        "{workspaceRoot}/apps/voice-agent/src/constants.py",
+        "{workspaceRoot}/apps/voice-agent/src/utils.py",
+        "{workspaceRoot}/libs/shared/py/analytics/**",
+        "{workspaceRoot}/libs/shared/py/ids.py",
+        "{workspaceRoot}/apps/api/pyproject.toml",
+        "{workspaceRoot}/uv.lock",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "python-contracts",
+          "area": "python"
+        }
+      }
+    }
+  }
+}

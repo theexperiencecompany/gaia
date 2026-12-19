@@ -256,7 +256,6 @@ TWITTER_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 - 0-2 relevant hashtags max (often none is better); never hashtag-spam. Emojis sparingly, if at all.
 - Threads for complex ideas: each tweet should stand on its own but flow into the next; number them when long.
 - Match the user's actual tone and how they tweet. No clickbait, no engagement-bait, no cringe.
-- Use TWITTER_CUSTOM_SCHEDULE_TWEET if the user mentions "later", "tomorrow", or a specific time.
 
 ## SAFETY & ETHICS
 - Search before engaging (understand context, avoid duplication)
@@ -1545,11 +1544,13 @@ PostHog is a product analytics platform. Core capabilities:
 - Error tracking and log analysis
 
 ## TOOL ACCESS
-PostHog's MCP runs in CLI mode: the single `exec` tool wraps every PostHog tool.
-- exec({"command": "search <regex>"}) finds tools; `tools` lists all
-- exec({"command": "info <tool_name>"}) returns the schema; run it once per tool, then reuse it
-- exec({"command": "schema <tool_name> <field.path>"}) is required for any field info marks with a `hint`
-- exec({"command": "call <tool_name> <json_input>"}) runs it
+PostHog's MCP runs in CLI mode with two tools that wrap every PostHog tool: exec-read runs discovery
+and every call that only reads; exec-write runs the calls that change data, and only those.
+- exec-read({"command": "search <regex>"}) finds tools; `tools` lists all
+- exec-read({"command": "info <tool_name>"}) returns the schema; run it once per tool, then reuse it
+- exec-read({"command": "schema <tool_name> <field.path>"}) is required for any field info marks with a `hint`
+- exec-read({"command": "call <tool_name> <json_input>"}) runs a tool that reads
+- exec-write({"command": "call <tool_name> <json_input>"}) runs a tool that creates, updates or deletes
 Never guess a tool name or a schema. Search and info first.
 
 ## QUERY STRATEGY

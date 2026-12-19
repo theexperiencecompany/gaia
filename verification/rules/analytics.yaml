@@ -1,0 +1,104 @@
+# GAIA correctness rules: product analytics (identity, attribution, dedupe, active users, no PII).
+# These are operator-facing: when broken, dashboards and funnels silently read wrong.
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'analytics.distinct_id_is_user_id'
+  rule: 'Every captured event''s distinct id is the user''s 24-hex GAIA id, or <platform>:<id> only for an unlinked bot user; an email, WorkOS id or "system" is refused at runtime.'
+  source: 'CLAUDE.md:206'
+  code: 'libs/shared/py/analytics/identity.py:15'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - one person split across profiles; funnels stop joining'
+  status: 'covered-by:libs/shared/py/tests/test_analytics_client.py'
+
+- id: 'analytics.owner_surface_only'
+  rule: 'An event is accepted only from the surface its catalog model names as owner, so one action has one emitter.'
+  source: 'CLAUDE.md:195'
+  code: 'libs/shared/py/analytics/client.py:68'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - doubled metrics, the 24-event double count again'
+  status: 'covered-by:libs/shared/py/tests/test_analytics_client.py'
+
+- id: 'analytics.attribution_bound'
+  rule: 'Every server and voice capture carries actor, trigger and surface from a bound analytics context, and capture raises when none is bound.'
+  source: 'CLAUDE.md:213'
+  code: 'libs/shared/py/analytics/context.py:57'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'medium - background work counted as user activity'
+  status: 'covered-by:libs/shared/py/tests/test_analytics_client.py'
+
+- id: 'analytics.dedupe_from_fact'
+  rule: 'A re-sendable fact is captured with a uuid and timestamp derived from the fact, so a retry merges into one PostHog row; never now().'
+  source: 'CLAUDE.md:214'
+  code: 'libs/shared/py/analytics/client.py:29'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'medium - webhook retries inflating revenue events'
+  status: 'unchecked'
+
+- id: 'analytics.at_most_once_gate'
+  rule: 'An event whose catalog model sets at_most_once_ttl is captured at most once per key within that TTL.'
+  source: 'CLAUDE.md:214'
+  code: 'libs/shared/py/analytics/client.py:78'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'low - repeated one-time events'
+  status: 'unchecked'
+
+- id: 'analytics.active_user_only_on_use'
+  rule: 'user:active fires once per user per IST day, only on a chat message on any surface or a workflow the user ran, never on signup, onboarding, page loads, paywall hits or settings.'
+  source: 'CLAUDE.md:215'
+  code: 'libs/shared/py/analytics/activity.py:19'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - the active-user metric the company steers by reading high'
+  status: 'covered-by:libs/shared/py/tests/test_analytics_activity.py'
+
+- id: 'analytics.capture_after_success'
+  rule: 'A success event is captured only after the operation succeeded; a failure is its own event with a reason.'
+  source: 'CLAUDE.md:223'
+  code: 'apps/api/app/services/analytics_service.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - attempts counted as successes'
+  status: 'unchecked'
+
+- id: 'analytics.no_pii_properties'
+  rule: 'Event properties are counts, enums, durations, booleans and ids; no message text, filenames, email addresses or raw platform identifiers.'
+  source: 'CLAUDE.md:217'
+  code: 'libs/shared/py/analytics/catalog'
+  kind: permission
+  tool: crosshair
+  harm: 'high - personal data shipped to a third party'
+  status: 'covered-by:libs/shared/py/tests/test_analytics_catalog.py'
+
+- id: 'analytics.failure_never_breaks_caller'
+  rule: 'A failed analytics capture never fails the operation it describes, and is logged as an error rather than swallowed.'
+  source: 'libs/shared/py/analytics/client.py:134'
+  code: 'libs/shared/py/analytics/client.py:132'
+  kind: failure-path
+  tool: crosshair
+  harm: 'medium - a PostHog outage taking down chat'
+  status: 'unchecked'
+
+- id: 'analytics.paid_state_mirrors_row'
+  rule: 'The person''s paid properties equal the user''s active subscription as it stands now, else the changed row, and a $0 discount-code subscription counts as a subscriber.'
+  source: 'apps/api/app/services/payments/subscription_events.py:287'
+  code: 'apps/api/app/services/payments/subscription_events.py:297'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - paying users shown as free in revenue analytics'
+  status: 'covered-by:apps/api/tests/unit/services/test_subscription_events.py'

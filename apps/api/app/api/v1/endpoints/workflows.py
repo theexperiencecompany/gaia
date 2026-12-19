@@ -69,7 +69,6 @@ from shared.py.analytics.catalog.workflows import (
     WorkflowCreated,
     WorkflowDeactivated,
     WorkflowDeleted,
-    WorkflowExecuted,
     WorkflowPublished,
     WorkflowStepsRegenerated,
     WorkflowUnpublished,
@@ -224,7 +223,6 @@ async def execute_workflow(
             ),
             outcome="success",
         )
-        capture(UserId(user.user_id), WorkflowExecuted())
         return result
 
     except ValueError as e:

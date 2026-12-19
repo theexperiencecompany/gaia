@@ -18,6 +18,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Product updates, guides, and engineering notes from the team building GAIA, covering AI assistants, productivity, and how the product works inside.",
   path: "/blog",
+  markdown: true,
   keywords: [
     "GAIA Blog",
     "AI News",

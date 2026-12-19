@@ -15,6 +15,7 @@
   ],
   "category": "email",
   "howGaiaUsesIt": "GAIA connects to your Gmail inbox and proactively manages your email. It reads incoming messages, understands their content and urgency, and takes appropriate actions.",
+  "relatedGuide": "ai-email-assistant",
   "relatedTerms": [
     "task-automation",
     "proactive-ai",

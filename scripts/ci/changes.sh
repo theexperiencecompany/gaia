@@ -257,7 +257,13 @@ cmd_files() {
   # cap. Stacked PRs feel it worst, their base being another feature branch.
   # Off CI the local base ref is used as is: a commit hook calls this on every
   # commit, and a network fetch there stalls the commit on a slow link.
+  # Only the fetch is best-effort: without timeout the refresh never runs, and
+  # `|| true` would hide that behind a stale base.
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    command -v timeout >/dev/null || {
+      echo "changes.sh files: no timeout command, so the base ref cannot be refreshed; install coreutils" >&2
+      exit 1
+    }
     timeout 60 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 \
       fetch --no-tags origin \
       "+refs/heads/${BASE}:refs/remotes/origin/${BASE}" 2>/dev/null || true

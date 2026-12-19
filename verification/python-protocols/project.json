@@ -1,0 +1,39 @@
+{
+  "name": "verification-python-protocols",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "verification/python-protocols",
+  "projectType": "library",
+  "tags": ["scope:verification"],
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- uv run --frozen --package gaia --group verification python verification/python-protocols/check.py",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "default",
+        "python",
+        "{workspaceRoot}/apps/api/app/**/*.py",
+        "{workspaceRoot}/apps/api/pyproject.toml",
+        "{workspaceRoot}/apps/api/tests/offline_env.py",
+        "{workspaceRoot}/apps/api/tests/helpers.py",
+        "{workspaceRoot}/libs/shared/py/**/*.py",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-db",
+          "check": "protocol-models",
+          "area": "python"
+        }
+      }
+    }
+  }
+}
