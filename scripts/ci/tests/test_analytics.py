@@ -858,7 +858,7 @@ def test_the_ci_check_syncs_on_master_and_checks_the_rest_against_master() -> No
     assert check["run"].startswith("python3 scripts/ci/analytics.py check ")
     assert "--live-catalog" in check["run"] and "--live-actions" in check["run"]
     # Everything but a master push is held to what master synced the project to.
-    assert "github.event_name != 'push'" in check["env"]["LIVE"]
+    assert "env.CI_EVENT != 'push'" in check["env"]["LIVE"]
     assert check["env"]["POSTHOG_PERSONAL_API_KEY"] == secret
     assert sync["run"].splitlines() == [
         "python3 scripts/ci/analytics.py sync-actions --apply",
