@@ -16,6 +16,10 @@ from sqlalchemy.dialects import postgresql
 
 _OLD_COMMENT = "The learned ScoutWatch (playbook, sources, criteria), replaced whole on every learn"
 _NEW_COMMENT = "The learned ScoutWatch (its calls, one per question), replaced whole on every learn"
+# The check is recreated with its new members in the same transaction; no client relies on the old one.
+_DROP_STATUS_CHECK = (
+    "-- squawk-ignore ban-drop-constraint\nALTER TABLE scouts DROP CONSTRAINT scouts_status_check"
+)
 
 
 def _comment(new: str, old: str) -> None:
@@ -40,7 +44,7 @@ def upgrade() -> None:
     op.execute("DELETE FROM scouts WHERE status <> 'nothing_to_watch'")
     op.execute("UPDATE scouts SET recipe_id = NULL")
     op.execute("DELETE FROM scout_recipes")
-    op.drop_constraint(op.f("scouts_status_check"), "scouts", type_="check")
+    op.execute(_DROP_STATUS_CHECK)
     op.execute("UPDATE scouts SET status = 'utility'")
     op.create_check_constraint(
         op.f("scouts_status_check"),
@@ -53,7 +57,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DELETE FROM scouts WHERE status <> 'utility'")
     op.execute("DELETE FROM scout_recipes")
-    op.drop_constraint(op.f("scouts_status_check"), "scouts", type_="check")
+    op.execute(_DROP_STATUS_CHECK)
     op.execute("UPDATE scouts SET status = 'nothing_to_watch'")
     op.create_check_constraint(
         op.f("scouts_status_check"),
