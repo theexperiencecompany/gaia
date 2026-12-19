@@ -1,0 +1,162 @@
+# What "correct" means for todos on the web: the shared todo store (libs/shared/ts/src/todos),
+# its optimistic writes, the todo canvas and the todo's own chat.
+#
+# One entry per rule the code must always keep. Fields:
+#   id      area.short_name
+#   rule    one plain sentence; breaking it is something a user would notice
+#   source  where the rule was read: a test title, a doc comment, UI copy or a doc page (file:line)
+#   code    the file:line that must keep the rule
+#   kind    sequence (ordering and concurrency) | failure-path | boundary | timezone | permission
+#   tool    the check that fits: tla-ts model | tla-ts async harness | unit-level
+#   harm    high | medium | low, then why
+#   status  covered-by:<check or test path> | unchecked | known-broken:<ledger #>
+#   note    optional: a suspected break read from the code, not reproduced
+# "covered-by" a test path means an existing vitest or e2e test asserts it, not a model.
+
+rules:
+  - id: web_todos.last_filter_wins
+    rule: "When the user changes filters while a list load is in flight, the list shows the newest filter's result, never an older load's."
+    source: "apps/web/src/__tests__/todo-store-load.test.ts:33"
+    code: "libs/shared/ts/src/todos/store.ts:186"
+    kind: sequence
+    tool: tla-ts model
+    harm: "medium: the list shows todos that do not match the filter on screen"
+    status: "covered-by:apps/web/src/__tests__/todo-store-load.test.ts"
+
+  - id: web_todos.failed_edit_rolls_back
+    rule: "An edit the server refuses is rolled back and never shows as saved, and it is never reported as a failed list load."
+    source: "apps/web/src/__tests__/todo-store-load.test.ts:123"
+    code: "libs/shared/ts/src/todos/store.ts:288"
+    kind: failure-path
+    tool: tla-ts model
+    harm: "high: the user believes a change was saved"
+    status: "covered-by:apps/web/src/__tests__/todo-store-load.test.ts"
+
+  - id: web_todos.rollback_never_undoes_later_edit
+    rule: "Rolling back a failed edit never undoes a later edit to the same todo that the server accepted."
+    source: "apps/web/src/features/first-steps/hooks/useFirstSteps.ts:55"
+    code: "libs/shared/ts/src/todos/store.ts:288"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: the screen shows an old title or due date while the server holds the new one"
+    status: unchecked
+    note: "suspected: updateTodo restores the whole todo captured before its own request (store.ts:275, :288), so edit A failing after edit B succeeded paints the pre-A copy over B; useFirstSteps guards the same race with a ticket"
+
+  - id: web_todos.list_read_never_undoes_write
+    rule: "A list load that started before an edit, create or delete never overwrites that write when it lands after it."
+    source: "libs/shared/ts/src/todos/store.ts:123"
+    code: "libs/shared/ts/src/todos/store.ts:192"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a just-created todo disappears, or a completed one comes back unchecked"
+    status: unchecked
+    note: "suspected: counts have a post-write generation bump (store.ts:381-389) but loadTodos only orders loads against loads, so a slow list read replaces todos with a pre-write copy and the optimistic create's replaceTodo then finds no temp row"
+
+  - id: web_todos.created_todo_shows_once
+    rule: "A todo the user creates shows exactly once: as the optimistic row until the server answers, then as the saved todo, and is removed if the create fails."
+    source: "libs/shared/ts/src/todos/store.ts:210"
+    code: "libs/shared/ts/src/todos/store.ts:255"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a duplicated or vanished todo"
+    status: unchecked
+    note: "suspected: the temp id is optimistic-<Date.now()> (store.ts:212), so two creates in one millisecond share it and the first answer replaces both rows"
+
+  - id: web_todos.failed_delete_restores
+    rule: "A delete the server refuses puts the todo back."
+    source: "libs/shared/ts/src/todos/store.ts:309"
+    code: "libs/shared/ts/src/todos/store.ts:308"
+    kind: failure-path
+    tool: unit-level
+    harm: "medium: a todo the user still has disappears from view"
+    status: unchecked
+
+  - id: web_todos.mounts_share_one_request
+    rule: "Components mounting together share one in-flight list request instead of each firing its own."
+    source: "apps/web/src/__tests__/todo-store-load.test.ts:58"
+    code: "libs/shared/ts/src/todos/store.ts:130"
+    kind: sequence
+    tool: unit-level
+    harm: "low: duplicate load on the API"
+    status: "covered-by:apps/web/src/__tests__/todo-store-load.test.ts"
+
+  - id: web_todos.counts_fresh_after_write
+    rule: "After a write the totals come from a fresh read, never from a read that started before the write."
+    source: "apps/web/src/__tests__/todo-store-load.test.ts:83"
+    code: "libs/shared/ts/src/todos/store.ts:381"
+    kind: sequence
+    tool: tla-ts model
+    harm: "medium: the sidebar count disagrees with the list"
+    status: "covered-by:apps/web/src/__tests__/todo-store-load.test.ts"
+
+  - id: web_todos.canvas_follows_selection
+    rule: "The todo canvas always shows the todo now selected; a late answer for the previous todo is dropped after a switch."
+    source: "apps/web/src/__tests__/todo-canvas-stale-switch.test.tsx:126"
+    code: "apps/web/src/features/todo/components/CanvasViewer.tsx:53"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: one todo's notes shown under another todo's title"
+    status: "covered-by:apps/web/src/__tests__/todo-canvas-stale-switch.test.tsx"
+
+  - id: web_todos.title_edit_escape_cancels
+    rule: "A title edit saves trimmed on blur and Escape cancels it without saving."
+    source: "apps/web/src/__tests__/todo-canvas-stale-switch.test.tsx:259"
+    code: "apps/web/src/features/todo/components/TodoSidebarEditors.tsx:52"
+    kind: boundary
+    tool: unit-level
+    harm: "low: an unwanted rename"
+    status: "covered-by:apps/web/src/__tests__/todo-canvas-stale-switch.test.tsx"
+
+  - id: web_todos.tracked_vs_classic
+    rule: "A tracked todo (one with a canvas) offers its run chat and no workflow icons; a classic todo offers workflow icons and no chat."
+    source: "apps/web/src/__tests__/todo-item-workflow.test.tsx:38"
+    code: "libs/shared/ts/src/todos/tracked.ts:7"
+    kind: boundary
+    tool: unit-level
+    harm: "low: dead buttons on the wrong kind of todo"
+    status: "covered-by:apps/web/src/__tests__/todo-canvas-stale-switch.test.tsx:208"
+
+  - id: web_todos.todo_chat_hidden_from_list
+    rule: "A todo's own chat never appears in the conversation list, is still found by id, and leads back to its todo."
+    source: "apps/web/src/__tests__/todo-chat.test.tsx:68"
+    code: "apps/web/src/features/chat/hooks/useConversationList.ts:27"
+    kind: boundary
+    tool: unit-level
+    harm: "low: run chats cluttering the sidebar"
+    status: "covered-by:apps/web/src/__tests__/todo-chat.test.tsx"
+
+  - id: web_todos.todo_chat_kept_locally
+    rule: "A todo chat the server never lists is kept locally, and dropped once the server no longer has it."
+    source: "apps/web/src/__tests__/sync-todo-chat.test.ts:104"
+    code: "apps/web/src/services/syncService.ts:155"
+    kind: sequence
+    tool: unit-level
+    harm: "medium: an opened run chat vanishes on the next sync"
+    status: "covered-by:apps/web/src/__tests__/sync-todo-chat.test.ts"
+
+  - id: web_todos.gate_sends_only_changes
+    rule: "Saving a todo's watch rule sends only what changed: nothing when untouched, enabled=false alone when turned off."
+    source: "apps/web/src/__tests__/todo-subscription-gate.test.tsx:108"
+    code: "apps/web/src/features/todo/components/SubscriptionGateLine.tsx:17"
+    kind: boundary
+    tool: unit-level
+    harm: "medium: an untouched rule rewritten, or a turned-off rule losing its text"
+    status: "covered-by:apps/web/src/__tests__/todo-subscription-gate.test.tsx"
+
+  - id: web_todos.due_date_keeps_zone
+    rule: "A due date picked in the todo form is saved with the zone it was picked in."
+    source: "apps/web/src/features/todo/components/TodoModal.tsx:199"
+    code: "apps/web/src/features/todo/components/TodoModal.tsx:202"
+    kind: timezone
+    tool: unit-level
+    harm: "high: a todo due at the wrong hour; the chat path already breaks this (ledger 11, server side)"
+    status: unchecked
+
+  - id: web_todos.list_params_fastapi_shape
+    rule: "List filters reach the API as repeated keys, with skip and limit mapped to page and per_page, and empty values left out."
+    source: "apps/web/src/__tests__/todo-query-string.test.ts:5"
+    code: "libs/shared/ts/src/todos/createTodoApi.ts:77"
+    kind: boundary
+    tool: unit-level
+    harm: "medium: a filter silently ignored by the API"
+    status: "covered-by:apps/web/src/__tests__/todo-query-string.test.ts"

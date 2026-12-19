@@ -81,6 +81,7 @@
     "category_meta_title": "{category} im Vergleich: GAIA gegen {count} Tools",
     "category_meta_description": "GAIA im direkten Vergleich mit {count} Tools aus {category}: Funktionen, Preise und Einsatzgebiete, damit Sie das richtige Tool für sich wählen.",
     "category_ai_assistants": "KI-Assistenten",
+    "category_self_hosted_ai": "Selbst gehostete KI",
     "category_automation": "Automatisierung",
     "category_task_management": "Aufgabenverwaltung",
     "category_project_management": "Projektmanagement",

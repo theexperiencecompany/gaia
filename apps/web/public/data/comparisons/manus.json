@@ -1,0 +1,111 @@
+{
+  "slug": "manus",
+  "name": "Manus",
+  "domain": "manus.im",
+  "tagline": "General AI agent for research, building apps and slides, and automations, now part of Meta",
+  "description": "Manus is a general AI agent that researches, builds websites and apps, makes slides and video, and runs automations with a credit-based plan. GAIA is a proactive assistant for your own email, calendar and todos, with workflows, memory you can edit, chat apps and self-hosting for noncommercial use.",
+  "metaTitle": "Manus Alternative: Agent for Your Inbox and Calendar",
+  "metaDescription": "Manus builds apps and runs research for credits. GAIA works inside your Gmail, calendar and todos on its own. An honest comparison of features and pricing.",
+  "keywords": [
+    "Manus alternative",
+    "GAIA vs Manus",
+    "Manus vs GAIA",
+    "Manus AI alternative",
+    "AI agent for email and calendar",
+    "proactive AI assistant",
+    "Manus AI pricing",
+    "self-hosted AI agent"
+  ],
+  "intro": "Manus is one of the most capable general-purpose agents you can buy. It does wide parallel research, builds websites and mobile apps, makes slides and video, runs a cloud computer around the clock, and connects to Gmail, Google Calendar, Outlook, Slack, Notion, Linear and more, including any MCP server. It has a free tier with 300 credits a day, desktop and mobile apps, and in December 2025 it announced it is joining Meta while continuing to run its own subscription. GAIA is narrower on purpose. It is built around your own inbox, calendar and todos: it goes through new Gmail each day and leaves drafts for you to send, runs workflows on a schedule or when something happens in a connected app, asks before it does anything you did not request, and keeps a memory you can view, edit and delete. It reaches you in WhatsApp, Telegram, iMessage, Slack and Discord, and it can be self-hosted for noncommercial use. If you need an agent that builds things, Manus is stronger. If you need one that keeps your day in order, GAIA is the focused choice.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "A proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "A general-purpose agent for research, websites and apps, slides, video and automations, run on a credit budget"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail. It never sends mail",
+      "competitor": "A Gmail connector to sort your inbox, draft replies and prep meetings, plus Mail Manus to turn any email into action"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook, and can propose which overlapping meetings to move for your approval",
+      "competitor": "Google Calendar and Outlook connectors to plan, schedule and prep meetings, and book events"
+    },
+    {
+      "feature": "Workflows and triggers",
+      "gaia": "Runs on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives",
+      "competitor": "Automations for recurring work, with 2 on Free and 20 on Pro, plus a Cloud Computer that keeps agents and bots running 24/7"
+    },
+    {
+      "feature": "Research and building",
+      "gaia": "Web search and page reading, code in a sandbox, artifacts and image generation. It does not build and publish apps or make video",
+      "competitor": "Wide Research across hundreds of sources, web and mobile app building, slides, design and video generation"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of preferences, people and plans across chats. You can view, edit and delete each memory",
+      "competitor": "Projects keep project knowledge together, and Agent Skills package your expertise. Per-item memory editing is not described on the pages we reviewed"
+    },
+    {
+      "feature": "Where you use it",
+      "gaia": "Web app, desktop app for macOS, Windows and Linux, WhatsApp, Telegram and iMessage chat, plus Discord and Slack bots. No phone app",
+      "competitor": "Web, desktop apps for macOS and Windows, and iOS and Android apps"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, HubSpot and any MCP server",
+      "competitor": "MCP connectors, Zapier access to 8,000+ apps, and named connectors including Gmail, Google Calendar, Outlook, Slack, Notion, GitHub, Linear and HubSpot"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and other noncommercial use only; a business needs an enterprise license",
+      "competitor": "Not stated on the Manus pages we reviewed. Manus says it runs from Singapore and sells its subscription through its own app and site"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams. No free hosted plan and no free trial",
+      "competitor": "Free with 300 credits a day, Pro with 4,000 credits a month, Max with 40,000 credits a month, plus Team and Enterprise (manus.im/pricing, Dec 2026; dollar prices not shown in the page text)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Built around your own inbox, calendar and todos, with an inbox desk that preps replies before you open your email",
+    "Asks before it does anything beyond what you requested, with per-tool rules in settings",
+    "Memory you can view, edit and delete one item at a time",
+    "Reaches you in WhatsApp, Telegram, iMessage, Slack and Discord",
+    "Source-available and self-hostable for personal and other noncommercial use, with a flat monthly price instead of credits"
+  ],
+  "competitorAdvantages": [
+    "Much broader output: websites, mobile apps, slides, video and wide parallel research that GAIA does not build",
+    "A free tier with 300 credits a day, and a Cloud Computer that keeps agents running around the clock",
+    "iOS and Android apps, a browser operator, and a huge connector catalog including Zapier"
+  ],
+  "verdict": "Pick Manus if you want an agent that produces things, such as researched reports, websites, apps, slides and video, and you are happy to budget credits. Pick GAIA if you want an assistant that keeps your email, calendar and todos in order every day, checks with you before anything outside your request, and can run on your own server for noncommercial use.",
+  "faqs": [
+    {
+      "question": "Is Manus better than GAIA for inbox triage?",
+      "answer": "Manus has a Gmail connector to sort your inbox and draft replies, and Mail Manus to turn emails into actions, so it can do this work. GAIA's inbox desk is built for it: it goes through every new Gmail message each day ahead of the morning briefing and sorts it into reply, act, FYI or junk, with todos and drafts waiting in Gmail. With Outlook, GAIA reads, searches and drafts on request, but the automatic inbox desk is Gmail only."
+    },
+    {
+      "question": "How much does Manus cost compared with GAIA?",
+      "answer": "Manus has a free plan with 300 credits a day, a Pro plan with 4,000 credits a month and a Max plan with 40,000 credits a month. The page shows the dollar prices only as animated digits, so check manus.im/pricing for them. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month with no credit meter. Self-hosting GAIA is free only for personal and other noncommercial use, plus your own model costs."
+    },
+    {
+      "question": "What happened to Manus? Is it owned by Meta?",
+      "answer": "On December 29, 2025 Manus announced it is joining Meta. It said it would keep selling and operating its subscription through its own app and website and keep operating from Singapore. Manus is still a live product as of December 2026."
+    },
+    {
+      "question": "Can I self-host Manus?",
+      "answer": "Self-hosting is not stated on the Manus pages we reviewed. GAIA can be self-hosted with Docker (8 GB RAM, 2 or more cores, 20 GB disk) for personal and other noncommercial use. Voice and browser automation are not available on a self-hosted install."
+    },
+    {
+      "question": "Can GAIA build websites and slides like Manus?",
+      "answer": "No. GAIA can search the web, read pages, run code in a sandbox, create artifacts and generate images, but it does not build and publish apps or generate video. If that is the main job, Manus is the better fit."
+    }
+  ],
+  "relatedPersonas": [
+    "startup-founders",
+    "solopreneurs"
+  ]
+}

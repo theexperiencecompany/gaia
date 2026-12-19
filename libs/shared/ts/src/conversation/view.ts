@@ -1,6 +1,10 @@
 import { applyReplyDelta, EMPTY_REPLY_DRAFT } from "./draft";
-import { LIVE_WORK_STATUS, SCREEN_ITEM_KIND } from "./entries";
-import { DISPLAY_STATE, FRAME_KIND } from "./frames";
+import {
+  DISPLAY_STATE,
+  FRAME_KIND,
+  LIVE_WORK_STATUS,
+  SCREEN_ITEM_KIND,
+} from "./kinds";
 import { applyChanges } from "./patch";
 import type {
   ConversationFrame,
