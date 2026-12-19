@@ -8,6 +8,9 @@ from shared.py.analytics.catalog.attribution import EntrySurface
 # multi-page summaries truncate, with the full text in the `<file>.summary.md` sidecar.
 
 
+#: The longest message one chat turn takes, on every surface that sends one.
+CHAT_MESSAGE_MAX_CHARS = 32768
+
 #: tool_data entry a subagent's streamed work is grouped under (mirrored as
 #: SUBAGENT_GROUP_TOOL_NAME in @gaia/shared/chat).
 SUBAGENT_GROUP_TOOL_NAME = "subagent_group"

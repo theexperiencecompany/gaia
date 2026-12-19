@@ -80,6 +80,9 @@ class ConversationRow(Base):
     starred: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     todo_id: Mapped[str | None] = mapped_column(Text)
     workflow_id: Mapped[str | None] = mapped_column(Text)
+    connected_app_grant_id: Mapped[str | None] = mapped_column(
+        Text, comment="The connected app's grant whose ask opened the conversation; set once"
+    )
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,
@@ -130,6 +133,9 @@ class ConversationRow(Base):
     __table_args__ = (
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL, use_alter=True),
         owned_reference("todo_id", "todos", OnDelete.CASCADE, use_alter=True),
+        owned_reference(
+            "connected_app_grant_id", "connected_app_grants", OnDelete.CASCADE, use_alter=True
+        ),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
         PrimaryKeyConstraint("conversation_id"),
@@ -150,6 +156,9 @@ class ConversationRow(Base):
             postgresql_where=sql_text("todo_id IS NOT NULL"),
         ),
         Index("ix_conversations_todo_id", "todo_id"),
+        Index(
+            "ix_conversations_connected_app_grant_id_user_id", "connected_app_grant_id", "user_id"
+        ),
         Index("ix_conversations_sweep_due", "conversation_id", postgresql_where=SWEEP_DUE),
     )
 

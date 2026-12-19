@@ -14,6 +14,7 @@ from app.agents.templates.agent_template import (
     get_executor_prompt,
 )
 from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource
+from app.constants.conversation import APP_MESSAGE_CLOSE
 from app.constants.reactions import REACTION_PALETTE_BY_SURFACE
 
 OPENUI_MARKER = "## Output Format (this app renders rich components)"
@@ -134,6 +135,11 @@ class TestMcpPrompt:
         assert "GAIA sends the request to their phone and" not in prompt
         assert "to their phone when they have registered one" in prompt
         assert "to their chat app when one is linked" in prompt
+
+    def test_the_prompt_names_the_fence_an_apps_message_arrives_in(self) -> None:
+        opening = APP_MESSAGE_CLOSE.replace("</", "<")
+
+        assert f"arrive fenced in {opening}" in get_comms_static_prompt(ConversationSource.MCP)
 
 
 class TestExecutorPrompt:

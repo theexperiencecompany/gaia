@@ -1,10 +1,17 @@
 """What the execute dispatch returns besides a tool's own output: its errors and the account a call ran as."""
 
 from enum import StrEnum
+from typing import TypedDict
 
 from pydantic import BaseModel, ConfigDict
 
 from app.models.agent_config import ComposioAccountSelection
+
+
+class TicketData(TypedDict, total=False):
+    """A ticket operation's data as the model sent it; unvalidated, hence object."""
+
+    id: object
 
 
 class ToolEffect(StrEnum):
@@ -70,7 +77,7 @@ class DispatchErrorKind(StrEnum):
     APPROVAL_EXPIRED = "approval_expired"
     # The user approved an outside app's call, but GAIA could not run what they approved.
     APPROVAL_NOT_RUN = "approval_not_run"
-    # An outside app's script called after the user disconnected the app or its grant went idle.
+    # A connected app's grant was revoked, went idle or lacks the write access the call needs.
     APP_DISCONNECTED = "app_disconnected"
 
 
