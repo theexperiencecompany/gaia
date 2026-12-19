@@ -48,6 +48,9 @@ TASK_FILES_ENV = "TASK_FILES_PATH"
 # (verdict.py queue-verified): it builds what a deploy ships and publishes what only
 # a master push may, and checks nothing the queue checked.
 VERIFIED_TIER = "verified"
+# detect's tier for a stacked PR push a child PR already contains (runner.py
+# stack-scope): no check runs until the PR is the top or merges next.
+DEFERRED_TIER = "deferred"
 DEPLOY_BRANCH = "master"
 # ci.yml's web-build job builds the bundle deploy-web ships; web:build is what opens it,
 # and usercontent-worker:build opens deploy-usercontent-worker.
@@ -417,6 +420,8 @@ def outputs(selection: Selection, event: str, branch: str | None, tier: str = ""
     """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too."""
     jobs = job_tasks(selection, event, branch)
     tasks = sorted(selection.tasks)
+    if tier == DEFERRED_TIER:
+        jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
         known = checks()
         tasks = [task for task in tasks if _shipping(known.get(task), task)]

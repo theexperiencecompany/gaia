@@ -12,7 +12,9 @@ name: PR title
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    # closed and enqueued for restack only: they can make a deferred stacked PR
+    # the top or next to merge (ci.yml, the deferred tier).
+    types: [opened, edited, synchronize, reopened, closed, enqueued]
   # A required check must report on the merge group too, or the queue waits for
   # it forever. The title was validated on the PR before it could be queued.
   merge_group:
@@ -31,10 +33,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: write # rescope: force-cancel and re-run this head's CI run
+      statuses: read # restack: which neighbouring PR is deferred
+      actions: write # rescope, restack: force-cancel and re-run a head's CI run
     steps:
       - name: Validate PR title follows Conventional Commit format
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.action != 'closed'
         uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -70,8 +73,9 @@ jobs:
 
       # `changes.base` is in the payload only on a retarget; absent it is null,
       # which compares equal to ''.
+      # !cancelled(): a child with a bad title still re-runs the parent it stopped covering.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event.action == 'edited' && github.event.changes.base != ''
+        if: "!cancelled() && github.event_name == 'pull_request'"
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -82,3 +86,14 @@ jobs:
           # The head, not github.sha: a pull_request run's github.sha is the merge.
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/ci/runner.py rescope ci.yml
+
+      # A deferred stacked PR is re-run in full once it is the top or merges
+      # next: its child closed or retargeted away, a push that drops it from
+      # the child, its parent merged, closed or queued.
+      - name: Re-run CI on a deferred PR this event made the top or next to merge
+        if: "!cancelled() && github.event_name == 'pull_request' && github.event.action != 'opened' && github.event.action != 'reopened' && (github.event.action != 'edited' || github.event.changes.base != '')"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          OLD_BASE: ${{ github.event.changes.base.ref.from }}
+        run: python3 scripts/ci/runner.py restack ci.yml

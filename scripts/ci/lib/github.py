@@ -35,6 +35,8 @@ SECONDARY_RATE_LIMIT = "secondary rate limit"
 RATE_LIMIT_COOLDOWN_SECS = 60.0
 MAX_RETRY_AFTER_SECS = 60
 ERROR_BODY_CHARS = 300
+# The commit status API rejects a longer description.
+STATUS_DESCRIPTION_LIMIT = 140
 LINK_NEXT = re.compile(r'<([^>]+)>;\s*rel="next"')
 
 Json = dict[str, object]

@@ -225,7 +225,7 @@ def test_a_run_that_never_completes_after_the_cancel_fails_loud(github: FakeGitH
 
     assert github.posts() == ["force-cancel"]
     assert proc.returncode == 1
-    assert "::error::" in proc.stdout
+    assert "::error::" in proc.stderr
 
 
 def test_no_run_yet_touches_nothing(github: FakeGitHub) -> None:

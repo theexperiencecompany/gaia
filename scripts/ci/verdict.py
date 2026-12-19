@@ -103,7 +103,15 @@ import time
 from typing import NamedTuple, TypedDict
 
 from lib import nx_affected, output_findings, test_slices
-from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
+from lib.github import (
+    STATUS_DESCRIPTION_LIMIT,
+    GitHub,
+    GitHubError,
+    Json,
+    field_of,
+    records,
+    text_of,
+)
 from lib.output_findings import Finding
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1566,8 +1574,6 @@ def _check_of_context(context: str, areas: dict[str, str]) -> str | None:
     return check if separator and areas.get(check) == area else None
 
 
-# The status API rejects a longer description.
-STATUS_DESCRIPTION_LIMIT = 140
 # A check's outcome -> (commit status state, description).
 OUTCOME_STATUS: dict[str, tuple[str, str]] = {
     "success": ("success", "passed"),

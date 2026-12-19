@@ -25,6 +25,13 @@ Subcommands:
                       <workflow> in full, force-cancelling it first if it is
                       still going: a retarget (pr-title.yml) re-scopes CI
                       without a run of its own on `edited`.
+  stack-scope         Decide whether a PR push runs full CI or is deferred
+                      because a PR stacked on it already contains its head;
+                      a deferral posts a pending `ci / stack / deferred`
+                      status naming the child, a full run clears one.
+  restack <workflow>  After a PR event (close, retarget, push, enqueue),
+                      re-run in full every deferred PR next to it in its
+                      stack that is now the top or next to merge.
   prime-archive [dir] Pre-populate the runner's action archive cache with
                       every SHA-pinned `uses:` in .github.
   parallel [flag]     Emit parallelism sized from this runner's CPU/RAM.
@@ -68,6 +75,10 @@ Env contract:
                       MERGE_GROUP_BASE_REF (merge_group: the queue's branch).
   rescope             GITHUB_REPOSITORY, HEAD_SHA (the PR head), CANCEL_WAIT_SECS
                       (180), POLL_SECS (10).
+  stack-scope         GITHUB_REPOSITORY, HEAD_SHA, PR_NUMBER, GITHUB_RUN_ID;
+                      writes scope / stack_child to $GITHUB_OUTPUT.
+  restack             GITHUB_REPOSITORY, PR_NUMBER, OLD_BASE (a retarget's
+                      previous base), CANCEL_WAIT_SECS (180), POLL_SECS (10).
   prime-archive       ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE, GAIA_REPO
                       (checkout to scan when run from a copy outside the repo).
   parallel            PYTEST_WORKER_GB (1.5) — per-xdist-worker RAM budget.
@@ -96,7 +107,15 @@ import time
 import urllib.parse
 
 from lib import nx_affected, runner_host
-from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
+from lib.github import (
+    STATUS_DESCRIPTION_LIMIT,
+    GitHub,
+    GitHubError,
+    Json,
+    field_of,
+    records,
+    text_of,
+)
 
 HERE = Path(__file__).resolve().parent
 LOG_SH = HERE / "lib" / "log.sh"
@@ -846,29 +865,321 @@ def cmd_cancel_superseded(_args: list[str]) -> int:
 # (`changes.sh base`), and a re-run attempt reuses no earlier pass.
 
 
-def cmd_rescope(args: list[str]) -> int:
-    if len(args) != 1:
-        raise Die("usage: runner.py rescope <workflow file>")
-    repo, sha = env_required("GITHUB_REPOSITORY"), env_required("HEAD_SHA")
+def _rerun_head_run(gh: GitHub, repo: str, workflow: str, sha: str) -> int | None:
+    """Re-run sha's latest pull_request run of workflow in full; None when it has no run yet."""
     query = urllib.parse.urlencode({"head_sha": sha, "event": "pull_request", "per_page": 1})
-    gh = GitHub.from_env()
     runs = records(
-        gh.get(f"repos/{repo}/actions/workflows/{args[0]}/runs?{query}"), "workflow_runs"
+        gh.get(f"repos/{repo}/actions/workflows/{workflow}/runs?{query}"), "workflow_runs"
     )
     if not runs:
-        ok(f"rescope: no {args[0]} run on {sha} yet — the one its push starts reads the new base")
-        return 0
+        return None
     run_id = field_of(runs[0], "id", int)
     run = f"repos/{repo}/actions/runs/{run_id}"
     if field_of(runs[0], "status", str) == "completed":
         gh.post(f"{run}/rerun")
     elif not _requeue(gh, run, env_int("CANCEL_WAIT_SECS", 180), env_int("POLL_SECS", 10)):
-        ok(
-            f"::error::rescope: run {run_id} was force-cancelled but has not completed — "
-            "re-run it in full by hand once it does, or push, so CI checks the new base"
+        raise Die(
+            f"run {run_id} on {sha} was force-cancelled but has not completed — "
+            "re-run it in full by hand once it does, or push, so CI checks it again"
         )
-        return 1
-    ok(f"rescope: run {run_id} re-run in full against the PR's new base")
+    return run_id
+
+
+def cmd_rescope(args: list[str]) -> int:
+    if len(args) != 1:
+        raise Die("usage: runner.py rescope <workflow file>")
+    repo, sha = env_required("GITHUB_REPOSITORY"), env_required("HEAD_SHA")
+    run_id = _rerun_head_run(GitHub.from_env(), repo, args[0], sha)
+    if run_id is None:
+        ok(f"rescope: no {args[0]} run on {sha} yet — the one its push starts reads the new base")
+    else:
+        ok(f"rescope: run {run_id} re-run in full against the PR's new base")
+    return 0
+
+
+# ── stack-scope / restack ─────────────────────────────────────────────────
+
+# A stack push runs CI on every layer at once (16% of PR job-minutes in
+# Nov-Dec 2026). A layer whose child PR already contains its head is DEFERRED:
+# detect plans no lane, the gate job takes another name so the required
+# `quality-gate` never reports on that SHA (GitHub shows it "Expected" and
+# blocks the merge; a skipped required check would count as passing), and a
+# pending STACK_STATUS names why. Never deferred: anything but a PR push, a
+# fork, the bottom (base is the default branch), a layer whose parent PR is
+# closed or queued (it merges next), the top. An unreadable fact means FULL.
+# `restack` re-runs a deferred layer's run once a PR event makes it FULL.
+
+STACK_STATUS_CONTEXT = "ci / stack / deferred"
+STACK_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    pullRequest(number: $number) {
+      number isCrossRepository baseRefName headRefName headRefOid
+    }
+  }
+}
+"""
+NEIGHBOURS_QUERY = """
+query($owner: String!, $name: String!, $base: String!, $head: String!) {
+  repository(owner: $owner, name: $name) {
+    parents: pullRequests(headRefName: $base, states: [OPEN], first: 20) {
+      totalCount nodes { number isCrossRepository isInMergeQueue }
+    }
+    children: pullRequests(baseRefName: $head, states: [OPEN], first: 20) {
+      totalCount nodes { number isCrossRepository headRefOid }
+    }
+  }
+}
+"""
+# A native gh stack keeps a merged PR as an entry. Merging one retargets its
+# child to master with no `edited` event (#2188 -> #2193, 2026-12-19), so only
+# the stack still names the child of a PR whose base branch no PR has any more.
+LINKED_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      stackEntry { position }
+      stack { entries(first: 100) { nodes { position pullRequest { number state } } } }
+    }
+  }
+}
+"""
+CONTAINS = frozenset({"ahead", "identical"})
+
+
+class Scope(StrEnum):
+    FULL = "full"
+    DEFERRED = "deferred"
+
+
+class Parent(StrEnum):
+    NONE = "none"
+    OPEN = "open"
+    QUEUED = "queued"
+
+
+@dataclass(frozen=True)
+class StackPosition:
+    """What decides a PR's scope: where it sits in its stack, read at one head."""
+
+    number: int
+    head_sha: str
+    base_is_default: bool
+    from_fork: bool
+    parent: Parent
+    # An open PR stacked on this one whose head contains head_sha.
+    covering_child: int | None
+
+
+@dataclass(frozen=True)
+class StackScope:
+    scope: Scope
+    reason: str
+    child: int | None = None
+
+
+def stack_scope(position: StackPosition) -> StackScope:
+    """Decide whether this PR push runs full CI or defers it to when the PR is the top or merges next."""
+    if position.from_fork:
+        return StackScope(Scope.FULL, "a fork's PR is never stacked here")
+    if position.base_is_default:
+        return StackScope(Scope.FULL, "the bottom of its stack: it merges next")
+    if position.parent is Parent.QUEUED:
+        return StackScope(Scope.FULL, "its parent PR is in the merge queue: it merges next")
+    if position.parent is Parent.NONE:
+        return StackScope(Scope.FULL, "no open PR owns its base branch: it merges next")
+    if position.covering_child is None:
+        return StackScope(Scope.FULL, "the top of its stack")
+    child = position.covering_child
+    return StackScope(
+        Scope.DEFERRED,
+        f"stacked below #{child}; full CI runs when this PR becomes the top or next to merge",
+        child,
+    )
+
+
+def _owner_name(repo: str) -> dict[str, object]:
+    owner, name = repo.split("/", 1)
+    return {"owner": owner, "name": name}
+
+
+def _pull(gh: GitHub, repo: str, number: int) -> tuple[Json, str]:
+    data = field_of(
+        gh.graphql(STACK_QUERY, {**_owner_name(repo), "number": number}), "repository", dict
+    )
+    default = field_of(field_of(data, "defaultBranchRef", dict), "name", str)
+    return field_of(data, "pullRequest", dict), default
+
+
+def _every_node(repository: Json, key: str) -> list[Json]:
+    connection = field_of(repository, key, dict)
+    nodes = records(connection, "nodes")
+    if field_of(connection, "totalCount", int) > len(nodes):
+        raise GitHubError(
+            f"more open {key} PRs than one page holds: the stack cannot be read whole"
+        )
+    return nodes
+
+
+def _neighbours(gh: GitHub, repo: str, base: str, head: str) -> tuple[list[Json], list[Json]]:
+    data = gh.graphql(NEIGHBOURS_QUERY, {**_owner_name(repo), "base": base, "head": head})
+    repository = field_of(data, "repository", dict)
+    parents, children = (_every_node(repository, key) for key in ("parents", "children"))
+
+    def same_repo(prs: list[Json]) -> list[Json]:
+        return [pr for pr in prs if pr.get("isCrossRepository") is False]
+
+    return same_repo(parents), same_repo(children)
+
+
+def _linked_neighbours(gh: GitHub, repo: str, number: int) -> set[int]:
+    """Return the open PRs right below and above number in its native gh stack."""
+    data = gh.graphql(LINKED_QUERY, {**_owner_name(repo), "number": number})
+    pull = field_of(field_of(data, "repository", dict), "pullRequest", dict)
+    entry, stack = pull.get("stackEntry"), pull.get("stack")
+    if not isinstance(entry, dict) or not isinstance(stack, dict):
+        return set()
+    position = field_of(entry, "position", int)
+    adjacent = [
+        field_of(node, "pullRequest", dict)
+        for node in records(field_of(stack, "entries", dict), "nodes")
+        if abs(field_of(node, "position", int) - position) == 1
+    ]
+    return {field_of(pr, "number", int) for pr in adjacent if field_of(pr, "state", str) == "OPEN"}
+
+
+def _contains(gh: GitHub, repo: str, sha: str, descendant: str) -> bool:
+    compare = gh.get(f"repos/{repo}/compare/{sha}...{descendant}?per_page=1")
+    return field_of(compare, "status", str) in CONTAINS
+
+
+def stack_position(
+    gh: GitHub, repo: str, number: int, head_sha: str | None = None
+) -> StackPosition:
+    """Read a PR's place in its stack at head_sha (its current head when None)."""
+    pull, default = _pull(gh, repo, number)
+    sha = head_sha or field_of(pull, "headRefOid", str)
+    base = field_of(pull, "baseRefName", str)
+    parents, children = _neighbours(gh, repo, base, field_of(pull, "headRefName", str))
+    parent = Parent.NONE
+    if parents:
+        parent = (
+            Parent.QUEUED if any(p.get("isInMergeQueue") is True for p in parents) else Parent.OPEN
+        )
+    covering = next(
+        (
+            field_of(child, "number", int)
+            for child in children
+            if _contains(gh, repo, sha, field_of(child, "headRefOid", str))
+        ),
+        None,
+    )
+    return StackPosition(
+        number=number,
+        head_sha=sha,
+        base_is_default=base == default,
+        from_fork=field_of(pull, "isCrossRepository", bool),
+        parent=parent,
+        covering_child=covering,
+    )
+
+
+def _stack_status(gh: GitHub, repo: str, sha: str) -> str | None:
+    """Return the state of sha's deferral status, None when it was never deferred."""
+    combined = gh.get(f"repos/{repo}/commits/{sha}/status?per_page=100")
+    for status in records(combined, "statuses"):
+        if status.get("context") == STACK_STATUS_CONTEXT:
+            return str(status.get("state"))
+    return None
+
+
+def _post_stack_status(gh: GitHub, repo: str, sha: str, state: str, description: str) -> None:
+    run_url = (
+        f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}"
+        f"/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
+    )
+    gh.post(
+        f"repos/{repo}/statuses/{sha}",
+        {
+            "state": state,
+            "context": STACK_STATUS_CONTEXT,
+            "description": description[:STATUS_DESCRIPTION_LIMIT],
+            "target_url": run_url,
+        },
+    )
+
+
+def _decide_scope(gh: GitHub, repo: str, number: int, sha: str) -> StackScope:
+    try:
+        decided = stack_scope(stack_position(gh, repo, number, sha))
+        if decided.scope is Scope.DEFERRED:
+            _post_stack_status(gh, repo, sha, "pending", decided.reason)
+            # A restack that ran before the write saw no deferral: decide again after it.
+            decided = stack_scope(stack_position(gh, repo, number, sha))
+    except GitHubError as err:
+        warn(
+            f"stack-scope: {err} — running full CI, never a deferred run on a fact it could not read"
+        )
+        return StackScope(Scope.FULL, "the stack could not be read")
+    return decided
+
+
+def _clear_deferral(gh: GitHub, repo: str, sha: str) -> None:
+    try:
+        if _stack_status(gh, repo, sha) == "pending":
+            _post_stack_status(gh, repo, sha, "success", "full CI ran on this commit")
+    except GitHubError as err:
+        warn(f"stack-scope: the pending {STACK_STATUS_CONTEXT!r} status on {sha} stays — {err}")
+
+
+def cmd_stack_scope(_args: list[str]) -> int:
+    repo, sha = env_required("GITHUB_REPOSITORY"), env_required("HEAD_SHA")
+    number = env_int("PR_NUMBER", 0)
+    gh = GitHub.from_env()
+    decided = _decide_scope(gh, repo, number, sha)
+    if decided.scope is Scope.FULL:
+        _clear_deferral(gh, repo, sha)
+    lines = [f"scope={decided.scope}", f"stack_child={decided.child or ''}"]
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    ok(f"stack-scope: #{number} runs {decided.scope} CI — {decided.reason}")
+    return 0
+
+
+def cmd_restack(args: list[str]) -> int:
+    if len(args) != 1:
+        raise Die("usage: runner.py restack <workflow file>")
+    repo, number = env_required("GITHUB_REPOSITORY"), env_int("PR_NUMBER", 0)
+    gh = GitHub.from_env()
+    pull, _ = _pull(gh, repo, number)
+    base, head = field_of(pull, "baseRefName", str), field_of(pull, "headRefName", str)
+    parents, children = _neighbours(gh, repo, base, head)
+    if old_base := os.environ.get("OLD_BASE", ""):
+        parents += _neighbours(gh, repo, old_base, head)[0]
+    linked = _linked_neighbours(gh, repo, number)
+    numbers = sorted(
+        ({field_of(pr, "number", int) for pr in parents + children} | linked) - {number}
+    )
+    for other in numbers:
+        position = stack_position(gh, repo, other)
+        if _stack_status(gh, repo, position.head_sha) != "pending":
+            continue
+        decided = stack_scope(position)
+        if decided.scope is Scope.DEFERRED:
+            ok(f"restack: #{other} stays deferred — {decided.reason}")
+            continue
+        run_id = _rerun_head_run(gh, repo, args[0], position.head_sha)
+        if run_id is None:
+            raise Die(
+                f"restack: #{other} is deferred but has no {args[0]} run on {position.head_sha} to re-run — push it"
+            )
+        ok(f"restack: #{other} re-runs full CI in run {run_id} — {decided.reason}")
+    if not numbers:
+        ok(f"restack: #{number} has no open PR stacked on or under it")
     return 0
 
 
@@ -1364,6 +1675,8 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "requeue-stranded": cmd_requeue_stranded,
     "cancel-superseded": cmd_cancel_superseded,
     "rescope": cmd_rescope,
+    "stack-scope": cmd_stack_scope,
+    "restack": cmd_restack,
     "prime-archive": cmd_prime_archive,
     "parallel": cmd_parallel,
     "dep-marker": cmd_dep_marker,
