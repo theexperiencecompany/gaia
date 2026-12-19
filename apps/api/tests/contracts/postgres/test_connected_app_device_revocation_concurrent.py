@@ -62,7 +62,6 @@ async def _await_lock_wait(engine: AsyncEngine) -> None:
     raise AssertionError("no session ever waited on a lock")
 
 
-@pytest.mark.regression
 async def test_revoking_the_only_device_while_a_second_consents_keeps_the_grant(
     make_user: MakeUser, pg_engine: AsyncEngine
 ) -> None:

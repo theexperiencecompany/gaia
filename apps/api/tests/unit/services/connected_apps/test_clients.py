@@ -196,7 +196,6 @@ class TestRegisterDcrClient:
             "http://127.0.0.1:5000/callback;tenant=other",
             "http://127.0.0.1:4000/callback;tenant=good",
             False,
-            marks=pytest.mark.regression,
         ),
         (
             "http://127.0.0.1:5000/callback;tenant=good",
@@ -238,7 +237,6 @@ class _RefreshedMidRead(InMemoryConnectedAppClients):
         return read
 
 
-@pytest.mark.regression
 async def test_the_copy_returned_is_the_copy_whose_freshness_was_checked(
     client_store: InMemoryConnectedAppClients, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -253,7 +251,6 @@ async def test_the_copy_returned_is_the_copy_whose_freshness_was_checked(
     assert fetched.client_metadata.client_name == "Claude v2"
 
 
-@pytest.mark.regression
 async def test_a_document_on_a_private_address_is_refused_before_any_request_where_endpoints_may_be_private() -> (
     None
 ):
@@ -262,7 +259,6 @@ async def test_a_document_on_a_private_address_is_refused_before_any_request_whe
     assert await clients.get_client("https://127.0.0.1:9/oauth/client.json") is None
 
 
-@pytest.mark.regression
 async def test_a_failed_dns_lookup_is_an_outage_that_serves_the_stored_copy(
     client_store: InMemoryConnectedAppClients,
 ) -> None:
@@ -272,7 +268,6 @@ async def test_a_failed_dns_lookup_is_an_outage_that_serves_the_stored_copy(
         assert await clients.get_client(DOCUMENT) == stored
 
 
-@pytest.mark.regression
 async def test_a_document_fetch_forgets_apps_unused_past_the_retention(
     client_store: InMemoryConnectedAppClients,
 ) -> None:
@@ -289,7 +284,6 @@ async def test_a_document_fetch_forgets_apps_unused_past_the_retention(
     assert set(client_store.rows) == {DOCUMENT}
 
 
-@pytest.mark.regression
 async def test_a_document_is_asked_for_uncompressed_and_a_compressed_one_is_refused_unread() -> (
     None
 ):

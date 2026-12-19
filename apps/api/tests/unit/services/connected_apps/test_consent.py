@@ -159,7 +159,6 @@ class TestApprove:
         with pytest.raises(ConsentRequestExpired):
             await consent.approve(request_id, user_id, ConnectedAppAccess.READ_WRITE)
 
-    @pytest.mark.regression
     async def test_an_approval_whose_code_was_not_stored_can_be_retried(
         self, fake_redis: fakeredis.aioredis.FakeRedis, user_id: str
     ) -> None:

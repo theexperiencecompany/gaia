@@ -211,7 +211,6 @@ class TestAuthorize:
             await consent.consent_prompt(request_id, user_id)
         ).offered is ConnectedAppAccess.READ_WRITE
 
-    @pytest.mark.regression
     async def test_an_app_registered_read_only_that_names_no_scope_is_offered_read(
         self, provider: GaiaAuthorizationServerProvider, user_id: str
     ) -> None:

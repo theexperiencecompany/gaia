@@ -15,8 +15,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-import pytest
-
 os.environ.setdefault("ENV", "development")
 
 logger = logging.getLogger(__name__)
@@ -79,7 +77,6 @@ def _imports_of(path: Path) -> set[str]:
     return names
 
 
-@pytest.mark.regression
 def test_the_import_scanner_sees_a_module_imported_by_name_from_its_package(
     tmp_path: Path,
 ) -> None:

@@ -457,7 +457,7 @@ class TestRevocation:
             ("refresh_token", [], [CREDENTIAL_ID]),
             ("access_token", ["t"], []),
             (None, ["t"], []),
-            pytest.param("device_code", ["t"], [], marks=pytest.mark.regression),
+            pytest.param("device_code", ["t"], []),
         ],
     )
     async def test_the_hint_names_the_kind_of_token_looked_up_first(

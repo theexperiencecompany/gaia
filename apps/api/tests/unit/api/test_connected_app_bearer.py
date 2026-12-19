@@ -146,7 +146,6 @@ class TestSignedIn:
         }
         resolve.assert_awaited_once_with("live")
 
-    @pytest.mark.regression
     @pytest.mark.parametrize("scheme", ["bearer", "BEARER"])
     async def test_the_bearer_scheme_is_matched_in_any_case(
         self, resolve: AsyncMock, scheme: str
