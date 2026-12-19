@@ -184,6 +184,7 @@ def test_account_and_moment_placeholders_are_anyones() -> None:
 
 
 def test_a_call_naming_the_local_part_of_the_users_app_email_is_theirs_alone() -> None:
-    steps = [ToolStep(id="mine", tool="search", args={"query": "to:ada.l"})]
+    learner = PlaybookUser(email="zed@example.com", name="Zed", timezone="UTC")
+    steps = [ToolStep(id="mine", tool="search", args={"query": "to:grace.h"})]
 
-    assert is_shared(steps, [], ADA, {"email": "ada.l@work.io"}) is False
+    assert is_shared(steps, [], learner, {"email": "grace.h@work.io"}) is False
