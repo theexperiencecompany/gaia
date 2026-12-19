@@ -924,6 +924,24 @@ class TestActions:
             ),
         ]
 
+    async def test_an_expiry_push_that_fails_is_on_the_timeline_and_runs_no_action(
+        self, deps
+    ) -> None:
+        """Regression: a failed expiry update left "trigger_fired" with no failure after it."""
+        sub = _subscription(action=SubscriptionAction.NOTIFY)
+        deps.subscribers[:] = [
+            _todo(
+                trigger_subscriptions=[sub],
+                external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"),
+            )
+        ]
+        deps.repo.update.side_effect = RuntimeError("db hiccup")
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-1"}) == 0
+
+        deps.notify.assert_not_awaited()
+        assert deps.activity.await_args_list[-1].args[2] is TodoActivityEvent.TRIGGER_ACTION_FAILED
+
     async def test_the_fire_is_stamped_onto_the_wide_event(self, deps) -> None:
         # Every field the action is dispatched under must land on the event, so a
         # fired subscription is attributable after the fact.
