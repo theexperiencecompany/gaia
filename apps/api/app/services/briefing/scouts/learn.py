@@ -234,7 +234,7 @@ async def _listing(run: _Run) -> str | None:
     except AppError as exc:
         log.warning("briefing.scout_listing_failed", tool=command, reason=str(exc))
         return None
-    answer = values.get("listing")
+    answer = values.get(step.id)
     return str(answer)[:SCOUT_LISTING_CHARS] if answer is not None else None
 
 
