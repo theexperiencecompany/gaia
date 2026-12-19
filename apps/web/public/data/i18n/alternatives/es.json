@@ -890,7 +890,21 @@
     ],
     "sponsoredPlacement": {
       "label": "Patrocinado",
-      "description": " es un asistente de trabajo con IA con su propia dirección @town.com. Ordena la bandeja de entrada, coordina el calendario y gestiona los seguimientos; por defecto nada se envía sin tu aprobación."
+      "tagline": "Un asistente de trabajo con IA con su propia dirección de correo @town.com",
+      "paragraphs": [
+        "Town da a cada usuario un “Townie”, un asistente de IA con nombre propio y su propia dirección @town.com, que se ocupa del correo, el calendario y los seguimientos en torno a tus herramientas.",
+        "Elige Town si quieres algo más que un calendario más inteligente: ordena el correo, coordina reuniones entre varios calendarios y persigue los seguimientos, con rutinas listas para selección de personal, ventas y asistentes ejecutivos. Redacta con tu estilo, pide aprobación antes de enviar nada, tiene un plan gratuito y los planes de pago empiezan en 15 $ al mes."
+      ],
+      "links": [
+        {
+          "href": "https://town.com",
+          "label": "Visitar Town"
+        },
+        {
+          "href": "https://town.com/pricing",
+          "label": "Precios de Town"
+        }
+      ]
     }
   },
   "reclaim": {
