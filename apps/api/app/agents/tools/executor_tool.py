@@ -152,6 +152,11 @@ async def call_executor(
         str | None,
         "When the question offered options and they picked one: the option, as offered.",
     ] = None,
+    requests: Annotated[
+        list[str] | None,
+        "With answer_words: every part of the same message that asks for something new, copied "
+        "exactly, such as 'add Dune 3 to my calendar'. Those words never answer the question.",
+    ] = None,
     active_todo_id: Annotated[
         str | None,
         "Optional tracked-todo ID to BIND this executor run to. When set, "
@@ -220,7 +225,9 @@ async def call_executor(
     # The question closes only when the message passes the open-item reason check; any other message
     # is a new request and the question stays open.
     answered = (
-        await _question_answered_by(user_id, conversation_id, for_messages, answer_words, choice)
+        await _question_answered_by(
+            user_id, conversation_id, for_messages, answer_words, choice, requests or []
+        )
         if answer_words
         else None
     )
@@ -280,10 +287,13 @@ async def _question_answered_by(
     for_messages: list[int],
     answer_words: str,
     choice: str | None,
+    requests: list[str],
 ) -> _Answered | None:
     """Return the open question the answer words close with the message that answered it, read from the newest handled message that holds them."""
     for seq in reversed(for_messages):
-        question = await chat_question_answered(user_id, conversation_id, seq, answer_words, choice)
+        question = await chat_question_answered(
+            user_id, conversation_id, seq, answer_words, choice, requests
+        )
         if question is not None:
             said = await load_said_turn(conversation_id, user_id, seq)
             # pragma: no mutate start — any text that is no plain yes confirms nothing

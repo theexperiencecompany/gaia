@@ -10,6 +10,7 @@ a question the chat's own work asked is carried on by the next call_executor, wh
 """
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -40,6 +41,7 @@ from app.services.hil.answer_check import (
     reason_refusal,
     words_refusal,
 )
+from app.services.hil.describe import call_titles
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.pending import pending_approvals
@@ -70,8 +72,15 @@ class OpenItem:
     consent: bool = False
     # The name it is about, as the user would say it ("WHOOP"): a reply naming it answers it.
     about: str | None = None
+    # The names an approval's call gives what it acts on ("Saturday run"): naming one answers it too.
+    titles: tuple[str, ...] = ()
     # The answers a question offered; an answer must be one of them.
     choices: tuple[str, ...] = ()
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Every name a reply may call the item by."""
+        return (self.about, *self.titles) if self.about else self.titles
 
 
 @dataclass(frozen=True)
@@ -178,13 +187,19 @@ async def answer_open_item(
 
 
 async def chat_question_answered(
-    user_id: str, conversation_id: str, seq: int, answer_words: str, choice: str | None
+    user_id: str,
+    conversation_id: str,
+    seq: int,
+    answer_words: str,
+    choice: str | None,
+    requests: Sequence[str],
 ) -> WaitDocument | None:
     """Return the open question the chat's own work asked that the user's message at seq answers; None when none is.
 
     The hand-off resumes that work and closes the question together. It must quote the user's own
-    words (words_refusal) and pick an offered option when the question offered any; no word has
-    to repeat the topic. The option picked names the question, else being the only one open.
+    words clear of the requests beside them (words_refusal) and pick an offered option when the
+    question offered any; no word has to repeat the topic. The option picked names the question,
+    else being the only one open.
     """
     said = await load_said_turn(conversation_id, user_id, seq)
     if said is None:
@@ -203,7 +218,9 @@ async def chat_question_answered(
         return None
     question = offering[0]
     item = _question_item(question)
-    why = Justification(user_words=answer_words, anchor="follows")  # pragma: no mutate
+    why = Justification(  # pragma: no mutate
+        user_words=answer_words, anchor="follows", requests=tuple(requests)
+    )
     if words_refusal(item, why, said) is not None or choice_refusal(item, choice) is not None:
         return None
     return question
@@ -290,6 +307,7 @@ def _approval_item(row: ApprovalLedgerDocument, number: int | None) -> OpenItem:
         number=number,
         consent=row.tool_name in SEPARATE_TURN_CONSENT_TOOLS,
         about=row.about,
+        titles=call_titles(row.tool_name, row.args),
     )
 
 

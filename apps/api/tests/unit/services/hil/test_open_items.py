@@ -591,6 +591,37 @@ class TestTheAiAnswer:
         )
         seams.resume.assert_not_awaited()
 
+    @pytest.mark.regression
+    async def test_a_late_yes_naming_a_drafts_title_decides_only_that_draft(
+        self, seams: Seams
+    ) -> None:
+        """Regression: "Yes, create the Saturday run one" after other talk was refused, as a draft had no name."""
+        run, errands = (
+            _background_row(approval_id).model_copy(
+                update={
+                    "tool_name": CREATE_DRAFTED_WORKFLOW_TOOL,
+                    "summary": f"Create the workflow “{title}”",
+                    "args": {"title": title},
+                }
+            )
+            for approval_id, title in (
+                ("ap-run", "Saturday run"),
+                ("ap-errands", "Saturday errands"),
+            )
+        )
+        seams.addressed.return_value = [errands, run]
+        why = Justification(user_words="Yes, create the Saturday run one", anchor="named")
+        said = _said("Yes, create the Saturday run one", _notice())
+        with _waiting(in_todo_chat=(errands, run)):
+            answered = await answer_open_item(
+                USER, CHAT, "ap-run", ItemAnswer(why=why, sure=True, decision="approve"), said
+            )
+
+        assert answered.outcome is AnswerOutcome.TAKEN
+        seams.decide.assert_awaited_once_with(
+            "ap-run", user_id=USER, kind="approve", feedback=None, via="chat"
+        )
+
     async def test_a_reason_another_open_item_shares_answers_neither(self, seams: Seams) -> None:
         twin = _question(stable_object_id("q2"))
         seams.sent.return_value = [_question(), twin]
@@ -719,10 +750,11 @@ class TestAChatQuestionAnsweredByTheHandOff:
         questions: list[WaitDocument],
         words: str = "yes, delete both",
         choice: str | None = None,
+        requests: tuple[str, ...] = (),
     ) -> WaitDocument | None:
         seams.asked.return_value = questions
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=said)) as load, _waiting():
-            found = await chat_question_answered(USER, CHAT, 9, words, choice)
+            found = await chat_question_answered(USER, CHAT, 9, words, choice, requests)
         load.assert_awaited_once_with(CHAT, USER, 9)
         seams.asked.assert_awaited_with(USER, CHAT)
         return found
@@ -738,6 +770,19 @@ class TestAChatQuestionAnsweredByTheHandOff:
     async def test_words_the_user_did_not_write_answer_nothing(self, seams: Seams) -> None:
         said = _said("add Dune 3 to my watchlist")
         assert await self._read(seams, said, [_chat_question()], "delete both") is None
+
+    async def test_words_that_are_the_messages_request_answer_nothing(self, seams: Seams) -> None:
+        """Review on #2330: a new request quoted as the answer closed the chat's free-form question."""
+        said = _said("add Dune to my watchlist")
+        words = "add Dune to my watchlist"
+        assert await self._read(seams, said, [_chat_question()], words, None, (words,)) is None
+
+    async def test_an_answer_beside_a_request_still_closes_the_question(self, seams: Seams) -> None:
+        said = _said("yes, delete both and add Dune to my watchlist")
+        found = await self._read(
+            seams, said, [_chat_question()], "yes, delete both", None, ("add Dune to my watchlist",)
+        )
+        assert found is not None
 
     async def test_the_option_picked_names_which_of_two_questions_it_answers(
         self, seams: Seams
@@ -788,4 +833,4 @@ class TestAChatQuestionAnsweredByTheHandOff:
     async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
         seams.asked.return_value = [_chat_question()]
         with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=None)):
-            assert await chat_question_answered(USER, CHAT, 9, "yes", None) is None
+            assert await chat_question_answered(USER, CHAT, 9, "yes", None, ()) is None
