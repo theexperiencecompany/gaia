@@ -4,7 +4,6 @@ from datetime import datetime
 from typing import Final
 
 from sqlalchemy import ColumnElement, literal
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.tables.connected_apps import ConnectedAppGrantRow
@@ -16,6 +15,7 @@ from app.models.connected_app_models import (
     ConnectedAppRevokeReason,
     ConnectedAppScope,
 )
+from shared.py.ids import new_object_id
 
 # A literal, not $1: under a cached generic plan Postgres cannot prove status = $1 implies the
 # partial unique index's predicate, so that index stops serving the statement after five runs.
@@ -120,8 +120,9 @@ class ConnectedAppGrantsRepository(
         self, grant: ConnectedAppGrantDocument
     ) -> tuple[ConnectedAppGrantDocument, bool]:
         """Insert the active grant, or widen the existing one's scopes and last use; True when it inserted."""
-        values = self._insert_values(grant)
-        insertion = pg_insert(ConnectedAppGrantRow).values(values)
+        # Named here, not by the insert, so the returned row tells an insert from a widen.
+        candidate = grant.model_copy(update={"id": grant.id or new_object_id()})
+        insertion = self._insert_statement(candidate)
         statement = insertion.on_conflict_do_update(
             index_elements=[ConnectedAppGrantRow.user_id, ConnectedAppGrantRow.client_id],
             index_where=GRANT_IS_ACTIVE,
@@ -133,7 +134,7 @@ class ConnectedAppGrantsRepository(
         stored = await self._one(statement)
         if stored is None:
             raise RuntimeError("connected_app_grants upsert returned no row")
-        return stored, stored.id == values["id"]
+        return stored, stored.id == candidate.id
 
     async def live_for_user(
         self,
