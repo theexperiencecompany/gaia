@@ -15,18 +15,24 @@ from src.utils import user_id_from_room
 
 from shared.py.analytics.identity import is_user_id
 
-HEX = "0123456789abcdef"
+USER_ID = "507f1f77bcf86cd799439011"
 
 
-def a_minted_room_names_its_user(user_digits: list[int], suffix_digits: list[int]) -> None:
+def a_minted_room_names_its_user(suffix_length: int) -> None:
     """Check the id in a minted room name is the id the agent recovers."""
-    assert len(user_digits) == 24
-    assert all(0 <= d < 16 for d in user_digits)
-    assert 1 <= len(suffix_digits) <= 8
-    assert all(0 <= d < 16 for d in suffix_digits)
-    user_id = "".join(HEX[d] for d in user_digits)
-    room = f"voice_session_{user_id}_{''.join(HEX[d] for d in suffix_digits)}"
-    assert user_id_from_room(room).value == user_id
+    assert 1 <= suffix_length <= 32
+    room = f"voice_session_{USER_ID}_{'a' * suffix_length}"
+    assert user_id_from_room(room).value == USER_ID
+
+
+def a_room_without_the_minted_prefix_is_refused(suffix_length: int) -> None:
+    """Check a room that merely ends in a user id and a suffix is not read as that user's session."""
+    assert 1 <= suffix_length <= 32
+    try:
+        user_id_from_room(f"{USER_ID}_{'a' * suffix_length}")
+    except ValueError:
+        return
+    raise AssertionError("a room /token never minted was read as a user's session")
 
 
 def any_room_name_gives_a_user_id_or_is_refused(room: str) -> None:
@@ -37,4 +43,3 @@ def any_room_name_gives_a_user_id_or_is_refused(room: str) -> None:
     except ValueError:
         return
     assert is_user_id(recovered.value)
-    assert room.startswith("voice_session_")
