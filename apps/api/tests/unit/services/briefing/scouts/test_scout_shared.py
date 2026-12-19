@@ -193,3 +193,9 @@ def test_account_and_moment_placeholders_are_anyones() -> None:
     ]
 
     assert is_shared(steps, [], ADA, {"username": "dhruvm"}) is True
+
+
+def test_a_call_naming_the_local_part_of_the_users_app_email_is_theirs_alone() -> None:
+    steps = [ToolStep(id="mine", tool="search", args={"query": "to:ada.l"})]
+
+    assert is_shared(steps, [], ADA, {"email": "ada.l@work.io"}) is False

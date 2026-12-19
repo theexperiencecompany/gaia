@@ -493,3 +493,245 @@ def test_the_same_tools_in_any_order_give_the_same_prompt(apps: Apps) -> None:
     backward = {"recent_search": recent_search, "get_dm_events": get_dm_events}
 
     assert learn_prompt(TWITTER, forward, None, []) == learn_prompt(TWITTER, backward, None, [])
+
+
+class TestWhatTheLearnIsShown:
+    def test_a_tool_card_names_the_tool_then_indents_each_argument(self) -> None:
+        card = learn.tool_card(list_threads).splitlines()
+
+        assert card[0] == "- list_threads: List an inbox's threads."
+        assert all(line.startswith("    ") for line in card[1:])
+        assert any("inbox_id" in line for line in card[1:]) and len(card) >= 3
+
+    def test_the_prompt_names_the_app_its_limits_the_model_and_every_card_in_order(
+        self, apps: Apps
+    ) -> None:
+        prompt = learn_prompt(
+            TWITTER, {"recent_search": recent_search, "get_dm_events": get_dm_events}, None, []
+        )
+
+        cards = learn.tool_card(get_dm_events) + "\n" + learn.tool_card(recent_search)
+        assert cards in prompt
+        assert "reads the user's Twitter account" in prompt
+        assert "At most 8\n  calls in all" in prompt
+        assert "at most 3 lookups" in prompt and "each of the first 5 records" in prompt
+        assert 'Any model name an\n  argument asks for is "luna".' in prompt
+        assert "$account.handle: adalove\n- $account.id: 991" in prompt
+        assert "THE COMMANDS" not in prompt and "WHAT THE USER ASKED" not in prompt
+
+    def test_a_command_listing_and_the_users_wishes_are_shown_only_when_there_are_any(
+        self, apps: Apps
+    ) -> None:
+        with_listing = learn_prompt(
+            TWITTER, {"exec_read": exec_read}, "alerts-list", ["only DMs", "hide deploys"]
+        )
+        no_command = learn_prompt(TWITTER, {"get_dm_events": get_dm_events}, "alerts-list", [])
+
+        assert "THE COMMANDS exec_read RUNS" in with_listing and "alerts-list" in with_listing
+        assert "- only DMs\n- hide deploys" in with_listing
+        assert "THE COMMANDS" not in no_command
+
+    def test_a_model_the_lane_cannot_name_is_called_unknown(
+        self, apps: Apps, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(learn, "one_shot_lane", lambda _use: SimpleNamespace(model=None))
+
+        assert 'is "unknown".' in learn_prompt(TWITTER, {"get_dm_events": get_dm_events}, None, [])
+
+    @pytest.mark.parametrize(
+        ("answer", "said"),
+        [
+            ({"events": [], "next": None}, "keys: events, next"),
+            ([{"id": 1, "weird": 2}], "a list of objects with keys: id, weird"),
+            ([1, 2], "a list"),
+            ([], "a list"),
+            ("oops", "a str"),
+        ],
+    )
+    def test_an_unreadable_answer_is_named_by_its_shape(self, answer: object, said: str) -> None:
+        assert learn._shape(answer) == said
+
+
+class TestWhatTheLearnRuns:
+    async def test_the_test_runs_run_as_the_user_on_the_apps_read_only_tools(
+        self, apps: Apps, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        apps.decided = LearnAnswer(
+            utility=False, lookups=[], calls=[_call("dms", "get_dm_events", {})]
+        )
+        apps.answers["get_dm_events"] = []
+        seen: list[tuple[object, ...]] = []
+        replay = apps.replay
+
+        async def recording(
+            user: PlaybookUser,
+            user_id: str,
+            integration: ScoutIntegration,
+            playbook: PlaybookBody,
+            tools: Mapping[str, BaseTool],
+        ) -> dict[str, object]:
+            seen.append((user, user_id, integration, dict(tools)))
+            return await replay(user, user_id, integration, playbook, tools)
+
+        monkeypatch.setattr(learn, "replay_scout_calls", recording)
+
+        await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events), ["only DMs"])
+
+        assert seen == [(ADA, "u1", TWITTER, {"get_dm_events": get_dm_events})]
+        assert "- only DMs" in apps.prompts[0]
+
+    async def test_a_lookup_runs_with_its_args_and_a_fanned_out_call_keeps_its_name(
+        self, apps: Apps
+    ) -> None:
+        apps.decided = LearnAnswer(
+            utility=False,
+            lookups=[LearnLookup(name="inboxes", tool="list_inboxes", args={"limit": 3})],
+            calls=[_call("my_threads", "list_threads", {"inbox_id": "$each.id"}, each="inboxes")],
+        )
+        apps.answers["list_inboxes"] = {"inboxes": [{"id": "i1"}]}
+        apps.fanned["list_threads"] = [[]]
+
+        learned = await learn_scout(ADA, "u1", TWITTER, _tools(list_inboxes, list_threads))
+
+        assert _played_args(apps, "list_inboxes") == {"limit": 3}
+        assert learned.recipe is not None and learned.recipe.watch is not None
+        [call] = learned.recipe.watch.calls
+        assert [step.label for step in call.steps] == ["inboxes", "my_threads"]
+        assert call.kind == "my threads"
+
+    async def test_a_lookup_that_lists_nothing_says_so(self, apps: Apps) -> None:
+        apps.decided = LearnAnswer(
+            utility=False,
+            lookups=[LearnLookup(name="inboxes", tool="list_inboxes", args={})],
+            calls=[_call("dms", "get_dm_events", {})],
+        )
+        apps.answers["list_inboxes"] = {"inboxes": []}
+        apps.answers["get_dm_events"] = []
+
+        learned = await learn_scout(ADA, "u1", TWITTER, _tools(list_inboxes, get_dm_events))
+
+        assert learned.dropped == {"inboxes": "the lookup listed nothing to run over"}
+
+    async def test_a_call_whose_sample_reads_keeps_the_mapping_it_read_by(self, apps: Apps) -> None:
+        apps.decided = LearnAnswer(
+            utility=False, lookups=[], calls=[_call("dms", "get_dm_events", {})]
+        )
+        apps.answers["get_dm_events"] = [{"id": "d1", "text": "hi"}]
+
+        learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+        assert learned.recipe is not None and learned.recipe.watch is not None
+        source = learned.recipe.watch.calls[0].source
+        assert source is not None and (source.fields.external_id, source.fields.title) == (
+            "id",
+            "text",
+        )
+
+    @pytest.mark.parametrize(
+        ("lookups", "call", "dropped"),
+        [
+            ([], _call("ghost", "no_such_tool", {}), "ghost"),
+            ([], _call("Bad Name", "get_dm_events", {}), "Bad Name"),
+            (
+                [LearnLookup(name="dms", tool="get_dm_events", args={})],
+                _call("dms", "get_dm_events", {}),
+                "dms",
+            ),
+            (
+                [LearnLookup(name="Bad Name", tool="get_dm_events", args={})],
+                _call("ok", "get_dm_events", {}),
+                "Bad Name",
+            ),
+            (
+                [LearnLookup(name="gone", tool="nope", args={})],
+                _call("ok", "get_dm_events", {}),
+                "gone",
+            ),
+        ],
+        ids=[
+            "unknown-tool",
+            "bad-name",
+            "name-taken-by-a-lookup",
+            "bad-lookup-name",
+            "unknown-lookup-tool",
+        ],
+    )
+    async def test_what_cannot_run_is_dropped_and_said(
+        self, apps: Apps, lookups: list[LearnLookup], call: LearnedCall, dropped: str
+    ) -> None:
+        apps.decided = LearnAnswer(utility=False, lookups=lookups, calls=[call])
+        apps.answers["get_dm_events"] = []
+
+        learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+        assert (
+            learned.dropped[dropped] == "no such tool, or a name that is not a short lowercase word"
+        )
+
+    async def test_a_utility_says_what_it_dropped(self, apps: Apps) -> None:
+        apps.decided = LearnAnswer(utility=True, lookups=[], calls=[_call("ghost", "nope", {})])
+
+        learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+        assert (learned.signals, learned.dropped) == (
+            [],
+            {"ghost": "no such tool, or a name that is not a short lowercase word"},
+        )
+
+    async def test_a_learn_whose_calls_all_fail_reads_nothing(self, apps: Apps) -> None:
+        apps.decided = LearnAnswer(
+            utility=False, lookups=[], calls=[_call("dms", "get_dm_events", {})]
+        )
+        apps.answers["get_dm_events"] = ScoutSourceFailed(message="503")
+
+        learned = await learn_scout(ADA, "u1", TWITTER, _tools(get_dm_events))
+
+        assert learned.signals == []
+
+    async def test_an_id_a_lookup_returned_keeps_the_recipe_the_users_own(self, apps: Apps) -> None:
+        apps.decided = LearnAnswer(
+            utility=False,
+            lookups=[LearnLookup(name="inboxes", tool="list_inboxes", args={})],
+            calls=[_call("threads", "list_threads", {"inbox_id": "inb-77a9b2c1"})],
+        )
+        apps.answers["list_inboxes"] = {"inboxes": [{"id": "inb-77a9b2c1"}]}
+        apps.answers["list_threads"] = []
+
+        learned = await learn_scout(ADA, "u1", TWITTER, _tools(list_inboxes, list_threads))
+
+        assert learned.recipe is not None and learned.recipe.user_id == "u1"
+
+    async def test_a_lookup_named_as_a_command_runs_through_the_command_tool(
+        self, apps: Apps
+    ) -> None:
+        apps.answers["exec_read"] = '{"results": [{"id": "p1", "name": "Signups"}]}'
+        apps.decided = LearnAnswer(
+            utility=False,
+            lookups=[LearnLookup(name="projects", tool="project-list", args={"limit": 2})],
+            calls=[_call("alerts", "alert-list", {"project": "$each.id"}, each="projects")],
+        )
+        apps.fanned["exec_read"] = [[]]
+        posthog = ScoutIntegration(integration_id="posthog", name="PostHog")
+
+        learned = await learn_scout(ADA, "u1", posthog, _tools(exec_read))
+
+        assert learned.recipe is not None and learned.recipe.watch is not None
+        lookup = learned.recipe.watch.calls[0].steps[0]
+        assert (lookup.tool, lookup.args) == (
+            "exec_read",
+            {"command": 'call --json project-list {"limit": 2}', "context": "projects"},
+        )
+
+
+def test_each_field_a_fanned_out_call_reads_is_named_by_its_first_part() -> None:
+    calls = [
+        _call("a", "list_threads", {"x": "$each.org.id", "y": "$each.slug"}, each="orgs"),
+        _call("b", "list_threads", {"x": "$each.other"}, each="teams"),
+    ]
+
+    assert learn._each_fields("orgs", calls) == frozenset({"org", "slug"})
+
+
+def test_own_output_is_read_only_from_a_text_arg() -> None:
+    assert reads_own_output(_call("c", "recent_search", {"from": 7})) is False
+    assert reads_own_output(_call("c", "recent_search", {"note": "by:me"})) is False

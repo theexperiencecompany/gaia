@@ -30,7 +30,7 @@ from app.agents.tools.execute.schema_notation import render_args_budgeted
 from app.agents.tools.execute.tool_info import args_schema_of
 from app.constants.llm import ModelUse, ReasoningLevel
 from app.constants.scouts import (
-    SCOUT_ARG_CARD_CHARS,
+    SCOUT_ARGS_CARD_CHARS,
     SCOUT_LEARN_LABEL,
     SCOUT_LISTING_CHARS,
     SCOUT_MAX_FAN_OUT,
@@ -131,7 +131,7 @@ class Learned:
 def tool_card(tool: BaseTool) -> str:
     """Return a tool as the learn shows it: name, description, then one line per argument."""
     description = " ".join((tool.description or "").split())[:SCOUT_TOOL_CARD_CHARS]
-    args = render_args_budgeted(args_schema_of(tool), SCOUT_ARG_CARD_CHARS * 8)
+    args = render_args_budgeted(args_schema_of(tool), SCOUT_ARGS_CARD_CHARS)
     return f"- {tool.name}: {description}\n" + "\n".join(
         f"    {line}" for line in args.splitlines()
     )
@@ -443,14 +443,16 @@ async def learn_scout(
         )
     )
     lookups: dict[str, _Lookup] = {}
-    for lookup, tried in zip(answer.lookups, tried_lookups, strict=True):
+    # strict only restates that gather answered once per lookup, so no input reaches it.
+    for lookup, tried in zip(answer.lookups, tried_lookups, strict=True):  # pragma: no mutate
         if isinstance(tried, str):
             dropped[lookup.name] = tried
         else:
             lookups[lookup.name] = tried
     tried_calls = await asyncio.gather(*(_try(run, call, lookups) for call in answer.calls))
     kept: list[_Tried] = []
-    for call, outcome in zip(answer.calls, tried_calls, strict=True):
+    # strict only restates that gather answered once per call, so no input reaches it.
+    for call, outcome in zip(answer.calls, tried_calls, strict=True):  # pragma: no mutate
         if isinstance(outcome, str):
             dropped[call.name] = outcome
         else:
