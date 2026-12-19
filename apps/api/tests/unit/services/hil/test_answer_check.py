@@ -1,5 +1,6 @@
 """What code checks before an open item takes the chat agent's answer: the user's words, the request they are, and why this item."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -143,6 +144,21 @@ class TestWhyThisItem:
         )
         assert "doesn't name" in str(
             refusal(WHOOP, _why("that snapchat thing was me", "named"), said)
+        )
+
+    def test_an_approval_is_named_by_its_app_or_by_its_calls_title(self) -> None:
+        titled = replace(SEND, titles=("Q3",))
+        said = _said("yes send the q3 one", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(titled, _why("yes send the q3 one", "named"), said) is None
+        assert (
+            refusal(
+                titled, _why("yes send the gmail one", "named"), _said("yes send the gmail one")
+            )
+            is None
+        )
+        assert str(refusal(titled, _why("yes send it", "named"), _said("yes send it"))).startswith(
+            "That isn't recorded: the quote doesn't name what “Email Bob about Q3” is about "
+            "(Gmail or Q3)."
         )
 
     def test_an_item_stored_with_no_name_cannot_be_named(self) -> None:
