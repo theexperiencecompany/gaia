@@ -41,6 +41,8 @@ TAKEN_FOR_CHAT_RESULT = (
     "answer_words and requests (and choice, when they picked one of the options offered), then "
     "say back in a few words what you took it as."
 )
+#: Ends every refusal: nothing changed, so the reply may not say it did.
+NOTHING_RECORDED = "Nothing changed, so never tell the user it was done, skipped or approved."
 ALREADY_RESULT = (
     "“{summary}” was already decided or answered before this reply, so nothing changed. Tell "
     "the user only if it matters to what they said."
@@ -139,8 +141,13 @@ async def answer_open_item(
             return TAKEN_FOR_CHAT_RESULT.format(summary=answered.summary)
 
 
+def _refused(error: ToolException) -> str:
+    """Return a refusal for the model to correct, saying nothing changed so the reply claims nothing."""
+    return f"{error} {NOTHING_RECORDED}"
+
+
 # An answer the item cannot take (not open here, reasons that don't hold, a consent) is the model's to correct.
-answer_open_item.handle_tool_error = True
+answer_open_item.handle_tool_error = _refused
 
 
 def _user_seqs(messages: Sequence[AnyMessage]) -> list[int]:
