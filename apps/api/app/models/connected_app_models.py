@@ -9,6 +9,7 @@ from mcp.shared.auth import OAuthClientMetadata
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.document_models import Document, UserScopedDocument
+from app.models.execute_models import AllowedEffect
 from app.models.field_types import NonBlankStr
 
 
@@ -42,6 +43,11 @@ class ConnectedAppAccess(StrEnum):
     @property
     def can_write(self) -> bool:
         return self is ConnectedAppAccess.READ_WRITE
+
+    @property
+    def effect(self) -> AllowedEffect:
+        """What dispatch lets a call on this access run."""
+        return AllowedEffect.READ_WRITE if self.can_write else AllowedEffect.READ_ONLY
 
     def capped_by(self, ceiling: "ConnectedAppAccess") -> "ConnectedAppAccess":
         """The narrower of the two, so a grant narrowed in Settings beats an older token's ceiling."""

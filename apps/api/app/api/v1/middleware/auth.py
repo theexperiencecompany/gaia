@@ -31,7 +31,7 @@ from app.constants.auth import (
 from app.constants.connected_apps import (
     AUTHORIZATION_SERVER_PATHS,
     CONNECTED_APP_AUTH_PROVIDER,
-    MCP_RESOURCE_PATH,
+    is_mcp_path,
 )
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
@@ -40,7 +40,7 @@ from app.core.request_context import set_authenticated_user
 from app.db.repositories.users import user_repository
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
-from app.services.connected_apps.access import resolve_access
+from app.services.connected_apps.access import ConnectedAppPrincipal, resolve_access
 from app.services.turn_timings import TurnStep, turn_step
 from app.utils.auth_utils import (
     authenticate_workos_session,
@@ -68,9 +68,10 @@ def get_current_user(request: Request) -> AuthenticatedUser | None:
     return user if isinstance(user, AuthenticatedUser) else None
 
 
-def is_mcp_path(path: str) -> bool:
-    """Whether path is the MCP resource; /api/v1/mcp is a different surface and never matches."""
-    return path == MCP_RESOURCE_PATH or path.startswith(f"{MCP_RESOURCE_PATH}/")
+def get_connected_app(request: Request) -> ConnectedAppPrincipal | None:
+    """Return the connected app calling /mcp on the user's behalf, or None."""
+    principal = getattr(request.state, "connected_app", None)
+    return principal if isinstance(principal, ConnectedAppPrincipal) else None
 
 
 def _bearer_challenge(
@@ -97,18 +98,26 @@ WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
 
 
+_CONNECTED_APP_CONTEXT = AnalyticsContext(
+    attribution=Attribution(
+        actor=Actor.AGENT, trigger=Trigger.INTERACTIVE, surface=EntrySurface.MCP
+    )
+)
+
+
 def request_analytics_context(request: Request) -> AnalyticsContext:
     """Attribute a request: a webhook is the worker's, a sandbox script's callback the agent's, a client's automatic request system work.
 
-    A request in a session staff started by impersonating the user is staff's;
-    anything else is its caller's own action. The surface is the client that
-    sent it: a bot (its API key), the voice worker (the agent token only voice
-    sessions mint) or the web or desktop app.
+    A connected app's /mcp call is its model's, for a user talking to it. A request in a session
+    staff started by impersonating the user is staff's; anything else is its caller's own action.
+    The surface is the client that sent it: a bot (its API key), the voice worker or the app.
     """
     if request.url.path.startswith(WEBHOOK_PATH_PREFIXES):
         return worker_context(Trigger.WEBHOOK)
     if request.url.path in SANDBOX_CALLBACK_PATHS:
         return worker_context(Trigger.SYSTEM)
+    if get_connected_app(request) is not None:
+        return _CONNECTED_APP_CONTEXT
     user = get_current_user(request)
     if getattr(request.state, "bot_api_key_valid", False):
         surface = EntrySurface.BOT

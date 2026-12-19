@@ -113,6 +113,10 @@ EFFECT_CLAIM_TTL_SECONDS = 2 * 86_400
 # Results past this are not kept; a replay is told the call ran instead.
 EFFECT_RESULT_MAX_CHARS = 200_000
 
+# Discovery for outside apps (Connected apps): how many tools one search returns, and
+# how long each listed description may run before it is cut.
+EXPOSED_TOOL_SEARCH_LIMIT = 15
+EXPOSED_TOOL_DESCRIPTION_MAX_CHARS = 200
 # Logical document creates (effect_claims.py): keyed per (user, workflow,
 # tool, title, content digest); re-fires answer with the existing document.
 # A week covers the daily re-pick window for the same email.
