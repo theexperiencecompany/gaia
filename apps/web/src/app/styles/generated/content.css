@@ -13,6 +13,7 @@
 @source "../../layout.tsx";
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
+@source "../../../config/brandLogos.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../hooks/useElectron.ts";
@@ -79,11 +80,13 @@
 @source "../../../components/seo/BestHubSections.tsx";
 @source "../../../components/seo/BestHubSiblingLinks.tsx";
 @source "../../../components/seo/BestHubUseCases.tsx";
+@source "../../../components/seo/BrandIcon.tsx";
 @source "../../../components/seo/CategoryHubPage.tsx";
 @source "../../../components/seo/ComboAppIcons.tsx";
 @source "../../../components/seo/ComparisonTable.tsx";
 @source "../../../components/seo/DocsGuidesSection.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
+@source "../../../components/seo/GaiaVsTable.tsx";
 @source "../../../components/seo/GuideLanding.tsx";
 @source "../../../components/seo/GuideLandingClosing.tsx";
 @source "../../../components/seo/guideLandingMetadata.ts";
@@ -243,6 +246,7 @@
 @source "../../../features/landing/components/shared/GetStartedButton.tsx";
 @source "../../../features/landing/components/shared/NumberedSteps.tsx";
 @source "../../../features/landing/components/shared/TextSoftBlurIn.tsx";
+@source "../../[locale]/(landing)/alternative-to/[slug]/AlternativeRelatedLinks.tsx";
 @source "../../[locale]/(landing)/alternative-to/[slug]/page.tsx";
 @source "../../[locale]/(landing)/automate/[combo]/ComboContent.tsx";
 @source "../../[locale]/(landing)/automate/[combo]/ComboHowItWorks.tsx";

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandIcon } from "./BrandIcon";
 import type { RankedPick } from "./bestAssistantHubData";
 import type { SponsoredPlacementData } from "./SponsoredPlacement";
 import { SponsoredPlacement } from "./SponsoredPlacement";
@@ -18,8 +19,14 @@ function RankedPickCard({ pick, rank, totalCount }: RankedPickCardProps) {
       <p className="mb-1 text-sm text-zinc-500">
         #{rank} of {totalCount}
       </p>
-      <h3 className="mb-1 text-2xl font-semibold text-white">
-        {pick.data.name}
+      <h3 className="mb-1 flex items-center gap-2.5 text-2xl font-semibold text-white">
+        <BrandIcon
+          name={pick.data.name}
+          slug={pick.data.slug}
+          size={24}
+          decorative
+        />
+        <span>{pick.data.name}</span>
       </h3>
       <p className="mb-4 text-sm text-zinc-500">{pick.data.tagline}</p>
       <p className="mb-4 leading-relaxed text-zinc-300">
@@ -64,12 +71,20 @@ export function BestHubRunnersUp({
         {ranked.map((pick, index) => (
           <li key={pick.data.slug}>
             <span className="mr-2 text-zinc-500">{index + 2}.</span>
-            <a
-              href={`#pick-${pick.data.slug}`}
-              className="underline underline-offset-2 hover:text-zinc-200"
-            >
-              {pick.data.name}
-            </a>
+            <span className="inline-flex items-center gap-2">
+              <BrandIcon
+                name={pick.data.name}
+                slug={pick.data.slug}
+                size={16}
+                decorative
+              />
+              <a
+                href={`#pick-${pick.data.slug}`}
+                className="underline underline-offset-2 hover:text-zinc-200"
+              >
+                {pick.data.name}
+              </a>
+            </span>
           </li>
         ))}
         {sponsoredPlacement && (

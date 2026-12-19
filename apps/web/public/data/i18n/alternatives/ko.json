@@ -890,9 +890,7 @@
     ],
     "sponsoredPlacement": {
       "label": "광고",
-      "name": "Town",
-      "description": "은 @town.com 전용 주소를 갖춘 AI 업무 어시스턴트입니다. 받은편지함 정리, 일정 조율, 후속 조치를 처리하며 기본적으로 승인 없이는 아무것도 전송하지 않습니다.",
-      "href": "https://town.com"
+      "description": "은 @town.com 전용 주소를 갖춘 AI 업무 어시스턴트입니다. 받은편지함 정리, 일정 조율, 후속 조치를 처리하며 기본적으로 승인 없이는 아무것도 전송하지 않습니다."
     }
   },
   "reclaim": {

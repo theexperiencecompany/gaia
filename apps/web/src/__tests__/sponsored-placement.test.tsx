@@ -17,6 +17,7 @@ import { readMessages } from "./helpers/nextIntlServer";
 const PLACEMENT = {
   label: "Sponsored",
   name: "Town",
+  slug: "town",
   description: " is an AI work assistant with its own @town.com address.",
   href: "https://town.com",
 };

@@ -1,9 +1,12 @@
 import { SparklesIcon } from "@icons";
 import { cn } from "@/lib/utils";
+import { BrandIcon } from "./BrandIcon";
 
 export interface SponsoredPlacementData {
   readonly label: string;
   readonly name: string;
+  /** Key of the sponsor's logo in brandLogos. */
+  readonly slug: string;
   /** Follows the linked name; Latin locales include a leading space, CJK locales attach the particle directly. */
   readonly description?: string;
   readonly href: string;
@@ -31,10 +34,14 @@ export function SponsoredPlacement({
           className,
         )}
       >
-        <span>
-          {rank !== undefined && (
-            <span className="mr-2 text-zinc-500">{rank}.</span>
-          )}
+        <span className="inline-flex items-center gap-2">
+          {rank !== undefined && <span className="text-zinc-500">{rank}.</span>}
+          <BrandIcon
+            name={placement.name}
+            slug={placement.slug}
+            size={16}
+            decorative
+          />
           <a
             href={placement.href}
             target="_blank"

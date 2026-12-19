@@ -38,6 +38,7 @@
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
 @source "../../../config/botPlatforms.ts";
+@source "../../../config/brandLogos.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../config/wallpapers.ts";
@@ -105,6 +106,7 @@
 @source "../../../components/navigation/NavbarLinks.tsx";
 @source "../../../components/navigation/NavbarMenu.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
+@source "../../../components/seo/BrandIcon.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
 @source "../../../components/seo/JsonLd.tsx";
 @source "../../../components/seo/PageBreadcrumbs.tsx";

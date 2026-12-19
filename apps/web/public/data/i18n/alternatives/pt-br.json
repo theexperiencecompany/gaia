@@ -890,9 +890,7 @@
     ],
     "sponsoredPlacement": {
       "label": "Patrocinado",
-      "name": "Town",
-      "description": " é um assistente de trabalho com IA com seu próprio endereço @town.com. Ele organiza a caixa de entrada, coordena a agenda e cuida dos acompanhamentos; por padrão nada é enviado sem sua aprovação.",
-      "href": "https://town.com"
+      "description": " é um assistente de trabalho com IA com seu próprio endereço @town.com. Ele organiza a caixa de entrada, coordena a agenda e cuida dos acompanhamentos; por padrão nada é enviado sem sua aprovação."
     }
   },
   "reclaim": {
