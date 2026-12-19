@@ -6,6 +6,7 @@ from sqlalchemy import CheckConstraint, Index, Text, column
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     AwareDateTime,
     EnumText,
@@ -34,7 +35,9 @@ class ConnectedAppGrantRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    client_id: Mapped[str] = mapped_column(Text, nullable=False)
+    client_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.OAUTH_CLIENT)
+    )
     status: Mapped[ConnectedAppGrantStatus] = mapped_column(
         EnumText(ConnectedAppGrantStatus), nullable=False
     )

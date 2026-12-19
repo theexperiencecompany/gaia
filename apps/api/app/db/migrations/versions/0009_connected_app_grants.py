@@ -21,7 +21,12 @@ def upgrade() -> None:
         "connected_app_grants",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("user_id", sa.Text(), nullable=False),
-        sa.Column("client_id", sa.Text(), nullable=False),
+        sa.Column(
+            "client_id",
+            sa.Text(),
+            nullable=False,
+            comment="An id the OAuth client registration issues; not a row of ours",
+        ),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
