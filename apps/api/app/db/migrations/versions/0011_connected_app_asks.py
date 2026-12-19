@@ -24,25 +24,16 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
-def _set_system_purposes(purposes: str) -> None:
-    op.drop_constraint(op.f("conversations_system_purpose_check"), "conversations", type_="check")
-    op.create_check_constraint(
-        op.f("conversations_system_purpose_check"),
-        "conversations",
-        f"system_purpose IN ({purposes})",
-    )
+def _set_check(table: str, column: str, values: str) -> None:
+    """Replace a column's CHECK with one over values, in the same transaction, so no write sees neither."""
+    name = f"{table}_{column}_check"
+    op.execute(f"-- squawk-ignore ban-drop-constraint\nALTER TABLE {table} DROP CONSTRAINT {name}")
+    op.create_check_constraint(op.f(name), table, f"{column} IN ({values})")
 
 
 def upgrade() -> None:
-    _set_system_purposes(_PURPOSES_AFTER)
-    op.drop_constraint(
-        op.f("approval_ledger_owner_run_type_check"), "approval_ledger", type_="check"
-    )
-    op.create_check_constraint(
-        op.f("approval_ledger_owner_run_type_check"),
-        "approval_ledger",
-        "owner_run_type IN ('connected_app', 'todo', 'workflow')",
-    )
+    _set_check("conversations", "system_purpose", _PURPOSES_AFTER)
+    _set_check("approval_ledger", "owner_run_type", "'connected_app', 'todo', 'workflow'")
     op.create_index(
         "ix_approval_ledger_conversation_id_fingerprint_created_at",
         "approval_ledger",
@@ -52,15 +43,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    _set_system_purposes(_PURPOSES_BEFORE)
+    _set_check("conversations", "system_purpose", _PURPOSES_BEFORE)
     op.drop_index(
         "ix_approval_ledger_conversation_id_fingerprint_created_at", table_name="approval_ledger"
     )
-    op.drop_constraint(
-        op.f("approval_ledger_owner_run_type_check"), "approval_ledger", type_="check"
-    )
-    op.create_check_constraint(
-        op.f("approval_ledger_owner_run_type_check"),
-        "approval_ledger",
-        "owner_run_type IN ('todo', 'workflow')",
-    )
+    _set_check("approval_ledger", "owner_run_type", "'todo', 'workflow'")
