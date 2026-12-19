@@ -148,7 +148,6 @@ def read_call(
 class CallRead:
     """One call's records and whether they hold everything it watches; error when it failed."""
 
-    call: RecipeCall
     signals: list[Signal]
     complete: bool
     error: AppError | None = None
@@ -166,17 +165,22 @@ async def _read_one(
         values = await replay_scout_calls(user, user_id, frozen.integration, playbook, tools)
         signals = read_call(frozen.integration, call, values)
     except (ScoutSourceFailed, PlaceholderError) as exc:
-        return CallRead(call, [], complete=False, error=exc)
-    return CallRead(call, signals, call_is_complete(call, values, len(signals)))
+        log.warning(
+            "briefing.scout_call_failed",
+            integration_id=frozen.integration.integration_id,
+            step_id=call.step_id,
+            reason=str(exc),
+        )
+        return CallRead([], complete=False, error=exc)
+    return CallRead(signals, call_is_complete(call, values, len(signals)))
 
 
 @dataclass(frozen=True)
 class Watched:
-    """One replay's records, whether its read holds every item it watches, and each call's read."""
+    """One replay's records, and whether its read holds every item it watches."""
 
     signals: list[Signal]
     complete: bool
-    reads: list[CallRead]
 
 
 async def watch(
@@ -186,17 +190,9 @@ async def watch(
     reads = await asyncio.gather(
         *(_read_one(user, user_id, frozen, call, tools) for call in frozen.watch.calls)
     )
-    failed = [r for r in reads if r.error is not None]
-    errors = [r.error for r in failed if r.error is not None]
+    errors = [r.error for r in reads if r.error is not None]
     if errors and len(errors) == len(reads):
         raise errors[0]
-    for read in failed:
-        log.warning(
-            "briefing.scout_call_failed",
-            integration_id=frozen.integration.integration_id,
-            step_id=read.call.step_id,
-            reason=str(read.error),
-        )
     signals = [s for r in reads for s in r.signals][:SCOUT_SIGNAL_CEILING]
-    complete = not failed and all(r.complete for r in reads)
-    return Watched(signals, complete and len(signals) < SCOUT_SIGNAL_CEILING, list(reads))
+    complete = not errors and all(r.complete for r in reads)
+    return Watched(signals, complete and len(signals) < SCOUT_SIGNAL_CEILING)

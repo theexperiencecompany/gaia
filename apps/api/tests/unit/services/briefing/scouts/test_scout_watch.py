@@ -83,7 +83,6 @@ async def test_one_failing_call_costs_only_its_own_records(replays: Replays) -> 
         ("em_1", LearnQuestion.NEEDS_ME)
     ]
     assert watched.complete is False
-    assert [r.error is not None for r in watched.reads] == [True, False]
 
 
 async def test_when_every_call_fails_the_replay_fails(replays: Replays) -> None:
@@ -152,7 +151,7 @@ async def test_a_clean_read_under_its_page_size_is_complete(replays: Replays) ->
 
     watched = await watch(ADA, "u1", _frozen(_mapped("issues", limit=5)), {})
 
-    assert (watched.complete, [r.complete for r in watched.reads]) == (True, [True])
+    assert watched.complete is True
 
 
 async def test_a_full_page_or_a_failed_call_is_never_complete(replays: Replays) -> None:
@@ -163,7 +162,21 @@ async def test_a_full_page_or_a_failed_call_is_never_complete(replays: Replays) 
     failed = await watch(ADA, "u1", _frozen(_mapped("issues"), _mapped("bounces")), {})
 
     assert (full.complete, failed.complete) == (False, False)
-    assert [r.complete for r in failed.reads] == [True, False]
+
+
+async def test_calls_that_together_fill_the_ceiling_are_never_complete(replays: Replays) -> None:
+    half = SCOUT_SIGNAL_CEILING // 2
+    replays.by_tool["issues"] = [{"id": f"i{n}", "title": f"Issue {n}"} for n in range(half)]
+    replays.by_tool["bugs"] = [
+        {"id": f"b{n}", "title": f"Bug {n}"} for n in range(SCOUT_SIGNAL_CEILING - half)
+    ]
+    limit = SCOUT_SIGNAL_CEILING + 1
+
+    watched = await watch(
+        ADA, "u1", _frozen(_mapped("issues", limit=limit), _mapped("bugs", limit=limit)), {}
+    )
+
+    assert (len(watched.signals), watched.complete) == (SCOUT_SIGNAL_CEILING, False)
 
 
 async def test_a_read_that_fills_the_ceiling_is_never_complete(replays: Replays) -> None:

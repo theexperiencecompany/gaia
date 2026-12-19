@@ -254,7 +254,7 @@ def scouts(
         recipe=_recipe(integration, fingerprint=tools.fingerprint),
     )
     s.watch.side_effect = lambda user, user_id, frozen, tools: Watched(
-        [_signal(frozen.integration, "replayed-1")], complete=False, reads=[]
+        [_signal(frozen.integration, "replayed-1")], complete=False
     )
 
     async def tools(user_id: str, integration_id: str) -> ScoutTools:
@@ -638,7 +638,7 @@ class TestScoutsRunTogether:
             for _ in range(3):
                 await asyncio.sleep(0)
             running.remove(frozen.integration.integration_id)
-            return Watched([_signal(frozen.integration, "replayed-1")], complete=False, reads=[])
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
 
@@ -659,7 +659,7 @@ class TestScoutsRunTogether:
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "github":
                 await asyncio.sleep(0.04)
-            return Watched([_signal(frozen.integration, "replayed-1")], complete=False, reads=[])
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
 
@@ -680,7 +680,7 @@ class TestScoutsRunTogether:
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "app-1":
                 await asyncio.sleep(3600)
-            return Watched([_signal(frozen.integration, "replayed-1")], complete=False, reads=[])
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
 
@@ -770,7 +770,7 @@ class TestOneScoutFailing:
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "github":
                 await asyncio.sleep(3600)
-            return Watched([_signal(frozen.integration, "replayed-1")], complete=False, reads=[])
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
         scouts.integrations = [GITHUB, LINEAR]
