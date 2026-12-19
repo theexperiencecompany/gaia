@@ -571,3 +571,27 @@ def auto_source(answer: object, step_id: str, kind: str) -> SignalSource | None:
             fields=SignalFields(external_id=step_id, title=step_id, figures=figures),
         )
     return None
+
+
+def list_path(
+    answer: object, fields: frozenset[str] = frozenset(), path: str = ""
+) -> tuple[int, str] | None:
+    """Return the longest non-empty list of objects holding every one of fields, as (length, path).
+
+    A list nested in another list's first element is found too (Manufact lists servers grouped by
+    organization: organizations.0.servers). None when the answer has no such list.
+    """
+    found: list[tuple[int, str]] = []
+    if isinstance(answer, list) and answer and all(isinstance(i, Mapping) for i in answer):
+        if fields <= set(answer[0]):
+            found.append((len(answer), path))
+        deeper = list_path(answer[0], fields, f"{path}.0" if path else "0")
+        if deeper is not None:
+            found.append(deeper)
+    if isinstance(answer, Mapping):
+        for key, child in answer.items():
+            if isinstance(key, str) and key and "." not in key:
+                deeper = list_path(child, fields, f"{path}.{key}" if path else key)
+                if deeper is not None:
+                    found.append(deeper)
+    return max(found, key=lambda f: f[0], default=None)

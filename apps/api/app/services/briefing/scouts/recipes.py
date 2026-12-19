@@ -47,7 +47,7 @@ async def adopt(user_id: str, recipe: ScoutRecipeDocument, now: datetime) -> Sco
     scout = ScoutDocument(
         user_id=user_id,
         integration_id=recipe.integration_id,
-        status=ScoutStatus.WATCHING if recipe.watch is not None else ScoutStatus.NOTHING_TO_WATCH,
+        status=ScoutStatus.WATCHING if recipe.watch is not None else ScoutStatus.UTILITY,
         tool_fingerprint=recipe.tool_fingerprint,
         recipe_id=recipe.id,
         learned_at=now,

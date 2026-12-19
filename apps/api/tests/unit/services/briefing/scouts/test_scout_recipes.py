@@ -8,9 +8,10 @@ from tests.factories import make_user_id
 
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
-from app.models.playbook_models import PlaybookBody, ToolStep
+from app.models.playbook_models import ToolStep
 from app.models.scout_models import (
-    ScoutCriteria,
+    LearnQuestion,
+    RecipeCall,
     ScoutDocument,
     ScoutRecipeDocument,
     ScoutStatus,
@@ -21,15 +22,13 @@ from app.services.briefing.scouts.recipes import Relearn, recipe_failed, store_l
 USER_ID = make_user_id()
 _LEARNED_AT = datetime(2026, 10, 1, tzinfo=UTC)
 _WATCH = ScoutWatch(
-    playbook=PlaybookBody(
-        description="open issues",
-        steps=[ToolStep(id="assigned", tool="list_issues")],
-        result_brief="-",
-    ),
-    sources=[],
-    criteria=ScoutCriteria(
-        needs_you="assigned to the user", important="due soon", leave_out="done"
-    ),
+    calls=[
+        RecipeCall(
+            question=LearnQuestion.NEEDS_ME,
+            kind="open issues",
+            steps=[ToolStep(id="assigned", tool="list_issues")],
+        )
+    ]
 )
 _SCOUT = ScoutDocument(
     user_id=USER_ID,

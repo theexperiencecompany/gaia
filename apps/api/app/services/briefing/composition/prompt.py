@@ -3,8 +3,6 @@
 from app.agents.prompts.brief_composition_prompts import (
     COMPOSITION_EXAMPLES,
     COMPOSITION_PROMPT,
-    CRITERIA_LINE,
-    NO_CRITERIA,
     NO_PROFILE,
 )
 from app.agents.prompts.briefing_prompts import UNTRUSTED_DATA_NOTE
@@ -39,7 +37,7 @@ from app.services.hil.utils import untrusted_fence
 def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
     """Return the prompt that composes a brief over the pool, laid out as facts, in its kind's frame.
 
-    The pool and the scouts' criteria are read from the user's apps, so both sit inside a fence.
+    The pool is read from the user's apps, so it sits inside a fence.
     """
     context = pool.context
     fence = untrusted_fence()
@@ -49,10 +47,6 @@ def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
         frame=frame.format(reader=context.reader, today=context.clock.today),
         reader=context.reader,
         profile=context.profile or NO_PROFILE,
-        criteria="\n".join(
-            CRITERIA_LINE.format(app=app, text=text) for app, text in pool.criteria.items()
-        )
-        or NO_CRITERIA,
         context=context_block(context),
         pool=facts,
         examples=COMPOSITION_EXAMPLES,

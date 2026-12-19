@@ -491,7 +491,6 @@ def _pitch_research_facts() -> Facts:
                     calendar_span="today",
                     done_since=_NOW,
                 ),
-                criteria={},
             )
         ),
         _CLOCK,
@@ -560,7 +559,6 @@ def _dec_17_pool() -> FactPool:
             done_since=_NOW,
             unread=_DEC_17_UNREAD,
         ),
-        criteria={},
     )
 
 

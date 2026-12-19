@@ -4,15 +4,17 @@ import hashlib
 from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock
+from urllib.parse import parse_qs, urlparse
 
 from langchain_core.tools import BaseTool, tool
 import pytest
 from tests.factories import make_user_id, stable_object_id
 from tests.integration_account_factories import make_integration_record
 
+from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.constants.integrations import IntegrationStatus
-from app.constants.scouts import SCOUT_MAX_BOUND_TOOLS, SCOUT_TOOL_QUERY
+from app.constants.scouts import SCOUT_LEARN_VERSION, SCOUT_MAX_LEARN_TOOLS, SCOUT_TOOL_QUERY
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.hil_models import ToolReadOnlyVerdict
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -192,6 +194,14 @@ class TestWhichIntegrations:
 
         assert linear.handles == frozenset({"7b23", "dhruv", "d@x.io"})
         assert notes.handles == frozenset()
+        # The first account names the identity its $account placeholders fill from.
+        assert linear.account == {
+            "user_id": "7b23",
+            "username": "Dhruv",
+            "email": "D@x.io",
+            "team_name": "GAIA",
+        }
+        assert notes.account == {}
         accounts.assert_awaited_once_with(USER_ID)
 
     @pytest.mark.usefixtures("native")
@@ -325,6 +335,36 @@ class TestReadOnly:
             tool_fingerprint([list_open_tickets, create_ticket, purge_queue, fetch_digest]),
         )
 
+    async def test_posthog_connected_as_gaia_connects_it_has_a_tool_to_read_with(
+        self, mcp_client: MagicMock
+    ) -> None:
+        """Regression: PostHog read as "nothing GAIA can read" in every brief."""
+        # PostHog lists one exec tool, readOnlyHint false, unless the URL asks for split_writes.
+        posthog = get_integration_by_id("posthog")
+        assert posthog is not None
+        assert posthog.mcp_config is not None
+        posthog_url = posthog.mcp_config.server_url
+
+        def _posthog_tool(name: str, **annotations: bool) -> BaseTool:
+            command_tool = fetch_digest.model_copy(
+                update={"name": name, "description": f"PostHog {name}"}
+            )
+            return _annotated(command_tool, **annotations)
+
+        split = parse_qs(urlparse(posthog_url).query).get("split_writes") == ["true"]
+        mcp_client.ensure_connected.return_value = (
+            [
+                _posthog_tool("exec-read", readOnlyHint=True, destructiveHint=False),
+                _posthog_tool("exec-write", readOnlyHint=False, destructiveHint=True),
+            ]
+            if split
+            else [_posthog_tool("exec", readOnlyHint=False, destructiveHint=False)]
+        )
+
+        result = await scout_tools(USER_ID, "posthog")
+
+        assert list(result.read_only) == ["exec-read"]
+
     async def test_a_custom_mcp_tool_with_no_annotations_is_classified_by_its_shape(
         self, mcp_client: MagicMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -362,8 +402,9 @@ class TestReadOnly:
 
         assert list(result.read_only) == ["list_open_tickets"]
 
-    def test_the_fingerprint_is_the_hash_of_the_sorted_names(self) -> None:
-        names = b"create_ticket\nlist_open_tickets"
+    def test_the_fingerprint_is_the_hash_of_the_learn_version_and_the_sorted_names(self) -> None:
+        """A change to how apps are learned must relearn every app once, or old recipes live on."""
+        names = f"{SCOUT_LEARN_VERSION}\ncreate_ticket\nlist_open_tickets".encode()
 
         assert tool_fingerprint([list_open_tickets, create_ticket]) == (
             hashlib.sha256(names).hexdigest()
@@ -407,7 +448,7 @@ class TestBoundTools:
     async def test_exactly_at_the_ceiling_every_read_only_tool_is_bound_without_the_index(
         self,
     ) -> None:
-        read_only = _many(SCOUT_MAX_BOUND_TOOLS)
+        read_only = _many(SCOUT_MAX_LEARN_TOOLS)
 
         bound = await bound_tools(ScoutTools("linear", read_only, total=300, fingerprint="f"))
 
@@ -417,8 +458,9 @@ class TestBoundTools:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """GitHub bound its first 100 tools alphabetically and never saw notifications."""
-        read_only = _many(SCOUT_MAX_BOUND_TOOLS + 20)
-        ranked = ["create_x", "get_119", "get_7", *[f"get_{n}" for n in range(200)]]
+        last = SCOUT_MAX_LEARN_TOOLS + 19
+        read_only = _many(SCOUT_MAX_LEARN_TOOLS + 20)
+        ranked = ["create_x", f"get_{last}", "get_7", *[f"get_{n}" for n in range(200)]]
         store = _Store(ranked)
         monkeypatch.setattr(scout_tools_module, "get_catalog_store", AsyncMock(return_value=store))
         monkeypatch.setattr(
@@ -427,15 +469,15 @@ class TestBoundTools:
 
         bound = await bound_tools(ScoutTools("github", read_only, total=899, fingerprint="f"))
 
-        assert list(bound)[:3] == ["get_119", "get_7", "get_0"]
-        assert len(bound) == SCOUT_MAX_BOUND_TOOLS
+        assert list(bound)[:3] == [f"get_{last}", "get_7", "get_0"]
+        assert len(bound) == SCOUT_MAX_LEARN_TOOLS
         assert "create_x" not in bound
         assert store.searches == [(("composio-space",), SCOUT_TOOL_QUERY, 899)]
 
     async def test_a_custom_mcp_is_searched_under_its_url_namespace(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        store = _Store([f"get_{n}" for n in range(SCOUT_MAX_BOUND_TOOLS + 1)])
+        store = _Store([f"get_{n}" for n in range(SCOUT_MAX_LEARN_TOOLS + 1)])
         resolved = SimpleNamespace(mcp_config=SimpleNamespace(server_url="https://mcp.acme.io/mcp"))
         monkeypatch.setattr(scout_tools_module, "get_catalog_store", AsyncMock(return_value=store))
         monkeypatch.setattr(scout_tools_module, "get_subagent_by_id", {}.get)
@@ -448,7 +490,7 @@ class TestBoundTools:
         )
 
         await bound_tools(
-            ScoutTools(CUSTOM_MCP, _many(SCOUT_MAX_BOUND_TOOLS + 1), total=150, fingerprint="f")
+            ScoutTools(CUSTOM_MCP, _many(SCOUT_MAX_LEARN_TOOLS + 1), total=150, fingerprint="f")
         )
 
         assert store.searches[0][0] == (f"{CUSTOM_MCP}|https://mcp.acme.io/mcp|True",)
@@ -458,7 +500,7 @@ class TestBoundTools:
     async def test_a_custom_integration_with_no_mcp_config_is_searched_without_a_url(
         self, monkeypatch: pytest.MonkeyPatch, resolved: SimpleNamespace | None
     ) -> None:
-        store = _Store([f"get_{n}" for n in range(SCOUT_MAX_BOUND_TOOLS + 1)])
+        store = _Store([f"get_{n}" for n in range(SCOUT_MAX_LEARN_TOOLS + 1)])
         monkeypatch.setattr(scout_tools_module, "get_catalog_store", AsyncMock(return_value=store))
         monkeypatch.setattr(scout_tools_module, "get_subagent_by_id", {}.get)
         monkeypatch.setattr(IntegrationResolver, "resolve", AsyncMock(return_value=resolved))
@@ -469,7 +511,7 @@ class TestBoundTools:
         )
 
         await bound_tools(
-            ScoutTools(CUSTOM_MCP, _many(SCOUT_MAX_BOUND_TOOLS + 1), total=150, fingerprint="f")
+            ScoutTools(CUSTOM_MCP, _many(SCOUT_MAX_LEARN_TOOLS + 1), total=150, fingerprint="f")
         )
 
         assert store.searches[0][0] == (f"{CUSTOM_MCP}|None|True",)
@@ -486,7 +528,7 @@ class TestBoundTools:
 
         with pytest.raises(AppError) as raised:
             await bound_tools(
-                ScoutTools("github", _many(SCOUT_MAX_BOUND_TOOLS + 1), total=300, fingerprint="f")
+                ScoutTools("github", _many(SCOUT_MAX_LEARN_TOOLS + 1), total=300, fingerprint="f")
             )
 
         error = raised.value

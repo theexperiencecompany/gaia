@@ -11,6 +11,7 @@ from app.constants.briefing import BriefOutcome
 from app.db.repositories.signal_memory import signal_memory_repository
 from app.models.brief_item_models import ItemState
 from app.models.scout_models import (
+    LearnQuestion,
     PeopleRole,
     RememberedSignal,
     ScoutOutcome,
@@ -377,6 +378,15 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row(people=["Bo", "Ana"], people_role=PeopleRole.ASSIGNEE)
 
         assert changes(row, held) is None
+
+    def test_the_question_a_rows_call_answers_is_in_its_line(self) -> None:
+        row = self._row(question=LearnQuestion.BROKEN)
+        remembered = RememberedSignal(signal=row, memory=self._held(), previous=None)
+
+        [found] = app_signal_candidates([remembered], CLOCK)
+
+        assert found.detail is not None
+        assert "answers: what is broken or at risk" in found.detail
 
     def test_several_assignees_and_a_unitless_amount_read_plainly(self) -> None:
         held = self._held(last_assignees=["Ana", "Cy"], last_amount=3.0)

@@ -11,10 +11,26 @@ API_HOST_LABEL: Final[str] = "api"
 #: The flag an app sets on an archived item or on what holds it (GitHub: repository.archived).
 ARCHIVED_KEY: Final[str] = "archived"
 
-#: Graph steps a learn run may take; each tool call costs two (the model turn and the call).
-SCOUT_LEARN_RECURSION_LIMIT: Final[int] = 24
-#: Wall clock a learn run gets before it is abandoned as a skipped scout.
-SCOUT_LEARN_TIMEOUT: Final = timedelta(seconds=120)
+#: Part of every tool fingerprint: a change to how apps are learned relearns every app once.
+SCOUT_LEARN_VERSION: Final[str] = "questions-1"
+#: Read-only tools one learn shows the model; past it the tool index ranks them by the questions.
+SCOUT_MAX_LEARN_TOOLS: Final[int] = 80
+#: Calls one learn may keep across the five questions, and lookups it may run first.
+SCOUT_MAX_LEARN_CALLS: Final[int] = 8
+SCOUT_MAX_LEARN_LOOKUPS: Final[int] = 3
+#: Records of a lookup a fanned-out call runs over (one inbox, repo or server each).
+SCOUT_MAX_FAN_OUT: Final[int] = 5
+#: How much of a tool's description and of each argument's a learn shows the model.
+SCOUT_TOOL_CARD_CHARS: Final[int] = 300
+#: How much of a tool's arguments, all lines together, a card shows.
+SCOUT_ARGS_CARD_CHARS: Final[int] = 960
+#: How much of a command-style server's own tool listing a learn shows the model.
+SCOUT_LISTING_CHARS: Final[int] = 12_000
+#: What $since reaches back to, and what $in_7_days reaches ahead to.
+SCOUT_SINCE: Final = timedelta(days=1)
+SCOUT_AHEAD: Final = timedelta(days=7)
+#: What a learn's model call is metered and logged as (the agent learn's name, so usage history joins).
+SCOUT_LEARN_LABEL: Final[str] = "brief_scout"
 #: Wall clock one scout gets, learn or replay, before it is skipped so the next scout still runs.
 SCOUT_TURN_TIMEOUT: Final = timedelta(minutes=5)
 #: Scouts one brief runs at once; each holds an app connection, so the rest wait their turn.
@@ -31,25 +47,12 @@ REFRESH_SCOUTS_TASK: Final[str] = "refresh_scouts"
 SCOUTS_REFRESHED_KEY: Final[str] = "scouts:refreshed:v2:{user_id}"
 #: How long refreshed results wait for their brief; a brief that never came leaves them to expire.
 SCOUTS_REFRESHED_TTL: Final = timedelta(hours=1)
-#: Safety ceiling on read-only tools bound onto one learn run (provider caps sit near 128);
-#: past it the tools most relevant to SCOUT_TOOL_QUERY are bound.
-SCOUT_MAX_BOUND_TOOLS: Final[int] = 100
-#: What a learn run looks for, as the tool index is searched for it.
+#: What a learn looks for, as the tool index is searched for it: the five questions.
 SCOUT_TOOL_QUERY: Final[str] = (
-    "what needs my attention: my notifications, items assigned to me, review requests, "
-    "mentions, messages waiting on my reply, open tasks due soon or overdue, pending approvals"
+    "what needs me: notifications, items assigned to me, review requests, mentions, messages "
+    "waiting on my reply, approvals; what is failing, overdue or at risk; what changed; usage, "
+    "balance, quota and metrics; what is due or scheduled soon"
 )
-
-#: Rows of each list a learn run's model sees of a tool result: enough to read its shape and
-#: judge its items, never a whole backlog (one Linear list once read 337k chars into context).
-SCOUT_LEARN_SAMPLE_ROWS: Final[int] = 5
-#: Longest text value a learn run's model sees inside a sampled result.
-SCOUT_LEARN_SAMPLE_TEXT_CHARS: Final[int] = 300
-#: Longest result a learn run's model sees when it is not JSON.
-SCOUT_LEARN_SAMPLE_CHARS: Final[int] = 8000
-
-#: Longest one criterion a scout keeps; a learn run's longer text is cut, never stored whole.
-SCOUT_CRITERION_MAX_CHARS: Final[int] = 200
 
 #: Safety ceiling on signals one scout may hand the brief: a runaway list, not a quota.
 SCOUT_SIGNAL_CEILING: Final[int] = 50
@@ -72,15 +75,6 @@ SCOUT_PAGE_SIZE_ARGS: Final[frozenset[str]] = frozenset(
 SIGNAL_MEMORY_RETENTION: Final = timedelta(days=90)
 #: How recently an app must say an item was created for a brief to call its first sighting new.
 SIGNAL_NEW_WITHIN: Final = timedelta(days=1)
-
-#: What one user's scouts may spend in a UTC day before the rest are skipped. Scouts book
-#: here, never into the user's own allowance, so the brief writer is never starved by them.
-SCOUT_DAILY_COST_CEILING_USD: Final[float] = 0.05
-#: The tally counts whole micro-dollars, so concurrent increments add up exactly.
-SCOUT_SPEND_MICROS_PER_USD: Final[int] = 1_000_000
-#: Redis tally of that spend, in micro-dollars, per user per UTC day.
-SCOUT_SPEND_KEY: Final[str] = "scouts:spend:{user_id}:{day}"
-SCOUT_SPEND_TTL_SECONDS: Final[int] = 2 * 24 * 60 * 60
 
 #: A baseline read's tool, by the verbs its name carries, best first: what is new for the
 #: user, then a plain list, then a search, then a lookup. A name with none ranks last.
@@ -196,6 +190,3 @@ PERSON_ID_KEYS: Final[tuple[str, ...]] = ("id", "user_id", "login", "username", 
 
 #: Stored as a scout playbook's result brief: a scout is never narrated.
 SCOUT_RESULT_BRIEF: Final[str] = "Replayed without narration; its items become brief signals."
-
-#: What a learn run's graph is metered and logged as.
-SCOUT_AGENT_NAME: Final[str] = "brief_scout"
