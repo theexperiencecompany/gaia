@@ -26,6 +26,7 @@ from app.constants.todos import (
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
     SUB_TODO_PARENT_WAKE_DELAY,
+    THREAD_QUIET_DAYS,
     TodoActivityEvent,
     TodoCompleter,
     WaitingOn,
@@ -338,6 +339,7 @@ class TestACreateForACompletedRefReopensIt:
     async def test_it_reopens_the_refs_completed_todo_as_the_create(
         self, mock_repo, mock_deps, reopen
     ):
+        before = datetime.now(UTC)
         result = await TrackedTodoService.create_tracked_todo(
             USER_ID,
             "Sam wrote back",
@@ -377,7 +379,10 @@ class TestACreateForACompletedRefReopensIt:
         assert update.parent_todo_id is None
         assert update.scheduled_at == _NEXT_CHECK and update.waiting_on is WaitingOn.EVENT
         assert update.recurrence is None and update.due_date is None
-        assert update.expires_at is None
+        # Regression: reopening a mail thread cleared expires_at, so its created_at made it expire at once.
+        assert update.expires_at is not None
+        assert before + timedelta(days=THREAD_QUIET_DAYS) <= update.expires_at
+        assert update.expires_at <= datetime.now(UTC) + timedelta(days=THREAD_QUIET_DAYS)
         # A create that does not ask for it leaves the ref's todo writable, as a new one would.
         assert update.reads_only_from_apps is False
         # A reopen is a fresh start: no retries carried from before.
