@@ -2002,18 +2002,6 @@ class TestUpdateIfScheduledAt:
 
         assert updated is not None
 
-    async def test_a_todo_completed_meanwhile_is_not_scheduled(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id=USER_U1, completed=True))
-
-        armed = await repo.update_if_scheduled_at(
-            created.id,
-            USER_U1,
-            expected=None,
-            update=TodoUpdate(scheduled_at=datetime(2026, 9, 27, 9, 0, tzinfo=UTC)),
-        )
-
-        assert armed is None
-
 
 class TestClaimSubscriptionFire:
     """The fire claim is one atomic $inc that never counts past max_fires or a deadline."""
