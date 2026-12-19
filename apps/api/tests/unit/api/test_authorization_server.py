@@ -19,7 +19,11 @@ from app.api import authorization_server
 from app.api.authorization_server import authorization_server_routes
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.config.settings import settings
-from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
+from app.constants.connected_apps import (
+    AUTHORIZATION_SERVER_PATHS,
+    CONSENT_PAGE_PATH,
+    CONSENT_REQUEST_PARAM,
+)
 from app.core.app_factory import create_app
 from app.models.connected_app_models import (
     ConnectedAppAccess,
@@ -561,9 +565,8 @@ CLAUDE_CODE_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback
 class TestLoopbackRedirects:
     """RFC 8252 section 7.3: a loopback redirect matches its registration at any port."""
 
-    async def _authorize(
-        self, client: AsyncClient, redirect_uri: str, registered: list[str]
-    ) -> int:
+    async def _authorize(self, client: AsyncClient, redirect_uri: str, registered: list[str]) -> int:
+        """Ask /authorize; an accepted redirect must reach the consent page, never the app's callback."""
         row = client_row(
             CLAUDE_CODE,
             redirect_uris=registered,
@@ -584,6 +587,10 @@ class TestLoopbackRedirects:
                     "code_challenge_method": "S256",
                     "state": "s",
                 },
+            )
+        if response.status_code == 302:
+            assert response.headers["location"] == (
+                f"{settings.FRONTEND_URL}{CONSENT_PAGE_PATH}?{CONSENT_REQUEST_PARAM}=request-1"
             )
         return response.status_code
 
