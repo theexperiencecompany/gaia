@@ -1,5 +1,6 @@
 """The rotating refresh credential policy shared by devices and connected-app grants."""
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from enum import StrEnum
 import hashlib
@@ -9,9 +10,11 @@ import fakeredis.aioredis
 from pydantic import BaseModel
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy.ext.asyncio import AsyncTransaction
 
 from app.constants.refresh_credential import REFRESH_TOKEN_BYTES, REFRESH_TOKEN_RETRY_GRACE_SECONDS
 from app.db.redis import get_cache, serialize_any
+from app.db.unit_of_work import AfterCommitError, UnitOfWork
 from app.services import refresh_credential
 from app.services.refresh_credential import (
     CredentialRevoked,
@@ -280,3 +283,84 @@ class TestRetryRecordWireShape:
             "user_id": "user-of-c1",
             "new_token": rotated.refresh_token,
         }
+
+
+class _CommitLost(Exception):
+    pass
+
+
+def _failing_commit(before_raising: Callable[[], Awaitable[None]] | None = None):
+    """Make every unit's commit fail, after an optional side step; rollbacks run as usual."""
+    finish = UnitOfWork._finish
+
+    async def finish_or_fail(
+        unit: UnitOfWork, end: Callable[[AsyncTransaction], Awaitable[None]]
+    ) -> None:
+        if end is not AsyncTransaction.commit:
+            await finish(unit, end)
+            return
+        if before_raising is not None:
+            await before_raising()
+        raise _CommitLost
+
+    return patch.object(UnitOfWork, "_finish", finish_or_fail)
+
+
+class TestCommitFailure:
+    async def test_a_rotation_whose_commit_failed_leaves_no_retry_record(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        store, revoker = _store(_credential("c1", "old"))
+
+        with _failing_commit(), pytest.raises(_CommitLost):
+            await _rotate(store, "old", revoker)
+
+        assert await fake_redis.keys("*") == []
+        assert store.rows["c1"] == _credential("c1", "old")
+
+    async def test_a_failed_rotation_keeps_a_record_another_rotation_wrote_since(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        store, revoker = _store(_credential("c1", "old"))
+        key = f"{_PREFIX}{hash_refresh_token('old')}"
+        winner = {"device_id": "c1", "user_id": "user-of-c1", "new_token": "winner"}
+
+        async def another_rotation_writes() -> None:
+            await fake_redis.set(key, serialize_any(winner))
+
+        with _failing_commit(another_rotation_writes), pytest.raises(_CommitLost):
+            await _rotate(store, "old", revoker)
+
+        assert await get_cache(key) == winner
+
+    async def test_a_rotation_that_committed_keeps_its_record_when_an_after_commit_effect_fails(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        store, revoker = _store(_credential("c1", "old"))
+        run_effects = UnitOfWork._run_effects
+
+        async def effects_then_fail(unit: UnitOfWork) -> None:
+            await run_effects(unit)
+            raise AfterCommitError("side effects failed after commit", [RuntimeError("effect")])
+
+        with (
+            patch.object(UnitOfWork, "_run_effects", effects_then_fail),
+            pytest.raises(AfterCommitError),
+        ):
+            await _rotate(store, "old", revoker)
+
+        retried = await _rotate(store, "old", revoker)
+        assert store.rows["c1"].refresh_token_hash == hash_refresh_token(retried.refresh_token)
+        assert revoker.revoked_ids == []
+
+    async def test_a_failed_rotation_whose_record_redis_cannot_withdraw_still_raises_its_own_error(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        store, revoker = _store(_credential("c1", "old"))
+
+        with (
+            _failing_commit(),
+            patch.object(fake_redis, "pipeline", side_effect=RedisConnectionError("down")),
+            pytest.raises(_CommitLost),
+        ):
+            await _rotate(store, "old", revoker)
