@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
 from app.config.settings import settings
@@ -19,6 +20,7 @@ from app.constants.notifications import (
 )
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
+from app.models.conversation_log_models import NoticeLink
 from app.models.notification.notification_models import (
     ActionType,
     ChannelDeliveryStatus,
@@ -39,6 +41,7 @@ class ExternalPayload:
     text: str
     origin: str
     message_class: ProactiveMessageClass
+    links: tuple[NoticeLink, ...] = ()
 
 
 def _join_nonempty(*segments: str, sep: str = "\n") -> str:
@@ -47,19 +50,27 @@ def _join_nonempty(*segments: str, sep: str = "\n") -> str:
 
 
 def render_notification_text(notification: NotificationRequest) -> str:
-    """Return what a chat reads: the producer's message, else the title, body and links."""
+    """Return what a chat reads: the producer's message, else the title and body. Links go as buttons."""
     if notification.message is not None:
         return notification.message
     content = notification.content
-    app_url = settings.FRONTEND_URL.rstrip("/")
     title = content.title or ""
-    text = _join_nonempty(f"**{title}**" if title else "", content.body or "")
-    links = [
-        f"[{action.label}]({app_url}{action.config.redirect.url})"
-        for action in content.actions or []
+    return _join_nonempty(f"**{title}**" if title else "", content.body or "")
+
+
+def notification_links(notification: NotificationRequest) -> tuple[NoticeLink, ...]:
+    """Return the notification's redirect actions as the buttons a chat attaches under its text."""
+    app_url = settings.FRONTEND_URL.rstrip("/")
+    return tuple(
+        NoticeLink(label=action.label, url=_absolute(action.config.redirect.url, app_url))
+        for action in notification.content.actions or []
         if action.type == ActionType.REDIRECT and action.config.redirect
-    ]
-    return _join_nonempty(text, " · ".join(links), sep="\n\n") if links else text
+    )
+
+
+def _absolute(url: str, app_url: str) -> str:
+    """Return an app path as a link into the app; an absolute URL as it is."""
+    return url if urlsplit(url).scheme else f"{app_url}{url}"
 
 
 def notice_origin(notification: NotificationRequest) -> str:
@@ -93,6 +104,7 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
             text=render_notification_text(notification),
             origin=notice_origin(notification),
             message_class=notification.message_class,
+            links=notification_links(notification),
         )
 
     async def deliver(self, content: ExternalPayload, user_id: str) -> ChannelDeliveryStatus:
@@ -116,6 +128,7 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
                 text=content.text,
                 origin=content.origin,
                 message_class=content.message_class,
+                links=content.links,
             ),
         )
         if result is OutboundResult.PUBLISHED:
