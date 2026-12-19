@@ -210,8 +210,13 @@ async def call_executor(
     question = await question_answered_in_chat(user_id, conversation_id, said) if said else None
     # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
     confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
+    # A run resumed after the user approved its step redeems it; the ticket rides verbatim, like the request.
+    approved = base_configurable.get("approval_ticket")
+    asked_task = f"{task}\n\n{approved}" if approved else task
     composed_task = compose_executor_brief(
-        task if question is None else question_answered_brief(question.subject_name, task),
+        asked_task
+        if question is None
+        else question_answered_brief(question.subject_name, asked_task),
         acceptance_criteria,
         verbatim_request=base_configurable.get("user_request"),
         last_run=last_run,

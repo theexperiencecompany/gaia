@@ -1,6 +1,8 @@
 import { BrandIcon } from "@/components/seo/BrandIcon";
 import ComparisonTable from "@/components/seo/ComparisonTable";
-import type { BestHubConfigProps, BestHubRankedProps } from "./BestHubSections";
+import type { BestHubConfigProps } from "./BestHubSections";
+import type { HubEntry } from "./bestAssistantHubData";
+import { SponsoredTag } from "./PickCard";
 
 export function BestHubIntro({ config }: BestHubConfigProps) {
   return (
@@ -12,8 +14,8 @@ export function BestHubIntro({ config }: BestHubConfigProps) {
 
 export function BestHubTable({
   config,
-  ranked,
-}: BestHubConfigProps & BestHubRankedProps) {
+  entries,
+}: BestHubConfigProps & { readonly entries: readonly HubEntry[] }) {
   return (
     <section className="mb-16">
       <h2 className="mb-6 text-3xl font-semibold text-white">
@@ -65,22 +67,25 @@ export function BestHubTable({
             bestFor: config.gaiaBestFor,
             take: config.gaiaTake,
           },
-          ...ranked.map((pick, index) => ({
+          ...entries.map((entry, index) => ({
             rank: String(index + 2),
             assistant: (
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <BrandIcon
-                  name={pick.data.name}
-                  slug={pick.data.slug}
+                  name={entry.name}
+                  slug={entry.slug}
                   size={20}
                   loading={index === 0 ? "eager" : "lazy"}
                   decorative
                 />
-                <span>{pick.data.name}</span>
+                <span>{entry.name}</span>
+                {entry.sponsoredLabel && (
+                  <SponsoredTag label={entry.sponsoredLabel} />
+                )}
               </span>
             ),
-            bestFor: config.bestFor[pick.data.slug] ?? pick.data.tagline,
-            take: config.shortVersion[pick.data.slug] ?? pick.data.tagline,
+            bestFor: entry.bestFor,
+            take: entry.take,
           })),
         ]}
       />

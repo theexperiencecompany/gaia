@@ -1,7 +1,7 @@
 import { getLocale } from "next-intl/server";
 import { cache } from "react";
-import type { SponsoredPlacementData } from "@/components/seo/SponsoredPlacement";
 import { loadFeatureTranslations } from "@/i18n/loadFeatureTranslations";
+import type { SponsoredPlacementData } from "@/types/features/sponsoredTypes";
 import {
   type AlternativeData,
   getAllAlternatives,
@@ -28,7 +28,7 @@ type TranslationOverrides = Partial<
   /** Only the words change per locale; the sponsor, its link and logo come from the base entry. */
   readonly sponsoredPlacement?: Pick<
     SponsoredPlacementData,
-    "label" | "description"
+    "label" | "tagline" | "paragraphs" | "links"
   >;
 };
 

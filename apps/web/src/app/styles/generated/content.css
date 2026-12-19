@@ -97,11 +97,11 @@
 @source "../../../components/seo/JsonLd.tsx";
 @source "../../../components/seo/LinkCard.tsx";
 @source "../../../components/seo/PageBreadcrumbs.tsx";
+@source "../../../components/seo/PickCard.tsx";
 @source "../../../components/seo/ProseParagraphs.tsx";
 @source "../../../components/seo/RelatedAutomationsGrid.tsx";
 @source "../../../components/seo/RelatedComparisonsGrid.tsx";
 @source "../../../components/seo/SiteLink.tsx";
-@source "../../../components/seo/SponsoredPlacement.tsx";
 @source "../../../components/seo/VersusLogos.tsx";
 @source "../../../components/shared/accordionVariants.ts";
 @source "../../../components/shared/buttonVariants.ts";
