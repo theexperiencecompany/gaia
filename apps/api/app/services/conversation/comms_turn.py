@@ -244,6 +244,7 @@ def _stamp_workflow_run(configurable: AgentConfigurable, run: WorkflowRun) -> No
         isinstance(run.trigger.quiet_hours, QuietHoursBypass)
     )
     configurable["playbook_fallback"] = run.trigger.playbook_fallback
+    configurable["approval_ticket"] = run.trigger.approval_ticket
 
 
 def _analytics(said: list[UserMessage], fired: WorkflowRun | None) -> AnalyticsContext:

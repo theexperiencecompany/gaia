@@ -21,7 +21,8 @@
 #                            cannot reach are retried once (`test_impact.py
 #                            retry-scope` decides) and named in the verdict.
 #   shared-suite             Run libs/shared/py/tests (the unit-b slice's "after").
-#   contract-fuzz            Run the schemathesis API fuzz (integration's "after").
+#   contract-fuzz            Run the schemathesis API fuzz. A manual run only: ci.yml
+#                            dispatch with `contract_fuzz`, on the integration slice.
 #   flake-gate <cmd...>      Run a pytest command under pytest-rerunfailures: a
 #                            failure reruns once, and one that passes only on
 #                            the rerun fails a PR (warns in the queue/master).
@@ -286,7 +287,8 @@ cmd_shared_suite() {
 # Its own run, not a slice member: it boots a REAL server and must run serially
 # and isolated, and the slice runs exclude `-m schemathesis` (the plugin costs
 # ~2 s of import per xdist worker on lanes that never use it). It rides the
-# integration slice because that is the lane with the services up.
+# integration slice because that is the lane with the services up, and only a
+# workflow_dispatch with `contract_fuzz` runs it (locally: nx run api:test:schemathesis).
 # A fresh database makes the server embed the builtin catalog on CPU before it serves:
 # 130 tools took 223 s on a 4-vCPU runner (run 47527397702), the whole seed past 300 s.
 cmd_contract_fuzz() {

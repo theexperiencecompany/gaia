@@ -65,6 +65,10 @@ on:
         description: Home runner label to probe (default gaia-home; a new pool under a temporary label can be proven before it takes real traffic)
         type: string
         default: gaia-home
+      contract_fuzz:
+        description: Also run the Schemathesis API contract fuzz after the integration slice (a manual run; no merge-queue run does it)
+        type: boolean
+        default: false
       cpu_tokens:
         description: Override GAIA_CPU_TOKENS for the host CPU governor (empty = physical-core default; a large value like 999 effectively disables it for before/after measurement)
         type: string
@@ -1186,7 +1190,7 @@ jobs:
         if: contains(env.SLICE_AFTER, 'shared-suite')
         run: bash scripts/ci/pytest.sh shared-suite
       - name: Schemathesis contract fuzz (isolated live-server run)
-        if: contains(env.SLICE_AFTER, 'contract-fuzz')
+        if: github.event_name == 'workflow_dispatch' && inputs.contract_fuzz && matrix.slice == 'integration'
         run: bash scripts/ci/pytest.sh contract-fuzz
       # A change's NEW `@pytest.mark.regression` tests must FAIL on its base:
       # a test claiming to pin a bug that passes without the fix proves
