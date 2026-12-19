@@ -158,6 +158,10 @@ class WorkflowRow(Base):
             "NOT activated OR deactivated_at IS NULL", name="deactivated_at_only_while_off"
         ),
         CheckConstraint("user_id IS NOT NULL OR is_explore", name="owner_unless_explore"),
+        CheckConstraint(
+            "created_via IS DISTINCT FROM 'todo_requested' OR source_todo_id IS NOT NULL",
+            name="todo_workflow_has_its_todo",
+        ),
         CheckConstraint("gate_skipped_count >= 0", name="gate_skipped_count_not_negative"),
         Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
