@@ -483,9 +483,9 @@ async def _perform_action(
         TodoActivityEvent.TRIGGER_FIRED,
         f"{subscription.trigger_name} matched; action: {subscription.action.value}{note}",
     )
-    # Every fire on a mail-thread todo is an email on its thread, which restarts its quiet week.
-    await push_on_new_mail(todo, datetime.now(UTC))
     try:
+        # Every fire on a mail-thread todo is an email on its thread, which restarts its quiet week.
+        await push_on_new_mail(todo, datetime.now(UTC))
         match subscription.action:
             case SubscriptionAction.EXECUTE:
                 await _execute(
