@@ -340,7 +340,7 @@ def test_base_on_a_merge_group_is_the_queues_target_branch(repo: Path, tmp_path:
     _queue(repo)
 
     resolved, output = _base(
-        repo, tmp_path, _fake_gh(tmp_path, PARENT), MERGE_GROUP_BASE_REF="refs/heads/master"
+        repo, tmp_path, _fake_gh(tmp_path, PARENT), QUEUE_BASE_REF="refs/heads/master"
     )
 
     assert resolved == "master"
@@ -601,7 +601,7 @@ def test_base_rev_for_a_change_on_a_merge_group_is_the_commit_the_group_was_buil
 ) -> None:
     """Regression: regression-proof diffed a queued PR against master and charged it with #2288's tests."""
     ahead = _queue(repo)
-    env = {"GAIA_PR_BASE": "master", "MERGE_GROUP_BASE_SHA": ahead}
+    env = {"GAIA_PR_BASE": "master", "QUEUE_BASE_SHA": ahead}
 
     assert _run(repo, "base-rev", "--change", **env).stdout.strip() == ahead
     assert _run(repo, "base-rev", **env).stdout.strip() == "origin/master"

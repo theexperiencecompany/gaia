@@ -206,7 +206,7 @@ def test_only_a_master_push_the_queue_passed_skips_the_check_lanes(workflow: Wor
     ids = [s.get("id") for s in steps]
     assert ids.index("queue") < ids.index("tier") < ids.index("affected")
     queue = steps[ids.index("queue")]
-    assert queue["if"] == "github.event_name == 'push'"
+    assert queue["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/master'"
     assert queue["run"].startswith("python3 scripts/ci/verdict.py queue-verified ")
     affected = steps[ids.index("affected")]
     assert affected["env"]["CI_TIER"] == "${{ steps.tier.outputs.tier }}"

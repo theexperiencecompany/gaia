@@ -1135,11 +1135,18 @@ def test_a_sha_a_green_merge_group_run_checked_is_verified(
         "queue_run_url": f"https://github.com/{REPO}/actions/runs/41",
     }
     (asked,) = api.requests
-    assert {
-        "event": "merge_group",
-        "head_sha": MASTER_SHA,
-        "status": "success",
-    }.items() <= asked.query.items()
+    assert {"head_sha": MASTER_SHA, "status": "success"}.items() <= asked.query.items()
+    # No event filter: a gitea-mq batch is a push run, and must be found too.
+    assert "event" not in asked.query
+
+
+def test_a_sha_a_green_gitea_mq_batch_run_checked_is_verified(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    batch = _queue_run(id=42, event="push", head_branch="gitea-mq/batch/7")
+    api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": [batch]}))
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "42"
 
 
 @pytest.mark.parametrize(
@@ -1150,6 +1157,8 @@ def test_a_sha_a_green_merge_group_run_checked_is_verified(
         pytest.param([_queue_run(conclusion="cancelled")], id="cancelled-run"),
         pytest.param([_queue_run(head_sha="b" * 40)], id="other-sha"),
         pytest.param([_queue_run(event="push")], id="not-a-merge-group"),
+        pytest.param([_queue_run(event="push", head_branch="feat/x")], id="push-off-the-queue"),
+        pytest.param([_queue_run(event="push", head_branch="master")], id="the-master-push-itself"),
         pytest.param([_queue_run(head_repository={"full_name": "fork/gaia"})], id="other-repo"),
         pytest.param([_queue_run(head_repository=None)], id="no-head-repo"),
     ],

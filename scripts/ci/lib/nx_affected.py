@@ -484,7 +484,8 @@ def main() -> int:
         Path(target).write_text(json.dumps(task_files(selection)))
     published = outputs(
         selection,
-        os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
+        # CI_EVENT: ci.yml names a gitea-mq branch push merge_group (lib/github.py ci_event).
+        os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
         os.environ.get("GITHUB_REF_NAME"),
         os.environ.get("CI_TIER", ""),
     )

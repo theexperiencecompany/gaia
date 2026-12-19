@@ -83,12 +83,12 @@
 # ahead of it as well as its own.
 #
 # Env contract:
-#   base           MERGE_GROUP_BASE_REF (github.event.merge_group.base_ref, e.g.
+#   base           QUEUE_BASE_REF (github.event.merge_group.base_ref, e.g.
 #                  refs/heads/master; wins when set), PR_NUMBER (github.event.pull_request.number),
 #                  GITHUB_REPOSITORY, GITHUB_TOKEN (read-only
 #                  `contents`/`pull-requests` is enough), GITHUB_BASE_REF (the
 #                  fallback), GITHUB_OUTPUT (optional).
-#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF; with --change, MERGE_GROUP_BASE_SHA
+#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF; with --change, QUEUE_BASE_SHA
 #                  (github.event.merge_group.base_sha) first.
 #   files          GAIA_PR_BASE, GITHUB_BASE_REF, GITHUB_ACTIONS, NX_BASE (local).
 #   py-source      as `files`; also reads pyproject.toml from the repo root.
@@ -107,7 +107,7 @@ source "$(dirname "$0")/lib/log.sh"
 # `files` turns that into the full-scan sentinel exactly as before.
 cmd_base() {
 
-  local merge_group_ref="${MERGE_GROUP_BASE_REF:-}"
+  local merge_group_ref="${QUEUE_BASE_REF:-}"
   local resolved="${merge_group_ref#refs/heads/}"
 
   if [[ -z "$resolved" && -n "${PR_NUMBER:-}" ]]; then
@@ -171,8 +171,8 @@ cmd_base_rev() {
   # the PRs ahead in the queue; the default base is the target branch, which
   # makes those PRs part of the diff (right for scoping, wrong for a check
   # that must charge each PR only with its own tests).
-  if [[ "${1:-}" == "--change" && -n "${MERGE_GROUP_BASE_SHA:-}" ]]; then
-    base="$MERGE_GROUP_BASE_SHA"
+  if [[ "${1:-}" == "--change" && -n "${QUEUE_BASE_SHA:-}" ]]; then
+    base="$QUEUE_BASE_SHA"
   else
     base="$(_resolved_base)"
   fi
@@ -408,7 +408,7 @@ cmd_scoped() {
 # nx-set-shas reads the event payload, which names a stack's trunk, and on a
 # merge group would charge the PR with the group queued ahead of it.
 cmd_affected() {
-  local event="${GITHUB_EVENT_NAME:?GITHUB_EVENT_NAME is required}" base
+  local event="${CI_EVENT:-${GITHUB_EVENT_NAME:?GITHUB_EVENT_NAME is required}}" base
   # build.yml measures every event from nx-set-shas: a dispatched redeploy
   # ships what changed since the last good run, not every image.
   [[ "${1:-}" == "--since-last-success" ]] && event=push
