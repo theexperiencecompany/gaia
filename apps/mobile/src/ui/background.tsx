@@ -66,7 +66,7 @@ export function LandingBackground() {
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Image
         source={require("@/assets/images/landing-wallpaper.jpg")}
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, styles.wallpaper]}
         contentFit="cover"
       />
       <LinearGradient
@@ -74,7 +74,8 @@ export function LandingBackground() {
         style={styles.topFade}
       />
       <LinearGradient
-        colors={["rgba(0,0,0,0)", "#000000"]}
+        colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.55)", "rgba(0,0,0,0.96)"]}
+        locations={[0, 0.6, 1]}
         style={styles.bottomFade}
       />
     </View>
@@ -82,12 +83,13 @@ export function LandingBackground() {
 }
 
 const styles = StyleSheet.create({
+  wallpaper: { opacity: 0.8 },
   topFade: { position: "absolute", top: 0, left: 0, right: 0, height: "24%" },
   bottomFade: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    height: "26%",
+    height: "42%",
   },
 });
