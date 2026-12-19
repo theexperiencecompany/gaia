@@ -88,7 +88,7 @@ def operation_of(statement: object) -> str:
     """Name the gate a statement parks on: pg.<verb> <table>, or pg.sql for raw text."""
     if isinstance(statement, Insert | Update | Delete):
         verb = type(statement).__name__.lower()
-        return f"pg.{verb} {statement.table.name}"  # type: ignore[union-attr]
+        return f"pg.{verb} {statement.table.name}"
     if isinstance(statement, Select):
         tables = [table.name for table in statement.get_final_froms() if hasattr(table, "name")]
         return f"pg.select {tables[0]}" if tables else "pg.select"
@@ -255,7 +255,7 @@ class _Gate:
             return None
         if not connection.invalidated:
             raw = await connection.get_raw_connection()
-            self.backend_of[id(connection)] = raw.driver_connection.get_server_pid()  # type: ignore[union-attr]
+            self.backend_of[id(connection)] = raw.driver_connection.get_server_pid()
         pid = self.backend_of.get(id(connection))
         if pid is not None:
             self.world.backends.setdefault(name, set()).add(pid)
@@ -291,7 +291,7 @@ class _Gate:
         ) -> Result[tuple[object, ...]]:
             operation = operation_of(statement)
             if isinstance(statement, Insert | Update | Delete):
-                _written_tables.add(statement.table.name)  # type: ignore[union-attr]
+                _written_tables.add(statement.table.name)
             elif operation == "pg.sql":
                 _written_tables.update(table.name for table in metadata.sorted_tables)
             pid = await self.remember(connection)

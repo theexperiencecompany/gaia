@@ -41,7 +41,7 @@ class _Redis(GatedRedis):
     """Gate every command except pipelines: the commit's WATCH..EXEC is atomic by design."""
 
     def pipeline(self, *args: object, **kwargs: object) -> object:
-        return self._client.pipeline(*args, **kwargs)  # type: ignore[attr-defined]
+        return self._client.pipeline(*args, **kwargs)
 
 
 async def replay(behaviour: Behaviour) -> None:

@@ -96,7 +96,7 @@ def _answer(outcome: object) -> str:
     if isinstance(outcome, JSONResponse):
         return "created" if outcome.status_code == 201 else f"status {outcome.status_code}"
     if isinstance(outcome, HTTPException) and outcome.status_code == 403:
-        return "closed" if outcome.detail["code"] == REGISTRATION_CLOSED else str(outcome.detail)  # type: ignore[index]
+        return "closed" if outcome.detail["code"] == REGISTRATION_CLOSED else str(outcome.detail)
     return repr(outcome)
 
 

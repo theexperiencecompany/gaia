@@ -20,7 +20,7 @@ from tests.unit.workers.test_workflow_tasks import (
     _FirePatches,
     _make_workflow,
     _no_real_analytics,  # noqa: F401 -- the suite's autouse fixtures, which this module repeats
-    _onboarded_user,  # noqa: F401
+    _onboarded_user,  # noqa: F401 -- autouse fixture, active only when imported here
 )
 
 from app.db.redis import redis_cache

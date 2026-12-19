@@ -64,7 +64,7 @@ async def replay(behaviour: Behaviour) -> None:
             await scheduler.spawn(actor, wait_repository.keep(KEY, UPDATE))
         else:
             ctx = {"job_id": f"job-{actor}", "job_try": 1}
-            await scheduler.spawn(actor, wait_tasks.resume_waiter(ctx, USER, asks["first"].id))  # type: ignore[arg-type]
+            await scheduler.spawn(actor, wait_tasks.resume_waiter(ctx, USER, asks["first"].id))
 
     async with gated_postgres(scheduler) as db:
         with ExitStack() as stack:

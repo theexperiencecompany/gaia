@@ -54,7 +54,7 @@ def cancel_keeps_pro_until_expiry(scheduled: bool, payload_status_index: int) ->
     assert 0 <= payload_status_index < len(_PAYLOAD_STATUSES)
     scheduled = realize(scheduled)
     data = _data(scheduled=scheduled, payload_status=_PAYLOAD_STATUSES[payload_status_index])
-    desired = _cancelled_state(data)  # type: ignore[arg-type]
+    desired = _cancelled_state(data)
     assert desired.cancel_at_next_billing_date is scheduled
     if scheduled:
         assert "status" not in desired.model_fields_set
@@ -69,7 +69,7 @@ def equal_timestamp_is_not_stale(row_seconds: int, event_seconds: int, has_last:
     last = _EPOCH + timedelta(seconds=row_seconds) if has_last else None
     row = SimpleNamespace(last_event_at=last)
     event = SimpleNamespace(occurred_at=_EPOCH + timedelta(seconds=event_seconds))
-    stale = _is_stale(row, event)  # type: ignore[arg-type]
+    stale = _is_stale(row, event)
     assert stale == (has_last and event_seconds < row_seconds)
 
 
@@ -79,11 +79,11 @@ def plan_change_owes_nothing(quantity: int, amount: int) -> None:
     assert 0 <= amount <= 10**9
     data = _data(scheduled=False, payload_status="active")
     data.quantity, data.recurring_pre_tax_amount = realize(quantity), realize(amount)
-    changes: SubscriptionUpdate = _plan_changed_state(data)  # type: ignore[arg-type]
+    changes: SubscriptionUpdate = _plan_changed_state(data)
     assert not {"status", "cancel_at_next_billing_date"} & changes.model_fields_set
     event = SubscriptionEvent(
         kind=SubscriptionEventKind.PLAN_CHANGED,
         occurred_at=_EPOCH,
-        data=data,  # type: ignore[arg-type]
+        data=data,
     )
     assert _owed_by_transition(event, "user_1", changes) == []

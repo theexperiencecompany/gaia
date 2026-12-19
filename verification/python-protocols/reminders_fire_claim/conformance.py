@@ -71,7 +71,7 @@ class _World:
 
     async def deliver(self, task: ReminderDocument) -> TaskExecutionResult:
         await self.scheduler.gate("deliver")
-        if occurrence_stamp(FIRST) == occurrence_stamp(task.scheduled_at):  # type: ignore[arg-type]
+        if occurrence_stamp(FIRST) == occurrence_stamp(task.scheduled_at):
             self.delivered_first += 1
         return TaskExecutionResult(outcome=TaskOutcome.EXECUTED, message="ok")
 
@@ -105,7 +105,7 @@ async def replay(behaviour: Behaviour) -> None:
             await scheduler.step(job, OPERATION[step.action])
 
     async def check(state: dict[str, object]) -> None:
-        armed = 1 if occurrence_stamp(world.row.scheduled_at) == occurrence_stamp(FIRST) else 2  # type: ignore[arg-type]
+        armed = 1 if occurrence_stamp(world.row.scheduled_at) == occurrence_stamp(FIRST) else 2
         _expect("status", state["status"], world.row.status.value)
         _expect("armed", state["armed"], armed)
         _expect("delivered", state["delivered"], world.delivered_first)

@@ -47,7 +47,7 @@ def _remote(user_id: str, dodo_id: str) -> Subscription:
 
 async def _activate(user_id: str, dodo_id: str, webhook_id: str) -> None:
     delivery = _delivery(user_id)
-    delivery["data"]["subscription_id"] = dodo_id  # type: ignore[index]
+    delivery["data"]["subscription_id"] = dodo_id
     await payment_webhook_service.process_webhook(delivery, webhook_id)
 
 

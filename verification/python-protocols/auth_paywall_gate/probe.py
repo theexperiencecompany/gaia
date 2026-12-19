@@ -41,7 +41,7 @@ def build_app(user: AuthenticatedUser | None) -> FastAPI:
     app.add_middleware(EntitlementMiddleware)
 
     @app.middleware("http")
-    async def sign_in(request: Request, call_next):  # type: ignore[no-untyped-def]
+    async def sign_in(request: Request, call_next):
         request.state.user = user
         return await call_next(request)
 

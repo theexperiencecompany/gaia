@@ -94,8 +94,8 @@ async def _check(state: dict[str, object], db: PostgresWorld, scheduler: Schedul
     used = (await db.fetch("SELECT count(*) AS n FROM auth_invites WHERE used_at IS NOT NULL"))[0][
         "n"
     ]
-    _expect("committed users", SEEDED_USERS + int(state["users_n"]), users)  # type: ignore[call-overload]
-    _expect("committed credentials", 1 + int(state["creds_n"]), credentials)  # type: ignore[call-overload]
+    _expect("committed users", SEEDED_USERS + int(state["users_n"]), users)
+    _expect("committed credentials", 1 + int(state["creds_n"]), credentials)
     _expect("the invite is spent", state["spent"], used == 1)
     phases = state["phase"]
     assert isinstance(phases, dict)

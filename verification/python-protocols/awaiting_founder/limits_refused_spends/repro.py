@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 import fakeredis
 
 sys.path.insert(0, ".")
-import tests.offline_env  # noqa: F401
+import tests.offline_env  # noqa: F401 -- hermetic settings before any app import
 
 from app.api.v1.middleware.tiered_rate_limiter import (
     RateLimitExceededException,

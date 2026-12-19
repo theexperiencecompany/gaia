@@ -52,7 +52,7 @@ async def replay(behaviour: Behaviour) -> None:
 
 
 async def _check(state: dict[str, object], db: PostgresWorld, scheduler: Scheduler) -> None:
-    committed = int(state["committed"])  # type: ignore[call-overload]
+    committed = int(state["committed"])
     rows = await db.fetch("SELECT webhook_id FROM processed_webhooks")
     left = {row["webhook_id"] for row in rows}
     for webhook_id, rule in REMOVED_BY.items():
@@ -71,7 +71,7 @@ async def _check(state: dict[str, object], db: PostgresWorld, scheduler: Schedul
 def _gate(stage: str, at: object) -> str:
     """Name the gate the real purge parks on in a model stage, at RETENTIONS index at."""
     if stage == "delete":
-        return f"pg.delete {RETENTIONS[int(at)].table.__tablename__}"  # type: ignore[call-overload]
+        return f"pg.delete {RETENTIONS[int(at)].table.__tablename__}"
     return {"commit": "pg.commit", "rollback": "pg.rollback"}[stage]
 
 

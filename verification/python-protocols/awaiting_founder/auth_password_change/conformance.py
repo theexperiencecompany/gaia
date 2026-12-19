@@ -61,7 +61,7 @@ async def replay(behaviour: Behaviour) -> None:
         body = ChangePasswordRequest(
             current_password=PASSWORDS["P0"], new_password=PASSWORDS[NEW_OF[actor]]
         )
-        await scheduler.spawn(actor, change(_request(), body, user_id=user_id, _user=None))  # type: ignore[arg-type]
+        await scheduler.spawn(actor, change(_request(), body, user_id=user_id, _user=None))
 
     def which_password(password_hash: str) -> str:
         if password_hash not in identified:

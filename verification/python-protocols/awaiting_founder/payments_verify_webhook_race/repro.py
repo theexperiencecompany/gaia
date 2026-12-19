@@ -42,7 +42,7 @@ async def test_verify_loses_the_insert_race_and_raises(
     real_create = subscription_repository.create
 
     async def create_then_wait(document: object) -> object:
-        row = await real_create(document)  # type: ignore[arg-type]
+        row = await real_create(document)
         inserted.set()
         await release.wait()
         return row

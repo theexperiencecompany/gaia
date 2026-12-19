@@ -6,6 +6,12 @@ Why: a channel switched on or off that the user never chose sends a Telegram pin
 or silences one they wanted. The result feeds the notification router (orchestrator.py:226).
 """
 
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps" / "api"))
+import tests.offline_env  # noqa: F401 -- hermetic settings before any app import
+
 from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES
 from app.services.notification.channel_preferences import normalize_channel_preferences
 

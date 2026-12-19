@@ -29,7 +29,7 @@ GMAIL = "gmail_new_message"
 
 
 @pytest.fixture
-async def user_id(pg_engine: AsyncEngine) -> AsyncIterator[str]:  # noqa: ARG001
+async def user_id(pg_engine: AsyncEngine) -> AsyncIterator[str]:  # noqa: ARG001 -- requested so the schema exists first
     user = await user_repository.create(UserDocument(email=f"{new_object_id()}@example.com"))
     yield user.id
     await user_repository.delete(user.id)

@@ -53,7 +53,7 @@ async def test_two_paid_checkouts_two_active_rows_cancel_stops_one(
     user_id = await make_user(new_object_id())
     for n, dodo_id in enumerate(("sub_first", "sub_second")):
         delivery = _delivery(user_id)
-        delivery["data"]["subscription_id"] = dodo_id  # type: ignore[index]
+        delivery["data"]["subscription_id"] = dodo_id
         result = await payment_webhook_service.process_webhook(delivery, f"wh_{n}")
         print(f"activation {dodo_id}: {result.status}")
 
