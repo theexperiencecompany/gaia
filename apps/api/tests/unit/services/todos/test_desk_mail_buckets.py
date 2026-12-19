@@ -142,6 +142,7 @@ async def test_jev_is_asked_the_judgments_about_the_email_and_its_thread(
         Judgment.RELEVANT,
         Judgment.BULK,
         Judgment.NAMES_DEADLINE_OR_PERSON,
+        Judgment.ACCOUNT_NOTICE,
     ]
     assert sent["questions"] == {
         judgment.value: {

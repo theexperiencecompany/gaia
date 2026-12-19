@@ -81,6 +81,7 @@
     "category_meta_title": "{category}: GAIA frente a {count} herramientas",
     "category_meta_description": "GAIA comparado cara a cara con {count} herramientas de {category}: funciones, precios y dónde encaja cada una, para que elijas la adecuada.",
     "category_ai_assistants": "Asistentes de IA",
+    "category_self_hosted_ai": "IA autoalojada",
     "category_automation": "Automatización",
     "category_task_management": "Gestión de tareas",
     "category_project_management": "Gestión de proyectos",
