@@ -169,6 +169,13 @@ class TestRegisterDcrClient:
         ("http://localhost:5000/callback", "http://localhost/callback", True),
         ("https://localhost:5000/callback", "https://localhost/callback", False),
         ("http://app.example:5000/callback", "http://app.example/callback", False),
+        pytest.param(
+            "http://127.0.0.1:5000/callback;tenant=other",
+            "http://127.0.0.1:4000/callback;tenant=good",
+            False,
+            marks=pytest.mark.regression,
+        ),
+        ("http://127.0.0.1:5000/callback;tenant=good", "http://127.0.0.1/callback;tenant=good", True),
     ],
 )
 def test_only_a_loopback_http_redirect_matches_its_registration_at_any_port(

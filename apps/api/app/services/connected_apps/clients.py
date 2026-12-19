@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
 from http import HTTPMethod
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import anyio
 import httpx
@@ -279,13 +279,14 @@ def loopback_redirect_registered(redirect_uri: str, registered: Iterable[str]) -
 
     Native apps bind a free port at runtime, so a registration names the host and path only.
     """
-    asked = urlparse(redirect_uri)
+    # urlsplit keeps ;params in the path, so every part but the port must match.
+    asked = urlsplit(redirect_uri)
     if asked.scheme != "http" or not is_localhost_url(redirect_uri):
         return False
     return any(
         (candidate.scheme, candidate.hostname, candidate.path, candidate.query)
         == (asked.scheme, asked.hostname, asked.path, asked.query)
-        for candidate in map(urlparse, registered)
+        for candidate in map(urlsplit, registered)
     )
 
 
