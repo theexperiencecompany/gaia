@@ -59,6 +59,11 @@ class TestDismiss:
 
         assert len(kept) == 1
 
+    def test_words_that_are_the_whole_title_dismiss_it(self) -> None:
+        rules = [_rule(BriefPreferenceKind.DISMISS, "pay rent")]
+
+        assert without_dismissed([_item("Pay rent")], rules) == []
+
     def test_a_dismiss_for_another_app_leaves_this_one_alone(self) -> None:
         rules = [_rule(BriefPreferenceKind.DISMISS, "rent", app="linear")]
 
@@ -81,11 +86,8 @@ def test_the_learn_follows_its_apps_rules_and_the_composer_reads_them_all() -> N
 
 @pytest.fixture
 def apps(monkeypatch: pytest.MonkeyPatch) -> tuple[AsyncMock, AsyncMock]:
-    monkeypatch.setattr(
-        preferences,
-        "scout_integrations",
-        AsyncMock(return_value=[ScoutIntegration("slack", "Slack")]),
-    )
+    connected = [ScoutIntegration("slack", "Slack"), ScoutIntegration("linear", "Linear")]
+    monkeypatch.setattr(preferences, "scout_integrations", AsyncMock(return_value=connected))
     created = AsyncMock(side_effect=lambda doc: doc.model_copy(update={"id": "a" * 24}))
     dropped = AsyncMock(return_value=1)
     monkeypatch.setattr(brief_preferences_repository, "create", created)
@@ -106,6 +108,9 @@ async def test_a_reading_rule_relearns_its_app_at_the_next_prep(
         "DMs",
     )
     dropped.assert_awaited_once_with(USER_ID, "slack")
+    connected = preferences.scout_integrations
+    assert isinstance(connected, AsyncMock)
+    connected.assert_awaited_once_with(USER_ID)
 
 
 async def test_a_dismiss_never_relearns(apps: tuple[AsyncMock, AsyncMock]) -> None:
@@ -122,4 +127,19 @@ async def test_an_app_the_user_has_not_connected_is_refused_naming_the_ones_they
     with pytest.raises(AppError, match="no connected app is called Vercel") as refused:
         await set_rule(USER_ID, "Vercel", BriefPreferenceKind.HIDE, "deploys")
 
-    assert "Slack" in refused.value.why
+    assert (refused.value.why, refused.value.fix, refused.value.status_code) == (
+        "the user's connected apps are Slack, Linear",
+        "name one of those apps",
+        404,
+    )
+
+
+async def test_a_user_with_no_apps_is_told_they_have_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(preferences, "scout_integrations", AsyncMock(return_value=[]))
+
+    with pytest.raises(AppError) as refused:
+        await set_rule(USER_ID, "Slack", BriefPreferenceKind.HIDE, "bots")
+
+    assert refused.value.why == "the user's connected apps are none"
