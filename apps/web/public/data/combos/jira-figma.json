@@ -5,8 +5,8 @@
   "toolB": "Figma",
   "toolBSlug": "figma",
   "tagline": "Link Figma designs to Jira tickets and streamline design review workflows",
-  "metaTitle": "Figma Jira Integration: Attach Designs to Jira Tickets",
-  "metaDescription": "Connect Figma and Jira with the Figma for Jira app for design previews. GAIA handles the Jira side: issues with design links and alerts for designers.",
+  "metaTitle": "Figma Jira Integration: Add Figma Designs to Jira Tickets",
+  "metaDescription": "Install the Figma for Jira app from the Atlassian Marketplace, paste a frame link into an issue and get a live design preview. GAIA handles Jira. Setup steps.",
   "keywords": [
     "Jira Figma integration",
     "Jira Figma sync",

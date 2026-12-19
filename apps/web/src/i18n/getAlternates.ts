@@ -58,9 +58,12 @@ export function generateLocalizedPageMetadata(
   const { locale, ...pageOptions } = options;
   const metadata = generatePageMetadata(pageOptions);
   const alternates = getLocalizedAlternates(pageOptions.path, locale);
+  // Markdown variants are English, so only the English page advertises one.
+  const types =
+    locale === defaultLocale ? metadata.alternates?.types : undefined;
   return {
     ...metadata,
-    alternates,
+    alternates: { ...alternates, ...(types && { types }) },
     openGraph: { ...metadata.openGraph, url: alternates.canonical },
   };
 }

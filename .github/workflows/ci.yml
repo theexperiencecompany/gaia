@@ -540,6 +540,14 @@ jobs:
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'voice-agent:type-check') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'voice-agent:test')
         run: python3 scripts/ci/runner.py heal-venv .venv-voice-agent
 
+      # TLC, the TLA+ model checker the protocol models run on, is a Java program.
+      - name: Set up Java for TLC
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'verification-python-protocols:check')
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
       # Grafana's alert rules are managed objects, not Prometheus rule files; the
       # extractor derives a rule file from the single source of truth, then pint
       # checks the PromQL and promtool proves every rule fires under its trigger

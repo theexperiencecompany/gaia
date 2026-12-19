@@ -3,6 +3,10 @@ import type { Metadata } from "next";
 
 import JsonLd from "@/components/seo/JsonLd";
 import {
+  INBOX_ZERO_FAQS,
+  INBOX_ZERO_TRIAGE_STEPS,
+} from "@/features/landing/data/landingFaqs";
+import {
   generateBreadcrumbSchema,
   generateFAQSchema,
   generateHowToSchema,
@@ -21,6 +25,7 @@ export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
   path: "/inbox-zero-ai",
+  markdown: true,
   keywords: [
     "inbox zero AI",
     "AI email triage",
@@ -34,49 +39,6 @@ export const metadata: Metadata = generatePageMetadata({
     "smart inbox AI",
   ],
 });
-
-const faqs = [
-  {
-    question: "How do I get to inbox zero with AI?",
-    answer:
-      "Let the AI do the first pass. Connect Gmail and GAIA labels each email by urgency, drafts replies to the ones that need you, turns requests into tasks and archives what needs nothing, so what is left in your inbox is only what needs your decision.",
-  },
-  {
-    question: "Does GAIA read my emails?",
-    answer:
-      "Yes, that's how it triages them. GAIA reads the subject, sender, and body of each email to classify urgency and draft replies. On the self-hosted tier, this processing happens entirely on your own server. On the cloud tier, emails are processed securely and never used to improve our services. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy.",
-  },
-  {
-    question: "Can I customize how GAIA triages my inbox?",
-    answer:
-      "Yes. You can define custom rules in natural language, for example, 'anything from my investors is always urgent' or 'newsletters go straight to archive.' GAIA learns your preferences over time and applies them consistently.",
-  },
-  {
-    question: "Will GAIA accidentally delete important emails?",
-    answer:
-      "GAIA never deletes emails. It labels and archives, which means everything is still there, just organized. The archive operation in Gmail moves emails out of your inbox but keeps them fully accessible. You can always find an archived email via search.",
-  },
-  {
-    question: "Does this work with Google Workspace?",
-    answer:
-      "Yes. GAIA connects to Gmail via the official Google OAuth integration and works with both personal Gmail accounts and Google Workspace (formerly G Suite) accounts. Enterprise Workspace accounts may require admin approval for the OAuth connection.",
-  },
-];
-
-const triageSteps = [
-  {
-    name: "Connect your Gmail account",
-    text: "Authorize GAIA to access your Gmail via Google OAuth. This takes under 2 minutes and uses the official Google API, no password sharing, no third-party scraping.",
-  },
-  {
-    name: "Set your triage preferences",
-    text: "Tell GAIA in plain English which senders and topics are high priority, which are noise, and what your preferred reply style looks like. GAIA adapts to your preferences immediately.",
-  },
-  {
-    name: "Wake up to an organized inbox",
-    text: "GAIA runs your triage overnight (or in real-time during the day). You open your inbox to labeled, prioritized emails and drafted replies waiting for your approval.",
-  },
-];
 
 export default function InboxZeroAiPage() {
   const webPageSchema = generateWebPageSchema(
@@ -103,10 +65,10 @@ export default function InboxZeroAiPage() {
   const howToSchema = generateHowToSchema(
     "How to Reach Inbox Zero with GAIA AI",
     "Set up GAIA to automatically triage your Gmail inbox in three steps.",
-    triageSteps,
+    INBOX_ZERO_TRIAGE_STEPS,
   );
 
-  const faqSchema = generateFAQSchema(faqs);
+  const faqSchema = generateFAQSchema(INBOX_ZERO_FAQS);
 
   return (
     <>

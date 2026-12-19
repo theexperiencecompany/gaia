@@ -12,7 +12,8 @@
 # `exclude-newer-package = { name = "..." }` or `uv lock --exclude-newer ...`.
 exclude-newer = "3 days"
 # certifi releases are CA revocations (GHSA-6q48-6c7w-9gw2): a 3-day delay keeps a compromised root trusted
-exclude-newer-package = { certifi = false }
+# tla-python is our own release (github.com/theexperiencecompany/tla-py); exempt by the founder's decision on 2026-12-19
+exclude-newer-package = { certifi = false, tla-python = false }
 # crawl4ai declares patchright (a second Playwright driver, ~127 MB with its own
 # Node) for its UndetectedAdapter path only, imported lazily inside that path.
 # GAIA never builds an UndetectedAdapter; every launch goes through playwright.
@@ -600,6 +601,7 @@ unfixable = [
 # not a debugging leftover. The lint rules and the llm-stub both run as CLIs, and
 # wake-word training is a standalone ML pipeline outside the app entirely.
 "tools/**/*.py" = ["T20"]
+"verification/**/*.py" = ["T20"]  # the model checks run as a CLI; their verdicts and traces are printed output
 "libs/wake-word/**/*.py" = ["T20"]  # standalone ML pipeline outside the app; prints are its output
 "**/migrations/**/*.py" = ["INP001", "N999", "ANN"]  # migration runners are not namespace packages and skip annotations
 "**/__init__.py" = ["F401"]  # re-export modules intentionally re-export imported names
