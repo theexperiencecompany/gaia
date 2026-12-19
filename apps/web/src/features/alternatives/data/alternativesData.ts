@@ -7,12 +7,12 @@
  * SEO content out of handler.mjs.
  */
 
-import type { SponsoredPlacementData } from "@/components/seo/SponsoredPlacement";
 import {
   getAllFeatureEntries,
   getFeatureEntry,
   getFeatureSlugs,
 } from "@/lib/feature-data";
+import type { SponsoredPlacementData } from "@/types/features/sponsoredTypes";
 
 export interface AlternativeData {
   slug: string;

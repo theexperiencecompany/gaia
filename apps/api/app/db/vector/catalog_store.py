@@ -32,6 +32,7 @@ from langgraph.store.base import (
 from sqlalchemy import CursorResult, Select, delete, literal, select, tuple_, union_all
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.catalog import (
     CATALOG_EMBEDDINGS_PROVIDER,
@@ -40,7 +41,7 @@ from app.constants.catalog import (
     GEMINI_EMBEDDING_MODEL,
 )
 from app.constants.log_tags import LogTag
-from app.constants.memory import LOCAL_EMBEDDING_MODEL
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL
 from app.core.lazy_loader import providers
 from app.db.pgvector import cosine_similarity
 from app.db.postgresql import get_db_session
@@ -104,13 +105,14 @@ class CatalogEmbedder:
 
 
 async def catalog_embedder() -> CatalogEmbedder:
-    """Return the catalog embedder: Gemini with a Google key, else local fastembed."""
+    """Return the catalog embedder: the stub under sim, Gemini with a Google key, else local fastembed."""
     embeddings = cast(Embeddings, await providers.aget(CATALOG_EMBEDDINGS_PROVIDER))
-    model = (
-        GEMINI_EMBEDDING_MODEL
-        if isinstance(embeddings, RetryingGeminiEmbeddings)
-        else LOCAL_EMBEDDING_MODEL.name
-    )
+    if isinstance(embeddings, HostedEmbeddings):
+        model = HOSTED_EMBEDDING_MODEL.name
+    elif isinstance(embeddings, RetryingGeminiEmbeddings):
+        model = GEMINI_EMBEDDING_MODEL
+    else:
+        model = LOCAL_EMBEDDING_MODEL.name
     return CatalogEmbedder(model, embeddings)
 
 

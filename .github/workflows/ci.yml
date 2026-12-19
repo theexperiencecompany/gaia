@@ -61,6 +61,10 @@ on:
         description: Home runner label to probe (default gaia-home; a new pool under a temporary label can be proven before it takes real traffic)
         type: string
         default: gaia-home
+      contract_fuzz:
+        description: Also run the Schemathesis API contract fuzz after the integration slice (a manual run; no merge-queue run does it)
+        type: boolean
+        default: false
       cpu_tokens:
         description: Override GAIA_CPU_TOKENS for the host CPU governor (empty = physical-core default; a large value like 999 effectively disables it for before/after measurement)
         type: string
@@ -1169,7 +1173,7 @@ jobs:
         if: contains(env.SLICE_AFTER, 'shared-suite')
         run: bash scripts/ci/pytest.sh shared-suite
       - name: Schemathesis contract fuzz (isolated live-server run)
-        if: contains(env.SLICE_AFTER, 'contract-fuzz')
+        if: github.event_name == 'workflow_dispatch' && inputs.contract_fuzz && matrix.slice == 'integration'
         run: bash scripts/ci/pytest.sh contract-fuzz
       # A change's NEW `@pytest.mark.regression` tests must FAIL on its base:
       # a test claiming to pin a bug that passes without the fix proves
@@ -1418,7 +1422,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -la .coverage.*
-          uv run --frozen --package gaia --group dev coverage combine .coverage.unit-a .coverage.unit-b .coverage.integration .coverage.render .coverage.bridge .coverage.browser
+          uv run --frozen --package gaia --group dev coverage combine .coverage.unit-a .coverage.unit-b .coverage.integration .coverage.integration-runtime .coverage.bridge .coverage.browser
           uv run --frozen --package gaia --group dev coverage report --fail-under="$FAIL_UNDER" | tail -n 5
           echo "coverage gate: fail-under=$FAIL_UNDER (whole-suite runs only — PR lanes do not trace coverage)" >> "$GITHUB_STEP_SUMMARY"
           uv run --frozen --package gaia --group dev coverage xml -o coverage.xml
@@ -1555,9 +1559,14 @@ jobs:
           filter: ${{ !startsWith(runner.name, 'gaia-home-') && 'blob:none' || '' }}
           persist-credentials: false
       # A services shard installs through the composite that also brings up
-      # Postgres and Redis and exports USE_REAL_SERVICES=1.
+      # Postgres and Redis and exports USE_REAL_SERVICES=1. Its tests are only
+      # the unit and contract tiers (mutation_matrix.with_unit_mirror), and none
+      # of those reads node_modules or loads the embedding models.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
+        with:
+          node: "false"
+          restore-models: "false"
       # Any other shard installs the way the lint lanes do. No services are
       # started, so nothing claims a test-services lane.
       - uses: ./.github/actions/setup-uv

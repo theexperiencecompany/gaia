@@ -155,6 +155,7 @@ async def verify_user_integration(user_id: str, integration_id: str) -> Integrat
                 account=None,
                 newly_connected=doc.connected_at is None,
                 reconnected=doc.connected_at is not None,
+                primary_live=True,
             )
         )
     elif status == IntegrationStatus.EXPIRED and doc.status != IntegrationStatus.EXPIRED:

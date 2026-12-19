@@ -27,7 +27,7 @@ export default async function BestAssistantHub({
 }: {
   readonly config: BestHubConfig;
 }) {
-  const { ranked, listedComparisons, listedAlternatives } =
+  const { ranked, entries, listedComparisons, listedAlternatives } =
     await loadBestHubData(config);
 
   const pageUrl = `${siteConfig.url}${config.pagePath}`;
@@ -74,13 +74,10 @@ export default async function BestAssistantHub({
         <BestHubBreadcrumb config={config} />
         <BestHubHeader config={config} />
         <BestHubIntro config={config} />
-        <BestHubTable config={config} ranked={ranked} />
+        <BestHubTable config={config} entries={entries} />
         <BestHubPick config={config} />
         <BestHubUseCases sections={config.useCaseSections ?? []} />
-        <BestHubRunnersUp
-          ranked={ranked}
-          sponsoredPlacement={config.sponsoredPlacement}
-        />
+        <BestHubRunnersUp entries={entries} />
         <BestHubFaq config={config} />
         <BestHubComparisonLinks
           title={config.comparisonsTitle}
