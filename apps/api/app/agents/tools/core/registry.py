@@ -387,7 +387,7 @@ class ToolRegistry:
         # is argument-gated instead — see hil/policy.ARGUMENT_GATED_TOOLS.
         self._add_category(
             "account",
-            tools=[*account_tools.tools],
+            tools=account_tools.tools,
             risk=CategoryRisk(destructive_tools=set()),
         )  # pragma: no mutate -- closing paren is whitespace-only (AST-equivalent)
         self._add_category(

@@ -26,6 +26,7 @@ from app.models.scout_models import (
     Signal,
 )
 from app.models.user_models import UserDocument
+from app.services.briefing.preferences import learn_rules, rules_of
 from app.services.briefing.scouts.failure import failure_state
 from app.services.briefing.scouts.learn import learn_scout
 from app.services.briefing.scouts.recipes import adopt, store_learned
@@ -68,13 +69,19 @@ def utility(integration: ScoutIntegration) -> ScoutResult:
 
 
 async def learn(
-    user: UserDocument, integration: ScoutIntegration, tools: ScoutTools, *, private: bool = False
+    user: UserDocument,
+    integration: ScoutIntegration,
+    tools: ScoutTools,
+    rules: list[str],
+    *,
+    private: bool = False,
 ) -> ScoutResult:
     """Learn the app now; a learn that keeps no call leaves the scout broken until something changes.
 
-    private stores the recipe as the user's own: a relearn after their replay broke.
+    private stores the recipe as the user's own: a relearn after their replay broke. A learn
+    shaped by the user's rules is always their own, never shared.
     """
-    learned = await learn_scout(playbook_user(user), user.id, integration, tools)
+    learned = await learn_scout(playbook_user(user), user.id, integration, tools, rules)
     now = datetime.now(UTC)
     if learned.recipe is None:
         await scouts_repository.replace(
@@ -94,12 +101,17 @@ async def learn(
         )
         return unread(integration, AppState.BROKEN, learned.problem)
     recipe = learned.recipe
-    if private and recipe.user_id is None:
+    if (private or rules) and recipe.user_id is None:
         recipe = recipe.model_copy(update={"user_id": user.id})
     await store_learned(user.id, recipe)
     if recipe.watch is None:
         return utility(integration)
     return read(integration, ScoutOutcome.LEARNED, learned.signals)
+
+
+async def _rules_for(user: UserDocument, integration: ScoutIntegration) -> list[str]:
+    """Return the user's rules the app's learn follows."""
+    return learn_rules(await rules_of(user.id), integration.integration_id)
 
 
 async def _adopted(
@@ -169,8 +181,10 @@ async def _scouted(
     relearn: bool,
 ) -> ScoutResult:
     if relearn or scout is None or scout.tool_fingerprint != tools.fingerprint:
-        adopted = None if relearn else await _adopted(user, integration, tools)
-        return adopted if adopted is not None else await learn(user, integration, tools)
+        rules = await _rules_for(user, integration)
+        # A user whose rules shape what the app learns reads no one else's recipe: it ignores them.
+        adopted = None if relearn or rules else await _adopted(user, integration, tools)
+        return adopted if adopted is not None else await learn(user, integration, tools, rules)
     if scout.status is ScoutStatus.UTILITY:
         return utility(integration)
     if scout.status is ScoutStatus.BROKEN:
@@ -180,7 +194,9 @@ async def _scouted(
         log.warning(
             "briefing.scout_relearn", integration_id=integration.integration_id, reason=result.error
         )
-        return await learn(user, integration, tools, private=True)
+        return await learn(
+            user, integration, tools, await _rules_for(user, integration), private=True
+        )
     return result
 
 

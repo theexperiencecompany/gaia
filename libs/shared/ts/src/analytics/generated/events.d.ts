@@ -268,7 +268,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
-    "area": "notifications" | "preferences" | "custom_instructions" | "voice";
+    "area": "notifications" | "preferences" | "custom_instructions" | "voice" | "brief_app_rules";
   };
   "agent:question_answered": {
     "actor": "user" | "staff" | "agent";

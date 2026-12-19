@@ -30,6 +30,7 @@ from app.db.repositories.errors import AlreadyExistsError
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_pool_models import RunsPerDay, ThreadActivity
+from app.models.brief_preference_models import BriefAppPreferenceDocument
 from app.models.briefing_state_models import (
     BriefingStateDocument,
     BriefingWindDown,
@@ -648,3 +649,21 @@ class InMemoryUserIntegrations(Store):
             self.rows[index] = row.model_copy(update={"first_read_at": datetime.now(UTC)})
             return True
         return False
+
+
+class InMemoryBriefRules(Store):
+    """The rules the user set for their apps in chat."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[BriefAppPreferenceDocument] = []
+
+    async def list_for_user(
+        self,
+        user_id: str,
+        *,
+        sort: Sequence[tuple[str, int]] | None = None,
+        limit: int = 0,
+        skip: int = 0,
+    ) -> list[BriefAppPreferenceDocument]:
+        return _limited([r for r in self.rows if r.user_id == user_id][skip:], limit)

@@ -55,6 +55,7 @@ from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL, TodoCompleter
 from app.constants.user_activity import ActivityStatus
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.brief_preferences import brief_preferences_repository
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.conversations import conversation_repository
@@ -142,6 +143,7 @@ from tests.briefing_store_fakes import (
     InMemoryApprovalLedger,
     InMemoryBriefings,
     InMemoryBriefingState,
+    InMemoryBriefRules,
     InMemoryConversations,
     InMemoryEmailVerdicts,
     InMemoryPendingBriefItems,
@@ -637,6 +639,8 @@ class World:
     #: The question each waiting tracked todo's run asked the user (ask_user), by todo id.
     questions: dict[str, str] = field(default_factory=dict)
     integrations: InMemoryUserIntegrations = field(default_factory=InMemoryUserIntegrations)
+    #: The rules the user set in chat for how the brief reads their apps.
+    rules: InMemoryBriefRules = field(default_factory=InMemoryBriefRules)
     #: Links: the URL each minted link becomes, by (user, target type, target id).
     mint: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=BRIEF_LINK))
     notify: AsyncMock = field(
@@ -966,6 +970,7 @@ def _install_stores(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         (reminder_repository, w.reminders),
         (conversation_repository, w.conversations),
         (user_integration_repository, w.integrations),
+        (brief_preferences_repository, w.rules),
     ):
         install(monkeypatch, repository, fake)
 

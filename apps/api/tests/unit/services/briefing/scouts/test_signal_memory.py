@@ -286,6 +286,8 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
     # Linear was read by earlier briefs; Slack's learn is new.
     first_read = AsyncMock(side_effect=lambda _u, integration_id: integration_id == "slack")
     monkeypatch.setattr(scout_service, "record_first_read", first_read)
+    rules_of = AsyncMock(return_value=[])
+    monkeypatch.setattr(scout_service, "rules_of", rules_of)
     monkeypatch.setattr(
         scout_service,
         "remember",
@@ -300,6 +302,7 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         ("old", True),
         ("ENG-1", False),
     ]
+    rules_of.assert_awaited_once_with(USER_ID)
 
 
 class TestWhatChangedSinceTheLastBrief:
@@ -438,6 +441,7 @@ async def test_only_a_complete_replay_marks_its_unreturned_rows_gone(
     monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=[result]))
     monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=False))
     monkeypatch.setattr(scout_service, "remember", AsyncMock(return_value=[]))
+    monkeypatch.setattr(scout_service, "rules_of", AsyncMock(return_value=[]))
     monkeypatch.setattr(signal_memory_repository, "mark_gone", gone)
 
     await scout_service.scout_signals(UserDocument(email="user@example.com", id=USER_ID), NOW)
@@ -499,6 +503,7 @@ async def test_an_apps_first_read_ever_is_never_news_even_by_replay(
     ]
     monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=results))
     monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=True))
+    monkeypatch.setattr(scout_service, "rules_of", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         scout_service,
         "remember",

@@ -30,6 +30,7 @@ from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.models.user_models import UserDocument
+from app.services.briefing.preferences import rules_of, without_dismissed
 from app.services.briefing.scouts.memory import remember
 from app.services.briefing.scouts.metrics import record_scout_turn
 from app.services.briefing.scouts.redis_client import scouts_redis
@@ -171,7 +172,9 @@ async def scout_signals(user: UserDocument, now: datetime) -> ScoutSignals:
     refreshed = RefreshedScouts.model_validate_json(kept) if kept is not None else None
     results = refreshed.results if refreshed is not None else await run_scouts(user)
     seen = refreshed.fetched_at if refreshed is not None else now
-    remembered = await _remembered(user.id, results, seen)
+    remembered = without_dismissed(
+        await _remembered(user.id, results, seen), await rules_of(user.id)
+    )
     return ScoutSignals(remembered=remembered, results=results)
 
 

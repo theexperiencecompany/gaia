@@ -53,6 +53,8 @@ class PoolContext:
     unread: list[UnreadSource] = field(default_factory=list)
     #: Memory's note on who the reader is (where they live and work, what they use); "" when none.
     profile: str = ""
+    #: The rules the reader set in chat for their apps, one line each ("Slack: only DMs").
+    app_rules: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

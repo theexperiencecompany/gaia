@@ -30,6 +30,7 @@ from app.db.redis import redis_cache
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
 from app.models.brief_payload_models import UnreadSource
+from app.models.brief_preference_models import BriefAppPreferenceDocument, BriefPreferenceKind
 from app.models.payment_models import PlanType
 from app.models.playbook_models import ToolStep
 from app.models.scout_models import (
@@ -249,7 +250,7 @@ def scouts(
     monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> Iterator[Scouts]:
     s = Scouts()
-    s.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+    s.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
         signals=[_signal(integration, "learned-1")],
         recipe=_recipe(integration, fingerprint=tools.fingerprint),
     )
@@ -292,6 +293,8 @@ def scouts(
     monkeypatch.setattr(scout_recipes_repository, "find_shared", s.find_shared)
     monkeypatch.setattr(scout_recipes_repository, "get", s.get_recipe)
     monkeypatch.setattr(turn, "learn_scout", s.learn)
+    monkeypatch.setattr(turn, "rules_of", AsyncMock(return_value=[]))
+    monkeypatch.setattr(service, "rules_of", AsyncMock(return_value=[]))
     monkeypatch.setattr(replay, "watch", s.watch)
     monkeypatch.setattr(service, "activity_status_of", activity)
     monkeypatch.setattr(service, "is_paid", paid)
@@ -323,7 +326,7 @@ class TestReplayOrLearn:
         scouts.learn.assert_not_awaited()
 
     async def test_a_learn_that_finds_utility_says_so(self, scouts: Scouts) -> None:
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[],
             recipe=_recipe(integration, owner=None, watch=None),
         )
@@ -823,7 +826,7 @@ class TestSharedRecipes:
     async def test_a_learn_whose_calls_carry_none_of_the_users_data_is_shared(
         self, scouts: Scouts
     ) -> None:
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[], recipe=_recipe(integration, owner=None)
         )
 
@@ -844,6 +847,7 @@ class TestSharedRecipes:
             )
         ]
         monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
+        monkeypatch.setattr(service, "rules_of", AsyncMock(return_value=[]))
         monkeypatch.setattr(service, "record_first_read", AsyncMock(return_value=True))
         monkeypatch.setattr(
             service,
@@ -856,13 +860,66 @@ class TestSharedRecipes:
         assert [r.baseline for r in signals.remembered] == [True]
 
 
+class TestRulesKeepARecipePrivate:
+    @pytest.fixture
+    def only_my_issues(self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch) -> None:
+        rule = BriefAppPreferenceDocument(
+            user_id=USER_ID,
+            integration_id="linear",
+            kind=BriefPreferenceKind.ONLY,
+            rule="my issues",
+        )
+        monkeypatch.setattr(turn, "rules_of", AsyncMock(return_value=[rule]))
+
+    @pytest.mark.usefixtures("only_my_issues")
+    async def test_a_user_whose_rules_shape_the_learn_never_adopts_a_shared_recipe(
+        self, scouts: Scouts
+    ) -> None:
+        """Regression: a rule saved after a shared recipe existed was never read, so its WATCH added no read."""
+        scouts.recipes[_recipe_id("linear", "fp-1", None)] = _shared_recipe(LINEAR)
+
+        await service.run_scouts(USER)
+
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), ["only: my issues"])
+
+    @pytest.mark.usefixtures("only_my_issues")
+    async def test_a_recipe_learned_under_rules_is_the_users_own_never_shared(
+        self, scouts: Scouts
+    ) -> None:
+        """Regression: a recipe shaped by one user's rules entered shared storage for every user."""
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
+            signals=[], recipe=_recipe(integration, owner=None)
+        )
+
+        await service.run_scouts(USER)
+
+        assert set(scouts.recipes) == {_recipe_id("linear", "fp-1", USER_ID)}
+
+
 class TestWhatEachScoutIsHanded:
     async def test_a_learn_is_handed_the_user_their_tools_and_the_integration(
         self, scouts: Scouts
     ) -> None:
         await service.run_scouts(USER)
 
-        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools())
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), [])
+
+    async def test_a_learn_is_handed_only_its_own_apps_rules(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rules = [
+            BriefAppPreferenceDocument(
+                user_id=USER_ID, integration_id=app, kind=BriefPreferenceKind.ONLY, rule=rule
+            )
+            for app, rule in (("linear", "my issues"), ("slack", "DMs"))
+        ]
+        rules_of = AsyncMock(return_value=rules)
+        monkeypatch.setattr(turn, "rules_of", rules_of)
+
+        await service.run_scouts(USER)
+
+        rules_of.assert_awaited_once_with(USER_ID)
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), ["only: my issues"])
 
     async def test_a_user_with_no_profile_learns_as_nobody_in_utc(self, scouts: Scouts) -> None:
         bare = UserDocument(id=USER_ID, email="a@b.c", name=None, timezone=None)
@@ -1000,7 +1057,7 @@ class TestAppStates:
         """A replay that broke for this user may be their account, so its fix is never shared."""
         scouts.keep(_scout(LINEAR))
         scouts.watch.side_effect = PlaceholderError(message="no longer fits")
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[_signal(integration, "learned-1")],
             recipe=_shared_recipe(integration, fingerprint=tools.fingerprint),
         )
@@ -1011,8 +1068,26 @@ class TestAppStates:
         assert scouts.stored["linear"].recipe_id == _recipe_id("linear", "fp-1", USER_ID)
         assert _recipe_id("linear", "fp-1", None) not in scouts.recipes
 
+    async def test_a_relearn_after_a_broken_replay_follows_the_users_rules(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression: only the first learn of an app was handed the user's rules, never its relearn."""
+        rule = BriefAppPreferenceDocument(
+            user_id=USER_ID,
+            integration_id="linear",
+            kind=BriefPreferenceKind.ONLY,
+            rule="my issues",
+        )
+        monkeypatch.setattr(turn, "rules_of", AsyncMock(return_value=[rule]))
+        scouts.keep(_scout(LINEAR))
+        scouts.watch.side_effect = PlaceholderError(message="no longer fits")
+
+        await service.run_scouts(USER)
+
+        scouts.learn.assert_awaited_once_with(ADA, USER_ID, LINEAR, _tools(), ["only: my issues"])
+
     async def test_a_learn_that_reads_no_record_is_quiet(self, scouts: Scouts) -> None:
-        scouts.learn.side_effect = lambda user, user_id, integration, tools: Learned(
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, rules: Learned(
             signals=[], recipe=_recipe(integration, fingerprint=tools.fingerprint)
         )
 
