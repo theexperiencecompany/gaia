@@ -78,6 +78,7 @@ def pool_values(pool: FactPool) -> SlotValues:
         },
         counts={},
         series={s.id: series_figures(s) for s in pool.series},
+        unread=tuple(dict.fromkeys(source.app for source in pool.context.unread)),
     )
 
 

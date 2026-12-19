@@ -181,7 +181,7 @@ class TestTheVoice:
             " list them. GAIA's tracked work holds [[count:open_tracked]] open beside them."
         ) in world.writing.grounds.splitlines()
 
-    async def test_the_voice_is_held_to_what_recent_briefs_printed_of_every_kind(
+    async def test_the_voice_is_shown_what_recent_briefs_printed_of_every_kind(
         self, world: World
     ) -> None:
         world.briefs_read(
@@ -189,7 +189,7 @@ class TestTheVoice:
                 stored_brief(
                     date(2026, 10, 13),
                     BriefForm.EDITION,
-                    message="\n  Priya replied overnight.\nMore.",
+                    message="Good morning, Aryan.\n\n- Priya replied overnight.\n- More.",
                 ),
                 stored_brief(
                     date(2026, 10, 12), BriefForm.EDITION, BriefingKind.WEEKLY, message=None
@@ -200,14 +200,14 @@ class TestTheVoice:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.briefings.calls_to("list_recent").count(call(USER, limit=5)) == 1
-        assert world.writing is not None and world.writing.recent == RecentLines(
+        assert world.voice_prompt.call_args.kwargs["recent"] == RecentLines(
             headlines=["Your morning, sorted"] * 2,
             ledes=["Everything else is moving."] * 2,
             captions=["Onward."] * 2,
             openings=["Priya replied overnight."],
         )
 
-    async def test_a_retry_of_a_brief_that_never_went_out_is_not_held_to_its_own_draft(
+    async def test_a_retry_of_a_brief_that_never_went_out_is_not_shown_its_own_draft(
         self, world: World
     ) -> None:
         """Regression: a same-day retry was told it repeated the undelivered brief it replaces."""
@@ -226,7 +226,7 @@ class TestTheVoice:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        assert world.voice.await_count == 1
+        assert world.voice_prompt.call_args.kwargs["recent"].headlines == []
         assert world.stored().headline == VOICE["headline"]
 
     async def test_a_message_that_leaves_out_the_lead_is_sent_back_until_it_names_it(

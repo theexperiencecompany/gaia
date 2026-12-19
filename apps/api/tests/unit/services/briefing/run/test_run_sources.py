@@ -264,7 +264,7 @@ class TestSourcesReachTheBrief:
                 NOW,
             )
         ]
-        assert world.memories.calls_to("record_seen") == [call(USER, [LOGIN, DOCS], NOW)]
+        assert world.memories.calls_to("record_signals") == [call(USER, [LOGIN, DOCS], NOW)]
         assert [(m.external_id, m.times_shown) for m in world.memory] == [
             (LOGIN.external_id, 1),
             (DOCS.external_id, 1),

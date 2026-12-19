@@ -292,9 +292,9 @@ def group_lines(pool: FactPool) -> list[str]:
             group=group, app=pool.items[ids[0]].app, ids=", ".join(map(str, ids)), news=len(fresh)
         )
         moved = sum(pool.items[i].moved for i in fresh)
-        lines.append(
-            line + GROUP_CHANGES.format(new=len(fresh) - moved, moved=moved) if fresh else line
-        )
+        gone = sum(pool.items[i].gone for i in fresh)
+        counts = GROUP_CHANGES.format(new=len(fresh) - moved - gone, moved=moved, gone=gone)
+        lines.append(line + counts if fresh else line)
     return lines
 
 

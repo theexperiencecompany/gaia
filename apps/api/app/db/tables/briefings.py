@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
@@ -335,15 +336,37 @@ class SignalMemoryRow(Base):
         Text,
         comment="GAIA's own item holds an ItemState; an integration's item, the status its app shows",
     )
+    last_due_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_title: Mapped[str | None] = mapped_column(Text)
+    last_assignees: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    last_amount: Mapped[float | None] = mapped_column(Numeric(asdecimal=False))
+    changed_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="When the item's state, due date, title, assignees or amount last changed, as GAIA saw it",
+    )
+    gone_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="The first complete read of its app that no longer returned it; cleared when seen again",
+    )
+    gone_state: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         object_id(),
         one_of("last_state", members(ItemState), open_when="integration_id IS NOT NULL"),
+        one_of("gone_state", members(ItemState), open_when="integration_id IS NOT NULL"),
         UniqueConstraint(
             "user_id", "integration_id", "external_id", postgresql_nulls_not_distinct=True
         ),
         Index("ix_signal_memory_last_seen", "last_seen"),
+        Index(
+            "ix_signal_memory_user_id_gone_at",
+            "user_id",
+            "gone_at",
+            postgresql_where=text("gone_at IS NOT NULL"),
+        ),
     )
 
 

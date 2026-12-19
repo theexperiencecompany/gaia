@@ -7,12 +7,18 @@ expires (app/db/retention.py).
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, and_, or_, update as sql_update
+from sqlalchemy import ColumnElement, and_, case, or_, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, UserScopedPostgresRepository
 from app.db.tables.briefings import SignalMemoryRow
-from app.models.scout_models import Sighted, SignalMemoryDocument, SignalMemoryUpdate
+from app.models.scout_models import (
+    Sighted,
+    Signal,
+    SignalMemoryDocument,
+    SignalMemoryUpdate,
+    assignees_of,
+)
 from shared.py.ids import new_object_id
 
 
@@ -81,6 +87,78 @@ class SignalMemoryRepository(
                     "last_seen": statement.excluded.last_seen,
                 },
             )
+        )
+
+    async def record_signals(self, user_id: str, signals: Sequence[Signal], at: datetime) -> None:
+        """Remember each scout row as of at: its state, due date, title, assignees and amount.
+
+        changed_at moves to at when any of them differs from what memory held; a row seen again
+        is no longer gone. A row listed twice keeps its last sighting.
+        """
+        if not signals:
+            return
+        latest = {(s.integration_id, s.external_id): s for s in signals}
+        statement = pg_insert(SignalMemoryRow).values(
+            [
+                {
+                    "id": new_object_id(),
+                    "user_id": user_id,
+                    "integration_id": integration_id,
+                    "external_id": external_id,
+                    "first_seen": at,
+                    "last_seen": at,
+                    "last_state": signal.state,
+                    "last_due_at": signal.due_at,
+                    "last_title": signal.title,
+                    "last_assignees": assignees_of(signal),
+                    "last_amount": signal.amount,
+                }
+                for (integration_id, external_id), signal in latest.items()
+            ]
+        )
+        new = statement.excluded
+        tracked = ("last_state", "last_due_at", "last_title", "last_assignees", "last_amount")
+        moved = or_(
+            *(getattr(SignalMemoryRow, c).is_distinct_from(getattr(new, c)) for c in tracked)
+        )
+        await self._rowcount(
+            statement.on_conflict_do_update(
+                index_elements=[
+                    SignalMemoryRow.user_id,
+                    SignalMemoryRow.integration_id,
+                    SignalMemoryRow.external_id,
+                ],
+                set_={
+                    **{c: getattr(new, c) for c in tracked},
+                    "last_seen": new.last_seen,
+                    "changed_at": case((moved, new.last_seen), else_=SignalMemoryRow.changed_at),
+                    "gone_at": None,
+                    "gone_state": None,
+                },
+            )
+        )
+
+    async def mark_gone(
+        self, user_id: str, integration_id: str, read_at: datetime, at: datetime
+    ) -> int:
+        """Mark gone each of the integration's rows a complete read at read_at did not return; returns the count."""
+        return await self._rowcount(
+            sql_update(SignalMemoryRow)
+            .where(
+                SignalMemoryRow.user_id == user_id,
+                SignalMemoryRow.integration_id == integration_id,
+                SignalMemoryRow.last_seen < read_at,
+                SignalMemoryRow.gone_at.is_(None),
+            )
+            .values(gone_at=at, gone_state=SignalMemoryRow.last_state)
+        )
+
+    async def find_gone_since(self, user_id: str, since: datetime) -> list[SignalMemoryDocument]:
+        """Return the user's scout rows that went at or after since, oldest going first."""
+        return await self._find(
+            SignalMemoryRow.user_id == user_id,
+            SignalMemoryRow.gone_at >= since,
+            sort=[("gone_at", ASCENDING)],
         )
 
     async def mark_shown(self, user_id: str, signals: Sequence[Sighted], at: datetime) -> None:

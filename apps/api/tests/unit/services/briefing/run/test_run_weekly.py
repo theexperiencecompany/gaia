@@ -211,21 +211,16 @@ class TestAWeeklyDigest:
         assert world.voice.await_count == 1
         assert world.stored().lede == "The usual deck went out."
 
-    async def test_the_weekly_is_sent_back_for_a_line_a_recent_daily_printed(
-        self, world: World
-    ) -> None:
+    async def test_the_weekly_is_shown_the_lines_a_recent_daily_printed(self, world: World) -> None:
         """The weekly passed no recent lines and the daily read only dailies."""
         world.briefs_read(
             [stored_brief(date(2026, 10, 13), BriefForm.EDITION, headline="A good week")]
         )
-        world.replies = [weekly_reply(), weekly_reply(headline="A full week")]
 
         await run_brief(USER, BriefingKind.WEEKLY)
 
         assert world.briefings.calls_to("list_recent") == [call(USER, limit=5)]
-        assert world.writing is not None and world.writing.recent.headlines == ["A good week"]
-        assert world.voice.await_count == 2
-        assert world.stored().headline == "A full week"
+        assert world.weekly_prompt.call_args.kwargs["recent"].headlines == ["A good week"]
 
     async def test_gaias_week_is_recapped_from_its_own_work_and_mail_alone(
         self, world: World

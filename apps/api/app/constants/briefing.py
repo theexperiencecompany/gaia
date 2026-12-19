@@ -160,13 +160,19 @@ QUOTE_MAX_CHARS: Final[int] = 200
 #: What a candidate's source is when GAIA itself, not a connected app, produced it.
 GAIA_SOURCE: Final[str] = "gaia"
 GAIA_APP_NAME: Final[str] = "GAIA"
-# Longest render that fits (Chromium, real renderers, worst of 20 skin seeds): headline 3 lines
-# of gradient's 46px h1, the tightest family; lede 3 lines, caption 1, of the classic edition.
+# The voice's length guidance, never a rejection: a headline this long sets in 3 lines of
+# gradient's 46px h1, the tightest family; a longer one is set smaller (DECK_*).
 MAX_BRIEF_HEADLINE_CHARS: Final[int] = 52
 MAX_BRIEF_LEDE_CHARS: Final[int] = 247
 MAX_BRIEF_CAPTION_CHARS: Final[int] = 148
 # The message is a text, not a wall: about 20 short lines on the busiest day.
 MAX_BRIEF_MESSAGE_CHARS: Final[int] = 2700
+#: The most lines an edition sets its headline in before setting it smaller to fit.
+DECK_MAX_LINES: Final[int] = 3
+#: The smallest an edition sets a headline, as a share of its family's size; past it, more lines.
+DECK_MIN_SCALE: Final[float] = 0.6
+#: The marks a brief message may start a bullet with.
+MESSAGE_BULLETS: Final[frozenset[str]] = frozenset({"-", "•", "*"})
 # How many recent briefs' opening lines the model sees, so today's opens differently.
 RECENT_BRIEFS_RECALLED: Final[int] = 5
 #: Words that say how often something happens; the voice may use one only where a fact does.

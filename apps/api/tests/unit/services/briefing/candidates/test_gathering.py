@@ -70,7 +70,12 @@ CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ))
 @pytest.fixture(autouse=True)
 def memory(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     """Signal memory as Postgres holds it: nothing seen before unless a test says so."""
-    seams = {"find_for": AsyncMock(return_value=[]), "record_seen": AsyncMock()}
+    seams = {
+        "find_for": AsyncMock(return_value=[]),
+        "record_seen": AsyncMock(),
+        "record_signals": AsyncMock(),
+        "find_gone_since": AsyncMock(return_value=[]),
+    }
     for name, mock in seams.items():
         monkeypatch.setattr(signal_memory_repository, name, mock)
     return seams
@@ -217,6 +222,23 @@ class TestTheCalendarJoinsThePool:
 
         [event] = gathered.pool.values()
         assert (event.title, event.is_event, event.time) == ("Board call", True, "3:00 PM")
+
+
+class TestGoneRowsJoinThePool:
+    async def test_a_row_a_complete_read_found_gone_since_the_last_brief_is_named_by_its_app(
+        self, memory: dict[str, AsyncMock]
+    ) -> None:
+        gone = _shown("t-old", "Unread", 1, integration_id="gmail").model_copy(
+            update={"last_title": "Invoice from Acme", "gone_at": NOW}
+        )
+        memory["find_gone_since"].return_value = [gone]
+        sources = CandidateSources(TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [])
+
+        gathered = await gather_candidates(USER_ID, CLOCK, LAST_BRIEF, NOW, sources)
+
+        memory["find_gone_since"].assert_awaited_once_with(USER_ID, LAST_BRIEF)
+        [found] = gathered.pool.values()
+        assert (found.title, found.app, found.gone) == ("Invoice from Acme", "Gmail", True)
 
 
 class TestOwnTodosJoinThePool:
