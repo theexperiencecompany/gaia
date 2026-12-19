@@ -1,0 +1,102 @@
+{
+  "slug": "read-ai",
+  "name": "Read AI",
+  "domain": "read.ai",
+  "tagline": "AI meeting notetaker with Ada, an email-based assistant",
+  "description": "Read AI records and summarizes meetings on Google Meet, Zoom and Teams, and Ada is its assistant you email to schedule and follow up. GAIA does not record meetings; it is a proactive assistant for your inbox, calendar and workflows.",
+  "metaTitle": "Read AI Alternative: Inbox, Calendar and Workflows",
+  "metaDescription": "Read AI records and summarizes meetings; Ada schedules by email. GAIA sorts Gmail, moves meetings and runs workflows from chat. Compare features and pricing.",
+  "keywords": [
+    "Read AI alternative",
+    "Read.ai alternative",
+    "GAIA vs Read AI",
+    "Read AI vs GAIA",
+    "Read AI Ada alternative",
+    "AI meeting assistant alternative",
+    "AI assistant for meetings and email",
+    "self-hosted AI assistant"
+  ],
+  "intro": "Read AI is an AI meeting notetaker. It joins Google Meet, Zoom and Microsoft Teams meetings, writes summaries, transcripts and action items, and answers questions across your meetings, emails and messages with Ask Read. It also offers Ada, a digital-twin assistant you reach by email that can schedule time, organize your calendar, track follow-ups and update your CRM. GAIA is not built as a meeting recorder. It is a proactive assistant for the rest of the work: it moves meetings and checks your calendar from plain requests, sorts every new Gmail message, drafts replies, runs workflows when something happens in your tools and answers in chat on WhatsApp, Telegram and iMessage.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal AI assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "AI meeting notetaker with summaries, transcripts and action items; Ada is an assistant you email for scheduling, follow-ups and CRM updates"
+    },
+    {
+      "feature": "Calendar and scheduling",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests. A scheduled workflow can list overlapping meetings and propose which to move, and you approve. It does not auto-schedule a task list into time blocks",
+      "competitor": "Ada can schedule time and organize your calendar, resolve conflicts and set follow-up meetings, per Read AI's Ada page; Read's core job is capturing Meet, Zoom and Teams meetings"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk, ahead of the morning briefing. It never sends mail; drafts wait in Gmail. With Outlook, GAIA reads, searches and drafts on request",
+      "competitor": "Meeting summaries draw on your email and calendar; Ask Read answers across meetings, emails and messages; Ada reviews drafts with you before anything is sent"
+    },
+    {
+      "feature": "Proactive work and workflows",
+      "gaia": "Runs workflows on a schedule or when something happens in a connected app (a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket), plus a morning briefing of what needs your decision",
+      "competitor": "Action items route to tools such as Notion, Salesforce, HubSpot, Jira and Zapier; Ada can deliver scheduled updates and apply CRM updates"
+    },
+    {
+      "feature": "Meeting capture",
+      "gaia": "Not built as a meeting recorder; GAIA covers the calendar, email and follow-up work around meetings, with approval rules per tool in settings",
+      "competitor": "Works across Google Meet, Zoom and Microsoft Teams; Windows, macOS, Android and iPhone apps and a Chrome extension; mobile capture of in-person meetings"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of your preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "What is shared in meetings becomes context your team can search; Ada is described as learning from you"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "competitor": "Google Meet, Zoom, Teams, Gmail, Outlook, Slack, Google Calendar, Salesforce, HubSpot, Notion, Asana, Linear, Jira, Zapier; a Claude connector, a ChatGPT app and an MCP server"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "competitor": "Web, desktop and mobile apps and a Chrome extension; Ada works over email. A self-hosted version is not described on read.ai as of 2026-12-19; EU and CA hosting is listed on Enterprise+"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "competitor": "Free: $0 for 5 meetings a month. Pro $15 per user per month billed annually ($19.75 monthly); Enterprise $22.50 ($29.75 monthly); Enterprise+ $29.75 ($39.75 monthly). Ada pricing is not stated on read.ai as of 2026-12-19. Checked 2026-12-19"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
+    "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+    "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
+    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+  ],
+  "competitorAdvantages": [
+    "Captures meetings on Google Meet, Zoom, Teams and in person, with summaries, transcripts and action items, which GAIA does not do",
+    "Ada brings scheduling, follow-ups and CRM updates into an assistant you email, built on what Read hears in your meetings",
+    "A free plan with 5 meetings a month, paid plans from $15 per user per month billed annually, and a Claude connector, ChatGPT app and MCP server"
+  ],
+  "verdict": "Choose Read AI if you want meetings recorded, summarized and searchable, with an email assistant for scheduling and follow-ups built on that meeting context. Choose GAIA if you want help with the rest of the work: sorting your Gmail inbox each day, moving events from chat and running workflows when something happens in your tools.",
+  "faqs": [
+    {
+      "question": "Is Read AI better than GAIA for meeting notes?",
+      "answer": "Yes. Read AI joins Google Meet, Zoom and Microsoft Teams meetings and produces summaries, transcripts and action items, and it has apps for desktop and mobile. GAIA is not built as a meeting recorder, so for meeting notes Read AI is the better pick."
+    },
+    {
+      "question": "Can I self-host Read AI?",
+      "answer": "No self-hosted version of Read AI is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+    },
+    {
+      "question": "How much does Read AI cost compared with GAIA?",
+      "answer": "As of 2026-12-19, read.ai lists a free plan with 5 meetings a month, Pro at $15 per user per month billed annually ($19.75 monthly), Enterprise at $22.50 ($29.75 monthly) and Enterprise+ at $29.75 ($39.75 monthly). GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+    },
+    {
+      "question": "Can Ada replace an assistant like GAIA?",
+      "answer": "Ada is described as handling scheduling, follow-ups, CRM updates and surfacing context from past meetings, and you reach it by email at ada@read.ai; it only acts with your consent. GAIA instead sorts your Gmail inbox, runs workflows on events in your tools and answers in chat, but it does not record meetings. Which fits depends on whether your work starts in meetings or in your inbox."
+    }
+  ],
+  "relatedPersonas": [
+    "sales-professionals",
+    "executives",
+    "project-managers"
+  ]
+}

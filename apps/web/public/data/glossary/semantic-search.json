@@ -1,8 +1,8 @@
 {
   "slug": "semantic-search",
   "term": "Semantic Search",
-  "metaTitle": "Semantic Search: How It Differs from Keyword Search",
-  "metaDescription": "Semantic search finds results by meaning, not exact words. See how it differs from regular search, how embeddings make it work, and which tools GAIA searches.",
+  "metaTitle": "Semantic Search: Meaning vs Keyword Search Explained",
+  "metaDescription": "Semantic search finds results by meaning, so 'meeting about budget' can surface 'Q3 Financial Planning Discussion'. See how embeddings work.",
   "definition": "Semantic search is a search technique that understands the meaning and intent behind a query, returning results based on conceptual relevance rather than exact keyword matches.",
   "extendedDescription": "Traditional keyword search matches the exact words in your query against documents. Semantic search goes deeper by understanding what you mean. When you search for 'meeting about budget,' semantic search can find a document titled 'Q3 Financial Planning Discussion' because it understands these concepts are related. This is powered by vector embeddings that capture the meaning of text as numerical representations. Semantic search is more forgiving of different phrasing, handles synonyms naturally, and can find relevant results even when the exact terms do not appear in the document.",
   "keywords": [

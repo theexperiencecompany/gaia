@@ -55,7 +55,7 @@
   ],
   "slug": "openai-dots",
   "tagline": "Persistent help that stays in OpenAI's cloud.",
-  "whyPeopleLook": "Dots proves always-on help is useful. Users look for an alternative when they want the same persistence with open code: an assistant that remembers, connects to tools, and runs on infrastructure they control.",
+  "whyPeopleLook": "Dots proves always-on help is useful. Users look for an alternative when they want the same persistence with source-available code: an assistant that remembers, connects to tools, and runs on infrastructure they control.",
   "comparisonRows": [
     {
       "feature": "Core approach",
