@@ -1,0 +1,109 @@
+{
+  "slug": "mixmax",
+  "name": "Mixmax",
+  "domain": "mixmax.com",
+  "tagline": "Sales engagement and email outreach inside Gmail",
+  "description": "Mixmax is a Gmail extension for sales outreach: sequences, automated follow-ups, email tracking and meeting links. GAIA is a proactive personal assistant that triages your Gmail inbox into todos and drafts, manages your calendar and runs workflows across 37 integrations.",
+  "metaTitle": "Mixmax Alternative: AI Assistant for Inbox and Calendar",
+  "metaDescription": "Mixmax runs sales sequences from Gmail. GAIA triages your inbox into todos and drafts, manages your calendar and automates your apps. Compare pricing.",
+  "keywords": [
+    "Mixmax alternative",
+    "GAIA vs Mixmax",
+    "Mixmax vs GAIA",
+    "Mixmax pricing",
+    "Mixmax free alternative",
+    "Gmail sales sequences alternative",
+    "AI email assistant for Gmail",
+    "Mixmax replacement",
+    "AI assistant for email follow-ups"
+  ],
+  "intro": "Mixmax is a sales engagement tool that runs inside Gmail as a Chrome extension. Its pitch is turning outreach into relationships: sequences that send follow-ups on a schedule and stop when someone replies, open tracking, meeting links recipients can book from the email, and sequences that mix email, calls and LinkedIn. Email goes out from your own Gmail account, it works with or without a CRM, and it connects to Claude and ChatGPT. If your job is outbound sales, that is a clear fit. GAIA is a different kind of tool. It is a personal assistant for your own day rather than an outreach engine. Once Gmail is connected, its inbox desk goes through every new email each day, sorts it into reply, act, FYI or junk, turns replies and deadlines into todos and leaves drafts in Gmail. It also manages your calendar, writes a morning briefing and runs workflows when something happens in a connected app.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal assistant that works inside your real tools: email, calendar, todos and 37 integrations, on a schedule or when something happens",
+      "competitor": "Sales engagement tool inside Gmail: outreach sequences, automated follow-ups, tracking and meeting links"
+    },
+    {
+      "feature": "Who it is for",
+      "gaia": "One person's whole day: email, calendar and todos handled together by one assistant",
+      "competitor": "Individuals and teams of any size doing outreach, from \"teams of one\" to larger sales organizations, startups and agencies"
+    },
+    {
+      "feature": "Inbox handling",
+      "gaia": "Inbox desk goes through every new Gmail message each day and sorts it into reply (todo plus draft), act (todo on the email's deadline), FYI (a line in the briefing) or junk (counted only); urgent mail reaches you straight away",
+      "competitor": "Built around the emails you send out: tracking when recipients open mail and stopping sequences when they reply; sorting your incoming inbox is not described on mixmax.com"
+    },
+    {
+      "feature": "Follow-ups",
+      "gaia": "Turns emails that need action into todos with deadlines and drafts replies in Gmail; scheduled workflows run at times you set",
+      "competitor": "Sequences send follow-ups on a schedule and stop on reply; the site cites that 43% of replies come from a follow-up"
+    },
+    {
+      "feature": "Meetings and calendar",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve; connects Calendly and Cal.com",
+      "competitor": "Your availability is embedded in the email so recipients can book without back-and-forth"
+    },
+    {
+      "feature": "Automation and integrations",
+      "gaia": "Workflows start on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives; connects HubSpot, LinkedIn, Notion, Linear, Jira, Asana, Slack and any MCP server",
+      "competitor": "Works with or without a CRM, with Salesforce mentioned; connects to Claude and ChatGPT and promotes an MCP server; multichannel sequences cover email, calls and LinkedIn"
+    },
+    {
+      "feature": "Where you use it",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux), voice, and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+      "competitor": "Chrome extension for Gmail"
+    },
+    {
+      "feature": "Self-hosting",
+      "gaia": "Source-available (PolyForm Noncommercial). Self-host with Docker (8 GB RAM); free for personal and other noncommercial use only, a business needs an enterprise license",
+      "competitor": "No self-hosting option is stated on mixmax.com (as of 2026-12-19); the site lists Google auditing, GDPR and SOC 2 on every plan"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan",
+      "competitor": "Priced per user per month, billed yearly, by recipients per month: Free (50), $29 (100), $89 (1,500), $129 (3,000); 14-day trial at the 1,500 level (as of 2026-12-19)"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Handles the mail you receive: sorts the inbox each day and turns replies and deadlines into todos, with drafts waiting in Gmail",
+    "Manages your calendar from plain requests and connects Calendly and Cal.com",
+    "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
+    "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app, and self-host it for personal use",
+    "Pricing is not tied to a recipient count: one hosted Pro plan"
+  ],
+  "competitorAdvantages": [
+    "Purpose-built outreach: sequences that stop on reply, open tracking and multichannel steps with email, calls and LinkedIn",
+    "A free tier with 50 recipients a month, and a 14-day trial at the 1,500-recipient level with no credit card",
+    "Embedded booking links so prospects can pick a meeting time straight from the email",
+    "Salesforce support and a Claude and ChatGPT connection for sales workflows"
+  ],
+  "verdict": "Pick Mixmax if your job is outbound: you send sequences to prospects, need open tracking and automated follow-ups from Gmail, and want a free tier to start. Pick GAIA if you need help with your own inbox and schedule: sorting what arrives, turning it into todos and drafts, managing your calendar and running workflows across your apps.",
+  "faqs": [
+    {
+      "question": "Is Mixmax better than GAIA for email?",
+      "answer": "They cover different halves of email. Mixmax is built for the mail you send to prospects: sequences, follow-ups, tracking and meeting links. GAIA is built for the mail you receive: its inbox desk sorts each new Gmail message into reply, act, FYI or junk and turns the first two into todos with drafts waiting in Gmail. If you run outbound sales, Mixmax is the better fit. If your problem is keeping up with your own inbox, GAIA fits better."
+    },
+    {
+      "question": "Does Mixmax have a free plan?",
+      "answer": "Yes. Mixmax's pricing page (checked 2026-12-19) lists a free plan with 50 recipients a month and limited features. Paid plans are priced per user per month, billed yearly, by recipients: $29 for 100, $89 for 1,500 and $129 for 3,000. GAIA's hosted plan is paid only: one Pro plan at ${{PRO_MONTHLY_PRICE}} per month."
+    },
+    {
+      "question": "Can I self-host Mixmax?",
+      "answer": "mixmax.com does not state a self-hosting option as of 2026-12-19. GAIA can be self-hosted with Docker: it is source-available under PolyForm Noncommercial, free only for personal and other noncommercial use, and a business needs an enterprise license."
+    },
+    {
+      "question": "Can GAIA send follow-up sequences like Mixmax?",
+      "answer": "GAIA is not an outreach tool. It drafts replies in Gmail, turns emails that need action into todos with deadlines, and can run workflows on a schedule or when something happens in a connected app, such as a new Gmail message. For multi-step prospect sequences with open tracking, Mixmax is built for that job."
+    },
+    {
+      "question": "Does Mixmax work with Outlook?",
+      "answer": "Mixmax's homepage describes Gmail as its core environment, delivered through a Chrome extension, and does not mention Outlook. GAIA reads, searches and drafts in Outlook on request or in workflows and manages Outlook calendar events, though its automatic daily inbox desk is Gmail-only."
+    }
+  ],
+  "relatedPersonas": [
+    "sales-professionals",
+    "startup-founders",
+    "agency-owners"
+  ]
+}

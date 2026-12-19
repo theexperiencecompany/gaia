@@ -8,7 +8,10 @@ import SectionHeader from "@/features/landing/components/demo/founders-demo/Sect
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import PersonaSEOSection from "@/features/landing/components/sections/PersonaSEOSection";
 import NumberedSteps from "@/features/landing/components/shared/NumberedSteps";
-import { OPEN_SOURCE_FAQS, SELF_HOST_STEPS } from "./openSourceContent";
+import {
+  OPEN_SOURCE_FAQS,
+  SELF_HOST_STEPS,
+} from "@/features/landing/data/openSourceContent";
 
 const HOSTED_ASSISTANTS = [
   { key: "chatgpt", label: "ChatGPT" },

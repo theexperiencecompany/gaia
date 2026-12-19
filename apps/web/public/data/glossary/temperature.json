@@ -1,8 +1,8 @@
 {
   "slug": "temperature",
   "term": "Temperature (AI)",
-  "metaTitle": "What Is Temperature in AI? Which LLM Setting to Use",
-  "metaDescription": "Temperature controls how random an LLM's word choices are. See which values suit extraction, reply drafting, and brainstorming, and if you can tune GAIA's.",
+  "metaTitle": "What Is Temperature in AI: Values for Each Task",
+  "metaDescription": "Temperature sets how random an LLM's word choices are. Use 0.0-0.3 for extraction, 0.3-0.7 for reply drafting, 0.7-1.0 for brainstorming. GAIA runs at 0.1.",
   "definition": "Temperature is a parameter in language model inference that controls the randomness of token selection — higher temperatures produce more varied and creative outputs, while lower temperatures produce more consistent and deterministic responses.",
   "extendedDescription": "When an LLM generates text, it calculates a probability distribution over possible next tokens. Temperature scales this distribution before sampling. At temperature 0, the model always picks the highest-probability token (greedy decoding), producing deterministic output. At higher temperatures (0.7-1.0), the model samples from a wider distribution, introducing variety and occasionally surprising, or incorrect, outputs.\n\nTemperature is a dial between creativity and consistency. For tasks requiring factual accuracy, summarizing an email, extracting tasks from a meeting, low temperature (0.0-0.3) is preferred. For tasks requiring creativity, brainstorming, writing varied copy, generating names, higher temperature (0.7-1.0) produces more interesting results.\n\nRelated parameters include top-p (nucleus sampling), which limits sampling to the top probability mass, and top-k, which limits sampling to the top k tokens. Together, these parameters give developers fine-grained control over output characteristics.\n\nMost AI assistant APIs expose temperature as a configurable parameter. GAIA keeps a low default temperature of 0.1 for almost everything, so triage, extraction and tool calls stay consistent.",
   "keywords": [

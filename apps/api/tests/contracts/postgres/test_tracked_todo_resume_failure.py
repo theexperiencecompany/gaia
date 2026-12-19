@@ -12,7 +12,7 @@ from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.todos import todo_repository
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import TodoDocument, TodoUpdate
-from app.services.tracked_todo_service import TrackedTodoService, tracked_todo_service
+from app.services.tracked_todo_service import tracked_todo_service
 from shared.py.ids import new_object_id
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -54,9 +54,8 @@ async def test_a_resume_whose_rearm_fails_leaves_the_todo_paused_for_the_retry(
 
     with (
         patch.object(todo_repository, "update", update_refusing_a_repause),
-        patch.object(
-            TrackedTodoService,
-            "schedule_execution",
+        patch(
+            "app.services.tracked_todo_service.schedule_execution",
             AsyncMock(side_effect=ConnectionError("redis")),
         ),
         pytest.raises(ExceptionGroup),
