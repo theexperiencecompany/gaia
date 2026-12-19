@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolCall, ToolMessage
+from pydantic import JsonValue
 
 from app.models.playbook_models import ForEachStep, ToolStep, is_ask_slot, is_time_slot
 from app.models.workflow_execution_models import parse_result
@@ -50,6 +51,60 @@ def learn_calls(messages: Sequence[BaseMessage]) -> list[LearnCall]:
                     )
                 )
     return calls
+
+
+def recorded_steps(
+    steps: Sequence[ToolStep | ForEachStep], calls: Sequence[LearnCall]
+) -> list[ToolStep | ForEachStep]:
+    """Return the steps, each naming an operation no call ran replaced by the recorded call that ran it.
+
+    A wrapper server (PostHog's exec-read) runs every operation through one tool, and a report may
+    name the operation instead of that tool. The call it means carries the operation's name and
+    every key and value the step gives. Each call answers one step: the step fewest calls could
+    answer picks first, each taking the last one left; the call freezes exactly as recorded.
+    """
+    ran = {call.tool_name for call in calls}
+    carrying = {
+        position: _carrying(step, calls)
+        for position, step in enumerate(steps)
+        if step.tool not in ran and isinstance(step, ToolStep)
+    }
+    taken: set[int] = set()
+    chosen: dict[int, LearnCall] = {}
+    for position in sorted(carrying, key=lambda p: len(carrying[p])):
+        left = [index for index in carrying[position] if index not in taken]
+        if left:
+            taken.add(left[-1])
+            chosen[position] = calls[left[-1]]
+    return [
+        ToolStep(id=step.id, tool=chosen[position].tool_name, args=dict(chosen[position].args))
+        if position in chosen
+        else step
+        for position, step in enumerate(steps)
+    ]
+
+
+def _carrying(step: ToolStep, calls: Sequence[LearnCall]) -> list[int]:
+    """Return the indexes of the calls whose args carry the step's operation and every arg it gives."""
+    needles = [step.tool, *_arg_needles(step.args)]
+    return [
+        index
+        for index, call in enumerate(calls)
+        if all(needle in json.dumps(call.args) for needle in needles)
+    ]
+
+
+def _arg_needles(args: Mapping[str, JsonValue]) -> list[str]:
+    """Return each arg's name and scalar value as it reads inside JSON text.
+
+    A nested value is matched by its name alone: a wrapper re-renders it in its own spacing.
+    """
+    scalars = [
+        value if isinstance(value, str) else json.dumps(value)
+        for value in args.values()
+        if not isinstance(value, Mapping | list)
+    ]
+    return [*args, *scalars]
 
 
 def freeze_sources(
