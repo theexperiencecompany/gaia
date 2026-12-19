@@ -30,3 +30,6 @@ export const CONNECT_RUNNERS = [
   "source",
 ] as const;
 export type ConnectRunner = (typeof CONNECT_RUNNERS)[number];
+
+/** GAIA's pointer fades out once it has not pointed anywhere for this long. */
+export const LIVE_CURSOR_IDLE_MS = 4000;

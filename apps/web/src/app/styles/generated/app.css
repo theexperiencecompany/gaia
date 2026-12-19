@@ -488,6 +488,7 @@
 @source "../../../features/briefing/utils/preparedEdition.ts";
 @source "../../../features/briefing/utils/stampSheet.ts";
 @source "../../../features/browser/api/browserApi.ts";
+@source "../../../features/browser/components/AgentCursor.tsx";
 @source "../../../features/browser/components/BrowserStatusChip.tsx";
 @source "../../../features/browser/components/BrowserTaskHistory.tsx";
 @source "../../../features/browser/components/ConnectBrowserBanner.tsx";

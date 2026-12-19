@@ -54,6 +54,7 @@ from app.browser_host.irreversible import (
 from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
 from app.browser_host.sandbox_wire import (
     CALL_FUNCTION_METHOD,
+    MOUSE_PRESSED,
     REFUSAL_KEY,
     RefusalKind,
     RefusalNote,
@@ -66,7 +67,7 @@ JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-ti
 CDP_REFUSED_CODE = -32000
 #: What V8 says when a side-effect-free evaluation would have changed something.
 _SIDE_EFFECT_ERROR = "EvalError: Possible side-effect in debug-evaluate"
-_PRESS_EVENTS = frozenset({"mousePressed"})
+_PRESS_EVENTS = frozenset({MOUSE_PRESSED})
 _TYPING_KEY_EVENTS = frozenset({"keyDown", "rawKeyDown", "char"})
 _ENTER_KEYS = frozenset({"Enter", "NumpadEnter"})
 _LINE_BREAKS = "\r\n"

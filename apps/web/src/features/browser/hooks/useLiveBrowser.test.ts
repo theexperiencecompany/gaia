@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LIVE_VIEW_SESSION_GONE_CLOSE_CODE } from "../constants";
+import {
+  LIVE_CURSOR_IDLE_MS,
+  LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
+} from "../constants";
 import { useLiveBrowser } from "./useLiveBrowser";
 
 class FakeSocket {
@@ -65,5 +68,59 @@ describe("useLiveBrowser", () => {
     expect(onDropped).not.toHaveBeenCalled();
     expect(FakeSocket.opened).toHaveLength(1);
     expect(result.current.status).toBe("closed");
+  });
+
+  it("turns the agent's pointer into page fractions once a frame has told it the page size", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1?t=a", false),
+    );
+    const socket = FakeSocket.opened[0];
+    const say = (message: object) =>
+      act(() =>
+        socket.onmessage?.({
+          data: JSON.stringify(message),
+        } as MessageEvent<string>),
+      );
+
+    expect(result.current.cursor).toBeNull();
+    say({ type: "frame", data: "", cssWidth: 1000, cssHeight: 500 });
+    say({ type: "cursor", x: 250, y: 100, clicks: 2, pressed: true });
+
+    expect(result.current.cursor).toEqual({
+      x: 0.25,
+      y: 0.2,
+      clicks: 2,
+      pressed: true,
+    });
+  });
+
+  it("drops the pointer once GAIA has not pointed for a while, and not before", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1?t=a", false),
+    );
+    const socket = FakeSocket.opened[0];
+    const point = () =>
+      act(() =>
+        socket.onmessage?.({
+          data: JSON.stringify({
+            type: "cursor",
+            x: 10,
+            y: 10,
+            clicks: 0,
+            pressed: false,
+          }),
+        } as MessageEvent<string>),
+      );
+
+    point();
+    act(() => vi.advanceTimersByTime(LIVE_CURSOR_IDLE_MS - 1));
+    expect(result.current.cursor).not.toBeNull();
+
+    point();
+    act(() => vi.advanceTimersByTime(LIVE_CURSOR_IDLE_MS - 1));
+    expect(result.current.cursor).not.toBeNull();
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current.cursor).toBeNull();
   });
 });
