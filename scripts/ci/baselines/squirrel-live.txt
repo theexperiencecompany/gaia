@@ -17,7 +17,6 @@ score:Security=96
 *	perf/total-byte-weight/total-byte-weight
 *	security/csp/csp-missing
 /ai-assistant-that-can-see-your-screen	content/keyword-stuffing/keyword-stuffing	screen
-/ai-assistant-that-uses-your-computer	content/keyword-stuffing/keyword-stuffing	browser
 /alternative-to/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /alternative-to/akiflow	content/keyword-stuffing/keyword-stuffing	tasks
 /alternative-to/asana	content/keyword-stuffing/keyword-stuffing	asana
