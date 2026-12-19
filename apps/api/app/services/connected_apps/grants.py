@@ -172,32 +172,22 @@ async def rotate(refresh_token: str) -> RotatedCredential:
     revoked credential or a revoked or idle grant. RetryRecordNotStored leaves the credential
     and token untouched, so it is a temporary failure to retry, never an invalid token.
     """
-    await _refuse_unless_grant_live(refresh_token)
-    rotated = await rotate_refresh_credential(
+    if await _record_grant_use(refresh_token):
+        raise CredentialRevoked
+    return await rotate_refresh_credential(
         connected_app_credential_repository,
         refresh_token,
         retry_prefix=CONNECTED_APP_REFRESH_RETRY_PREFIX,
         on_replay=_revoke_replayed,
     )
-    await _touch_grant_of(rotated.credential_id)
-    return rotated
 
 
 @unit_of_work
-async def _touch_grant_of(credential_id: str) -> None:
-    credential = await connected_app_credential_repository.get(credential_id)
-    if credential is not None:
-        await connected_app_grant_repository.touch(credential.grant_id, datetime.now(UTC))
+async def _record_grant_use(refresh_token: str) -> bool:
+    """Record a use of the token's live grant; True when the grant has ended (an idle one is revoked as IDLE).
 
-
-async def _refuse_unless_grant_live(refresh_token: str) -> None:
-    """Raise CredentialRevoked when the token's grant has ended, once an idle one is recorded as IDLE."""
-    if await _grant_has_ended(refresh_token):
-        raise CredentialRevoked
-
-
-@unit_of_work
-async def _grant_has_ended(refresh_token: str) -> bool:
+    The touch commits before the rotation, so a refresh the rotation then refuses still counts as a use.
+    """
     token_hash = hash_refresh_token(refresh_token)
     credential = await connected_app_credential_repository.find_by_refresh_hash(
         token_hash
@@ -211,10 +201,12 @@ async def _grant_has_ended(refresh_token: str) -> bool:
     idle = await connected_app_grant_repository.revoke_if_idle(
         grant.id, seen_before=_idle_since(now), at=now
     )
-    if idle is None:
-        return False
-    _report_revoked([idle])
-    return True
+    if idle is not None:
+        _report_revoked([idle])
+        return True
+    if credential.is_active:
+        await connected_app_grant_repository.touch(grant.id, now)
+    return False
 
 
 @unit_of_work

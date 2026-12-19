@@ -21,6 +21,7 @@ from app.constants.connected_apps import (
     UNUSED_CLIENT_RETENTION,
 )
 from app.db.repositories.connected_app_clients import connected_app_client_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.connected_app_models import (
     ConnectedAppClientDocument,
     ConnectedAppRegistration,
@@ -90,6 +91,7 @@ async def get_client(client_id: str) -> ConnectedAppClientDocument | None:
     )
 
 
+@unit_of_work
 async def register_dcr_client(client: OAuthClientInformationFull) -> None:
     """Store a registration the library validated and minted, then prune unused clients.
 
