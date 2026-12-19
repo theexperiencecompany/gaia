@@ -22,12 +22,13 @@ from app.constants.connected_apps import (
     ASK_TURN_GRAPH_PLUMBING,
     CONNECTED_INTEGRATIONS_CONSENT_PREFIX,
 )
-from app.constants.execute import TICKET_APPROVE_NAME
+from app.constants.execute import TICKET_APPROVE_NAME, TICKET_NAMES
 from app.constants.log_tags import LogTag
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, TicketData, ToolEffect
 from app.services.connected_apps.access import live_ask_grant
+from app.services.hil.tool_key import mcp_tool_identity
 from app.services.integrations.integration_status import get_all_integrations_status
 from app.services.integrations.user_integrations import ConnectedIntegration, name_integrations
 from shared.py.wide_events import log
@@ -126,6 +127,9 @@ async def exposure_refusal(user_id: str | None, resolved: ResolvedTool) -> Dispa
                 "or ask the user to do this in GAIA."
             ),
         )
+    # Found on a server the user connected, whatever toolkit its name looks like.
+    if mcp_tool_identity(resolved.tool) is not None:
+        return None
     integration = get_integration_by_tool_slug(name)
     if integration is None:
         return None
@@ -134,15 +138,23 @@ async def exposure_refusal(user_id: str | None, resolved: ResolvedTool) -> Dispa
     return DispatchError(
         kind=DispatchErrorKind.NOT_CONNECTED,
         detail=f"{integration.name} is not connected to the user's GAIA.",
-        hint=(
-            f"The user can connect it at {settings.FRONTEND_URL.rstrip('/')}/integrations, "
-            "then call again."
-        ),
+        hint=f"The user can connect it at {settings.FRONTEND_URL}/integrations, then call again.",
+    )
+
+
+def ticket_refusal(tool_name: str) -> DispatchError:
+    """Refuse an outside app a ticket operation: approving one redeems a write the user never gave it."""
+    return DispatchError(
+        kind=DispatchErrorKind.NOT_EXPOSED,
+        detail=f"'{tool_name}' is a GAIA conversation ticket, not a tool.",
+        hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
     )
 
 
 async def exposed_tool_contract(user_id: str, tool_name: str) -> ToolContract | DispatchError:
-    """Return the contract of a tool an outside app may call, or why it may not."""
+    """Return the contract of a tool an outside app may call, or the refusal dispatch would give it."""
+    if tool_name in TICKET_NAMES:
+        return ticket_refusal(tool_name)
     resolved = await resolve_tool(user_id, tool_name)
     if resolved is None:
         return DispatchError(

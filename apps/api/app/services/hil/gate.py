@@ -294,12 +294,10 @@ async def _decide_ledger(
                 context.conversation_id, context.user_id, context.stream_id
             ),
         )
-        if isinstance(answer, Collapsed):
+        if isinstance(answer, Collapsed | Twinned):
             return _live_envelope_message(call, context, answer.row)
         if isinstance(answer, Refused):
             return _same_run_refusal_message(call, answer.row)
-        if answer.twin is not None:
-            return _live_envelope_message(call, context, answer.twin)
         # "allow" returned before this branch, so the only policies left are
         # the two that explain WHY this call is gated — the model deserves
         # that reason instead of a bare "do not retry".
@@ -888,18 +886,23 @@ class Refused:
 
 
 @dataclass(frozen=True)
+class Twinned:
+    """The call was asked, but a concurrent identical ask registered first: that live row answers it."""
+
+    row: ApprovalLedgerDocument
+
+
+@dataclass(frozen=True)
 class Asked:
-    """The call was asked afresh: its approval, or the live twin a concurrent identical ask registered."""
+    """The call was asked afresh under its new approval."""
 
     approval_id: str
     summary: str
-    task_id: str
     #: The newest ended ask of the same call that no longer refuses it; None when there is none.
     prior: ApprovalLedgerDocument | None
-    twin: ApprovalLedgerDocument | None = None
 
 
-LedgerAnswer = Collapsed | Refused | Asked
+LedgerAnswer = Collapsed | Refused | Twinned | Asked
 
 
 async def ask_once(
@@ -984,8 +987,8 @@ async def ask_once(
         )
     )
     if isinstance(asked, ApprovalLedgerDocument):
-        return Asked(asked.approval_id, asked.summary, task_id, ended, twin=asked)
-    return Asked(asked, description.headline, task_id, ended)
+        return Twinned(asked)
+    return Asked(asked, description.headline, ended)
 
 
 def call_preview(args: dict[str, object]) -> str:

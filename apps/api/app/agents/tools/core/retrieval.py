@@ -44,7 +44,7 @@ from app.agents.tools.core.registry import (
 )
 from app.agents.tools.execute.effect import tool_effect
 from app.agents.tools.execute.exposure import exposure_refusal
-from app.agents.tools.execute.resolver import find_tool, is_catalog_slug
+from app.agents.tools.execute.resolver import find_tool, is_catalog_slug, resolve_tool
 from app.agents.tools.execute.schema_docs import render_tool_doc
 from app.agents.tools.execute.tool_info import contract_from, tool_contract
 from app.agents.tools.research_tool import deep_research
@@ -1545,7 +1545,7 @@ async def search_exposed_tools(
 
 
 async def _exposed_tool(user_id: str, name: str) -> ExposedTool | None:
-    resolved = await find_tool(user_id, name)
+    resolved = await resolve_tool(user_id, name)
     if resolved is None or await exposure_refusal(user_id, resolved) is not None:
         return None
     first_line = resolved.tool.description.strip().partition("\n")[0]

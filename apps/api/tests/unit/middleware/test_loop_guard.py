@@ -971,13 +971,16 @@ async def test_a_side_effect_past_the_repeat_block_is_still_blocked() -> None:
     assert results[-1].additional_kwargs.get("loop_guard_stopped") is True
 
 
-async def test_a_workspace_read_after_a_fold_runs_again(reads_only: AsyncMock) -> None:
-    """A file the run reads may have changed under it since, so it is never answered stale."""
-    handler = AsyncMock(side_effect=_succeeding("current file", name="read"))
+@pytest.mark.parametrize("name", ["read", "read_run_record"])
+async def test_a_read_of_what_the_run_changes_runs_again_after_a_fold(
+    reads_only: AsyncMock, name: str
+) -> None:
+    """A file the run reads, or its own call record, may have changed since: never answered stale."""
+    handler = AsyncMock(side_effect=_succeeding("current file", name=name))
 
     result = await _wrap(
         LoopGuardMiddleware(),
-        _read_request(_folded_read_state("read"), name="read"),
+        _read_request(_folded_read_state(name), name=name),
         handler,
     )
 

@@ -7,6 +7,7 @@ the app's model can act on; only the auth 401 is the middleware's HTTP answer.
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from enum import StrEnum
 import functools
 from typing import Annotated, ParamSpec
@@ -28,6 +29,12 @@ from app.agents.tools.execute.dispatch import (
     dispatch_config_for,
     dispatch_tool,
 )
+from app.agents.tools.execute.effect_claims import (
+    EffectInterrupted,
+    EffectKeyReused,
+    interrupted,
+    key_reused,
+)
 from app.agents.tools.execute.execute_tool import output_for_model
 from app.agents.tools.execute.exposure import exposed_tool_contract
 from app.api.v1.middleware.auth import get_connected_app, get_current_user
@@ -39,6 +46,7 @@ from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
 from app.constants.connected_apps import (
     ASK_GAIA_STATUS_WAIT_SECONDS,
+    ASK_GAIA_TOOL_NAME,
     ASK_GAIA_WAIT_SECONDS,
     MCP_RESOURCE_PATH,
 )
@@ -278,7 +286,7 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
             )
         )
     except (RateLimitExceededException, SandboxRateLimitError) as e:
-        return _refusal(_limit_reached(e))
+        return _refusal(_run_code_limit(e))
     if isinstance(result, ScriptTimedOut):
         return _error(
             DispatchError(
@@ -294,23 +302,32 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
     return _ok(RootModel[ScriptExited](result))
 
 
-def _limit_reached(e: RateLimitExceededException | SandboxRateLimitError) -> _ToolError:
+def _run_code_limit(e: RateLimitExceededException | SandboxRateLimitError) -> _ToolError:
     """Say which of the user's allowances stopped run_code: its own quota, sandboxes, or the cost budget."""
     if isinstance(e, SandboxRateLimitError):
         detail = f"The user has used up the sandboxes their GAIA plan allows for now ({e})."
-        until = "then"
-    else:
-        detail = (
-            e.message
-            if isinstance(e, CostBudgetExceededException)
-            else "The user has used up the run_code scripts their GAIA plan allows for now."
-        )
-        until = "the allowance resets" if e.reset_time is None else e.reset_time.isoformat()
-    return _ToolError(
-        error=_RunCodeRefusal.LIMIT_REACHED,
-        detail=detail,
-        hint=f"Nothing ran. Until {until}, run each tool with execute.",
+        return _limit_reached(_RunCodeRefusal.LIMIT_REACHED, detail, None, _RUN_CODE_LIMIT_HINT)
+    detail = (
+        e.message
+        if isinstance(e, CostBudgetExceededException)
+        else "The user has used up the run_code scripts their GAIA plan allows for now."
     )
+    return _limit_reached(_RunCodeRefusal.LIMIT_REACHED, detail, e.reset_time, _RUN_CODE_LIMIT_HINT)
+
+
+def _limit_reached(
+    error: _RunCodeRefusal | AskRefusal, detail: str, reset_time: datetime | None, hint: str
+) -> _ToolError:
+    """Refuse a call a spent allowance stopped; hint names its reset time as {until}."""
+    until = "the allowance resets" if reset_time is None else reset_time.isoformat()
+    return _ToolError(error=error, detail=detail, hint=hint.format(until=until))
+
+
+_RUN_CODE_LIMIT_HINT = "Nothing ran. Until {until}, run each tool with execute."
+_ASK_LIMIT_HINT = (
+    "Nothing was sent to GAIA. Do not ask again until {until}; tell the user their GAIA "
+    "usage limit is reached."
+)
 
 
 _READ_ONLY_RUN_CODE = DispatchError(
@@ -327,11 +344,14 @@ async def ask_gaia(
     message: Annotated[str, Field(max_length=CHAT_MESSAGE_MAX_CHARS)],
     ctx: Context,
     conversation_id: str | None = None,
+    idempotency_key: Identifier | None = None,
 ) -> CallToolResult:
     """Ask GAIA in plain words for open-ended work: it answers as it would in its own chat.
 
     Returns GAIA's reply, or status pending when GAIA needs longer: then call ask_gaia_status
     with the conversation_id and seq it returned. Pass conversation_id to continue a conversation.
+    Send the same idempotency_key when retrying an ask: a repeat answers the first instead of
+    asking twice.
     """
     principal = _principal(ctx)
     if not ConnectedAppAccess.of(principal.scopes).can_write:
@@ -340,10 +360,21 @@ async def ask_gaia(
         # The message is the user's, typed into their app; the turn it starts acts as the agent.
         with analytics_context(current_analytics_context().acting_as(Actor.USER)):
             answer = await ask(
-                _user(ctx), principal.grant_id, message, conversation_id, ASK_GAIA_WAIT_SECONDS
+                _user(ctx),
+                principal.grant_id,
+                message,
+                conversation_id,
+                ASK_GAIA_WAIT_SECONDS,
+                idempotency_key,
             )
     except RateLimitExceededException as e:
-        return _refusal(_usage_limit(e))
+        return _refusal(
+            _limit_reached(AskRefusal.USAGE_LIMIT, e.message, e.reset_time, _ASK_LIMIT_HINT)
+        )
+    except EffectKeyReused:
+        return _error(key_reused(ASK_GAIA_TOOL_NAME), None)
+    except EffectInterrupted:
+        return _error(interrupted(ASK_GAIA_TOOL_NAME, Exposure.EXTERNAL), None)
     return _answered(answer)
 
 
@@ -356,17 +387,6 @@ async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallT
         principal.user_id, principal.grant_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
     )
     return _answered(answer)
-
-
-def _usage_limit(limit: RateLimitExceededException) -> _ToolError:
-    """Refuse an ask the user's spent quota or budget stopped before GAIA saw it, naming when it resets."""
-    until = f" before {limit.reset_time.isoformat()}" if limit.reset_time is not None else ""
-    return _ToolError(
-        error=AskRefusal.USAGE_LIMIT,
-        detail=limit.message,
-        hint=f"Nothing was sent to GAIA. Do not ask again{until}; tell the user their GAIA "
-        "usage limit is reached.",
-    )
 
 
 def _principal(ctx: Context) -> ConnectedAppPrincipal:
@@ -385,7 +405,9 @@ def _user(ctx: Context) -> AuthenticatedUser:
     request = ctx.request_context.request
     user = get_current_user(request) if isinstance(request, Request) else None
     if user is None:
-        raise RuntimeError("an /mcp tool ran on a request the auth middleware did not sign in")
+        raise RuntimeError(  # pragma: no mutate
+            "an /mcp tool ran on a request the auth middleware did not sign in"  # pragma: no mutate
+        )
     return user
 
 
@@ -407,7 +429,7 @@ def _refusal(payload: _ToolError) -> CallToolResult:
     return CallToolResult(
         isError=True,
         content=[TextContent(type="text", text=f"{payload.detail} {payload.hint}")],
-        structuredContent=payload.model_dump(mode="json", exclude_none=True),
+        structuredContent=payload.model_dump(exclude_none=True),
     )
 
 
@@ -418,7 +440,7 @@ def _answered(answer: AskAnswer | AskRefusal) -> CallToolResult:
         return _refusal(_ToolError(error=answer, detail=detail, hint=hint))
     return CallToolResult(
         content=[TextContent(type="text", text=_answer_text(answer))],
-        structuredContent=answer.model_dump(mode="json"),
+        structuredContent=answer.model_dump(),
     )
 
 

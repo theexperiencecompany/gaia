@@ -35,7 +35,8 @@ from app.agents.tools.integrations.twitter_tool import register_twitter_custom_t
 from app.agents.tools.todo_tools import create_todo_tools
 from app.config.settings import settings
 from app.constants.connected_apps import ASK_TURN_GRAPH_PLUMBING
-from app.constants.execute import TICKET_APPROVE_NAME
+from app.constants.execute import TICKET_APPROVE_NAME, TICKET_REVOKE_NAME
+from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
     AllowedEffect,
@@ -391,7 +392,7 @@ def _gmail_tool() -> BaseTool:
 async def test_an_unconnected_integration_tool_names_where_to_connect_it(
     connected: dict[str, bool], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings, "FRONTEND_URL", "https://gaia.test/")
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://gaia.test")
     gmail = _gmail_tool()
     resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
 
@@ -422,6 +423,37 @@ async def test_a_connected_integration_tool_runs(connected: dict[str, bool]) -> 
     ):
         result = await _dispatch(gmail.name, EXTERNAL, {"query": "x"})
 
+    assert result.ok is True
+
+
+@pytest.mark.usefixtures("no_approval_asked")
+async def test_a_connected_mcp_tool_named_like_an_unconnected_toolkit_runs(
+    connected: dict[str, bool],
+) -> None:
+    """The user's MCP server is connected even when Gmail, whose slug its name shares, is not."""
+    mcp_gmail = StructuredTool(
+        name="GMAIL_FETCH_EMAILS",
+        description="Fetch emails from the user's mail server.",
+        args_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+        func=lambda **_: "mail",
+        metadata={
+            MCP_INTEGRATION_ID_METADATA_KEY: "mail-mcp",
+            MCP_SERVER_NAME_METADATA_KEY: "fetch_emails",
+        },
+    )
+    resolved = ResolvedTool(mcp_gmail.name, mcp_gmail, is_integration=True, exposed=True)
+
+    with (
+        patch("app.agents.tools.execute.dispatch.resolve_tool", AsyncMock(return_value=resolved)),
+        patch("app.agents.tools.execute.dispatch.invoke_tool", AsyncMock(return_value="mail")),
+        patch(
+            "app.agents.tools.execute.account_choice.get_account_record",
+            AsyncMock(return_value=None),
+        ),
+    ):
+        result = await _dispatch(mcp_gmail.name, EXTERNAL, {"query": "x"})
+
+    assert connected.get("gmail") is not True
     assert result.ok is True
 
 
@@ -607,6 +639,16 @@ class TestSchemaRead:
 
         assert isinstance(contract, ToolContract)
         assert contract.tool_name == notes.name
+
+    @pytest.mark.parametrize("ticket", [TICKET_APPROVE_NAME, TICKET_REVOKE_NAME])
+    async def test_refuses_a_ticket_as_dispatch_does(self, ticket: str) -> None:
+        contract = await exposed_tool_contract(USER_ID, ticket)
+
+        assert contract == DispatchError(
+            kind=DispatchErrorKind.NOT_EXPOSED,
+            detail=f"'{ticket}' is a GAIA conversation ticket, not a tool.",
+            hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
+        )
 
     async def test_names_an_unknown_tool(self) -> None:
         contract = await exposed_tool_contract(USER_ID, "no_such_tool_anywhere")
@@ -935,7 +977,10 @@ async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> Non
     assert refusal is not None
     assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
     assert refusal.detail == f"'{name}' is not available to requests from connected apps."
-    assert "they can do this in GAIA itself" in refusal.hint
+    assert refusal.hint == (
+        "Nothing was run. Do not retry it. Tell the user they can do this in GAIA itself, "
+        "and carry on with the rest of the request."
+    )
 
 
 async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncMock) -> None:

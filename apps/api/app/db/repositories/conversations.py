@@ -344,7 +344,7 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         """Return the grant of the connected app that opened the conversation; None when none did or it doesn't exist."""
         row = await self._find_one_projected(
             {"conversation_id": conversation_id, "user_id": user_id},
-            {"_id": 0, "connected_app_grant_id": 1},
+            {"_id": 0, "connected_app_grant_id": 1},  # pragma: no mutate
             _ConnectedAppGrantRow,
         )
         return None if row is None else row.connected_app_grant_id

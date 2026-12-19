@@ -10,7 +10,7 @@ from uuid import uuid4
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
-from app.decorators import enforce_cost_budget, enforce_tiered_limit
+from app.decorators import enforce_turn_limits
 from app.models.bot_models import BotChatRequest
 from app.models.chat_models import ConversationModel
 from app.models.conversation_log_models import BargeIn, UserMessage
@@ -163,8 +163,7 @@ def _report_ingress(surface: ConversationSource) -> None:
 async def charge_turn(user_id: str) -> None:
     """Charge one chat turn to the user's message quota and the day's cost budget; refused, nothing starts."""
     with turn_step(TurnStep.CHARGE):
-        await enforce_tiered_limit(user_id, PRIMARY_METERED_FEATURE)
-        await enforce_cost_budget(user_id, feature_key=PRIMARY_METERED_FEATURE)
+        await enforce_turn_limits(user_id, PRIMARY_METERED_FEATURE)
 
 
 async def submit_message(

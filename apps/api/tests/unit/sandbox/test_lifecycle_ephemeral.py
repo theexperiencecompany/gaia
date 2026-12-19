@@ -16,6 +16,7 @@ import uuid
 
 from e2b import AsyncSandbox
 import pytest
+from tests.helpers import captured_wide_event
 
 from app.api.v1.middleware.tiered_rate_limiter import (
     CostBudgetExceededException,
@@ -23,8 +24,9 @@ from app.api.v1.middleware.tiered_rate_limiter import (
 )
 from app.config.settings import settings
 from app.services.sandbox import lifecycle
-from app.services.sandbox.errors import SandboxRateLimitError
+from app.services.sandbox.errors import SandboxAcquisitionError, SandboxRateLimitError
 from app.services.sandbox.local_sandbox import EphemeralDockerSandbox
+from app.services.storage.metrics import FsOps, flush_fs_metrics
 
 TEMPLATE_ID = "tmpl-default"
 LIFETIME = 420
@@ -98,6 +100,48 @@ async def test_each_acquire_creates_a_new_unmounted_sandbox_and_charges_one_crea
         made.kill.assert_awaited_once()
 
 
+async def test_the_create_is_timed_and_recorded_on_the_wide_event() -> None:
+    flush_fs_metrics()
+    with _hosted(_CreationLimiter(limit=10)):
+        async with captured_wide_event() as event:
+            async with lifecycle.acquire_ephemeral_sandbox(
+                _uid(), lifetime_seconds=LIFETIME
+            ) as sbx:
+                pass
+
+    assert event["sandbox"] == {
+        "operation": "acquire_ephemeral",
+        "source": "create",
+        "created": True,
+        "sandbox_id": sbx.sandbox_id,
+    }
+    assert flush_fs_metrics()[FsOps.SBX_CREATE]["count"] == 1
+
+
+async def test_without_a_user_it_refuses_before_any_creation() -> None:
+    limiter = _CreationLimiter(limit=10)
+    with _hosted(limiter) as (create, budget, _):
+        with pytest.raises(SandboxAcquisitionError, match="^user_id is required$"):
+            async with lifecycle.acquire_ephemeral_sandbox("", lifetime_seconds=LIFETIME):
+                pytest.fail("a refused create must not yield a sandbox")
+
+    assert limiter.charges == []
+    budget.assert_not_awaited()
+    create.assert_not_awaited()
+
+
+async def test_a_hosted_api_with_no_template_refuses_and_names_the_setting() -> None:
+    with _hosted(_CreationLimiter(limit=10)) as (create, _, _):
+        with (
+            patch.object(settings, "E2B_TEMPLATE_ID", None),
+            pytest.raises(SandboxAcquisitionError, match="^E2B_TEMPLATE_ID is not configured$"),
+        ):
+            async with lifecycle.acquire_ephemeral_sandbox(_uid(), lifetime_seconds=LIFETIME):
+                pytest.fail("a refused create must not yield a sandbox")
+
+    create.assert_not_awaited()
+
+
 async def test_past_the_creation_limit_it_refuses_and_creates_nothing() -> None:
     uid = _uid()
     limiter = _CreationLimiter(limit=1)
@@ -153,6 +197,7 @@ async def test_self_host_starts_a_bare_container_charged_the_same_way_and_remove
         started.append(self)
         return True
 
+    flush_fs_metrics()
     with (
         patch.object(lifecycle, "use_local_sandbox", AsyncMock(return_value=True)),
         patch.object(lifecycle, "enforce_rate_limit", limiter),
@@ -165,6 +210,8 @@ async def test_self_host_starts_a_bare_container_charged_the_same_way_and_remove
 
     assert started == [sbx]
     assert sbx.user_id == uid
+    assert sbx._sleep_for() == str(LIFETIME)
+    assert flush_fs_metrics()[FsOps.SBX_CREATE]["count"] == 1
     assert sbx.container_name.startswith("gaia-run-sandbox-")
     assert limiter.charges == [(uid, lifecycle.SANDBOX_CREATION_FEATURE_KEY)]
     kill.assert_awaited_once()

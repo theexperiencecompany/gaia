@@ -22,6 +22,7 @@ from app.constants.execute import (
     EFFECT_RESULT_MAX_CHARS,
 )
 from app.db.redis import redis_cache
+from app.models.execute_models import DispatchError, DispatchErrorKind, Exposure
 from app.services.hil.fingerprint import canonical_digest
 
 
@@ -58,6 +59,11 @@ _CLAIM_VALUE: TypeAdapter[StoredEffect | _InFlight] = TypeAdapter(StoredEffect |
 def call_digest(resolved_name: str, args: dict[str, object], account: str | None) -> str:
     """Return the identity of one call: the tool, its validated arguments, the account it names."""
     return canonical_digest({"tool": resolved_name, "args": args, "account": account})
+
+
+def app_scope(grant_id: str, user_id: str | None) -> str:
+    """Return the claim scope of an outside app's idempotency keys: its grant, for that user."""
+    return f"app:{grant_id}:{user_id}"
 
 
 @dataclass(frozen=True)
@@ -122,3 +128,40 @@ class EffectInterrupted(Exception):
 
 class EffectKeyReused(Exception):
     """The call id is claimed by a different call; this one must not run, nor be answered from it."""
+
+
+#: What each kind of caller is told when a claimed call has no result to replay.
+_INTERRUPTED_DETAIL: dict[Exposure, str] = {
+    Exposure.INTERNAL: "'{name}' was sent before this run restarted, and its result was lost.",
+    Exposure.EXTERNAL: (
+        "A call to '{name}' under this idempotency key is still running, or stopped "
+        "before it returned."
+    ),
+}
+
+
+def key_reused(resolved_name: str) -> DispatchError:
+    """Refuse a call whose id is claimed by another call (EffectKeyReused)."""
+    return DispatchError(
+        kind=DispatchErrorKind.IDEMPOTENCY_KEY_REUSED,
+        detail=(
+            "This idempotency key was already used for a different call; "
+            f"'{resolved_name}' was not run."
+        ),
+        hint=(
+            "Use a new idempotency key for each distinct call. Reuse a key only "
+            "to retry the exact same call with the same arguments."
+        ),
+    )
+
+
+def interrupted(resolved_name: str, exposure: Exposure) -> DispatchError:
+    """Refuse a call whose claim holds no result to replay (EffectInterrupted)."""
+    return DispatchError(
+        kind=DispatchErrorKind.INTERRUPTED,
+        detail=_INTERRUPTED_DETAIL[exposure].format(name=resolved_name),
+        hint=(
+            "It may or may not have taken effect. Check its effect with a read before "
+            "running it again: an identical retry can duplicate it."
+        ),
+    )

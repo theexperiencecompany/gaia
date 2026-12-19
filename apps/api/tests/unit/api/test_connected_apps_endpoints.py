@@ -47,7 +47,6 @@ def _grant(scopes: list[ConnectedAppScope]) -> GrantedApp:
         user_id=FAKE_USER.user_id,
         client_id=CIMD_CLIENT,
         scopes=scopes,
-        refresh_token_hash="h",
         created_at=NOW,
         last_seen_at=NOW,
     )

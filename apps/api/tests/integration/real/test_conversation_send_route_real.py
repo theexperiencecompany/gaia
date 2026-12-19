@@ -99,12 +99,7 @@ def sends(conversations_collection: object, real_redis: Redis) -> Iterator[Sends
         )
     )
     with (
-        patch(
-            "app.api.v1.middleware.tiered_rate_limiter.tiered_limiter.check_and_increment",
-            new_callable=AsyncMock,
-            return_value=None,
-        ),
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.enforce_turn_limits", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture") as captured,
         patch("app.services.conversation_service.capture"),
     ):

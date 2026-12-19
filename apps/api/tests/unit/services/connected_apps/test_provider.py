@@ -12,7 +12,7 @@ from mcp.server.auth.provider import (
     RegistrationError,
     TokenError,
 )
-from mcp.shared.auth import OAuthClientInformationFull
+from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from pydantic import AnyHttpUrl, AnyUrl
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -175,17 +175,17 @@ class TestClients:
         )
         assert isinstance(refused.value.__cause__, clients.RedirectUriRefused)
 
-    async def test_a_registered_app_carries_its_secret_and_issue_time_to_the_library(
+    async def test_a_registered_app_reaches_the_library_with_its_issue_time_and_never_its_secret_hash(
         self, provider: GaiaAuthorizationServerProvider
     ) -> None:
         row = client_row(DCR_CLIENT, token_endpoint_auth_method="client_secret_post")
-        row.client_secret = "s3cret"
+        row.client_secret_hash = clients.hash_client_secret("s3cret")
         row.client_id_issued_at = NOON_UTC
         with patch.object(clients, "get_client", AsyncMock(return_value=row)):
             client = await provider.get_client(DCR_CLIENT)
 
         assert client is not None
-        assert client.client_secret == "s3cret"
+        assert client.client_secret is None
         assert client.client_id_issued_at == int(NOON_UTC.timestamp())
 
 
@@ -293,7 +293,7 @@ class TestCodeExchange:
         assert tokens.refresh_token is not None
         caller = await access.resolve_access(tokens.access_token)
         assert caller is not None and caller.principal.grant_id == grant.id
-        assert (await grants.rotate(tokens.refresh_token)).credential_id == grant.id
+        assert (await grants.rotate(tokens.refresh_token)).user_id == user_id
 
     async def test_a_code_that_names_no_user_is_an_invalid_grant(
         self, provider: GaiaAuthorizationServerProvider
@@ -338,6 +338,8 @@ class TestRefresh:
         user_id: str,
     ) -> None:
         client, grant_id, refresh_token = connected
+        held = await grants.credential_for_refresh_token(refresh_token)
+        assert held is not None
 
         loaded = await provider.load_refresh_token(client, refresh_token)
 
@@ -348,6 +350,7 @@ class TestRefresh:
             subject=user_id,
             resource=str(ADDRESSES.resource),
             grant_id=grant_id,
+            credential_id=held.credential.id,
         )
         assert await provider.load_refresh_token(client, "made-up") is None
 
@@ -399,7 +402,7 @@ class TestRefresh:
             await provider.exchange_refresh_token(client, replayed, replayed.scopes)
 
         assert refused.value.error == "invalid_grant"
-        assert await grants.get_active_grant(grant_id) is None
+        assert await grants.live_credential(grant_id, replayed.credential_id) is None
 
     async def test_a_revoked_grants_token_is_an_invalid_grant(
         self,
@@ -435,13 +438,13 @@ class TestRefresh:
         ):
             await provider.exchange_refresh_token(client, loaded, loaded.scopes)
 
-        grant = await grants.get_active_grant(grant_id)
-        assert grant is not None and grant.status == ConnectedAppGrantStatus.ACTIVE
-        assert (await grants.rotate(refresh_token)).credential_id == grant_id
+        held = await grants.live_credential(grant_id, loaded.credential_id)
+        assert held is not None and held.grant.status == ConnectedAppGrantStatus.ACTIVE
+        assert (await grants.rotate(refresh_token)).credential_id == loaded.credential_id
 
 
 class TestRevocation:
-    async def test_revoking_the_refresh_token_ends_the_whole_connection_as_the_apps_doing(
+    async def test_revoking_the_only_devices_refresh_token_ends_the_connection_as_the_apps_doing(
         self,
         provider: GaiaAuthorizationServerProvider,
         connected: tuple[OAuthClientInformationFull, str, str],
@@ -453,7 +456,7 @@ class TestRevocation:
 
         await provider.revoke_token(loaded)
 
-        assert await grants.get_active_grant(grant_id) is None
+        assert await grants.live_credential(grant_id, loaded.credential_id) is None
         async with sessions() as session:
             row = await session.get(ConnectedAppGrant, grant_id)
         assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.CLIENT
@@ -463,9 +466,11 @@ class TestRevocation:
         provider: GaiaAuthorizationServerProvider,
         connected: tuple[OAuthClientInformationFull, str, str],
     ) -> None:
-        client, grant_id, _ = connected
+        client, grant_id, refresh_token = connected
+        device = await provider.load_refresh_token(client, refresh_token)
+        assert device is not None
         minted = await access.mint_access_token(
-            grant_id, CIMD_CLIENT, ConnectedAppAccess.READ_WRITE
+            grant_id, device.credential_id, CIMD_CLIENT, ConnectedAppAccess.READ_WRITE
         )
         token = minted.token.get_secret_value()
         loaded = await provider.load_access_token(token)
@@ -478,4 +483,160 @@ class TestRevocation:
         await provider.revoke_token(loaded)
 
         assert await provider.load_access_token(token) is None
-        assert await grants.get_active_grant(grant_id) is not None
+        assert await grants.live_credential(grant_id, device.credential_id) is not None
+
+
+async def _connect_device(
+    provider: GaiaAuthorizationServerProvider, user_id: str, access_level: ConnectedAppAccess
+) -> OAuthToken:
+    """Run one device's consent and code exchange; returns the tokens that device holds."""
+    client = await _client(provider)
+    loaded = await provider.load_authorization_code(
+        client, await _code(provider, user_id, access_level)
+    )
+    assert loaded is not None
+    return await provider.exchange_authorization_code(client, loaded)
+
+
+async def _refresh(provider: GaiaAuthorizationServerProvider, refresh_token: str) -> OAuthToken:
+    """Refresh as the app does, asking for everything the refresh token holds."""
+    client = await _client(provider)
+    loaded = await provider.load_refresh_token(client, refresh_token)
+    if loaded is None:
+        raise TokenError("invalid_grant", "refresh token does not exist")
+    return await provider.exchange_refresh_token(client, loaded, loaded.scopes)
+
+
+async def _scopes(tokens: OAuthToken) -> frozenset[ConnectedAppScope] | None:
+    caller = await access.resolve_access(tokens.access_token)
+    return None if caller is None else caller.principal.scopes
+
+
+def _refresh_token(tokens: OAuthToken) -> str:
+    assert tokens.refresh_token is not None
+    return tokens.refresh_token
+
+
+READ_ONLY = frozenset({ConnectedAppScope.READ})
+READ_WRITE = frozenset({ConnectedAppScope.READ, ConnectedAppScope.WRITE})
+
+
+@pytest.mark.usefixtures("fake_redis", "captured")
+class TestTwoDevices:
+    """One app installed on two devices: one grant, one credential per device."""
+
+    async def test_a_second_devices_consent_leaves_the_first_signed_in_with_its_own_access(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        laptop = await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE)
+        phone = await _connect_device(provider, user_id, ConnectedAppAccess.READ)
+
+        laptop_again = await _refresh(provider, _refresh_token(laptop))
+        phone_again = await _refresh(provider, _refresh_token(phone))
+
+        assert laptop_again.scope == "gaia:read gaia:write"
+        assert await _scopes(laptop_again) == READ_WRITE
+        assert phone_again.scope == "gaia:read"
+        assert await _scopes(phone_again) == READ_ONLY
+        assert await _scopes(laptop) == READ_WRITE
+        assert await _scopes(phone) == READ_ONLY
+
+    async def test_narrowing_makes_every_device_read_only_and_a_later_write_consent_on_one_spares_the_other(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        laptop = await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE)
+        phone = await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE)
+        grant = await grants.live_grant_for_app(user_id, CIMD_CLIENT)
+        assert grant is not None
+
+        await grants.narrow_to_read(user_id, grant.id)
+
+        assert await _scopes(laptop) == READ_ONLY
+        assert await _scopes(phone) == READ_ONLY
+        laptop = await _refresh(provider, _refresh_token(laptop))
+        assert laptop.scope == "gaia:read"
+
+        phone = await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE)
+
+        assert await _scopes(phone) == READ_WRITE
+        assert await _scopes(laptop) == READ_ONLY
+        assert (await _refresh(provider, _refresh_token(laptop))).scope == "gaia:read"
+
+    async def test_disconnecting_in_settings_signs_out_every_device(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        devices = [
+            await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE),
+            await _connect_device(provider, user_id, ConnectedAppAccess.READ),
+        ]
+        grant = await grants.live_grant_for_app(user_id, CIMD_CLIENT)
+        assert grant is not None
+
+        assert await grants.revoke_grant(user_id, grant.id) is True
+
+        for tokens in devices:
+            assert await _scopes(tokens) is None
+            with pytest.raises(TokenError) as refused:
+                await _refresh(provider, _refresh_token(tokens))
+            assert refused.value.error == "invalid_grant"
+
+    async def test_an_app_revoking_one_devices_refresh_token_leaves_the_other_and_the_last_ends_the_grant(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        user_id: str,
+        sessions: async_sessionmaker[AsyncSession],
+    ) -> None:
+        laptop = await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE)
+        phone = await _connect_device(provider, user_id, ConnectedAppAccess.READ)
+        grant = await grants.live_grant_for_app(user_id, CIMD_CLIENT)
+        assert grant is not None
+        client = await _client(provider)
+
+        phone_token = await provider.load_refresh_token(client, _refresh_token(phone))
+        assert phone_token is not None
+        await provider.revoke_token(phone_token)
+
+        assert await _scopes(phone) is None
+        with pytest.raises(TokenError):
+            await _refresh(provider, _refresh_token(phone))
+        laptop = await _refresh(provider, _refresh_token(laptop))
+        assert await _scopes(laptop) == READ_WRITE
+
+        laptop_token = await provider.load_refresh_token(client, _refresh_token(laptop))
+        assert laptop_token is not None
+        await provider.revoke_token(laptop_token)
+
+        assert await grants.live_grant_for_app(user_id, CIMD_CLIENT) is None
+        async with sessions() as session:
+            row = await session.get(ConnectedAppGrant, grant.id)
+        assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.CLIENT
+
+    @pytest.mark.parametrize("replaying", [0, 1])
+    async def test_a_replay_on_either_device_signs_out_both(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        user_id: str,
+        cache: RotationRetryCache,
+        sessions: async_sessionmaker[AsyncSession],
+        replaying: int,
+    ) -> None:
+        devices = [
+            await _connect_device(provider, user_id, ConnectedAppAccess.READ_WRITE),
+            await _connect_device(provider, user_id, ConnectedAppAccess.READ),
+        ]
+        grant = await grants.live_grant_for_app(user_id, CIMD_CLIENT)
+        assert grant is not None
+        stolen = _refresh_token(devices[replaying])
+        devices[replaying] = await _refresh(provider, stolen)
+        cache.store.clear()
+
+        with pytest.raises(TokenError):
+            await _refresh(provider, stolen)
+
+        for tokens in devices:
+            assert await _scopes(tokens) is None
+            with pytest.raises(TokenError):
+                await _refresh(provider, _refresh_token(tokens))
+        async with sessions() as session:
+            row = await session.get(ConnectedAppGrant, grant.id)
+        assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.REFRESH_REUSE

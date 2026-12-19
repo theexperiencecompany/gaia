@@ -29,6 +29,9 @@ CIMD_DOCUMENT_MAX_BYTES: Final[int] = 5 * 1024
 CIMD_FETCH_TIMEOUT_SECONDS: Final[float] = 5.0
 #: The token endpoint auth method of a public client: it proves itself with PKCE, never a secret.
 PUBLIC_CLIENT_AUTH_METHOD: Final = "none"
+#: The token endpoint auth methods of a registered app holding a secret (RFC 7591 section 2).
+CLIENT_SECRET_BASIC_AUTH_METHOD: Final = "client_secret_basic"
+CLIENT_SECRET_POST_AUTH_METHOD: Final = "client_secret_post"
 #: Redirect schemes a browser runs or reads itself instead of handing to an app; never a redirect target.
 REFUSED_REDIRECT_SCHEMES: Final[frozenset[str]] = frozenset(
     {"javascript", "data", "vbscript", "file", "blob", "about"}
@@ -63,6 +66,8 @@ CONNECTED_INTEGRATIONS_CONSENT_PREFIX: Final[str] = "Your connected apps: "
 ASK_GAIA_WAIT_SECONDS: Final[float] = 25.0
 # How long ask_gaia_status waits for a pending reply to settle before it answers pending again.
 ASK_GAIA_STATUS_WAIT_SECONDS: Final[float] = 5.0
+# The name an ask is claimed under in the app's idempotency keys, beside execute's tool names.
+ASK_GAIA_TOOL_NAME: Final[str] = "ask_gaia"
 
 # What the graphs bind outside the tool registry to run a turn (replying, delegating, the task
 # list). Every app's ask runs these, so a new member must reach no user data of its own.

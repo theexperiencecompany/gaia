@@ -38,9 +38,10 @@ _EVERY_SCOPE = " ".join(scope.value for scope in ConnectedAppScope)
 
 
 class GrantRefreshToken(RefreshToken):
-    """A refresh token the library carries from load to exchange or revoke, naming its grant."""
+    """A refresh token the library carries from load to exchange or revoke, naming its grant and device."""
 
     grant_id: str
+    credential_id: str
 
 
 class GaiaAuthorizationServerProvider(
@@ -54,7 +55,7 @@ class GaiaAuthorizationServerProvider(
     @override
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         stored = await clients.get_client(client_id)
-        return None if stored is None else _client_information(stored)
+        return None if stored is None else client_information(stored)
 
     @override
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
@@ -133,7 +134,10 @@ class GaiaAuthorizationServerProvider(
             ConnectedAppRegistration.of(authorization_code.client_id).value,
         )
         minted = await access.mint_access_token(
-            issued.grant_id, authorization_code.client_id, ConnectedAppAccess.of(scopes)
+            issued.grant_id,
+            issued.credential_id,
+            authorization_code.client_id,
+            ConnectedAppAccess.of(scopes),
         )
         return OAuthToken(
             access_token=minted.token.get_secret_value(),
@@ -146,16 +150,17 @@ class GaiaAuthorizationServerProvider(
     async def load_refresh_token(
         self, client: OAuthClientInformationFull, refresh_token: str
     ) -> GrantRefreshToken | None:
-        grant = await grants.grant_for_refresh_token(refresh_token)
-        if grant is None or grant.client_id != client.client_id:
+        held = await grants.credential_for_refresh_token(refresh_token)
+        if held is None or held.grant.client_id != client.client_id:
             return None
         return GrantRefreshToken(
             token=refresh_token,
-            client_id=grant.client_id,
-            scopes=[scope.value for scope in grant.scopes],
-            subject=grant.user_id,
+            client_id=held.grant.client_id,
+            scopes=[scope.value for scope in held.access.scopes],
+            subject=held.grant.user_id,
             resource=str(self._addresses.resource),
-            grant_id=grant.id,
+            grant_id=held.grant.id,
+            credential_id=held.credential.id,
         )
 
     @override
@@ -175,10 +180,14 @@ class GaiaAuthorizationServerProvider(
             log.error(
                 "[connected_apps] refresh rotation abandoned, retry record not stored",
                 grant_id=refresh_token.grant_id,
+                credential_id=refresh_token.credential_id,
             )
             raise
         minted = await access.mint_access_token(
-            rotated.credential_id, refresh_token.client_id, ConnectedAppAccess.of(_scopes(scopes))
+            refresh_token.grant_id,
+            rotated.credential_id,
+            refresh_token.client_id,
+            ConnectedAppAccess.of(_scopes(scopes)),
         )
         return OAuthToken(
             access_token=minted.token.get_secret_value(),
@@ -206,7 +215,7 @@ class GaiaAuthorizationServerProvider(
         # RFC 7009 leaves revoking the refresh token along with an access token optional, and an
         # app that revokes its old access token after each refresh must not disconnect itself.
         if isinstance(token, GrantRefreshToken):
-            await grants.revoke_grant_by_app(token.grant_id)
+            await grants.revoke_credential_by_app(token.credential_id)
         else:
             await access.forget_access_token(token.token)
 
@@ -223,13 +232,13 @@ class _ClientInformation(OAuthClientInformationFull):
         return super().validate_redirect_uri(redirect_uri)
 
 
-def _client_information(stored: ConnectedAppClient) -> OAuthClientInformationFull:
+def client_information(stored: ConnectedAppClient) -> OAuthClientInformationFull:
+    """Describe a stored app as the library reads it, without the secret hash only GAIA's authenticator checks."""
     metadata = stored.client_metadata
     return _ClientInformation(
         **metadata.model_dump(exclude={"scope"}),
         scope=metadata.scope or _EVERY_SCOPE,
         client_id=stored.client_id,
-        client_secret=stored.client_secret,
         client_id_issued_at=int(stored.client_id_issued_at.timestamp()),
     )
 

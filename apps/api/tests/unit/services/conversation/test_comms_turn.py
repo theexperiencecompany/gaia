@@ -14,6 +14,7 @@ from langgraph.store.memory import InMemoryStore
 import pytest
 
 from app.agents.context.assemble import AssembledContext
+from app.agents.context.slots import PRESENCE_NOTE_MARKER, has_marker
 from app.agents.core.messages import TurnContext, build_turn_context
 from app.agents.llm.lane import AgentRole
 from app.agents.middleware.executor import MiddlewareExecutor
@@ -42,11 +43,15 @@ from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.conversation.comms_turn import build_comms_turn
-from app.services.conversation.reply_analytics import spoken_context
+from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.utils.errors import ConversationNotFoundError
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
-from shared.py.analytics.context import AnalyticsContext
+from shared.py.analytics.context import (
+    AnalyticsContext,
+    analytics_context,
+    current_analytics_context,
+)
 from shared.py.approvals import ApprovalOutcome
 from tests.factories import make_authenticated_user
 from tests.unit.services.conversation.log_helpers import (
@@ -61,6 +66,7 @@ from tests.unit.services.conversation.log_helpers import (
 from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 
 MODULE = "app.services.conversation.comms_turn"
+PRESENCE_NOTE = "app.agents.context.presence_note"
 
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
 
@@ -523,6 +529,45 @@ async def test_an_outside_apps_message_is_answered_with_the_mcp_prompt_not_the_a
         system = (await build_turn_context("what's on today", scope)).chain[0]
     assert OPENUI_INSTRUCTIONS not in str(system.content)
     assert "outside AI app" in str(system.content)
+
+
+@pytest.mark.regression
+async def test_an_outside_apps_turn_the_sweep_resumes_gets_no_presence_note(
+    seams: Seams,
+) -> None:
+    seams.turn_context.side_effect = build_turn_context
+    stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
+    with (
+        patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)),
+        patch(f"{PRESENCE_NOTE}.read_presence", AsyncMock(return_value=PRESENCE)),
+        patch(
+            f"{PRESENCE_NOTE}.resolve_proactive_target",
+            AsyncMock(return_value=InApp(reason="active_in_app")),
+        ),
+        analytics_context(UNPROMPTED),
+    ):
+        turn = await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.MCP)]))
+
+    assert not [m for m in turn.opening if has_marker(m, PRESENCE_NOTE_MARKER)]
+
+
+@pytest.mark.regression
+async def test_a_turn_the_sweep_resumes_runs_as_the_user_who_spoke_not_the_worker(
+    seams: Seams,
+) -> None:
+    bound: list[AnalyticsContext] = []
+
+    def config_under_bound_context(**_: object) -> dict[str, object]:
+        bound.append(current_analytics_context())
+        return {"configurable": {}}
+
+    seams.agent_config.side_effect = config_under_bound_context
+    said = _said("u1", ConversationSource.MCP)
+
+    with analytics_context(UNPROMPTED):
+        await build_comms_turn(CLAIM, _batch(1, [said]))
+
+    assert bound == [spoken_context(said)]
 
 
 def _ledger_row(

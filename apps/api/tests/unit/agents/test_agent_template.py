@@ -129,6 +129,13 @@ class TestMcpPrompt:
         assert "GAIA asks them itself, in its own message" not in prompt
         assert "## Approvals in the app" not in prompt
 
+    def test_an_approval_reaches_the_phone_only_when_one_is_registered(self) -> None:
+        prompt = get_comms_static_prompt(ConversationSource.MCP)
+
+        assert "GAIA sends the request to their phone and" not in prompt
+        assert "to their phone when they have registered one" in prompt
+        assert "to their chat app when one is linked" in prompt
+
     def test_the_prompt_names_the_fence_an_apps_message_arrives_in(self) -> None:
         opening = APP_MESSAGE_CLOSE.replace("</", "<")
 

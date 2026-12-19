@@ -31,7 +31,6 @@ from app.services.connected_apps import grants
 from app.services.refresh_credential import (
     CredentialRevoked,
     InvalidRefreshToken,
-    generate_refresh_token,
     hash_refresh_token,
 )
 
@@ -99,7 +98,6 @@ async def _insert_active(user_id: str, client_id: str) -> None:
                 client_id=client_id,
                 scopes=[READ],
                 status=ConnectedAppGrantStatus.ACTIVE,
-                refresh_token_hash=hash_refresh_token(generate_refresh_token()),
             )
         )
         await session.commit()
@@ -234,7 +232,7 @@ class TestRotationInRealRedis:
         )
 
         assert first == second
-        assert (await grants.rotate(first.refresh_token)).credential_id == issued.grant_id
+        assert (await grants.rotate(first.refresh_token)).credential_id == issued.credential_id
         assert (await _row(issued.grant_id)).status == ConnectedAppGrantStatus.ACTIVE
         captured.assert_not_called()
 

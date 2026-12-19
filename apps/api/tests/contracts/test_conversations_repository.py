@@ -510,6 +510,22 @@ class TestWorkflowAndOnboarding:
         )
         assert await repo.get_source(_cid(), user_id=doc.user_id) is None
 
+    async def test_connected_app_grant_id_names_the_app_that_opened_it_for_its_owner_only(
+        self, repo
+    ):
+        opened = _doc(source=ConversationSource.MCP, connected_app_grant_id="grant-1")
+        own = _doc(user_id=opened.user_id)
+        for doc in (opened, own):
+            await repo.create(doc)
+
+        assert (
+            await repo.connected_app_grant_id(opened.conversation_id, user_id=opened.user_id)
+            == "grant-1"
+        )
+        assert await repo.connected_app_grant_id(own.conversation_id, user_id=own.user_id) is None
+        assert await repo.connected_app_grant_id(opened.conversation_id, user_id=_uid()) is None
+        assert await repo.connected_app_grant_id(_cid(), user_id=opened.user_id) is None
+
     async def test_get_source_refuses_a_stored_value_this_build_does_not_know(
         self, repo, raw_collection
     ):

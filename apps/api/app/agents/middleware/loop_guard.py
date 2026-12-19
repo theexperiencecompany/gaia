@@ -33,7 +33,7 @@ from app.agents.tools.execute.effect import tool_effect
 from app.agents.tools.execute.resolver import ResolvedTool, find_tool
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
-    CODING_TOOL_NAMES,
+    LOOP_GUARD_FRESH_READS,
     LOOP_GUARD_MAX_TRACKED_RUNS,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_REUSED_NOTE,
@@ -232,12 +232,12 @@ class LoopGuardMiddleware(AgentMiddleware):
         if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
         reads = await find_tool(configurable.get("user_id"), call.name)
-        if not await _reads_outside_the_workspace(reads):
+        if not await _reads_what_the_run_cannot_change(reads):
             return None
         # A write since the saved read may have changed what it shows: read it again then.
         for later in saved.later_tools - {call.name}:
             written = await find_tool(configurable.get("user_id"), later)
-            if not await _reads_outside_the_workspace(written):
+            if not await _reads_what_the_run_cannot_change(written):
                 return None
         log.info(f"{LogTag.AGENT} Loop guard answered a repeated read from the run's record")
         log.set_ns("loop_guard", reused_reads=1)
@@ -354,14 +354,14 @@ class LoopGuardMiddleware(AgentMiddleware):
         )
 
 
-async def _reads_outside_the_workspace(resolved: ResolvedTool | None) -> bool:
-    """Return whether the tool only reads, and reads no workspace file the run may have changed.
+async def _reads_what_the_run_cannot_change(resolved: ResolvedTool | None) -> bool:
+    """Return whether the tool only reads, and reads nothing the run itself changes.
 
     A tool the run cannot resolve is not one. The canonical name decides, so an alias
     cannot slip by.
     """
     return (
         resolved is not None
-        and resolved.name not in CODING_TOOL_NAMES
+        and resolved.name not in LOOP_GUARD_FRESH_READS
         and await tool_effect(resolved) is ToolEffect.READ
     )
