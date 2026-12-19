@@ -15,7 +15,7 @@ model's mistake to correct.
 import asyncio
 from collections.abc import Container
 from dataclasses import dataclass
-from typing import Any, TypedDict, cast
+from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
@@ -29,10 +29,13 @@ from app.agents.tools.execute.effect_claims import (
     EffectInterrupted,
     EffectKeyReused,
     StoredEffect,
+    app_scope,
     call_digest,
     claimed_doc_create,
     doc_create_key,
+    interrupted,
     keep_doc_create,
+    key_reused,
 )
 from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
@@ -58,6 +61,7 @@ from app.models.execute_models import (
     DispatchError,
     DispatchErrorKind,
     Exposure,
+    TicketData,
 )
 from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
@@ -93,12 +97,6 @@ class ToolExecutionResult(BaseModel):
     account: str | None = None
     # An outside app's call waiting on the user's approval in GAIA (error kind approval_pending).
     approval: ApprovalLink | None = None
-
-
-class _TicketData(TypedDict, total=False):
-    """A ticket operation's data as the model sent it; unvalidated, hence object."""
-
-    id: object
 
 
 async def dispatch_config_for(
@@ -221,6 +219,11 @@ async def _refusal(
     return await effect_refusal(space.effect, resolved.name, resolved)
 
 
+def _caller(space: ToolSpace, config: RunnableConfig) -> Exposure:
+    """Return who reads the call's answer: a GAIA run in its conversation, an app's ask included, or the app itself."""
+    return Exposure.INTERNAL if read_agent_configurable(config).conversation_id else space.exposure
+
+
 async def _ticket_or_refuse(
     tool_name: str,
     user_id: str | None,
@@ -229,15 +232,17 @@ async def _ticket_or_refuse(
     space: ToolSpace,
 ) -> ToolExecutionResult:
     """Run a ticket call, or refuse it to a caller that may not redeem one."""
-    refusal = await _ticket_refusal(tool_name, space)
+    refusal = await _ticket_refusal(tool_name, space, config)
     if refusal is not None:
         return _failure(user_id, tool_name, refusal)
     return await _dispatch_ticket(user_id=user_id, tool_name=tool_name, data=data, config=config)
 
 
-async def _ticket_refusal(tool_name: str, space: ToolSpace) -> DispatchError | None:
+async def _ticket_refusal(
+    tool_name: str, space: ToolSpace, config: RunnableConfig
+) -> DispatchError | None:
     """Refuse a ticket operation to a caller with no conversation, or one that may only read."""
-    if space.exposure is Exposure.EXTERNAL:
+    if _caller(space, config) is Exposure.EXTERNAL:
         # Approving a ticket redeems a write the user has not approved to this app.
         log.warning(
             f"{LogTag.TOOL} execute: ticket operation refused to an outside app",
@@ -331,13 +336,13 @@ async def dispatch_tool(
             DispatchError(
                 kind=DispatchErrorKind.UNKNOWN_TOOL,
                 detail=f"Unknown tool '{tool_name}'.",
-                hint=_FIND_TOOL_HINT[space.exposure],
+                hint=_FIND_TOOL_HINT[_caller(space, config)],
             ),
         )
     refusal = await _refusal(user_id, resolved, space)
     if refusal is not None:
         return _failure(user_id, resolved.name, refusal)
-    validated = _validate_args(resolved.tool, data, space.exposure)
+    validated = _validate_args(resolved.tool, data, _caller(space, config))
     if isinstance(validated, DispatchError):
         log.warning(
             f"{LogTag.TOOL} execute: args failed schema validation", tool_name=resolved.name
@@ -496,12 +501,14 @@ async def _earlier_run(claim: EffectClaim, call: _Call) -> ToolExecutionResult |
     try:
         earlier = await claim.take()
     except EffectInterrupted:
-        return _failure(user_id, resolved_name, _interrupted(resolved_name, call.space.exposure))
+        return _failure(
+            user_id, resolved_name, interrupted(resolved_name, _caller(call.space, call.config))
+        )
     except EffectKeyReused:
         log.warning(
             f"{LogTag.TOOL} execute: call id reused for another call", tool_name=resolved_name
         )
-        return _failure(user_id, resolved_name, _key_reused(resolved_name))
+        return _failure(user_id, resolved_name, key_reused(resolved_name))
     if earlier is None:
         return None
     log.set_ns("execute", tool=resolved_name, outcome="replayed")
@@ -525,46 +532,11 @@ def _effect_claim(call: _Call) -> EffectClaim | None:
         return None
     digest = call_digest(call.resolved.name, call.data, call.account)
     if call.space.app is not None:
-        scope = f"app:{call.space.app.grant_id}:{call.user_id}"
+        scope = app_scope(call.space.app.grant_id, call.user_id)
         return EffectClaim(scope=scope, call_id=call_id, call_digest=digest)
     if configurable.thread_id is None:
         return None
     return EffectClaim(scope=configurable.thread_id, call_id=call_id, call_digest=digest)
-
-
-#: What each kind of caller is told when a claimed call has no result to replay.
-_INTERRUPTED_DETAIL: dict[Exposure, str] = {
-    Exposure.INTERNAL: "'{name}' was sent before this run restarted, and its result was lost.",
-    Exposure.EXTERNAL: (
-        "A call to '{name}' under this idempotency key is still running, or stopped "
-        "before it returned."
-    ),
-}
-
-
-def _key_reused(resolved_name: str) -> DispatchError:
-    return DispatchError(
-        kind=DispatchErrorKind.IDEMPOTENCY_KEY_REUSED,
-        detail=(
-            "This idempotency key was already used for a different call; "
-            f"'{resolved_name}' was not run."
-        ),
-        hint=(
-            "Use a new idempotency key for each distinct call. Reuse a key only "
-            "to retry the exact same call with the same arguments."
-        ),
-    )
-
-
-def _interrupted(resolved_name: str, exposure: Exposure) -> DispatchError:
-    return DispatchError(
-        kind=DispatchErrorKind.INTERRUPTED,
-        detail=_INTERRUPTED_DETAIL[exposure].format(name=resolved_name),
-        hint=(
-            "It may or may not have taken effect. Check its effect with a read before "
-            "running it again: an identical retry can duplicate it."
-        ),
-    )
 
 
 async def _app_approval(call: _Call) -> ToolExecutionResult | None:
@@ -621,7 +593,7 @@ async def _dispatch_ticket(
     caller = str(configurable.get("thread_id") or "")
     ticket_user = str(configurable.get("user_id") or user_id or "")
     conversation_id = str(configurable.get("conversation_id") or "")
-    ticket: _TicketData = cast(_TicketData, data)
+    ticket: TicketData = cast(TicketData, data)
     approval_id = ticket.get("id")
     if not isinstance(approval_id, str) or not approval_id:
         return ToolExecutionResult(

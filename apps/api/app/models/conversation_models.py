@@ -54,6 +54,9 @@ class ConversationDocument(OwnedDocument, ConversationModel):
     # The tracked todo whose chat this is: its runs execute here. Such a chat is
     # reached only from its todo, never listed (see _listed). Set once at creation.
     todo_id: str | None = None
+    # The connected app's grant whose ask_gaia opened this conversation: only it may continue
+    # or read it over MCP. Set once at creation.
+    connected_app_grant_id: str | None = None
     # Conversation-level artifact registry: one entry per agent-written file, deduped by path.
     artifacts: list[ArtifactRegistryEntry] = Field(default_factory=list)
     # A recreated doc whose registry could not be read from disk yet: the next finished

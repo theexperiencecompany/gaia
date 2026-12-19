@@ -45,6 +45,8 @@ class ResolvedTool(NamedTuple):
     # Whether an outside app may call it: its registry category's declaration; always for a
     # per-user MCP or on-demand Composio tool, which is the user's own integration.
     exposed: bool = False
+    # Whether it is the agent's own turn machinery: its registry category's declaration.
+    turn_machinery: bool = False
 
 
 # Composio tools materialized on demand outside a toolkit registration; process
@@ -123,6 +125,7 @@ def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | Non
         is_integration=is_integration,
         declared_effect=meta.effect,
         exposed=category is not None and category.exposes(meta.name),
+        turn_machinery=category is not None and category.turn_machinery,
     )
 
 

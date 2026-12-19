@@ -114,6 +114,7 @@ async def create_conversation_service(
     user: AuthenticatedUser,
     *,
     artifacts_unseeded: bool = False,
+    connected_app_grant_id: str | None = None,
 ) -> CreateConversationResponse:
     user_id = user.user_id
     if not user_id:
@@ -130,6 +131,7 @@ async def create_conversation_service(
         source=conversation.source,
         createdAt=created_at,
         artifacts_unseeded=artifacts_unseeded,
+        connected_app_grant_id=connected_app_grant_id,
     )
 
     async def captured() -> None:

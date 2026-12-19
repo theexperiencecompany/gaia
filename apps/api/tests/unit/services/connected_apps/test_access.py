@@ -185,6 +185,34 @@ class TestResolveAccess:
             await access.resolve_access("any")
 
 
+@pytest.mark.usefixtures("fake_redis")
+class TestLiveAskGrant:
+    async def test_a_live_write_grant_is_the_one_its_asks_run_under(self, user_id: str) -> None:
+        grant_id = (await _grant(user_id, WRITE)).grant_id
+
+        grant = await access.live_ask_grant(grant_id, user_id)
+
+        assert grant is not None
+        assert (grant.id, grant.user_id, grant.client_id) == (grant_id, user_id, CLIENT)
+
+    async def test_a_revoked_grant_holds_no_ask(self, user_id: str) -> None:
+        grant_id = (await _grant(user_id, WRITE)).grant_id
+        await grants.revoke_grant(user_id, grant_id)
+
+        assert await access.live_ask_grant(grant_id, user_id) is None
+
+    async def test_another_users_grant_holds_no_ask(self, user_id: str) -> None:
+        grant_id = (await _grant(user_id, WRITE)).grant_id
+
+        assert await access.live_ask_grant(grant_id, UNKNOWN_USER_ID) is None
+
+    async def test_a_grant_narrowed_to_read_holds_no_ask(self, user_id: str) -> None:
+        grant_id = (await _grant(user_id, WRITE)).grant_id
+        await grants.narrow_to_read(user_id, grant_id)
+
+        assert await access.live_ask_grant(grant_id, user_id) is None
+
+
 def test_every_credential_carries_the_configured_entropy() -> None:
     with patch.object(access, "CONNECTED_APP_SECRET_BYTES", 9):
         secret = access.new_secret()
