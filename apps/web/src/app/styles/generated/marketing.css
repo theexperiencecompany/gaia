@@ -185,7 +185,9 @@
 @source "../../../../../../libs/shared/ts/src/chat/approvals.ts";
 @source "../../../../../../libs/shared/ts/src/chat/fixtures.ts";
 @source "../../../../../../libs/shared/ts/src/chat/index.ts";
+@source "../../../../../../libs/shared/ts/src/chat/starterPrompts.ts";
 @source "../../../../../../libs/shared/ts/src/chat/streaming.ts";
+@source "../../../../../../libs/shared/ts/src/chat/toolCards.ts";
 @source "../../../../../../libs/shared/ts/src/chat/types.ts";
 @source "../../../../../../libs/shared/ts/src/cli/command-manifest.ts";
 @source "../../../../../../libs/shared/ts/src/cli/index.ts";

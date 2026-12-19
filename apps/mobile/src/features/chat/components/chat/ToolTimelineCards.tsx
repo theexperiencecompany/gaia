@@ -1,11 +1,12 @@
 import type { TimelineCard } from "@gaia/shared/api/generated";
 import React from "react";
 import { View } from "react-native";
-import { TOOL_RENDERERS } from "@/features/chat/tool-cards/renderers";
+import { renderToolCard } from "@/features/chat/tool-cards/renderers";
 
 /**
- * Renders the server's timeline cards with the ported GAIA tool-card registry.
- * Each card carries `tool_name` + `data`, keyed stably by the server per call.
+ * Renders the server's timeline cards with the mobile card registry. The
+ * server folds grouped tools, de-dupes and keys every card, so this only
+ * dispatches by tool_name — the same contract web renders from.
  */
 export function ToolTimelineCards({
   cards,
@@ -17,11 +18,9 @@ export function ToolTimelineCards({
     <View className="flex-col w-full">
       {cards.map(({ key, card }, index) => {
         const baseKey = key || `card-${index}`;
-        const renderer = TOOL_RENDERERS[card.tool_name];
-        if (!renderer) return null;
         return (
           <React.Fragment key={baseKey}>
-            {renderer(card.data, baseKey)}
+            {renderToolCard(card.tool_name, card.data, baseKey)}
           </React.Fragment>
         );
       })}

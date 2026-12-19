@@ -1,13 +1,9 @@
+import { pickStarterPrompts } from "@gaia/shared/chat";
 import { Image } from "expo-image";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
-
-const SUGGESTIONS = [
-  "Plan my day",
-  "Summarize my inbox",
-  "What's on my calendar?",
-] as const;
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -16,12 +12,16 @@ function greeting(): string {
   return "Good evening";
 }
 
-/** Empty-state hero for a brand-new chat. */
+/** Empty-state hero for a brand-new chat; suggestions come from the shared web/mobile pool. */
 export function NewChatHero({
   onSuggestion,
 }: {
   onSuggestion: (text: string) => void;
 }) {
+  const [suggestions] = useState(() =>
+    pickStarterPrompts(undefined).map((prompt) => prompt.prompt),
+  );
+
   return (
     <View style={styles.root} testID="new-chat-hero">
       <Image
@@ -33,7 +33,7 @@ export function NewChatHero({
       <Text style={styles.greeting}>{greeting()}</Text>
       <Text style={styles.title}>What can I do for you today?</Text>
       <View style={styles.suggestions}>
-        {SUGGESTIONS.map((suggestion, index) => (
+        {suggestions.map((suggestion, index) => (
           <Pressable
             key={suggestion}
             testID={`suggestion-${index}`}
