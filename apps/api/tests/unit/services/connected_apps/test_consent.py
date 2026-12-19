@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import fakeredis.aioredis
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.constants.connected_apps import (
     CONNECTED_APP_CODE_PREFIX,
@@ -157,6 +158,22 @@ class TestApprove:
         ]
         with pytest.raises(ConsentRequestExpired):
             await consent.approve(request_id, user_id, ConnectedAppAccess.READ_WRITE)
+
+    @pytest.mark.regression
+    async def test_an_approval_whose_code_was_not_stored_can_be_retried(
+        self, fake_redis: fakeredis.aioredis.FakeRedis, user_id: str
+    ) -> None:
+        request_id = await consent.open_consent(_pending())
+
+        with (
+            patch.object(fake_redis, "setex", AsyncMock(side_effect=RedisConnectionError("down"))),
+            pytest.raises(RedisConnectionError),
+        ):
+            await consent.approve(request_id, user_id, ConnectedAppAccess.READ_WRITE)
+        redirect = await consent.approve(request_id, user_id, ConnectedAppAccess.READ_WRITE)
+
+        (code,) = _query(redirect)["code"]
+        assert await consent.redeem_code(code) is not None
 
     async def test_the_user_may_grant_less_than_the_app_asked_for(self, user_id: str) -> None:
         request_id = await consent.open_consent(_pending())

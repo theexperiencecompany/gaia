@@ -106,15 +106,15 @@ async def consent_prompt(request_id: str, user_id: str) -> ConsentPrompt:
 
 
 async def approve(request_id: str, user_id: str, access: ConnectedAppAccess) -> str:
-    """Consume the request, mint a single-use code for this user, return the app's redirect URL.
+    """Mint a single-use code for this user, consume the request, return the app's redirect URL.
 
     No grant is created here: the grant and its refresh token are born at the code exchange,
     so an abandoned flow leaves the user's live connection untouched. Raises
     ConsentRequestExpired and AccessNotOffered (the request then stays open).
     """
-    if access.can_write and not (await _pending(request_id)).offered.can_write:
+    pending = await _pending(request_id)
+    if access.can_write and not pending.offered.can_write:
         raise AccessNotOffered
-    pending = await _consume(request_id)
     code = new_secret()
     issued = IssuedCode(
         user_id=user_id,
@@ -125,9 +125,14 @@ async def approve(request_id: str, user_id: str, access: ConnectedAppAccess) -> 
         redirect_uri_provided_explicitly=pending.redirect_uri_provided_explicitly,
         expires_at=(datetime.now(UTC) + CONNECTED_APP_CODE_TTL).timestamp(),
     )
+    # The code is stored before the request is consumed, so a failed write leaves it open to retry;
+    # a code whose request another decision consumed first is withdrawn, never delivered.
     await redis_cache.client.setex(
         _code_key(code), int(CONNECTED_APP_CODE_TTL.total_seconds()), issued.model_dump_json()
     )
+    if await redis_cache.client.getdel(_pending_key(request_id)) is None:
+        await redis_cache.client.delete(_code_key(code))
+        raise ConsentRequestExpired
     log.audit(
         "connected app consent approved",
         actor=user_id,
