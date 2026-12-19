@@ -15,8 +15,8 @@ async def gone_candidates(
 ) -> list[BriefCandidate]:
     """Return one look-back candidate per scout row a complete read found gone since since.
 
-    apps names each integration the brief read; a row's app is always among them, since only a
-    complete read of it marks a row gone.
+    apps names each integration the brief read; a row whose app was not read this run (its
+    subscription lapsed since the read that marked it) is left for the run that reads it again.
     """
     return [
         BriefCandidate(
@@ -33,5 +33,5 @@ async def gone_candidates(
             gone=True,
         )
         for memory in await signal_memory_repository.find_gone_since(user_id, since)
-        if memory.integration_id is not None
+        if memory.integration_id in apps
     ]
