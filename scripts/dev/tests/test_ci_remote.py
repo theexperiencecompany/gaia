@@ -1935,6 +1935,37 @@ def test_a_watch_started_before_the_run_registers_any_check_keeps_waiting(
     assert fake.check_polls == 4
 
 
+def test_a_pr_watch_exits_green_once_its_required_checks_passed_with_a_non_required_check_still_pending(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: ci:watch hung on stacked PRs 2313/2314/2316/2319 with quality-gate green."""
+    stuck = dict(PENDING_CHECK, name="queued-on-removed-runner-label")
+    fake = wire(SequencedGh([[stuck, *REQUIRED_GREEN]]))
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 0
+    assert fake.check_polls == 1
+    assert "gate: quality-gate passed" in capsys.readouterr().out
+
+
+def test_a_pr_watch_recommends_no_further_wait_once_it_is_ready_to_merge(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: the green watch's own advice sent the user back to ci:watch, which exits at once."""
+    stuck = dict(PENDING_CHECK, name="queued-on-removed-runner-label")
+    wire(SequencedGh([[stuck, *REQUIRED_GREEN]]))
+    run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"])
+    assert "still running: `mise ci:watch" not in capsys.readouterr().out
+
+
+def test_a_recovery_watch_keeps_waiting_while_a_check_still_blocks_merge(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a green gate ended the non-fail-fast watch with a merge-blocking red check still running."""
+    stuck = dict(PENDING_CHECK, name="queued-on-removed-runner-label")
+    fake = wire(SequencedGh([[stuck, FAILED_CHECK, *REQUIRED_GREEN]]))
+    run_cli(monkeypatch, ["--watch", "--no-stack"])
+    assert fake.check_polls > 1
+
+
 def test_a_watch_does_not_settle_until_every_required_check_has_reported(
     wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
