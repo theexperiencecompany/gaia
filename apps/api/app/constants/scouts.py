@@ -22,7 +22,8 @@ SCOUT_MAX_LEARN_LOOKUPS: Final[int] = 3
 SCOUT_MAX_FAN_OUT: Final[int] = 5
 #: How much of a tool's description and of each argument's a learn shows the model.
 SCOUT_TOOL_CARD_CHARS: Final[int] = 300
-SCOUT_ARG_CARD_CHARS: Final[int] = 120
+#: How much of a tool's arguments, all lines together, a card shows.
+SCOUT_ARGS_CARD_CHARS: Final[int] = 960
 #: How much of a command-style server's own tool listing a learn shows the model.
 SCOUT_LISTING_CHARS: Final[int] = 12_000
 #: What $since reaches back to, and what $in_7_days reaches ahead to.
