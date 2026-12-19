@@ -156,7 +156,9 @@ class ConnectedAppGrantsRepository(
     async def _revoke(
         self, reason: ConnectedAppRevokeReason, at: datetime, *where: ColumnElement[bool]
     ) -> list[ConnectedAppGrantDocument]:
-        revocation = ConnectedAppGrantRevocation(revoked_at=at, revoke_reason=reason)
+        revocation = ConnectedAppGrantRevocation(
+            status=ConnectedAppGrantStatus.REVOKED, revoked_at=at, revoke_reason=reason
+        )
         return await self._all(self._update_statement(revocation, GRANT_IS_ACTIVE, *where))
 
     async def get_any(self, grant_id: str) -> ConnectedAppGrantDocument | None:

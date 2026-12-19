@@ -32,6 +32,11 @@ import tests.offline_env  # noqa: F401 -- must run before any app import
 
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
+from app.db.tables.connected_apps import (
+    ConnectedAppClientRow,
+    ConnectedAppCredentialRow,
+    ConnectedAppGrantRow,
+)
 from app.db.tables.outbox import OutboxRow
 from app.db.tables.release import UpgradeStepRow
 
@@ -45,6 +50,9 @@ NATIVE_TABLES = frozenset(
         UpgradeStepRow.__tablename__,
         # Pending effects are sends, not user data; a rollback drops what has not run.
         OutboxRow.__tablename__,
+        ConnectedAppGrantRow.__tablename__,
+        ConnectedAppCredentialRow.__tablename__,
+        ConnectedAppClientRow.__tablename__,
         "mcp_credentials",
         "bridge_devices",
         "bridge_device_mcp_servers",
@@ -77,6 +85,7 @@ GLOBAL_TABLES = frozenset(
         UpgradeStepRow.__tablename__,
         "row_changes",
         # Catalogs and caches shared by every user.
+        ConnectedAppClientRow.__tablename__,
         "catalog_embeddings",
         "composio_toolkits",
         "hil_tool_risk",

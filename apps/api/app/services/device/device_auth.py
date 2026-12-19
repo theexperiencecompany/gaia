@@ -1,13 +1,9 @@
-"""Device connect-token minting/verification and refresh-credential hashing.
+"""Device connect-token minting and verification.
 
-The daemon presents a short-lived JWT (aud=device-bridge) on the WebSocket
-upgrade. It obtains that JWT by exchanging a long-lived refresh credential, which
-rotates on every exchange. We store only the SHA-256 of the refresh credential.
+The daemon presents a short-lived JWT (aud=device-bridge) on the WebSocket upgrade.
 """
 
 from datetime import UTC, datetime, timedelta
-import hashlib
-import secrets
 
 import jwt
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -17,21 +13,10 @@ from app.constants.auth import JWT_ALGORITHM
 from app.constants.device_bridge import (
     DEVICE_TOKEN_AUDIENCE,
     DEVICE_TOKEN_EXPIRY_MINUTES,
-    REFRESH_TOKEN_BYTES,
 )
 from app.schemas.device.responses import DeviceTokenClaims
 
 _SECRET = settings.AGENT_SECRET
-
-
-def hash_refresh_token(token: str) -> str:
-    """SHA-256 of a refresh credential — what we persist, never the plaintext."""
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def generate_refresh_token() -> str:
-    """Mint a fresh opaque refresh credential."""
-    return secrets.token_urlsafe(REFRESH_TOKEN_BYTES)
 
 
 def create_device_token(device_id: str, user_id: str) -> tuple[str, int]:

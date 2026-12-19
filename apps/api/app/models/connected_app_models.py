@@ -1,8 +1,9 @@
-"""Connected apps: the scopes an outside AI app can hold on a user's GAIA, and the grant that holds them."""
+"""Connected apps: the grant a user gives an outside AI app to act on their GAIA, and how it ends."""
 
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 
 from mcp.shared.auth import OAuthClientMetadata
 from pydantic import BaseModel, ConfigDict, Field
@@ -95,7 +96,7 @@ class ConnectedAppGrantRevocation(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    status: ConnectedAppGrantStatus = ConnectedAppGrantStatus.REVOKED
+    status: Literal[ConnectedAppGrantStatus.REVOKED]
     revoked_at: datetime
     revoke_reason: ConnectedAppRevokeReason
 

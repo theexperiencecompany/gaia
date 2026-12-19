@@ -9,7 +9,6 @@ from collections.abc import Sequence
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 revision: str = "0009_connected_app_grants"
 down_revision: str | Sequence[str] | None = "0008_query_indexes"
@@ -23,7 +22,6 @@ def upgrade() -> None:
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("client_id", sa.Text(), nullable=False),
-        sa.Column("scopes", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
@@ -44,10 +42,6 @@ def upgrade() -> None:
             name=op.f("connected_app_grants_revoke_reason_check"),
         ),
         sa.CheckConstraint(
-            "scopes <@ ARRAY['gaia:read', 'gaia:write']::text[]",
-            name=op.f("connected_app_grants_scopes_check"),
-        ),
-        sa.CheckConstraint(
             "status IN ('active', 'revoked')", name=op.f("connected_app_grants_status_check")
         ),
         sa.ForeignKeyConstraint(
@@ -57,7 +51,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("connected_app_grants_pkey")),
-        comment="One user's grant to one connected app: the truth every request checks for its scopes and revocation.\n\nRevoking is final; consenting again makes a new grant. last_seen_at moves on every token\nrefresh, and a grant unseen for CONNECTED_APP_GRANT_IDLE_EXPIRY has expired.",
+        comment="One user's grant to one connected app: the truth every request checks for its revocation.\n\nRevoking is final; consenting again makes a new grant. last_seen_at moves on every token\nrefresh, and a grant unseen for CONNECTED_APP_GRANT_IDLE_EXPIRY has expired.",
     )
     op.create_index(
         "ix_connected_app_grants_user_id", "connected_app_grants", ["user_id"], unique=False

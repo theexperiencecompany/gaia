@@ -30,7 +30,7 @@ _ACTIVE = column("status") == ConnectedAppGrantStatus.ACTIVE.value
 
 
 class ConnectedAppGrantRow(Base):
-    """One user's grant to one connected app: the truth every request checks for its scopes and revocation.
+    """One user's grant to one connected app: the truth every request checks for its revocation.
 
     Revoking is final; consenting again makes a new grant. last_seen_at moves on every token
     refresh, and a grant unseen for CONNECTED_APP_GRANT_IDLE_EXPIRY has expired.

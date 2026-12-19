@@ -1,6 +1,6 @@
-"""Add connected_app_credentials (one per device under a grant) and connected_app_clients (the registered apps).
+"""Add grant scopes, connected_app_credentials (one per device under a grant) and connected_app_clients.
 
-Revision ID: 0010_connected_app_credentials_clients
+Revision ID: 0010_connected_app_devices
 Revises: 0009_connected_app_grants
 Create Date: 2026-12-19
 """
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0010_connected_app_credentials_clients"
+revision: str = "0010_connected_app_devices"
 down_revision: str | Sequence[str] | None = "0009_connected_app_grants"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -21,6 +21,16 @@ _REVOKE_REASON_CHECK = op.f("connected_app_grants_revoke_reason_check")
 
 
 def upgrade() -> None:
+    # No default: nothing before this revision creates a grant, so the table is empty here.
+    op.add_column(
+        "connected_app_grants",
+        sa.Column("scopes", postgresql.ARRAY(sa.Text()), nullable=False),
+    )
+    op.create_check_constraint(
+        op.f("connected_app_grants_scopes_check"),
+        "connected_app_grants",
+        "scopes <@ ARRAY['gaia:read', 'gaia:write']::text[]",
+    )
     op.drop_constraint(_REVOKE_REASON_CHECK, "connected_app_grants", type_="check")
     op.create_check_constraint(
         _REVOKE_REASON_CHECK,
@@ -153,3 +163,7 @@ def downgrade() -> None:
         "connected_app_grants",
         "revoke_reason IN ('idle', 'member_removed', 'refresh_reuse', 'user')",
     )
+    op.drop_constraint(
+        op.f("connected_app_grants_scopes_check"), "connected_app_grants", type_="check"
+    )
+    op.drop_column("connected_app_grants", "scopes")
