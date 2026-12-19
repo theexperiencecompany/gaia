@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.connected_app_grants import ConnectedAppGrantsRepository
@@ -16,7 +15,6 @@ from app.models.connected_app_models import (
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
-    ConnectedAppScope,
 )
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -42,7 +40,6 @@ def _grant(
     return ConnectedAppGrantDocument(
         user_id=user_id,
         client_id=client_id,
-        scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
         last_seen_at=last_seen_at,
     )
 
@@ -61,7 +58,6 @@ class TestConnectedAppGrantsRepository:
         stored = await repo.get(created.id, user_id=USER)
 
         assert stored == created
-        assert stored.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
         assert stored.status is ConnectedAppGrantStatus.ACTIVE
         assert (stored.revoked_at, stored.revoke_reason) == (None, None)
 

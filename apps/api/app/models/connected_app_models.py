@@ -1,4 +1,4 @@
-"""Connected apps: the scopes an outside AI app can hold on a user's GAIA, and the grant that holds them."""
+"""Connected apps: the grant a user gives an outside AI app to act on their GAIA, and how it ends."""
 
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -7,13 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import UserScopedDocument
 from app.models.field_types import NonBlankStr
-
-
-class ConnectedAppScope(StrEnum):
-    """What a connected app may do for a user; gaia:write implies gaia:read."""
-
-    READ = "gaia:read"
-    WRITE = "gaia:write"
 
 
 class ConnectedAppGrantStatus(StrEnum):
@@ -34,7 +27,6 @@ class ConnectedAppGrantDocument(UserScopedDocument):
     """One user's grant to one connected app."""
 
     client_id: NonBlankStr
-    scopes: list[ConnectedAppScope]
     status: ConnectedAppGrantStatus = ConnectedAppGrantStatus.ACTIVE
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     last_seen_at: datetime

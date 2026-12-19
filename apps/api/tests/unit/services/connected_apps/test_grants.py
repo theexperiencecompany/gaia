@@ -11,7 +11,6 @@ from app.models.connected_app_models import (
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
-    ConnectedAppScope,
 )
 from app.services.connected_apps.grants import revoke_all_for_removed_member
 from shared.py.analytics import UserId
@@ -29,7 +28,6 @@ def _revoked(grant_id: str) -> ConnectedAppGrantDocument:
         id=grant_id,
         user_id=USER,
         client_id="https://claude.ai/oauth/client-metadata.json",
-        scopes=[ConnectedAppScope.READ],
         status=ConnectedAppGrantStatus.REVOKED,
         last_seen_at=NOW - timedelta(days=1),
         revoked_at=NOW,
@@ -41,7 +39,10 @@ def _revoked(grant_id: str) -> ConnectedAppGrantDocument:
 def repository() -> AsyncMock:
     with patch(f"{MODULE}.connected_app_grant_repository") as repo:
         repo.revoke_seen_since = AsyncMock(
-            return_value=[_revoked("6812f0b3c9a14e2b7d5a9100"), _revoked("6812f0b3c9a14e2b7d5a9101")]
+            return_value=[
+                _revoked("6812f0b3c9a14e2b7d5a9100"),
+                _revoked("6812f0b3c9a14e2b7d5a9101"),
+            ]
         )
         yield repo
 
