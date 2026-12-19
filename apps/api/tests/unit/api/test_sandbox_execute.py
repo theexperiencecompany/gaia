@@ -1,5 +1,6 @@
 """/sandbox/execute — token-only auth, dispatch pass-through."""
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -9,6 +10,7 @@ import pytest
 
 from app.agents.tools.execute.dispatch import (
     ToolExecutionResult,
+    ToolSpace,
 )
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
@@ -23,10 +25,17 @@ from app.constants.execute import (
     SANDBOX_EXECUTE_MAX_CALLS_PER_MINUTE,
     SANDBOX_EXECUTE_MAX_CALLS_PER_TOKEN,
 )
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind
+from app.models.connected_app_models import ConnectedAppScope
+from app.models.execute_models import (
+    AllowedEffect,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+)
 from app.schemas.errors import ErrorEnvelope
 from app.services.sandbox import execute_token
-from app.services.sandbox.execute_token import ExecuteGrant, mint_execute_token
+from app.services.sandbox.execute_token import AppRun, ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
 
@@ -37,6 +46,19 @@ BUDGET = "app.services.sandbox.token_budget"
 DISPATCH = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
+CLAUDE = ConnectedApp(grant_id="grant-claude", name="Claude")
+WRITE = ConnectedAppScope.WRITE
+
+
+@pytest.fixture
+def live_claude() -> Iterator[None]:
+    """CLAUDE's grant is live with write access; the grant store itself is test_app_script_grant's."""
+    grant = SimpleNamespace(id=CLAUDE.grant_id, client_id="claude-desktop", scopes=[WRITE])
+    with (
+        patch(f"{MODULE}.get_active_grant", new=AsyncMock(return_value=grant)),
+        patch(f"{MODULE}.connected_app", new=AsyncMock(return_value=CLAUDE)),
+    ):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +91,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -84,6 +107,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -109,6 +133,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -134,6 +159,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=["GMAIL_SEND_EMAIL"],
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -171,6 +197,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -193,6 +220,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -221,6 +249,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -241,6 +270,7 @@ class TestSandboxExecuteRoute:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -279,6 +309,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -297,6 +328,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -316,6 +348,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -335,6 +368,7 @@ class TestSandboxExecuteBudget:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -364,14 +398,17 @@ def _frozen_minute(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(f"{BUDGET}.time", SimpleNamespace(time=lambda: FROZEN_MINUTE * 60 + 30))
 
 
-def _bearer(sandbox_id: str | None = None, run_id: str = "run-1") -> str:
+def _bearer(
+    sandbox_id: str | None = None, run_id: str = "run-1", app: ConnectedApp | None = None
+) -> str:
     token = mint_execute_token(
         ExecuteGrant(
-            effect=AllowedEffect.READ_WRITE,
+            effect=None if app is not None else AllowedEffect.READ_WRITE,
             user_id=USER_ID,
             run_id=run_id,
             sandbox_id=sandbox_id,
             scoped_tool_names=None,
+            app=None if app is None else AppRun(grant_id=app.grant_id),
         ),
         ttl_seconds=60,
     )
@@ -503,6 +540,7 @@ class TestSandboxExecuteAuthorizationHeader:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -523,6 +561,7 @@ class TestSandboxExecuteAuthorizationHeader:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -539,6 +578,7 @@ class TestSandboxExecuteAuthorizationHeader:
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -559,8 +599,152 @@ class TestSandboxExecuteRecord:
 
         kwargs = dispatch.await_args.kwargs
         assert kwargs["data"] == {"max_results": 3}
-        assert kwargs["space"].integration_only is True
-        assert kwargs["space"].tool_names is None
+        assert kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL, integration_only=True
+        )
+
+    @pytest.mark.usefixtures("live_claude")
+    async def test_an_apps_script_dispatches_in_its_external_space_under_its_key(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        with patch(f"{MODULE}.dispatch_tool", new=_ok_dispatch()) as dispatch:
+            await sandbox_execute(
+                SandboxExecuteRequest(tool_name="GMAIL_SEND_EMAIL", idempotency_key="k-1"),
+                authorization=_bearer(app=CLAUDE),
+            )
+
+        kwargs = dispatch.await_args.kwargs
+        assert kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_WRITE, exposure=Exposure.EXTERNAL, app=CLAUDE
+        )
+        assert kwargs["config"]["configurable"]["execute_call_id"] == "k-1"
+
+    @pytest.mark.usefixtures("live_claude")
+    async def test_an_apps_scoped_token_stays_within_its_scope(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        token = mint_execute_token(
+            ExecuteGrant(
+                user_id=USER_ID,
+                run_id="run-1",
+                scoped_tool_names=["GMAIL_SEND_EMAIL"],
+                effect=None,
+                app=AppRun(grant_id=CLAUDE.grant_id),
+            ),
+            ttl_seconds=60,
+        )
+        with patch(f"{MODULE}.dispatch_tool", new=_ok_dispatch()) as dispatch:
+            await sandbox_execute(_payload(), authorization=f"Bearer {token}")
+
+        assert dispatch.await_args.kwargs["space"].tool_names == {"GMAIL_SEND_EMAIL"}
+
+    async def test_an_agent_scripts_idempotency_key_is_refused_before_dispatch(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        with patch(f"{MODULE}.dispatch_tool", new=_ok_dispatch()) as dispatch:
+            with pytest.raises(AppError) as err:
+                await sandbox_execute(
+                    SandboxExecuteRequest(tool_name="GMAIL_SEND_EMAIL", idempotency_key="k-1"),
+                    authorization=_bearer(),
+                )
+
+        assert err.value.status_code == 422
+        assert _envelope(err) == {
+            "message": "Idempotency keys are for a connected app's scripts",
+            "why": "an agent run's script call has no app whose keys could scope it",
+            "fix": "Call execute without idempotency_key",
+        }
+        dispatch.assert_not_awaited()
+
+    async def test_a_disconnected_apps_call_is_audited_as_refused_and_runs_nothing(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        with (
+            patch(f"{MODULE}.get_active_grant", new=AsyncMock(return_value=None)) as grant,
+            patch(f"{MODULE}.dispatch_tool", new=_ok_dispatch()) as dispatch,
+        ):
+            async with captured_wide_event() as event:
+                response = await sandbox_execute(
+                    SandboxExecuteRequest(tool_name="GMAIL_SEND_EMAIL"),
+                    authorization=_bearer(app=CLAUDE),
+                )
+
+        grant.assert_awaited_once_with(CLAUDE.grant_id)
+        dispatch.assert_not_awaited()
+        assert response.ok is False
+        assert response.resolved_name == "GMAIL_SEND_EMAIL"
+        assert response.error is not None
+        assert response.error.kind is DispatchErrorKind.APP_DISCONNECTED
+        assert [(a["tool"], a["ok"]) for a in event["audit"]] == [("GMAIL_SEND_EMAIL", False)]
+        assert event["sandbox_execute"]["resolved_name"] == "GMAIL_SEND_EMAIL"
+        assert event["sandbox_execute"]["ok"] is False
+
+    async def test_a_disconnected_apps_schema_lookup_is_refused_with_why(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        with (
+            patch(f"{MODULE}.get_active_grant", new=AsyncMock(return_value=None)) as grant,
+            patch(f"{MODULE}.exposed_tool_contract", new=AsyncMock()) as contract,
+            pytest.raises(AppError) as err,
+        ):
+            await sandbox_tool_schema(
+                SandboxToolSchemaRequest(tool_name="GMAIL_SEND_EMAIL"),
+                authorization=_bearer(app=CLAUDE),
+            )
+
+        grant.assert_awaited_once_with(CLAUDE.grant_id)
+        contract.assert_not_awaited()
+        assert err.value.status_code == 403
+        assert _envelope(err) == {
+            "message": "The user disconnected this app from GAIA, or its access lapsed, while the script ran.",
+            "why": "app_disconnected",
+            "fix": "Nothing ran. Stop the script; the user can reconnect the app in GAIA to continue.",
+        }
+
+    @pytest.mark.usefixtures("live_claude")
+    async def test_an_apps_script_reads_only_the_schemas_of_tools_exposed_to_it(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        refusal = DispatchError(
+            kind=DispatchErrorKind.NOT_EXPOSED,
+            detail="'set_approval_rule' is part of GAIA's own assistant.",
+            hint="Nothing was run.",
+        )
+        with (
+            patch(
+                f"{MODULE}.exposed_tool_contract", new=AsyncMock(return_value=refusal)
+            ) as exposed,
+            patch(f"{MODULE}.full_tool_info", new=AsyncMock()) as full,
+        ):
+            with pytest.raises(AppError) as err:
+                await sandbox_tool_schema(
+                    SandboxToolSchemaRequest(tool_name="set_approval_rule"),
+                    authorization=_bearer(app=CLAUDE),
+                )
+
+        exposed.assert_awaited_once_with(USER_ID, "set_approval_rule")
+        assert err.value.status_code == 403
+        assert _envelope(err) == {
+            "message": refusal.detail,
+            "why": "not_exposed",
+            "fix": refusal.hint,
+        }
+        full.assert_not_awaited()
+
+    @pytest.mark.usefixtures("live_claude")
+    async def test_an_apps_script_reading_an_unknown_tools_schema_is_404(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        unknown = DispatchError(
+            kind=DispatchErrorKind.UNKNOWN_TOOL, detail="Unknown tool 'NOPE'.", hint="Search."
+        )
+        with patch(f"{MODULE}.exposed_tool_contract", new=AsyncMock(return_value=unknown)):
+            with pytest.raises(AppError) as err:
+                await sandbox_tool_schema(
+                    SandboxToolSchemaRequest(tool_name="NOPE"), authorization=_bearer(app=CLAUDE)
+                )
+
+        assert err.value.status_code == 404
 
     async def test_the_call_is_audited_and_recorded_on_the_wide_event(
         self, fake_redis: fakeredis.aioredis.FakeRedis
@@ -632,6 +816,7 @@ class TestReadOnlyToken:
                 run_id="run-1",
                 scoped_tool_names=None,
                 effect=AllowedEffect.READ_ONLY,
+                app=None,
             ),
             ttl_seconds=60,
         )

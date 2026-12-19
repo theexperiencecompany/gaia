@@ -1,7 +1,9 @@
 """Drive the connected-app MCP server with the real MCP client, signed in as an injected app."""
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
 import httpx
@@ -13,8 +15,16 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.api.mcp_server import mount_mcp_server, running_mcp_sessions
+from app.api.v1.endpoints.sandbox_execute import (
+    SandboxExecuteRequest,
+    SandboxExecuteResponse,
+    sandbox_execute,
+)
+from app.api.v1.middleware.auth import SANDBOX_CALLBACK_PATHS, request_analytics_context
 from app.config.connected_apps import AuthorizationServerAddresses
+from app.config.settings import settings
 from app.services.connected_apps.access import ConnectedAppPrincipal
+from shared.py.analytics.context import analytics_context
 
 #: The origin the connected-app MCP server answers on in a unit test.
 MCP_TEST_ORIGIN = "https://api.gaia.test"
@@ -56,3 +66,58 @@ async def mcp_client_session(principal: ConnectedAppPrincipal) -> AsyncIterator[
     ):
         await session.initialize()
         yield session
+
+
+def _sandbox_callback() -> Request:
+    """Build a sandbox script's callback as the API receives it: its own request on the execute route."""
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "scheme": "https",
+            "server": ("api.gaia.test", 443),
+            "path": SANDBOX_CALLBACK_PATHS[0],
+            "query_string": b"",
+            "headers": [],
+        }
+    )
+
+
+@contextmanager
+def sandbox_scripting(*calls: dict[str, object]) -> Iterator[list[SandboxExecuteResponse]]:
+    """Run each script in a stand-in sandbox whose gaia client sends calls to the real execute route.
+
+    Each call is the client's request body, sent with the token the script was started with and
+    attributed as the auth middleware attributes a callback. Yields the route's answers.
+    """
+    answers: list[SandboxExecuteResponse] = []
+
+    async def run(script: str, *, envs: dict[str, str], **_: object) -> SimpleNamespace:
+        del script
+        for call in calls:
+            with analytics_context(request_analytics_context(_sandbox_callback())):
+                answers.append(
+                    await sandbox_execute(
+                        SandboxExecuteRequest.model_validate(call),
+                        authorization=f"Bearer {envs['GAIA_EXECUTE_TOKEN']}",
+                    )
+                )
+        return SimpleNamespace(exit_code=0, stdout="", stderr="")
+
+    sandbox = SimpleNamespace(
+        sandbox_id="sbx-test", commands=SimpleNamespace(run=run), files=AsyncMock()
+    )
+
+    @asynccontextmanager
+    async def acquire(user_id: str, *, lifetime_seconds: int) -> AsyncIterator[SimpleNamespace]:
+        del user_id, lifetime_seconds
+        yield sandbox
+
+    script_run = "app.services.sandbox.script_run"
+    with (
+        patch.object(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", "s" * 32),
+        patch.object(settings, "SANDBOX_EXECUTE_CALLBACK_URL", "https://api.test/sandbox/execute"),
+        patch(f"{script_run}.acquire_ephemeral_sandbox", acquire),
+        patch(f"{script_run}.is_code_mode_enabled", AsyncMock(return_value=True)),
+    ):
+        yield answers
