@@ -408,3 +408,8 @@ class TestShownSoFar:
         shown.append(strip_partial_message_break(text))
         for earlier, later in pairwise(shown):
             assert later.startswith(earlier)
+
+
+def test_a_whitespace_only_line_never_opens_a_caption_part_that_runs_past_the_limit() -> None:
+    """Regression: CrossHair found '\\u3000\\n‰' at limit 1 returning one 3-char part."""
+    assert split_for_caption("\u3000\n‰", limit=1) == ["‰"]
