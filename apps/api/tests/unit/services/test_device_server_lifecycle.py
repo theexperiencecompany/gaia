@@ -17,7 +17,7 @@ import fakeredis.aioredis
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.constants.device_bridge import (
@@ -27,6 +27,7 @@ from app.constants.device_bridge import (
     FRAME_SERVER_REMOVE,
     MAX_ACTIVE_DEVICES_PER_USER,
 )
+from app.db import postgresql
 from app.db.postgresql import Base
 from app.db.repositories.integrations import integration_repository
 from app.db.tables.devices import Device, DeviceMCPServer
@@ -117,7 +118,10 @@ async def sqlite_session():
         async with maker() as session:
             yield session
 
-    with patch(_DB, _cm):
+    async def engine_accessor() -> AsyncEngine:
+        return engine
+
+    with patch(_DB, _cm), patch.object(postgresql, "get_postgresql_engine", engine_accessor):
         yield maker
     await engine.dispose()
 

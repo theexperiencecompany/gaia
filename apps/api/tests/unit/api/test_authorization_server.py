@@ -19,7 +19,11 @@ from app.api import authorization_server
 from app.api.authorization_server import authorization_server_routes
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.config.settings import settings
-from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
+from app.constants.connected_apps import (
+    AUTHORIZATION_SERVER_PATHS,
+    CONSENT_PAGE_PATH,
+    CONSENT_REQUEST_PARAM,
+)
 from app.core.app_factory import create_app
 from app.models.connected_app_models import (
     ConnectedAppAccess,
@@ -449,7 +453,12 @@ class TestRevocation:
 
     @pytest.mark.parametrize(
         ("hint", "forgotten", "revoked"),
-        [("refresh_token", [], [CREDENTIAL_ID]), ("access_token", ["t"], []), (None, ["t"], [])],
+        [
+            ("refresh_token", [], [CREDENTIAL_ID]),
+            ("access_token", ["t"], []),
+            (None, ["t"], []),
+            pytest.param("device_code", ["t"], []),
+        ],
     )
     async def test_the_hint_names_the_kind_of_token_looked_up_first(
         self,
@@ -559,6 +568,7 @@ class TestLoopbackRedirects:
     async def _authorize(
         self, client: AsyncClient, redirect_uri: str, registered: list[str]
     ) -> int:
+        """Ask /authorize; an accepted redirect must reach the consent page, never the app's callback."""
         row = client_row(
             CLAUDE_CODE,
             redirect_uris=registered,
@@ -579,6 +589,10 @@ class TestLoopbackRedirects:
                     "code_challenge_method": "S256",
                     "state": "s",
                 },
+            )
+        if response.status_code == 302:
+            assert response.headers["location"] == (
+                f"{settings.FRONTEND_URL}{CONSENT_PAGE_PATH}?{CONSENT_REQUEST_PARAM}=request-1"
             )
         return response.status_code
 

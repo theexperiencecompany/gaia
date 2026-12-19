@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.connected_app_grants import ConnectedAppGrantsRepository
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.users import UserRepository
+from app.db.unit_of_work import unit_of_work
 from app.models.connected_app_models import (
     ConnectedAppGrantDocument,
     ConnectedAppGrantStatus,
@@ -26,6 +29,24 @@ NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 CUTOFF = NOW - timedelta(days=90)
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+async def _await_lock_wait(engine: AsyncEngine) -> None:
+    """Return once some other session of this database is blocked on a lock."""
+    for _ in range(200):
+        async with engine.connect() as connection:
+            waiting = (
+                await connection.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                )
+            ).scalar()
+        if waiting:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("no session ever waited on a lock")
 
 
 @pytest.fixture
@@ -148,6 +169,31 @@ class TestConsentUpsert:
         assert not inserted
         assert stored.id == first.id
         assert (stored.scopes, stored.last_seen_at) == (wider.scopes, later)
+
+    @pytest.mark.regression
+    async def test_two_first_consents_at_once_keep_both_consents_scopes(self, repo, pg_engine):
+        inserted = asyncio.Event()
+        release = asyncio.Event()
+
+        @unit_of_work
+        async def write_consent() -> None:
+            await repo.upsert_active(
+                _grant().model_copy(
+                    update={"scopes": [ConnectedAppScope.READ, ConnectedAppScope.WRITE]}
+                )
+            )
+            inserted.set()
+            await release.wait()
+
+        holder = asyncio.create_task(write_consent())
+        await inserted.wait()
+        read_consent = asyncio.create_task(repo.upsert_active(_grant()))
+        await _await_lock_wait(pg_engine)
+        release.set()
+        await holder
+        stored, _ = await read_consent
+
+        assert stored.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
 
     async def test_consenting_after_a_revoke_inserts_a_new_grant(self, repo):
         first, _ = await repo.upsert_active(_grant())
