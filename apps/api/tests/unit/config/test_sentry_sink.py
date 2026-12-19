@@ -542,7 +542,7 @@ def test_two_messages_differing_only_by_identifiers_share_a_fingerprint() -> Non
 
 def test_different_messages_keep_different_fingerprints() -> None:
     first = sentry_config._before_send(_event(logentry={"message": "redis unreachable"}), {})
-    second = sentry_config._before_send(_event(logentry={"message": "mongo unreachable"}), {})
+    second = sentry_config._before_send(_event(logentry={"message": "database unreachable"}), {})
 
     assert first is not None and second is not None
     assert first["fingerprint"] != second["fingerprint"]
@@ -906,6 +906,6 @@ def test_a_request_without_a_host_drops_its_url() -> None:
 
 
 def test_a_span_without_a_query_keeps_its_data() -> None:
-    raw = cast(Event, {"spans": [{"op": "db", "data": {"db.system": "mongodb"}}]})
+    raw = cast(Event, {"spans": [{"op": "db", "data": {"db.system": "postgresql"}}]})
 
-    assert scrub_request(raw)["spans"] == [{"op": "db", "data": {"db.system": "mongodb"}}]
+    assert scrub_request(raw)["spans"] == [{"op": "db", "data": {"db.system": "postgresql"}}]

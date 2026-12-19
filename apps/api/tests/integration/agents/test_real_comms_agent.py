@@ -129,7 +129,7 @@ def _follow_up_node_io_patches(
     """Return patches mocking only follow_up_actions_node's I/O boundaries.
 
     The structured LLM call, the integrations lookup, the previous-suggestions
-    Mongo read, and the stream writer are mocked; the node's internal
+    Postgres read, and the stream writer are mocked; the node's internal
     slicing/prompt/guard logic runs for real.
     """
     if writer_fn is None:
@@ -151,7 +151,7 @@ def _follow_up_node_io_patches(
             new_callable=AsyncMock,
             return_value=capabilities,
         ),
-        # I/O boundary 3: MongoDB read of suggestions already shown in this thread
+        # I/O boundary 3: Postgres read of suggestions already shown in this thread
         patch(
             "app.agents.core.nodes.follow_up_actions_node.conversation_repository.get_recent_follow_up_actions",
             new_callable=AsyncMock,
@@ -754,7 +754,7 @@ def _search_call(call_id: str, query: str) -> ToolCall:
 
 def _search_patches(search: AsyncMock) -> list:
     return [
-        # The approval gate resolves a per-user policy from Mongo; every call clears it here.
+        # The approval gate resolves a per-user policy from Postgres; every call clears it here.
         patch(
             "app.agents.middleware.hil_approval.decide_tool_call",
             new_callable=AsyncMock,

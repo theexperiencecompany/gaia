@@ -1,8 +1,8 @@
 """Which tools an outside app (Connected apps) may reach, and the refusal for one it may not.
 
 A tool is exposed when its registry category declares it (CategoryOptions.external_tools)
-or it is one of the user's own integration tools PROVIDER_TOOLKIT_EXPOSURE does not
-withhold, never when it needs a live graph, and only once its integration is connected.
+or it is one of the user's own integration tools, never when it needs a live graph, and
+only once its integration is connected.
 Dispatch, discovery and the schema read all ask exposure_refusal, so what an app can find
 is exactly what it can run.
 """
@@ -15,7 +15,7 @@ from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_INTEGRATIONS_CONSENT_PREFIX
-from app.models.connected_app import ConnectedAppAccess
+from app.models.connected_app_models import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, ToolEffect
 from app.services.hil.tool_key import mcp_tool_identity
 from app.services.integrations.integration_status import get_all_integrations_status

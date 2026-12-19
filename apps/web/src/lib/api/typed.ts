@@ -63,8 +63,12 @@ const transportFailures = new WeakMap<Response, unknown>();
 /** The axios payload as a body the Response constructor accepts. */
 function toBodyInit(data: unknown): BodyInit | null {
   if (data === undefined || data === null) return null;
+  if (data instanceof ArrayBuffer) return data;
   return typeof data === "string" ? data : JSON.stringify(data);
 }
+
+/** Internal marker asking the transport for a binary (arraybuffer) response. */
+const BLOB_MARKER = "x-gaia-parse-as";
 
 function toResponse(result: {
   status?: number;
@@ -108,6 +112,10 @@ async function axiosFetch(request: Request): Promise<Response> {
       ([name]) => !(dropContentType && name === "content-type"),
     ),
   );
+  // Binary downloads must not round-trip through axios's text decoding:
+  // request raw bytes and let toResponse pass them through untouched.
+  const wantBlob = headers[BLOB_MARKER] === "blob";
+  delete headers[BLOB_MARKER];
 
   try {
     return toResponse(
@@ -117,6 +125,7 @@ async function axiosFetch(request: Request): Promise<Response> {
         data,
         headers,
         signal: request.signal,
+        ...(wantBlob ? { responseType: "arraybuffer" as const } : {}),
       }),
     );
   } catch (error) {
@@ -236,6 +245,16 @@ export const api = {
     path: P,
     ...[init]: InitArg<Init<P, "get">>
   ) => call<string>("get", path, { ...init, parseAs: "text" }),
+  /** GET a route whose body is binary — a PDF download through the authenticated client. */
+  blob: <P extends PathsWith<"get">>(
+    path: P,
+    ...[init]: InitArg<Init<P, "get">>
+  ) =>
+    call<Blob>("get", path, {
+      ...init,
+      parseAs: "blob",
+      headers: { ...init?.headers, [BLOB_MARKER]: "blob" },
+    }),
 };
 
 /**

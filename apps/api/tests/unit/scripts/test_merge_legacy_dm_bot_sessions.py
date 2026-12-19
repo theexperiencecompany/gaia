@@ -4,18 +4,21 @@ The script decides which of two forked sessions survives before it writes
 anything, so the selection is pure and pinned here. The write path is asserted
 against a fake repository — the seam the script actually talks to. What it must
 never do is leave a :dm row behind or drop the newer conversation. The
-repository's own filters and update documents are proven a tier down, in
-tests/unit/db/repositories/test_bot_sessions.py and against real Mongo in
-tests/contracts/test_bot_sessions_repository.py.
+repository's own statements are proven a tier down, in
+tests/contracts/postgres/test_bot_sessions_repository.py.
 """
 
+import argparse
+from collections.abc import Awaitable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
+from app.constants.platform_links import Platform
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.bot_models import BotSessionDocument
-from app.scripts.merge_legacy_dm_bot_sessions import _apply_merges, canonical_key_for
+from app.scripts.merge_legacy_dm_bot_sessions import _apply_merges, canonical_key_for, main
 from app.services.bot_session_merge import (
     MergeAction,
     apply_merge,
@@ -30,16 +33,23 @@ LEGACY_KEY = f"telegram:{TELEGRAM_USER}:dm"
 CANONICAL_KEY = f"telegram:{TELEGRAM_USER}:{TELEGRAM_USER}"
 
 
+def _stamp(iso: str | None) -> datetime | None:
+    return None if iso is None else datetime.fromisoformat(iso)
+
+
 def _session(
-    session_key: str, conversation_id: str, updated_at: str | None = None, **extra: Any
+    session_key: str,
+    conversation_id: str,
+    updated_at: str | None = None,
+    created_at: str = "2026-01-01T00:00:00+00:00",
 ) -> BotSessionDocument:
     return BotSessionDocument(
         session_key=session_key,
         conversation_id=conversation_id,
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id=TELEGRAM_USER,
-        updated_at=updated_at,
-        **extra,
+        updated_at=_stamp(updated_at),
+        created_at=datetime.fromisoformat(created_at),
     )
 
 
@@ -137,9 +147,7 @@ class TestPlanMerge:
         assert merge is not None
         assert merge.action is MergeAction.DROP
 
-    @pytest.mark.parametrize(
-        "missing", ["session_key", "platform", "platform_user_id", "conversation_id"]
-    )
+    @pytest.mark.parametrize("missing", ["session_key", "platform_user_id", "conversation_id"])
     def test_an_incomplete_row_is_not_actionable(self, missing: str) -> None:
         fields: dict[str, Any] = {
             "session_key": LEGACY_KEY,
@@ -149,7 +157,7 @@ class TestPlanMerge:
         }
         fields[missing] = ""
 
-        row = BotSessionDocument(**fields)
+        row = BotSessionDocument.model_construct(**fields)
         assert plan_merge(row, None, canonical_key_for(row)) is None
 
     def test_a_row_whose_canonical_key_is_itself_is_left_alone(self) -> None:
@@ -157,7 +165,7 @@ class TestPlanMerge:
         row = BotSessionDocument(
             session_key="telegram:dm:dm",
             conversation_id="conv",
-            platform="telegram",
+            platform=Platform.TELEGRAM,
             platform_user_id="dm",
         )
 
@@ -167,7 +175,7 @@ class TestPlanMerge:
 class TestLastUsed:
     def test_created_at_stands_in_when_the_row_was_never_updated(self) -> None:
         session = _session(LEGACY_KEY, "conv", created_at="2026-08-16T09:23:00+00:00")
-        assert last_used(session) == "2026-08-16T09:23:00+00:00"
+        assert last_used(session) == datetime(2026, 8, 16, 9, 23, tzinfo=UTC)
 
     def test_updated_at_wins_over_created_at(self) -> None:
         session = _session(
@@ -176,14 +184,7 @@ class TestLastUsed:
             updated_at="2026-08-16T09:23:00+00:00",
             created_at="2026-01-01T00:00:00+00:00",
         )
-        assert last_used(session) == "2026-08-16T09:23:00+00:00"
-
-    def test_an_unstamped_row_sorts_oldest(self) -> None:
-        unstamped = _session(LEGACY_KEY, "conv")
-        stamped = _session(LEGACY_KEY, "conv", created_at="2026-01-01T00:00:00+00:00")
-
-        assert last_used(unstamped) == ""
-        assert last_used(unstamped) < last_used(stamped)
+        assert last_used(session) == datetime(2026, 8, 16, 9, 23, tzinfo=UTC)
 
 
 def test_canonical_key_for_uses_the_live_key_derivation() -> None:
@@ -365,3 +366,30 @@ class TestApplyMerges:
             c for c in repository.calls if c[0] in ("rename_session_key", "delete_by_session_key")
         ]
         assert len(retired) == 3
+
+
+@pytest.mark.parametrize(
+    ("argv", "apply", "platform"),
+    [([], False, None), (["--apply", "--platform", "telegram"], True, "telegram")],
+)
+def test_main_runs_the_merge_inside_postgres_and_exits_with_its_status(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], apply: bool, platform: str | None
+) -> None:
+    ran: list[argparse.Namespace] = []
+
+    async def fake_run(args: argparse.Namespace) -> int:
+        ran.append(args)
+        return 3
+
+    async def passthrough(work: Awaitable[int]) -> int:
+        return await work
+
+    monkeypatch.setattr("sys.argv", ["merge_legacy_dm_bot_sessions", *argv])
+    monkeypatch.setattr("app.scripts.merge_legacy_dm_bot_sessions._run", fake_run)
+    monkeypatch.setattr("app.scripts.merge_legacy_dm_bot_sessions.run_with_postgres", passthrough)
+
+    with pytest.raises(SystemExit) as raised:
+        main()
+
+    assert raised.value.code == 3
+    assert [(args.apply, args.platform) for args in ran] == [(apply, platform)]

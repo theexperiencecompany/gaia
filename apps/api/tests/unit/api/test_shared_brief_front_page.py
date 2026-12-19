@@ -4,6 +4,7 @@ The link service and the brief's link target run for real; only the stores they 
 """
 
 from collections.abc import Iterator
+from datetime import date
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
@@ -36,12 +37,12 @@ EDITION_ROUTE = "/briefings/editions/"
 _BRIEF = BriefingModel(
     id="brief_abc",
     user_id=OWNER,
-    date="2026-10-14",
+    date=date(2026, 10, 14),
     edition=EditionRender(key="edition-key"),
     payload=BriefingPayload(
         kicker="THE MORNING BRIEF",
         template_family=EditionFamily.SWISS,
-        date="Oct 14",
+        date=date(2026, 10, 14),
         headline=HEADLINE,
         lede="One thing waits.",
         sections=[
@@ -101,7 +102,7 @@ async def _assert_link_serves_the_front_page_alone(api: AsyncClient) -> None:
         assert response.status_code == 200, response.text
         _assert_front_page_only(response.text)
         view = response.json()["view"]
-        assert (view["headline"], view["date"]) == (HEADLINE, "Oct 14")
+        assert (view["headline"], view["date"]) == (HEADLINE, "2026-10-14")
 
 
 async def test_a_signed_out_viewer_sees_the_front_page_alone(unauthed_client: AsyncClient) -> None:

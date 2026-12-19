@@ -15,7 +15,7 @@ from app.constants.connected_apps import (
 )
 from app.db.redis import redis_cache
 from app.decorators.entitlements import is_paid
-from app.models.connected_app import (
+from app.models.connected_app_models import (
     ConnectedAppAccess,
     ConnectedAppRegistration,
 )

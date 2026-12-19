@@ -9,6 +9,7 @@ from uuid import UUID
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from pydantic import ValidationError
 import pytest
 import time_machine
 
@@ -49,7 +50,7 @@ from app.schemas.hil_schemas import (
 )
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import DecisionTaken
-from app.services.hil import ledger_decide
+from app.services.hil import errors as hil_errors, ledger_decide
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -78,7 +79,7 @@ from shared.py.analytics.catalog.hil import (
     HilRevoked,
 )
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
-from tests.helpers import ledger_facts
+from tests.helpers import ledger_facts, value_error_match
 from tests.unit.services.conversation.log_helpers import described
 
 pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
@@ -1822,7 +1823,7 @@ class TestDecideLedgerOutcomes:
         assert (stands.outcome, stands.feedback) == (ApprovalOutcome.APPROVED, "cc finance")
 
     async def test_a_committed_approve_is_one_exact_decision(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
+        seams.rows["ap_1"] = _doc(created_at=datetime.now(UTC) - timedelta(seconds=90))
 
         outcome = await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
 
@@ -1836,7 +1837,8 @@ class TestDecideLedgerOutcomes:
         seams.log.set.assert_any_call(
             hil={"approval_id": "ap_1", "decision": "approve", "tool": "GMAIL_SEND_EMAIL"}
         )
-        assert _decision_events(seams.capture)[-1][1].card_age_seconds is None
+        card_age = _decision_events(seams.capture)[-1][1].card_age_seconds
+        assert card_age is not None and 90 <= card_age < 150
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED
         assert stands.feedback is None
@@ -1860,13 +1862,6 @@ class TestDecideLedgerOutcomes:
             "If it is no longer needed, say so instead of running it.",
             continues="t-asked",
         )
-
-    async def test_a_ticket_with_no_birth_time_says_so(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
-
-        await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
-
-        assert "Send it (unknown age)." in seams.deliver.await_args.args[2]
 
     @pytest.mark.parametrize(("kind", "feedback"), [("approve", None), ("deny", "use Bcc")])
     async def test_a_failed_delivery_raises_to_the_tap_and_wakes_nothing(
@@ -1985,7 +1980,7 @@ class TestDecideLedgerBatchOutcomes:
         results: list[LedgerDecision | Exception] = [
             ApprovalRequestNotFoundError(),
             ApprovalRequestForbiddenError(),
-            RuntimeError("mongo down"),
+            RuntimeError("db down"),
             LedgerDecision(True, "ap_4", ApprovalOutcome.APPROVED, None),
             LedgerDecision(False, "ap_5", None, None),
             LedgerDecision(False, "ap_6", ApprovalOutcome.DENIED, None),
@@ -2036,7 +2031,7 @@ class TestDecideLedgerBatchOutcomes:
         assert _warned(seams.log.error) == {
             f"{LogTag.HIL} Ledger batch decision failed; that item stays pending": {
                 "approval_id": "ap_3",
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
                 "user_id": USER_ID,
             }
@@ -2499,6 +2494,65 @@ class TestDecideLedgerAlwaysToolScope:
         repo.settle.assert_not_awaited()
 
 
+_DRAFT = {
+    "title": "Morning digest",
+    "prompt": "Summarize my unread email",
+    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
+    "delivery": "now",
+}
+
+
+class TestApproveWithEditedArgs:
+    """A drafted workflow's approval may carry the user's edit; no other tool's may."""
+
+    async def _decide(self, repo: MagicMock, **tap: Any) -> None:
+        with (
+            patch(f"{MODULE}.approval_ledger_repository", new=repo),
+            patch(f"{MODULE}._deliver_ticket", new=AsyncMock()),
+            patch(f"{MODULE}._deliver_verdict", new=AsyncMock()),
+            patch(f"{MODULE}._wake_agent", new=AsyncMock()),
+        ):
+            await ledger_decide.decide_ledger_card(
+                "ap_abc", user_id=USER_ID, tap=ApprovalDecisionRequest(**tap)
+            )
+
+    def _drafted_repo(self) -> MagicMock:
+        repo = _repo(_row(tool_name="create_drafted_workflow", args=dict(_DRAFT)))
+        repo.amend_args = AsyncMock(return_value=True)
+        return repo
+
+    async def test_the_edit_replaces_the_call_and_the_approval_commits(self) -> None:
+        repo = self._drafted_repo()
+        edited = {**_DRAFT, "title": "Evening digest"}
+        await self._decide(repo, decision="approve", args=edited)
+        [amended] = repo.amend_args.await_args_list
+        assert amended.args[0] == "ap_abc"
+        assert amended.args[1]["title"] == "Evening digest"
+        repo.settle.assert_awaited_once()
+
+    def test_an_edit_the_tool_would_refuse_is_refused_with_the_request(self) -> None:
+        with pytest.raises(ValidationError, match="title"):
+            ApprovalDecisionRequest.model_validate(
+                {"decision": "approve", "args": {**_DRAFT, "title": "  "}}
+            )
+
+    @pytest.mark.regression
+    async def test_a_tool_that_takes_no_edits_refuses_changed_args(self) -> None:
+        repo = _repo(_row())
+        repo.amend_args = AsyncMock(return_value=True)
+        with pytest.raises(hil_errors.ApprovalArgsNotEditableError):
+            await self._decide(repo, decision="approve", args=_DRAFT)
+        repo.amend_args.assert_not_awaited()
+        repo.settle.assert_not_awaited()
+
+    @pytest.mark.parametrize(("decision", "scope"), [("deny", "once"), ("approve", "always_tool")])
+    def test_args_ride_only_a_one_time_approve(self, decision: str, scope: str) -> None:
+        with pytest.raises(ValueError, match=r"Value error, args ride only a one-time approve \["):
+            ApprovalDecisionRequest.model_validate(
+                {"decision": decision, "scope": scope, "args": _DRAFT}
+            )
+
+
 _UNLEDGERED = ApprovalRequested(
     id="approval:ap-gone", task_id="t1", approval_id="ap-gone", description=described("Send it")
 )
@@ -2570,6 +2624,20 @@ async def test_a_tap_leases_its_hand_off_settles_the_row_and_ends_the_lease_it_t
         "ap_abc", ApprovalOutcome.APPROVED, decided_by=USER_ID, feedback=None
     )
     deliver.assert_awaited_once()
+    repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
+
+
+@time_machine.travel(TAPPED_AT, tick=False)
+async def test_a_tap_followed_by_a_stop_hands_nothing_off_and_ends_the_lease_it_took() -> None:
+    repo = _repo(_row())
+    with (
+        patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+        patch.object(ledger_decide, "stopped_since_decided", new=AsyncMock(return_value=True)),
+        patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+    ):
+        await ledger_decide.decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+    deliver.assert_not_awaited()
     repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
 
 
@@ -2931,3 +2999,15 @@ class TestAnAppsAsksWhenItsGrantChanges:
             ("ap_send", "app-access-narrowed"),
             ("ap_gone", "app-access-narrowed"),
         ]
+
+
+@pytest.mark.unit
+class TestApprovalLedgerOwner:
+    @pytest.mark.parametrize(
+        "half", [{"owner_run_type": "workflow"}, {"owner_id": "wf-1"}], ids=["type_only", "id_only"]
+    )
+    def test_an_owner_missing_its_run_type_or_its_id_is_refused(self, half: dict[str, str]) -> None:
+        with pytest.raises(
+            ValidationError, match=value_error_match("owner_run_type and owner_id are set together")
+        ):
+            _doc(**half)

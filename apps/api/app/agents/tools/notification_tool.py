@@ -6,7 +6,11 @@ from pydantic import JsonValue
 
 from app.constants.chat import ConversationSource, SourceCategory
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES, NotificationChannel
+from app.constants.notifications import (
+    NOTIFICATION_CHANNEL_TYPES,
+    DeliveryChannelType,
+    NotificationChannel,
+)
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
@@ -36,6 +40,7 @@ from app.services.delivery.chat_channel import (
     proactive_destination,
     resolve_proactive_target,
 )
+from app.services.notification.channel_preferences import fetch_channel_preferences
 from app.services.notification_service import notification_service
 from app.templates.docstrings.notification_tool_docs import (
     GET_NOTIFICATION_COUNT,
@@ -45,7 +50,6 @@ from app.templates.docstrings.notification_tool_docs import (
     SEARCH_NOTIFICATIONS,
     SEND_NOTIFICATION,
 )
-from app.utils.notification.channel_preferences import fetch_channel_preferences
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import NotificationAgentSent
 from shared.py.wide_events import log
@@ -89,7 +93,7 @@ class NotificationFoldedIntoReply(TypedDict):
     """``send_notification`` landing where the run's own result is delivered: nothing is sent."""
 
     success: Literal[True]
-    delivered_channels: list[str]
+    delivered_channels: list[DeliveryChannelType]
     delivered_via_conversation: ReplyChannel
     note: str
 
@@ -393,7 +397,7 @@ async def send_notification(
                         "in your result instead of notifying."
                     ),
                 }
-        channel_configs = [ChannelConfig(channel_type=ch) for ch in channels]
+        channel_configs = [ChannelConfig(channel_type=NotificationChannel(ch)) for ch in channels]
 
         request = NotificationRequest(
             # The tool call is the fact: a replayed call sends nothing twice.

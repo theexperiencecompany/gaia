@@ -147,16 +147,3 @@ export function formatFeatureName(feature?: string): string {
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
-
-/**
- * Format a monetary amount as a locale currency string.
- * Defaults to USD.
- */
-export function formatCurrency(amount: number, currency = "USD"): string {
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-}

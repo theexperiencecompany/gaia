@@ -9,10 +9,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from app.constants.cache import USER_PRESENCE_PREFIX
-from app.constants.notifications import (
-    PRESENCE_ACTIVE_WINDOW_SECONDS,
-    PRESENCE_RETENTION_SECONDS,
-)
+from app.constants.notifications import PRESENCE_RETENTION_SECONDS
 from app.db.redis import redis_cache
 from app.models.chat_models import ConversationSource, SourceCategory
 from app.models.conversation_log_models import UserMessage
@@ -83,18 +80,3 @@ def previous_surface(
     if not ranked or ranked[0][0] is current:
         return None
     return ranked[0][0]
-
-
-def active_surface(snapshot: PresenceSnapshot, now_epoch: int) -> ConversationSource | None:
-    """Return the surface, app or chat app, the user last wrote on, when inside the active window."""
-    newest = next(
-        (
-            (source, at)
-            for source, at in surfaces_by_recency(snapshot)
-            if SourceCategory.from_source(source) is not SourceCategory.BG
-        ),
-        None,
-    )
-    if newest is None or now_epoch - newest[1] > PRESENCE_ACTIVE_WINDOW_SECONDS:
-        return None
-    return newest[0]

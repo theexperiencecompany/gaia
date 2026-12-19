@@ -190,14 +190,14 @@ export default function WorkflowSection({
       setIsGenerating(true);
       setError(null);
 
-      const reason = regenerationReasons.find((r) => r.key === reasonKey);
-      const instruction = reason?.label ?? reasonKey;
+      const entry = regenerationReasons.find((r) => r.key === reasonKey);
+      const reason = entry?.label ?? reasonKey;
 
       try {
         const response = await workflowApi.regenerateWorkflowSteps(
           workflow.id,
           {
-            instruction,
+            reason,
             force_different_tools: true,
           },
         );

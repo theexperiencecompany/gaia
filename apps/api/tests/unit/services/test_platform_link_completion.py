@@ -17,6 +17,7 @@ from app.services.platform_link_completion import (
 )
 from app.services.platform_link_service import AccountHasDifferentPlatformError
 from app.utils.errors import AppError
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 
@@ -213,7 +214,7 @@ class TestLinkConflicts:
         mock_log.audit.assert_called_once_with(
             "platform account link rejected",
             actor=USER_ID,
-            resource="wa-2",
+            resource=hash_platform_user_id("wa-2"),
             provider="whatsapp",
             error_type="AccountHasDifferentPlatformError",
             error="Your account already has a different whatsapp account linked",
@@ -241,6 +242,6 @@ class TestOnboardingFinishesWithTheLink:
         self, side_effects, onboarding_finish_on_link: AsyncMock
     ) -> None:
         """The link is already written, so the caller must spend its single-use credential."""
-        onboarding_finish_on_link.side_effect = RuntimeError("mongo down")
+        onboarding_finish_on_link.side_effect = RuntimeError("db down")
         with pytest.raises(PostLinkSideEffectError):
             await complete_platform_link(USER_ID, "whatsapp", "wa-1")

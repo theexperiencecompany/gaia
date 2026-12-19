@@ -18,6 +18,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Answers to common questions about GAIA: what it does, what it costs, how your data is handled, and which tools and devices it works with.",
   path: "/faq",
+  markdown: true,
   keywords: [
     "GAIA FAQ",
     "Frequently Asked Questions",

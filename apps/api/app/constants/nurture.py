@@ -109,6 +109,9 @@ NURTURE_STEPS: tuple[NurtureStep, ...] = (
 # [day_offset, day_offset + grace]. Prevents back-filling old accounts.
 NURTURE_BACKFILL_GRACE_DAYS = 2
 
+# Candidates one nurture read returns, so the hourly run never holds the whole cohort.
+NURTURE_PAGE_SIZE = 500
+
 # Local hour (user timezone) at which nurture emails go out.
 NURTURE_SEND_HOUR_LOCAL = 9
 

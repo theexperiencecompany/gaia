@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
@@ -26,7 +27,7 @@ from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADE
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.integrations import ConnectMode
 from app.constants.log_tags import LogTag
-from app.constants.mcp import MCP_PRELOAD_ALL_MAX
+from app.constants.mcp import ACTIVATION_TOOL_INDEX_MAX, MCP_PRELOAD_ALL_MAX
 from app.db.repositories.integrations import integration_repository
 from app.services.mcp.mcp_errors import MCPAuthorizationRequiredError
 from tests.helpers import captured_wide_event
@@ -185,7 +186,7 @@ class TestActivationContext:
         self, sources: dict[str, MagicMock]
     ) -> None:
         """A transient store failure mid-enrichment must not abort activation."""
-        sources["get_instructions"].side_effect = ConnectionError("mongo down")
+        sources["get_instructions"].side_effect = ConnectionError("database down")
 
         async with captured_wide_event() as event:
             context = await _activation_context(_subagent(), "u1", False)
@@ -196,7 +197,7 @@ class TestActivationContext:
                 "msg": f"{LogTag.AGENT} Activation context enrichment failed; degrading to partial",
                 "integration": "gmail",
                 "error_type": "ConnectionError",
-                "error": "mongo down",
+                "error": "database down",
             }
         ]
 
@@ -245,13 +246,17 @@ class TestActivateTools:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         registry = MagicMock()
-        registry.get_category.return_value = MagicMock(tools=[MagicMock(), MagicMock()])
+        registry.get_category.return_value = MagicMock(
+            tools=[SimpleNamespace(name="TOOL_A"), SimpleNamespace(name="TOOL_B")]
+        )
         register = AsyncMock(return_value="gmail_toolkit")
         monkeypatch.setattr(f"{_MOD}.register_integration_tools", register)
         monkeypatch.setattr(f"{_MOD}.get_tool_registry", AsyncMock(return_value=registry))
         subagent = _subagent()
 
-        assert await _activate_tools(subagent) == ActivatedTools(2, [], [], "")
+        assert await _activate_tools(subagent) == ActivatedTools(
+            2, [], [], "", tool_names=["TOOL_A", "TOOL_B"]
+        )
         register.assert_awaited_once_with(subagent)
         registry.get_category.assert_called_once_with("gmail_toolkit")
 
@@ -422,7 +427,13 @@ class TestAutoBind:
         async with captured_wide_event() as event:
             activated = await _activate_tools(subagent)
 
-        assert activated == ActivatedTools(40, [], ["GMAIL_FETCH_MESSAGES"], "")
+        assert (activated.total, activated.bind, activated.preload, activated.docs) == (
+            40,
+            [],
+            ["GMAIL_FETCH_MESSAGES"],
+            "",
+        )
+        assert len(activated.tool_names) == 40
         assert {
             "msg": f"{LogTag.AGENT} Activation preloaded tools but rendered no docs",
             "integration": "gmail",
@@ -507,6 +518,24 @@ class TestActivationHeader:
 
         assert "It registered no tools of its own" not in header
         assert "Use retrieve_tools with exact tool names" in header
+
+    def test_remaining_tool_names_are_indexed_up_to_the_cap(self) -> None:
+        names = [f"TOOL_{i}" for i in range(60)]
+        header = _activation_header(
+            "gmail",
+            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tool_names=names),
+            True,
+        )
+
+        shown = ", ".join(names[:ACTIVATION_TOOL_INDEX_MAX])
+        assert header == (
+            "Integration 'gmail' is now active with 60 tools. "
+            "1 helper tool(s) are ALREADY BOUND and callable right now: BOUND_TOOL. "
+            "Call those directly. "
+            "Other gmail tools by name: "
+            f"{shown} (+10 more — retrieve_tools finds them by name). "
+            f"{SPAWN_LINE}\n\n"
+        )
 
 
 class TestActivateIntegrationTool:
@@ -931,11 +960,20 @@ class TestActivateIntegrationTool:
         assert self._text(result) == (
             _activation_header(
                 "abc123",
-                ActivatedTools(MCP_PRELOAD_ALL_MAX + 2, [], [], "", preload_capped=True),
+                ActivatedTools(
+                    MCP_PRELOAD_ALL_MAX + 2,
+                    [],
+                    [],
+                    "",
+                    preload_capped=True,
+                    tool_names=[f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)],
+                ),
                 True,
             )
             + "CTX"
         )
+        assert "Other abc123 tools by name: tool_0" in self._text(result)
+        assert "tool_11" in self._text(result)
         assert f"more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded" in (
             self._text(result)
         )

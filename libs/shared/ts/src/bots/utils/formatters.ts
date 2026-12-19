@@ -593,6 +593,8 @@ const GENERIC_ERROR_LINE = "❌ Something went wrong. Please try again later.";
 const BOT_ERROR_LINE: Partial<Record<BotFailureReason, string>> = {
   [BOT_FAILURE_REASON.BOT_API_KEY_INVALID]:
     "❌ This bot can't reach GAIA right now. We've been alerted; please try again later.",
+  [BOT_FAILURE_REASON.MAINTENANCE]:
+    "GAIA is being upgraded. Please send that again in a few minutes.",
   [BOT_FAILURE_REASON.UNAUTHORIZED]:
     "❌ Authentication required. Use `/auth` to link your account.",
   [BOT_FAILURE_REASON.NOT_FOUND]:

@@ -62,4 +62,9 @@ regexes = [
   '''^dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==$''',
   # gitleaks also reports the key's base64-decoded text
   '''^test_encryption_key_32_bytes$''',
+  # The db differential harness's own stacks: the Dodo webhook secret it signs test
+  # payments with (base64 of db-differential-dodo-webhook-key) and the unsigned
+  # sample JWT its normaliser test feeds in.
+  '''^whsec_ZGItZGlmZmVyZW50aWFsLWRvZG8td2ViaG9vay1rZXk=$''',
+  '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ4In0\.c2lnbmF0dXJl$''',
 ]

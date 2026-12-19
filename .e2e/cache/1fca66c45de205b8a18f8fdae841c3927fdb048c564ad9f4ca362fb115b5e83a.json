@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:08:50.770Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Open todo Renew the passport\"",
+        "target": {
+          "role": "button",
+          "name": "Open todo Renew the passport"
+        }
+      },
+      {
+        "name": "press",
+        "summary": "press \"Enter\" on button \"Delete todo\"",
+        "target": {
+          "role": "button",
+          "name": "Delete todo"
+        },
+        "key": "Enter"
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/todos.e2e.ts::todos::deletes%20a%20todo%20and%20leaves%20its%20neighbor",
+      "targetId": "web",
+      "instructionDigest": "9b68feb3cb5c07d0f9bf09ddb7afc2be30bee590e80fccff8a6c70cbf6a6493c",
+      "paramsDigest": "6412129310938f71b5ad39ae9716ac10b8d3d74e7004a41c993823f69c370a9b",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Opened \"Renew the passport\" and confirmed Delete was pressed; the /todos list now shows \"1 task\" with only the neighbor \"Book the dentist\" remaining, so the target todo was deleted and its neighbor left intact.",
+    "startPath": "/todos",
+    "endPath": "/todos",
+    "endAnchors": [
+      {
+        "text": "1 task"
+      },
+      {
+        "text": "v3.0.2"
+      },
+      {
+        "text": "Standard"
+      },
+      {
+        "text": "Marker Color"
+      },
+      {
+        "role": "button",
+        "name": "Indigo"
+      },
+      {
+        "role": "button",
+        "name": "Blue"
+      },
+      {
+        "role": "button",
+        "name": "Cyan"
+      },
+      {
+        "role": "button",
+        "name": "Green"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "2 tasks"
+      },
+      {
+        "role": "button",
+        "name": "Open todo Renew the passport"
+      },
+      {
+        "role": "checkbox",
+        "name": "Mark Renew the passport complete"
+      },
+      {
+        "text": "Renew the passport"
+      },
+      {
+        "role": "heading",
+        "name": "Renew the passport"
+      }
+    ],
+    "endWaitMs": 10143,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

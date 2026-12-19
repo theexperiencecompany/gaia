@@ -4,7 +4,7 @@
 
 import { app } from "electron";
 
-/** CLI flag that puts the app into tray-only (no splash/main window) mode. */
+/** CLI flag that puts the app into tray-only (no main window) mode. */
 export const HIDDEN_ARG = "--hidden";
 
 /**

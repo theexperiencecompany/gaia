@@ -32,7 +32,6 @@ export {
 export {
   extractUrls,
   formatCompactNumber,
-  formatCurrency,
   formatDuration,
   formatFeatureName,
   formatFileSize,

@@ -36,6 +36,12 @@ class _AgentRunEndedEvent(_AgentRunEvent):
     queue_wait_ms: float | None = None
     executor_ttft_ms: float | None = None
     executor_active_ms: float | None = None
+    # Run-watcher counters (executor only): turns span pauses of one job.
+    turns: int | None = None
+    segments: int | None = None
+    spawns: int | None = None
+    checkins: int | None = None
+    watch_cut: Identifier | None = None
 
 
 class AgentRunStarted(_AgentRunEvent):

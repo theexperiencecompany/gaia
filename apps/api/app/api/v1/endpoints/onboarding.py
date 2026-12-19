@@ -1,15 +1,10 @@
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.api.v1.dependencies.oauth_dependencies import (
-    GET_USER_TZ_TYPE,
-    get_current_user,
-    get_user_timezone,
-)
+from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.log_tags import LogTag
 from app.constants.todos import ONBOARDING_TODO_LIMIT
@@ -43,7 +38,6 @@ from app.models.user_models import (
     OnboardingResponse,
     OnboardingStatusResponse,
     OnboardingSubdocument,
-    UserDocument,
 )
 from app.schemas.errors import error_responses
 from app.services.account_fs import schedule_account_sync
@@ -57,6 +51,7 @@ from app.services.onboarding.onboarding_service import (
     save_onboarding_answers,
     update_onboarding_preferences,
 )
+from app.services.onboarding.profile_card import account_number, member_since
 from app.services.onboarding.social_profile_service import save_confirmed_profiles
 from app.services.onboarding.writing_style_service import (
     regenerate_example_for_style,
@@ -77,7 +72,6 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 _BIO_PROCESSING_MESSAGE = "Processing your insights... Please check back in a moment."
-_MEMBER_SINCE_FORMAT = "%b %d, %Y"
 # Phases past which the personalization payload carries real, generated content.
 _PERSONALIZED_PHASES = ("personalization_complete", "getting_started", "completed")
 
@@ -116,7 +110,6 @@ def _normalize_example_blocks(
 async def complete_user_onboarding(
     onboarding_data: OnboardingRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    tz_info: Annotated[GET_USER_TZ_TYPE, Depends(get_user_timezone)],
 ) -> OnboardingResponse:
     """Complete user onboarding by storing the user's preferences.
 
@@ -127,7 +120,7 @@ async def complete_user_onboarding(
         onboarding={
             "operation": "complete",
             "is_complete": True,
-            "timezone": tz_info[0],
+            "timezone": onboarding_data.timezone,
         },
     )
 
@@ -269,26 +262,6 @@ async def update_user_preferences(
         raise HTTPException(status_code=500, detail="Failed to update preferences") from e
 
 
-async def _resolve_account_identity(
-    user_doc: UserDocument, onboarding: OnboardingSubdocument
-) -> tuple[int, str]:
-    """The stored account number and join date, derived from ``created_at`` on
-    the first read (both are backfilled together or not at all)."""
-    account_number = onboarding.account_number
-    member_since = onboarding.member_since
-    if account_number and member_since:
-        return account_number, member_since
-
-    created_at = user_doc.created_at
-    if not created_at:
-        return 1, datetime.now(UTC).strftime(_MEMBER_SINCE_FORMAT)
-
-    return (
-        await user_repository.count_created_before(created_at) + 1,
-        created_at.strftime(_MEMBER_SINCE_FORMAT),
-    )
-
-
 async def _load_suggested_workflows(workflow_ids: list[str]) -> list[PersonalizationWorkflow]:
     """The suggested workflows in stored order. Soft-fails to an empty list —
     the reveal card renders without them rather than failing the whole read."""
@@ -363,7 +336,6 @@ async def _load_onboarding_todos(user_id: str) -> list[PersonalizationTodo]:
             id=t.id,
             title=t.title or "",
             description=t.description,
-            source_email=t.source_email,
         )
         for t in todos
     ]
@@ -401,7 +373,6 @@ async def get_onboarding_personalization(
             bio_status=onboarding.bio_status,
         )
 
-        account_number, member_since = await _resolve_account_identity(user_doc, onboarding)
         display_bio = await _resolve_display_bio(onboarding, user_id)
         workflows = await _load_suggested_workflows(onboarding.suggested_workflows)
         onboarding_todos = await _load_onboarding_todos(user_id)
@@ -415,8 +386,8 @@ async def get_onboarding_personalization(
             house=onboarding.house or "Bluehaven",
             personality_phrase=onboarding.personality_phrase or "Curious Adventurer",
             user_bio=display_bio,
-            account_number=account_number,
-            member_since=member_since,
+            account_number=await account_number(user_doc),
+            member_since=member_since(user_doc),
             overlay_color=onboarding.overlay_color,
             overlay_opacity=onboarding.overlay_opacity,
             suggested_workflows=workflows,

@@ -110,7 +110,7 @@ async def _bootstrap_dbs() -> None:
     the suite run without the API server.
     """
 
-    from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+    from sqlalchemy.ext.asyncio import AsyncEngine
     from sqlalchemy.pool import NullPool
 
     from app.config.settings import settings
@@ -120,8 +120,7 @@ async def _bootstrap_dbs() -> None:
     if not settings.POSTGRES_URL:
         raise RuntimeError("POSTGRES_URL must be set to run the memory suite")
     _refuse_non_development_target(settings.ENV, settings.POSTGRES_URL)
-    url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
-    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    engine = postgresql_module.create_postgres_engine(settings.POSTGRES_URL, poolclass=NullPool)
 
     async with engine.begin() as conn:
         await postgresql_module.bootstrap_schema(conn)

@@ -41,15 +41,24 @@ if sys.version_info < REQUIRED_PYTHON:
     )
 
 from _common import display, iter_python_files, report_rule
+import after_commit_effects
 import comment_slop
 import comms_graph_owner
+import dead_columns
+import dead_model_fields
 import docstring_slop
 import mutation_pragmas
 import no_service_classes
 import no_silent_fallback
 import repository_boundaries
+import repository_mapping
 import route_contract
+import sql_boundary
+import sql_reserved_words
+import table_registry
+import timezone_parse_display_only
 import tool_dump_boundary
+import unit_required
 import wide_events_logging
 
 RULES = (
@@ -57,12 +66,21 @@ RULES = (
     no_service_classes,
     wide_events_logging,
     repository_boundaries,
+    sql_boundary,
+    table_registry,
+    sql_reserved_words,
     comms_graph_owner,
     no_silent_fallback,
     tool_dump_boundary,
+    timezone_parse_display_only,
     docstring_slop,
     comment_slop,
     mutation_pragmas,
+    unit_required,
+    after_commit_effects,
+    dead_columns,
+    repository_mapping,
+    dead_model_fields,
 )
 
 

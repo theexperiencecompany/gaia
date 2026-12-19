@@ -39,7 +39,7 @@ class TestUserMcpToolsAcrossSeveralActivatedServers:
     async def test_an_unreachable_server_is_logged_and_the_next_one_is_still_listed(self) -> None:
         down, up = _mcp("aaa"), _mcp("bbb")
         client = MagicMock()
-        client._tools = {}
+        client.named_tools = AsyncMock(return_value={})
 
         async def _connect(integration_id: str) -> list[BaseTool]:
             if integration_id == "aaa":

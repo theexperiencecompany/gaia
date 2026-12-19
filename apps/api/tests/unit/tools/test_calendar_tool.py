@@ -448,7 +448,11 @@ class TestGetDaySummary:
                 side_effect=lambda user_id: {AUTH["user_id"]: metadata or ({}, {})}[user_id]
             )
         )
-        user_doc = UserDocument.model_validate(user) if user is not None else None
+        user_doc = (
+            UserDocument.model_validate({"email": "user@example.com", **user})
+            if user is not None
+            else None
+        )
         with (
             patch(f"{MODULE}.user_repository.get", new=AsyncMock(return_value=user_doc)),
             patch(
@@ -476,7 +480,11 @@ class TestGetDaySummary:
         assert out["timezone"] == "Asia/Kolkata"
 
     def test_user_lookup_is_for_the_caller_and_bounded_to_five_seconds(self, tools, writer) -> None:
-        user_lookup = AsyncMock(return_value=UserDocument.model_validate({"timezone": "UTC"}))
+        user_lookup = AsyncMock(
+            return_value=UserDocument.model_validate(
+                {"email": "user@example.com", "timezone": "UTC"}
+            )
+        )
         with (
             patch(f"{MODULE}.user_repository.get", new=user_lookup),
             patch(
@@ -518,7 +526,7 @@ class TestGetDaySummary:
         with (
             patch(
                 f"{MODULE}.user_repository.get",
-                new=AsyncMock(side_effect=RuntimeError("mongo down")),
+                new=AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(
                 "app.services.calendar_service.get_calendar_events",
@@ -1476,11 +1484,10 @@ class TestCreateEvent:
         assert body["end"] == {"dateTime": "2026-01-16T01:30:00+05:30"}
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("stored", ["Mars/Olympus", None], ids=["unrecognized", "unset"])
-    async def test_an_unrecognized_stored_zone_is_rejected_not_booked_at_utc(
-        self, tools, writer, stored: str | None
+    async def test_an_off_graph_call_with_no_stored_zone_is_rejected_not_booked_at_utc(
+        self, tools, writer
     ) -> None:
-        user = UserDocument.model_validate({"timezone": stored})
+        user = UserDocument.model_validate({"email": "user@example.com", "timezone": None})
         naive = CreateEventInput(
             events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
         )
@@ -1490,6 +1497,7 @@ class TestCreateEvent:
             with pytest.raises(ValueError, match=re.escape(_NO_ZONE_FAILURE)):
                 await asyncio.to_thread(self._run, tools, naive)
 
+    @pytest.mark.regression
     def test_a_naive_end_is_stamped_even_when_the_start_is_aware(self, tools, writer) -> None:
         with patch(
             f"{MODULE}.get_config", return_value={"configurable": {"user_timezone": "+09:00"}}

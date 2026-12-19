@@ -454,7 +454,7 @@ async def _read_canary(sbx: AsyncSandbox) -> str | None:
 
 
 async def _verify_canary_or_die(user_id: str, entry: PooledSandbox) -> bool:
-    """Check the in-sandbox canary against our cached value or the one Mongo records for this sandbox.
+    """Check the in-sandbox canary against our cached value or the one the e2b_sandboxes row records for this sandbox.
 
     Returns False when the FS appears stale and the sandbox should be
     discarded + recreated. Another replica resuming the sandbox rewrites the
@@ -616,7 +616,7 @@ async def _reuse_cached_entry(
 
     # Cheap liveness check first: a stale handle would hang for the full
     # command timeout below. Paused since (a failed renew, another replica):
-    # drop the handle, Mongo's record resumes it. Gone: recreate.
+    # drop the handle, the stored record resumes it. Gone: recreate.
     liveness = await _liveness(entry.sandbox)
     if liveness == SandboxLiveness.PAUSED:
         _record(cache_evicted="paused")
@@ -882,7 +882,7 @@ async def _hard_evict(user_id: str, entry: PooledSandbox) -> None:
 
 
 async def mark_sandbox_dead(user_id: str) -> None:
-    """Forcibly drop the cached sandbox and mark it dead in Mongo.
+    """Forcibly drop the cached sandbox and mark it dead in Postgres.
 
     Only that sandbox: another process may already have recorded its
     replacement, which the next acquire then resumes instead of creating one.
@@ -958,7 +958,7 @@ async def pause_idle_sandbox(user_id: str) -> bool:
             entry = PooledSandbox(sandbox=sbx, template_id=doc.template_id)
         await _cancel_pause_task(entry)
         paused = await _pause_sandbox(user_id, entry)
-        # The pooled handle points at a frozen sandbox; the next acquire resumes it from Mongo.
+        # The pooled handle points at a frozen sandbox; the next acquire resumes it from the stored record.
         pool.evict(user_id)
         return paused
 

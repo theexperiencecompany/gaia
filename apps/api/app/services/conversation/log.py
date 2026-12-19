@@ -13,7 +13,7 @@ from app.models.conversation_log_models import (
     WithdrawApprovals,
 )
 from app.models.work_cancel_models import WorkCancelled
-from app.services.conversation.ports import Appended, Effects, Frames, RuntimePorts
+from app.services.conversation.ports import Alongside, Appended, Effects, Frames, RuntimePorts
 from shared.py.wide_events import log
 
 
@@ -31,9 +31,16 @@ class Accepted:
         return any(isinstance(effect, KickStep) for effect in self.failed_effects)
 
 
-async def accept(ports: RuntimePorts, conversation_id: str, user_id: str, entry: Entry) -> Accepted:
+async def accept(
+    ports: RuntimePorts,
+    conversation_id: str,
+    user_id: str,
+    entry: Entry,
+    *,
+    alongside: Alongside | None = None,
+) -> Accepted:
     """Append entry, publish it, and run its effects; a duplicate does neither."""
-    appended = await ports.log.append(conversation_id, user_id, entry)
+    appended = await ports.log.append(conversation_id, user_id, entry, alongside=alongside)
     if appended.duplicate:
         return Accepted(appended=appended, failed_effects=())
     await publish_appended(ports.frames, conversation_id, appended)

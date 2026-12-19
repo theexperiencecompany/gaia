@@ -93,7 +93,7 @@ services:
       url: ghcr.io/theexperiencecompany/gaia:latest
     # The local embedding model loads ~1.8 GB on first memory use.
     plan: 2c-4g
-    preDeployCommand: python -m scripts.post_deploy --apply && python -m scripts.migrate_conversations
+    preDeployCommand: python -m scripts.post_deploy --apply
     envVars:
       - fromGroup: gaia-app
       - fromGroup: gaia-web-server
@@ -106,10 +106,6 @@ services:
           type: keyvalue
           name: gaia-redis
           property: connectionString
-      # mongodb://<gaia-mongo internal address>/gaia — fill in after the
-      # first deploy.
-      - key: MONGO_DB
-        sync: false
       # amqp://guest:guest@<gaia-rabbitmq internal address>/ — fill in after
       # the first deploy.
       - key: RABBITMQ_URL
@@ -118,20 +114,6 @@ services:
       # it empty to configure a provider in the browser at /setup instead.
       - key: OPENAI_API_KEY
         sync: false
-
-  - type: pserv
-    name: gaia-mongo
-    runtime: image
-    image:
-      url: docker.io/library/mongo:8.3.13
-    plan: 1c-2g
-    envVars:
-      - key: GLIBC_TUNABLES
-        value: glibc.pthread.rseq=0
-    disk:
-      name: mongo-data
-      mountPath: /data/db
-      sizeGB: 10
 
   - type: pserv
     name: gaia-rabbitmq
