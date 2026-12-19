@@ -1,0 +1,139 @@
+"""ConnectedAppGrantsRepository on real Postgres: one active grant per user and app, revoked once."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import text
+from tests.contracts.postgres.conftest import MakeUser
+
+from app.db.repositories.connected_app_grants import ConnectedAppGrantsRepository
+from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.users import UserRepository
+from app.models.connected_app_models import (
+    ConnectedAppGrantDocument,
+    ConnectedAppGrantStatus,
+    ConnectedAppRevokeReason,
+)
+
+USER = "6812f0b3c9a14e2b7d5a91cc"
+OTHER = "6812f0b3c9a14e2b7d5a91cd"
+APP = "https://claude.ai/oauth/client-metadata.json"
+SECOND_APP = "5b1f0c1e-2d4a-4c8e-9b7a-3f6d2e1a0c9b"
+NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+CUTOFF = NOW - timedelta(days=90)
+
+pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+@pytest.fixture
+async def repo(make_user: MakeUser) -> ConnectedAppGrantsRepository:
+    for user in (USER, OTHER):
+        await make_user(user)
+    return ConnectedAppGrantsRepository()
+
+
+def _grant(
+    user_id: str = USER, client_id: str = APP, last_seen_at: datetime = NOW
+) -> ConnectedAppGrantDocument:
+    return ConnectedAppGrantDocument(
+        user_id=user_id,
+        client_id=client_id,
+        last_seen_at=last_seen_at,
+    )
+
+
+async def _revoke(repo: ConnectedAppGrantsRepository, user_id: str = USER) -> list[str]:
+    revoked = await repo.revoke_seen_since(
+        user_id, seen_since=CUTOFF, reason=ConnectedAppRevokeReason.MEMBER_REMOVED, at=NOW
+    )
+    return [grant.id for grant in revoked]
+
+
+class TestConnectedAppGrantsRepository:
+    async def test_a_grant_is_stored_and_read_back_whole(self, repo):
+        created = await repo.create(_grant())
+
+        stored = await repo.get(created.id, user_id=USER)
+
+        assert stored == created
+        assert stored.status is ConnectedAppGrantStatus.ACTIVE
+        assert (stored.revoked_at, stored.revoke_reason) == (None, None)
+
+    async def test_a_second_active_grant_to_one_app_is_refused(self, repo):
+        await repo.create(_grant())
+
+        with pytest.raises(AlreadyExistsError):
+            await repo.create(_grant())
+
+    async def test_another_app_or_user_may_hold_its_own_active_grant(self, repo):
+        await repo.create(_grant())
+
+        await repo.create(_grant(client_id=SECOND_APP))
+        await repo.create(_grant(user_id=OTHER))
+
+        assert await repo.count_for_user(USER) == 2
+
+    async def test_revoking_ends_only_the_users_grants_seen_since_the_cutoff(self, repo):
+        recent = await repo.create(_grant())
+        idle = await repo.create(_grant(client_id=SECOND_APP, last_seen_at=CUTOFF - timedelta(1)))
+        others = await repo.create(_grant(user_id=OTHER))
+
+        assert await _revoke(repo) == [recent.id]
+
+        ended = await repo.get(recent.id, user_id=USER)
+        assert (ended.status, ended.revoked_at, ended.revoke_reason) == (
+            ConnectedAppGrantStatus.REVOKED,
+            NOW,
+            ConnectedAppRevokeReason.MEMBER_REMOVED,
+        )
+        assert (await repo.get(idle.id, user_id=USER)).status is ConnectedAppGrantStatus.ACTIVE
+        assert (await repo.get(others.id, user_id=OTHER)).status is ConnectedAppGrantStatus.ACTIVE
+
+    async def test_a_grant_last_seen_exactly_at_the_cutoff_is_still_live(self, repo):
+        at_cutoff = await repo.create(_grant(last_seen_at=CUTOFF))
+
+        assert await _revoke(repo) == [at_cutoff.id]
+
+    async def test_a_revoked_grant_is_not_revoked_again(self, repo):
+        await repo.create(_grant())
+        await _revoke(repo)
+
+        assert await _revoke(repo) == []
+
+    async def test_after_a_revoke_the_app_can_be_granted_again(self, repo):
+        await repo.create(_grant())
+        await _revoke(repo)
+
+        await repo.create(_grant())
+
+        assert await repo.count_for_user(USER) == 2
+
+    async def test_revoking_runs_more_than_five_times_on_one_connection(self, repo, pg_engine):
+        """Regression: a bound status parameter stopped matching the partial index under a generic plan."""
+        for _ in range(7):
+            await repo.create(_grant())
+            assert len(await _revoke(repo)) == 1
+
+    async def test_a_revoked_row_without_its_reason_is_refused(self, repo, pg_engine):
+        created = await repo.create(_grant())
+
+        with pytest.raises(Exception, match="revocation_recorded"):
+            async with pg_engine.begin() as connection:
+                await connection.execute(
+                    text("UPDATE connected_app_grants SET status = 'revoked' WHERE id = :id"),
+                    {"id": created.id},
+                )
+
+
+class TestErasure:
+    async def test_deleting_the_user_deletes_their_grants(self, repo):
+        await repo.create(_grant())
+        users = UserRepository()
+
+        counted = await users.count_rows_deleted_with(USER)
+        await users.delete(USER)
+
+        assert counted["connected_app_grants"] == 1
+        assert await repo.count_for_user(USER) == 0
