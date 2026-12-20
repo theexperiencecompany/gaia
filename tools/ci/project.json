@@ -1232,7 +1232,7 @@
       ],
       "metadata": {
         "ci": {
-          "label": "shipping",
+          "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "web-build"
         }
       }
@@ -1273,7 +1273,7 @@
       ],
       "metadata": {
         "ci": {
-          "label": "shipping",
+          "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "e2e-agentic"
         }
       }
@@ -1293,7 +1293,7 @@
       ],
       "metadata": {
         "ci": {
-          "label": "shipping",
+          "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "desktop-build"
         }
       }

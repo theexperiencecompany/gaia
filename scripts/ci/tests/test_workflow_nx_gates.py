@@ -300,13 +300,15 @@ def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() ->
         ("apps/web/src/app/page.tsx", "merge_group", False),
         ("libs/shared/ts/src/index.ts", "pull_request", False),
         ("libs/shared/ts/src/index.ts", "merge_group", True),
-        ("apps/desktop/src/main/index.ts", "pull_request", True),
-        ("apps/desktop/package.json", "pull_request", True),
-        (".github/workflows/desktop-pr-build.yml", "pull_request", True),
+        # Packaging is slow and one PR rarely breaks it: the merge-queue batch does it.
+        ("apps/desktop/src/main/index.ts", "pull_request", False),
+        ("apps/desktop/src/main/index.ts", "merge_group", True),
+        ("apps/desktop/package.json", "merge_group", True),
+        (".github/workflows/desktop-pr-build.yml", "merge_group", True),
         ("apps/api/app/main.py", "merge_group", False),
     ],
 )
-def test_a_pr_packages_desktop_only_when_the_desktop_app_changed(
+def test_the_queue_packages_desktop_only_when_the_desktop_app_changed(
     path: str, event: str, packages: bool
 ) -> None:
     selection = nx_affected.select([f"--files={path}"])

@@ -59,7 +59,7 @@
           "job": "ts-build-test",
           "check": "build",
           "area": "build",
-          "label": "shipping"
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
