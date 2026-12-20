@@ -67,6 +67,10 @@ case "$1" in
         exec sleep 30
       fi ;;
     esac
+    # $REC/rabbit-store-broken: the broker answers diagnostics but cannot write its metadata store.
+    if [ -f "$REC/rabbit-store-broken" ]; then
+      case "$*" in *rabbitmqctl*add_vhost*) echo "Error: metadata store unavailable" >&2; exit 69 ;; esac
+    fi
     # $REC/hang-<command> makes that command never answer, like a wedged broker.
     for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
@@ -670,6 +674,19 @@ def test_a_rabbitmq_probe_that_never_answers_fails_loud_instead_of_hanging(
     assert elapsed < HANG_BOUND_SECS
     assert "RabbitMQ" in proc.stderr
     assert "docker restart" in proc.stderr
+
+
+@pytest.mark.parametrize("runner", ["GitHub Actions 1", "gaia-home-1"])
+def test_a_broker_that_pings_but_cannot_declare_a_vhost_is_not_ready(
+    tmp_path: Path, runner: str
+) -> None:
+    """Regression: `rabbitmq-diagnostics ping` passed on a broken metadata store; every run then died after 30 vhost attempts."""
+    (tmp_path / "rabbit-store-broken").touch()
+    proc, _ = run_bounded(tmp_path, "up", RUNNER_NAME=runner)
+    assert proc.returncode == 1
+    assert "attempts" not in proc.stderr
+    assert "gaia-test-rabbitmq" in proc.stderr or "gaia-shared-rabbitmq" in proc.stderr
+    assert "docker rm -f" in proc.stderr
 
 
 def test_a_hung_probe_on_a_healthy_looking_set_does_not_block_up(tmp_path: Path) -> None:
