@@ -25,7 +25,6 @@ from app.constants.scouts import (
     SCOUT_DAILY_COST_CEILING_USD,
     SCOUT_RELEARN_BACKOFF,
     SCOUT_REPLAY_FAILURES_BEFORE_RELEARN,
-    SCOUT_RESULT_BRIEF,
     SCOUT_SPEND_MICROS_PER_USD,
     SCOUTS_REFRESHED_KEY,
     SCOUTS_REFRESHED_TTL,
@@ -120,7 +119,6 @@ _WATCH = ScoutWatch(
     playbook=PlaybookBody(
         description="open issues",
         steps=[ToolStep(id="assigned", tool="list_issues")],
-        result_brief="-",
     ),
     sources=[_SOURCE],
     criteria=CRITERIA,
@@ -430,7 +428,6 @@ class TestReplayOrLearn:
             PlaybookBody(
                 description="Read Linear by its baseline call",
                 steps=[ToolStep(id="baseline", tool="list_issues", args={})],
-                result_brief=SCOUT_RESULT_BRIEF,
             ),
             READ_ONLY,
         )

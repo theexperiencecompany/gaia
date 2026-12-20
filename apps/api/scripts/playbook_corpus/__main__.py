@@ -159,7 +159,6 @@ async def _fixture(run: _ExportedRun, anonymiser: Anonymiser) -> CorpusRun:
         outcome = await replay(
             str(call.args.get("description") or ""),
             translation.picks,
-            str(call.args.get("result_brief") or ""),
             record,
         )
         attempts.append(

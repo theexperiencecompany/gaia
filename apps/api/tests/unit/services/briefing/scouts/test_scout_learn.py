@@ -914,7 +914,6 @@ class TestTheReplay:
         playbook = PlaybookBody(
             description="Linear issues assigned to the user",
             steps=[ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"})],
-            result_brief="-",
         )
         return FrozenWatch(LINEAR, playbook, [SignalSource.model_validate(_SOURCE)])
 
@@ -977,7 +976,6 @@ class TestTheReplay:
         playbook = PlaybookBody(
             description="Linear issues assigned to the user",
             steps=[ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"}), later],
-            result_brief="-",
         )
         frozen = FrozenWatch(LINEAR, playbook, [SignalSource.model_validate(_SOURCE)])
         with _seams(app, _report()), pytest.raises(PlaceholderError) as raised:

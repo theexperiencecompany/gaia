@@ -5,8 +5,7 @@ and replayed by a script-driven subagent instead of being re-reasoned from
 scratch. The document is YAML the agent reads and edits; these models are the
 parsed form the runner executes.
 
-The grammar is deliberately three keys — ``description``, ``steps`` and
-``result_brief``. It carries no BRANCHING: a run whose order depends on what it
+The grammar is deliberately two keys — ``description`` and ``steps``. It carries no BRANCHING: a run whose order depends on what it
 finds is not compilable and stays on the agent path, which is the correct
 outcome rather than a gap to fill with conditionals.
 
@@ -552,9 +551,6 @@ class PlaybookBody(BaseModel):
 
     description: str = Field(description="What this playbook does, in the agent's own words")
     steps: list[PlaybookStep] = Field(min_length=1)
-    result_brief: str = Field(
-        description="How to write the run's result for the user, from every step's result."
-    )
 
 
 class PlaybookDocument(PlaybookBody, Document):
@@ -603,7 +599,6 @@ class PlaybookUpdate(BaseModel):
 
     description: str | None = None
     steps: list[PlaybookStep] | None = None
-    result_brief: str | None = None
     workflow_hash: str | None = None
     authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus | None = None

@@ -118,7 +118,6 @@ def dump_playbook(body: PlaybookBody) -> str:
     document = {
         "description": body.description,
         "steps": [step.to_document() for step in body.steps],
-        "result_brief": body.result_brief,
     }
     # sort_keys=False and sort_keys=None are byte-identical to PyYAML (it only
     # tests truthiness), so that mutation is provably equivalent and exempt.

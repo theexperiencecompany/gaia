@@ -33,7 +33,7 @@ from app.services.system_workflows.definitions import SYSTEM_RECIPES
 from app.services.user_service import get_user_by_id
 from app.services.workflow.playbook.dry_run import DryRun
 from app.services.workflow.playbook.evaluator import PlaybookUser
-from app.services.workflow.playbook.runner import run_playbook
+from app.services.workflow.playbook.runner import ReplayFire, run_playbook
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.attribution import Trigger
@@ -91,7 +91,6 @@ async def _run(args: argparse.Namespace) -> int:
             updated_at=now,
             description=body.description,
             steps=body.steps,
-            result_brief=body.result_brief,
         )
         trigger = await _next_event_trigger(args.user_id) if key in _CALENDAR_KEYS else {}
         print(f"== {key} ({workflow.id})\ntrigger: {json.dumps(trigger)}")
@@ -100,7 +99,7 @@ async def _run(args: argparse.Namespace) -> int:
             user=playbook_user,
             conversation_id=f"dry_run_{workflow.id}",
             stream_id=f"dry_run_{workflow.id}",
-            trigger=trigger,
+            fire=ReplayFire(trigger=trigger, instructions=workflow.prompt),
             dry_run=DryRun(),
         )
         for line in result.completed:

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 from langchain_core.tools import BaseTool, StructuredTool, tool
 import pytest
 
-from app.constants.scouts import BASELINE_CALL_REASON, SCOUT_RESULT_BRIEF
+from app.constants.scouts import BASELINE_CALL_REASON
 from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import SignalFields, SignalSource
 from app.services.briefing.scouts import baseline
@@ -330,7 +330,6 @@ class TestTheBaselineRead:
             PlaybookBody(
                 description="Read Acme by its baseline call",
                 steps=[ToolStep(id="baseline", tool="list_open_tickets", args={})],
-                result_brief=SCOUT_RESULT_BRIEF,
             ),
             tools,
         )

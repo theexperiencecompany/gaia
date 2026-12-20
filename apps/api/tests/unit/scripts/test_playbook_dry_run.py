@@ -150,7 +150,8 @@ class TestPlaybookDryRun:
         assert failed == 0
         kwargs = run.await_args.kwargs
         assert isinstance(kwargs["dry_run"], DryRun)
-        assert kwargs["trigger"] == {
+        assert kwargs["fire"].instructions == "p"
+        assert kwargs["fire"].trigger == {
             "trigger_type": "integration",
             "trigger_data": {
                 "event_id": "evt_9",

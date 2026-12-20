@@ -168,7 +168,6 @@ def _existing(store: _FakePlaybookStore) -> PlaybookDocument:
         workflow_hash="stale",
         description="Old",
         steps=[ToolStep(id="one", tool="list_events", args={"calendar_id": "primary"})],
-        result_brief="Old synthesis.",
         last_run_status=PlaybookRunStatus.SUCCESS,
         created_at=now,
         updated_at=now,
@@ -193,20 +192,13 @@ NEW_STORED_STEPS: list[dict[str, Any]] = [
 NEW_ARGS: dict[str, Any] = {
     "description": "Read the day's events",
     "steps": NEW_STEPS,
-    "result_brief": "Say what is on today.",
 }
 
 #: Exactly what read_playbook renders for the playbook ``_existing`` stores.
 #: Pinned as a literal rather than recomputed with dump_playbook, so a change to
 #: the rendering has to be an intentional edit here instead of passing silently.
 OLD_YAML = (
-    "description: Old\n"
-    "steps:\n"
-    "- id: one\n"
-    "  tool: list_events\n"
-    "  args:\n"
-    "    calendar_id: primary\n"
-    "result_brief: Old synthesis.\n"
+    "description: Old\nsteps:\n- id: one\n  tool: list_events\n  args:\n    calendar_id: primary\n"
 )
 
 
@@ -1085,11 +1077,12 @@ class TestWritePlaybookBoundary:
     error the model could not read is why it retried the same shape.
     """
 
-    def test_the_schema_asks_for_three_things_and_no_ask_section(self) -> None:
+    def test_the_schema_asks_for_two_things_and_no_ask_section(self) -> None:
         """The top-level ask table was removed after 5 of the 8 asks ever written went unreferenced by any step; a reappearing ask property is that mistake returning."""
         schema = _write_playbook_call_schema().model_json_schema()
 
-        assert schema["required"] == ["description", "steps", "result_brief"]
+        assert schema["required"] == ["description", "steps"]
+        assert "result_brief" not in schema["properties"]
         assert "ask" not in schema["properties"]
         # The workflow is resolved from the run's config server-side.
         assert "workflow_id" not in schema["properties"]
@@ -1105,7 +1098,7 @@ class TestWritePlaybookBoundary:
         ("arguments", "expected_problems"),
         [
             (
-                {"steps": NEW_STEPS, "result_brief": "Say what is on today."},
+                {"steps": NEW_STEPS},
                 "description: Field required",
             ),
             (
@@ -1113,8 +1106,8 @@ class TestWritePlaybookBoundary:
                 "steps[0].call: Field required",
             ),
             (
-                {"steps": NEW_STEPS},
-                "description: Field required; result_brief: Field required",
+                {},
+                "description: Field required; steps: Field required",
             ),
         ],
         ids=["missing-description", "pick-without-a-call", "two-problems"],
@@ -1157,7 +1150,7 @@ class TestWritePlaybookBoundary:
 
 @pytest.mark.unit
 class TestReadPlaybookYaml:
-    async def test_the_yaml_carries_the_result_brief_and_no_ask_section(
+    async def test_the_yaml_carries_no_result_brief_and_no_ask_section(
         self, store: _FakePlaybookStore
     ) -> None:
         """The stored YAML must match write_playbook's own shape, or the agent learns to write back a section (like a stray top-level ask:) the tool no longer has."""
@@ -1175,7 +1168,6 @@ class TestReadPlaybookYaml:
                     args={"calendar_id": {"$ask": "which calendar to read"}},
                 )
             ],
-            result_brief="Say what is on today.",
             created_at=now,
             updated_at=now,
         )
@@ -1183,7 +1175,7 @@ class TestReadPlaybookYaml:
             result = await read_playbook.ainvoke({}, config=_config())
 
         document = yaml.safe_load(result["data"]["yaml"])
-        assert document["result_brief"] == "Say what is on today."
+        assert "result_brief" not in document
         assert "ask" not in document
         assert document["steps"][0]["args"]["calendar_id"] == {"$ask": "which calendar to read"}
 
@@ -1321,7 +1313,6 @@ class TestWritePlaybookAgainstTheAuthoringRun:
                 ToolStep(id="fetch", tool="GMAIL_FETCH_MESSAGES", args={"query": "is:unread"}),
                 ToolStep(id="answer", tool="GMAIL_REPLY", args={"thread_id": "t1", "body": "hi"}),
             ],
-            result_brief="Say who was answered.",
             last_run_status=PlaybookRunStatus.SUSPECT,
             created_at=now,
             updated_at=now,
@@ -2033,7 +2024,7 @@ class TestDecisionCounter:
     async def test_a_write_whose_arguments_miss_the_schema_is_counted_as_malformed(self) -> None:
         before = _decisions("write", "refused", "malformed")
 
-        await write_playbook.ainvoke({"description": "d", "result_brief": "r"}, config=_config())
+        await write_playbook.ainvoke({"description": "d"}, config=_config())
 
         assert _decisions("write", "refused", "malformed") - before == 1
 
