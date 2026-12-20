@@ -115,13 +115,20 @@ class _Stream:
     page_visit: object = field(default_factory=object)
 
 
+@dataclass(slots=True)
+class _DeliveredPointer:
+    """The last pointer a viewer was sent, kept across the page streams of one live view."""
+
+    pointer: AgentPointer | None
+
+
 async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebSocket) -> None:
     """Stream the session's focused page to a live-view client and apply its input."""
     mux = session.mux
     frames: asyncio.Queue[_Frame] = asyncio.Queue(maxsize=_FRAME_QUEUE_SIZE)
     background: set[asyncio.Task[Any]] = set()
     # Taken before any stream opens, so a move while the view connects is sent, not mistaken for the past.
-    seen = session.pointer
+    delivered = _DeliveredPointer(session.pointer)
     try:
         while not mux.closed:
             # Taken before the page is chosen, so a move while attaching still retargets.
@@ -131,7 +138,7 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
                 break
             stream = await _open_stream(mux, target_id, frames, background)
             try:
-                await _serve_stream(client_ws, session, stream, frames, focus_moved, seen)
+                await _serve_stream(client_ws, session, stream, frames, focus_moved, delivered)
             finally:
                 await _close_stream(mux, stream)
             if not stream.retargeted:
@@ -178,7 +185,7 @@ async def _serve_stream(
     stream: _Stream,
     frames: asyncio.Queue[_Frame],
     focus_moved: asyncio.Event,
-    seen: AgentPointer | None,
+    delivered: _DeliveredPointer,
 ) -> None:
     mux = session.mux
     await pump_until_first_close(
@@ -186,21 +193,21 @@ async def _serve_stream(
         _apply_input(mux, client_ws, stream.page_session),
         mux.wait_closed(),
         _follow_focus(stream, focus_moved),
-        _send_pointer(client_ws, session, seen),
+        _send_pointer(client_ws, session, delivered),
         sockets=(client_ws,),
     )
 
 
 async def _send_pointer(
-    client_ws: WebSocket, session: HostSession, seen: AgentPointer | None
+    client_ws: WebSocket, session: HostSession, delivered: _DeliveredPointer
 ) -> None:
-    """Send each move of the agent's pointer after seen, so a late viewer is not shown a stale one."""
-    clicks_seen = seen.clicks if seen else 0
+    """Send each move of the agent's pointer after the last one delivered, so a late viewer is not shown a stale one."""
     while True:
         # Taken before the read, so a move between the read and the wait still wakes this.
         moved = session.pointer_moved
         pointer = session.pointer
-        if pointer is not None and pointer is not seen:
+        if pointer is not None and pointer is not delivered.pointer:
+            clicks_before = delivered.pointer.clicks if delivered.pointer else 0
             await client_ws.send_text(
                 json.dumps(
                     {
@@ -208,11 +215,11 @@ async def _send_pointer(
                         "x": pointer.x,
                         "y": pointer.y,
                         "clicks": pointer.clicks,
-                        "pressed": pointer.clicks > clicks_seen,
+                        "pressed": pointer.clicks > clicks_before,
                     }
                 )
             )
-            clicks_seen = pointer.clicks
+            delivered.pointer = pointer
         await moved.wait()
 
 

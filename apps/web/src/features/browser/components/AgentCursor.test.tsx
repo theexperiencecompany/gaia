@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentCursor } from "./AgentCursor";
 
 describe("AgentCursor", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
   it("draws nothing until GAIA has pointed somewhere", () => {
     render(<AgentCursor cursor={null} />);
 
@@ -21,16 +24,19 @@ describe("AgentCursor", () => {
     expect(screen.queryByTestId("agent-cursor-click")).toBeNull();
   });
 
-  it("pulses for a new press and not for a move that follows it", () => {
+  it("lets a click ring play out through the release and moves after it, then ends it", () => {
     const { rerender } = render(
       <AgentCursor cursor={{ x: 0.1, y: 0.1, clicks: 1, pressed: true }} />,
     );
     expect(screen.getByTestId("agent-cursor-click")).toBeTruthy();
 
     rerender(
-      <AgentCursor cursor={{ x: 0.3, y: 0.3, clicks: 1, pressed: false }} />,
+      <AgentCursor cursor={{ x: 0.1, y: 0.1, clicks: 1, pressed: false }} />,
     );
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByTestId("agent-cursor-click")).toBeTruthy();
 
+    act(() => vi.advanceTimersByTime(300));
     expect(screen.queryByTestId("agent-cursor-click")).toBeNull();
   });
 

@@ -754,3 +754,21 @@ async def test_a_move_made_while_the_view_connects_is_sent(monkeypatch: pytest.M
     assert [(c["x"], c["y"]) for c in cursors] == [(30, 40)]
     run.viewer.leave()
     await run.finish()
+
+
+@pytest.mark.regression
+async def test_a_tab_change_does_not_send_a_delivered_press_again() -> None:
+    run = _Run(pages=["t1", "t2"])
+    await run.start()
+    await _settle()
+    run.session.move_pointer(10, 20, pressed=True)
+    await _settle()
+
+    run.host.move_focus("t2")
+    await run.attached(2)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert [(c["x"], c["y"], c["pressed"]) for c in cursors] == [(10, 20, True)]
+    run.viewer.leave()
+    await run.finish()
