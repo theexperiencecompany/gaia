@@ -288,30 +288,30 @@ def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
         assert str(step["run"]).endswith(" $NO_POST"), step["name"]
 
 
-SHIPPED_ONLY = {
-    "desktop-build",
-    "e2e-agentic",
-    "test-mutation",
-    "test-python",
-    "ts-build-test",
-    "web-build",
-}
+# Run on a PR only once it ships (`shipping`): the checks one PR is most likely to break.
+SHIP_ONLY = {"test-mutation", "test-python", "ts-build-test"}
+# Never on a PR: slow, rarely broken by one PR, and the merge-queue batch runs them anyway.
+BATCH_ONLY = {"desktop-build", "e2e-agentic", "web-build"}
 
 
-def test_a_pr_push_runs_lint_and_types_until_the_pr_ships() -> None:
-    """Pushes were 68% of CI minutes after the gitea-mq switch: tests run once, when the PR ships."""
+def test_a_pr_push_runs_lint_and_types_shipping_adds_the_unit_tests_and_the_batch_the_rest() -> (
+    None
+):
+    """Pushes were 68% of CI minutes after the gitea-mq switch; ship then repeated the batch's slow checks."""
     known = nx_affected.checks()
     every = nx_affected.Selection({task: [] for task in known})
 
-    def jobs(labels: frozenset[str]) -> set[str]:
-        return set(
-            json.loads(nx_affected.outputs(every, "pull_request", None, "fast", labels)["jobs"])
-        )
+    def jobs(event: str, labels: frozenset[str] | None) -> set[str]:
+        return set(json.loads(nx_affected.outputs(every, event, None, "fast", labels)["jobs"]))
 
-    writing, shipping = jobs(frozenset()), jobs(frozenset({"shipping"}))
-    assert not writing & SHIPPED_ONLY
+    writing = jobs("pull_request", frozenset())
+    shipping = jobs("pull_request", frozenset({"shipping"}))
+    queue = jobs("merge_group", None)
+    assert not writing & (SHIP_ONLY | BATCH_ONLY)
     assert {"lint-node", "lint-python", "lint-mixed"} <= writing
-    assert shipping >= SHIPPED_ONLY
+    assert shipping >= SHIP_ONLY
+    assert not shipping & BATCH_ONLY
+    assert (SHIP_ONLY - {"test-mutation"}) | BATCH_ONLY <= queue
 
 
 def test_the_test_and_bundle_jobs_follow_the_label_aware_job_list(workflow: Workflow) -> None:

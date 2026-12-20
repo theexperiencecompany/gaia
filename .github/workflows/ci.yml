@@ -9,9 +9,10 @@ name: CI
 #   fast — every PR push: select-runner, detect, lint-node (with the
 #          repo-wide policy checks and type-check), lint-python (mypy), lint-mixed,
 #          lint-db, quality-gate. Once the PR is labelled `shipping` (`mise pr:ship`)
-#          also the builds and TS tests, test-python unit-a + unit-b, the web
-#          bundle, the desktop package, the agentic e2e and mutation of the
-#          changed modules (metadata.ci `label`).
+#          also the TS tests, test-python unit-a + unit-b and mutation of the
+#          changed modules (metadata.ci `label`). The builds, the web bundle, the
+#          desktop package and the agentic e2e never run on a PR: the merge
+#          queue's batch runs them (metadata.ci `events`).
 #   full — merge_group, a master push with no green queue run, dispatch:
 #          everything above plus the integration/bridge/browser slices
 #          (regression-proof for service-tier tests rides the integration
