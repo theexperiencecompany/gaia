@@ -89,15 +89,24 @@ def pr_node(**overrides: Any) -> dict[str, Any]:
 
 
 class GitHubStub:
-    def __init__(self, node: dict[str, Any], unresolved: int = 0) -> None:
+    def __init__(
+        self,
+        node: dict[str, Any],
+        unresolved: int = 0,
+        member_unresolved: dict[int, int] | None = None,
+    ) -> None:
         self.node = node
         self.unresolved = unresolved
+        # Unresolved threads on other PRs of the stack, by number.
+        self.member_unresolved = member_unresolved or {}
 
     def respond(self, req: Request) -> Reply:
         body = req.body if isinstance(req.body, dict) else {}
         query = body.get("query", "")
+        number = int((body.get("variables") or {}).get("number", 7))
         if "reviewThreads" in query:
-            nodes = [{"isResolved": True}] + [{"isResolved": False}] * self.unresolved
+            open_threads = self.member_unresolved.get(number, self.unresolved if number == 7 else 0)
+            nodes = [{"isResolved": True}] + [{"isResolved": False}] * open_threads
             threads = {"pageInfo": {"hasNextPage": False}, "nodes": nodes}
             pr: dict[str, Any] = {"reviewThreads": threads}
         elif "pullRequest" in query:
@@ -188,11 +197,6 @@ def test_a_conflict_with_master_names_the_files_and_neither_labels_nor_pushes(
         (pr_node(), 2, "#7 has 2 unresolved review thread(s)"),
         (pr_node(title="Add the thing"), 0, "is not a conventional commit"),
         (pr_node(title="feat(api) add the thing"), 0, "is not a conventional commit"),
-        (
-            pr_node(changedFiles=51),
-            0,
-            "changes 51 files (max 50); split it into a stack with gh stack",
-        ),
         (pr_node(state="MERGED"), 0, "#7 is merged, not open"),
     ],
 )
@@ -212,9 +216,14 @@ def test_an_unshippable_pr_is_refused_before_anything_is_touched(
     assert sh("git", "rev-parse", "HEAD", cwd=repos) == head
 
 
-def test_fifty_files_is_still_shippable(repos: Path, api: FakeGitHub) -> None:
-    serve_pr(api, pr_node(changedFiles=50))
+def test_a_big_pr_ships_with_a_warning_to_stack_it(
+    repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: refusing over 50 files pushed #2201 (318 files) off pr:ship onto a hand-made label."""
+    serve_pr(api, pr_node(changedFiles=318))
     assert pr_ship.main(["7"]) == 0
+    assert "warning: #7 changes 318 files" in capsys.readouterr().err
+    assert labelled(api)
 
 
 def test_a_refusal_on_a_later_pr_stops_before_the_first_is_labelled(
@@ -279,7 +288,22 @@ class GhStack:
 
 
 def stacked_node() -> dict[str, Any]:
-    return pr_node(baseRefName="feat/below", stack={"number": 3})
+    entries = [{"pullRequest": {"number": n, "state": "OPEN"}} for n in (6, 7)]
+    return pr_node(baseRefName="feat/below", stack={"number": 3, "entries": {"nodes": entries}})
+
+
+def test_a_stack_whose_lower_pr_has_unresolved_threads_is_refused_before_anything_is_touched(
+    repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: #2319's stack passed its batch, then GitHub's stack merge refused #2316's open threads."""
+    api.on(
+        "POST", "graphql", responder=GitHubStub(stacked_node(), member_unresolved={6: 3}).respond
+    )
+    head = sh("git", "rev-parse", "HEAD", cwd=repos)
+    assert pr_ship.main(["7"]) == 1
+    assert "#6 has 3 unresolved review thread(s)" in capsys.readouterr().err
+    assert not labelled(api)
+    assert sh("git", "rev-parse", "HEAD", cwd=repos) == head
 
 
 def test_a_stack_is_rebased_not_squashed_and_only_its_top_pr_is_labelled(
@@ -309,7 +333,8 @@ def test_a_pr_below_the_top_of_its_stack_is_refused(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    serve_pr(api, pr_node(stack={"number": 3}))
+    entries = [{"pullRequest": {"number": n, "state": "OPEN"}} for n in (7, 9)]
+    serve_pr(api, pr_node(stack={"number": 3, "entries": {"nodes": entries}}))
     stack = GhStack(api, [{"name": BRANCH}, {"name": "feat/above", "pr": {"number": 9}}])
     monkeypatch.setattr(pr_ship, "gh_stack", stack)
     assert pr_ship.main(["7"]) == 1
