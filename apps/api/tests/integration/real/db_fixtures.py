@@ -37,17 +37,21 @@ from tests.helpers import (
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture(scope="session")
-def redis_url() -> str:
+def _redis_url() -> str:
     return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 
 @pytest.fixture(scope="session")
-def postgres_url(redis_url: str) -> str:
+def redis_url() -> str:
+    return _redis_url()
+
+
+@pytest.fixture(scope="session")
+def postgres_url() -> str:
     """Return this worker's migrated database: a users row cascades, so a worker deleting the shared test user's wiped another's data."""
     url = worker_database_url("real")
     asyncio.run(ensure_migrated_database(url))
-    asyncio.run(_register_platform(url, redis_url))
+    asyncio.run(_register_platform(url, _redis_url()))
     return url
 
 
