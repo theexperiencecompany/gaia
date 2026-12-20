@@ -40,6 +40,21 @@ describe("AgentCursor", () => {
     expect(screen.queryByTestId("agent-cursor-click")).toBeNull();
   });
 
+  it("keeps the ring where the press was while the pointer moves elsewhere", () => {
+    const { rerender } = render(
+      <AgentCursor cursor={{ x: 0.1, y: 0.1, clicks: 1, pressed: true }} />,
+    );
+
+    rerender(
+      <AgentCursor cursor={{ x: 0.8, y: 0.8, clicks: 1, pressed: false }} />,
+    );
+
+    const ring = screen.getByTestId("agent-cursor-click");
+    expect(ring.style.left).toBe("10%");
+    expect(ring.style.top).toBe("10%");
+    expect(screen.getByTestId("agent-cursor").style.left).toBe("80%");
+  });
+
   it("does not pulse a click count the viewer joined after", () => {
     render(
       <AgentCursor cursor={{ x: 0.1, y: 0.1, clicks: 5, pressed: false }} />,
