@@ -1202,6 +1202,7 @@
 @source "../../../features/workflows/components/workflow-modal/useDraftApproval.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowModalActions.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowSaveGate.ts";
+@source "../../../features/workflows/components/workflow-modal/WorkflowChannelField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowDeliveryField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowDescriptionField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowFooter.tsx";

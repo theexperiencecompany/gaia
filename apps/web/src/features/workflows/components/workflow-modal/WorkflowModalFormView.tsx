@@ -10,6 +10,7 @@ import type { PublicWorkflowStep } from "@/types/features/workflowTypes";
 import type { Workflow } from "../../api/workflowApi";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 import { MissingIntegrationsAlert } from "../shared/WorkflowCardComponents";
+import WorkflowChannelField from "./WorkflowChannelField";
 import WorkflowDeliveryField from "./WorkflowDeliveryField";
 import WorkflowDescriptionField from "./WorkflowDescriptionField";
 import WorkflowFooter from "./WorkflowFooter";
@@ -180,6 +181,7 @@ export default function WorkflowModalFormView({
               />
 
               <WorkflowDeliveryField control={control} isDisabled={isPreview} />
+              <WorkflowChannelField control={control} isDisabled={isPreview} />
             </div>
           </fieldset>
         </div>
