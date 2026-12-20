@@ -38,6 +38,8 @@
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
 #                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
 #                     GITHUB_EVENT_NAME and GITHUB_RUN_ID (the queue's retry).
+#   flake-gate        FLAKE_REPORT=<file> receives the JSON list of tests that passed
+#                     only on the rerun (verdict.py flaky-tests).
 #   flake-gate        FLAKE_GATE_SELECTION=1 when a test-impact selection chose the
 #                     tests (an empty run then passes); the arguments ARE the
 #                     pytest command line.
@@ -312,7 +314,8 @@ cmd_flake_gate() {
   # failing costs a whole group run and ejects a PR that just proved itself.
   # --rerun-show-tracebacks prints each first attempt's failure: without it only the
   # rerun's is shown, and a rerun that fails differently hides why the test failed.
-  local flaky=(--reruns 1 --rerun-show-tracebacks) rc out
+  # -rR lists each rerun test by node id, which FLAKE_REPORT's reader needs.
+  local flaky=(--reruns 1 --rerun-show-tracebacks -rR) rc out
   case "${CI_EVENT:-${GITHUB_EVENT_NAME:-}}" in
     merge_group | push) ;;
     *) flaky+=(--fail-on-flaky) ;;
@@ -323,6 +326,14 @@ cmd_flake_gate() {
   "$@" "${flaky[@]}" 2>&1 | tee "$out"
   rc=${PIPESTATUS[0]}
   set -e
+
+  # The flaky tests as JSON, for `verdict.py flaky-issues` to track. Written on a
+  # red run too (a flake beside a genuine failure is still a flake), and never
+  # able to change the gate's own answer.
+  if [ -n "${FLAKE_REPORT:-}" ]; then
+    python3 "$SCRIPT_DIR/verdict.py" flaky-tests "$out" --out "$FLAKE_REPORT" ||
+      ci_warn "flake report not written; this run's flaky tests will not be tracked"
+  fi
 
   case "$rc" in
     0)

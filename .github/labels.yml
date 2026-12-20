@@ -59,6 +59,9 @@
 - name: "e2e-explore"
   color: "5319E7"
   description: "Set to have the e2e agent explore what the PR changed; costs model calls on each push"
+- name: "hotfix"
+  color: "B60205"
+  description: "Set to test the PR ahead of unlabelled ones in the merge queue, without interrupting a running batch"
 
 - name: "dependencies"
   color: "0366d6"
@@ -69,3 +72,6 @@
 - name: "autorelease: tagged"
   color: "ededed"
   description: "Set by release-please once a release PR is tagged"
+- name: "flaky-test"
+  color: "FBCA04"
+  description: "Set by CI on the issue it keeps for a test that passed only on its rerun"

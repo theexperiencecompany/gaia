@@ -1120,6 +1120,7 @@ jobs:
     permissions:
       contents: read
       actions: read # `test_impact.py fetch` reads the map artifact of a master run
+      issues: write # `verdict.py flaky-issues` files the flaky tests
     strategy:
       fail-fast: false
       matrix:
@@ -1197,7 +1198,20 @@ jobs:
           # a GitHub-hosted runner the count detected on the VM it landed on.
           # The browser slice keeps its own share everywhere.
           XDIST_N: ${{ env.SLICE_SERIAL == 'true' && '0' || ((startsWith(runner.name, 'gaia-home-') || env.SLICE_NAME == 'browser') && env.SLICE_WORKERS || steps.par.outputs.py) }}
+          FLAKE_REPORT: ${{ runner.temp }}/flaky-${{ matrix.slice }}.json
         run: bash scripts/ci/pytest.sh slice
+      # One `flaky: <test>` issue per test that passed only on the flake gate's
+      # rerun. Queue and master only: a PR push fails the lane instead. It never
+      # fails the job; a GitHub error is a warning.
+      - name: Track flaky tests
+        if: always() && (env.CI_EVENT == 'merge_group' || env.CI_EVENT == 'push')
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci/verdict.py flaky-issues "$RUNNER_TEMP/flaky-$SLICE_NAME.json"
+          --repo "$GITHUB_REPOSITORY"
+          --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       # Before the suites below and the teardown: a red slice is readable now.
       - name: Upload the verdict so far (a test failed)
         if: always() && env.GAIA_VERDICT_PENDING == '1'
@@ -1289,6 +1303,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: write # `verdict.py flaky-issues`, as in test-python
     strategy:
       fail-fast: false
       matrix:
