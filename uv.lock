@@ -2566,7 +2566,7 @@ dev = [
     { name = "types-ujson", specifier = ">=5.10.0.20250326" },
     { name = "zxing-cpp", specifier = ">=3.1.1" },
 ]
-verification = [{ name = "tla-python", specifier = "==0.3.0" }]
+verification = [{ name = "tla-python", specifier = "==0.4.0" }]
 
 [[package]]
 name = "gaia-db-migration"
@@ -8522,11 +8522,11 @@ wheels = [
 
 [[package]]
 name = "tla-python"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/25/ef/4e4f622a5904fb21765af05d5c7c3a673341aa2082097982ae31eacb1483/tla_python-0.3.0.tar.gz", hash = "sha256:ed00a2882fbc0e3677886ec053164f3f8f865391cc517f55914fefa8988d4ce0", size = 291618, upload-time = "2026-12-19T13:42:05.628Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/04/90/1ddbb4be49415183912d1c339e510765e171dc9c84c99c1d76e55a14d184/tla_python-0.4.0.tar.gz", hash = "sha256:e84b74b6771bf86b184414610f24418192d672af0fda0ad37ec4e471b1ef4479", size = 513713, upload-time = "2026-12-20T23:02:39.96Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/00/47/f1a28248248f9096c07cb3f75c6a2369ca4ccfc1d4be2dcfdda8fc93d1b2/tla_python-0.3.0-py3-none-any.whl", hash = "sha256:dcc3c614ca5c91cca8d6132424ca047c6034934b07430a41f69002446f1a4fb6", size = 213143, upload-time = "2026-12-19T13:42:03.847Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/d0/9865fd79b9669ae4267deb93e1ec9a85a2bfb7aebd67144097eb50ffc95c/tla_python-0.4.0-py3-none-any.whl", hash = "sha256:4b91bd2f5c4cd098eda0418a86c1cfe98fd965d737a309148330d4bd879260f1", size = 277838, upload-time = "2026-12-20T23:02:38.802Z" },
 ]
 
 [[package]]
