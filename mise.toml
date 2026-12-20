@@ -612,6 +612,10 @@ run = "bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
 description = "`mise test:one` against this machine's own test-services lane (scripts/ci/test-services.sh exec): integration, contract and e2e files the merge queue runs with real services"
 run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
 
+[tasks."test:remote"]
+description = "Run API test files on GitHub Actions with the integration slice's real services (Postgres, Redis, RabbitMQ, Chromium), for a machine that cannot: `mise test:remote apps/api/tests/contracts/postgres/test_todos_repository.py` tests the branch's pushed head (refuses unpushed commits), waits for that run and prints the failing tests. ~5 min"
+run = "uv run python scripts/dev/test_remote.py"
+
 [tasks."test:python:unit"]
 description = "Run Python unit tests only (no services, fast)"
 run = "cd apps/api && USE_REAL_SERVICES=0 uv run --group backend --group dev pytest tests/unit --tb=short -q"

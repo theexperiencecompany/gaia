@@ -210,6 +210,10 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
    - Neither header: posts a warning and fails the run.
 3. Slack goes through `post_webhook` in `scripts/ci/lib/webhook.sh`, the sender `deploy.sh notify` uses.
 
+### `.github/workflows/test-remote.yml`
+1. `workflow_dispatch` only (inputs `ref`, `files`, `dispatch_id`), run name `test-remote <dispatch_id>`, concurrency per `ref` with `cancel-in-progress`, `contents: read`, GitHub-hosted `ubuntu-24.04`, 30 min cap. Never a required check, not wired into any gate. Driven by `mise test:remote` (`scripts/dev/test_remote.py`), which dispatches it on the pushed branch and finds the run by `dispatch_id`.
+2. `pytest.sh files --validate-only` rejects a path that is not under `apps/api/tests` or does not exist, before any service boots. `setup-python-test-env` (Node, Chromium, services) is the integration slice's own setup, then `pytest.sh files` runs the paths as one `test-remote` slice (same plugins, seed, flake gate and JUnit), the services are released, and the verdict uploads as `verdict-test-remote`, which the script prints the failing tests from. Engine-driven tests (`tests/integration/real/browser`) need the `obscura-bin` job's binaries and are not covered.
+
 ## File Map
 - `.github/workflows/ci.yml` ("CI"): THE pipeline — every lint, test, scan and build check behind the one `quality-gate` required check, a fast tier on PR pushes and the full tier in the merge queue and on master, GitHub-hosted first with the home box as overflow for the light pool, plus the docker release trigger.
 - `.github/workflows/build.yml`: Docker image build/publish, deploy planning, and deploy triggers.
@@ -226,4 +230,5 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 - `.github/workflows/obscura-compat.yml`: nightly Obscura-vs-Chrome compatibility probe over common sites, ratcheted against `scripts/ci/baselines/obscura-compat.txt`; informational, never required.
 - `.github/workflows/selfhost-smoke.yml`: self-host boot smoke on the merge queue, informational, never required; on dispatch it also runs the end-to-end lane (`selfhost-e2e.yml`), which in the merge queue is ci.yml's `selfhost-e2e`, behind `quality-gate`.
 - `.github/workflows/csp-soak.yml`: weekly Slack report on the report-only CSP soak (PostHog `$csp_violation` events, top sources, ready-to-enforce verdict); disables itself once the CSP is enforced. Informational, never required.
+- `.github/workflows/test-remote.yml`: `mise test:remote <files>` — the given API test files on a hosted runner with the integration slice's real services, for a machine that cannot run them. Dispatch only, never required.
 - `.github/workflows/ci-health.yml`: daily assertion that every label CI asks for (`gaia-home`) has at least one online runner. A missing pool does not break CI — `select-runner` sends the overflow to Blacksmith or leaves it queued on GitHub — so this is the only signal that the home box has dropped out of the pool.

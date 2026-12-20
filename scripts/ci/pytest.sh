@@ -20,6 +20,12 @@
 #                            the merge queue a red run's failures the diff
 #                            cannot reach are retried once (`test_impact.py
 #                            retry-scope` decides) and named in the verdict.
+#   files [--validate-only] Run the test files named in TEST_FILES (space-separated paths
+#                            under apps/api/tests, with or without the `apps/api/` prefix)
+#                            as one `test-remote` slice: `mise test:remote`'s run, on
+#                            test-remote.yml. Every path is checked to exist, and to hold
+#                            nothing a shell or pytest could read as more than a path;
+#                            --validate-only stops there.
 #   shared-suite             Run libs/shared/py/tests (the unit-b slice's "after").
 #   contract-fuzz            Run the schemathesis API fuzz. A manual run only: ci.yml
 #                            dispatch with `contract_fuzz`, on the integration slice.
@@ -35,6 +41,7 @@
 #                            every changed file. --lane names the verdict.
 #
 # Env contract:
+#   files             TEST_FILES, and XDIST_N (the slice's own requirements) to run.
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
 #                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
 #                     GITHUB_EVENT_NAME and GITHUB_RUN_ID (the queue's retry).
@@ -264,6 +271,43 @@ cmd_slice() {
 
   [ "$rc" -eq 0 ] || exit "$rc"
   ci_ok "Python tests ($SLICE): OK (xdist=$XDIST_N coverage=${COVERAGE:-off})"
+}
+
+# ── files ─────────────────────────────────────────────────────────────────
+# The test paths `mise test:remote` hands the workflow, run as one slice so the
+# plugin list, seed, flake gate, JUnit and verdict are the integration slice's own.
+# A path is a repo file or directory under apps/api/tests and nothing else: no
+# node ids, flags or `..`, because the list reaches pytest as arguments.
+TEST_FILE_PATH='^(apps/api/)?(tests(/[A-Za-z0-9_./-]+)?)$'
+
+cmd_files() {
+  local validate_only=0
+  case "${1:-}" in
+    --validate-only) validate_only=1 ;;
+    "") ;;
+    *) echo "usage: pytest.sh files [--validate-only]" >&2; exit 2 ;;
+  esac
+  local token paths=()
+  # Unquoted on purpose, with globbing off: `*` in a token must fail the pattern, not expand.
+  set -f
+  for token in ${TEST_FILES:-}; do
+    if ! [[ "$token" =~ $TEST_FILE_PATH ]] || [[ "$token" == *..* ]] || [[ "$token" == *//* ]]; then
+      echo "::error::test-remote: '$token' is not a path under apps/api/tests" >&2
+      exit 2
+    fi
+    if [ ! -e "$REPO_ROOT/apps/api/${BASH_REMATCH[2]}" ]; then
+      echo "::error::test-remote: ${BASH_REMATCH[2]} does not exist at this ref (is it pushed?)" >&2
+      exit 2
+    fi
+    paths+=("${BASH_REMATCH[2]}")
+  done
+  set +f
+  if [ ${#paths[@]} -eq 0 ]; then
+    echo "::error::test-remote: TEST_FILES names no test path" >&2
+    exit 2
+  fi
+  [ "$validate_only" -eq 0 ] || { echo "test-remote: ${#paths[@]} path(s): ${paths[*]}"; return 0; }
+  SLICE_NAME=test-remote SLICE_PATHS="${paths[*]}" cmd_slice
 }
 
 # ── flake-gate ────────────────────────────────────────────────────────────
@@ -656,6 +700,7 @@ main() {
   case "$sub" in
     slices)           cmd_slices "$@" ;;
     slice)            cmd_slice "$@" ;;
+    files)            cmd_files "$@" ;;
     shared-suite)     cmd_shared_suite "$@" ;;
     contract-fuzz)    cmd_contract_fuzz "$@" ;;
     flake-gate)       cmd_flake_gate "$@" ;;

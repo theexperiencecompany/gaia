@@ -814,3 +814,47 @@ def test_regression_proof_installs_the_base_node_modules_when_the_checkout_has_t
     assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
     [call] = calls.read_text().splitlines()
     assert "install --frozen-lockfile --prefer-offline --store-dir /store/v10" in call, call
+
+
+def _files(root: Path, test_files: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "files", "--validate-only"],
+        cwd=root,
+        env={**os.environ, "TEST_FILES": test_files},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("test_files", ["tests/test_x.py", "apps/api/tests/test_x.py", "tests"])
+def test_files_accepts_paths_under_apps_api_tests_with_either_prefix(
+    tmp_path: Path, test_files: str
+) -> None:
+    result = _files(_repo(tmp_path), test_files)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "test-remote: 1 path(s)" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_files",
+    [
+        "",
+        "tests/missing.py",
+        "tests/../pytest.ini",
+        "tests/test_x.py;id",
+        "tests/test_x.py::test_x",
+        "tests/*.py",
+        "-k=x",
+        "scripts/ci/pytest.sh",
+        "tests/test_x.py $(id)",
+    ],
+)
+def test_files_refuses_anything_that_is_not_an_existing_test_path(
+    tmp_path: Path, test_files: str
+) -> None:
+    """The list reaches pytest as arguments, so a flag, node id or glob must fail loudly."""
+    result = _files(_repo(tmp_path), test_files)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "test-remote" in result.stderr
