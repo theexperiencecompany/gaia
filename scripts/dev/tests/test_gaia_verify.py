@@ -128,6 +128,18 @@ def test_the_checks_are_handed_the_base_ci_local_resolved(
     assert os.environ["GAIA_PR_BASE"] == "HEAD"
 
 
+def test_each_run_writes_its_verdicts_under_its_own_log_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Regression: regression-proof wrote verify-logs/verdicts beside harness-tests, which watches it."""
+    monkeypatch.setenv("GAIA_VERDICT_DIR", "/somewhere/shared")
+    run_ci_local(monkeypatch, tmp_path, "--only", "file-size")
+    verdicts = Path(os.environ["GAIA_VERDICT_DIR"])
+    assert verdicts.name == "verdicts"
+    assert verdicts.parent.parent == tmp_path.resolve() / gaia_verify.LOG_ROOT
+    assert verdicts.parent.name != "verdicts"
+
+
 def _checkout_without_node_modules(tmp_path: Path) -> Path:
     """Build a git checkout carrying ci:local and the nx lib it reads, and no node_modules."""
     root = tmp_path / "checkout"
