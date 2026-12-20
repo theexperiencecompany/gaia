@@ -268,11 +268,13 @@ def test_flaky(tmp_path_factory):
 """
 
 
-def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.CompletedProcess[str]:
+def _flake_gate_on(
+    tmp_path: Path, test_body: str, event: str, **env_extra: str
+) -> subprocess.CompletedProcess[str]:
     tests = tmp_path / "suite"
     tests.mkdir()
     (tests / "test_it.py").write_text(test_body)
-    env = dict(os.environ)
+    env = {**os.environ, **env_extra}
     if event:
         env["GITHUB_EVENT_NAME"] = event
     return subprocess.run(
@@ -307,6 +309,28 @@ def test_a_test_that_passes_only_on_its_rerun_fails_the_lane_on_a_pr(
     result = _flake_gate_on(tmp_path, FLAKY_TEST, event)
     assert result.returncode == expected, result.stdout + result.stderr
     assert "FLAKY" in result.stderr
+
+
+def test_the_flake_gate_reports_the_test_that_passed_only_on_its_rerun(tmp_path: Path) -> None:
+    report = tmp_path / "flaky.json"
+
+    result = _flake_gate_on(tmp_path, FLAKY_TEST, "merge_group", FLAKE_REPORT=str(report))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    (flaky,) = json.loads(report.read_text())
+    assert flaky["nodeid"].endswith("test_it.py::test_flaky")
+    assert "AssertionError: first run" in flaky["traceback"]
+
+
+def test_the_flake_gate_reports_no_flaky_test_for_a_clean_run(tmp_path: Path) -> None:
+    report = tmp_path / "flaky.json"
+
+    result = _flake_gate_on(
+        tmp_path, "def test_ok():\n    pass\n", "merge_group", FLAKE_REPORT=str(report)
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(report.read_text()) == []
 
 
 def test_a_test_that_fails_twice_is_a_genuine_failure(tmp_path: Path) -> None:

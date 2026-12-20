@@ -79,6 +79,14 @@ Subcommands:
     queue-verified --repo R --workflow W --sha S
         Write `queue_run` / `queue_run_url`: the green merge_group run that
         already checked S, or empty (full tier), including when the API fails.
+    flaky-tests <pytest output> --out FILE
+        Write the tests that failed and then passed on the flake gate's rerun,
+        each with its first attempt's traceback, as JSON. Driven by
+        `pytest.sh flake-gate`.
+    flaky-issues <FILE> --repo R --run-url U
+        Keep one `flaky: <nodeid>` issue per test in FILE: create it, or update
+        its last-seen run and count and reopen it. Always exits 0: a GitHub
+        failure is a warning, never a red job.
 
 Interpreters: the JUnit readers need defusedxml and are invoked with
 `uv run --no-project` (the PEP 723 block above is what supplies it); the rest
@@ -112,7 +120,7 @@ from lib.github import (
     records,
     text_of,
 )
-from lib.output_findings import Finding
+from lib.output_findings import Finding, FlakyTest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Where verdicts go, most specific first. The checkout is LAST on purpose: a
@@ -126,6 +134,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # a runner; `verify-logs/verdicts` stays the answer on a dev machine.
 VERDICT_DIR_ENV = "GAIA_VERDICT_DIR"
 CHECKOUT_VERDICT_DIR = REPO_ROOT / "verify-logs" / "verdicts"
+FLAKY_LABEL = "flaky-test"
+FLAKY_TITLE_PREFIX = "flaky: "
+FLAKY_TITLE_CHARS = 256  # GitHub's issue title limit
+FLAKY_TRACEBACK_CHARS = 4000
+FLAKY_ISSUES_PER_PAGE = 100
+FLAKY_OCCURRENCES = re.compile(r"^- Occurrences: (?P<count>\d+)$", re.MULTILINE)
 
 
 def default_out_dir() -> Path:
@@ -2152,6 +2166,92 @@ def cmd_queue_verified(args: list[str]) -> int:
     return 0
 
 
+def cmd_flaky_tests(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="verdict.py flaky-tests")
+    parser.add_argument("output", help="the pytest output the flake gate captured")
+    parser.add_argument("--out", required=True, help="where to write the JSON list")
+    opts = parser.parse_args(args)
+    found = output_findings.flaky_tests(Path(opts.output).read_text(errors="replace"))
+    Path(opts.out).write_text(json.dumps(found))
+    print(f"flaky-tests: {len(found)} test(s) passed only on rerun")
+    return 0
+
+
+def _flaky_issue_titles(gh: GitHub, repo: str) -> dict[str, Json]:
+    """Index every issue carrying the flaky label, open or closed, by title; the newest wins."""
+    issues: dict[str, Json] = {}
+    page = 1
+    while True:
+        batch = gh.get_list(
+            f"repos/{repo}/issues?labels={FLAKY_LABEL}&state=all&per_page={FLAKY_ISSUES_PER_PAGE}&page={page}"
+        )
+        for issue in batch:
+            issues.setdefault(text_of(issue, "title"), issue)
+        if len(batch) < FLAKY_ISSUES_PER_PAGE:
+            return issues
+        page += 1
+
+
+def _flaky_issue_body(test: FlakyTest, run_url: str, occurrences: int) -> str:
+    traceback = test["traceback"][-FLAKY_TRACEBACK_CHARS:]
+    return (
+        "Passed only on pytest's rerun in the merge queue or on master.\n\n"
+        f"- Last seen: {run_url}\n"
+        f"- Occurrences: {occurrences}\n\n"
+        f"First attempt:\n\n````\n{traceback}\n````\n"
+    )
+
+
+def _record_flake(
+    gh: GitHub, repo: str, issues: dict[str, Json], test: FlakyTest, run_url: str
+) -> None:
+    title = f"{FLAKY_TITLE_PREFIX}{test['nodeid']}"[:FLAKY_TITLE_CHARS]
+    issue = issues.get(title)
+    if issue is None:
+        body = _flaky_issue_body(test, run_url, 1)
+        gh.post(f"repos/{repo}/issues", {"title": title, "body": body, "labels": [FLAKY_LABEL]})
+        return
+    previous = str(issue.get("body") or "")
+    seen = FLAKY_OCCURRENCES.search(previous)
+    occurrences = int(seen["count"]) if seen else 0
+    if f"Last seen: {run_url}\n" not in previous:
+        occurrences += 1
+    body = _flaky_issue_body(test, run_url, max(occurrences, 1))
+    number = field_of(issue, "number", int)
+    gh.send("PATCH", f"repos/{repo}/issues/{number}", {"body": body, "state": "open"})
+
+
+def cmd_flaky_issues(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="verdict.py flaky-issues")
+    parser.add_argument("report", help="the JSON `flaky-tests` wrote")
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--run-url", required=True)
+    opts = parser.parse_args(args)
+
+    report_path = Path(opts.report)
+    if not report_path.exists():
+        print(f"flaky-issues: no report at {report_path} — the slice never reached its flake gate")
+        return 0
+    flaky: list[FlakyTest] = json.loads(report_path.read_text())
+    if not flaky:
+        print("flaky-issues: no flaky tests this run")
+        return 0
+    try:
+        gh = GitHub.from_env()
+        issues = _flaky_issue_titles(gh, opts.repo)
+    except GitHubError as err:
+        print(f"::warning::flaky-issues: {len(flaky)} flaky test(s) not tracked ({err})")
+        return 0
+    for test in flaky:
+        try:
+            _record_flake(gh, opts.repo, issues, test, opts.run_url)
+        except GitHubError as err:
+            print(f"::warning::flaky-issues: {test['nodeid']} not tracked ({err})")
+            continue
+        print(f"flaky-issues: tracked {test['nodeid']}")
+    return 0
+
+
 SUBCOMMANDS = {
     "emit": cmd_emit,
     "consolidate": cmd_consolidate,
@@ -2166,6 +2266,8 @@ SUBCOMMANDS = {
     "post-statuses": cmd_post_statuses,
     "reuse-plan": cmd_reuse_plan,
     "queue-verified": cmd_queue_verified,
+    "flaky-tests": cmd_flaky_tests,
+    "flaky-issues": cmd_flaky_issues,
 }
 
 

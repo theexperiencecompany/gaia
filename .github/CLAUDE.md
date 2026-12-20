@@ -256,6 +256,14 @@ gets fixed. A PR push never retries; neither do the browser and bridge slices
 (no map), a diff that reaches the whole slice, a collection error, or any
 audit or scan lane.
 
+**A flake is tracked, not just warned about.** In the queue and on master the
+flake gate lets a test that passes only on its rerun through, and writes it to
+`FLAKE_REPORT`; the `Track flaky tests` step then runs `verdict.py flaky-issues`,
+which keeps one `flaky: <node id>` issue per test (label `flaky-test`: last
+seen run, occurrence count, first-attempt traceback), reopening a closed one.
+The step cannot fail the job: a GitHub error is a warning. There is no
+quarantine list; the issue is the list, and fixing the test closes it.
+
 `test-python` (and `coverage`) run pytest directly on the runner
 against PostgreSQL/Redis/RabbitMQ started by
 `scripts/ci/test-services.sh` via the composite action
