@@ -440,29 +440,36 @@ def test_the_fyi_lines_are_capped() -> None:
     ) in _briefing_line("FYI")
 
 
-def test_the_desk_is_nudged_by_mail_hints_and_uses_existing_calendar_tools() -> None:
+def test_the_desk_is_nudged_by_mail_hints_and_routes_to_connected_apps() -> None:
     step = "\n".join(_step(EVENTS_STEP))
     task = todo_prompts.INBOX_DESK_MAIL_TASK
 
     assert 'carry a "hints" list' in step
     assert "only a nudge to look, never a verdict" in step
-    assert "CONNECTED INTEGRATIONS lists the user's apps" in step
-    assert "GOOGLECALENDAR_CUSTOM_CREATE_EVENT" in step
-    assert "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS" in step
-    assert "GOOGLECALENDAR_CUSTOM_FIND_EVENT" in step
-    assert "GOOGLECALENDAR_CUSTOM_GET_EVENT" not in step
+    assert "CONNECTED INTEGRATIONS lists each connected app with sample tools" in step
+    assert "activate_integration(id)" in step
+    assert "retrieve_tools" in step
+    assert "spawn_subagent with integration_ids=[the app's id]" in step
+    assert "Never paste tool schemas into its task" in step
+    assert "Search before creating or changing" in step
+    assert "Never invent a date, time, place, person, amount" in step
+    assert "report a finding when an app needs a field" in step
+    assert "never write the same item into several apps" in step
+    assert "approval gate" in step
+    assert "For Google Calendar:" in step
+    assert "For a CRM (HubSpot and the like)" in step
+    assert "GOOGLECALENDAR_CUSTOM_" not in step
     assert "action note" in step
-    assert "GOOGLECALENDAR_CUSTOM_PATCH_EVENT" in step
-    assert "GOOGLECALENDAR_CUSTOM_DELETE_EVENT" in step
     assert "subscribe_todo_to_trigger" in step
     assert "create_tracked_todo" in step
     assert "plain task with no date" in step
     assert "never use create_todo for a dated ask" in step
-    assert "subscribe_todo_to_trigger" in step
     assert 'may also carry a "hints" list' in task
     assert "A hint is only a nudge to look, never a verdict" in task
     assert "Never skip a message carrying a" in task
     assert "item: <area> | <action> | <kind>" in task
+    assert "area is calendar, crm, tasks" in task
+    assert "lead, deal, contact, issue" in task
     assert "until is its end in the same form" in task
     assert "ref is its confirmation/booking/invoice reference" in task
     assert "confirmed is yes only when" in task

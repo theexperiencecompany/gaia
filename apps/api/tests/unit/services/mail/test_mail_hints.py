@@ -59,3 +59,19 @@ def test_a_hint_is_a_string_tag_and_does_not_duplicate():
     hints = mail_hints(subject="Booking confirmation: confirmation number 42", body="booked")
 
     assert hints.count("calendar:booking") == 1
+
+
+def test_a_lead_or_deal_mail_hints_the_crm_area_not_a_specific_app():
+    hints = mail_hints(
+        subject="New lead from website form",
+        body="Jane Doe at Acme asked for a demo of our enterprise plan.",
+    )
+
+    assert "crm:lead" in hints
+    assert "crm:deal" not in hints
+    deal = mail_hints(
+        subject="BigCorp renewal",
+        body="The deal BigCorp Enterprise moves to Negotiation; contract attached.",
+    )
+    assert "crm:deal" in deal
+    assert "calendar:booking" not in deal

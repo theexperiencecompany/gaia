@@ -130,6 +130,50 @@ _HINT_PACKS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...] = (
         ),
     ),
     (
+        "crm",
+        (
+            (
+                "lead",
+                (
+                    "new lead",
+                    "lead",
+                    "prospect",
+                    "demo request",
+                    "requested a demo",
+                    "inbound inquiry",
+                    "contact form",
+                    "website form",
+                    "sales inquiry",
+                ),
+            ),
+            (
+                "deal",
+                (
+                    "deal",
+                    "opportunity",
+                    "pipeline",
+                    "proposal",
+                    "quote",
+                    "rfp",
+                    "contract",
+                    "renewal",
+                    "negotiation",
+                    "close date",
+                ),
+            ),
+            (
+                "contact",
+                (
+                    "new contact",
+                    "contact details",
+                    "introduced me to",
+                    "please reach out to",
+                    "warm introduction",
+                ),
+            ),
+        ),
+    ),
+    (
         "tasks",
         (
             (
