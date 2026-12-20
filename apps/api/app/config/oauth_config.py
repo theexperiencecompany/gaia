@@ -2034,7 +2034,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         ),
         content=YELP_CONTENT,
     ),
-    # Context7 MCP (Smithery-hosted, OAuth via MCP spec discovery)
+    # Context7 MCP (Upstash's own server, no sign-in)
     OAuthIntegration(
         id="context7",
         name="Context7",
@@ -2046,8 +2046,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         short_name="context7",
         managed_by="mcp",
         mcp_config=MCPConfig(
-            server_url="https://server.smithery.ai/@upstash/context7-mcp",
-            requires_auth=True,
+            server_url="https://mcp.context7.com/mcp",
         ),
         subagent_config=SubAgentConfig(
             has_subagent=True,
@@ -2061,7 +2060,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         ),
         content=CONTEXT7_CONTENT,
     ),
-    # Perplexity MCP (Smithery-hosted, OAuth via MCP spec discovery)
+    # Perplexity MCP (Perplexity's own server; the user's API key as a bearer token)
     OAuthIntegration(
         id="perplexity",
         name="Perplexity",
@@ -2073,8 +2072,9 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         short_name="perplexity",
         managed_by="mcp",
         mcp_config=MCPConfig(
-            server_url="https://server.smithery.ai/@arjunkmrm/perplexity-search",
+            server_url="https://api.perplexity.ai/mcp",
             requires_auth=True,
+            auth_type="bearer",
         ),
         subagent_config=SubAgentConfig(
             has_subagent=True,

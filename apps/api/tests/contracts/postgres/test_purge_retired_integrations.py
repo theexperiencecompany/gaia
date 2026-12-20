@@ -12,14 +12,23 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
-from app.config.oauth_config import OAUTH_INTEGRATIONS, set_user_toolkit_integrations
+from app.config.oauth_config import (
+    OAUTH_INTEGRATIONS,
+    get_integration_by_id,
+    set_user_toolkit_integrations,
+)
+from app.constants.catalog import CATALOG_STORE_PROVIDER
 from app.constants.integrations import IntegrationStatus
+from app.core.lazy_loader import providers
+from app.core.provider_registration import boot_process
 from app.db.repositories.composio_toolkits import composio_toolkits_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.catalog_store import CatalogStore
 from app.models.composio_toolkit_models import ComposioToolkitDoc
 from app.models.integration_models import Integration, StoredIntegrationTool
 from app.scripts import purge_retired_integrations as script
+from app.services.mcp.mcp_token_store import MCPTokenStore
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -82,7 +91,15 @@ async def _count(engine: AsyncEngine, sql: str) -> int:
 
 
 def _args(**overrides: object) -> argparse.Namespace:
-    return argparse.Namespace(**{"apply": False, "retired_ids": [RETIRED], **overrides})
+    return argparse.Namespace(
+        **{
+            "apply": False,
+            "retired_ids": [RETIRED],
+            "dead_hosts": [],
+            "moved_servers": [],
+            **overrides,
+        }
+    )
 
 
 Retire = Callable[[str], Awaitable[None]]
@@ -224,3 +241,131 @@ class TestRetiredRowReport:
         out = capsys.readouterr().out
         assert "platform rows outside OAUTH_INTEGRATIONS: 2" in out
         assert "gone-too: 1 user row(s)" in out
+
+
+async def _catalog_pointer(engine: AsyncEngine, integration_id: str) -> None:
+    """Index an integration's subagent pointer as the catalogue stores it, with a stand-in vector."""
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO catalog_embeddings (namespace, key, model, value, content_hash, embedding)"
+                " VALUES ('subagents', :key, 'test-model', '{}'::jsonb, 'h', '[0.1, 0.2]')"
+            ),
+            {"key": integration_id},
+        )
+
+
+async def _custom_on(integration_id: str, server_url: str) -> None:
+    await integration_repository.create(
+        Integration.model_validate(
+            {
+                "integration_id": integration_id,
+                "name": integration_id,
+                "description": "A community server",
+                "category": "developer",
+                "managed_by": "mcp",
+                "source": "custom",
+                "created_by": U1,
+                "mcp_config": {"server_url": server_url},
+                "tools": TOOLS,
+            }
+        )
+    )
+
+
+class TestDeadHosts:
+    @pytest.fixture(autouse=True)
+    def _unseeded_catalog(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Boot for real, but swap the catalogue's boot seeding (it embeds every builtin tool) for a plain store."""
+
+        def boot() -> None:
+            boot_process()
+            providers.register(name=CATALOG_STORE_PROVIDER, loader_func=CatalogStore)
+
+        monkeypatch.setattr(script, "boot_process", boot)
+
+    async def test_apply_removes_every_custom_integration_on_the_host_and_only_those(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        await _custom_on("on-smithery", "https://server.smithery.ai/@someone/search")
+        await _custom_on("on-smithery-page", "https://smithery.ai/server/@someone/tasks")
+        await _custom_on("lookalike", "https://notsmithery.ai/mcp")
+        await _custom_on("elsewhere", "https://mcp.granola.ai/mcp")
+        await _link("on-smithery", U1, U2)
+        await _link("elsewhere", U3)
+        for integration_id in ("on-smithery", "elsewhere"):
+            await _catalog_pointer(pg_engine, integration_id)
+
+        await script._run(_args(retired_ids=[], dead_hosts=["smithery.ai"], apply=True))
+
+        assert await integration_repository.get_custom("on-smithery") is None
+        assert await integration_repository.get_custom("on-smithery-page") is None
+        assert await user_integration_repository.user_ids_with_integration("on-smithery") == []
+        assert await integration_repository.get_custom("lookalike") is not None
+        assert (
+            await _count(
+                pg_engine, "SELECT count(*) FROM catalog_embeddings WHERE key = 'on-smithery'"
+            )
+            == 0
+        )
+        assert (
+            await _count(
+                pg_engine, "SELECT count(*) FROM catalog_embeddings WHERE key = 'elsewhere'"
+            )
+            == 1
+        )
+        assert await user_integration_repository.user_ids_with_integration("elsewhere") == [U3]
+
+    async def test_a_dry_run_names_them_and_removes_nothing(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        await _custom_on("on-smithery", "https://server.smithery.ai/@someone/search")
+        await _link("on-smithery", U1)
+
+        await script._run(_args(retired_ids=[], dead_hosts=["smithery.ai"]))
+
+        assert await integration_repository.get_custom("on-smithery") is not None
+        assert "  on-smithery (on-smithery): 1 user row(s)" in capsys.readouterr().out
+
+
+class TestMovedServers:
+    @pytest.fixture(autouse=True)
+    async def _built_ins(self) -> None:
+        await integration_repository.register_platform(
+            [get_integration_by_id("perplexity"), get_integration_by_id("context7")]
+        )
+
+    async def test_old_sign_ins_go_a_new_key_stays_and_a_rerun_changes_nothing(self) -> None:
+        for integration_id in ("perplexity", "context7"):
+            await _link(integration_id, U1)
+            await MCPTokenStore(U1).store_oauth_tokens(integration_id, "old-smithery-token")
+        await _link("perplexity", U2)
+        await MCPTokenStore(U2).store_bearer_token("perplexity", "pplx-new-key")
+        args = _args(retired_ids=[], moved_servers=["perplexity", "context7"], apply=True)
+
+        await script._run(args)
+        await MCPTokenStore(U1).store_bearer_token("perplexity", "pplx-reconnected")
+        await user_integration_repository.set_status(
+            U1, "perplexity", status=IntegrationStatus.CONNECTED
+        )
+        await script._run(args)
+
+        assert await MCPTokenStore(U1).get_credential("context7") is None
+        assert await user_integration_repository.is_connected(U1, "context7") is True
+        assert await MCPTokenStore(U1).get_bearer_token("perplexity") == "pplx-reconnected"
+        assert await user_integration_repository.is_connected(U1, "perplexity") is True
+        assert await MCPTokenStore(U2).get_bearer_token("perplexity") == "pplx-new-key"
+        assert await user_integration_repository.is_connected(U2, "perplexity") is True
+
+    async def test_a_server_that_needs_a_key_asks_again(self) -> None:
+        await _link("perplexity", U1)
+        await MCPTokenStore(U1).store_oauth_tokens("perplexity", "old-smithery-token")
+
+        await script._run(_args(retired_ids=[], moved_servers=["perplexity"], apply=True))
+
+        assert await MCPTokenStore(U1).get_credential("perplexity") is None
+        assert await user_integration_repository.is_expired(U1, "perplexity") is True
+
+    async def test_a_custom_id_is_not_a_moved_built_in(self) -> None:
+        with pytest.raises(ValueError, match="not a built-in MCP integration: custom-one"):
+            await script.reset_moved_server("custom-one")
