@@ -29,7 +29,6 @@ from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import (
     ConversationModel,
     ConversationSource,
-    SystemPurpose,
     SystemPurposed,
 )
 from app.models.conversation_frame_models import EntryFrame, StateFrame
@@ -143,22 +142,6 @@ class CreateConversationResponse(BaseModel):
 
     conversation_id: str
     user_id: str
-    createdAt: str
-    detail: str
-
-
-class SystemConversationCreated(SystemPurposed):
-    """A system-generated conversation (workflow / email / reminder processing).
-
-    Carries more than :class:`CreateConversationResponse` because the caller that
-    binds the conversation to its workflow reads the system flags back. Not an
-    endpoint response — no route creates a system conversation.
-    """
-
-    conversation_id: str
-    user_id: str
-    description: str
-    system_purpose: SystemPurpose
     createdAt: str
     detail: str
 
