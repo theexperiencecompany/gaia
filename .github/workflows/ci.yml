@@ -9,7 +9,7 @@ name: CI
 #   fast — every PR push: select-runner, detect, lint-node (with the
 #          repo-wide policy checks), lint-python, lint-mixed, ts-build-test,
 #          test-python unit-a + unit-b, quality-gate, and mutation of the
-#          changed modules once the PR is labelled `merge-queue` (`mise pr:ship`).
+#          changed modules once the PR is labelled `shipping` (`mise pr:ship`).
 #   full — merge_group, a master push with no green queue run, dispatch:
 #          everything above plus the integration/bridge/browser slices
 #          (regression-proof for service-tier tests rides the integration
@@ -329,7 +329,7 @@ jobs:
         id: affected
         env:
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
-          # A `label` check (mutation) runs on a PR only once it carries that label (`mise pr:ship`).
+          # A `label` check (mutation) runs on a PR only once it carries that label (`shipping`, `mise pr:ship`).
           PR_LABELS: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels.*.name) || '' }}
           # verified keeps only what a deploy ships and what only a master push publishes.
           CI_TIER: ${{ steps.tier.outputs.tier }}

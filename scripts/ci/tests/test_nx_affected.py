@@ -260,7 +260,7 @@ def test_a_verified_push_keeps_every_task_a_production_deploy_waits_on() -> None
 
 MUTATION = nx_affected.Check(
     task="ci:test-mutation", job="test-mutation", check=None, area=None,
-    events=("pull_request",), branch=None, reuse=True, runner="nx", label="merge-queue",
+    events=("pull_request",), branch=None, reuse=True, runner="nx", label="shipping",
 )  # fmt: skip
 SHIP_CHECKS = {MUTATION.task: MUTATION, "ci:ruff": _check("ci:ruff", "lint-python")}
 
@@ -285,7 +285,7 @@ def _pr_jobs(labels: frozenset[str] | None, tier: str = "fast") -> list[str]:
     [
         pytest.param(frozenset(), ["lint-python"], id="a-pr-still-being-written"),
         pytest.param(frozenset({"size: S"}), ["lint-python"], id="other-labels"),
-        pytest.param(frozenset({"merge-queue"}), ["lint-python", "test-mutation"], id="shipped"),
+        pytest.param(frozenset({"shipping"}), ["lint-python", "test-mutation"], id="shipped"),
         pytest.param(None, ["lint-python", "test-mutation"], id="labels-unknown-runs-it"),
     ],
 )
@@ -297,7 +297,7 @@ def test_mutation_runs_on_a_pr_only_once_it_is_shipped(
 
 @pytest.mark.usefixtures("ship_checks")
 def test_a_release_please_pr_runs_no_lane() -> None:
-    assert _pr_jobs(frozenset({"merge-queue"}), tier="release") == []
+    assert _pr_jobs(frozenset({"shipping"}), tier="release") == []
 
 
 @pytest.mark.parametrize(

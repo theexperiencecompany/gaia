@@ -90,7 +90,7 @@ class Check:
     # Host CPU tokens this task asks the governor to hold while it runs.
     cpu: int = 1
     # `label`: on a PR it runs only once the PR carries this label (mutation runs
-    # once a PR is shipped, `merge-queue`, not on every push while it is written).
+    # once a PR is shipped, `shipping`, not on every push while it is written).
     label: str | None = None
 
     def runs_on(self, event: str, branch: str | None, labels: frozenset[str] | None = None) -> bool:
