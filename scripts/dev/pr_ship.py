@@ -12,7 +12,10 @@ a title the master ruleset rejects, or more than MAX_FILES changed files. Then:
   - a PR in a gh stack is synced with `gh stack rebase`, never squashed (GitHub's stack merge
     squashes), and only the top PR of the stack is labelled.
 
-The label goes on before the push so the push's CI run sees it. This command never waits.
+Two labels, in order: `shipping` before the push, so the push's CI run sees it and runs
+mutation (its metadata.ci `label`); `merge-queue` only after the push, so gitea-mq waits for
+the new commit's checks instead of queueing the old one and dropping the PR when the push
+lands. This command never waits.
 
 Exit codes: 0 = every PR queued; 1 = a PR is not shippable or a git/gh step failed;
             2 = usage, auth or config error.
@@ -38,6 +41,8 @@ from pr_conflicts import BASE_BRANCH, git
 DEFAULT_TIMEOUT_S = 45
 MAX_FILES = 50
 QUEUE_LABEL = "merge-queue"
+# Turns mutation on for the push's CI run (tools/ci/project.json, test-mutation's `label`).
+SHIP_LABEL = "shipping"
 REMOTE = "origin"
 DASHBOARD_URL = "https://mq.heygaia.io/repo/github/{owner}/{name}/pr/{number}"
 TITLE_PATTERN = re.compile(
@@ -231,12 +236,13 @@ def ship_one(repo: Repo, pr: PrState, cwd: str | None = None) -> None:
         sync_stack(pr, tree)
     else:
         remote_head = squash_onto_master(pr, tree)
-    repo.github.post(repo.labels_path(pr.number), {"labels": [QUEUE_LABEL]})
+    repo.github.post(repo.labels_path(pr.number), {"labels": [SHIP_LABEL]})
     try:
         push(pr, tree, remote_head)
     except ShipError:
-        repo.github.send("DELETE", f"{repo.labels_path(pr.number)}/{QUEUE_LABEL}")
+        repo.github.send("DELETE", f"{repo.labels_path(pr.number)}/{SHIP_LABEL}")
         raise
+    repo.github.post(repo.labels_path(pr.number), {"labels": [QUEUE_LABEL]})
 
 
 def ship(repo: Repo, numbers: list[int], cwd: str | None = None) -> None:

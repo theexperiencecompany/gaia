@@ -125,29 +125,33 @@ def labelled(api: FakeGitHub) -> bool:
     return any(r.method == "POST" and r.path == LABELS_PATH for r in api.requests)
 
 
+def labels_posted(api: FakeGitHub) -> list[list[str]]:
+    return [r.body["labels"] for r in api.requests if r.method == "POST" and r.path == LABELS_PATH]
+
+
 def log(repo: Path, ref: str) -> list[str]:
     return sh("git", "log", "--format=%s", ref, cwd=repo).splitlines()
 
 
-def test_a_branch_is_merged_with_master_squashed_to_one_commit_and_labelled_before_the_push(
+def test_a_branch_is_merged_with_master_squashed_and_queued_only_after_its_push(
     repos: Path,
     api: FakeGitHub,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """Regression: queued before its push, gitea-mq built the old commit, then dropped the PR on the push."""
     serve_pr(api)
-    labelled_at_push: list[bool] = []
+    labels_at_push: list[list[list[str]]] = []
     real_push = pr_ship.push
 
     def push(*args: Any) -> None:
-        labelled_at_push.append(labelled(api))
+        labels_at_push.append(labels_posted(api))
         real_push(*args)
 
     monkeypatch.setattr(pr_ship, "push", push)
     assert pr_ship.main(["7"]) == 0
-    assert labelled_at_push == [True], "the label must be on before the push's CI run starts"
-    api_label = next(r for r in api.requests if r.path == LABELS_PATH)
-    assert api_label.body == {"labels": ["merge-queue"]}
+    assert labels_at_push == [[["shipping"]]], "mutation's label is on for the push's CI run"
+    assert labels_posted(api) == [["shipping"], ["merge-queue"]], "queued only after the push"
     sh("git", "fetch", "origin", cwd=repos)
     assert log(repos, "origin/feat/thing")[:2] == [
         "feat(api): add the thing (#7)",
@@ -236,7 +240,8 @@ def test_a_failed_push_takes_the_label_back_off(
     serve_pr(api)
     assert pr_ship.main(["7"]) == 1
     assert "git push failed" in capsys.readouterr().err
-    assert [r.path for r in api.requests if r.method == "DELETE"] == [f"{LABELS_PATH}/merge-queue"]
+    assert [r.path for r in api.requests if r.method == "DELETE"] == [f"{LABELS_PATH}/shipping"]
+    assert labels_posted(api) == [["shipping"]], "a PR whose push failed is never queued"
 
 
 def test_a_dirty_worktree_is_refused(
@@ -293,6 +298,7 @@ def test_a_stack_is_rebased_not_squashed_and_only_its_top_pr_is_labelled(
         (["rebase", "--remote", "origin"], False),
         (["push", "--remote", "origin"], True),
     ], "rebase locally, label, then push"
+    assert labels_posted(api) == [["shipping"], ["merge-queue"]]
     assert sh("git", "rev-parse", "HEAD", cwd=repos) == head, "a stack is never squashed here"
     assert capsys.readouterr().out.startswith(f"queued: {URL}")
 
