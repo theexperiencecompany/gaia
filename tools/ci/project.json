@@ -1217,7 +1217,7 @@
           "job": "scan",
           "check": "trivy",
           "area": "security",
-          "runner": "action",
+          "reuse": false,
           "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }

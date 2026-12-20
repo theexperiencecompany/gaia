@@ -730,30 +730,15 @@ jobs:
           services: "false"
           node: "false"
           restore-models: "false"
-      # semgrep (dataflow SAST bandit cannot do) is `audit.sh semgrep`: the
-      # pinned image and vendored rules, the one command ci:local runs too.
+      # semgrep (dataflow SAST bandit cannot do) and trivy (CVEs and secrets in the
+      # tracked tree) are `audit.sh semgrep` / `audit.sh trivy`: pinned images, the
+      # one command ci:local runs too.
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
         run: python3 scripts/ci/runner.py run-job scan
-      - name: trivy — filesystem scan, CRITICAL and HIGH
-        id: trivy
-        continue-on-error: true
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['scan'], 'ci:trivy')
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: "fs"
-          severity: "CRITICAL,HIGH"
-          format: "table"
-          scan-ref: "."
-          cache: true
-          cache-dir: ${{ github.workspace }}/.cache/trivy
-          skip-dirs: "node_modules,.venv,.nx,apps/web/.next,.mypy_cache,.pytest_cache"
-          trivyignores: ".trivyignore.yaml"
-          exit-code: "1"
-          ignore-unfixed: false
       # Every failure run-job did not post (a step's check, a lost post), a verdict
       # per failed check, the record reuse-plan reads, then the job's verdict.
       - name: Post a commit status per failed check (fails if any check failed)
@@ -761,7 +746,7 @@ jobs:
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job scan --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --step trivy=${{ steps.trivy.outcome }} --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+        run: python3 scripts/ci/verdict.py post-statuses --job scan --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
       # reuse-plan reads each check's outcome from here on the PR's next push.
       - name: Upload this job's check outcomes
         if: always() && github.event_name == 'pull_request'
