@@ -468,9 +468,10 @@ def cmd_parallel(args: list[str]) -> int:
 
 
 # ── run-job ───────────────────────────────────────────────────────────────
-# A grouped job's checks are nx tasks (nx_affected.run). Each check's status is
-# posted the moment its last task finishes, so a red check shows while the slow
-# ones still run; post-statuses at the job's end posts the rest and the verdict.
+# A grouped job's checks are nx tasks (nx_affected.run). A failed check's status
+# is posted the moment its last task finishes, so a red check shows while the slow
+# ones still run; post-statuses at the job's end posts the rest, the job's record
+# and the verdict.
 
 
 def cmd_run_job(args: list[str]) -> int:
@@ -514,7 +515,7 @@ def cmd_run_job(args: list[str]) -> int:
 
 
 def _post_check_status(job: str, check: str, results_file: Path) -> None:
-    """Post one finished check's status now; post-statuses at the job's end posts any that did not land."""
+    """Post one finished check's status now if it failed; post-statuses at the job's end posts any that did not land."""
     subprocess.run(
         [
             sys.executable, str(HERE / "verdict.py"), "post-statuses", "--job", job,

@@ -404,13 +404,15 @@ Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 `parallelism: false` target (it rewrites tracked files) first and alone, the
 build chains (a target with `dependsOn`) in one `nx run-many` so a shared
 dependency builds once, and every other check as its own `nx run`, in
-parallel. Each check's status is posted (`post-statuses --check`) the moment
-its last task ends, so a red lint check shows while mypy is still running, and
-its output prints in its own log group. `verdict.py post-statuses --job <job>`
-at the end posts every status run-job did not (a step's check, a skip, a post
-that did not land), writes a `<job>/<check>` verdict for each failed check from
-its output (file:line, paths prefixed by the target's `cwd`) and fails the
-job: a task detect planned that has no result is a failure, never a skip. The
+parallel. A failed check's status is posted (`post-statuses --check`) the
+moment its last task ends, so a red lint check shows while mypy is still running,
+and its output prints in its own log group; a pass posts nothing.
+`verdict.py post-statuses --job <job>` at the end posts every failure run-job did
+not (a step's check, a post that did not land), writes a `<job>/<check>` verdict
+for each failed check from its output (file:line, paths prefixed by the target's
+`cwd`), writes every check's outcome to `--record` (uploaded as `ci-checks-<job>`
+on a PR run; `reuse-plan` reads `passed` and `reused` from it on the next push)
+and fails the job: a task detect planned that has no result is a failure, never a skip. The
 `tools/nx-ci-status` plugin's `postTasksExecution` hands the run-many tasks'
 results back; it fires once per run, which is why only build chains share one.
 An action check (semgrep, trivy) or a step check (the PostHog ones)

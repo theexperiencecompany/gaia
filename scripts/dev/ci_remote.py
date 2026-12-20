@@ -17,10 +17,10 @@ killing tests at the per-mutant cap (a re-run away from green) from the suite
 simply failing in the mutation workdir (a re-run away from the same assertion
 error). `--rerun-timeouts` acts on the first and refuses the other two.
 
-A grouped job (lint-node, lint-python, ...) posts each of its checks as a
-`ci / <area> / <check>` commit status linked to the job. Those statuses are
-read with the check runs, and a red one is listed under its red job rather than
-explained twice.
+A grouped job (lint-node, lint-python, ...) posts each of its checks that did
+not pass as a `ci / <area> / <check>` commit status linked to the job, the moment
+it fails. Those statuses are read with the check runs, and a red one is listed
+under its red job rather than explained twice.
 
 `--watch` polls until checks go terminal (bounded), printing transitions;
 a GitHub outage that outlasts lib/github.py's retries skips that poll, not the watch.

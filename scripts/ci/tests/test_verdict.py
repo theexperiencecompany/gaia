@@ -9,11 +9,13 @@ test skips without ``USE_REAL_SERVICES=1``, so that is not a corner case.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 from typing import Any, NamedTuple
+import zipfile
 
 from doc_shape import mapping
 from github_fake import FakeGitHub, Reply, Request
@@ -783,17 +785,21 @@ def _push(pr: _Pr, path: str, body: str, *, base_change: tuple[str, str] | None 
     return head
 
 
-def _stub_runs(
-    api: FakeGitHub,
-    runs: list[tuple[int, str, str, str | None, dict[str, str]]],
-    *,
-    posted_by: int | None = None,
-) -> None:
-    """Serve the PR's runs, newest first: (id, head sha, base ref, recorded base tip, {check: description}).
+def _record(job: str, checks: dict[str, str]) -> bytes:
+    """Zip a job's check record the way upload-artifact serves it."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(verdict.CHECKS_RECORD, json.dumps({"job": job, "checks": checks}))
+    return buffer.getvalue()
 
-    A description of "passed"/"reused …" is a success status; "failed" a failure;
-    a check missing from the dict posted no status at all. posted_by names
-    another run as the poster of every status.
+
+def _stub_runs(
+    api: FakeGitHub, runs: list[tuple[int, str, str, str | None, dict[str, str]]]
+) -> None:
+    """Serve the PR's runs, newest first: (id, head sha, base ref, recorded base tip, {check: outcome}).
+
+    Each run's checks come back as the `ci-checks-<job>` record its grouped job
+    uploaded; a check missing from the dict is in no record at all.
     """
     listing = {
         "workflow_runs": [
@@ -806,17 +812,21 @@ def _stub_runs(
             for run_id, sha, base, _, _ in runs
         ]
     }
-    statuses = {
-        sha: [
+    artifacts = {
+        run_id: [
             {
-                "context": verdict.status_context(check, AREAS[check]),
-                "state": "failure" if description.startswith("failed") else "success",
-                "description": description,
-                "target_url": f"https://github.com/{REPO}/actions/runs/{posted_by or run_id}/job/1",
+                "id": run_id * 10 + 1,
+                "name": f"{verdict.CHECKS_ARTIFACT_PREFIX}lint",
+                "expired": False,
             }
-            for check, description in results.items()
         ]
-        for run_id, sha, _, _, results in reversed(runs)
+        for run_id, _, _, _, _ in runs
+    }
+    zips = {
+        str(run_id * 10 + 1): _record(
+            "lint", {check: outcome.split()[0] for check, outcome in results.items()}
+        )
+        for run_id, _, _, _, results in runs
     }
     jobs = {
         run_id: [
@@ -840,8 +850,13 @@ def _stub_runs(
     api.on("GET", r"/actions/workflows/ci\.yml/runs$", Reply(body=listing))
     api.on(
         "GET",
-        r"/commits/[0-9a-f]+/status$",
-        responder=lambda req: Reply(body={"statuses": statuses.get(segment(req, "/commits/"), [])}),
+        r"/actions/runs/\d+/artifacts$",
+        responder=lambda req: Reply(body={"artifacts": artifacts[_run_of(req)]}),
+    )
+    api.on(
+        "GET",
+        r"/actions/artifacts/\d+/zip$",
+        responder=lambda req: Reply(body=zips[segment(req, "/artifacts/")]),
     )
     api.on(
         "GET",
@@ -966,7 +981,7 @@ def test_a_failed_lane_is_never_carried_forward(
                 reuse_pr.head,
                 "master",
                 reuse_pr.base,
-                {"biome": "failed", "ruff": "skipped — nothing it checks changed"},
+                {"biome": "failed", "ruff": "skipped"},
             )
         ],
     )
@@ -1054,20 +1069,35 @@ def test_a_reused_pass_is_itself_an_anchor(
     reuse_pr: _Pr, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # Run 8 reused biome from run 7; nothing TS changed since, so run 8's
-    # "reused" status carries the proof forward rather than ending the chain.
+    # record says "reused", which carries the proof forward rather than ending the chain.
     head = _push(reuse_pr, "apps/api/x.py", "py only")
     _stub_runs(api, [(8, reuse_pr.head, "master", reuse_pr.base, {"biome": "reused — run 7"})])
 
     assert list(_plan(reuse_pr, monkeypatch, tmp_path, head)) == ["biome"]
 
 
-def test_a_status_another_run_posted_is_not_this_runs_proof(
+def test_an_unreadable_record_reuses_nothing(
+    reuse_pr: _Pr,
+    api: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    head = _push(reuse_pr, "docs/a.md", "x")
+    _stub_runs(api, [(7, reuse_pr.head, "master", reuse_pr.base, PASSED)])
+    api.on("GET", r"/actions/artifacts/\d+/zip$", Reply(body=b"not a zip"))
+
+    assert _plan(reuse_pr, monkeypatch, tmp_path, head) == {}
+    assert "is unreadable" in capsys.readouterr().out
+
+
+def test_an_expired_record_is_no_proof(
     reuse_pr: _Pr, api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # The recorded base belongs to the run that posted the status; a pass that
-    # some other run left on the same SHA has no base this run can vouch for.
     head = _push(reuse_pr, "docs/a.md", "x")
-    _stub_runs(api, [(7, reuse_pr.head, "master", reuse_pr.base, PASSED)], posted_by=6)
+    _stub_runs(api, [(7, reuse_pr.head, "master", reuse_pr.base, PASSED)])
+    expired = [{"id": 71, "name": f"{verdict.CHECKS_ARTIFACT_PREFIX}lint", "expired": True}]
+    api.on("GET", r"/actions/runs/7/artifacts$", Reply(body={"artifacts": expired}))
 
     assert _plan(reuse_pr, monkeypatch, tmp_path, head) == {}
 

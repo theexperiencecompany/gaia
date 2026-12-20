@@ -56,10 +56,12 @@ work behind a runner's setup.
   repo-wide checks, the code projects' own targets for `api:type-check`,
   `web:build` and the like. The job runs its checks in one
   `runner.py run-job <job>` step and `verdict.py post-statuses --job <job>`
-  posts each as a `ci / <area> / <check>` commit status linked to the job
-  (skipped on a dispatch, fork and Dependabot PRs, whose token cannot write
-  statuses), writes a `<job>/<check>` verdict for each failed one and fails the
-  job. Only a check an action runs (semgrep, trivy) or that needs a
+  posts each check that did not pass as a `ci / <area> / <check>` commit status
+  linked to the job (skipped on a dispatch, fork and Dependabot PRs, whose token
+  cannot write statuses), writes a `<job>/<check>` verdict for each failed one,
+  records every check's outcome (`ci-checks-<job>`, a PR run's artifact) and
+  fails the job. A pass posts no status: 99% of 169k statuses in 30 days were
+  passes or skips, and their one reader, reuse-plan, reads the record. Only a check an action runs (semgrep, trivy) or that needs a
   secret (the PostHog ones) is a step, `runner: action`/`step` in its metadata.
 - **Never add a check twice.** One check, one nx target, one job.
 
@@ -147,8 +149,9 @@ Four layers, from cheap to precise, all decided in the one `detect` job:
    valid — nx would not select its task for what changed between that pass and this run, on the
    head OR on the base it was merged into: the same answer layer 2 gates it on —
    is skipped and labelled `reused`. The pass is read from the
-   check's own `ci / <area> / <check>` commit status, never the job API (a failed
-   `continue-on-error` step reports conclusion `success` there). Each plan
+   earlier run's `ci-checks-<job>` record (`passed`, or `reused` from a pass),
+   never the job API (a failed `continue-on-error` step reports conclusion
+   `success` there). Each plan
    annotates the base tip it validated on its `detect` job
    (`::notice title=reuse-plan base`); a run without that note never anchors.
    A check run-job runs is reusable unless its metadata says `"reuse": false`

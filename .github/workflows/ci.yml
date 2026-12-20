@@ -30,9 +30,10 @@ name: CI
 # Grouped jobs: every check is an nx target whose `metadata.ci` names its job
 # and area (tools/ci/project.json, and the code projects' targets). Each grouped
 # job runs the checks detect picked for it with one `runner.py run-job` step (one
-# red check never hides another), and `verdict.py post-statuses` posts each as
-# its own `ci / <area> / <check>` commit status and fails the job if any failed.
-# A check whose last pass on this PR still holds is skipped by `reuse-plan`.
+# red check never hides another), and `verdict.py post-statuses` posts each one
+# that did not pass as its own `ci / <area> / <check>` commit status, records
+# every check's outcome (`ci-checks-<job>`) and fails the job if any failed. A
+# check whose recorded pass on this PR still holds is skipped by `reuse-plan`.
 #
 # Every job runs on a GitHub-hosted runner (ubuntu-24.04, HOSTED_LINUX_IMAGE in
 # scripts/ci/runner.py).
@@ -100,7 +101,6 @@ jobs:
       pull-requests: read
       actions: write # cancel superseded runs
       checks: read # reuse-plan reads the base tip earlier runs annotated
-      statuses: read # reuse-plan reads each check's last status
     outputs:
       tier: ${{ steps.tier.outputs.tier }}
       # CI_EVENT, for job-level conditions, which cannot read env.
@@ -286,7 +286,7 @@ jobs:
     env:
       JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
       REUSED: ${{ needs.detect.outputs.reused || '{}' }}
-      # run-job posts each check's status as it finishes; post-statuses the rest.
+      # run-job posts a failed check's status as it finishes; post-statuses the rest.
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # Not on a dispatch (an open PR sharing the head would lose its statuses),
@@ -299,7 +299,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      statuses: write # one `ci / <area> / <check>` status per check
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -325,21 +325,31 @@ jobs:
           fi
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
-      # the code projects' targets); each check's status is posted as it finishes.
+      # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
         run: python3 scripts/ci/runner.py run-job lint-node
-      # Every status run-job did not post (a step's check, a skip, a lost post),
-      # a verdict per failed check, then the job's.
-      - name: Post one commit status per check (fails if any check failed)
+      # Every failure run-job did not post (a step's check, a lost post), a verdict
+      # per failed check, the record reuse-plan reads, then the job's verdict.
+      - name: Post a commit status per failed check (fails if any check failed)
         if: always()
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job lint-node --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
+        run: python3 scripts/ci/verdict.py post-statuses --job lint-node --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      # reuse-plan reads each check's outcome from here on the PR's next push.
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-lint-node
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -357,7 +367,7 @@ jobs:
     env:
       JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
       REUSED: ${{ needs.detect.outputs.reused || '{}' }}
-      # run-job posts each check's status as it finishes; post-statuses the rest.
+      # run-job posts a failed check's status as it finishes; post-statuses the rest.
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # Not on a dispatch (an open PR sharing the head would lose its statuses),
@@ -369,7 +379,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      statuses: write # one `ci / <area> / <check>` status per check
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -422,21 +432,31 @@ jobs:
           distribution: temurin
           java-version: "21"
       # Every check detect picked for this job, through nx (tools/ci/project.json and
-      # the code projects' targets); each check's status is posted as it finishes.
+      # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
         run: python3 scripts/ci/runner.py run-job lint-python
-      # Every status run-job did not post (a step's check, a skip, a lost post),
-      # a verdict per failed check, then the job's.
-      - name: Post one commit status per check (fails if any check failed)
+      # Every failure run-job did not post (a step's check, a lost post), a verdict
+      # per failed check, the record reuse-plan reads, then the job's verdict.
+      - name: Post a commit status per failed check (fails if any check failed)
         if: always()
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job lint-python --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
+        run: python3 scripts/ci/verdict.py post-statuses --job lint-python --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      # reuse-plan reads each check's outcome from here on the PR's next push.
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-lint-python
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
       - name: Release the test services
         if: always()
         run: bash scripts/ci/test-services.sh down
@@ -457,7 +477,7 @@ jobs:
     env:
       JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
       REUSED: ${{ needs.detect.outputs.reused || '{}' }}
-      # run-job posts each check's status as it finishes; post-statuses the rest.
+      # run-job posts a failed check's status as it finishes; post-statuses the rest.
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # Not on a dispatch (an open PR sharing the head would lose its statuses),
@@ -469,7 +489,7 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
-      statuses: write # one `ci / <area> / <check>` status per check
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -499,7 +519,7 @@ jobs:
         run: uv tool install vulture
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
-      # the code projects' targets); each check's status is posted as it finishes.
+      # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
@@ -540,14 +560,24 @@ jobs:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           LIVE: ${{ env.CI_EVENT != 'push' && runner.temp || '' }}
         run: python3 scripts/ci/analytics.py check ${LIVE:+--live-catalog "$LIVE/live-catalog.json" --live-actions "$LIVE/live-actions.json"}
-      # Every status run-job did not post (a step's check, a skip, a lost post),
-      # a verdict per failed check, then the job's.
-      - name: Post one commit status per check (fails if any check failed)
+      # Every failure run-job did not post (a step's check, a lost post), a verdict
+      # per failed check, the record reuse-plan reads, then the job's verdict.
+      - name: Post a commit status per failed check (fails if any check failed)
         if: always()
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job lint-mixed --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --step analytics-sync=${{ steps.analytics-sync.outcome }} --step analytics-check=${{ steps.analytics-check.outcome }} --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
+        run: python3 scripts/ci/verdict.py post-statuses --job lint-mixed --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --step analytics-sync=${{ steps.analytics-sync.outcome }} --step analytics-check=${{ steps.analytics-check.outcome }} --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      # reuse-plan reads each check's outcome from here on the PR's next push.
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-lint-mixed
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -565,7 +595,7 @@ jobs:
     env:
       JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
       REUSED: ${{ needs.detect.outputs.reused || '{}' }}
-      # run-job posts each check's status as it finishes; post-statuses the rest.
+      # run-job posts a failed check's status as it finishes; post-statuses the rest.
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # Not on a dispatch (an open PR sharing the head would lose its statuses),
@@ -582,7 +612,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
-      statuses: write # one `ci / <area> / <check>` status per check
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -592,7 +622,7 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       - uses: ./.github/actions/restore-nextjs-cache
       # Every check detect picked for this job, through nx (tools/ci/project.json and
-      # the code projects' targets); each check's status is posted as it finishes.
+      # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
@@ -601,14 +631,24 @@ jobs:
           # web:build prerenders against the production API: count it against the web server's ceiling, not one runner address's.
           INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
         run: python3 scripts/ci/runner.py run-job ts-build-test
-      # Every status run-job did not post (a step's check, a skip, a lost post),
-      # a verdict per failed check, then the job's.
-      - name: Post one commit status per check (fails if any check failed)
+      # Every failure run-job did not post (a step's check, a lost post), a verdict
+      # per failed check, the record reuse-plan reads, then the job's verdict.
+      - name: Post a commit status per failed check (fails if any check failed)
         if: always()
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job ts-build-test --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
+        run: python3 scripts/ci/verdict.py post-statuses --job ts-build-test --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      # reuse-plan reads each check's outcome from here on the PR's next push.
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-ts-build-test
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -663,7 +703,7 @@ jobs:
     env:
       JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
       REUSED: ${{ needs.detect.outputs.reused || '{}' }}
-      # run-job posts each check's status as it finishes; post-statuses the rest.
+      # run-job posts a failed check's status as it finishes; post-statuses the rest.
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # Not on a dispatch (an open PR sharing the head would lose its statuses),
@@ -674,7 +714,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-      statuses: write # one `ci / <area> / <check>` status per check
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -714,14 +754,24 @@ jobs:
           trivyignores: ".trivyignore.yaml"
           exit-code: "1"
           ignore-unfixed: false
-      # Every status run-job did not post (a step's check, a skip, a lost post),
-      # a verdict per failed check, then the job's.
-      - name: Post one commit status per check (fails if any check failed)
+      # Every failure run-job did not post (a step's check, a lost post), a verdict
+      # per failed check, the record reuse-plan reads, then the job's verdict.
+      - name: Post a commit status per failed check (fails if any check failed)
         if: always()
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job scan --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --step trivy=${{ steps.trivy.outcome }} --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
+        run: python3 scripts/ci/verdict.py post-statuses --job scan --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --step trivy=${{ steps.trivy.outcome }} --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      # reuse-plan reads each check's outcome from here on the PR's next push.
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-scan
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict

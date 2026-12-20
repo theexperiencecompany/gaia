@@ -1,12 +1,12 @@
-"""post-statuses: one commit status per check inside a grouped lane.
+"""post-statuses: a commit status per check that did not pass, and the job's check record.
 
 ci.yml folds a dozen checks into one job each (lint-node, lint-python,
 lint-mixed, scan), so the checks list shows the job, not biome or mypy. Each
 check's outcome — its nx tasks' results, or its step's for a check an action
-runs — is posted back as its own `ci / <area> / <check>` status pointing at the
-job, so a red biome reads as `ci / node / biome` on the PR. A status that says
-success for a check that failed is the one outcome this must never produce, and
-a status that failed to post must fail the step rather than vanish.
+runs — is posted back, when it did not pass, as its own `ci / <area> / <check>`
+status pointing at the job, so a red biome reads as `ci / node / biome` on the
+PR. A pass posts nothing; the job's record (`--record`) is what reuse-plan reads.
+A status that failed to post must fail the step rather than vanish.
 """
 
 from __future__ import annotations
@@ -108,12 +108,14 @@ def _job_verdict(tmp_path: Path, lane: str) -> dict[str, Any]:
     return doc
 
 
-def test_each_check_gets_its_own_status_on_the_head_sha(api: FakeGitHub, tmp_path: Path) -> None:
-    assert _post(tmp_path, "lint-node", {"ci:biome": "success", "web:type-check": "failure"}) == 1
+def test_each_failed_check_gets_its_own_status_on_the_head_sha(
+    api: FakeGitHub, tmp_path: Path
+) -> None:
+    assert _post(tmp_path, "lint-node", {"ci:biome": "failure", "web:type-check": "failure"}) == 1
 
     assert {r.path for r in api.requests if r.method == "POST"} == {f"/repos/{REPO}/statuses/{SHA}"}
     assert _states(api) == {
-        "ci / node / biome": "success",
+        "ci / node / biome": "failure",
         "ci / node / type-check": "failure",
     }
 
@@ -121,8 +123,7 @@ def test_each_check_gets_its_own_status_on_the_head_sha(api: FakeGitHub, tmp_pat
 def test_a_failed_check_is_never_posted_as_success(api: FakeGitHub, tmp_path: Path) -> None:
     _post(tmp_path, "lint-node", {"ci:biome": "failure", "ci:deps": "local-cache"})
 
-    assert _states(api)["ci / node / biome"] == "failure"
-    assert _states(api)["ci / node / deps"] == "success"
+    assert _states(api) == {"ci / node / biome": "failure"}
 
 
 def test_one_failed_task_fails_a_check_that_spans_several(api: FakeGitHub, tmp_path: Path) -> None:
@@ -145,11 +146,10 @@ def test_a_planned_task_with_no_result_fails_its_check_and_the_job(
 def test_a_check_with_no_planned_task_passes_and_posts_no_status(
     api: FakeGitHub, tmp_path: Path
 ) -> None:
-    # 34% of every status was a skip, and no reader looks at one.
+    # 34% of every status was a skip and 56% a pass, and no reader needs one.
     assert _post(tmp_path, "lint-node", {"ci:biome": "success"}) == 0
 
-    assert "ci / node / deps" not in _statuses(api)
-    assert _statuses(api)["ci / node / biome"]["description"] == "passed"
+    assert _statuses(api) == {}
     assert _job_verdict(tmp_path, "lint-node")["status"] == "pass"
 
 
@@ -201,7 +201,7 @@ def test_an_action_check_whose_step_did_not_run_posts_no_status(
 
 
 def test_every_status_links_to_the_job_that_ran_the_check(api: FakeGitHub, tmp_path: Path) -> None:
-    _post(tmp_path, "lint-node", {"ci:biome": "success"})
+    _post(tmp_path, "lint-node", {"ci:biome": "failure"})
 
     # The link is the job's own id, so finding it reads nothing: a jobs-listing
     # lookup missed the in-progress job and posted no status at all (run 41878821054).
@@ -223,11 +223,7 @@ def test_a_reused_check_says_so_and_one_with_nothing_to_check_is_silent(
     )
 
     assert code == 0
-    statuses = _statuses(api)
-    assert statuses["ci / node / biome"]["state"] == "success"
-    assert statuses["ci / node / biome"]["description"].startswith("reused")
-    assert "run 7" in statuses["ci / node / biome"]["description"]
-    assert "ci / node / deps" not in statuses
+    assert _statuses(api) == {}
     assert "reused — passed at abc1234 in run 7" in capsys.readouterr().out
 
 
@@ -237,17 +233,13 @@ def test_an_unknown_task_result_is_not_a_pass(api: FakeGitHub, tmp_path: Path) -
     assert _states(api)["ci / node / biome"] == "failure"
 
 
-def test_a_long_reuse_note_fits_the_status_api_limit(api: FakeGitHub, tmp_path: Path) -> None:
-    _post(
-        tmp_path,
-        "lint-node",
-        {},
-        "--reused",
-        json.dumps({"biome": "x" * 400}),
-        planned=["ci:biome"],
-    )
+def test_a_long_finding_fits_the_status_api_limit(api: FakeGitHub, tmp_path: Path) -> None:
+    output = "tools/x.py:3:1: F401 " + "x" * 400 + "\n"
+    result: nx_affected.TaskResult = {"status": "failure", "code": 1, "output": output}
 
-    assert len(_statuses(api)["ci / node / biome"]["description"]) <= STATUS_DESCRIPTION_LIMIT
+    _post(tmp_path, "lint-python", {"ci:ruff": result})
+
+    assert len(_statuses(api)["ci / python / ruff"]["description"]) <= STATUS_DESCRIPTION_LIMIT
 
 
 def test_a_post_that_keeps_failing_fails_the_step_after_trying_every_check(
@@ -255,7 +247,7 @@ def test_a_post_that_keeps_failing_fails_the_step_after_trying_every_check(
 ) -> None:
     api.on("POST", STATUSES, Reply(502, {"message": "bad gateway"}))
 
-    assert _post(tmp_path, "lint-python", {"ci:ruff": "success", "ci:lint-imports": "success"}) == 1
+    assert _post(tmp_path, "lint-python", {"ci:ruff": "failure", "ci:lint-imports": "failure"}) == 1
     # Both checks were attempted, each the client's full number of times.
     contexts = [fields["context"] for fields in _posted(api)]
     assert contexts == ["ci / python / lint-imports"] * 3 + ["ci / python / ruff"] * 3
@@ -265,19 +257,22 @@ def test_a_post_that_keeps_failing_fails_the_step_after_trying_every_check(
 def test_a_transient_post_failure_is_retried(api: FakeGitHub, tmp_path: Path) -> None:
     api.on("POST", STATUSES, Reply(502, {}), Reply(201, {}))
 
-    assert _post(tmp_path, "scan", {}, "--step", "semgrep=success") == 0
+    assert _post(tmp_path, "scan", {}, "--step", "semgrep=failure") == 1
     assert [fields["context"] for fields in _posted(api)] == [
         "ci / security / semgrep",
         "ci / security / semgrep",
     ]
 
 
-def test_a_rejected_post_is_not_retried(api: FakeGitHub, tmp_path: Path) -> None:
+def test_a_rejected_post_is_not_retried(
+    api: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     # A 422 is the request being wrong; repeating it cannot land the status.
     api.on("POST", STATUSES, Reply(422, {"message": "Validation Failed"}))
 
-    assert _post(tmp_path, "scan", {}, "--step", "semgrep=success") == 1
+    assert _post(tmp_path, "scan", {}, "--step", "semgrep=failure") == 1
     assert len(_posted(api)) == 1
+    assert "1 status(es) never landed" in capsys.readouterr().out
 
 
 COMMIT_STATUSES = rf"/repos/{REPO}/commits/{SHA}/statuses$"
@@ -285,13 +280,13 @@ COMMIT_STATUSES = rf"/repos/{REPO}/commits/{SHA}/statuses$"
 
 def _recorded(context: str) -> dict[str, str]:
     return {
-        "context": context, "state": "success",
-        "description": "passed", "target_url": JOB_URL,
+        "context": context, "state": "failure",
+        "description": "failed — open the job's log for this check", "target_url": JOB_URL,
     }  # fmt: skip
 
 
 def test_a_status_github_answered_500_to_but_recorded_counts_as_landed(
-    api: FakeGitHub, tmp_path: Path
+    api: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Regression: run 41888138270, every 500'd POST still created the status."""
     api.on("POST", STATUSES, Reply(500, {}))
@@ -300,19 +295,23 @@ def test_a_status_github_answered_500_to_but_recorded_counts_as_landed(
         Reply(body=[_recorded("ci / security / semgrep")]),
     )  # fmt: skip
 
-    assert _post(tmp_path, "scan", {}, "--step", "semgrep=success") == 0
+    _post(tmp_path, "scan", {}, "--step", "semgrep=failure")
     reads = [r for r in api.requests if r.method == "GET"]
     assert len(reads) == 2
+    out = capsys.readouterr().out
+    assert "recorded despite the error" in out
+    assert "never landed" not in out
 
 
 def test_a_recorded_status_matches_even_when_github_rewrote_its_description(
-    api: FakeGitHub, tmp_path: Path
+    api: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     api.on("POST", STATUSES, Reply(500, {}))
-    rewritten = {**_recorded("ci / security / semgrep"), "description": "pass…"}
+    rewritten = {**_recorded("ci / security / semgrep"), "description": "fail…"}
     api.on("GET", COMMIT_STATUSES, Reply(body=[rewritten]))
 
-    assert _post(tmp_path, "scan", {}, "--step", "semgrep=success") == 0
+    _post(tmp_path, "scan", {}, "--step", "semgrep=failure")
+    assert "never landed" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("job_id", ["", "0"])
@@ -320,7 +319,7 @@ def test_a_missing_job_id_refuses_to_post_a_broken_link(
     api: FakeGitHub, tmp_path: Path, job_id: str
 ) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        _post(tmp_path, "lint-node", {"ci:biome": "success"}, "--job-id", job_id)
+        _post(tmp_path, "lint-node", {"ci:biome": "failure"}, "--job-id", job_id)
     assert exit_info.value.code != 0
     assert _posted(api) == []
 
@@ -329,10 +328,10 @@ def test_a_status_that_never_shows_on_read_back_fails_the_step(
     api: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     api.on("POST", STATUSES, Reply(500, {}))
-    other = {**_recorded("ci / security / semgrep"), "state": "failure"}
+    other = {**_recorded("ci / security / semgrep"), "state": "error"}
     api.on("GET", COMMIT_STATUSES, Reply(body=[other]))
 
-    assert _post(tmp_path, "scan", {}, "--step", "semgrep=success") == 1
+    assert _post(tmp_path, "scan", {}, "--step", "semgrep=failure") == 1
     assert len([r for r in api.requests if r.method == "GET"]) == verdict.STATUS_READ_BACKS
     assert "1 status(es) never landed: ci / security / semgrep" in capsys.readouterr().out
 
@@ -356,10 +355,10 @@ def test_check_posts_only_that_check_and_leaves_the_job_verdict(
 
 
 def test_the_jobs_post_skips_what_run_job_already_posted(api: FakeGitHub, tmp_path: Path) -> None:
-    _post(tmp_path, "lint-node", {"ci:biome": "failure", "ci:deps": "success"}, "--check", "biome")
+    _post(tmp_path, "lint-node", {"ci:biome": "failure", "ci:deps": "failure"}, "--check", "biome")
     api.requests.clear()
 
-    assert _post(tmp_path, "lint-node", {"ci:biome": "failure", "ci:deps": "success"}) == 1
+    assert _post(tmp_path, "lint-node", {"ci:biome": "failure", "ci:deps": "failure"}) == 1
     assert set(_states(api)) == {"ci / node / deps"}
     assert _job_verdict(tmp_path, "lint-node")["status"] == "fail"
 
@@ -367,10 +366,10 @@ def test_the_jobs_post_skips_what_run_job_already_posted(api: FakeGitHub, tmp_pa
 def test_a_check_post_that_did_not_land_is_posted_again_at_the_end(
     api: FakeGitHub, tmp_path: Path
 ) -> None:
-    _post(tmp_path, "lint-node", {"ci:biome": "success"}, "--check", "biome", "--no-post")
+    _post(tmp_path, "lint-node", {"ci:biome": "failure"}, "--check", "biome", "--no-post")
     api.requests.clear()
 
-    _post(tmp_path, "lint-node", {"ci:biome": "success"})
+    _post(tmp_path, "lint-node", {"ci:biome": "failure"})
     assert "ci / node / biome" in _states(api)
 
 
@@ -386,3 +385,33 @@ def test_a_red_status_without_a_location_names_the_outputs_last_word(
     _post(tmp_path, "lint-python", {"ci:ruff": result}, "--check", "ruff")
 
     assert "SIGSEGV" in _statuses(api)["ci / python / ruff"]["description"]
+
+
+def test_the_job_records_every_checks_outcome_for_the_next_push(
+    api: FakeGitHub, tmp_path: Path
+) -> None:
+    # reuse-plan proves a pass from this record; a skip or a failure proves nothing.
+    record = tmp_path / "ci-checks.json"
+    code = _post(
+        tmp_path,
+        "lint-node",
+        {"ci:biome": "success", "ci:deps": "failure"},
+        "--reused",
+        json.dumps({"type-check": "passed at abc1234 in run 7"}),
+        "--record",
+        str(record),
+        planned=["ci:biome", "ci:deps", "web:type-check"],
+    )
+
+    assert code == 1
+    assert json.loads(record.read_text()) == {
+        "job": "lint-node",
+        "checks": {"biome": "passed", "deps": "failed", "type-check": "reused"},
+    }
+
+
+def test_a_check_with_nothing_to_check_is_recorded_as_skipped(tmp_path: Path) -> None:
+    record = tmp_path / "ci-checks.json"
+    _post(tmp_path, "scan", {}, "--record", str(record), "--no-post")
+
+    assert json.loads(record.read_text())["checks"] == {"semgrep": "skipped"}
