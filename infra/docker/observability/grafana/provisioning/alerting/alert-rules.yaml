@@ -1249,6 +1249,123 @@ groups:
           service: web
           incident: availability
 
+      # 35b. The merge queue server (gitea-mq on its own VM) is down. Nothing in
+      # production depends on it, so Slack only: PRs cannot merge until it is back.
+      - uid: gaia-merge-queue-down
+        title: Merge queue is unreachable
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: probe_success{job="blackbox_merge_queue"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: https://mq.heygaia.io/healthz has not returned 200 for 5 minutes
+          description: >-
+            The merge queue server is down, so no PR can be queued or merged.
+            Production is unaffected. SSH to rex-oracle, check docker compose ps
+            in /opt/gitea-mq and systemctl status caddy; the rebuild and the
+            rollback to GitHub's merge queue are in gaia-infra merge-queue/README.md.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-down
+        labels:
+          severity: critical
+          service: merge-queue
+
+      # 35c. A PR has waited in the merge queue over 90 minutes. The oldest-entry
+      # gauge has no series while the queue is empty, so no data means nothing is
+      # waiting and noDataState is OK. Slack only, a warning.
+      - uid: gaia-merge-queue-stuck
+        title: A PR has waited in the merge queue for over 90 minutes
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: time() - max(gitea_mq_queue_oldest_entry_timestamp_seconds{job="merge_queue"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5400] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The oldest PR in the merge queue has waited {{ humanizeDuration $values.B.Value }}{{ else }}Could not evaluate the merge queue wait time{{ end }}
+          description: >-
+            A queued PR has not landed in over 90 minutes, so merges are stalled.
+            Check the queue dashboard and the gitea-mq logs for a stuck batch.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-stuck
+        labels:
+          severity: warning
+          service: merge-queue
+
+      # 35d. The queue landed a commit whose tree differs from the tree it tested.
+      # The counter has no series until the first mismatch, so no data is the
+      # healthy state and noDataState is OK. Slack only.
+      - uid: gaia-merge-queue-landing-mismatch
+        title: The merge queue landed code it did not test
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: increase(gitea_mq_land_tree_mismatches_total{job="merge_queue"}[15m])
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The merge queue landed {{ printf "%.0f" $values.B.Value }} commit(s) whose tree differs from the tested batch{{ else }}Could not evaluate merge queue landing mismatches{{ end }}
+          description: >-
+            Master holds a commit the queue did not test. Stop the queue and
+            compare master with the tested batch commit before anything else lands.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-landing-mismatch
+        labels:
+          severity: critical
+          service: merge-queue
+
       # 36. A bot process is running but its platform connection is down. Only
       # telegram, discord and slack hold a connection and export this gauge;
       # whatsapp and imessage are webhook-only and never create the series, so
