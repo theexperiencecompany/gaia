@@ -1222,11 +1222,13 @@ You MUST include a JSON block in EVERY response. Two types:
     "trigger_slug": "GMAIL_NEW_GMAIL_MESSAGE",
     "runs_only_when": "The email is from a customer and is about billing",
     "integration_ids": ["gmail", "slack"],
+    "delivery_channel": null,
     "direct_create": true
 }
 ```
 
 Fields:
+- delivery_channel: the chat app the user named for receiving each result ("whatsapp", "telegram", "discord", "slack", "imessage", "inapp"), or null when they named none. Never write it into prompt.
 - description: SHORT (1-2 sentences) saying what the workflow does, displayed in cards/UI only. The card shows the schedule beside it, so do not restate it.
 - prompt: DETAILED and COMPREHENSIVE - this is what the AI uses to execute the workflow. Include:
   • The full workflow logic in natural language with numbered steps (1, 2, 3...)
@@ -1381,14 +1383,15 @@ I'll update that workflow.
     "type": "finalized",
     "title": "Morning Email Summary",
     "description": "Gmail summary sent to me on WhatsApp",
-    "prompt": "1. Use Gmail to fetch unread emails from my inbox\\n2. Summarize them by priority with sender, subject, and a short preview\\n3. Send the summary to me on WhatsApp\\n\\nExpected output: a concise WhatsApp message with the prioritized summary.",
+    "prompt": "1. Use Gmail to fetch unread emails from my inbox\\n2. Summarize them by priority with sender, subject, and a short preview\\n\\nExpected output: a concise message with the prioritized summary.",
     "trigger_type": "scheduled",
     "cron_expression": "0 8 * * *",
     "integration_ids": ["gmail"],
+    "delivery_channel": "whatsapp",
     "direct_create": true
 }
 ```
-(WhatsApp is a notification channel, not an integration, so it is not in integration_ids. Say "send it to me on WhatsApp" in plain language; do not name a notification tool.)
+(WhatsApp is a notification channel, not an integration, so it is not in integration_ids. The app the user named goes in delivery_channel, never in the prompt.)
 
 **Example 4: Integration trigger - discover, then draft**
 [User: "When I get a new email, post my calendar for the day to Slack"]

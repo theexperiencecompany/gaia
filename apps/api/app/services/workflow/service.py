@@ -2,9 +2,11 @@ from datetime import datetime
 import secrets
 
 from app.constants.log_tags import LogTag
+from app.constants.notifications import NotificationChannel
 from app.constants.public_pages import COMMUNITY_WORKFLOWS_CACHE_PREFIX, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor, GateOwner
 from app.constants.waits import WaitCondition
+from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.workflows import workflow_repository
 from app.decorators.caching import Cacheable
@@ -263,6 +265,7 @@ class WorkflowService:
             ),
             activated=activated,
             delivery=request.delivery,
+            delivery_channel=request.delivery_channel,
             user_id=user_id,
             source_todo_id=source_todo_id,
             source_integration=request.source_integration,
@@ -464,6 +467,27 @@ class WorkflowService:
             # request so every value below is read as a typed attribute.
             provided = request.model_fields_set
             update = WorkflowUpdate(**request.model_dump(exclude_unset=True, exclude={"gate"}))
+            delivery = request.delivery or current_workflow.delivery
+            if delivery is not WorkflowDelivery.NOW:
+                if request.delivery_channel is not None:
+                    raise AppError(
+                        message="Only a workflow whose results are sent now has a channel",
+                        why=f"delivery is '{delivery.value}', which sends nothing anywhere",
+                        fix="send delivery 'now' with the channel, or leave the channel out",
+                        status_code=422,
+                        meta={"workflow_id": workflow_id},
+                    )
+                # Moving a workflow to a mode that pushes nothing leaves it nowhere to send.
+                if request.delivery is not None:
+                    update.delivery_channel = None
+            elif request.delivery_channel is NotificationChannel.EMAIL:
+                raise AppError(
+                    message="A workflow's result cannot be sent by email",
+                    why="the email channel renders no workflow result",
+                    fix="pick a chat app, or leave the channel out",
+                    status_code=422,
+                    meta={"workflow_id": workflow_id},
+                )
             if (request.trigger_config or current_workflow.trigger_config).type is not (
                 TriggerType.INTEGRATION
             ):

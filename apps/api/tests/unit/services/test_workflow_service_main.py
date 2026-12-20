@@ -12,6 +12,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
+from app.constants.notifications import NotificationChannel
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
 from app.constants.waits import WaitCondition
@@ -1113,6 +1114,92 @@ class TestUpdateWorkflow:
         "app.services.workflow.service.WorkflowService.get_workflow",
         new_callable=AsyncMock,
     )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_making_results_silent_drops_their_channel(self, mock_update, mock_get):
+        wf = _make_workflow()
+        mock_get.side_effect = [wf, wf]
+        mock_update.return_value = _make_workflow_doc(wf)
+
+        await WorkflowService.update_workflow(
+            WORKFLOW_ID, _make_update_request(delivery=WorkflowDelivery.SILENT), USER_ID
+        )
+
+        written = mock_update.await_args.args[2].model_dump(exclude_unset=True)
+        assert written["delivery"] is WorkflowDelivery.SILENT
+        assert "delivery_channel" in written and written["delivery_channel"] is None
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_a_channel_for_results_that_are_never_sent_is_refused(
+        self, mock_update, mock_get
+    ):
+        wf = _make_workflow()
+        wf.delivery = WorkflowDelivery.BRIEF
+        mock_get.return_value = wf
+
+        with pytest.raises(AppError) as refused:
+            await WorkflowService.update_workflow(
+                WORKFLOW_ID,
+                _make_update_request(delivery_channel=NotificationChannel.WHATSAPP),
+                USER_ID,
+            )
+
+        assert refused.value.status_code == 422
+        assert refused.value.message == "Only a workflow whose results are sent now has a channel"
+        assert refused.value.why == "delivery is 'brief', which sends nothing anywhere"
+        assert refused.value.fix == "send delivery 'now' with the channel, or leave the channel out"
+        assert refused.value.meta == {"workflow_id": WORKFLOW_ID}
+        mock_update.assert_not_awaited()
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_an_edit_that_leaves_delivery_alone_never_clears_the_channel(
+        self, mock_update, mock_get
+    ):
+        wf = _make_workflow()
+        wf.delivery = WorkflowDelivery.BRIEF
+        mock_get.side_effect = [wf, wf]
+        mock_update.return_value = _make_workflow_doc(wf)
+
+        await WorkflowService.update_workflow(
+            WORKFLOW_ID, _make_update_request(title="Renamed"), USER_ID
+        )
+
+        written = mock_update.await_args.args[2].model_dump(exclude_unset=True)
+        assert "delivery_channel" not in written
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_email_is_refused_as_where_results_go(self, mock_update, mock_get):
+        mock_get.return_value = _make_workflow()
+
+        with pytest.raises(AppError) as refused:
+            await WorkflowService.update_workflow(
+                WORKFLOW_ID,
+                _make_update_request(delivery_channel=NotificationChannel.EMAIL),
+                USER_ID,
+            )
+
+        assert refused.value.status_code == 422
+        assert refused.value.message == "A workflow's result cannot be sent by email"
+        assert refused.value.why == "the email channel renders no workflow result"
+        assert refused.value.fix == "pick a chat app, or leave the channel out"
+        assert refused.value.meta == {"workflow_id": WORKFLOW_ID}
+        mock_update.assert_not_awaited()
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
     async def test_update_workflow_not_found(self, mock_get):
         mock_get.return_value = None
 
@@ -1767,6 +1854,7 @@ class TestExecuteWorkflow:
             await WorkflowService.execute_workflow(WORKFLOW_ID, request, USER_ID)
 
 
+@pytest.mark.usefixtures("fake_redis")
 class TestExecuteWorkflowCounting:
     @pytest.fixture
     def queue(self) -> Iterator[AsyncMock]:

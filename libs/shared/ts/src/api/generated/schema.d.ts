@@ -10032,6 +10032,8 @@ export interface components {
         CreateWorkflowRequest: {
             /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
             delivery: components["schemas"]["WorkflowDelivery"];
+            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /**
              * Description
              * @description Short optional display description (1-2 sentences)
@@ -10853,6 +10855,8 @@ export interface components {
         DraftedWorkflow: {
             /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
             delivery: components["schemas"]["WorkflowDelivery"];
+            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /**
              * Description
              * @description Short optional display description (1-2 sentences)
@@ -11709,6 +11713,7 @@ export interface components {
          * @description Response model for AI-generated workflow instructions.
          */
         GenerateWorkflowPromptResponse: {
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /** Prompt */
             prompt: string;
             suggested_trigger?: components["schemas"]["SuggestedTrigger"] | null;
@@ -20899,6 +20904,8 @@ export interface components {
             /** Activated */
             activated?: boolean | null;
             delivery?: components["schemas"]["WorkflowDelivery"] | null;
+            /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /** Description */
             description?: string | null;
             /** @description Absent keeps the gate, null removes it, a value replaces it */
@@ -22034,6 +22041,8 @@ export interface components {
             deactivated_reason: components["schemas"]["DeactivationReason"] | null;
             /** @description How a finished run's result reaches the user: pushed now, held for the next brief, or kept silent in the workflow's conversation. Failures always notify. */
             delivery: components["schemas"]["WorkflowDelivery"];
+            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
+            delivery_channel: components["schemas"]["NotificationChannel"] | null;
             /**
              * Description
              * @description Short display description for cards/UI (1-2 sentences)

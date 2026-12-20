@@ -1152,6 +1152,7 @@ async def _notify_run_finished(
                     conversation_id=conversation_id,
                     text=text,
                     message_class=message_class(broke_through),
+                    channel=workflow.delivery_channel,
                 ),
             )
         await _record_delivery(
