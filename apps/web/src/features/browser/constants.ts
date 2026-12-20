@@ -33,3 +33,7 @@ export type ConnectRunner = (typeof CONNECT_RUNNERS)[number];
 
 /** GAIA's pointer fades out once it has not pointed anywhere for this long. */
 export const LIVE_CURSOR_IDLE_MS = 4000;
+
+/** How long a click ring lives, from the press: the stream owner then retires the press, so a
+ * surface that mounts later never replays it. */
+export const LIVE_CLICK_RING_MS = 450;

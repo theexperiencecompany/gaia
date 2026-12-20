@@ -5,6 +5,7 @@ import type {
   BrowserLiveInputMessage,
 } from "@/types/features/browserTaskTypes";
 import {
+  LIVE_CLICK_RING_MS,
   LIVE_CURSOR_IDLE_MS,
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
@@ -60,7 +61,18 @@ export function useLiveBrowser(
   const cursorIdleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  useEffect(() => () => clearTimeout(cursorIdleTimer.current), []);
+  // The press is retired here once its ring has played, not by the overlay, which a
+  // surface change remounts: a retained press would otherwise pulse again.
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(
+    () => () => {
+      clearTimeout(cursorIdleTimer.current);
+      clearTimeout(pressTimer.current);
+    },
+    [],
+  );
 
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
@@ -147,6 +159,16 @@ export function useLiveBrowser(
           () => setCursor(null),
           LIVE_CURSOR_IDLE_MS,
         );
+        if (msg.pressed) {
+          clearTimeout(pressTimer.current);
+          pressTimer.current = setTimeout(
+            () =>
+              setCursor((held) =>
+                held?.pressed ? { ...held, pressed: false } : held,
+              ),
+            LIVE_CLICK_RING_MS,
+          );
+        }
         return;
       }
       if (msg.type !== "frame") return;

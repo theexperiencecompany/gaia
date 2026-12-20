@@ -4,10 +4,8 @@ import { Cursor01Icon } from "@icons";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
+import { LIVE_CLICK_RING_MS } from "../constants";
 import type { LiveCursor } from "../hooks/useLiveBrowser";
-
-/** How long a click ring lives: its animation, which a release or a move must not cut short. */
-const CLICK_RING_MS = 450;
 
 /** Where a press happened, so its ring stays there while the pointer moves on. */
 interface ClickRing {
@@ -38,7 +36,7 @@ export function AgentCursor({ cursor }: { cursor: LiveCursor | null }) {
     pressHandled.current = cursor.clicks;
     setRing({ clicks: cursor.clicks, x: cursor.x, y: cursor.y });
     clearTimeout(ringTimer.current);
-    ringTimer.current = setTimeout(() => setRing(null), CLICK_RING_MS);
+    ringTimer.current = setTimeout(() => setRing(null), LIVE_CLICK_RING_MS);
   }, [cursor]);
   useEffect(() => () => clearTimeout(ringTimer.current), []);
 
@@ -56,7 +54,10 @@ export function AgentCursor({ cursor }: { cursor: LiveCursor | null }) {
             className="absolute -top-3 -left-3 size-6 rounded-full bg-accent/40 ring-2 ring-accent"
             initial={{ scale: 0.4, opacity: 1 }}
             animate={{ scale: 1.6, opacity: 0 }}
-            transition={{ duration: CLICK_RING_MS / 1000, ease: "easeOut" }}
+            transition={{
+              duration: LIVE_CLICK_RING_MS / 1000,
+              ease: "easeOut",
+            }}
           />
         </span>
       )}

@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  LIVE_CLICK_RING_MS,
   LIVE_CURSOR_IDLE_MS,
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
@@ -122,5 +123,28 @@ describe("useLiveBrowser", () => {
 
     act(() => vi.advanceTimersByTime(1));
     expect(result.current.cursor).toBeNull();
+  });
+
+  it("retires a press once its ring has played, so a surface mounted later never replays it", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1?t=a", false),
+    );
+    const socket = FakeSocket.opened[0];
+    act(() =>
+      socket.onmessage?.({
+        data: JSON.stringify({
+          type: "cursor",
+          x: 10,
+          y: 10,
+          clicks: 1,
+          pressed: true,
+        }),
+      } as MessageEvent<string>),
+    );
+    expect(result.current.cursor?.pressed).toBe(true);
+
+    act(() => vi.advanceTimersByTime(LIVE_CLICK_RING_MS));
+
+    expect(result.current.cursor).toMatchObject({ clicks: 1, pressed: false });
   });
 });
