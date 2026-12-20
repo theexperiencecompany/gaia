@@ -133,6 +133,9 @@ cmd_up() {
   bash "$root/scripts/dev/check-ports.sh" "${port_args[@]}"
 
   bash "$root/scripts/dev/docker-up.sh"
+  # The seed draws postmarks with the API's Chromium shell, which uv does not install.
+  uv run --directory "$root/apps/api" --group backend --group dev \
+    bash "$root/scripts/ci/browser.sh" install-playwright-chromium python
 
   mkdir -p "$state_dir"
   export DEV_AUTH_BYPASS_EMAIL="${DEV_USER:-dev@gaia.local}"

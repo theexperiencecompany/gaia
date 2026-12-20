@@ -155,6 +155,7 @@ echo "Installing all dependencies..."
 pnpm install
 echo "Installing API dependencies..."
 (cd apps/api && uv sync --group backend --group dev)
+(cd apps/api && uv run --group backend --group dev bash ../../scripts/ci/browser.sh install-playwright-chromium python)
 echo "Installing voice-agent dependencies..."
 (cd apps/voice-agent && uv sync)
 echo "All dependencies installed"

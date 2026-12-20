@@ -252,3 +252,33 @@ def test_a_chromium_install_that_always_fails_fails_after_three_tries(tmp_path: 
     assert result.returncode != 0
     assert len(calls) == 3
     assert "404 Not Found (call 3)" in result.stdout + result.stderr
+
+
+API_DIR = Path(__file__).resolve().parents[3] / "apps" / "api"
+
+
+def _needs_playwright_chromium(*args: str) -> bool:
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "needs-playwright-chromium", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode in (0, 1), result.stderr
+    return result.returncode == 0
+
+
+def test_a_render_test_needs_the_playwright_chromium_shell() -> None:
+    assert _needs_playwright_chromium("tests/integration/render/test_process_chromium.py::test_x")
+    assert _needs_playwright_chromium("-q", str(API_DIR / "tests/integration/render"))
+
+
+def test_a_directory_holding_the_render_tests_needs_the_shell() -> None:
+    # An unnormalised path, as `mise test:one ../api/tests` hands it on.
+    assert _needs_playwright_chromium(str(API_DIR / "../api/tests/integration"))
+
+
+def test_tests_outside_render_need_no_shell() -> None:
+    assert not _needs_playwright_chromium("tests/conftest.py", str(API_DIR / "tests/unit"))
+    assert not _needs_playwright_chromium("-k", "render", "tests/integration/render/missing.py")
+    assert not _needs_playwright_chromium()
