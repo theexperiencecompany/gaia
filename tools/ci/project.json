@@ -1193,7 +1193,11 @@
       }
     },
     "trivy": {
-      "executor": "nx:noop",
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/audit.sh trivy"
+      },
+      "cache": false,
       "inputs": [
         "{workspaceRoot}/**/pnpm-lock.yaml",
         "{workspaceRoot}/**/package.json",
@@ -1202,6 +1206,7 @@
         "{workspaceRoot}/**/go.mod",
         "{workspaceRoot}/**/go.sum",
         "{workspaceRoot}/**/*Dockerfile*",
+        "{workspaceRoot}/.trivyignore.yaml",
         "ciHarness",
         {
           "externalDependencies": []
