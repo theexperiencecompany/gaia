@@ -166,9 +166,8 @@ def test_the_gate_passes_each_lanes_job_result(workflow: dict[str, Any]) -> None
 
 def test_a_reporting_job_can_actually_reach_the_composite(workflow: dict[str, Any]) -> None:
     # The composite is a path in the checked-out tree. A job with no checkout,
-    # or one pinned to another revision, cannot see it — `select-runner` pins to
-    # the default branch on purpose and `probe` never checks out at all. Such a
-    # job must be declared result-only rather than handed a step that cannot run.
+    # or one pinned to another revision, cannot see it. Such a job must be
+    # declared result-only rather than handed a step that cannot run.
     for name in _reporting_jobs(workflow):
         steps = workflow["jobs"][name]["steps"]
         checkouts = [s for s in steps if "actions/checkout" in str(s.get("uses", ""))]
@@ -310,7 +309,7 @@ def test_the_mutation_shard_declares_the_namespace_it_owns(workflow: dict[str, A
 
 
 # A required check whose latest run is `skipped` counts as PASSING, so the gate
-# may never skip: with select-runner failed every lane skips, and a gate that
+# may never skip: with detect failed every lane skips, and a gate that
 # skipped with them would publish green. And no step may special-case a PR
 # edit: ci.yml does not run on `edited` at all (a retarget re-runs it from
 # pr-title.yml), so an edit guard here would be dead code.

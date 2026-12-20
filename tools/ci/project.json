@@ -315,8 +315,7 @@
         "ci": {
           "job": "lint-python",
           "check": "custom-lints",
-          "area": "python",
-          "cpu": 8
+          "area": "python"
         }
       }
     },
@@ -1012,8 +1011,7 @@
         "ci": {
           "job": "lint-mixed",
           "check": "harness-tests",
-          "area": "tests",
-          "cpu": 8
+          "area": "tests"
         }
       }
     },

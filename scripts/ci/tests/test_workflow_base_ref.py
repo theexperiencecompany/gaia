@@ -34,14 +34,11 @@ DETECTOR = {"ci.yml": "detect"}
 RESOLVER = "scripts/ci/changes.sh base"
 BASE_ENV = "GAIA_PR_BASE"
 
-# Jobs that legitimately never scope a diff: runner routing, the resolver
+# Jobs that legitimately never scope a diff: the resolver
 # itself, the engine build, the gate that only reads results, and the
 # master-only publish and deploy path.
 UNSCOPED = {
     "obscura-bin",
-    "select-runner",
-    "runner-watchdog",
-    "probe",
     # Validates the PR title only; it never diffs the tree, so it has nothing to
     # scope against the resolved base.
     "pr-title",

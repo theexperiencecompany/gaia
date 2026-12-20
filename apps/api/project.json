@@ -67,7 +67,6 @@
       "{workspaceRoot}/scripts/dev/real-uv.sh",
       "{workspaceRoot}/scripts/ci/test-services.sh",
       "{workspaceRoot}/scripts/ci/lib/log.sh",
-      "{workspaceRoot}/scripts/ci/lib/runner-host.sh",
       "{workspaceRoot}/scripts/ci/lib/service-images.sh",
       "{workspaceRoot}/infra/docker/postgres/**/*",
       "{workspaceRoot}/config/squawk.toml",

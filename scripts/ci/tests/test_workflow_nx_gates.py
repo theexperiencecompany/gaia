@@ -232,7 +232,7 @@ def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: 
         ".github/workflows/ci.yml",
         "scripts/ci/changes.sh",
         "scripts/ci/tests/test_audit.py",
-        ".github/actions/select-runner/action.yml",
+        ".github/actions/task-files/action.yml",
         # Any edit here re-selects every target of its project, so the lane lives outside it.
         "tools/ci/project.json",
     ],
@@ -288,8 +288,7 @@ def test_the_merge_queue_runs_the_selfhost_e2e_once() -> None:
 def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() -> None:
     ci = _workflow("ci.yml")["jobs"]
     (e2e,) = _workflow("selfhost-e2e.yml")["jobs"].values()
-    waits = sum(ci[job]["timeout-minutes"] for job in ("select-runner", "detect"))
-    assert waits + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
+    assert ci["detect"]["timeout-minutes"] + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
 
 
 @pytest.mark.parametrize(

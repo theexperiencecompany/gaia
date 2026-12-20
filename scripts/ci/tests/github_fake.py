@@ -107,8 +107,6 @@ class FakeGitHub:
             "GITHUB_TOKEN": "stub-token",
             "GITHUB_REPOSITORY": REPO,
             "GITHUB_API_BACKOFF_SECS": "0",
-            "GAIA_CPU_SLOTS_DIR": os.environ.get("GAIA_CPU_SLOTS_DIR", ""),
-            "GAIA_CPU_TOKENS": os.environ.get("GAIA_CPU_TOKENS", ""),
             **extra,
         }
 

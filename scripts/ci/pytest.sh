@@ -54,8 +54,6 @@ set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
 source "$(dirname "$0")/lib/log.sh"
-# shellcheck source=scripts/ci/lib/cpu-slots.sh
-source "$(dirname "$0")/lib/cpu-slots.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -186,14 +184,7 @@ cmd_slice() {
     fi
   fi
 
-  # Host CPU governor: this slice's real appetite is its xdist worker count, so
-  # take that many tokens for the duration of the run. On the shared box this is
-  # what makes the four slices, the nx build and the mutation shards queue to the
-  # physical-core budget instead of oversubscribing 16 threads ~2.3x. A no-op off
-  # the box, and the serial bridge slice (XDIST_N=0) takes nothing. Released after
-  # the run; the lib's EXIT trap is the safety net for a failed or cancelled job.
-  local N_SLOTS="${XDIST_N:?XDIST_N required}"
-  cpu_slots_acquire "$N_SLOTS"
+  local WORKERS="${XDIST_N:?XDIST_N required}"
   # Re-entered as a subprocess on purpose: /usr/bin/time measures the whole
   # pytest tree, and the gate needs its own exit status through the pipe.
   # `set +e` around it because the verdict below must be written on the FAILING
@@ -205,7 +196,7 @@ cmd_slice() {
   set +e
   FLAKE_GATE_SELECTION="$([ "$SELECTION" = "FILE" ] && echo 1)" \
     "${measure[@]}" bash "$SCRIPT_DIR/pytest.sh" flake-gate \
-    uv run --frozen pytest -n "$N_SLOTS" --dist worksteal \
+    uv run --frozen pytest -n "$WORKERS" --dist worksteal \
     "${TARGETS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} \
     --tb=short -q \
     --junitxml="$JUNIT" --durations=30 2>&1 \
@@ -218,7 +209,6 @@ cmd_slice() {
   # CPU until the job timeout. 20k chars keeps every real traceback intact.
   # stdbuf -oL: writing to a pipe, cut holds 4 KB before passing anything on, so a
   # lane cancelled at its cap lost everything it had said (the browser slice, 19 min, blank).
-  cpu_slots_release "$N_SLOTS"
 
   # The merge queue retries, once, failures the group's diff cannot reach
   # (test_impact.py retry-scope decides), in a fresh serial process: nothing the

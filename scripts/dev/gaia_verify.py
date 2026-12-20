@@ -283,7 +283,7 @@ def main() -> int:
         results[task] = result
         say(f"  {'pass' if result['status'] in nx_affected.PASSED else 'FAIL':5} {task}")
 
-    nx_affected.run(tasks, _nx_parallel(root), lambda _cores: [], on_done)
+    nx_affected.run(tasks, _nx_parallel(root), on_done)
 
     report = run_report(to_run, left_out, results, log_dir, root)
     counts = {

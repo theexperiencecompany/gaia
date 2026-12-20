@@ -13,7 +13,7 @@ one required check, `quality-gate`. It replaced main.yml and code-quality.yml,
 which ran 52 jobs per PR push between them, 24 of them for under a minute of
 work behind a runner's setup.
 
-- **Tiers.** A PR push runs the fast tier: `select-runner`, `detect`,
+- **Tiers.** A PR push runs the fast tier: `detect`,
   `lint-node` (with the repo-wide policy checks), `lint-python`, `lint-mixed`, `lint-db`, `quality-gate`.
   The merge queue (`merge_group`), master and dispatch run the full tier on top: the
   `unit-a` and `unit-b` slices, the TS tests,
@@ -63,101 +63,25 @@ work behind a runner's setup.
   secret (the PostHog ones) is a step, `runner: action`/`step` in its metadata.
 - **Never add a check twice.** One check, one nx target, one job.
 
-## Where jobs run: GitHub-hosted first, the home box as light overflow
+## Where jobs run: GitHub-hosted, always
 
-ci.yml opens with a `select-runner` job (the control-plane runner, no
-Tailscale needed) that reads GitHub's hosted queue and the Actions runners API
-via `scripts/ci/runner.py select` through the `./.github/actions/select-runner`
-composite, once. It publishes three pools — `light` (detect, the lint jobs,
-the scans), `heavy` (ts-build-test, the unit slices, the image) and `services`
-(the slices and mutation shards that need the test-services namespace) — and
-every compute job takes `runs-on: ${{ fromJSON(needs.select-runner.outputs.<pool>) }}`.
-Every pool starts on GitHub-hosted; only `light` ever overflows to the box:
+Every job runs on `ubuntu-24.04` (`HOSTED_LINUX_IMAGE` in `scripts/ci/runner.py`,
+held there by `tools/lints/check_tool_pins.py`). The org is on GitHub Team (60
+concurrent hosted jobs) and the repo is public, so hosted minutes are free. The
+home box and Blacksmith were retired in December 2026: the box ran 7.4% of jobs
+in its last week, 48-150% slower than hosted, and the routing, watchdog, requeue
+and CPU-governor code that served it is gone. There is no `runs-on` expression
+to route through and no runner-kind branch in any lane.
 
-1. `ubuntu-24.04` (`HOSTED_LINUX_IMAGE` in `runner.py`) by default (public
-   repo: 4 vCPU / 16 GB, 20 concurrent jobs on the org's Free plan).
-2. Once GitHub's hosted queue holds `HOSTED_SATURATED_QUEUE_DEPTH` (5) queued
-   jobs or more — the 20-job cap is hit; override with the
-   `CI_HOSTED_QUEUE_THRESHOLD` repo variable — the `light` pool goes to
-   `gaia-home`, and only when it has an idle listener for every light job
-   (`BOX_OVERFLOW_DEMAND` in `runner.py`: light 6). A busy box is never queued on; a
-   new light lane raises the count. `heavy` and `services` never overflow to
-   the box (the same table): a cold TS build takes 22 min there against
-   8 min hosted, and unit tests that need real DNS fail on it. Moving the light
-   jobs frees hosted slots for them.
-3. `heavy` and `services` on a saturated GitHub, and `light` when the box has
-   no room, go to `CI_BLACKSMITH_LABEL` (unset: stay queued on GitHub);
-   `light` uses `CI_BLACKSMITH_LIGHT_LABEL` instead when set, a smaller size.
-4. The deploy path (every x64 `build.yml` job, the master web bundle build,
-   `detect` on a master push, both production deploys) runs on
-   `CI_DEPLOY_RUNNER`, so a deploy never queues behind PR work.
-
-Fallback: Blacksmith is reached only through four repo variables
-(`CI_DISPATCH_RUNNER`, `CI_BLACKSMITH_LABEL`, `CI_BLACKSMITH_LIGHT_LABEL`,
-`CI_DEPLOY_RUNNER`). If Blacksmith stops serving jobs, delete all four and
-every job falls back to GitHub-hosted:
-`for v in CI_DISPATCH_RUNNER CI_BLACKSMITH_LABEL CI_BLACKSMITH_LIGHT_LABEL CI_DEPLOY_RUNNER; do gh variable delete "$v"; done`
-
-Measured: an all-GitHub run (dispatch `force_github`, run 40178782875) went
-green in 10.3 min with every job started within 6 s; the box needs 9.6 min
-idle, but under load its jobs waited up to 48 min and a merge-queue entry was
-ejected for `checks_timed_out`. An unreadable hosted queue keeps GitHub (with
-a warning); an unreadable runners list skips the box (with a warning). The
-`force_home` dispatch input sends every pool to an online box and fails when
-none is; `force_github` skips both probes. No job ever carries a bare
-`runs-on: [self-hosted]`. `build.yml` and the deploy workflows are deliberately
-NOT routed through it: release images and deploys stay GitHub-hosted. Every
-box-only assumption in a lane (the persistent workspace, `RUNNER_LOCAL_CACHE`,
-the cpu-slots governor, the shared test services, the `gaia-ci` builder, the
-tools `setup.sh` installs) stays behind the box check, because any lane can land
-on any of the three. **The box is identified by runner name, never by
-`runner.environment`**: Blacksmith reports `self-hosted` too, and every lane
-keyed on that broke there (`scan`: `trivy: command not found`; `docker-image`:
-"gaia-ci builder missing"). The box's runners are `gaia-home-<n>`
-(`RUNNER_NAME_PREFIX` in gaia-infra's `setup.sh`), so an expression asks
-`startsWith(runner.name, 'gaia-home-')` and shell asks `ci_on_the_box` from
-`scripts/ci/lib/runner-host.sh` (a `run:` block sources it).
-`scripts/ci/tests/test_workflow_box_signal.py` fails on any `runner.environment`
-or `RUNNER_ENVIRONMENT` in a workflow, composite or `scripts/ci` script.
-
-Consequences to keep in mind when editing a lane:
-
-- **The workspace persists.** Every checkout on the box uses `fetch-depth: 0`
-  (`clean:` only off the box): a depth-1 checkout marks the persistent
-  clone shallow and the next depth-0 fetch re-unshallows over a residential
-  uplink (measured 21-104 s). Off the box a full-history checkout is
-  blobless (`filter: blob:none`): every branch's commits and trees but only
-  HEAD's blobs, 38 MB instead of 783 MB, and a diff against the base fetches
-  the few blobs it reads. `test_workflow_box_signal.py` holds the two apart.
-- **Service containers are shared, not per job** — `scripts/ci/test-services.sh`
-  namespaces one shared container set per runner instance; every lane that
-  starts them must release its namespace in an `if: always()` teardown step
-  (`test-services.sh down`). The script decides shared-vs-per-job itself from
-  `ci_on_the_box`/`RUNNER_INDEX` — no caller branches on runner kind.
 - **Concurrency is per SHA** (`ci-<ref>-<sha>`), not per PR: with a per-PR
   group and cancel-in-progress the new push waits for the old run to FINISH
-  cancelling, and a cancelled self-hosted pytest step wedges its worker for the
-  listener's 5-minute cancellation timeout. Superseded runs are cancelled
-  through the API instead (`scripts/ci/runner.py cancel-superseded`), so a new
+  cancelling. Superseded runs are cancelled through the API instead, by
+  `detect`'s first step (`scripts/ci/runner.py cancel-superseded`), so a new
   push starts at once.
-- `self-hosted-runner/README.md` in the private `gaia-infra` repo documents the
-  box, its one pool of ten `gaia-home` runner instances, and the
-  install/teardown path. It
-  lives there, not here, because this repo is public and the box's topology is
-  not.
-- **What actually keeps fork code off the box is the repo's fork-PR approval
-  policy** (all outside collaborators require approval before any workflow
-  runs). `runner.py select` does send a PR whose head repo is not this one to
-  the hosted image before it probes the runners API — but that is ROUTING, not a
-  security boundary: on `pull_request` a fork supplies its own workflow file,
-  so it can choose not to call the composite at all. Do not weaken the approval
-  policy on the strength of that check. What keeps the box's PAT away from fork
-  code is that GitHub passes no Actions secrets to a fork's `pull_request` run
-  at all — `select-runner` states that in its `github-token:` expression rather
-  than relying on the default. That job checks out the commit under test, not
-  master: a master pin adds no boundary (a same-repo PR edits the workflow
-  itself) and makes a selector change untestable on its own PR. The repo is public and the runner
-  user's workspace, caches and network are shared state.
+- **What keeps fork code from secrets is GitHub, not routing**: a fork's
+  `pull_request` run gets no Actions secrets and a read-only token, and the
+  repo's fork-PR approval policy holds every outside collaborator's workflow
+  until approved. Do not weaken that policy.
 
 ## Workflow files are thin orchestration — nothing else
 
@@ -306,12 +230,11 @@ intended semantic, keep it:
 
 ## The mutation lane's shard count
 
-`scripts/ci/mutation.py plan` fans the changed modules across a matrix, capped
-at **the matrix's own `max-parallel`**. Do not raise the cap to "get more
-parallelism" — GitHub runs only `max-parallel` jobs at a time regardless, so a
-wider matrix cannot finish sooner. What it does cost is one check row per job
-(a 430-module diff produced 250 of them, which no reviewer can read past) and a
-full checkout + `uv sync` per job rather than per shard.
+`scripts/ci/mutation.py plan` fans the changed modules across a matrix of at
+most `MAX_SHARDS` (24) shards, and the matrix's `max-parallel` is the same 24
+(`MUTATION_WAVE`), so every shard starts at once. Do not raise `MAX_SHARDS` to
+"get more parallelism": each shard is one check row (a 430-module diff produced
+250 of them, which no reviewer can read past) and a full checkout + `uv sync`.
 
 The plan makes the fewest shards whose estimated cost fits the shard budget
 (`scripts/ci/CLAUDE.md`), so a typical PR's handful of modules runs in one
@@ -320,8 +243,8 @@ shard. A shard carrying one module is named after it; a packed one says
 step then names every failing module in an `::error::` annotation and the job
 summary, because "this shard is red" is useless without saying which module.
 
-If the two ever drift, the plan silently either wastes runners or under-uses
-them — keep `MAX_SHARDS` and `max-parallel` in step.
+`test_mutation_plan.py` holds `max-parallel`, `MUTATION_WAVE` and `MAX_SHARDS`
+equal.
 
 ## The quality gate
 
@@ -419,11 +342,8 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   couldn't save it because the recreated container got re-poisoned instantly.
   Ready also means the broker can declare and delete a vhost: `ping` passed on
   a broken metadata store and every suite then died after 30 vhost attempts.
-- Wall-clock per PR ≈ the slowest `test-python` slice; the four slices
-  (`unit-a`, `unit-b`, `integration`, `bridge`) run concurrently on separate
-  runner instances, so the lane costs `max(slice)`, not their sum. Worker
-  shares are static per slice and sum to the box — a runtime probe sees zero
-  neighbours because the lanes start together.
+- Wall-clock per PR ≈ the slowest `test-python` slice; the slices run
+  concurrently on separate runners, so the lane costs `max(slice)`, not their sum.
 - `pnpm install --filter <pkg>` does NOT meaningfully shrink installs here:
   with our lockfile it still materializes the full virtual store (verified:
   filtered install still unpacked `next`, ~1.4 GB). Don't reach for it as a
@@ -432,6 +352,5 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   (a 500ms bound flaked at 506ms; use order-of-magnitude tripwires, ~2x the
   observed worst case).
 - Parallelism is detected, not hardcoded: `scripts/ci/runner.py parallel`
-  sizes `--parallel` / `-n` from the runner it lands on (16 threads on the home
-  box, 4 vCPU on GitHub-hosted). Do not write a bare `-n auto` or
-  `--parallel=3` into a lane.
+  sizes `--parallel` / `-n` from the runner it lands on (4 vCPU / 16 GB on
+  GitHub-hosted). Do not write a bare `-n auto` or `--parallel=3` into a lane.

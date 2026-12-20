@@ -28,9 +28,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 
-# The job every other job in ci.yml is downstream of.
-FIRST_JOB = "select-runner"
-
 # Present in the payload only when the edit moved the base.
 BASE_CHANGE_GUARD = "github.event.changes.base"
 
@@ -99,31 +96,6 @@ def test_no_ci_job_special_cases_an_edit(workflow: Workflow) -> None:
     for name, job in mapping(workflow["jobs"]).items():
         assert BASE_CHANGE_GUARD not in str(job.get("if", "")), name
     assert "edited" not in str(workflow["concurrency"]["group"])
-
-
-def test_the_lanes_that_run_on_skipped_ancestors_still_need_their_runner(
-    workflow: Workflow,
-) -> None:
-    # `!cancelled()` also means "run when an ancestor FAILED or SKIPPED". A job
-    # with that condition whose `runs-on` is
-    # `fromJSON(needs.select-runner.outputs.<pool>)` gets an empty string once
-    # select-runner did not succeed, and fails on the fromJSON — red for a reason
-    # unrelated to what it checks.
-    #
-    # Two conditions survive that: requiring select-runner to have succeeded,
-    # or gating on a change-detection OUTPUT, which is likewise empty when the
-    # chain skipped. Most lanes have the second already; the ones that check
-    # nothing but `!cancelled()` are the ones this pins.
-    for name, job in workflow["jobs"].items():
-        condition = str(job.get("if", ""))
-        if "!cancelled()" not in condition:
-            continue
-        if f"needs.{FIRST_JOB}.outputs." not in str(job.get("runs-on", "")):
-            continue
-        assert f"needs.{FIRST_JOB}.result == 'success'" in condition or ".outputs." in condition, (
-            f"{name} runs on the selected runner under a bare !cancelled(): "
-            "with select-runner skipped its runs-on is an empty fromJSON"
-        )
 
 
 def test_the_merge_queue_runs_the_workflow(workflow: Workflow) -> None:

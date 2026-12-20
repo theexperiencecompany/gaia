@@ -500,10 +500,9 @@ RESULT_FALLBACK: dict[str, tuple[Status, str]] = {
 _NO_VERDICT = (Status.ERROR, "NO VERDICT — this lane never reported")
 
 # `<job>@result-only`: a lane that CANNOT report. The upload composite is a path
-# in the checked-out tree, so a job with no checkout at all (`probe`) or one
-# pinned to another revision (`select-runner` checks out the DEFAULT BRANCH on
-# purpose — it handles a PAT and must not run PR-authored code, so a composite
-# this branch adds does not exist in its tree) can never run it. Such a lane is
+# in the checked-out tree, so a job with no checkout at all or one pinned to
+# another revision (a composite this branch adds does not exist in its tree)
+# can never run it. Such a lane is
 # DECLARED here rather than quietly dropped from the list: the gate still fails
 # on its job result, it just has no artifact to wait for. Silence from an
 # undeclared lane stays a failure, which is the whole point of the list.
@@ -746,7 +745,7 @@ def cmd_consolidate(args: list[str]) -> int:
             "failure/cancelled job result reds the lane even when every verdict "
             "it did upload passed — a step that goes red AFTER the lane reported "
             "leaves no other trace. "
-            "The family `result-only` (select-runner@result-only) marks a job that "
+            "The family `result-only` (<job>@result-only) marks a job that "
             "CANNOT report — no checkout, or a checkout pinned to another revision, "
             "so it can never run the local upload composite. It is still enforced on "
             "its job result; it just has no verdict to wait for. Declaring it is the "
