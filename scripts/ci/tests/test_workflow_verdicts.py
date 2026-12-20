@@ -474,3 +474,43 @@ def test_every_job_that_reads_the_checks_installs_node_first(workflow: dict[str,
         assert setups and setups[0] < readers[0], (
             f"{name} asks nx for its checks before installing it"
         )
+
+
+# The browser slice and the Obscura build it needs are advisory (founder,
+# 2026-12-20: Obscura is barely used): a red or missing one never fails a PR or
+# a batch, and its findings stay readable under `advisory-verdict-*`.
+ADVISORY_JOBS = ("obscura-bin", "test-python-engines")
+
+
+def test_the_browser_slice_and_its_engine_build_are_outside_the_gate(
+    workflow: dict[str, Any],
+) -> None:
+    gate = _gate(workflow)
+    expected = {_job_name(entry) for entry in _expect_arg(workflow).split(",") if entry.strip()}
+    for name in ADVISORY_JOBS:
+        assert name in workflow["jobs"], name
+        assert name not in gate["needs"], f"{name} would gate the merge"
+        assert name not in expected, f"{name} is still in the gate's EXPECT"
+    # coverage is gated, so needing the browser slice would gate on it through coverage.
+    assert "test-python-engines" not in workflow["jobs"]["coverage"]["needs"]
+
+
+def test_an_advisory_upload_lands_where_the_gate_never_reads(workflow: dict[str, Any]) -> None:
+    (download,) = [
+        s for s in _gate(workflow)["steps"] if "actions/download-artifact" in str(s.get("uses"))
+    ]
+    pattern = download["with"]["pattern"]
+    assert pattern == "verdict-*"
+    composite = yaml.safe_load(
+        (REPO_ROOT / ".github" / "actions" / "upload-verdict" / "action.yml").read_text()
+    )
+    (upload,) = [s for s in composite["runs"]["steps"] if s.get("name") == "Upload the verdict"]
+    assert upload["with"]["name"].startswith("${{ inputs.advisory == 'true' && 'advisory-verdict'")
+    obscura = [
+        s for s in workflow["jobs"]["obscura-bin"]["steps"] if s.get("uses") == UPLOAD_VERDICT
+    ]
+    assert [s["with"]["advisory"] for s in obscura] == ["true"]
+    shared = workflow["jobs"]["test-python-engines"]["steps"]
+    for step in (s for s in shared if s.get("uses") == UPLOAD_VERDICT):
+        if str(step["with"]["name"]).startswith("test-python-"):
+            assert step["with"]["advisory"] == "${{ env.SLICE_ENGINES }}", step

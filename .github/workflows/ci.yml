@@ -780,13 +780,15 @@ jobs:
           name: scan
 
   # ── The Obscura binaries the engine slices run, built once per run ───────
+  # Advisory with the browser slice: only when api:test:browser's inputs changed,
+  # and outside the gate (founder, 2026-12-20: Obscura is barely used).
   # Its own job so a cold cargo build (a patch or Dockerfile change, an evicted
   # cache) has a cap sized for it, and the browser slice's cap covers only its
   # tests. The binaries travel as a tar: an artifact does not keep the
   # executable bit.
   obscura-bin:
     needs: [detect]
-    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'test-python') && needs.detect.outputs.engine_slices != '[]' }}
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'test-python-engines') && needs.detect.outputs.engine_slices != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -810,6 +812,7 @@ jobs:
         with:
           status: ${{ job.status }}
           name: obscura-bin
+          advisory: "true"
 
   # ── Test Python — one job per slice ──────────────────────────────────────
   # The suite is split by directory into slices that run concurrently, so the
@@ -911,9 +914,9 @@ jobs:
         # flake gate's exit code.
         shell: bash
         env:
-          COVERAGE: ${{ github.event_name != 'pull_request' && '1' || '' }}
+          COVERAGE: ${{ github.event_name != 'pull_request' && env.SLICE_ENGINES != 'true' && '1' || '' }}
           COVERAGE_FILE: .coverage.${{ matrix.slice }}
-          COV_CONTEXT: ${{ github.event_name != 'pull_request' && 'test' || '' }}
+          COV_CONTEXT: ${{ github.event_name != 'pull_request' && env.SLICE_ENGINES != 'true' && 'test' || '' }}
           HYPOTHESIS_PROFILE: ${{ (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && 'ci' || 'ci-full' }}
           # serial lanes get -n 0 (the expression engine treats the string "0"
           # as falsy, hence the explicit flag); every other slice the count
@@ -940,6 +943,7 @@ jobs:
         with:
           status: ${{ job.status }}
           name: test-python-${{ matrix.slice }}
+          advisory: ${{ env.SLICE_ENGINES }}
           lane: test-python/${{ matrix.slice }}
           partial: "true"
       # The suites a slice runs after its own — `after` in test-slices.json.
@@ -966,7 +970,7 @@ jobs:
       # !cancelled(): a lane with a red test still produced a valid map, and a
       # missing map makes every PR run the whole slice.
       - name: Record test impact map
-        if: github.event_name != 'pull_request' && !cancelled()
+        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_ENGINES != 'true'
         working-directory: apps/api
         run: |
           mkdir -p ../../.test-impact-map
@@ -975,7 +979,7 @@ jobs:
             --out "../../.test-impact-map/test-impact-map-$SLICE_NAME.json" \
             --sha "$GITHUB_SHA" --slice "$SLICE_NAME"
       - name: Upload test impact map
-        if: github.event_name != 'pull_request' && !cancelled()
+        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_ENGINES != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-impact-map-${{ matrix.slice }}
@@ -983,7 +987,7 @@ jobs:
           include-hidden-files: true
           retention-days: 30
       - name: Upload coverage data
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.SLICE_ENGINES != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.slice }}
@@ -1009,15 +1013,19 @@ jobs:
           # those read the composite's own steps and always said success.
           status: ${{ job.status }}
           name: test-python-${{ matrix.slice }}
+          advisory: ${{ env.SLICE_ENGINES }}
           lane: test-python/${{ matrix.slice }}
 
+  # Advisory: outside the gate, and only when api:test:browser's inputs (the browser
+  # host and its tests, the Obscura build) changed; its verdict uploads as
+  # advisory-verdict-*, which the gate does not read.
   # The slices that drive real browser engines (engines: true in
   # test-slices.json): test-python's steps, run once obscura-bin has built the
   # engine, so a cold engine build never spends a slice's cap.
   test-python-engines:
     name: test-python
     needs: [detect, obscura-bin]
-    if: ${{ !cancelled() && needs.obscura-bin.result == 'success' && needs.detect.outputs.engine_slices != '[]' }}
+    if: ${{ !cancelled() && needs.obscura-bin.result == 'success' && needs.detect.outputs.engine_slices != '[]' && contains(fromJSON(needs.detect.outputs.jobs), 'test-python-engines') }}
     runs-on: ubuntu-24.04
     env: *slice-env
     timeout-minutes: ${{ fromJSON(fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].timeout_minutes) }}
@@ -1166,8 +1174,10 @@ jobs:
   # dishonest ones. The merge queue runs every slice whole, so the 80% combined
   # gate holds there, before the merge; a verified master push runs no slice.
   coverage:
-    needs: [detect, test-python, test-python-engines]
+    needs: [detect, test-python]
     # No `!cancelled()`: with a slice red there is no complete data to combine.
+    # Not the browser slice: it is advisory and traces nothing (it covered 128
+    # lines no other slice did, 0.1 point of 117,937, batch run 50671348095).
     if: contains(fromJSON(needs.detect.outputs.tasks), 'api:test') && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     env:
@@ -1195,7 +1205,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -la .coverage.*
-          uv run --frozen --package gaia --group dev coverage combine .coverage.unit-a .coverage.unit-b .coverage.integration .coverage.contracts-a .coverage.contracts-b .coverage.integration-runtime .coverage.integration-render .coverage.bridge .coverage.browser
+          uv run --frozen --package gaia --group dev coverage combine .coverage.unit-a .coverage.unit-b .coverage.integration .coverage.contracts-a .coverage.contracts-b .coverage.integration-runtime .coverage.integration-render .coverage.bridge
           uv run --frozen --package gaia --group dev coverage report --fail-under="$FAIL_UNDER" | tail -n 5
           echo "coverage gate: fail-under=$FAIL_UNDER (whole-suite runs only — PR lanes do not trace coverage)" >> "$GITHUB_STEP_SUMMARY"
           uv run --frozen --package gaia --group dev coverage xml -o coverage.xml
@@ -1487,9 +1497,7 @@ jobs:
       - lint-mixed
       - ts-build-test
       - scan
-      - obscura-bin
       - test-python
-      - test-python-engines
       - coverage
       - docker-image
       - test-mutation
@@ -1541,7 +1549,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},obscura-bin=${{ needs.obscura-bin.result }},test-python=${{ needs.test-python.result }},test-python-engines@test-python/browser=${{ needs.test-python-engines.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

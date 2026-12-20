@@ -211,7 +211,11 @@ alias), which needs `obscura-bin`: that job builds Obscura through
 `.github/actions/build-obscura` (the composite obscura-compat uses, one GHA cache
 scope) under a 60-minute cap, so a cold build never spends the slice's 15. The
 slice finds both engines through `scripts/ci/browser.sh locate` and fails, never
-skips, when either is missing.
+skips, when either is missing. Both jobs are advisory (the founder, 2026-12-20:
+Obscura is barely used): they run only when `api:test:browser`'s inputs changed
+(the browser host and services, their tests, the Obscura build), stay out of
+the gate's needs, trace no coverage, and upload `advisory-verdict-*`, which the
+gate does not read; their result still shows as a normal job check.
 
 Gotcha that will bite conversions: the repo has no `.npmrc` any more — pnpm's
 default isolated linker is what runners and dev machines both

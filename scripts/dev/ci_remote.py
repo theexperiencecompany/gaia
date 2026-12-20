@@ -83,6 +83,8 @@ MAX_PARALLEL_FETCHES = 8
 TRUNK = "master"
 VERDICT_RELIST_ATTEMPTS = 3
 VERDICT_PREFIX = "verdict-"
+# A lane the gate does not wait on (the browser slice) uploads under this one instead.
+ADVISORY_VERDICT_PREFIX = "advisory-verdict-"
 FALLBACK_TAIL_LINES = 40  # kept in --json; the human render shows the last SHOWN_TAIL_LINES
 SHOWN_TAIL_LINES = 20
 DETAIL_PREVIEW_LINES = 3
@@ -560,8 +562,16 @@ def normalize(runs: list[dict], gate: MergeGate) -> list[Check]:
 # ----------------------------------------------------------------------------- verdicts
 
 
+def verdict_stem(artifact: str) -> str | None:
+    """Return a verdict artifact's lane part, or None for any other artifact."""
+    for prefix in (VERDICT_PREFIX, ADVISORY_VERDICT_PREFIX):
+        if artifact.startswith(prefix):
+            return artifact[len(prefix) :]
+    return None
+
+
 def fetch_run_verdicts(repo: Repo, run_id: int) -> list[Verdict]:
-    """Every `verdict-*` artifact on a run, unzipped and parsed.
+    """Every `verdict-*` and `advisory-verdict-*` artifact on a run, unzipped and parsed.
 
     Artifacts are downloadable while the run is still in progress — unlike job
     logs, which only materialise once the whole run completes.
@@ -572,7 +582,7 @@ def fetch_run_verdicts(repo: Repo, run_id: int) -> list[Verdict]:
         wanted = [
             a
             for a in run_artifacts(repo, run_id)
-            if a.get("name", "").startswith(VERDICT_PREFIX) and not a.get("expired")
+            if verdict_stem(a.get("name", "")) is not None and not a.get("expired")
         ]
         with ThreadPoolExecutor(max_workers=MAX_PARALLEL_FETCHES) as pool:
             fetched = list(pool.map(lambda a: cached_artifact(repo, a["id"]), wanted))
@@ -656,7 +666,7 @@ def matrix_index(check_name: str) -> int | None:
 
 def artifact_index(artifact: str) -> tuple[str, int] | None:
     """Split `verdict-test-mutation-2` into ("test-mutation", 2)."""
-    stem = artifact[len(VERDICT_PREFIX) :]
+    stem = verdict_stem(artifact) or ""
     match = ARTIFACT_INDEX_RE.search(stem)
     return (stem[: match.start()], int(match.group(1))) if match else None
 
@@ -689,7 +699,7 @@ def verdict_matches(verdict: Verdict, check_name: str) -> bool:
     target = slug(check_name)
     candidates = (
         slug(verdict.get("lane", "")),
-        slug(verdict.get("artifact", "")[len(VERDICT_PREFIX) :]),
+        slug(verdict_stem(verdict.get("artifact", "")) or ""),
     )
     if any(c and (target == c or target.startswith(f"{c}-")) for c in candidates):
         return True

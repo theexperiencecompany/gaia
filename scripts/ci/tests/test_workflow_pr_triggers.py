@@ -248,10 +248,14 @@ def test_a_pr_push_runs_lint_and_types_and_the_batch_runs_the_tests_mutation_and
 
 def test_the_test_and_bundle_jobs_follow_the_event_aware_job_list(workflow: Workflow) -> None:
     jobs = workflow["jobs"]
-    for name in ("test-python", "obscura-bin"):
-        assert "contains(fromJSON(needs.detect.outputs.jobs), 'test-python')" in jobs[name]["if"], (
-            name
-        )
+    assert (
+        "contains(fromJSON(needs.detect.outputs.jobs), 'test-python')" in jobs["test-python"]["if"]
+    )
+    for name in ("obscura-bin", "test-python-engines"):
+        assert (
+            "contains(fromJSON(needs.detect.outputs.jobs), 'test-python-engines')"
+            in jobs[name]["if"]
+        ), name
     web = jobs["web-build"]["if"]
     assert "contains(fromJSON(needs.detect.outputs.jobs), 'web-build')" in web
     assert (
