@@ -377,6 +377,18 @@ class TestUserActive:
         assert mark["properties"]["surface"] == "web"
         assert datetime.fromisoformat(mark["timestamp"]) == IST_DAY_START
 
+    async def test_a_message_an_outside_app_sends_marks_the_user_active_on_the_mcp_surface(
+        self, posthog_events
+    ):
+        with time_machine.travel(LATE_EVENING_IST, tick=False):
+            with analytics_context(_user_context(EntrySurface.MCP)):
+                capture(USER_1, SUBMITTED)
+            await drain_at_most_once_sends()
+
+        [mark] = self._active_marks(posthog_events)
+        assert mark["distinct_id"] == USER_1.value
+        assert mark["properties"]["surface"] == "mcp"
+
     async def test_the_next_ist_day_marks_the_user_active_again(self, posthog_events):
         with analytics_context(_user_context(EntrySurface.WEB)):
             with time_machine.travel(LATE_EVENING_IST, tick=False):

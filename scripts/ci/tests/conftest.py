@@ -59,6 +59,11 @@ INHERITED_JOB_ENV = (
     "GITHUB_REPOSITORY",
     "GITHUB_HEAD_REF",
     "GITHUB_EVENT_NAME",
+    # ci.yml sets these for every step; a test that sets GITHUB_EVENT_NAME means it.
+    "CI_EVENT",
+    "QUEUE_BASE_REF",
+    "QUEUE_BASE_SHA",
+    "PR_LABELS",
     "GITHUB_RUN_ID",
     "GITHUB_SHA",
     "RUNNER_TEMP",

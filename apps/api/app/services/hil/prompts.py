@@ -286,12 +286,6 @@ GATE_ERROR_TEMPLATE = (
     "error prevented the action and they can retry."
 )
 
-# A read-only run (a brief scout) called a tool not classified read-only.
-READ_ONLY_REFUSAL_TEMPLATE = (
-    "`{tool}` was refused: this run may only read, and the tool is not classified "
-    "read-only. Nothing was performed. Do not retry it; use a tool that only reads."
-)
-
 # A todo that only reads from apps refuses their writes; GAIA's own tools (canvas, memory) still run.
 APPS_READ_ONLY_REFUSAL_TEMPLATE = (
     "`{tool}` was refused: this todo may only read from the user's apps, and the tool is not "
@@ -331,3 +325,10 @@ OPEN_ITEMS_ANSWER_LINE = (
     "recorded, say back in a few words what you took it as."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'
+#: Opens a resumed workflow run's ticket: the run picks up where the one that asked stopped.
+RESUMED_WORKFLOW_LEAD = (
+    "This run continues the workflow's previous run, which stopped to ask the user. They "
+    "approved what it asked, which is the approval the workflow waited for: the steps before it "
+    "are done, so never redo them or ask again. Run the approved step, then do only what comes "
+    "after it."
+)

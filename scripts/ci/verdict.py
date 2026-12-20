@@ -79,6 +79,14 @@ Subcommands:
     queue-verified --repo R --workflow W --sha S
         Write `queue_run` / `queue_run_url`: the green merge_group run that
         already checked S, or empty (full tier), including when the API fails.
+    flaky-tests <pytest output> --out FILE
+        Write the tests that failed and then passed on the flake gate's rerun,
+        each with its first attempt's traceback, as JSON. Driven by
+        `pytest.sh flake-gate`.
+    flaky-issues <FILE> --repo R --run-url U
+        Keep one `flaky: <nodeid>` issue per test in FILE: create it, or update
+        its last-seen run and count and reopen it. Always exits 0: a GitHub
+        failure is a warning, never a red job.
 
 Interpreters: the JUnit readers need defusedxml and are invoked with
 `uv run --no-project` (the PEP 723 block above is what supplies it); the rest
@@ -103,8 +111,16 @@ import time
 from typing import NamedTuple, TypedDict
 
 from lib import nx_affected, output_findings, test_slices
-from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
-from lib.output_findings import Finding
+from lib.github import (
+    STATUS_DESCRIPTION_LIMIT,
+    GitHub,
+    GitHubError,
+    Json,
+    field_of,
+    records,
+    text_of,
+)
+from lib.output_findings import Finding, FlakyTest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Where verdicts go, most specific first. The checkout is LAST on purpose: a
@@ -118,6 +134,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # a runner; `verify-logs/verdicts` stays the answer on a dev machine.
 VERDICT_DIR_ENV = "GAIA_VERDICT_DIR"
 CHECKOUT_VERDICT_DIR = REPO_ROOT / "verify-logs" / "verdicts"
+FLAKY_LABEL = "flaky-test"
+FLAKY_TITLE_PREFIX = "flaky: "
+FLAKY_TITLE_CHARS = 256  # GitHub's issue title limit
+FLAKY_TRACEBACK_CHARS = 4000
+FLAKY_ISSUES_PER_PAGE = 100
+FLAKY_OCCURRENCES = re.compile(r"^- Occurrences: (?P<count>\d+)$", re.MULTILINE)
 
 
 def default_out_dir() -> Path:
@@ -1566,8 +1588,6 @@ def _check_of_context(context: str, areas: dict[str, str]) -> str | None:
     return check if separator and areas.get(check) == area else None
 
 
-# The status API rejects a longer description.
-STATUS_DESCRIPTION_LIMIT = 140
 # A check's outcome -> (commit status state, description).
 OUTCOME_STATUS: dict[str, tuple[str, str]] = {
     "success": ("success", "passed"),
@@ -2086,27 +2106,47 @@ def cmd_reuse_plan(args: list[str]) -> int:
 # GitHub fast-forwards master to the group commit it tested, so the push run
 # checks the same SHA a second time. A green `merge_group` run of this workflow
 # on that SHA is the verdict this run reuses; anything less proves nothing and
-# the run takes the full tier.
+# the run takes the full tier. gitea-mq squash-merges each PR of a tested batch
+# through GitHub instead, so master gets new commits whose tree is the batch's:
+# a green batch run whose head tree equals this commit's tree is that verdict.
 # ---------------------------------------------------------------------------
 
 QUEUE_EVENT = "merge_group"
+# gitea-mq tests a batch on a gitea-mq/ branch (a push run) and fast-forwards
+# master to that same SHA, so a green push run there is the queue's verdict.
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+
+
+def _is_queue_run(run: Json) -> bool:
+    event = run.get("event")
+    branch = run.get("head_branch")
+    return event == QUEUE_EVENT or (
+        event == "push" and isinstance(branch, str) and branch.startswith(QUEUE_BRANCH_PREFIX)
+    )
+
+
+def _trusted_queue_run(run: Json, repo: str) -> bool:
+    head_repo = run.get("head_repository")
+    return (
+        _is_queue_run(run)
+        and run.get("conclusion") == "success"
+        and isinstance(head_repo, dict)
+        and head_repo.get("full_name") == repo
+    )
 
 
 def _queue_pass(gh: GitHub, repo: str, workflow: str, sha: str) -> Json | None:
-    """Return a successful merge_group run of workflow on sha from this repo, or None."""
-    listing = gh.get(
-        f"repos/{repo}/actions/workflows/{workflow}/runs"
-        f"?event={QUEUE_EVENT}&head_sha={sha}&status=success&per_page=20"
-    )
-    for run in records(listing, "workflow_runs"):
-        head_repo = run.get("head_repository")
-        if (
-            run.get("event") == QUEUE_EVENT
-            and run.get("head_sha") == sha
-            and run.get("conclusion") == "success"
-            and isinstance(head_repo, dict)
-            and head_repo.get("full_name") == repo
-        ):
+    """Return a green merge-queue run of workflow that tested sha or its exact tree, or None."""
+    runs = f"repos/{repo}/actions/workflows/{workflow}/runs"
+    for run in records(
+        gh.get(f"{runs}?head_sha={sha}&status=success&per_page=50"), "workflow_runs"
+    ):
+        if _trusted_queue_run(run, repo) and run.get("head_sha") == sha:
+            return run
+    tree = field_of(field_of(gh.get(f"repos/{repo}/git/commits/{sha}"), "tree", dict), "sha", str)
+    for run in records(gh.get(f"{runs}?event=push&status=success&per_page=50"), "workflow_runs"):
+        head = run.get("head_commit")
+        if _trusted_queue_run(run, repo) and isinstance(head, dict) and head.get("tree_id") == tree:
             return run
     return None
 
@@ -2121,7 +2161,7 @@ def cmd_queue_verified(args: list[str]) -> int:
     try:
         run = _queue_pass(GitHub.from_env(), opts.repo, opts.workflow, opts.sha)
     except GitHubError as err:
-        print(f"::warning::queue-verified: merge_group runs are unreadable ({err}) — full tier")
+        print(f"::warning::queue-verified: merge-queue runs are unreadable ({err}) — full tier")
         run = None
     run_id = str(field_of(run, "id", int)) if run else ""
     run_url = text_of(run, "html_url") if run else ""
@@ -2132,7 +2172,93 @@ def cmd_queue_verified(args: list[str]) -> int:
     if run:
         print(f"queue-verified: {opts.sha[:12]} passed the merge queue in run {run_id} ({run_url})")
     else:
-        print(f"queue-verified: no green {QUEUE_EVENT} run on {opts.sha[:12]} — full tier")
+        print(f"queue-verified: no green merge-queue run on {opts.sha[:12]} — full tier")
+    return 0
+
+
+def cmd_flaky_tests(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="verdict.py flaky-tests")
+    parser.add_argument("output", help="the pytest output the flake gate captured")
+    parser.add_argument("--out", required=True, help="where to write the JSON list")
+    opts = parser.parse_args(args)
+    found = output_findings.flaky_tests(Path(opts.output).read_text(errors="replace"))
+    Path(opts.out).write_text(json.dumps(found))
+    print(f"flaky-tests: {len(found)} test(s) passed only on rerun")
+    return 0
+
+
+def _flaky_issue_titles(gh: GitHub, repo: str) -> dict[str, Json]:
+    """Index every issue carrying the flaky label, open or closed, by title; the newest wins."""
+    issues: dict[str, Json] = {}
+    page = 1
+    while True:
+        batch = gh.get_list(
+            f"repos/{repo}/issues?labels={FLAKY_LABEL}&state=all&per_page={FLAKY_ISSUES_PER_PAGE}&page={page}"
+        )
+        for issue in batch:
+            issues.setdefault(text_of(issue, "title"), issue)
+        if len(batch) < FLAKY_ISSUES_PER_PAGE:
+            return issues
+        page += 1
+
+
+def _flaky_issue_body(test: FlakyTest, run_url: str, occurrences: int) -> str:
+    traceback = test["traceback"][-FLAKY_TRACEBACK_CHARS:]
+    return (
+        "Passed only on pytest's rerun in the merge queue or on master.\n\n"
+        f"- Last seen: {run_url}\n"
+        f"- Occurrences: {occurrences}\n\n"
+        f"First attempt:\n\n````\n{traceback}\n````\n"
+    )
+
+
+def _record_flake(
+    gh: GitHub, repo: str, issues: dict[str, Json], test: FlakyTest, run_url: str
+) -> None:
+    title = f"{FLAKY_TITLE_PREFIX}{test['nodeid']}"[:FLAKY_TITLE_CHARS]
+    issue = issues.get(title)
+    if issue is None:
+        body = _flaky_issue_body(test, run_url, 1)
+        gh.post(f"repos/{repo}/issues", {"title": title, "body": body, "labels": [FLAKY_LABEL]})
+        return
+    previous = str(issue.get("body") or "")
+    seen = FLAKY_OCCURRENCES.search(previous)
+    occurrences = int(seen["count"]) if seen else 0
+    if f"Last seen: {run_url}\n" not in previous:
+        occurrences += 1
+    body = _flaky_issue_body(test, run_url, max(occurrences, 1))
+    number = field_of(issue, "number", int)
+    gh.send("PATCH", f"repos/{repo}/issues/{number}", {"body": body, "state": "open"})
+
+
+def cmd_flaky_issues(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="verdict.py flaky-issues")
+    parser.add_argument("report", help="the JSON `flaky-tests` wrote")
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--run-url", required=True)
+    opts = parser.parse_args(args)
+
+    report_path = Path(opts.report)
+    if not report_path.exists():
+        print(f"flaky-issues: no report at {report_path} — the slice never reached its flake gate")
+        return 0
+    flaky: list[FlakyTest] = json.loads(report_path.read_text())
+    if not flaky:
+        print("flaky-issues: no flaky tests this run")
+        return 0
+    try:
+        gh = GitHub.from_env()
+        issues = _flaky_issue_titles(gh, opts.repo)
+    except GitHubError as err:
+        print(f"::warning::flaky-issues: {len(flaky)} flaky test(s) not tracked ({err})")
+        return 0
+    for test in flaky:
+        try:
+            _record_flake(gh, opts.repo, issues, test, opts.run_url)
+        except GitHubError as err:
+            print(f"::warning::flaky-issues: {test['nodeid']} not tracked ({err})")
+            continue
+        print(f"flaky-issues: tracked {test['nodeid']}")
     return 0
 
 
@@ -2150,6 +2276,8 @@ SUBCOMMANDS = {
     "post-statuses": cmd_post_statuses,
     "reuse-plan": cmd_reuse_plan,
     "queue-verified": cmd_queue_verified,
+    "flaky-tests": cmd_flaky_tests,
+    "flaky-issues": cmd_flaky_issues,
 }
 
 

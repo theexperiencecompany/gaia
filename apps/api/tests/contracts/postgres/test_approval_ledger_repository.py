@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable
 from datetime import UTC, datetime, timedelta
 from typing import NotRequired, Protocol, TypedDict, Unpack
 from unittest.mock import AsyncMock
@@ -15,7 +16,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
 import time_machine
 
-from app.constants.hil import BackgroundOwner
+from app.constants.hil import CONNECTED_APP_OWNER, LedgerOwner
 import app.db.repositories.approval_ledger as ledger_module
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository, new_approval_id
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
@@ -56,7 +57,7 @@ async def conversation_id(make_conversation: MakeConversation) -> str:
 
 
 class _Owner(TypedDict):
-    owner_run_type: NotRequired[BackgroundOwner]
+    owner_run_type: NotRequired[LedgerOwner]
     owner_id: NotRequired[str]
 
 
@@ -544,19 +545,71 @@ class TestReads:
 
         assert [row.approval_id for row in pending] == [first, second]
 
-    async def test_latest_denied_is_the_newest_denial_of_that_call(
-        self, conversation_id: str, user_id: str
+    async def test_latest_ended_is_the_newest_ask_of_that_call_in_a_named_outcome(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
     ) -> None:
-        older = await _register(conversation_id, user_id)
-        await ledger.settle(older, ApprovalOutcome.DENIED)
-        newer = await _register(conversation_id, user_id)
-        await ledger.settle(newer, ApprovalOutcome.DENIED)
+        denied = await _register(conversation_id, user_id)
+        await ledger.settle(denied, ApprovalOutcome.DENIED)
+        expired = await _register(conversation_id, user_id)
+        await ledger.settle(expired, ApprovalOutcome.EXPIRED)
+        withdrawn = await _register(conversation_id, user_id)
+        await ledger.settle(withdrawn, ApprovalOutcome.WITHDRAWN)
+        await _register(conversation_id, user_id)
+        now = datetime.now(UTC)
+        for minutes, approval_id in enumerate((denied, expired, withdrawn)):
+            await _set(pg_engine, approval_id, created_at=now + timedelta(minutes=minutes))
+        refusing = (ApprovalOutcome.DENIED, ApprovalOutcome.EXPIRED)
+
+        latest = await ledger.find_latest_ended("fp", conversation_id, refusing)
+        only_denied = await ledger.find_latest_ended(
+            "fp", conversation_id, [ApprovalOutcome.DENIED]
+        )
+
+        assert latest is not None and latest.approval_id == expired
+        assert only_denied is not None and only_denied.approval_id == denied
+
+    async def test_asks_of_another_call_or_chat_or_never_ended_are_not_the_latest_ended(
+        self, make_conversation: MakeConversation, conversation_id: str, user_id: str
+    ) -> None:
+        other_call = await _register(conversation_id, user_id, "other")
+        await ledger.settle(other_call, ApprovalOutcome.DENIED)
+        other_chat = await _register(await make_conversation(), user_id)
+        await ledger.settle(other_chat, ApprovalOutcome.DENIED)
         await _register(conversation_id, user_id)
 
-        denied = await ledger.find_latest_denied("fp", conversation_id)
+        assert (
+            await ledger.find_latest_ended("fp", conversation_id, [ApprovalOutcome.DENIED]) is None
+        )
 
-        assert denied is not None and denied.approval_id == newer
-        assert await ledger.find_latest_denied("other", conversation_id) is None
+    async def test_pending_for_owner_is_that_owners_undecided_asks_oldest_first(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
+    ) -> None:
+        def app(fingerprint: str, grant_id: str = "grant-1") -> Awaitable[str]:
+            return _register(
+                conversation_id,
+                user_id,
+                fingerprint,
+                owner_run_type=CONNECTED_APP_OWNER,
+                owner_id=grant_id,
+            )
+
+        later = await app("a")
+        earlier = await app("b")
+        now = datetime.now(UTC)
+        await _set(pg_engine, later, created_at=now + timedelta(minutes=1))
+        await _set(pg_engine, earlier, created_at=now)
+        decided = await app("c")
+        await ledger.settle(decided, ApprovalOutcome.APPROVED)
+        await app("d", grant_id="grant-2")
+        await _register(conversation_id, user_id, "e", owner_run_type="todo", owner_id="grant-1")
+
+        pending = await ledger.list_pending_for_owner(user_id, CONNECTED_APP_OWNER, "grant-1")
+
+        assert [row.approval_id for row in pending] == [earlier, later]
+        assert (
+            await ledger.list_pending_for_owner(new_object_id(), CONNECTED_APP_OWNER, "grant-1")
+            == []
+        )
 
     async def test_amended_is_an_approval_with_a_change_that_never_ran(
         self, make_conversation: MakeConversation, conversation_id: str, user_id: str
@@ -628,7 +681,9 @@ class TestReads:
         denied = await _register(elsewhere, user_id)
         await ledger.settle(denied, ApprovalOutcome.DENIED)
 
-        assert await ledger.find_latest_denied("fp", conversation_id) is None
+        assert (
+            await ledger.find_latest_ended("fp", conversation_id, [ApprovalOutcome.DENIED]) is None
+        )
 
     async def test_a_denied_call_with_feedback_is_not_an_amended_approval(
         self, conversation_id: str, user_id: str

@@ -438,7 +438,7 @@ class TestWorkflowTaskExecution:
             # The fire claims its workflow's conversation before it spends
             # anything; its log holds no live work here.
             patch(
-                "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
+                "app.workers.tasks.workflow_tasks.conversation_repository.find_workflow_conversation_id",
                 new_callable=AsyncMock,
                 return_value="conv-789",
             ),
@@ -516,7 +516,7 @@ class TestWorkflowTaskExecution:
             ),
             patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
             patch(
-                "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
+                "app.workers.tasks.workflow_tasks.conversation_repository.find_workflow_conversation_id",
                 new_callable=AsyncMock,
                 return_value="conv-fail",
             ),

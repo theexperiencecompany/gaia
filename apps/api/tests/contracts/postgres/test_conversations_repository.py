@@ -18,12 +18,14 @@ from tests.helpers import local_timezone, shown_items
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories import conversations as conversations_module
+from app.db.repositories.connected_app_grants import ConnectedAppGrantsRepository
 from app.db.repositories.conversation_entries import ENTRIES
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversations import ConversationRepository
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import ConversationSource, ConversationSyncItem, SystemPurpose
+from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.conversation_log_models import (
     Entry,
     Notice,
@@ -150,6 +152,19 @@ async def _todo(engine: AsyncEngine, user_id: str) -> str:
         u=user_id,
     )
     return todo_id
+
+
+async def _grant(user_id: str) -> str:
+    """Insert the grant of the connected app whose ask opens a chat."""
+    grant = await ConnectedAppGrantsRepository().create(
+        ConnectedAppGrantDocument(
+            user_id=user_id,
+            client_id="https://claude.ai/oauth/client-metadata.json",
+            scopes=[ConnectedAppScope.READ],
+            last_seen_at=datetime.now(UTC),
+        )
+    )
+    return grant.id
 
 
 async def _workflow(engine: AsyncEngine, user_id: str) -> str:
@@ -1558,3 +1573,27 @@ async def test_pinned_messages_list_oldest_first(repo: ConversationRepository, o
     pinned = await repo.list_pinned_messages(owner)
 
     assert [hit.item.id for hit in pinned] == ["u1", "u2"]
+
+
+async def test_a_chat_names_the_app_that_opened_it_for_its_owner_only(
+    repo: ConversationRepository, owner: str, other: str
+) -> None:
+    grant_id = await _grant(owner)
+    opened = _doc(owner, source=ConversationSource.MCP, connected_app_grant_id=grant_id)
+    own = _doc(owner)
+    for doc in (opened, own):
+        await repo.create(doc)
+
+    assert await repo.connected_app_grant_id(opened.conversation_id, user_id=owner) == grant_id
+    assert await repo.connected_app_grant_id(own.conversation_id, user_id=owner) is None
+    assert await repo.connected_app_grant_id(opened.conversation_id, user_id=other) is None
+    assert await repo.connected_app_grant_id(_cid(), user_id=owner) is None
+
+
+async def test_a_chat_cannot_name_another_users_grant(
+    repo: ConversationRepository, owner: str, other: str
+) -> None:
+    theirs = await _grant(other)
+
+    with pytest.raises(RepositoryError, match="connected_app_grant_id_user_id_fkey"):
+        await repo.create(_doc(owner, source=ConversationSource.MCP, connected_app_grant_id=theirs))

@@ -15,6 +15,7 @@ from tests.factories import run_outcome
 from tests.helpers import ensure_postgres_conversation
 
 from app.constants.briefing import BRIEFING_RHYTHM_WORKFLOW_KEYS
+from app.constants.notifications import NotificationChannel
 from app.constants.trigger_gates import SystemGatePreset
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
 from app.constants.workflows import WorkflowDelivery
@@ -370,6 +371,33 @@ class TestOwnedCrud:
                 id=created.id,
             )
 
+    async def test_a_workflow_keeps_the_chat_app_its_results_go_to(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        created = await repo.create(_workflow(delivery_channel=NotificationChannel.WHATSAPP))
+
+        stored = await repo.get_for_user(created.id, OWNER)
+        assert stored is not None and stored.delivery_channel is NotificationChannel.WHATSAPP
+
+    async def test_a_channel_on_a_workflow_that_sends_nothing_is_refused(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        created = await repo.create(_workflow(delivery=WorkflowDelivery.BRIEF))
+
+        with pytest.raises(IntegrityError, match="delivery_channel_only_now"):
+            await _sql(
+                pg_engine,
+                "UPDATE workflows SET delivery_channel = 'whatsapp' WHERE id = :id",
+                id=created.id,
+            )
+
+    async def test_a_todo_workflow_without_its_todo_is_refused(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        # Prod 2026-12-16: 103 "Todo: ..." workflows whose todo was gone showed as never-run.
+        with pytest.raises(RepositoryError, match="todo_workflow_has_its_todo"):
+            await repo.create(_workflow(created_via=WorkflowOrigin.TODO_REQUESTED))
+
     async def test_a_workflow_keeps_what_created_it_and_the_conversation_it_came_from(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine
     ) -> None:
@@ -502,8 +530,8 @@ class TestOwnedCrud:
         await _sql(
             pg_engine,
             "INSERT INTO playbooks (playbook_id, workflow_id, user_id, description, steps,"
-            " result_brief, workflow_hash, created_at) VALUES ('pb_1',"
-            " :id, :user, 'd', '[]', 'b', 'h', now())",
+            " workflow_hash, created_at) VALUES ('pb_1',"
+            " :id, :user, 'd', '[]', 'h', now())",
             id=created.id,
             user=OWNER,
         )

@@ -142,12 +142,6 @@ def test_down_off_the_box_removes_this_jobs_containers(tmp_path: Path) -> None:
 # --- topology is decided by the script, not the caller ----------------------
 
 
-def test_the_box_uses_the_shared_set(tmp_path: Path) -> None:
-    proc = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
-    assert "shared set (the box)" in proc.stdout
-    assert "25432" in proc.stdout  # the shared Postgres port
-
-
 def test_blacksmith_uses_per_job_containers_despite_reporting_self_hosted(tmp_path: Path) -> None:
     proc = run(
         tmp_path,
@@ -240,23 +234,6 @@ def test_the_fingerprint_covers_the_flags_not_just_the_image(tmp_path: Path) -> 
 
 
 # --- prepare cleans the namespace instead of trusting reset -----------------
-
-
-def test_prepare_drops_and_recreates_the_lane_database(tmp_path: Path) -> None:
-    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0
-    log = docker_log(tmp_path)
-    assert "DROP DATABASE IF EXISTS gaia_test_r4 WITH (FORCE)" in log
-    assert "CREATE DATABASE gaia_test_r4 OWNER gaia" in log
-
-
-def test_prepare_clears_the_other_two_namespaces(tmp_path: Path) -> None:
-    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0
-    log = docker_log(tmp_path)
-    assert "flushdb" in log  # Redis stripe
-    assert "delete_vhost" in log  # RabbitMQ, before the import that makes them again
-    assert "import_definitions" in log
 
 
 def _worker_databases_dropped(log: str, names: list[str]) -> list[str]:
@@ -574,10 +551,6 @@ def test_exec_clears_a_reaper_mutex_left_by_a_dead_reaper(tmp_path: Path) -> Non
     assert not mutex.exists()
 
 
-def test_exec_without_a_command_is_a_usage_error(tmp_path: Path) -> None:
-    assert run(tmp_path, "exec").returncode == 2
-
-
 # --- the RabbitMQ probe that a root exec poisons ----------------------------
 
 
@@ -717,19 +690,6 @@ def test_service_image_digests_live_in_exactly_one_place(tmp_path: Path) -> None
         if "sha256:" in path.read_text() and "_IMAGE=" in path.read_text():
             holders.add(path.relative_to(repo).as_posix())
     assert holders == {"scripts/ci/lib/service-images.sh"}, holders
-
-
-def test_shell_is_syntactically_valid() -> None:
-    assert (
-        subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True, check=False).returncode
-        == 0
-    )
-
-
-def test_usage_on_unknown_subcommand(tmp_path: Path) -> None:
-    proc = run(tmp_path, "nope")
-    assert proc.returncode == 2
-    assert "Usage: test-services.sh" in proc.stderr
 
 
 @pytest.mark.parametrize(

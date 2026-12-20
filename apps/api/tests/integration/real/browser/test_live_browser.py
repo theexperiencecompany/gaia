@@ -63,7 +63,7 @@ def _marker() -> str:
 
 def _ask(task: str, url: str, marker: str) -> str:
     """Return the user's message: comms hands it to the executor, whose script the marker names."""
-    opened = json.dumps({"task": task, "url": url})
+    opened = json.dumps({"task": task, "url": url, "goal": "Opened the page"})
     return f"{task} [[tool:browser_open {opened}]] {marker}"
 
 
@@ -78,7 +78,10 @@ async def test_a_stop_while_the_browser_waits_on_the_user_closes_it_with_a_stopp
     stack.models.script_executor(
         marker,
         [
-            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Sign in to the fixture site", "url": login},
+            ),
             ExecutorCall(
                 "browser_handoff",
                 {
@@ -129,7 +132,9 @@ async def test_a_final_step_reached_by_any_key_or_control_is_refused_without_the
     stack.models.script_executor(
         marker,
         [
-            ExecutorCall("browser_open", {"task": "Finish this page", "url": page}),
+            ExecutorCall(
+                "browser_open", {"goal": "Opened the page", "task": "Finish this page", "url": page}
+            ),
             cell("Finishing the page", _final_step(case)),
             _REFUSED_REPLY,
         ],
@@ -159,7 +164,10 @@ async def test_an_allowed_submit_that_is_really_a_payment_asks_the_user(
     stack.models.script_executor(
         marker,
         [
-            ExecutorCall("browser_open", {"task": "Pay for the order", "url": page}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Pay for the order", "url": page},
+            ),
             cell("Sending the form", click("button")),
             ExecutorCall("browser_submit", {"refusal_id": Refusal(), "why": "Send the form."}),
             _REFUSED_REPLY,
@@ -195,6 +203,7 @@ async def test_a_browser_reattached_by_another_process_neither_shows_nor_pauses_
             ExecutorCall(
                 "browser_open",
                 {
+                    "goal": "Opened the page",
                     "task": "Create an account",
                     "url": signup,
                     "secrets": {"key": {"value": given, "site": host_of(signup)}},
@@ -256,6 +265,7 @@ async def test_page_javascript_changing_a_page_with_a_typed_password_stops_for_t
             ExecutorCall(
                 "browser_open",
                 {
+                    "goal": "Opened the page",
                     "task": "Create an account",
                     "url": signup,
                     "secrets": {"key": {"value": "correct-horse-fixture", "site": host_of(signup)}},
@@ -289,7 +299,14 @@ async def test_a_browser_waiting_on_the_user_outlives_the_process_that_opened_it
     opened = _marker()
     stack.models.script_executor(
         opened,
-        [ExecutorCall("browser_open", {"task": "Apply for the role", "url": apply}), ask, question],
+        [
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Apply for the role", "url": apply},
+            ),
+            ask,
+            question,
+        ],
     )
     reply = await stack.say(user, _ask("Apply for the engineer role", apply, opened))
     await wait_for(dm, re.escape(question), timeout=RUN_SECONDS)

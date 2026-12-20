@@ -14,12 +14,17 @@ not silently change what they measure.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from scripts.evals.core.scorers import ToolCallCorrectness
 
 REMINDER = "create_reminder_tool"
 
 
-def _score(tool_calls: list[dict[str, object]], expected: list[dict[str, object]]) -> float:
+def _score(
+    tool_calls: Sequence[Mapping[str, object]],
+    expected: Sequence[Mapping[str, object]],
+) -> float:
     return (
         ToolCallCorrectness()
         .score(output="", tool_calls=tool_calls, expected={"tool_calls": expected})
@@ -29,7 +34,7 @@ def _score(tool_calls: list[dict[str, object]], expected: list[dict[str, object]
 
 def test_wrong_datetime_fails_the_gate() -> None:
     """The bug: a 6:45pm reminder passed a case that demanded 06:45."""
-    called_wrong_time = [
+    called_wrong_time: list[dict[str, object]] = [
         {"name": REMINDER, "args": {"scheduled_at": "2027-01-09 18:45:00"}},
     ]
     assert (
@@ -108,6 +113,26 @@ def test_non_string_arguments_compare_by_value() -> None:
     assert _score(bounded, [{"tool": REMINDER, "args": {"max_occurrences": 1}}]) == 0.0, (
         "max_occurrences=10 satisfied an expectation of 1 by substring match"
     )
+
+
+def test_success_true_requires_a_successful_result() -> None:
+    """A tool call that ran is not enough when the case demands a successful result."""
+    succeeded = [{"name": "send_notification", "output": '{"success": true}'}]
+    failed = [{"name": "send_notification", "output": '{"success": false}'}]
+    missing_output = [{"name": "send_notification"}]
+    want = [{"tool": "send_notification", "success": True}]
+
+    assert _score(succeeded, want) == 1.0
+    assert _score(failed, want) == 0.0
+    assert _score(missing_output, want) == 0.0
+
+
+def test_output_contains_checks_the_recorded_result() -> None:
+    called = [{"name": "send_notification", "output": '{"success": true, "note": "delivered"}'}]
+    want = [{"tool": "send_notification", "output_contains": "delivered"}]
+
+    assert _score(called, want) == 1.0
+    assert _score(called, [{"tool": "send_notification", "output_contains": "failed"}]) == 0.0
 
 
 def test_reason_distinguishes_wrong_args_from_never_called() -> None:

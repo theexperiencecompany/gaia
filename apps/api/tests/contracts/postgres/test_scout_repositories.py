@@ -67,7 +67,6 @@ _WATCH = ScoutWatch(
     playbook=PlaybookBody(
         description="Read the issues assigned to the user",
         steps=[ToolStep(id="issues", tool="LINEAR_LIST_ISSUES", args={})],
-        result_brief="List them",
     ),
     criteria=ScoutCriteria(needs_you="assigned", important="urgent", leave_out="done"),
 )

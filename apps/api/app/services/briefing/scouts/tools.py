@@ -2,8 +2,8 @@
 
 Native and custom MCP integrations resolve the way the agent reaches them: a registry
 category for Composio and built-in providers, the user's MCP client for every MCP server.
-A tool is a scout's only when is_read_only says so; Composio's tags are not on the
-LangChain tool, so they are read from Composio's tool list and stamped on scout-local copies.
+A tool is a scout's only when tool_effect, asked about the tool the run resolves under
+its name, answers READ.
 """
 
 import asyncio
@@ -14,8 +14,9 @@ from langchain_core.tools import BaseTool
 
 from app.agents.core.subagents.provider_subagents import register_composio_subagent_tools
 from app.agents.core.subagents.registry import get_subagent_by_id
-from app.agents.tools.core.registry import get_composio_service, get_tool_registry
-from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
+from app.agents.tools.core.registry import get_tool_registry
+from app.agents.tools.execute.effect import tool_effect
+from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import (
     ACCOUNT_PERSON_KEYS,
@@ -26,8 +27,7 @@ from app.constants.scouts import (
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.vector.catalog_store import get_catalog_store
 from app.helpers.namespace_utils import derive_integration_namespace
-from app.models.subagent_models import Subagent
-from app.services.hil.read_only import is_read_only
+from app.models.execute_models import ToolEffect
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integrations import (
     ConnectedIntegration,
@@ -110,28 +110,6 @@ def _is_external(integration_id: str) -> bool:
     return subagent is None or subagent.managed_by != "internal"
 
 
-async def _composio_tools(subagent: Subagent) -> list[BaseTool]:
-    """Return a Composio toolkit's tools as scout-local copies carrying their Composio tags."""
-    registry = await get_tool_registry()
-    toolkit = await register_composio_subagent_tools(subagent, registry)
-    category = registry.get_category_by_space(subagent.config.tool_space)
-    tools = category.get_tool_objects() if category else []
-    raw = await get_composio_service().get_raw_tools_metadata(
-        tool_kit=toolkit, specific_tools=subagent.config.specific_tools
-    )
-    tags = {entry.slug: list(entry.tags) for entry in raw}
-    return [
-        tool.model_copy(
-            update={
-                "metadata": {**(tool.metadata or {}), COMPOSIO_TAGS_METADATA_KEY: tags[tool.name]}
-            }
-        )
-        if tool.name in tags
-        else tool
-        for tool in tools
-    ]
-
-
 async def integration_tools(user_id: str, integration_id: str) -> list[BaseTool]:
     """Return every tool the integration exposes to this user; raise when none can be reached.
 
@@ -139,11 +117,11 @@ async def integration_tools(user_id: str, integration_id: str) -> list[BaseTool]
     """
     subagent = get_subagent_by_id(integration_id)
     if subagent is not None and subagent.mcp_config is None:
+        registry = await get_tool_registry()
         if subagent.managed_by == "composio":
-            tools = await _composio_tools(subagent)
-        else:
-            category = (await get_tool_registry()).get_category_by_space(subagent.config.tool_space)
-            tools = category.get_tool_objects() if category else []
+            await register_composio_subagent_tools(subagent, registry)
+        category = registry.get_category_by_space(subagent.config.tool_space)
+        tools = category.get_tool_objects() if category else []
     else:
         client = await get_mcp_client(user_id=user_id)
         tools = await client.ensure_connected(integration_id)
@@ -164,18 +142,24 @@ def tool_fingerprint(tools: list[BaseTool]) -> str:
 
 async def scout_tools(user_id: str, integration_id: str) -> ScoutTools:
     tools = await integration_tools(user_id, integration_id)
-    verdicts = await asyncio.gather(*(is_read_only(tool) for tool in tools))
+    effects = await asyncio.gather(*(_effect(user_id, tool.name) for tool in tools))
     return ScoutTools(
         integration_id=integration_id,
         # strict=True only restates that gather answered once per tool, so no input reaches it.
         read_only={
             tool.name: tool
-            for tool, reads in zip(tools, verdicts, strict=True)  # pragma: no mutate
-            if reads
+            for tool, effect in zip(tools, effects, strict=True)  # pragma: no mutate
+            if effect is ToolEffect.READ
         },
         total=len(tools),
         fingerprint=tool_fingerprint(tools),
     )
+
+
+async def _effect(user_id: str, name: str) -> ToolEffect:
+    """Return what the tool the run knows under this name may do; WRITE when it knows none."""
+    resolved = await resolve_tool(user_id, name)
+    return ToolEffect.WRITE if resolved is None else await tool_effect(resolved)
 
 
 async def _index_namespace(integration_id: str) -> str:

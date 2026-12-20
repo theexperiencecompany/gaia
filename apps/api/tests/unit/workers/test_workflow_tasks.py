@@ -67,6 +67,7 @@ from app.models.workflow_models import (
 )
 from app.services.briefing.held import HeldSource
 from app.services.conversation.outcome import EntryOutcome
+from app.services.conversation_service import OpenedConversation
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.links.placeholders import link_placeholder
 from app.services.links.urls import build_url
@@ -185,13 +186,7 @@ def _patch_scheduler(workflow=None):
 
 @pytest.fixture(autouse=True)
 def _no_analytics():
-    """Neutralize the analytics capture on workflow-conversation creation.
-
-    The generation task creates the workflow's conversation via
-    create_system_conversation, which captures chat:conversation_created
-    through capture — the PostHog provider is not registered in this
-    test module's import chain, so the call must be mocked.
-    """
+    """Neutralize the chat:conversation_created capture a workflow's first fire makes; PostHog is not registered here."""
     with patch("app.services.conversation_service.capture"):
         yield
 
@@ -592,7 +587,7 @@ class TestExecuteWorkflowById:
     async def test_manual_execution_does_not_capture_workflow_executed(
         self, ctx, _no_real_analytics
     ):
-        # Manual runs are captured by the run-now endpoint at queue time, so
+        # WorkflowService.execute_workflow captures manual runs at queue time, so
         # the worker must not emit a duplicate event for them.
         workflow = _make_workflow()
         mock_execution = MagicMock()
@@ -1018,8 +1013,7 @@ class TestExecuteWorkflowAsChat:
                     patch(f"app.workers.tasks.workflow_tasks.{name}", new_callable=AsyncMock)
                 )
                 for name in (
-                    "get_or_create_workflow_conversation",
-                    "accept",
+                    "log_in_workflow_conversation",
                     "await_outcome",
                     "seed_run_record",
                     "read_run_record",
@@ -1029,8 +1023,11 @@ class TestExecuteWorkflowAsChat:
             mocks["runtime_ports"] = stack.enter_context(
                 patch("app.workers.tasks.workflow_tasks.runtime_ports")
             )
-            mocks["accept"].return_value.appended.logged.seq = 7
-            mocks["get_or_create_workflow_conversation"].return_value = "conv_wf"
+            accepted = MagicMock()
+            accepted.appended.logged.seq = 7
+            mocks["log_in_workflow_conversation"].return_value = OpenedConversation(
+                "conv_wf", accepted
+            )
             mocks["read_run_record"].return_value = [RecordedCall(tool_name="GMAIL_FETCH")]
             mocks["await_outcome"].return_value = EntryOutcome(
                 settled=_answered("workflow:exec_1"), reply=_shown("Your brief"), work=()
@@ -1060,11 +1057,9 @@ class TestExecuteWorkflowAsChat:
 
     async def test_the_fire_is_logged_with_everything_its_turn_needs(self, boundaries) -> None:
         await self._run({"type": "gmail", "workflow_delivery": WorkflowDelivery.SILENT})
-        boundaries["get_or_create_workflow_conversation"].assert_awaited_once_with(
-            workflow_id="wf_morning", user_id=USER_ID, workflow_title="Morning Briefing"
-        )
-        assert boundaries["accept"].await_args.args[1:3] == ("conv_wf", USER_ID)
-        fired: WorkflowFired = boundaries["accept"].await_args.args[3]
+        workflow, user_id, fired = boundaries["log_in_workflow_conversation"].await_args.args
+        assert (workflow.id, user_id) == ("wf_morning", USER_ID)
+        assert isinstance(fired, WorkflowFired)
         assert fired.id == "workflow:exec_1"
         assert fired.run.workflow == build_selected_workflow_data(self._make_workflow())
         assert (fired.run.execution_id, fired.run.timezone) == ("exec_1", "Europe/Paris")
@@ -1078,18 +1073,17 @@ class TestExecuteWorkflowAsChat:
         await execute_workflow_as_chat(
             workflow, AuthenticatedUser(user_id=USER_ID), {}, execution_id="exec_1"
         )
-        fired: WorkflowFired = boundaries["accept"].await_args.args[3]
+        fired: WorkflowFired = boundaries["log_in_workflow_conversation"].await_args.args[2]
         assert fired.run.trigger.workflow_delivery is WorkflowDelivery.BRIEF
 
     async def test_the_wait_reads_the_same_log_the_fire_was_appended_to(self, boundaries) -> None:
         await self._run()
         ports = boundaries["runtime_ports"].return_value
-        assert boundaries["accept"].await_args.args[0] is ports
         assert boundaries["await_outcome"].await_args.args == (
             ports.log,
             "conv_wf",
             USER_ID,
-            boundaries["accept"].return_value.appended.logged,
+            boundaries["log_in_workflow_conversation"].return_value.accepted.appended.logged,
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
 
@@ -1118,16 +1112,20 @@ class TestExecuteWorkflowAsChat:
                 close=close,
             )
 
-        logged = [call.args[3] for call in boundaries["accept"].await_args_list]
+        logged = [
+            call.args[2] for call in boundaries["log_in_workflow_conversation"].await_args_list
+        ]
         assert not any(isinstance(entry, StopRequested) for entry in logged)
         handed.assert_awaited_once_with(wait.return_value)
-        fired: WorkflowFired = boundaries["accept"].await_args_list[0].args[3]
+        fired: WorkflowFired = boundaries["log_in_workflow_conversation"].await_args_list[0].args[2]
         assert wait.call_args.kwargs == {
             "workflow_id": "wf_morning",
             "user_id": USER_ID,
             "execution_id": "exec_1",
             "conversation_id": "conv_wf",
-            "fired": boundaries["accept"].return_value.appended.logged,
+            "fired": boundaries[
+                "log_in_workflow_conversation"
+            ].return_value.accepted.appended.logged,
             "run": fired.run,
             "trigger_type": "manual",
             "close": close,
@@ -1136,7 +1134,7 @@ class TestExecuteWorkflowAsChat:
 
     async def test_the_record_is_seeded_before_the_fire(self, boundaries) -> None:
         order = MagicMock()
-        for name in ("seed_run_record", "accept"):
+        for name in ("seed_run_record", "log_in_workflow_conversation"):
             order.attach_mock(boundaries[name], name)
         await execute_workflow_as_chat(
             self._make_workflow(),
@@ -1145,7 +1143,10 @@ class TestExecuteWorkflowAsChat:
             execution_id="exec_1",
             replayed=[RecordedCall(tool_name="REPLAYED")],
         )
-        assert [c[0] for c in order.mock_calls] == ["seed_run_record", "accept"]
+        assert [c[0] for c in order.mock_calls] == [
+            "seed_run_record",
+            "log_in_workflow_conversation",
+        ]
         boundaries["seed_run_record"].assert_awaited_once_with(
             "exec_1", [RecordedCall(tool_name="REPLAYED")]
         )
@@ -1216,6 +1217,32 @@ def _shown(text: str) -> Reply:
 
 class TestWorkflowNotificationSenders:
     """Tests for the workflow completion/failure notification senders."""
+
+    async def test_a_run_result_goes_to_the_workflows_own_channel_and_the_inbox(self) -> None:
+        with (
+            patch(
+                "app.services.workflow.notifications.notification_service",
+            ) as mock_notif,
+            patch("app.services.workflow.notifications.capture"),
+        ):
+            mock_notif.notify = AsyncMock(
+                return_value=Notified(record=MagicMock(channels=[]), target=None)
+            )
+            await notify_workflow_result(
+                workflow_id="wf_1",
+                workflow_title="Daily PostHog Metrics Report",
+                user_id=USER_ID,
+                run=WorkflowRunResult(
+                    execution_id="exec_9",
+                    conversation_id="conv_xyz",
+                    text="DAU 120",
+                    message_class=ProactiveMessageClass.ROUTINE,
+                    channel=NotificationChannel.WHATSAPP,
+                ),
+            )
+
+        (notif_req,) = mock_notif.notify.call_args.args
+        assert [c.channel_type for c in notif_req.channels] == ["inapp", "whatsapp"]
 
     async def test_a_run_result_is_one_notification_keyed_by_its_execution(self) -> None:
         """The inbox gets a short heads-up with a link; a chat app gets the result itself."""
@@ -1341,6 +1368,7 @@ class TestRunResultRoutesByDelivery:
         wf.id = "wf_1"
         wf.user_id = USER_ID
         wf.title = "Morning Briefing"
+        wf.delivery_channel = None
         return wf
 
     async def _route(
@@ -2230,7 +2258,7 @@ class TestTheByIdTaskThreadsItsIdsThrough:
     async def test_an_unstamped_context_reads_as_a_manual_fire_and_is_not_captured(
         self, _no_real_analytics
     ):
-        """A manual fire is captured by the run-now endpoint at queue time, so capturing it again here would double-count every hand-run workflow."""
+        """WorkflowService.execute_workflow captures a manual run at queue time, so capturing it again here would double-count every hand-run workflow."""
         workflow = _make_workflow()
         seams = _FirePatches(workflow)
 

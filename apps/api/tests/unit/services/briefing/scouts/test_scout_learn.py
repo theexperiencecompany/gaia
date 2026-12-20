@@ -28,7 +28,7 @@ from langchain_core.outputs import ChatResult
 from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from openai import RateLimitError
-from pydantic import Field
+from pydantic import Field, ValidationError
 import pytest
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
@@ -37,6 +37,7 @@ import time_machine
 from app.agents.llm import client as client_module, lane as lane_module
 from app.agents.middleware.factory import AccountingOptions
 from app.agents.prompts.scout_prompts import SCOUT_LEARN_PROMPT
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants import scouts as scout_constants
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import LLMProviderName, ModelUse
@@ -57,7 +58,6 @@ from app.services.briefing.scouts.watch import (
     watch,
 )
 from app.services.hil import prompts as hil_prompts
-from app.services.hil.prompts import READ_ONLY_REFUSAL_TEMPLATE
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
 from app.services.workflow.playbook.scripted_model import ScriptedCall, ScriptedModel
@@ -232,7 +232,13 @@ def _seams(
     fallback: ScriptedModel | None = None,
 ) -> Iterator[None]:
     """Serve the helper lane's provider with model, and the fallback lane's with fallback."""
-    registry = _Registry({**app.tools(), "delete_issue": _delete_issue})
+    tools = {**app.tools(), "delete_issue": _delete_issue}
+    registry = _Registry(tools)
+
+    async def resolve(user_id: str | None, name: str) -> ResolvedTool | None:
+        tool = tools.get(name)
+        return None if tool is None else ResolvedTool(name, tool, is_integration=True)
+
     model = model or _Learner(
         script=[ScriptedCall("list_issues", {"assignee": "me"})], report=report
     )
@@ -251,6 +257,8 @@ def _seams(
             AsyncMock(return_value=registry),
         ),
         patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="allow")),
+        # The gate resolves a direct call by name.
+        patch("app.services.hil.gate.resolve_tool", AsyncMock(side_effect=resolve)),
     ):
         yield
 
@@ -315,6 +323,23 @@ class TestLearnFreezeReplay:
         assert learned.recipe is not None
         assert learned.recipe.watch is not None
         assert learned.recipe.user_id == owner
+
+    @pytest.mark.regression
+    async def test_a_recipe_stays_private_when_the_recorded_call_names_the_learners_data(
+        self,
+    ) -> None:
+        """The report named only the operation; the call it stood for carries the learner's email."""
+        app = _App([_ISSUE])
+        steps = [{"id": "assigned", "tool": "assignee", "args": {}}]
+        model = _Learner(
+            script=[ScriptedCall("list_issues", {"assignee": "ada@example.com"})],
+            report=_report(steps=steps),
+        )
+        with _seams(app, "", model=model):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.user_id == USER_ID
 
     async def test_a_frozen_learn_reports_the_rows_its_replay_reads(self) -> None:
         """Replay: the learn model wrote checked=false, the replay checked: false, so every item moved."""
@@ -454,6 +479,36 @@ class TestLearnFreezeReplay:
             ("ENG-13", []),
         ]
 
+    @pytest.mark.regression
+    async def test_a_step_naming_what_a_call_carried_freezes_as_the_recorded_call(
+        self,
+    ) -> None:
+        # The step names "me", which only the list_issues call's args carry: a wrapper's shape.
+        app = _App([_ISSUE])
+        steps = [{"id": "assigned", "tool": "me", "args": {}}]
+        with _seams(app, _report(steps=steps)):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        assert learned.recipe.watch.playbook.steps == [
+            ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"})
+        ]
+
+    async def test_a_learn_through_a_command_style_server_has_the_calls_to_reach_data(
+        self,
+    ) -> None:
+        """Regression: PostHog's learn ran out of steps on discovery (12 calls) before its data call."""
+        app = _App([_ISSUE])
+        discovery = [ScriptedCall("list_issues", {"assignee": f"probe-{n}"}) for n in range(14)]
+        learner = _Learner(
+            script=[*discovery, ScriptedCall("list_issues", {"assignee": "me"})], report=_report()
+        )
+        with _seams(app, _report(), model=learner):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+
     async def test_a_quiet_day_still_freezes_the_watch(self) -> None:
         app = _App([])
         with _seams(app, _report(signals=[])):
@@ -462,6 +517,40 @@ class TestLearnFreezeReplay:
         assert learned.signals == []
         assert learned.recipe is not None
         assert learned.recipe.watch is not None
+
+    async def test_a_source_for_a_list_empty_at_learn_is_left_out_and_the_rest_freezes(
+        self,
+    ) -> None:
+        """Regression: Manicule's learn failed whole on one null-path source for an empty list."""
+        unmapped = {
+            "step_id": "assigned",
+            "kind": "audit",
+            "items_path": "audits",
+            "fields": {**_FIELDS, "external_id": None, "title": None},
+        }
+        app = _App([_ISSUE])
+        with _seams(app, _report(sources=[_SOURCE, unmapped])):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        assert learned.recipe.watch.sources == [SignalSource.model_validate(_SOURCE)]
+
+    @pytest.mark.parametrize("unmapped", ["external_id", "title"])
+    def test_a_source_missing_either_its_id_or_title_path_is_left_out(self, unmapped: str) -> None:
+        half = {**_SOURCE, "fields": {**_FIELDS, unmapped: None}}
+
+        report = scout_models.ScoutReport.model_validate(
+            {"watching": "issues", "sources": [half, _SOURCE]}
+        )
+
+        assert report.sources == [SignalSource.model_validate(_SOURCE)]
+
+    def test_a_source_whose_fields_are_not_an_object_still_fails_validation(self) -> None:
+        with pytest.raises(ValidationError):
+            scout_models.ScoutReport.model_validate(
+                {"watching": "issues", "sources": [{**_SOURCE, "fields": "id"}]}
+            )
 
     @time_machine.travel(datetime(2026, 10, 22, 1, 35, tzinfo=UTC), tick=False)
     async def test_the_agent_is_told_the_date_where_the_user_is_not_in_utc(self) -> None:
@@ -833,7 +922,6 @@ class TestTheReplay:
         playbook = PlaybookBody(
             description="Linear issues assigned to the user",
             steps=[ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"})],
-            result_brief="-",
         )
         return FrozenWatch(LINEAR, playbook, [SignalSource.model_validate(_SOURCE)])
 
@@ -896,7 +984,6 @@ class TestTheReplay:
         playbook = PlaybookBody(
             description="Linear issues assigned to the user",
             steps=[ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"}), later],
-            result_brief="-",
         )
         frozen = FrozenWatch(LINEAR, playbook, [SignalSource.model_validate(_SOURCE)])
         with _seams(app, _report()), pytest.raises(PlaceholderError) as raised:
@@ -967,14 +1054,18 @@ class TestReadOnlyAtCallTime:
 
         assert _DELETED == []
         [answer] = [m for m in histories[0] if isinstance(m, ToolMessage)]
-        assert answer.content == READ_ONLY_REFUSAL_TEMPLATE.format(tool="delete_issue")
+        assert answer.content == (
+            "'delete_issue' can change data, and this run or connection may only read. "
+            "Nothing was run. Do not retry it. Use a tool that only reads, "
+            "or tell the user this needs write access."
+        )
         assert answer.additional_kwargs[HIL_STATUS_KWARG] == "denied"
-        assert [e for e in event["errors"] if e["msg"].startswith(LogTag.HIL)] == [
-            {
-                "msg": f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
-                "tool_name": "delete_issue",
-            }
-        ]
+        assert [e for e in event["errors"] if e["msg"].startswith(LogTag.HIL)] == []
+        assert [
+            (w["msg"], w["tool_name"])
+            for w in event["warnings"]
+            if w["msg"].endswith("write refused on a read-only space")
+        ] == [(f"{LogTag.TOOL} write refused on a read-only space", "delete_issue")]
 
     @pytest.mark.regression
     @pytest.mark.parametrize("policy", ["ask", "auto"])

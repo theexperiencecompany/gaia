@@ -8,14 +8,10 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.hil import HIL_JEV_ANSWER_LINE, HIL_JEV_ANSWER_QUESTION_KEY
-from app.constants.waits import IRREVERSIBLE_CONFIRM_WINDOW, WaitCondition, WaiterKind
+from app.constants.waits import WaitCondition, WaiterKind
 from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
 from app.models.wait_models import WaitDocument
-from app.services.hil.question_reply import (
-    answers_question,
-    confirms_irreversible,
-    question_answered_in_chat,
-)
+from app.services.hil.question_reply import answers_question, question_answered_in_chat
 from tests.factories import stable_object_id
 
 MODULE = "app.services.hil.question_reply"
@@ -124,24 +120,3 @@ class TestInChat:
             assert await question_answered_in_chat(USER, "chat", "the tasks one") is None
 
         classifier.assert_not_awaited()
-
-
-class TestAnIrreversibleConfirmation:
-    def test_a_fresh_standalone_yes_confirms_up_to_the_end_of_the_window(self) -> None:
-        assert confirms_irreversible(_question(), "yes", NOW) is True
-        last = _question().created_at + IRREVERSIBLE_CONFIRM_WINDOW
-        assert confirms_irreversible(_question(), "yes", last) is True
-
-    @pytest.mark.parametrize(
-        ("message", "at"),
-        [
-            ("yes", NOW + IRREVERSIBLE_CONFIRM_WINDOW),
-            ("yes, and the archive too", NOW),
-            ("yes 2", NOW),
-            ("no", NOW),
-        ],
-        ids=["late", "not-standalone", "names-another", "a-no"],
-    )
-    def test_anything_else_is_refused(self, message: str, at: datetime) -> None:
-        """The old gate honoured any dispatch within an hour; the yes must be plain and fresh."""
-        assert confirms_irreversible(_question(), message, at) is False

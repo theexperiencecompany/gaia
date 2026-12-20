@@ -11,10 +11,13 @@ API_HOST_LABEL: Final[str] = "api"
 #: The flag an app sets on an archived item or on what holds it (GitHub: repository.archived).
 ARCHIVED_KEY: Final[str] = "archived"
 
-#: Graph steps a learn run may take; each tool call costs two (the model turn and the call).
-SCOUT_LEARN_RECURSION_LIMIT: Final[int] = 24
-#: Wall clock a learn run gets before it is abandoned as a skipped scout.
-SCOUT_LEARN_TIMEOUT: Final = timedelta(seconds=120)
+#: Graph steps a learn run may take; each tool call costs two (the model turn and the call). A
+#: command-style server (one tool running every operation) needs search, info, then call per
+#: read: PostHog's learn reached its data on its 13th call. Spend and wall clock still bound it.
+SCOUT_LEARN_RECURSION_LIMIT: Final[int] = 40
+#: Wall clock a learn run gets before it is abandoned as a skipped scout; PostHog's 16-call learn
+#: took 95 s.
+SCOUT_LEARN_TIMEOUT: Final = timedelta(seconds=180)
 #: Wall clock one scout gets, learn or replay, before it is skipped so the next scout still runs.
 SCOUT_TURN_TIMEOUT: Final = timedelta(minutes=5)
 #: Scouts one brief runs at once; each holds an app connection, so the rest wait their turn.
@@ -45,8 +48,9 @@ SCOUT_TOOL_QUERY: Final[str] = (
 SCOUT_LEARN_SAMPLE_ROWS: Final[int] = 5
 #: Longest text value a learn run's model sees inside a sampled result.
 SCOUT_LEARN_SAMPLE_TEXT_CHARS: Final[int] = 300
-#: Longest result a learn run's model sees when it is not JSON.
-SCOUT_LEARN_SAMPLE_CHARS: Final[int] = 8000
+#: Longest result a learn run's model sees when it is not JSON. A server's own guide must fit in
+#: one call (PostHog's is 30,718 chars); cut shorter, the learn spends its calls paging it.
+SCOUT_LEARN_SAMPLE_CHARS: Final[int] = 32_000
 
 #: Longest one criterion a scout keeps; a learn run's longer text is cut, never stored whole.
 SCOUT_CRITERION_MAX_CHARS: Final[int] = 200
@@ -75,6 +79,9 @@ BASELINE_VERB_RANKS: Final[tuple[frozenset[str], ...]] = (
     frozenset({"search", "find", "query"}),
     frozenset({"get", "fetch", "read", "retrieve"}),
 )
+#: What a baseline call sends for a required plain-text argument, often a server's "why you are
+#: calling" note: the call is GAIA reading the app for the user's brief.
+BASELINE_CALL_REASON: Final[str] = "Read what is new in this account for the user's daily brief"
 #: The step a baseline read replays its one call as.
 BASELINE_STEP_ID: Final[str] = "baseline"
 #: How much of a baseline call's text answer (an MCP tool's failure) the skip keeps as its reason.
@@ -151,9 +158,6 @@ PERSON_NAME_KEYS: Final[tuple[str, ...]] = (
 ACCOUNT_PERSON_KEYS: Final[frozenset[str]] = frozenset({"email", "username", "user_id"})
 #: Keys an app identifies a person object by, beyond its name: the user is matched on these too.
 PERSON_ID_KEYS: Final[tuple[str, ...]] = ("id", "user_id", "login", "username", "email")
-
-#: Stored as a scout playbook's result brief: a scout is never narrated.
-SCOUT_RESULT_BRIEF: Final[str] = "Replayed without narration; its items become brief signals."
 
 #: What a learn run's graph is metered and logged as.
 SCOUT_AGENT_NAME: Final[str] = "brief_scout"

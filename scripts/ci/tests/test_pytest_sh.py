@@ -268,11 +268,13 @@ def test_flaky(tmp_path_factory):
 """
 
 
-def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.CompletedProcess[str]:
+def _flake_gate_on(
+    tmp_path: Path, test_body: str, event: str, **env_extra: str
+) -> subprocess.CompletedProcess[str]:
     tests = tmp_path / "suite"
     tests.mkdir()
     (tests / "test_it.py").write_text(test_body)
-    env = dict(os.environ)
+    env = {**os.environ, **env_extra}
     if event:
         env["GITHUB_EVENT_NAME"] = event
     return subprocess.run(
@@ -298,7 +300,7 @@ def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.Com
 
 @pytest.mark.parametrize(
     ("event", "expected"),
-    [("pull_request", 1), ("workflow_dispatch", 1), ("", 1), ("merge_group", 0), ("push", 0)],
+    [("pull_request", 1), ("merge_group", 0), ("push", 0)],
 )
 def test_a_test_that_passes_only_on_its_rerun_fails_the_lane_on_a_pr(
     tmp_path: Path, event: str, expected: int
@@ -307,6 +309,28 @@ def test_a_test_that_passes_only_on_its_rerun_fails_the_lane_on_a_pr(
     result = _flake_gate_on(tmp_path, FLAKY_TEST, event)
     assert result.returncode == expected, result.stdout + result.stderr
     assert "FLAKY" in result.stderr
+
+
+def test_the_flake_gate_reports_the_test_that_passed_only_on_its_rerun(tmp_path: Path) -> None:
+    report = tmp_path / "flaky.json"
+
+    result = _flake_gate_on(tmp_path, FLAKY_TEST, "merge_group", FLAKE_REPORT=str(report))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    (flaky,) = json.loads(report.read_text())
+    assert flaky["nodeid"].endswith("test_it.py::test_flaky")
+    assert "AssertionError: first run" in flaky["traceback"]
+
+
+def test_the_flake_gate_reports_no_flaky_test_for_a_clean_run(tmp_path: Path) -> None:
+    report = tmp_path / "flaky.json"
+
+    result = _flake_gate_on(
+        tmp_path, "def test_ok():\n    pass\n", "merge_group", FLAKE_REPORT=str(report)
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(report.read_text()) == []
 
 
 def test_a_test_that_fails_twice_is_a_genuine_failure(tmp_path: Path) -> None:
@@ -417,27 +441,6 @@ def test_a_failure_its_retry_repeats_still_ejects_the_group(tmp_path: Path) -> N
     verdict = _verdicts(tmp_path)["test-python/unit-a"]
     assert verdict["status"] == "fail"
     assert _messages(verdict) == ["FAILED AGAIN ON RETRY tests.test_state::test_worker_state"]
-
-
-def test_regression_proof_proves_a_module_marked_through_pytestmark(tmp_path: Path) -> None:
-    """The lane's own advice names pytestmark, yet a decorator grep skipped such a file."""
-    root = _repo(tmp_path)
-    (root / "apps" / "api" / "tests" / "test_pinned.py").write_text(
-        "import pytest\n\npytestmark = pytest.mark.regression\n\n\ndef test_bug():\n    assert True\n"
-    )
-    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
-    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "pin")
-    subprocess.run(
-        ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "regression-proof", "HEAD~1"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    # The fixture has no API venv, so the run stops after selection; what matters is that it got there.
-    verdict = _verdicts(tmp_path).get("regression-proof", {})
-    assert verdict.get("status") != "skip", verdict
 
 
 PINNED_TEST = (
@@ -728,6 +731,27 @@ def test_regression_proof_syncs_no_base_venv_when_no_regression_test_is_new(
     assert not calls.exists(), calls.read_text()
 
 
+def test_regression_proof_reads_a_moved_test_file_against_its_base_copy(tmp_path: Path) -> None:
+    """A module rename moved its regression tests into a file under half like the old one.
+
+    git's default 50% rename cut missed it, so every moved regression test read as new and the
+    lane tried to prove it on a base that cannot import the renamed module.
+    """
+    pinned = "import pytest\n\n\n@pytest.mark.regression\ndef test_bug():\n    assert True\n"
+    added = "".join(f"\n\ndef test_new_{n}():\n    assert {n} == {n}\n" for n in range(2))
+    root = _base_and_head(
+        tmp_path,
+        {"tests/test_reader.py": pinned + added},
+        base_files={"tests/test_extract.py": pinned},
+    )
+    (root / "apps" / "api" / "tests" / "test_extract.py").unlink()
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qa", "--amend", "--no-edit")
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "skip"
+
+
 def test_regression_proof_installs_the_base_playwrights_chromium_for_a_render_test(
     tmp_path: Path,
 ) -> None:
@@ -751,27 +775,6 @@ def test_regression_proof_installs_the_base_playwrights_chromium_for_a_render_te
     assert "-m playwright install chromium-headless-shell" in call, call
     assert call.split()[0].endswith("/.venv/bin/python"), call
     assert not call.startswith(str(root / ".venv")), call
-
-
-def test_regression_proof_leaves_the_browser_alone_for_a_test_that_needs_none(
-    tmp_path: Path,
-) -> None:
-    root = _base_and_head(
-        tmp_path,
-        {"../../uv.lock": "head lock\n", "tests/unit/test_a.py": PROVEN_ON_BASE},
-        base_files={"../../uv.lock": "base lock\n"},
-    )
-    browser_calls = tmp_path / "browser-calls"
-    result, _ = _prove_on_base(
-        tmp_path,
-        root,
-        uv_stub=RECORDING_LOCK_UV_STUB,
-        UV_CALLS=str(tmp_path / "uv-calls"),
-        BROWSER_CALLS=str(browser_calls),
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert not browser_calls.exists()
 
 
 GREEN_ON_BASE = (
@@ -837,15 +840,45 @@ def test_regression_proof_installs_the_base_node_modules_when_the_checkout_has_t
     assert "install --frozen-lockfile --prefer-offline --store-dir /store/v10" in call, call
 
 
-def test_regression_proof_runs_pytest_once_when_every_file_imports_on_base(
-    tmp_path: Path,
-) -> None:
-    root = _base_and_head(
-        tmp_path,
-        {"tests/unit/test_a.py": PROVEN_ON_BASE, "tests/unit/test_b.py": PROVEN_ON_BASE},
+def _files(root: Path, test_files: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "files", "--validate-only"],
+        cwd=root,
+        env={**os.environ, "TEST_FILES": test_files},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
-    result, starts = _prove_on_base(tmp_path, root)
 
+
+@pytest.mark.parametrize("test_files", ["tests/test_x.py", "apps/api/tests/test_x.py", "tests"])
+def test_files_accepts_paths_under_apps_api_tests_with_either_prefix(
+    tmp_path: Path, test_files: str
+) -> None:
+    result = _files(_repo(tmp_path), test_files)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
-    assert starts == 1
+    assert "test-remote: 1 path(s)" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_files",
+    [
+        "",
+        "tests/missing.py",
+        "tests/../pytest.ini",
+        "tests/test_x.py;id",
+        "tests/test_x.py::test_x",
+        "tests/*.py",
+        "-k=x",
+        "scripts/ci/pytest.sh",
+        "tests/test_x.py $(id)",
+    ],
+)
+def test_files_refuses_anything_that_is_not_an_existing_test_path(
+    tmp_path: Path, test_files: str
+) -> None:
+    """The list reaches pytest as arguments, so a flag, node id or glob must fail loudly."""
+    result = _files(_repo(tmp_path), test_files)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "test-remote" in result.stderr

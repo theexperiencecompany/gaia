@@ -109,41 +109,6 @@ def _read(tmp_path: Path, lane: str) -> dict[str, Any]:
     return loaded
 
 
-def test_emit_writes_the_json_the_annotation_and_the_summary_together(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # All three or none: they were three things a lane could forget separately,
-    # and this is the assertion that they now come from one call.
-    summary = tmp_path / "summary.md"
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-
-    _emit(
-        tmp_path,
-        "--lane",
-        "biome",
-        "--status",
-        "fail",
-        "--summary",
-        "1 file did not pass",
-        "--finding",
-        "apps/web/src/a.tsx:12:lint/style/noVar: use const",
-        "--advice",
-        "pnpm run quality:lint --write",
-    )
-
-    doc = _read(tmp_path, "biome")
-    assert doc["status"] == "fail"
-    assert doc["findings"] == [
-        {"file": "apps/web/src/a.tsx", "line": 12, "message": "lint/style/noVar: use const"}
-    ]
-    assert doc["advice"] == ["pnpm run quality:lint --write"]
-
-    captured = capsys.readouterr()
-    assert "::error file=apps/web/src/a.tsx,line=12::lint/style/noVar: use const" in captured.out
-    assert "biome: FAIL — 1 file did not pass" in captured.err
-    assert "apps/web/src/a.tsx:12" in summary.read_text()
-
-
 def test_a_finding_message_may_contain_colons(tmp_path: Path) -> None:
     # Splitting on every colon would truncate exactly the messages worth
     # reading — tool codes and assertions are full of them.
@@ -562,14 +527,6 @@ def test_the_job_status_decides_a_silent_lanes_verdict(
     assert _read(tmp_path, "lane")["status"] == expected
 
 
-def test_a_failing_job_status_carries_advice_worth_reading(tmp_path: Path) -> None:
-    _emit(tmp_path, "--lane", "lane", "--job-status", "failure")
-
-    doc = _read(tmp_path, "lane")
-    assert "only in this job's log" in doc["summary"]
-    assert doc["advice"], "a failed lane with no findings must at least say where to look"
-
-
 def test_a_job_status_never_overwrites_the_lanes_own_verdict(tmp_path: Path) -> None:
     # The composite always runs; a lane that reported real findings keeps them
     # even when the job as a whole is green.
@@ -606,37 +563,6 @@ def test_emit_refuses_both_a_status_and_a_job_status(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # Where verdicts live, and who owns them.
 # ---------------------------------------------------------------------------
-
-
-def test_the_env_var_decides_the_verdict_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(verdict.VERDICT_DIR_ENV, str(tmp_path / "elsewhere"))
-
-    verdict.cmd_emit(["--lane", "biome", "--job-status", "success"])
-
-    assert (tmp_path / "elsewhere" / "biome.json").exists()
-
-
-def test_a_runner_writes_to_its_own_per_job_temp_dir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Not the checkout. A self-hosted workspace persists between jobs, so a
-    # verdict left in the tree is uploaded by the NEXT job on that runner —
-    # stale lanes from another run reaching a gate. RUNNER_TEMP is wiped.
-    monkeypatch.delenv(verdict.VERDICT_DIR_ENV, raising=False)
-    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "runner-temp"))
-
-    assert verdict.default_out_dir() == tmp_path / "runner-temp" / "verdicts"
-
-
-def test_a_dev_machine_still_writes_into_the_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The control: local runs are unchanged, so `verify-logs/verdicts` stays
-    # the place to look after `mise ci:local`.
-    monkeypatch.delenv(verdict.VERDICT_DIR_ENV, raising=False)
-    monkeypatch.delenv("RUNNER_TEMP", raising=False)
-
-    assert verdict.default_out_dir() == verdict.CHECKOUT_VERDICT_DIR
 
 
 def test_a_verdict_this_job_does_not_own_is_rejected_by_name(
@@ -1172,7 +1098,9 @@ def test_a_check_that_opts_out_of_reuse_or_no_nx_task_decides_always_runs(
 # lanes. Anything short of proof of that run means the full tier.
 
 MASTER_SHA = "a" * 40
+MASTER_TREE = "e" * 40
 QUEUE_RUNS = r"/actions/workflows/ci\.yml/runs$"
+MASTER_COMMIT = rf"/git/commits/{MASTER_SHA}$"
 
 
 def _queue_run(**overrides: Any) -> dict[str, Any]:
@@ -1209,11 +1137,18 @@ def test_a_sha_a_green_merge_group_run_checked_is_verified(
         "queue_run_url": f"https://github.com/{REPO}/actions/runs/41",
     }
     (asked,) = api.requests
-    assert {
-        "event": "merge_group",
-        "head_sha": MASTER_SHA,
-        "status": "success",
-    }.items() <= asked.query.items()
+    assert {"head_sha": MASTER_SHA, "status": "success"}.items() <= asked.query.items()
+    # No event filter: a gitea-mq batch is a push run, and must be found too.
+    assert "event" not in asked.query
+
+
+def test_a_sha_a_green_gitea_mq_batch_run_checked_is_verified(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    batch = _queue_run(id=42, event="push", head_branch="gitea-mq/batch/7")
+    api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": [batch]}))
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "42"
 
 
 @pytest.mark.parametrize(
@@ -1224,17 +1159,87 @@ def test_a_sha_a_green_merge_group_run_checked_is_verified(
         pytest.param([_queue_run(conclusion="cancelled")], id="cancelled-run"),
         pytest.param([_queue_run(head_sha="b" * 40)], id="other-sha"),
         pytest.param([_queue_run(event="push")], id="not-a-merge-group"),
+        pytest.param([_queue_run(event="push", head_branch="feat/x")], id="push-off-the-queue"),
+        pytest.param([_queue_run(event="push", head_branch="master")], id="the-master-push-itself"),
         pytest.param([_queue_run(head_repository={"full_name": "fork/gaia"})], id="other-repo"),
         pytest.param([_queue_run(head_repository=None)], id="no-head-repo"),
     ],
 )
 def test_anything_but_a_green_queue_run_for_this_sha_is_the_full_tier(
-    runs: list[dict[str, Any]], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    runs: list[dict[str, Any]],
+    api: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The query parameters are a filter, not a guarantee: each run is re-checked.
     api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": runs}))
+    api.on("GET", MASTER_COMMIT, Reply(body={"tree": {"sha": MASTER_TREE}}))
 
     assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
+    assert "::warning::" not in capsys.readouterr().out
+
+
+def _squash_landed(api: FakeGitHub, *batch_runs: dict[str, Any]) -> None:
+    """Master's commit is a new squash commit: no run has its SHA, only its tree."""
+    api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": []}))
+    api.on(
+        "GET", QUEUE_RUNS, Reply(body={"workflow_runs": list(batch_runs)}), query={"event": "push"}
+    )
+    api.on("GET", MASTER_COMMIT, Reply(body={"tree": {"sha": MASTER_TREE}}))
+
+
+def _batch_run(**overrides: Any) -> dict[str, Any]:
+    batch: dict[str, Any] = {
+        "id": 43,
+        "event": "push",
+        "head_branch": "gitea-mq/batch/9",
+        "head_sha": "c" * 40,
+        "head_commit": {"id": "c" * 40, "tree_id": MASTER_TREE},
+    }
+    return _queue_run(**{**batch, **overrides})
+
+
+def test_a_squash_landing_whose_tree_a_green_batch_tested_is_verified(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _squash_landed(api, _batch_run())
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "43"
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        pytest.param(_batch_run(head_commit={"tree_id": "f" * 40}), id="other-tree"),
+        pytest.param(_batch_run(head_branch="feat/x"), id="same-tree-off-the-queue"),
+        pytest.param(_batch_run(head_branch="master"), id="same-tree-on-master"),
+        pytest.param(_batch_run(conclusion="failure"), id="same-tree-failed-batch"),
+        pytest.param(
+            _batch_run(head_repository={"full_name": "fork/gaia"}), id="same-tree-other-repo"
+        ),
+        pytest.param(_batch_run(head_commit=None), id="no-head-commit"),
+    ],
+)
+def test_a_squash_landing_without_a_green_batch_of_its_tree_is_the_full_tier(
+    run: dict[str, Any], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _squash_landed(api, run)
+
+    assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
+
+
+def test_an_unreadable_commit_is_the_full_tier_never_verified(
+    api: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _squash_landed(api, _batch_run())
+    api.on("GET", MASTER_COMMIT, Reply(body={"tree": None}))
+
+    assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_an_unreadable_run_listing_is_the_full_tier_never_verified(

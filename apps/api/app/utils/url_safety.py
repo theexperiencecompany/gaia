@@ -32,6 +32,10 @@ HTTP_SCHEMES = ("http", "https")
 ResponseOpener = Callable[[str], AbstractAsyncContextManager[httpx.Response]]
 
 
+class DnsResolutionFailed(ValueError):
+    """The host's name did not resolve: an outage to retry, unlike a refused address."""
+
+
 def _parse_http_host_port(url: str) -> tuple[str, int]:
     # Parsed with httpx.URL — the same parser the outbound connection uses —
     # so the validated host can't diverge from the dialed host (a
@@ -120,7 +124,7 @@ async def assert_endpoint_url_allowed(url: str, *, allow_private: bool) -> None:
     try:
         addresses = await asyncio.to_thread(_resolve, host, port)
     except OSError as e:
-        raise ValueError(f"DNS resolution failed: {e}") from e
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     for address in addresses:
         _assert_ip_allowed(ipaddress.ip_address(address), allow_private=allow_private)
 
@@ -188,7 +192,7 @@ async def assert_may_carry_credentials(url: str) -> None:
                 ipaddress.ip_address(a) for a in await asyncio.to_thread(_resolve, host, port)
             ]
         except OSError as e:
-            raise ValueError(f"DNS resolution failed: {e}") from e
+            raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     if not all(_is_local_network(address) for address in addresses):
         raise CredentialsNeedHttpsError
 
@@ -224,7 +228,7 @@ def assert_public_http_url_sync(url: str) -> None:
     try:
         addresses = _resolve(host, port)
     except OSError as e:
-        raise ValueError(f"DNS resolution failed: {e}") from e
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     for address in addresses:
         _assert_ip_public(ipaddress.ip_address(address))
 
@@ -244,7 +248,7 @@ async def resolve_public_addresses(host: str, port: int) -> list[str]:
     try:
         addresses = await asyncio.to_thread(_resolve, host, port)
     except OSError as e:
-        raise ValueError(f"DNS resolution failed: {e}") from e
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     if not addresses:
         raise ValueError(f"DNS resolution returned no addresses for {host}")
     for address in addresses:

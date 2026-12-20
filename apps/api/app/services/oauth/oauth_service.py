@@ -35,10 +35,6 @@ from app.services.integrations.user_integration_status import publish_connected
 from app.services.onboarding.intelligence_job import enqueue_gmail_personalization
 from app.services.system_workflows.provisioner import provision_system_workflows
 from app.services.todos.inbox_desk import queue_inbox_desk_provision
-from app.services.workflow.integration_pause import (
-    resume_watches_for_connected_account,
-    resume_workflows_for_reconnected_integration,
-)
 from app.services.workspace_sync import schedule_user_provision
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -346,30 +342,19 @@ async def handle_oauth_connection(
             account=connected.account,
             newly_connected=connected.outcome is not AccountConnectOutcome.ALREADY_CONNECTED,
             reconnected=connected.outcome is AccountConnectOutcome.RECONNECTED,
+            # Workflows bind to the primary, so only its return can unblock them.
+            primary_live=connected.primary_changed or connected.primary_restored,
         )
     )
 
     if integration_config.associated_triggers:
         _setup_account_triggers(user_id, integration_config, connected, background_tasks)
-        # Any account coming back revives the todo watches its death paused.
-        background_tasks.add_task(
-            resume_watches_for_connected_account,
-            user_id,
-            integration_config.id,
-            connected.account.id,
-        )
 
     # Personalization reads the primary inbox; a further account adds no profile.
     if integration_config.id == GMAIL_INTEGRATION_ID and connected.primary_changed:
         await _handle_gmail_connection(user_id)
 
     if connected.primary_changed or connected.primary_restored:
-        # Workflows bind to the primary, so only its return can unblock them.
-        background_tasks.add_task(
-            resume_workflows_for_reconnected_integration,
-            user_id,
-            integration_config.id,
-        )
         if integration_config.id == GMAIL_INTEGRATION_ID:
             background_tasks.add_task(queue_inbox_desk_provision, user_id)
             log.info(f"{LogTag.OAUTH} Queued Inbox desk provisioning", user_id=user_id)

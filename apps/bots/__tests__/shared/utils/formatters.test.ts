@@ -17,7 +17,6 @@ import {
   formatWorkflowList,
   GaiaApiError,
   htmlToPlainText,
-  PLATFORM_MARKDOWN,
   renderForPlatform,
 } from "@gaia/shared/bots";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -489,17 +488,8 @@ describe("convertToDiscordMarkdown", () => {
 });
 
 // ---------------------------------------------------------------------------
-// PLATFORM_MARKDOWN map + renderForPlatform — the centralization chokepoint
+// renderForPlatform — the centralization chokepoint
 // ---------------------------------------------------------------------------
-describe("PLATFORM_MARKDOWN", () => {
-  it("maps each platform to its dedicated converter", () => {
-    expect(PLATFORM_MARKDOWN.discord).toBe(convertToDiscordMarkdown);
-    expect(PLATFORM_MARKDOWN.slack).toBe(convertToSlackMrkdwn);
-    expect(PLATFORM_MARKDOWN.telegram).toBe(convertToTelegramHtml);
-    expect(PLATFORM_MARKDOWN.whatsapp).toBe(convertToWhatsAppMarkdown);
-  });
-});
-
 describe("renderForPlatform", () => {
   it("routes through the discord converter (masked link → bare)", () => {
     expect(renderForPlatform("[GAIA](https://heygaia.io)", "discord")).toBe(

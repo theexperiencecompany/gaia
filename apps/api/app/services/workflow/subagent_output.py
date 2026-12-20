@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.constants.log_tags import LogTag
 from app.models.trigger_gate_models import GateCondition
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import ResultChannel, TriggerType
 from app.utils.markdown_utils import json_blocks
 from shared.py.wide_events import log
 
@@ -55,7 +55,20 @@ class FinalizedOutput(BaseModel):
         description="Short description for display in cards/UI (1-2 sentences summarizing what the workflow does)"
     )
     prompt: str = Field(
-        description="Detailed instructions/prompt for the workflow execution. This should be comprehensive and include all necessary context, specific actions to take, data to use, and expected outcomes."
+        description=(
+            "Detailed instructions/prompt for the workflow execution. This should be "
+            "comprehensive and include all necessary context, specific actions to take, data "
+            "to use, and expected outcomes. Never say where the result is sent (WhatsApp, "
+            "Telegram, 'notify me on ...'): that is delivery_channel."
+        )
+    )
+    delivery_channel: ResultChannel | None = Field(
+        default=None,
+        description=(
+            "The chat app the user named for receiving each result (e.g. 'send it to me on "
+            "WhatsApp' -> 'whatsapp'); None when they named none. Not an app the workflow "
+            "acts in: posting to a team Slack channel is a step, not delivery."
+        ),
     )
     trigger_type: Literal["manual", "scheduled", "integration"] = Field(
         description="When the workflow runs"

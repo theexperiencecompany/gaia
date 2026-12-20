@@ -163,8 +163,8 @@ class AgentConfigurable(TypedDict, total=False):
     # --- run scope ----------------------------------------------------------
     selected_tool: str | None
     tool_category: str | None
-    #: True for a run that may only read (a brief scout): the HIL gate refuses every call
-    #: to a tool whose own metadata does not declare it read-only.
+    #: True for a run that may only read (a brief scout, a read-only replay): dispatch and the
+    #: HIL gate refuse every tool whose effect is not READ (agents/tools/execute/effect.py).
     read_only: bool
     #: True for a run (and every agent under it) that may only read from the user's apps: the HIL
     #: gate refuses every app tool not classified read-only; GAIA's own tools still run.
@@ -192,6 +192,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: category (``SourceCategory`` value).
     conversation_source: str | None
     source_category: str
+    #: The grant of the connected app that opened the run's conversation (ask_gaia): every turn
+    #: and run there serves the app's asks, held to its exposure. Inherited by every child run.
+    connected_app_grant_id: str | None
     #: The user's resolved plan tier, stamped by ``resolve_lane`` and inherited
     #: by children; the budget wall reads it to avoid a Redis lookup, and
     #: derives the tier from the cached plan itself when absent.
@@ -207,6 +210,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: replay's own record of what already ran, carried verbatim to the
     #: executor since comms can't be trusted to transcribe it into its task.
     playbook_fallback: str | None
+    #: The run resumes after the user approved its step: the ticket that redeems it,
+    #: carried verbatim to the executor for the same reason.
+    approval_ticket: str | None
 
     # --- tracing ------------------------------------------------------------
     #: Stashed here so child agents spawned via ``asyncio.create_task`` re-emit
@@ -281,6 +287,7 @@ class AgentConfigurableView(BaseModel):
     execution_mode: ExecutionMode | None = None
     conversation_source: str | None = None
     source_category: str | None = None
+    connected_app_grant_id: str | None = None
     plan_type: str | None = None
     workflow_id: str | None = None
     apps_read_only: bool = False

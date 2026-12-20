@@ -1,8 +1,8 @@
 """What counts as a user using GAIA: the closed set of events that make their day an active one.
 
 Signing up, onboarding, loading a page, hitting the paywall or changing a setting
-is not use; sending a message (web, desktop, mobile, voice or a linked bot) or
-running a workflow is. config/posthog/actions.json's "Active user (human)" lists
+is not use; sending a message (web, desktop, mobile, voice, a linked bot or an outside app
+over MCP) or running a workflow is. config/posthog/actions.json's "Active user (human)" lists
 the same events, and a test keeps the two equal.
 """
 

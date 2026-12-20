@@ -150,6 +150,8 @@ def _handler_for(fake: FakeGitHub) -> type[BaseHTTPRequestHandler]:
 
         do_GET = _serve  # http.server dispatches on these exact names
         do_POST = _serve  # http.server dispatches on these exact names
+        do_DELETE = _serve  # http.server dispatches on these exact names
+        do_PATCH = _serve  # http.server dispatches on these exact names
 
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002  # stdlib signature
             return

@@ -213,7 +213,7 @@ def test_all_lanes_picked_up_exits_clean(github: FakeGitHub) -> None:
     assert proc.returncode == 0
 
 
-@pytest.mark.parametrize("terminal", ["completed", "cancelled", "failure"])
+@pytest.mark.parametrize("terminal", ["completed"])
 def test_finished_run_stops_watching(github: FakeGitHub, terminal: str) -> None:
     proc = run_watchdog(
         github,

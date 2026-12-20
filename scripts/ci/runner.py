@@ -65,7 +65,7 @@ Env contract:
                       instead of the sweep).
   cancel-superseded   GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_WORKFLOW_REF,
                       GITHUB_HEAD_REF or GITHUB_REF_NAME, GITHUB_EVENT_NAME,
-                      MERGE_GROUP_BASE_REF (merge_group: the queue's branch).
+                      QUEUE_BASE_REF (merge_group: the queue's branch).
   rescope             GITHUB_REPOSITORY, HEAD_SHA (the PR head), CANCEL_WAIT_SECS
                       (180), POLL_SECS (10).
   prime-archive       ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE, GAIA_REPO
@@ -96,7 +96,14 @@ import time
 import urllib.parse
 
 from lib import nx_affected, runner_host
-from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
+from lib.github import (
+    GitHub,
+    GitHubError,
+    Json,
+    field_of,
+    records,
+    text_of,
+)
 
 HERE = Path(__file__).resolve().parent
 LOG_SH = HERE / "lib" / "log.sh"
@@ -802,7 +809,7 @@ def _entry_head(entry: Json) -> str | None:
 
 
 def _cancel_dead_merge_groups(gh: GitHub, repo: str, run_id: int) -> None:
-    branch = env_required("MERGE_GROUP_BASE_REF").removeprefix("refs/heads/")
+    branch = env_required("QUEUE_BASE_REF").removeprefix("refs/heads/")
     # Runs before the queue: a group created in between is then missing from the
     # listing, instead of listed yet absent from an older queue snapshot.
     runs = [
@@ -827,14 +834,46 @@ def _cancel_dead_merge_groups(gh: GitHub, repo: str, run_id: int) -> None:
         _cancel(gh, repo, stale, "dead merge-group")
 
 
+# gitea-mq's batch and merge branches. It deletes one once the batch landed or
+# was bisected away, but GitHub keeps the push run on it going.
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+
+
+def _cancel_dead_queue_branch_runs(gh: GitHub, repo: str, run_id: int) -> None:
+    workflow = workflow_file()
+    runs = {
+        field_of(run, "id", int): run
+        for status in sorted(ACTIVE_RUN_STATUSES)
+        for run in gh.collect(
+            f"repos/{repo}/actions/workflows/{workflow}/runs?event=push&status={status}&per_page=100",
+            "workflow_runs",
+        )
+    }
+    refs = gh.get_list(f"repos/{repo}/git/matching-refs/heads/{QUEUE_BRANCH_PREFIX}")
+    live = {text_of(ref, "ref").removeprefix("refs/heads/") for ref in refs}
+    dead = [
+        other
+        for other, run in runs.items()
+        if other != run_id
+        and (branch := field_of(run, "head_branch", str)).startswith(QUEUE_BRANCH_PREFIX)
+        and branch not in live
+    ]
+    if not dead:
+        ok(f"every active {workflow} run on a {QUEUE_BRANCH_PREFIX} branch still has its branch")
+    for stale in dead:
+        _cancel(gh, repo, stale, "deleted gitea-mq branch")
+
+
 def cmd_cancel_superseded(_args: list[str]) -> int:
     repo = env_required("GITHUB_REPOSITORY")
     run_id = env_int("GITHUB_RUN_ID", 0)
     gh = GitHub.from_env()
     if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
         _cancel_dead_merge_groups(gh, repo, run_id)
-    else:
-        _cancel_superseded_branch_runs(gh, repo, run_id)
+        return 0
+    _cancel_superseded_branch_runs(gh, repo, run_id)
+    if head_branch().startswith(QUEUE_BRANCH_PREFIX):
+        _cancel_dead_queue_branch_runs(gh, repo, run_id)
     return 0
 
 
@@ -846,29 +885,35 @@ def cmd_cancel_superseded(_args: list[str]) -> int:
 # (`changes.sh base`), and a re-run attempt reuses no earlier pass.
 
 
-def cmd_rescope(args: list[str]) -> int:
-    if len(args) != 1:
-        raise Die("usage: runner.py rescope <workflow file>")
-    repo, sha = env_required("GITHUB_REPOSITORY"), env_required("HEAD_SHA")
+def _rerun_head_run(gh: GitHub, repo: str, workflow: str, sha: str) -> int | None:
+    """Re-run sha's latest pull_request run of workflow in full; None when it has no run yet."""
     query = urllib.parse.urlencode({"head_sha": sha, "event": "pull_request", "per_page": 1})
-    gh = GitHub.from_env()
     runs = records(
-        gh.get(f"repos/{repo}/actions/workflows/{args[0]}/runs?{query}"), "workflow_runs"
+        gh.get(f"repos/{repo}/actions/workflows/{workflow}/runs?{query}"), "workflow_runs"
     )
     if not runs:
-        ok(f"rescope: no {args[0]} run on {sha} yet — the one its push starts reads the new base")
-        return 0
+        return None
     run_id = field_of(runs[0], "id", int)
     run = f"repos/{repo}/actions/runs/{run_id}"
     if field_of(runs[0], "status", str) == "completed":
         gh.post(f"{run}/rerun")
     elif not _requeue(gh, run, env_int("CANCEL_WAIT_SECS", 180), env_int("POLL_SECS", 10)):
-        ok(
-            f"::error::rescope: run {run_id} was force-cancelled but has not completed — "
-            "re-run it in full by hand once it does, or push, so CI checks the new base"
+        raise Die(
+            f"run {run_id} on {sha} was force-cancelled but has not completed — "
+            "re-run it in full by hand once it does, or push, so CI checks it again"
         )
-        return 1
-    ok(f"rescope: run {run_id} re-run in full against the PR's new base")
+    return run_id
+
+
+def cmd_rescope(args: list[str]) -> int:
+    if len(args) != 1:
+        raise Die("usage: runner.py rescope <workflow file>")
+    repo, sha = env_required("GITHUB_REPOSITORY"), env_required("HEAD_SHA")
+    run_id = _rerun_head_run(GitHub.from_env(), repo, args[0], sha)
+    if run_id is None:
+        ok(f"rescope: no {args[0]} run on {sha} yet — the one its push starts reads the new base")
+    else:
+        ok(f"rescope: run {run_id} re-run in full against the PR's new base")
     return 0
 
 

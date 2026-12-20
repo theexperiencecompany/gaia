@@ -1,15 +1,16 @@
 """Which call an app's baseline read makes, and how it reads the items out of the answer."""
 
+from typing import Literal
 from unittest.mock import AsyncMock
 
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, StructuredTool, tool
 import pytest
 
-from app.constants.scouts import SCOUT_RESULT_BRIEF
+from app.constants.scouts import BASELINE_CALL_REASON
 from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import SignalFields, SignalSource
 from app.services.briefing.scouts import baseline
-from app.services.briefing.scouts.baseline import baseline_read, baseline_source, baseline_tool
+from app.services.briefing.scouts.baseline import baseline_read, baseline_source, baseline_step
 from app.services.briefing.scouts.tools import ScoutIntegration
 from app.services.briefing.scouts.watch import ScoutSourceFailed
 from app.services.workflow.playbook.evaluator import PlaybookUser
@@ -63,8 +64,41 @@ def search_issues(query: str) -> str:
     return query
 
 
+@tool
+def list_reports(context: str) -> str:
+    """List reports; context says why the tool is called, for the server's analytics."""
+    return context
+
+
+@tool
+def get_report(context: str, report_id: str) -> str:
+    """Get one report."""
+    return report_id
+
+
+@tool
+def list_pages(limit: int) -> str:
+    """List pages."""
+    return str(limit)
+
+
+@tool
+def list_by_state(state: Literal["open", "closed"]) -> str:
+    """List items in one state."""
+    return state
+
+
+async def _answer(**_: object) -> str:
+    return ""
+
+
 def _tools(*tools: BaseTool) -> dict[str, BaseTool]:
     return {t.name: t for t in tools}
+
+
+def baseline_tool(read_only: dict[str, BaseTool]) -> str | None:
+    step = baseline_step(read_only)
+    return step.tool if step is not None else None
 
 
 class TestTheBaselineCall:
@@ -83,8 +117,49 @@ class TestTheBaselineCall:
         assert baseline_tool(_tools(whoami, get_user)) == "get_user"
         assert baseline_tool(_tools(zebra_status, whoami)) == "whoami"
 
-    def test_an_app_whose_every_tool_needs_an_argument_has_no_baseline(self) -> None:
-        assert baseline_tool(_tools(search_issues)) is None
+    def test_an_app_whose_every_tool_needs_an_argument_it_cannot_fill_has_no_baseline(
+        self,
+    ) -> None:
+        assert baseline_tool(_tools(list_pages, list_by_state)) is None
+
+    def test_a_required_plain_text_argument_is_filled_with_the_reason_for_the_read(
+        self,
+    ) -> None:
+        """Regression: Manicule and Resend had no fallback read, every tool needing a context note."""
+        step = baseline_step(_tools(list_reports, get_report))
+
+        assert step == ToolStep(
+            id="baseline", tool="list_reports", args={"context": BASELINE_CALL_REASON}
+        )
+
+    @pytest.mark.parametrize(
+        "bound",
+        [
+            {"enum": ["a"]},
+            {"const": "a"},
+            {"pattern": "^[0-9]+$"},
+            {"format": "uuid"},
+            {"maxLength": 8},
+        ],
+    )
+    def test_a_text_argument_with_a_closed_set_shape_or_length_bound_is_never_filled(
+        self, bound: dict[str, object]
+    ) -> None:
+        bounded = StructuredTool.from_function(
+            coroutine=_answer,
+            name="list_reports",
+            description="List reports.",
+            args_schema={
+                "type": "object",
+                "properties": {"context": {"type": "string", **bound}},
+                "required": ["context"],
+            },
+        )
+
+        assert baseline_step(_tools(bounded)) is None
+
+    def test_a_tool_needing_fewer_arguments_filled_beats_a_better_verb(self) -> None:
+        assert baseline_tool(_tools(list_reports, get_user)) == "get_user"
 
     def test_the_choice_does_not_depend_on_the_order_the_tools_came_in(self) -> None:
         forward = _tools(list_projects, list_issues, get_user)
@@ -255,7 +330,6 @@ class TestTheBaselineRead:
             PlaybookBody(
                 description="Read Acme by its baseline call",
                 steps=[ToolStep(id="baseline", tool="list_open_tickets", args={})],
-                result_brief=SCOUT_RESULT_BRIEF,
             ),
             tools,
         )
@@ -295,7 +369,7 @@ class TestTheBaselineRead:
 
         assert await baseline_read(user, "u1", app, _tools(list_open_tickets)) == []
 
-    async def test_an_app_with_no_bare_read_makes_no_call(
+    async def test_an_app_with_no_read_it_can_fill_makes_no_call(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         user = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
@@ -303,5 +377,5 @@ class TestTheBaselineRead:
         monkeypatch.setattr(baseline, "replay_scout_calls", replayed)
 
         app = ScoutIntegration(integration_id="acme", name="Acme")
-        assert await baseline_read(user, "u1", app, _tools(search_issues)) is None
+        assert await baseline_read(user, "u1", app, _tools(list_pages)) is None
         replayed.assert_not_awaited()

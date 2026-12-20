@@ -22,15 +22,9 @@ from app.services.hil.gate import (
     _integration_name_for,
     read_gate_context,
 )
+from tests.factories import make_tool
 
-from .conftest import (
-    CONVERSATION_ID,
-    STREAM_ID,
-    USER_ID,
-    make_request,
-    make_tool,
-    run_through_gate,
-)
+from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, run_through_gate
 
 MODULE = "app.services.hil.gate"
 
@@ -300,10 +294,13 @@ class TestTheApprovalCardNamesTheIntegration:
 
     @staticmethod
     def _registry(category_name: str | None) -> SimpleNamespace:
+        """Hold GMAIL_SEND_EMAIL alone in a category, named category_name when one is given."""
         return SimpleNamespace(
-            get_category_of_tool=lambda _name: "cat",
-            get_category=lambda _category: (
-                SimpleNamespace(integration_name=category_name) if category_name else None
+            get_category_of_tool=lambda name: "gmail" if name == "GMAIL_SEND_EMAIL" else None,
+            get_category=lambda category: (
+                SimpleNamespace(integration_name=category_name)
+                if category_name and category == "gmail"
+                else None
             ),
         )
 

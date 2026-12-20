@@ -19,13 +19,17 @@ import os
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.pool import NullPool
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.repositories.integrations import integration_repository
-from tests.helpers import ensure_migrated_database, worker_database_url, worker_redis_url
+from tests.helpers import (
+    create_test_engine,
+    ensure_migrated_database,
+    worker_database_url,
+    worker_redis_url,
+)
 
 _prepared: set[str] = set()
 
@@ -61,7 +65,7 @@ async def pg_engine(
     settings.POSTGRES_URL follows, so an engine the app builds itself (a live app's provider) dials
     the same database. Rows are not emptied: tests on one worker delete what they seeded.
     """
-    engine = postgresql_module.create_postgres_engine(postgres_url, poolclass=NullPool)
+    engine = create_test_engine(postgres_url)
 
     async def engine_accessor() -> AsyncEngine:
         return engine

@@ -25,7 +25,6 @@ from app.constants.scouts import (
     SCOUT_DAILY_COST_CEILING_USD,
     SCOUT_RELEARN_BACKOFF,
     SCOUT_REPLAY_FAILURES_BEFORE_RELEARN,
-    SCOUT_RESULT_BRIEF,
     SCOUT_SPEND_MICROS_PER_USD,
     SCOUTS_REFRESHED_KEY,
     SCOUTS_REFRESHED_TTL,
@@ -85,9 +84,9 @@ def _list_issues() -> str:
 
 
 @tool
-def _search_issues(query: str) -> str:
-    """Search the user's issues."""
-    return query
+def _issue_page(page: int) -> str:
+    """Read one page of the user's issues."""
+    return str(page)
 
 
 USER = UserDocument(id=USER_ID, email="ada@example.com", name="Ada", timezone="Asia/Kolkata")
@@ -120,7 +119,6 @@ _WATCH = ScoutWatch(
     playbook=PlaybookBody(
         description="open issues",
         steps=[ToolStep(id="assigned", tool="list_issues")],
-        result_brief="-",
     ),
     sources=[_SOURCE],
     criteria=CRITERIA,
@@ -430,7 +428,6 @@ class TestReplayOrLearn:
             PlaybookBody(
                 description="Read Linear by its baseline call",
                 steps=[ToolStep(id="baseline", tool="list_issues", args={})],
-                result_brief=SCOUT_RESULT_BRIEF,
             ),
             READ_ONLY,
         )
@@ -659,10 +656,10 @@ class TestTypedSkips:
         assert scouts.stored == {}
         assert scouts.read_issues == {"linear": ReadIssue.NO_READ_TOOLS}
 
-    async def test_an_app_whose_every_tool_needs_an_argument_has_no_baseline_and_reads_as_failed(
+    async def test_an_app_whose_every_tool_needs_an_argument_it_cannot_fill_reads_as_failed(
         self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        scouts.read_only = {"search_issues": _search_issues}
+        scouts.read_only = {"issue_page": _issue_page}
         await _spent(fake_redis, SCOUT_DAILY_COST_CEILING_USD)
 
         [result] = await service.run_scouts(USER)

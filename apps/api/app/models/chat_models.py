@@ -87,6 +87,8 @@ class SystemPurpose(str, Enum):
     GETTING_STARTED = "getting_started"
     #: The thread GAIA delivers each in-app brief into, one folded card per message.
     BRIEFING = "briefing"
+    #: The thread an outside app's calls that need the user's approval are asked in.
+    CONNECTED_APPS = "connected_apps"
     #: The thread announcing the user's holo card, seeded with one static message.
     HOLO_CARD = "holo_card"
     OTHER = "other"

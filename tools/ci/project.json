@@ -218,7 +218,7 @@
         }
       ],
       "options": {
-        "command": "pnpm run quality:publint && pnpm run quality:attw"
+        "command": "pnpm --filter @heygaia/cli build && pnpm exec publint packages/cli && pnpm exec attw --pack packages/cli --profile node16"
       },
       "cache": false,
       "metadata": {
@@ -315,7 +315,8 @@
         "ci": {
           "job": "lint-python",
           "check": "custom-lints",
-          "area": "python"
+          "area": "python",
+          "cpu": 8
         }
       }
     },
@@ -996,7 +997,7 @@
     "harness-tests": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n 4 --dist loadfile"
+        "command": "uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min(os.cpu_count() or 1, 8))')\" --dist loadfile"
       },
       "inputs": [
         "{workspaceRoot}/**/*",
@@ -1011,7 +1012,8 @@
         "ci": {
           "job": "lint-mixed",
           "check": "harness-tests",
-          "area": "tests"
+          "area": "tests",
+          "cpu": 8
         }
       }
     },
@@ -1213,44 +1215,6 @@
         }
       }
     },
-    "seo": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "bash scripts/ci/smoke-web.sh audit-build"
-      },
-      "dependsOn": [
-        {
-          "projects": ["web"],
-          "target": "build"
-        }
-      ],
-      "cache": false,
-      "inputs": [
-        "{workspaceRoot}/apps/web/**/*",
-        "{workspaceRoot}/libs/shared/ts/**/*",
-        "{workspaceRoot}/.github/workflows/deploy-web.yml",
-        "{workspaceRoot}/.github/workflows/web-build.yml",
-        "{workspaceRoot}/scripts/ci/smoke-web.sh",
-        "{workspaceRoot}/scripts/ci/lib/seo_audit.py",
-        "{workspaceRoot}/scripts/ci/lib/squirrel.py",
-        "{workspaceRoot}/scripts/ci/lib/origin_proxy.py",
-        "{workspaceRoot}/scripts/ci/lib/indexnow.py",
-        "{workspaceRoot}/scripts/ci/baselines/squirrel-build.txt",
-        "{workspaceRoot}/config/squirrel.toml",
-        "ciHarness",
-        {
-          "externalDependencies": []
-        }
-      ],
-      "metadata": {
-        "ci": {
-          "job": "ts-build-test",
-          "check": "seo",
-          "area": "build",
-          "events": ["pull_request", "merge_group"]
-        }
-      }
-    },
     "web-bundle": {
       "executor": "nx:noop",
       "inputs": [
@@ -1268,6 +1232,7 @@
       ],
       "metadata": {
         "ci": {
+          "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "web-build"
         }
       }
@@ -1308,6 +1273,7 @@
       ],
       "metadata": {
         "ci": {
+          "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "e2e-agentic"
         }
       }
@@ -1327,6 +1293,7 @@
       ],
       "metadata": {
         "ci": {
+          "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "desktop-build"
         }
       }
@@ -1401,7 +1368,8 @@
       "metadata": {
         "ci": {
           "job": "test-mutation",
-          "events": ["pull_request"]
+          "events": ["pull_request"],
+          "label": "shipping"
         }
       }
     },

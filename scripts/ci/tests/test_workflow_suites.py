@@ -1,7 +1,8 @@
 """ci.yml must still run every Python suite that exists.
 
 Two suites were dropped silently when the `test-python-coverage` job was
-removed: `libs/shared/py/tests` and the schemathesis contract fuzz. Nothing
+removed: `libs/shared/py/tests` and the schemathesis contract fuzz (now a manual
+run by decision, still pinned below). Nothing
 went red — the job that ran them simply stopped existing, and a suite that no
 longer runs looks exactly like a suite with no failures.
 
@@ -83,13 +84,6 @@ def test_pytest_sh_publishes_exactly_the_slice_file_split_by_engine_need(
     }
 
 
-def test_the_slice_jobs_are_named_without_an_expression(workflow: dict[str, Any]) -> None:
-    # A job skipped before its matrix expands renders `${{ matrix.* }}` in its
-    # name literally; a static name gets the slice name appended instead.
-    for job in ("test-python", "test-python-engines"):
-        assert workflow["jobs"][job]["name"] == "test-python"
-
-
 def test_the_fast_tier_runs_only_the_fast_slices_and_no_engine_slice(
     slices: list[dict[str, Any]],
 ) -> None:
@@ -154,17 +148,6 @@ def test_the_gaia_shared_suite_still_runs(
     assert "../../libs/shared/py/tests" in PYTEST_SH.read_text()
 
 
-def test_gaia_shared_runs_in_its_own_pytest_invocation(test_python: dict[str, Any]) -> None:
-    # NOT as a slice path. Handing pytest paths from two trees at once moves
-    # rootdir to the repo root, apps/api/pytest.ini stops being the inifile,
-    # and asyncio_mode/marker registration vanish — which killed the whole
-    # slice (2145 failed, 891 errors) the one time it was tried.
-    for entry in json.loads(SLICES_FILE.read_text())["slices"]:
-        assert "libs/shared" not in entry["paths"], (
-            f"slice {entry['name']} lists libs/shared in its paths; it needs its own run"
-        )
-
-
 def test_no_slice_reaches_outside_apps_api(slices: list[dict[str, Any]]) -> None:
     # The general form of the rule above: every slice path stays inside the
     # tree that owns pytest.ini, so rootdir is stable for every slice.
@@ -188,12 +171,15 @@ def _steps(job: dict[str, Any]) -> list[dict[str, Any]]:
     return sequence(job["steps"])
 
 
-def test_the_schemathesis_contract_fuzz_still_runs(test_python: dict[str, Any]) -> None:
+def test_the_schemathesis_contract_fuzz_is_a_manual_run(test_python: dict[str, Any]) -> None:
     # It cannot ride inside a slice: the slice runs deselect `-m schemathesis`,
-    # and it needs a real server, serially. So it is its own run, and this is
-    # what notices if it disappears again.
+    # and it needs a real server, serially. So it is its own step, run only by a
+    # dispatch asking for it, and this is what notices if it disappears.
     step = _step_running(test_python, "pytest.sh contract-fuzz")
-    assert step["if"] == "contains(env.SLICE_AFTER, 'contract-fuzz')"
+    assert step["if"] == (
+        "github.event_name == 'workflow_dispatch' && inputs.contract_fuzz"
+        " && matrix.slice == 'integration'"
+    )
     script = PYTEST_SH.read_text()
     fuzz = script[script.index("cmd_contract_fuzz() {") :]
     fuzz = fuzz[: fuzz.index("\n}\n")]
@@ -202,14 +188,17 @@ def test_the_schemathesis_contract_fuzz_still_runs(test_python: dict[str, Any]) 
     assert "-m schemathesis" in fuzz
 
 
-def test_the_schemathesis_run_rides_a_slice_that_has_services(
-    slices: list[dict[str, Any]],
+def test_no_slice_runs_the_contract_fuzz_in_the_queue(
+    slices: list[dict[str, Any]], workflow: dict[str, Any]
 ) -> None:
-    named = [s for s in slices if "contract-fuzz" in s["after"]]
-    assert named, "no slice runs the contract fuzz"
-    assert all(s["services"] == "true" for s in named), (
-        "the fuzz boots a real server — it must run in a slice with services up"
+    assert not [s["name"] for s in slices if "contract-fuzz" in s["after"]], (
+        "a slice `after` entry runs on every merge group; the fuzz is a manual run"
     )
+    # PyYAML reads the bare `on` key as boolean True
+    triggers = mapping(next(v for k, v in workflow.items() if k in (True, "on")))
+    assert "contract_fuzz" in triggers["workflow_dispatch"]["inputs"]
+    integration = next(s for s in slices if s["name"] == "integration")
+    assert integration["services"] == "true", "the fuzz boots a real server and needs services"
 
 
 def test_the_slices_still_deselect_schemathesis(test_python: dict[str, Any]) -> None:

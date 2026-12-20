@@ -15,6 +15,7 @@ head's CI run through `runner.py rescope`.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
 from typing import Any
@@ -136,7 +137,8 @@ def test_the_gate_reports_on_a_merge_group(workflow: Workflow) -> None:
     # lives in pr-title.yml (test above).
     jobs = workflow["jobs"]
     assert "always()" in jobs["quality-gate"]["if"]
-    assert jobs["quality-gate"]["name"] == "quality-gate"
+    # No `name:`: the check is reported under the job id, the required context.
+    assert "name" not in jobs["quality-gate"]
 
 
 def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
@@ -156,8 +158,11 @@ def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
     (plan,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "plan"]
     assert "tier" not in plan["if"]
     (tier,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "tier"]
+    # A stacked PR plans the same tier as any other: nothing in detect reads the stack.
+    assert [s for s in jobs["detect"]["steps"] if s.get("id") == "stack"] == []
     assert tier["env"]["TIER"] == (
-        "${{ github.event_name == 'pull_request' && 'fast' || "
+        "${{ github.event_name == 'pull_request' && "
+        "(startsWith(github.head_ref, 'release-please--') && 'release' || 'fast') || "
         "steps.queue.outputs.queue_run != '' && 'verified' || 'full' }}"
     )
 
@@ -169,7 +174,7 @@ def test_only_a_master_push_the_queue_passed_skips_the_check_lanes(workflow: Wor
     ids = [s.get("id") for s in steps]
     assert ids.index("queue") < ids.index("tier") < ids.index("affected")
     queue = steps[ids.index("queue")]
-    assert queue["if"] == "github.event_name == 'push'"
+    assert queue["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/master'"
     assert queue["run"].startswith("python3 scripts/ci/verdict.py queue-verified ")
     affected = steps[ids.index("affected")]
     assert affected["env"]["CI_TIER"] == "${{ steps.tier.outputs.tier }}"
@@ -244,3 +249,43 @@ def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
             assert got == ("" if posts_here else "--no-post"), (name, event, actor, head_repo, got)
     for step in posts:
         assert str(step["run"]).endswith(" $NO_POST"), step["name"]
+
+
+# Run on a PR only once it ships (`shipping`): the checks one PR is most likely to break.
+SHIP_ONLY = {"test-mutation", "test-python", "ts-build-test"}
+# Never on a PR: slow, rarely broken by one PR, and the merge-queue batch runs them anyway.
+BATCH_ONLY = {"desktop-build", "e2e-agentic", "web-build"}
+
+
+def test_a_pr_push_runs_lint_and_types_shipping_adds_the_unit_tests_and_the_batch_the_rest() -> (
+    None
+):
+    """Pushes were 68% of CI minutes after the gitea-mq switch; ship then repeated the batch's slow checks."""
+    known = nx_affected.checks()
+    every = nx_affected.Selection({task: [] for task in known})
+
+    def jobs(event: str, labels: frozenset[str] | None) -> set[str]:
+        return set(json.loads(nx_affected.outputs(every, event, None, "fast", labels)["jobs"]))
+
+    writing = jobs("pull_request", frozenset())
+    shipping = jobs("pull_request", frozenset({"shipping"}))
+    queue = jobs("merge_group", None)
+    assert not writing & (SHIP_ONLY | BATCH_ONLY)
+    assert {"lint-node", "lint-python", "lint-mixed"} <= writing
+    assert shipping >= SHIP_ONLY
+    assert not shipping & BATCH_ONLY
+    assert (SHIP_ONLY - {"test-mutation"}) | BATCH_ONLY <= queue
+
+
+def test_the_test_and_bundle_jobs_follow_the_label_aware_job_list(workflow: Workflow) -> None:
+    jobs = workflow["jobs"]
+    for name in ("test-python", "obscura-bin"):
+        assert "contains(fromJSON(needs.detect.outputs.jobs), 'test-python')" in jobs[name]["if"], (
+            name
+        )
+    web = jobs["web-build"]["if"]
+    assert "contains(fromJSON(needs.detect.outputs.jobs), 'web-build')" in web
+    assert (
+        "github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build')"
+        in web
+    )

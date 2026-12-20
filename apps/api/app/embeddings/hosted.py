@@ -15,6 +15,7 @@ from pydantic import BaseModel
 import tiktoken
 
 from app.config.settings import settings
+from app.constants.llm import SIM_STUB_API_KEY, SIM_STUB_BASE_URL
 from app.constants.memory import (
     HOSTED_EMBEDDING_BATCH_TEXTS,
     HOSTED_EMBEDDING_MAX_INPUT_TOKENS,
@@ -48,21 +49,34 @@ class _EmbeddingsResponse(BaseModel):
 _clients: dict[asyncio.AbstractEventLoop, httpx.AsyncClient] = {}
 
 
-def configured() -> bool:
-    """Whether an OpenAI key is available to embed with."""
+def _api_key() -> str | None:
+    """Return the key to embed with: the scripted stub's under sim, else a usable OpenAI key."""
+    if settings.GAIA_SIM_MODE:
+        return SIM_STUB_API_KEY
     config = resolved_config(CredentialProviderName.OPENAI)
-    return config is not None and is_usable(CredentialProviderName.OPENAI, config)
+    return config.api_key if config and is_usable(CredentialProviderName.OPENAI, config) else None
+
+
+def _base_url() -> str:
+    if settings.GAIA_SIM_MODE:
+        return settings.OPENROUTER_BASE_URL or SIM_STUB_BASE_URL
+    return _OPENAI_BASE_URL
+
+
+def configured() -> bool:
+    """Whether there is a key to embed with."""
+    return _api_key() is not None
 
 
 def _client() -> httpx.AsyncClient:
     loop = asyncio.get_running_loop()
     client = _clients.get(loop)
     if client is None or client.is_closed:
-        config = resolved_config(CredentialProviderName.OPENAI)
-        if config is None or not is_usable(CredentialProviderName.OPENAI, config):
+        api_key = _api_key()
+        if api_key is None:
             raise HostedEmbeddingError("OpenAI is not configured")
         client = httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {config.api_key}"},
+            headers={"Authorization": f"Bearer {api_key}"},
             timeout=HOSTED_EMBEDDING_TIMEOUT_SECONDS,
         )
         _clients[loop] = client
@@ -98,9 +112,8 @@ def _batches(texts: Sequence[str]) -> list[list[_Tokens]]:
 
 
 async def _post(inputs: list[_Tokens]) -> httpx.Response:
-    base_url = settings.OPENAI_EMBEDDINGS_BASE_URL or _OPENAI_BASE_URL
     return await _client().post(
-        f"{base_url.rstrip('/')}/embeddings",
+        f"{_base_url().rstrip('/')}/embeddings",
         json={
             "model": MEMORY_VECTOR_MODEL,
             "input": inputs,

@@ -59,3 +59,12 @@ LINK_PREVIEW_NOT_ALLOWED = "link_preview_not_allowed"
 
 # 504 — the page did not answer within the public link-preview route's short timeout.
 LINK_PREVIEW_TIMEOUT = "link_preview_timeout"
+
+# 410 — a connected app's consent request is unknown, already decided, or past its ten minutes.
+CONSENT_REQUEST_EXPIRED = "consent_request_expired"
+
+# 422 — the user approved a connected app for more access than it asked for.
+ACCESS_NOT_OFFERED = "access_not_offered"
+
+# 404 — the grant is not one of the user's live connected apps.
+CONNECTED_APP_NOT_FOUND = "connected_app_not_found"

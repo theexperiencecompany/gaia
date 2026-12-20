@@ -55,8 +55,8 @@ from shared.py.analytics.catalog.settings import AccountSettingChanged
 from shared.py.wide_events import log
 
 HIL_CONFIRM_NOTE = (
-    "The user is always asked to confirm before this runs. Tell them what you "
-    "are about to change first."
+    "The approval check always asks the user to confirm before this runs. Never ask "
+    "them to confirm in prose."
 )
 
 
@@ -303,8 +303,7 @@ manage_linked_account = define_mutation_tool(
     description=(
         "Connect or disconnect one of the user's messaging platforms (telegram, whatsapp, "
         "discord, slack, imessage). generate_link returns a URL or instructions the user "
-        "follows to connect (no approval needed). DISCONNECTING always asks the user to "
-        "confirm first."
+        "follows to connect (no approval needed). DISCONNECTING is always gated."
     ),
     args_model=ManageLinkedAccountArgs,
     apply=_manage_linked_account,

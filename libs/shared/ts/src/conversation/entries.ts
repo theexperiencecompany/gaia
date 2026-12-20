@@ -25,6 +25,7 @@ import type {
   WorkItem,
 } from "../api/generated";
 import { TimelineToolCardSchema, ToolDataEntrySchema } from "../chat/schema";
+import { SCREEN_ITEM_KIND, WORK_STATUS } from "./kinds";
 
 /** Zod mirror of the screen's items and the log entries they carry, each tied to its generated API type. */
 
@@ -59,6 +60,7 @@ const ConversationSourceSchema = z.enum([
   "whatsapp",
   "imessage",
   "voice",
+  "mcp",
   "workflow_system",
   "background",
 ]) satisfies z.ZodType<ConversationSource>;
@@ -242,30 +244,6 @@ const ApprovalCardSchema = z.object({
     always_asks: z.boolean().optional(),
   }),
 }) satisfies z.ZodType<ApprovalRequestEntry>;
-
-export const SCREEN_ITEM_KIND = {
-  USER: "user",
-  REPLY: "reply",
-  WORK: "work",
-  NOTICE: "notice",
-  WORKFLOW_FIRED: "workflow_fired",
-  TODO_WOKE: "todo_woke",
-} as const;
-
-export const WORK_STATUS = {
-  RUNNING: "running",
-  AWAITING_APPROVAL: "awaiting_approval",
-  DONE: "done",
-  FAILED: "failed",
-  CANCELLED: "cancelled",
-  LOST: "lost",
-} as const satisfies Record<string, WorkItem["status"]>;
-
-/** Work whose cards are still streaming onto its item. */
-export const LIVE_WORK_STATUS: ReadonlySet<string> = new Set([
-  WORK_STATUS.RUNNING,
-  WORK_STATUS.AWAITING_APPROVAL,
-]);
 
 const itemPlace = { id, seq: z.number().int().min(1), at: z.string() };
 

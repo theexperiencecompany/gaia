@@ -38,7 +38,7 @@ function isIndexableHost(host: string | null): boolean {
 // Paths next-intl must never rewrite. Checked in code, after the short-link host
 // check: the matcher cannot see the host, so excluding them there also dropped
 // every heygaia.link slug that happens to start with one of these words.
-const INTL_BYPASS_PATH = /^\/(api|connect|feed|_vercel|sitemap|ingest)/;
+const INTL_BYPASS_PATH = /^\/(api|connect|feed|_vercel|sitemap|ingest)(\/|$)/;
 
 const intlMiddleware = createMiddleware(routing);
 

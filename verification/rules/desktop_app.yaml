@@ -1,0 +1,172 @@
+# What "correct" means for the Electron desktop app (apps/desktop): which pages its windows
+# load, who may call its main process, sign-in, server switching, updates and the device bridge
+# it hosts.
+#
+# One entry per rule the code must always keep. Fields:
+#   id      area.short_name
+#   rule    one plain sentence; breaking it is something a user would notice
+#   source  where the rule was read: a test title, a doc comment, UI copy or a doc page (file:line)
+#   code    the file:line that must keep the rule
+#   kind    sequence (ordering and concurrency) | failure-path | boundary | timezone | permission
+#   tool    the check that fits: tla-ts model | tla-ts async harness | unit-level
+#   harm    high | medium | low, then why
+#   status  covered-by:<check or test path> | unchecked | known-broken:<ledger #>
+#   note    optional: a suspected break read from the code, not reproduced
+# "covered-by" a test path means an existing vitest test asserts it, not a model.
+# The R4-R6 labels are the bridge requirements named in apps/desktop/src/main/bridge/host.ts.
+
+rules:
+  - id: desktop.ipc_only_from_app_origin
+    rule: "The main process answers IPC only from the renderer origins the app itself loads; any other frame is refused."
+    source: "apps/desktop/src/main/ipc-trust.ts:4"
+    code: "apps/desktop/src/main/ipc-trust.ts:5"
+    kind: permission
+    tool: unit-level
+    harm: "high: a foreign page could run desktop tools (screenshots, clipboard, apps) on the user's Mac"
+    status: unchecked
+
+  - id: desktop.every_ipc_handler_guarded
+    rule: "Every IPC handler, the update handlers included, checks the sender before acting."
+    source: "apps/desktop/src/main/ipc.ts:62"
+    code: "apps/desktop/src/main/updater.ts:70"
+    kind: permission
+    tool: unit-level
+    harm: "medium: an untrusted frame could restart the app into an update"
+    status: unchecked
+    note: "suspected: all 19 handlers in ipc.ts and 8 in bridge/ipc.ts check isTrustedIpcSender, but updater.ts:70-71 registers updateGetState and updateRestart with no check"
+
+  - id: desktop.foreign_origin_opens_externally
+    rule: "Navigation to another origin, or another port or scheme on the same host, opens in the OS browser, and a non-http(s) scheme is blocked."
+    source: "apps/desktop/__tests__/navigation-policy.test.ts:26"
+    code: "apps/desktop/src/main/windows/navigation-policy.ts:9"
+    kind: permission
+    tool: unit-level
+    harm: "high: a foreign page loaded with the app's preload and IPC"
+    status: "covered-by:apps/desktop/__tests__/navigation-policy.test.ts"
+
+  - id: desktop.auth_callback_only_for_own_signin
+    rule: "A gaia://auth/callback sets a session only for a sign-in this app started, and never on a self-hosted server."
+    source: "apps/desktop/src/main/deep-link.ts:43"
+    code: "apps/desktop/src/main/deep-link.ts:64"
+    kind: permission
+    tool: unit-level
+    harm: "high: any web page opening a gaia:// link could sign the app into someone else's account"
+    status: unchecked
+    note: "suspected: handleDeepLink stores any token query value as the session cookie with no state or nonce tying it to a sign-in this app began (deep-link.ts:52-65, :84); the self-host skip at :45 holds"
+
+  - id: desktop.resume_route_same_origin
+    rule: "Restart to update reopens the page the user was on, and only a page on the app's own origin is ever kept."
+    source: "apps/desktop/src/main/resume-route.ts:19"
+    code: "apps/desktop/src/main/resume-route.ts:22"
+    kind: permission
+    tool: unit-level
+    harm: "medium: an update relaunch landing on a foreign page"
+    status: unchecked
+
+  - id: desktop.update_install_failure_told
+    rule: "An update that fails to install says so, and a first launch after an update toasts once."
+    source: "apps/web/src/components/layout/sidebar/DesktopUpdateButton.test.tsx:52"
+    code: "apps/desktop/src/main/updater.ts:54"
+    kind: failure-path
+    tool: unit-level
+    harm: "low: the Restarting pill spins forever"
+    status: "covered-by:apps/web/src/components/layout/sidebar/DesktopUpdateButton.test.tsx"
+
+  - id: desktop.server_switch_relaunches
+    rule: "Switching between GAIA Cloud and a self-hosted server persists the choice and relaunches, so no window, cookie or bridge keeps the old server."
+    source: "apps/desktop/src/main/server-switch.ts:1"
+    code: "apps/desktop/src/main/server-switch.ts:19"
+    kind: sequence
+    tool: unit-level
+    harm: "high: a bridge or session talking to the server the user left"
+    status: "covered-by:apps/desktop/__tests__/settings-server.test.ts"
+
+  - id: desktop.selfhost_server_validated
+    rule: "A self-hosted address is accepted only when it is a GAIA server with local sign-in; WorkOS servers, non-GAIA sites and unreachable ones are refused with a reason."
+    source: "apps/desktop/__tests__/server-address.test.ts:120"
+    code: "apps/desktop/src/main/server-address.ts:104"
+    kind: boundary
+    tool: unit-level
+    harm: "medium: the app stuck on a server it can never sign in to"
+    status: "covered-by:apps/desktop/__tests__/server-address.test.ts"
+
+  - id: desktop.signed_out_selfhost_to_signin
+    rule: "A signed-out self-hosted user is sent to that server's sign-in page, and a valid session goes straight to the app."
+    source: "apps/web/src/__tests__/desktop-login-session.test.tsx:50"
+    code: "apps/desktop/src/main/server-config.ts:47"
+    kind: permission
+    tool: unit-level
+    harm: "medium: a login loop on self-hosted GAIA"
+    status: "covered-by:apps/web/src/__tests__/desktop-login-session.test.tsx"
+
+  - id: desktop.bridge_never_wrong_user
+    rule: "The device bridge never comes up under a GAIA user other than the one signed in: an account switch or a sign-out tears the device down first."
+    source: "apps/desktop/src/main/bridge/host.ts:155"
+    code: "apps/desktop/src/main/bridge/host.ts:374"
+    kind: permission
+    tool: tla-ts model
+    harm: "high: one person's GAIA running shell commands on another person's Mac"
+    status: unchecked
+
+  - id: desktop.bridge_blip_keeps_credential
+    rule: "An unreachable API never counts as a sign-out: only a definite 401 or a user mismatch discards the bridge credential."
+    source: "apps/desktop/src/main/bridge/host.ts:370"
+    code: "apps/desktop/src/main/bridge/host.ts:381"
+    kind: failure-path
+    tool: tla-ts model
+    harm: "medium: the user re-pairs the device after every network blip"
+    status: unchecked
+
+  - id: desktop.session_rotation_not_logout
+    rule: "A routine session-cookie rotation never unpairs the device; only a real removal of the session cookie does."
+    source: "apps/desktop/src/main/bridge/logout-hook.ts:16"
+    code: "apps/desktop/src/main/bridge/logout-hook.ts:30"
+    kind: sequence
+    tool: tla-ts model
+    harm: "medium: the bridge drops on every WorkOS refresh"
+    status: unchecked
+
+  - id: desktop.logout_while_closed_reconciled
+    rule: "A sign-out or account switch that happened while the app was closed is cleaned up at the next launch."
+    source: "apps/desktop/src/main/bridge/logout-hook.ts:7"
+    code: "apps/desktop/src/main/bridge/host.ts:348"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a stale device keeps serving the previous account"
+    status: unchecked
+
+  - id: desktop.refresh_token_never_to_renderer
+    rule: "The bridge's refresh token is minted and written straight to disk in the main process and never crosses IPC to the renderer."
+    source: "apps/desktop/src/main/bridge/ipc.ts:7"
+    code: "apps/desktop/src/main/bridge/host.ts:301"
+    kind: permission
+    tool: unit-level
+    harm: "high: a renderer compromise would steal a long-lived device credential"
+    status: unchecked
+
+  - id: desktop.auth_exit_no_reconnect_loop
+    rule: "A tunnel that exits on a 401 or revoke clears its credential and goes unpaired, never reconnect-looping; only an unexpected throw restarts it, a bounded number of times."
+    source: "apps/desktop/src/main/bridge/host.ts:393"
+    code: "apps/desktop/src/main/bridge/host.ts:399"
+    kind: failure-path
+    tool: tla-ts model
+    harm: "medium: a revoked device hammering the API"
+    status: unchecked
+
+  - id: desktop.intentional_stop_not_auth_exit
+    rule: "A stop the user asked for is never mistaken for an auth exit, so stopping the bridge never unpairs the device."
+    source: "apps/desktop/src/main/bridge/host.ts:85"
+    code: "apps/desktop/src/main/bridge/host.ts:180"
+    kind: sequence
+    tool: tla-ts model
+    harm: "medium: the user must pair again after pausing the bridge"
+    status: unchecked
+
+  - id: desktop.added_server_settles
+    rule: "A server added to the bridge shows as connecting at once and settles to connected or error with retry, never hanging."
+    source: "apps/desktop/src/main/bridge/host.ts:206"
+    code: "apps/desktop/src/main/bridge/host.ts:217"
+    kind: failure-path
+    tool: tla-ts async harness
+    harm: "low: a spinner that never ends for a mistyped command"
+    status: unchecked

@@ -34,6 +34,7 @@ from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.api.v1.middleware import tiered_rate_limiter
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -68,6 +69,7 @@ from app.models.workflow_models import (
 )
 from app.override.langgraph_bigtool.utils import _replace_todos, dedupe_str_list
 from app.services.conversation.outcome import EntryOutcome
+from app.services.conversation_service import OpenedConversation
 from app.services.delivery.chat_channel import InApp
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
@@ -559,8 +561,8 @@ class TestWorkflowExecutionFailurePropagation:
         monkeypatch.setattr(WorkflowScheduler, "initialize", AsyncMock())
         monkeypatch.setattr(WorkflowScheduler, "close", AsyncMock())
         monkeypatch.setattr(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value="conv-workflow-1"),
         )
         # The fire is admitted to that conversation before it spends anything. Stubbed
@@ -632,7 +634,7 @@ class TestWorkflowExecutionFailurePropagation:
         recorded: list[RecordedCall] = []
         outcomes: list[EntryOutcome] = []
 
-        async def _fire(_ports, _conversation_id, _user_id, fired: WorkflowFired) -> MagicMock:
+        async def _fire(_workflow, _user_id, fired: WorkflowFired) -> OpenedConversation:
             recorded.clear()
             outcome = WorkOutcome.DONE
             report = "all steps done"
@@ -656,12 +658,12 @@ class TestWorkflowExecutionFailurePropagation:
             reply = Reply(id="reply", reply_id="t1", attempt_id="a1", text=report)
             finished = WorkFinished(id="f", task_id="t1", outcome=outcome, report=report)
             outcomes.append(EntryOutcome(settled=settled, reply=reply, work=(finished,)))
-            return MagicMock()
+            return OpenedConversation("conv-workflow-1", MagicMock())
 
         async def _outcome(*_args: object) -> EntryOutcome:
             return outcomes[-1]
 
-        monkeypatch.setattr(workflow_tasks, "accept", _fire)
+        monkeypatch.setattr(workflow_tasks, "log_in_workflow_conversation", _fire)
         monkeypatch.setattr(workflow_tasks, "await_outcome", _outcome)
         # The record is written by the invocation layer inside the real run; the
         # stand-in seeds it, so the run trace still reads back what it did.

@@ -62,6 +62,7 @@ from app.templates.docstrings.browser_docs import (
     BROWSER_OPEN,
     BROWSER_PYTHON,
     BROWSER_SUBMIT,
+    STEP_CAPTION,
 )
 from app.utils.url_safety import assert_safe_url_shape
 from shared.py.wide_events import log
@@ -120,11 +121,11 @@ async def _driving(config: RunnableConfig) -> AsyncIterator[LiveBrowser]:
         yield browser
 
 
-async def _open_page(browser: LiveBrowser, url: str) -> str | list[ContentBlock]:
+async def _open_page(browser: LiveBrowser, url: str, goal: str) -> str | list[ContentBlock]:
     """Open url, once more when it was not reached; the user's own site missed twice ends the run (run_stop)."""
     host = browser.host
     for _attempt in range(_OPEN_ATTEMPTS):
-        opened = await run_python(browser, navigation_cell(url), goal=f"Opening {url}")
+        opened = await run_python(browser, navigation_cell(url), goal)
         missed = unreachable(await host_client.read_load(host))
         if missed is None:
             return opened
@@ -144,6 +145,7 @@ async def browser_open(
     config: RunnableConfig,
     task: str,
     url: str,
+    goal: Annotated[str, STEP_CAPTION],
     secrets: dict[str, BrowserSecret] | None = None,
 ) -> str | list[ContentBlock]:
     try:
@@ -179,7 +181,7 @@ async def browser_open(
             await shown
         if (await browser.url()).removesuffix("/") == url.removesuffix("/"):
             return _said(BrowserTool.OPEN, browser, ALREADY_ON_PAGE.format(url=url))
-        opened = await _open_page(browser, url)
+        opened = await _open_page(browser, url, goal)
     return _said(BrowserTool.OPEN, browser, opened)
 
 
@@ -188,7 +190,7 @@ async def browser_open(
 async def browser_python(
     config: RunnableConfig,
     code: str,
-    goal: Annotated[str, "What this step does, a few words the user reads."],
+    goal: Annotated[str, STEP_CAPTION],
 ) -> str | list[ContentBlock]:
     async with _driving(config) as browser:
         answer = await run_python(browser, code, goal)

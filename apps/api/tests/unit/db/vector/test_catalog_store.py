@@ -11,6 +11,7 @@ from langgraph.store.base import GetOp, ListNamespacesOp, Op, PutOp, SearchItem,
 import pytest
 from sqlalchemy import CursorResult
 
+from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.catalog import (
@@ -19,7 +20,7 @@ from app.constants.catalog import (
     CATALOG_WRITE_CHUNK_DOCS,
     GEMINI_EMBEDDING_MODEL,
 )
-from app.constants.memory import LOCAL_EMBEDDING_MODEL
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL
 from app.core.lazy_loader import providers
 from app.db.vector import catalog_store
 from app.db.vector.catalog_store import (
@@ -186,6 +187,14 @@ class TestCatalogEmbedder:
         monkeypatch.setattr(providers, "aget", AsyncMock(return_value=embeddings))
 
         assert (await catalog_embedder()).model == LOCAL_EMBEDDING_MODEL.name
+
+    async def test_hosted_embeddings_key_rows_by_the_hosted_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        embeddings = HostedEmbeddings()
+        monkeypatch.setattr(providers, "aget", AsyncMock(return_value=embeddings))
+
+        assert (await catalog_embedder()).model == HOSTED_EMBEDDING_MODEL.name
 
 
 class TestEmbeddedText:

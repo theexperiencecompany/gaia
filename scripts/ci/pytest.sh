@@ -19,8 +19,15 @@
 #                            the merge queue a red run's failures the diff
 #                            cannot reach are retried once (`test_impact.py
 #                            retry-scope` decides) and named in the verdict.
+#   files [--validate-only] Run the test files named in TEST_FILES (space-separated paths
+#                            under apps/api/tests, with or without the `apps/api/` prefix)
+#                            as one `test-remote` slice: `mise test:remote`'s run, on
+#                            test-remote.yml. Every path is checked to exist, and to hold
+#                            nothing a shell or pytest could read as more than a path;
+#                            --validate-only stops there.
 #   shared-suite             Run libs/shared/py/tests (the unit-b slice's "after").
-#   contract-fuzz            Run the schemathesis API fuzz (integration's "after").
+#   contract-fuzz            Run the schemathesis API fuzz. A manual run only: ci.yml
+#                            dispatch with `contract_fuzz`, on the integration slice.
 #   flake-gate <cmd...>      Run a pytest command under pytest-rerunfailures: a
 #                            failure reruns once, and one that passes only on
 #                            the rerun fails a PR (warns in the queue/master).
@@ -33,9 +40,12 @@
 #                            every changed file. --lane names the verdict.
 #
 # Env contract:
+#   files             TEST_FILES, and XDIST_N (the slice's own requirements) to run.
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
 #                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
 #                     GITHUB_EVENT_NAME and GITHUB_RUN_ID (the queue's retry).
+#   flake-gate        FLAKE_REPORT=<file> receives the JSON list of tests that passed
+#                     only on the rerun (verdict.py flaky-tests).
 #   flake-gate        FLAKE_GATE_SELECTION=1 when a test-impact selection chose the
 #                     tests (an empty run then passes); the arguments ARE the
 #                     pytest command line.
@@ -76,6 +86,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     obscura-bin job builds it (cold: tens of minutes) and the engine slices
 #     wait on that job.
 SLICES_FILE="$SCRIPT_DIR/lib/test-slices.json"
+# A test file moved with its module keeps under half its old text (scout extract -> reader: 47%),
+# below git's default 50% rename cut; its marks must still be read against the old path.
+MOVED_TEST_SIMILARITY="40%"
 
 cmd_slices() {
   local tier="${CI_TIER:-full}"
@@ -261,6 +274,43 @@ cmd_slice() {
   ci_ok "Python tests ($SLICE): OK (xdist=$XDIST_N coverage=${COVERAGE:-off})"
 }
 
+# ── files ─────────────────────────────────────────────────────────────────
+# The test paths `mise test:remote` hands the workflow, run as one slice so the
+# plugin list, seed, flake gate, JUnit and verdict are the integration slice's own.
+# A path is a repo file or directory under apps/api/tests and nothing else: no
+# node ids, flags or `..`, because the list reaches pytest as arguments.
+TEST_FILE_PATH='^(apps/api/)?(tests(/[A-Za-z0-9_./-]+)?)$'
+
+cmd_files() {
+  local validate_only=0
+  case "${1:-}" in
+    --validate-only) validate_only=1 ;;
+    "") ;;
+    *) echo "usage: pytest.sh files [--validate-only]" >&2; exit 2 ;;
+  esac
+  local token paths=()
+  # Unquoted on purpose, with globbing off: `*` in a token must fail the pattern, not expand.
+  set -f
+  for token in ${TEST_FILES:-}; do
+    if ! [[ "$token" =~ $TEST_FILE_PATH ]] || [[ "$token" == *..* ]] || [[ "$token" == *//* ]]; then
+      echo "::error::test-remote: '$token' is not a path under apps/api/tests" >&2
+      exit 2
+    fi
+    if [ ! -e "$REPO_ROOT/apps/api/${BASH_REMATCH[2]}" ]; then
+      echo "::error::test-remote: ${BASH_REMATCH[2]} does not exist at this ref (is it pushed?)" >&2
+      exit 2
+    fi
+    paths+=("${BASH_REMATCH[2]}")
+  done
+  set +f
+  if [ ${#paths[@]} -eq 0 ]; then
+    echo "::error::test-remote: TEST_FILES names no test path" >&2
+    exit 2
+  fi
+  [ "$validate_only" -eq 0 ] || { echo "test-remote: ${#paths[@]} path(s): ${paths[*]}"; return 0; }
+  SLICE_NAME=test-remote SLICE_PATHS="${paths[*]}" cmd_slice
+}
+
 # ── flake-gate ────────────────────────────────────────────────────────────
 # Exit codes: 0 all green; whatever pytest returns on a genuine/coverage
 # failure (1 for both); 1 flaky.
@@ -285,7 +335,8 @@ cmd_shared_suite() {
 # Its own run, not a slice member: it boots a REAL server and must run serially
 # and isolated, and the slice runs exclude `-m schemathesis` (the plugin costs
 # ~2 s of import per xdist worker on lanes that never use it). It rides the
-# integration slice because that is the lane with the services up.
+# integration slice because that is the lane with the services up, and only a
+# workflow_dispatch with `contract_fuzz` runs it (locally: nx run api:test:schemathesis).
 # A fresh database makes the server embed the builtin catalog on CPU before it serves:
 # 130 tools took 223 s on a 4-vCPU runner (run 47527397702), the whole seed past 300 s.
 cmd_contract_fuzz() {
@@ -306,8 +357,9 @@ cmd_flake_gate() {
   # failing costs a whole group run and ejects a PR that just proved itself.
   # --rerun-show-tracebacks prints each first attempt's failure: without it only the
   # rerun's is shown, and a rerun that fails differently hides why the test failed.
-  local flaky=(--reruns 1 --rerun-show-tracebacks) rc out
-  case "${GITHUB_EVENT_NAME:-}" in
+  # -rR lists each rerun test by node id, which FLAKE_REPORT's reader needs.
+  local flaky=(--reruns 1 --rerun-show-tracebacks -rR) rc out
+  case "${CI_EVENT:-${GITHUB_EVENT_NAME:-}}" in
     merge_group | push) ;;
     *) flaky+=(--fail-on-flaky) ;;
   esac
@@ -317,6 +369,14 @@ cmd_flake_gate() {
   "$@" "${flaky[@]}" 2>&1 | tee "$out"
   rc=${PIPESTATUS[0]}
   set -e
+
+  # The flaky tests as JSON, for `verdict.py flaky-issues` to track. Written on a
+  # red run too (a flake beside a genuine failure is still a flake), and never
+  # able to change the gate's own answer.
+  if [ -n "${FLAKE_REPORT:-}" ]; then
+    python3 "$SCRIPT_DIR/verdict.py" flaky-tests "$out" --out "$FLAKE_REPORT" ||
+      ci_warn "flake report not written; this run's flaky tests will not be tracked"
+  fi
 
   case "$rc" in
     0)
@@ -487,7 +547,7 @@ cmd_regression_proof() {
   # carried would read as new and be proven again on a base that never moved it.
   # -z keeps each path whole and unquoted.
   renames="$(mktemp -p "$BASE_COPIES")"
-  git -C "$REPO_ROOT" diff -z --find-renames --name-status --diff-filter=R "$BASE"...HEAD > "$renames"
+  git -C "$REPO_ROOT" diff -z --find-renames="$MOVED_TEST_SIMILARITY" --name-status --diff-filter=R "$BASE"...HEAD > "$renames"
   # verdict.py parses each changed file for its marked tests (decorator, class,
   # pytestmark, pytest.param), so only the tests that claim to pin a bug run, and
   # an unrelated file's collection error cannot abort the lane.
@@ -650,6 +710,7 @@ main() {
   case "$sub" in
     slices)           cmd_slices "$@" ;;
     slice)            cmd_slice "$@" ;;
+    files)            cmd_files "$@" ;;
     shared-suite)     cmd_shared_suite "$@" ;;
     contract-fuzz)    cmd_contract_fuzz "$@" ;;
     flake-gate)       cmd_flake_gate "$@" ;;

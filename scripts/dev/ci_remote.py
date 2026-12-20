@@ -374,6 +374,11 @@ def run_id_of(url: str | None) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def job_id_of(url: str | None) -> int | None:
+    match = JOB_ID_RE.search(url or "")
+    return int(match.group(1)) if match else None
+
+
 def superseded_runs(runs: list[tuple[int, int]]) -> set[int]:
     """Return the run ids a newer run of the same workflow replaced, from (run id, workflow id) pairs.
 
@@ -395,7 +400,12 @@ def live_checks(raw: list[dict], workflow_runs: list[dict], gate: MergeGate) -> 
     startup_failure), as its own conclusion.
     """
     superseded = superseded_runs([(run["id"], run["workflow_id"]) for run in workflow_runs])
-    kept = [row for row in raw if run_id_of(row.get("html_url")) not in superseded]
+    kept = [
+        row
+        for row in raw
+        if run_id_of(row.get("html_url")) not in superseded
+        and not rerun_attempt_status(row, raw, workflow_runs)
+    ]
     listed = {run_id_of(row.get("html_url")) for row in kept}
     as_itself = [
         {**run, "app": {"slug": "github-actions"}}
@@ -403,6 +413,27 @@ def live_checks(raw: list[dict], workflow_runs: list[dict], gate: MergeGate) -> 
         if run["id"] not in superseded and (run["status"] != "completed" or run["id"] not in listed)
     ]
     return normalize(kept + as_itself, gate)
+
+
+def rerun_attempt_status(row: dict, raw: list[dict], workflow_runs: list[dict]) -> bool:
+    """Return whether a commit status links to a job its live run has since replaced.
+
+    A re-run keeps the run id and the old attempt's statuses but gives every job a new
+    id, so a red one would read as the verdict of a job running again; that job's own
+    check reports for it instead. A status from a job still listed is kept.
+    """
+    if (row.get("app") or {}).get("slug") != STATUS_APP:
+        return False
+    run_id = run_id_of(row.get("html_url"))
+    if run_id not in {run["id"] for run in workflow_runs if run["status"] != "completed"}:
+        return False
+    current_jobs = {
+        job_id_of(check.get("html_url"))
+        for check in raw
+        if (check.get("app") or {}).get("slug") != STATUS_APP
+        and run_id_of(check.get("html_url")) == run_id
+    }
+    return job_id_of(row.get("html_url")) not in current_jobs
 
 
 def status_checks(statuses: list[dict]) -> list[dict]:
@@ -439,12 +470,18 @@ def required_contexts(repo: Repo, branch: str) -> frozenset[str]:
     )
 
 
+def displayed_name(job_id: str, job: dict) -> str:
+    """Return the check name a job reports under; a name that is only an expression reports as the job id."""
+    name = job.get("name", job_id)
+    return job_id if name.startswith("${{") else name
+
+
 def workflows_running_jobs(names: set[str] | frozenset[str]) -> frozenset[str]:
     """Return the workflow files (repo-relative) that define a job displayed under one of names."""
     paths: set[str] = set()
     for path in sorted(WORKFLOWS_DIR.glob("*.y*ml")):
         jobs = (yaml.safe_load(path.read_text()) or {}).get("jobs") or {}
-        if any(job.get("name", job_id) in names for job_id, job in jobs.items()):
+        if any(displayed_name(job_id, job) in names for job_id, job in jobs.items()):
             paths.add(path.relative_to(REPO_ROOT).as_posix())
     return frozenset(paths)
 
@@ -501,7 +538,6 @@ def normalize(runs: list[dict], gate: MergeGate) -> list[Check]:
         else:
             status = CONCLUSION_MAP.get(conclusion, "error")
         url = run.get("html_url") or ""
-        job_match = JOB_ID_RE.search(url)
         name = run.get("name", "?")
         run_id = run_id_of(url)
         out.append(
@@ -511,7 +547,7 @@ def normalize(runs: list[dict], gate: MergeGate) -> list[Check]:
                 status=status,
                 url=run.get("html_url"),
                 run_id=run_id,
-                job_id=int(job_match.group(1)) if job_match else None,
+                job_id=job_id_of(url),
                 started_at=run.get("started_at"),
                 completed_at=run.get("completed_at"),
                 blocks_merge=gate.blocks(name, run_id),
@@ -1430,6 +1466,11 @@ def lane_advice(report: dict) -> list[str]:
     return advice
 
 
+def pr_ready_to_merge(report: dict) -> bool:
+    """Whether a PR's required checks passed and nothing blocks its merge, whatever else still runs."""
+    return report["pr"] is not None and report["gate_passed"] and not report["merge_blocked"]
+
+
 def state_advice(report: dict, branch: str) -> list[str]:
     """Collect what the PR's state says to do: conflicts, threads, reruns, reviews."""
     advice: list[str] = []
@@ -1453,7 +1494,7 @@ def state_advice(report: dict, branch: str) -> list[str]:
             f"{plural(counts['pending'], 'check')} still running behind the failure: "
             f"`mise ci:remote --watch {branch}` waits for all of them, so one push fixes every red lane."
         )
-    elif counts["pending"]:
+    elif counts["pending"] and not pr_ready_to_merge(report):
         advice.append(
             f"{plural(counts['pending'], 'check')} still running: `mise ci:watch {branch}`."
         )
@@ -1570,8 +1611,9 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     workflow_runs, workflows_truncated = fetch_pages(
         repo, "actions/runs", "workflow_runs", f"head_sha={head}&"
     )
-    runs, runs_truncated = fetch_pages(repo, f"commits/{head}/check-runs", "check_runs")
+    # Statuses before checks: a job posts one only once started, so its check is in the later read.
     statuses, statuses_truncated = fetch_pages(repo, f"commits/{head}/status", "statuses")
+    runs, runs_truncated = fetch_pages(repo, f"commits/{head}/check-runs", "check_runs")
     if pr_meta:
         gate = fetch_merge_gate(repo, pr_meta["baseRefName"], workflow_runs)
     else:
@@ -1635,9 +1677,9 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
         and not report["unreported_required"]
         and all(c["status"] == "passed" for c in checks if c["name"] in gate.required)
     )
-    report["advice"] = collect_advice(report, target.branch)
     conflicting = bool(pr_meta) and pr_meta["mergeable"] == "CONFLICTING"
     report["merge_blocked"] = conflicting or bool(report["blocking_red"])
+    report["advice"] = collect_advice(report, target.branch)
     return report, (1 if report["merge_blocked"] else 0)
 
 
@@ -1885,7 +1927,12 @@ def watch(repo: Repo, target: Target, options: Options) -> tuple[dict, int]:
             break
         # A required check that has not reported is a run still starting or a gate not yet created.
         unreported = report["unreported_required"]
-        settled = pending == 0 and bool(report["checks"]) and not unreported
+        # A PR is mergeable once its required checks passed; a leftover pending check merge
+        # does not wait for (a queued job on a removed runner label) must not hold the watch.
+        # A push's gate passing is not the end: the deploy still runs after it.
+        settled = pr_ready_to_merge(report) or (
+            pending == 0 and bool(report["checks"]) and not unreported
+        )
         if settled or time.monotonic() + options.interval > deadline:
             if not settled:
                 # Out of time is not green: the run is pending, stalled or never started.
