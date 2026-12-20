@@ -951,3 +951,91 @@ def test_pip_allowlist_entry_with_an_impossible_date_fails_the_lane(tmp_path: Pa
 
     assert proc.returncode == 1
     assert "needs a reason and expires" in proc.stderr
+
+
+# --- trivy ------------------------------------------------------------------
+
+
+def _trivy(
+    tmp_path: Path, root: Path, *, exit_code: int = 0
+) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
+    """Run `audit.sh trivy` against a docker stub; return the run, its argv and the files it was shown."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "docker"
+    stub.write_text(
+        textwrap.dedent(f"""\
+        #!/usr/bin/env bash
+        printf '%s\\n' "$@" > {tmp_path}/docker-argv
+        while [ "$#" -gt 0 ]; do
+          case "$1" in -v) case "$2" in *:/src:ro) src="${{2%:/src:ro}}" ;; esac ;; esac
+          shift
+        done
+        (cd "$src" && find . -type f | sort) > {tmp_path}/scanned
+        exit {exit_code}
+        """)
+    )
+    stub.chmod(0o755)
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "trivy"],
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "HOME": os.environ.get("HOME", "/tmp"),
+            "RUNNER_TEMP": str(tmp_path),
+            "TRIVY_ROOT": str(root),
+            "TRIVY_CACHE_DIR": str(tmp_path / "cache"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    argv_file, scanned = tmp_path / "docker-argv", tmp_path / "scanned"
+    return (
+        proc,
+        argv_file.read_text().splitlines() if argv_file.exists() else [],
+        scanned.read_text().splitlines() if scanned.exists() else [],
+    )
+
+
+@pytest.fixture
+def trivy_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    (repo / "apps").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "master")
+    for name in (".trivyignore.yaml", "pnpm-lock.yaml", "apps/uv.lock", "gone.txt"):
+        (repo / name).write_text("x\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    (repo / "gone.txt").unlink()
+    (repo / ".env").write_text("SECRET=not-ours-to-scan\n")
+    return repo.resolve()
+
+
+def test_trivy_scans_the_tracked_tree_with_the_pinned_image_and_ci_flags(
+    tmp_path: Path, trivy_repo: Path
+) -> None:
+    proc, argv, scanned = _trivy(tmp_path, trivy_repo)
+
+    assert proc.returncode == 0, proc.stderr
+    assert scanned == ["./.trivyignore.yaml", "./apps/uv.lock", "./pnpm-lock.yaml"]
+    image = next(a for a in argv if a.startswith("aquasec/trivy:"))
+    assert re.fullmatch(r"aquasec/trivy:[\d.]+@sha256:[0-9a-f]{64}", image)
+    assert argv[argv.index(image) + 1] == "fs"
+    assert argv[argv.index("--severity") + 1] == "CRITICAL,HIGH"
+    assert argv[argv.index("--ignorefile") + 1] == "/src/.trivyignore.yaml"
+    assert argv[-1] == "/src"
+
+
+def test_trivy_finding_fails_naming_the_fix(tmp_path: Path, trivy_repo: Path) -> None:
+    proc, _, _ = _trivy(tmp_path, trivy_repo, exit_code=3)
+
+    assert proc.returncode == 1
+    assert "trivy: findings" in proc.stderr
+
+
+def test_trivy_scan_that_errors_is_never_a_pass(tmp_path: Path, trivy_repo: Path) -> None:
+    proc, _, _ = _trivy(tmp_path, trivy_repo, exit_code=1)
+
+    assert proc.returncode == 1
+    assert "the scan itself failed (exit 1)" in proc.stderr

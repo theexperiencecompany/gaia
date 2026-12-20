@@ -155,3 +155,30 @@ def test_ci_local_without_node_modules_names_the_install_command(tmp_path: Path)
         f"ci:local: node_modules is not installed in {root.resolve()}, so nx cannot run. "
         "Run: pnpm install --frozen-lockfile"
     ]
+
+
+def _check(name: str, runner: str, *, command: bool) -> nx_affected.Check:
+    return nx_affected.Check(
+        task=f"ci:{name}",
+        job="scan",
+        check=name,
+        area="security",
+        events=("merge_group",),
+        branch=None,
+        reuse=True,
+        runner=runner,
+        command=command,
+    )
+
+
+def test_a_step_check_with_a_command_runs_locally(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: trivy, which CI runs as an action step, had no local run at all."""
+    checks = {
+        "ci:trivy": _check("trivy", "action", command=True),
+        "ci:analytics-sync": _check("analytics-sync", "step", command=False),
+        "ci:semgrep": _check("semgrep", "nx", command=True),
+    }
+    monkeypatch.setattr(nx_affected, "checks", lambda: checks)
+
+    assert sorted(gaia_verify.local_checks()) == ["semgrep", "trivy"]
+    assert gaia_verify.ci_only_checks() == ["analytics-sync"]

@@ -4,8 +4,8 @@
 Every check is an nx target whose metadata.ci names its ci.yml job and status
 (tools/ci/project.json and the code projects' targets). This selects with the
 same nx answer CI's detect publishes and runs the same tasks the same way
-(nx_affected.run), so local and CI cannot disagree. A check a workflow step
-runs (an action, a live secret) stays CI's and is listed as such.
+(nx_affected.run), so local and CI cannot disagree. A check whose target has no
+command (a workflow step that needs a live secret) stays CI's and is listed as such.
 
 Usage:
   mise ci:local [--json] [--all] [--only a,b] [--skip a,b] [--with-heavy]
@@ -92,7 +92,7 @@ def local_checks() -> dict[str, list[nx_affected.Check]]:
     for check in nx_affected.checks().values():
         if (
             check.check
-            and check.runner == "nx"
+            and check.command
             and any(check.runs_on(event, None) for event in LOCAL_EVENTS)
         ):
             by_name.setdefault(check.check, []).append(check)
@@ -100,8 +100,8 @@ def local_checks() -> dict[str, list[nx_affected.Check]]:
 
 
 def ci_only_checks() -> list[str]:
-    """Name the checks a workflow step runs, which ci:local cannot."""
-    return sorted({c.check for c in nx_affected.checks().values() if c.check and c.runner != "nx"})
+    """Name the checks only a workflow step runs: their target has no command ci:local can run."""
+    return sorted({c.check for c in nx_affected.checks().values() if c.check and not c.command})
 
 
 def _names(raw: str, flag: str, known: dict[str, list[nx_affected.Check]]) -> set[str]:
