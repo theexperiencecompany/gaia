@@ -133,7 +133,7 @@ class Play:
         """Send the user's request to do task at url; driven, the run it starts follows turns."""
         if not self.driven:
             return await self._say(f"{task} {url}")
-        opened = json.dumps({"task": task, "url": url})
+        opened = json.dumps({"task": task, "url": url, "goal": "Opened the page"})
         marker = self._script(turns)
         return await self._say(f"{task} [[tool:browser_open {opened}]] {marker}")
 

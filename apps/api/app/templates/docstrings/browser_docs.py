@@ -2,6 +2,13 @@
 
 from app.constants.browser import BROWSER_APPROVAL_STOP
 
+#: The caption under a step's photo is GAIA narrating its own work, never a line addressed to the user.
+STEP_CAPTION = (
+    "What you did in this step, a few words in your own voice and the past tense, shown "
+    'under its photo ("Opened your AWS support case", "Filled in the contact form"); '
+    'never an instruction to the user ("Check the case page").'
+)
+
 BROWSER_OPEN = """
 Open a page in this conversation's browser and return where it landed. You drive the
 browser yourself with browser_python: there is no separate browser agent, so you keep
@@ -21,6 +28,8 @@ Args:
     task: What the user wants done in the browser, one sentence; shown to the user.
     url: The page to open (http or https), exactly as the user gave it: never
         rewrite its scheme, host or port.
+    goal: The caption of the opening step, in your own voice ("Opened your AWS
+        support case"); never the bare URL.
     secrets: Credentials the user gave for this task, by a short name, each with
         its site, e.g. {"password": {"value": "...", "site": "github.com"}}. In
         browser_python, type one with type_secret("password"); never the value.
@@ -77,8 +86,9 @@ user asked and nothing past it; once the page shows their task done, call browse
 
 Args:
     code: The Python to run.
-    goal: What this step does, a few plain words the user reads on its step card
-        ("Filling in the contact form").
+    goal: What you did in this step, in your own voice and the past tense, the
+        caption under its photo ("Filled in the contact form"); never an
+        instruction to the user.
 """
 
 BROWSER_SUBMIT = f"""
