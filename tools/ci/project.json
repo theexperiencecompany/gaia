@@ -1365,7 +1365,8 @@
       "metadata": {
         "ci": {
           "job": "test-mutation",
-          "events": ["pull_request"]
+          "events": ["pull_request"],
+          "label": "merge-queue"
         }
       }
     },

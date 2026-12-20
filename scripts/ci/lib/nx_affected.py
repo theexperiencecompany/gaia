@@ -51,6 +51,11 @@ VERIFIED_TIER = "verified"
 # detect's tier for a stacked PR push a child PR already contains (runner.py
 # stack-scope): no check runs until the PR is the top or merges next.
 DEFERRED_TIER = "deferred"
+# detect's tier for a release-please PR: it only bumps versions and the changelog,
+# which validate-manifest checks in detect; the merge queue runs the full tier on it.
+RELEASE_TIER = "release"
+# The PR's labels as a JSON list (ci.yml passes the event payload's), for `label` checks.
+PR_LABELS_ENV = "PR_LABELS"
 DEPLOY_BRANCH = "master"
 # ci.yml's web-build job builds the bundle deploy-web ships; web:build is what opens it,
 # and usercontent-worker:build opens deploy-usercontent-worker.
@@ -84,9 +89,15 @@ class Check:
     chained: bool = False
     # Host CPU tokens this task asks the governor to hold while it runs.
     cpu: int = 1
+    # `label`: on a PR it runs only once the PR carries this label (mutation runs
+    # once a PR is shipped, `merge-queue`, not on every push while it is written).
+    label: str | None = None
 
-    def runs_on(self, event: str, branch: str | None) -> bool:
+    def runs_on(self, event: str, branch: str | None, labels: frozenset[str] | None = None) -> bool:
+        """Say whether it runs here; labels None (not a PR, or unknown) never holds a labelled check back."""
         if self.events is not None and event not in self.events:
+            return False
+        if self.label is not None and labels is not None and self.label not in labels:
             return False
         return self.branch is None or self.branch == branch
 
@@ -145,6 +156,7 @@ class CiMetadata(TypedDict, total=False):
     runner: str
     fallback: str
     cpu: int
+    label: str
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -198,6 +210,7 @@ def checks() -> dict[str, Check]:
                 runner=ci.get("runner", "nx"),
                 cwd=(spec.get("options") or {}).get("cwd"),
                 fallback=ci.get("fallback"),
+                label=ci.get("label"),
                 exclusive=spec.get("parallelism") is False,
                 chained=bool(spec.get("dependsOn")),
                 cpu=ci.get("cpu", 1),
@@ -347,13 +360,15 @@ def _run_many(tasks: list[str], parallel: int, wrap: Wrap, report: OnDone) -> bo
     return passed
 
 
-def job_tasks(selection: Selection, event: str, branch: str | None) -> dict[str, list[str]]:
-    """Each ci.yml job's affected checks that run on this event and branch."""
+def job_tasks(
+    selection: Selection, event: str, branch: str | None, labels: frozenset[str] | None = None
+) -> dict[str, list[str]]:
+    """Each ci.yml job's affected checks that run on this event, branch and PR's labels."""
     known = checks()
     jobs: dict[str, list[str]] = {}
     for task in sorted(selection.tasks):
         check = known.get(task)
-        if check and check.runs_on(event, branch):
+        if check and check.runs_on(event, branch, labels):
             jobs.setdefault(check.job, []).append(task)
     return jobs
 
@@ -416,11 +431,17 @@ def _shipping(check: Check | None, task: str) -> bool:
     )
 
 
-def outputs(selection: Selection, event: str, branch: str | None, tier: str = "") -> dict[str, str]:
+def outputs(
+    selection: Selection,
+    event: str,
+    branch: str | None,
+    tier: str = "",
+    labels: frozenset[str] | None = None,
+) -> dict[str, str]:
     """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too."""
-    jobs = job_tasks(selection, event, branch)
+    jobs = job_tasks(selection, event, branch, labels)
     tasks = sorted(selection.tasks)
-    if tier == DEFERRED_TIER:
+    if tier in (DEFERRED_TIER, RELEASE_TIER):
         jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
         known = checks()
@@ -436,6 +457,16 @@ def outputs(selection: Selection, event: str, branch: str | None, tier: str = ""
         "job_tasks": json.dumps(jobs),
         "release_groups": json.dumps(release_groups(selection)),
     }
+
+
+def _pr_labels() -> frozenset[str] | None:
+    raw = os.environ.get(PR_LABELS_ENV)
+    if not raw:
+        return None
+    names = json.loads(raw)
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise SystemExit(f"{PR_LABELS_ENV} must be a JSON list of label names, got {raw!r}")
+    return frozenset(names)
 
 
 def _first_reason(reasons: list[dict[str, str]]) -> str:
@@ -488,6 +519,7 @@ def main() -> int:
         os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
         os.environ.get("GITHUB_REF_NAME"),
         os.environ.get("CI_TIER", ""),
+        _pr_labels(),
     )
     lines = "".join(f"{key}={value}\n" for key, value in published.items())
     sink = os.environ.get("GITHUB_OUTPUT")

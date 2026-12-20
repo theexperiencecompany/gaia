@@ -169,7 +169,8 @@ def test_a_deferred_run_runs_no_check_lane(workflow: Workflow) -> None:
     deferred = nx_affected.outputs(selection, "pull_request", None, nx_affected.DEFERRED_TIER)
     assert deferred["jobs"] == "[]"
     assert deferred["tasks"] == "[]"
-    assert "needs.detect.outputs.tier != 'deferred'" in workflow["jobs"]["changelog-sync"]["if"]
+    # changelog-sync runs on a master push only, so no PR run (deferred or not) starts it.
+    assert "github.ref == 'refs/heads/master'" in workflow["jobs"]["changelog-sync"]["if"]
     (stack,) = [s for s in workflow["jobs"]["detect"]["steps"] if s.get("id") == "stack"]
     assert stack["if"] == "github.event_name == 'pull_request'"
     assert stack["run"] == "python3 scripts/ci/runner.py stack-scope"
@@ -194,7 +195,8 @@ def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
     (tier,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "tier"]
     assert tier["env"]["TIER"] == (
         "${{ github.event_name == 'pull_request' && "
-        "(steps.stack.outputs.scope == 'deferred' && 'deferred' || 'fast') || "
+        "(startsWith(github.head_ref, 'release-please--') && 'release' || "
+        "steps.stack.outputs.scope == 'deferred' && 'deferred' || 'fast') || "
         "steps.queue.outputs.queue_run != '' && 'verified' || 'full' }}"
     )
 
