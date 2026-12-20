@@ -1,0 +1,42 @@
+# gaia-merge-queue-stuck: fires when the oldest queued PR has waited over 90 minutes (5400s) for 5 minutes.
+# An empty queue has no series, which stays quiet (noDataState: OK in Grafana, not modelled by promtool).
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-merge-queue-stuck fires when the oldest entry is older than 90m
+    interval: 1m
+    input_series:
+      - series: 'gitea_mq_queue_oldest_entry_timestamp_seconds{job="merge_queue"}'
+        values: '0x200'
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: gaia-merge-queue-stuck
+        exp_alerts:
+          - exp_labels:
+              severity: 'warning'
+              service: 'merge-queue'
+            exp_annotations:
+              description: >-
+                A queued PR has not landed in over 90 minutes, so merges are stalled. Check the queue dashboard and the gitea-mq logs for a stuck batch.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-stuck'
+
+  - name: gaia-merge-queue-stuck stays quiet when the oldest entry is recent
+    interval: 1m
+    input_series:
+      - series: 'gitea_mq_queue_oldest_entry_timestamp_seconds{job="merge_queue"}'
+        values: '3600x200'
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: gaia-merge-queue-stuck
+        exp_alerts: []
+
+  - name: gaia-merge-queue-stuck stays quiet with an empty queue
+    interval: 1m
+    input_series:
+      - series: 'up{job="merge_queue"}'
+        values: '1x200'
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: gaia-merge-queue-stuck
+        exp_alerts: []
