@@ -73,7 +73,8 @@
         "ci": {
           "job": "lint-node",
           "check": "circular",
-          "area": "node"
+          "area": "node",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -225,7 +226,8 @@
         "ci": {
           "job": "lint-node",
           "check": "package-hygiene",
-          "area": "node"
+          "area": "node",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -875,7 +877,8 @@
         "ci": {
           "job": "lint-mixed",
           "check": "observability-evlog-tests",
-          "area": "contracts"
+          "area": "contracts",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -965,7 +968,8 @@
         "ci": {
           "job": "lint-mixed",
           "check": "wide-event-conformance",
-          "area": "contracts"
+          "area": "contracts",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },

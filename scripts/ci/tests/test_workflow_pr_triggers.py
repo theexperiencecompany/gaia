@@ -258,3 +258,25 @@ def test_the_test_and_bundle_jobs_follow_the_event_aware_job_list(workflow: Work
         "github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build')"
         in web
     )
+
+
+# Zero real catches in 30 days (ci-audit, 2026-12-20) at 0.2k-2.8k check-min each:
+# the batch runs them, a PR push does not.
+BATCH_ONLY_GUARDS = {
+    "wide-event-conformance",
+    "observability-evlog-tests",
+    "voice-tests",
+    "package-hygiene",
+    "formal-ts",
+    "go-connect",
+    "circular",
+}
+
+
+def test_the_guards_that_never_catch_run_in_the_batch_only() -> None:
+    guards = [c for c in nx_affected.checks().values() if c.check in BATCH_ONLY_GUARDS]
+    assert {c.check for c in guards} == BATCH_ONLY_GUARDS
+    for check in guards:
+        assert not check.runs_on("pull_request", "feature"), check.task
+        assert check.runs_on("merge_group", "gitea-mq/batch/1"), check.task
+        assert check.runs_on("workflow_dispatch", "master"), check.task
