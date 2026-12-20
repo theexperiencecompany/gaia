@@ -171,10 +171,13 @@ export function HandoffDecision({
   post,
   primary,
   resumable = true,
+  closed = false,
 }: {
   post: PostHandoffDecision;
   primary?: React.ReactNode;
   resumable?: boolean;
+  /** The live view ended: an undecided ask is withdrawn, a decision's result stays. */
+  closed?: boolean;
 }) {
   const { decide, decided, settled } = useHandoffDecision(post);
   if (settled) {
@@ -195,6 +198,7 @@ export function HandoffDecision({
       </div>
     );
   }
+  if (closed) return null;
   return (
     <div className="flex items-center gap-2">
       {primary}

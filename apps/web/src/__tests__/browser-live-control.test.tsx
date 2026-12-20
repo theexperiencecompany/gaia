@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrowserLivePanel } from "@/features/chat/components/browser/BrowserLivePanel";
 import type { BrowserHandoffSnapshot } from "@/types/features/browserTaskTypes";
 
-const { stop } = vi.hoisted(() => ({ stop: vi.fn() }));
+const { stop, liveView } = vi.hoisted(() => ({
+  stop: vi.fn(),
+  liveView: { socketUrl: "wss://browser.test/live" as string | null },
+}));
 
 vi.mock("@/features/chat/hooks/useStopStream", () => ({
   useStopStream: () => stop,
 }));
 vi.mock("@/features/browser/hooks/useLiveView", () => ({
   useLiveView: () => ({
-    socketUrl: "wss://browser.test/live",
+    socketUrl: liveView.socketUrl,
     pageUrl: "https://gaia.test/live/s1",
     renew: vi.fn(),
   }),
@@ -53,6 +56,10 @@ function renderPanel(pendingHandoff: BrowserHandoffSnapshot | null) {
 }
 
 describe("who is in control of the live browser", () => {
+  afterEach(() => {
+    liveView.socketUrl = "wss://browser.test/live";
+  });
+
   it("glows and says GAIA is in control while it drives, with a Stop", () => {
     renderPanel(null);
 
@@ -70,6 +77,16 @@ describe("who is in control of the live browser", () => {
     expect(screen.queryByText("GAIA is in control")).toBeNull();
     expect(screen.getByText("Your turn")).toBeTruthy();
     expect(screen.getByText(SIGN_IN.reason)).toBeTruthy();
+    expect(screen.getByText("I’m done")).toBeTruthy();
+    expect(screen.getByText("Stop task")).toBeTruthy();
+  });
+
+  it("still offers the user's turn actions while no live socket exists yet", () => {
+    liveView.socketUrl = null;
+
+    renderPanel(SIGN_IN);
+
+    expect(screen.getByText("Connecting…")).toBeTruthy();
     expect(screen.getByText("I’m done")).toBeTruthy();
     expect(screen.getByText("Stop task")).toBeTruthy();
   });

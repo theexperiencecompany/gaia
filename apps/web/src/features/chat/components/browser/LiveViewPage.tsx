@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useState } from "react";
 import { browserApi, liveSocketUrl } from "@/features/browser/api/browserApi";
 import {
   LiveControl,
@@ -53,15 +54,20 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
     isMobile && live.status === "live" ? (
       <LiveKeyboard live={live} className="shrink-0" />
     ) : null;
-  const post = (decision: BrowserHandoffDecision) =>
-    browserApi.postLiveDecision(code, decision);
+  const [answered, setAnswered] = useState(false);
+  const closed = live.status === "closed";
+  const post = (decision: BrowserHandoffDecision) => {
+    setAnswered(true);
+    return browserApi.postLiveDecision(code, decision);
+  };
+  // A closed stream withdraws an undecided ask; the answer to one the user gave stays on screen.
   const control: LiveControlState =
-    token || live.status === "closed"
+    token || (closed && !answered)
       ? { kind: "none" }
       : {
           kind: "waiting",
           title: live.page.title || hostOf(live.page.url) || "Live browser",
-          actions: <HandoffDecision post={post} />,
+          actions: <HandoffDecision post={post} closed={closed} />,
         };
 
   return (

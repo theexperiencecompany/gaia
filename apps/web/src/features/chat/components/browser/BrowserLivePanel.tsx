@@ -117,15 +117,15 @@ export function BrowserLivePanel({
         onClose={onClose}
       />
       <Omnibox url={live.page.url} pageUrl={pageUrl} />
-      {socketUrl ? (
-        <LiveControl control={control}>
+      <LiveControl control={control}>
+        {socketUrl ? (
           <LiveScreen live={live} interactive={interactive} />
-        </LiveControl>
-      ) : (
-        <div className="flex aspect-[8/5] items-center justify-center bg-zinc-800 text-sm text-zinc-500">
-          {ended ? "This browser session has ended." : "Connecting…"}
-        </div>
-      )}
+        ) : (
+          <div className="flex aspect-[8/5] items-center justify-center bg-zinc-800 text-sm text-zinc-500">
+            {ended ? "This browser session has ended." : "Connecting…"}
+          </div>
+        )}
+      </LiveControl>
     </div>
   );
 }
