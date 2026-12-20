@@ -1225,11 +1225,10 @@ def cmd_restack(args: list[str]) -> int:
     if old_base := os.environ.get("OLD_BASE", ""):
         parents += _neighbours(gh, repo, old_base, head)[0]
     linked = _linked_stack(gh, repo, number)
-    # A queued stack lands whole, so every deferred layer re-runs, not only the neighbours.
+    # A queued stack lands whole, so every deferred layer re-runs, the labelled PR included:
+    # pr:ship labels after its push, so that push's own run was decided before the label.
     stacked = set(linked.open_entries) if linked.queued else linked.neighbours()
-    numbers = sorted(
-        ({field_of(pr, "number", int) for pr in parents + children} | stacked) - {number}
-    )
+    numbers = sorted({field_of(pr, "number", int) for pr in parents + children} | stacked)
     for other in numbers:
         position = stack_position(gh, repo, other)
         if _stack_status(gh, repo, position.head_sha) != "pending":

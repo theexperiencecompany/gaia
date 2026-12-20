@@ -411,3 +411,22 @@ def test_labelling_the_top_reruns_every_deferred_layer_not_only_its_neighbour(
     proc = restack(github, stack, 4)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert sorted(reruns(github)) == ["22", "33"]
+
+
+def queued_under_an_unlinked_pr() -> Stack:
+    """Build #2332's shape: a native stack #1 <- #2 <- #3, queued at its top, and #4 based on #3 but never linked."""
+    stack = Stack()
+    stack.prs.append(Pr(4, "c", "d", "d" * 40))
+    stack.contains |= {("a" * 40, "d" * 40), ("b" * 40, "d" * 40), ("c" * 40, "d" * 40)}
+    stack.labelled = {3}
+    return stack
+
+
+def test_labelling_a_deferred_pr_reruns_that_pr_itself(github: FakeGitHub) -> None:
+    """Regression for #2332: restack re-ran every other layer and never the labelled PR."""
+    stack = queued_under_an_unlinked_pr()
+    stack.statuses = {"c" * 40: "pending"}
+    stack.runs = {"c" * 40: [{"id": 33, "status": "completed"}]}
+    proc = restack(github, stack, 3)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert reruns(github) == ["33"]
