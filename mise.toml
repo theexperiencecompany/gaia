@@ -79,6 +79,8 @@ caddy = "2.10.2"
 # (scripts/ci/audit.sh db-tools reads them from here).
 "github:sbdchd/squawk" = "2.74.0"
 tbls = "1.97.0"
+# TLC, the protocol-models checker, is a JVM program (CI: lint-db's setup-java, Temurin 21).
+java = "temurin-21.0.13.1+2.0.LTS"
 
 [env]
 _.python.venv = { path = ".venv", create = true }

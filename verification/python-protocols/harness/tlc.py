@@ -37,12 +37,15 @@ def require_java() -> None:
     java = shutil.which("java")
     if java is None:
         raise SetupError(
-            f"TLC needs Java {MIN_JAVA}+ on PATH (locally: `mise use java@temurin-21`)"
+            f"TLC needs Java {MIN_JAVA}+ on PATH; mise.toml pins one: run `mise install`"
         )
     shown = subprocess.run([java, "-version"], capture_output=True, text=True, check=False)
     match = re.search(r'version "(\d+)', shown.stderr)
     if shown.returncode != 0 or match is None:
-        raise SetupError(f"`java -version` failed, so TLC can't start:\n{shown.stderr}")
+        raise SetupError(
+            f"`java -version` failed, so TLC can't start (`mise install` provides mise.toml's JDK):\n"
+            f"{shown.stderr}"
+        )
     if int(match.group(1)) < MIN_JAVA:
         raise SetupError(f"TLC needs Java {MIN_JAVA}+; PATH has Java {match.group(1)}")
 
