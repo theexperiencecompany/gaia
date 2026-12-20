@@ -782,8 +782,8 @@ def test_semgrep_runs_the_pinned_image_with_ci_rules_and_target(
 
     assert proc.returncode == 0, proc.stderr
     assert "semgrep: OK (3 files clean)" in proc.stdout
-    image = next(a for a in argv if a.startswith("semgrep/semgrep:"))
-    assert re.fullmatch(r"semgrep/semgrep:[\d.]+@sha256:[0-9a-f]{64}", image)
+    image = next(a for a in argv if "/semgrep:" in a)
+    assert re.fullmatch(r"ghcr\.io/theexperiencecompany/semgrep:[\d.]+@sha256:[0-9a-f]{64}", image)
     assert argv[argv.index(image) + 1 :][:5] == [
         "semgrep",
         "scan",
