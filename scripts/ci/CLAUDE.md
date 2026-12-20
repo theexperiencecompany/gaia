@@ -286,7 +286,15 @@ SKIPPED and ERRORED (never reached its assertions) are rejected. So is a test
 that cannot be collected on base at all: a conftest or test module importing a
 head-only name aborts pytest (exit 4, or 2) before anything runs, and the
 verdict says `cannot run on base — <file>: <first error line>` at that file's
-line, with the advice to import only what base has. Only then is each test
+line, with the advice to import only what base has. The exception is a test
+module (never a conftest) whose import error is `cannot import name 'X' from
+'m'`, `module 'm' has no attribute 'X'` or `No module named 'm'` where the PR's
+`apps/api` defines X (a top-level name or a submodule) and base does not: base
+cannot run it because the fix is missing, so it counts as FAILING on base and
+the verdict says `<file> fails on base: imports X, which this PR adds`
+(`--head-root` is the PR's `apps/api`, `--base-root` the base's). A syntax
+error, a missing third-party package or a name base has stays rejected. Only
+then is each test
 file rerun alone, so the broken file voids only the tests under it and every
 other one still gets its own outcome; when everything imports, the lane stays
 one pytest start. All outcomes land in one verdict. `--services false` (in

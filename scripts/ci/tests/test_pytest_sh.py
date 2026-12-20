@@ -632,7 +632,7 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     root = _base_and_head(
         tmp_path,
         {
-            "tests/unit/test_a.py": "from app.y import X\n\n" + PROVEN_ON_BASE,
+            "tests/unit/test_a.py": "from app.y import NOWHERE\n\n" + PROVEN_ON_BASE,
             "tests/unit/test_b.py": PROVEN_ON_BASE,
         },
     )
@@ -648,6 +648,83 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     assert "FAILED tests.unit.test_b::test_pins_x" in result.stdout
     # the one run that hit the collection error, then one run per test file
     assert starts == 1 + 2
+
+
+def _unimportable_on_base(imports: str) -> str:
+    return f"import pytest\n{imports}\n\n\n@pytest.mark.regression\ndef test_pins_it():\n    assert True\n"
+
+
+def test_regression_proof_counts_an_import_of_a_name_the_pr_adds_as_failing_on_base(
+    tmp_path: Path,
+) -> None:
+    """Batch 32: `cannot import name 'TELL_TASK' from 'app.constants.notifications'` was rejected."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/constants/notifications.py": "OTHER = 1\nTELL_TASK = 'tell'\n",
+            "tests/unit/test_tell.py": _unimportable_on_base(
+                "from app.constants.notifications import TELL_TASK"
+            ),
+        },
+        base_files={
+            "app/constants/__init__.py": "",
+            "app/constants/notifications.py": "OTHER = 1\n",
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == "pass"
+    assert verdict["summary"] == (
+        "apps/api/tests/unit/test_tell.py fails on base: imports TELL_TASK, which this PR adds"
+    )
+
+
+def test_regression_proof_counts_an_import_of_a_module_the_pr_adds_as_failing_on_base(
+    tmp_path: Path,
+) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/fresh.py": "Z = 1\n",
+            "tests/unit/test_fresh.py": _unimportable_on_base("from app import fresh"),
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "imports fresh, which this PR adds" in str(
+        _verdicts(tmp_path)["regression-proof"]["summary"]
+    )
+
+
+def test_regression_proof_still_rejects_an_import_of_a_name_the_pr_does_not_add(
+    tmp_path: Path,
+) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {"tests/unit/test_gone.py": _unimportable_on_base("from app.y import NOWHERE")},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == "fail"
+    assert str(verdict["summary"]).startswith(
+        "cannot run on base — apps/api/tests/unit/test_gone.py: "
+    )
+
+
+def test_regression_proof_still_rejects_a_missing_third_party_package(tmp_path: Path) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {"tests/unit/test_pkg.py": _unimportable_on_base("import no_such_package_anywhere")},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "fail"
 
 
 def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path: Path) -> None:
