@@ -275,6 +275,17 @@ async def recreate_migrated_database(url: str) -> None:
     await ensure_migrated_database(url)
 
 
+def create_test_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
+    """Build an engine on url; pooled reuses connections, whose SCRAM login costs ~35 ms of CPU each.
+
+    Only a test that reads settings a connection takes at login (ALTER ROLE, ALTER DATABASE) needs
+    a connection per operation.
+    """
+    if pooled:
+        return postgresql_module.create_postgres_engine(url, max_overflow=-1)
+    return postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+
+
 async def ensure_migrated_database(url: str) -> None:
     """Create url's database when it is missing and migrate it to head, once per process."""
     if url in _migrated_databases:
