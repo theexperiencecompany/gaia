@@ -149,7 +149,7 @@ from app.services.hil.jev_client import decisions_url
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todos import open_state
-from app.services.todos.open_state import spread_offset
+from app.services.todos.open_state import next_occurrence, spread_offset
 from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
@@ -166,7 +166,6 @@ from app.workers.tasks.todo_run_context import collect_reference_learnings, coll
 from app.workers.tasks.todo_run_prompt import build_execution_prompt
 from app.workers.tasks.tracked_todo_tasks import (
     PAYWALL_FEATURE_TRACKED_TODO,
-    _compute_next_run,
     _execute_on_executor,
     _execute_todo_with_retry,
     _mark_todo_failed,
@@ -243,6 +242,7 @@ def _user_context(*, timezone: str | None = None) -> Callable[[str], Authenticat
 
 
 MODULE = "app.workers.tasks.tracked_todo_tasks"
+OPEN_STATE = "app.services.todos.open_state"
 _UTC = Timezone.utc()
 TODO_CHAT_ID = "todo-chat-1"
 LOAD_USER = "app.utils.auth_utils.load_user_context"
@@ -2286,11 +2286,12 @@ class TestExecuteTodoWithRetryFailure:
     def _route_enqueue(self, route_enqueue_via_pool):
         return
 
-    async def _run(self, doc, origin=None, error: Exception | None = None):
+    async def _run(self, doc, origin=None, error: Exception | None = None, *, moved=False):
         pool = _pool()
         repo = MagicMock()
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
+        repo.update_if_scheduled_at = AsyncMock(return_value=None if moved else doc)
         repo.add_labels = AsyncMock()
         mark_failed = AsyncMock()
         failure = error or RuntimeError("boom")
@@ -2334,14 +2335,23 @@ class TestExecuteTodoWithRetryFailure:
 
     async def test_retry_parks_scheduled_at_on_the_backoff_target(self):
         """Leaving scheduled_at in the past lets the 30-minute safety net collapse the 1h/4h backoff to 30 minutes."""
-        _result, repo, pool, _mf = await self._run(_doc(gaia_retry_count=0))
+        doc = _doc(gaia_retry_count=0)
+        _result, repo, pool, _mf = await self._run(doc)
 
-        (payload,) = _updates(repo)
-        assert repo.update.await_args.args == ("d7071d09ca908f903e13d1b4",)
-        assert repo.update.await_args.kwargs["user_id"] == OWNER_ID
+        ((expected, payload),) = _schedule_writes(repo)
+        assert repo.update_if_scheduled_at.await_args.args == ("d7071d09ca908f903e13d1b4", OWNER_ID)
+        assert expected == doc.scheduled_at
         assert payload["gaia_retry_count"] == 1
         assert payload["scheduled_at"] == pool.enqueue_job.await_args.kwargs["_defer_until"]
         assert payload["scheduled_at"] > datetime.now(UTC)
+
+    async def test_a_todo_completed_while_its_run_failed_is_not_retried(self):
+        """Prod 2026-12-16: a done todo kept a schedule; a retry must not write one back onto it."""
+        result, _repo, pool, mark_failed = await self._run(_doc(gaia_retry_count=0), moved=True)
+
+        assert result == "retry_dropped:d7071d09ca908f903e13d1b4"
+        pool.enqueue_job.assert_not_awaited()
+        mark_failed.assert_not_awaited()
 
     async def test_a_failed_triggered_run_keeps_the_todos_own_schedule(self):
         """A triggered retry carries its origin, so parking scheduled_at would only overwrite the todo's own next run."""
@@ -2363,7 +2373,7 @@ class TestExecuteTodoWithRetryFailure:
     async def test_a_scheduled_retry_is_on_the_timeline(self, activity):
         _result, repo, _pool, _mf = await self._run(_doc(gaia_retry_count=0))
 
-        retry_at = _updates(repo)[0]["scheduled_at"]
+        retry_at = _schedule_writes(repo)[0][1]["scheduled_at"]
         assert _recorded(activity) == [
             (
                 TodoActivityEvent.RETRY_SCHEDULED,
@@ -3736,7 +3746,11 @@ class TestOneRunPerOccurrence:
         await schedule_execution("d7071d09ca908f903e13d1b4", start)
         await schedule_execution("d7071d09ca908f903e13d1b4", start + timedelta(seconds=20))
 
-        with self._worker(row) as run, patch(f"{MODULE}.datetime", wraps=datetime) as clock:
+        with (
+            self._worker(row) as run,
+            patch(f"{MODULE}.datetime", wraps=datetime) as clock,
+            patch(f"{OPEN_STATE}.datetime", clock),
+        ):
             for hour in range(3):
                 clock.now.return_value = start + timedelta(hours=hour)
                 for job in await _queued(arq_queue):
@@ -4697,14 +4711,14 @@ class TestMarkTodoFailed:
 
 
 # ---------------------------------------------------------------------------
-# _compute_next_run — cases not covered by test_tracked_todo_recurrence.py
+# next_occurrence — cases not covered by test_tracked_todo_recurrence.py
 # ---------------------------------------------------------------------------
 
 
 class TestComputeNextRunExtra:
     def test_every_4h_is_a_four_hour_delta_from_now(self):
         before = datetime.now(UTC)
-        next_run = _compute_next_run("every_4h")
+        next_run = next_occurrence("every_4h")
         after = datetime.now(UTC)
         assert next_run is not None
         assert before + timedelta(hours=4) <= next_run <= after + timedelta(hours=4)
@@ -4714,7 +4728,7 @@ class TestComputeNextRunExtra:
     )
     def test_without_an_anchor_it_falls_back_to_a_plain_delta(self, recurrence, step):
         before = datetime.now(UTC)
-        next_run = _compute_next_run(recurrence, "Asia/Kolkata", anchor=None)
+        next_run = next_occurrence(recurrence, "Asia/Kolkata", anchor=None)
         after = datetime.now(UTC)
         assert next_run is not None
         assert before + step <= next_run <= after + step
@@ -4723,7 +4737,7 @@ class TestComputeNextRunExtra:
         anchor = (datetime.now(KOLKATA) - timedelta(weeks=5)).replace(
             hour=7, minute=45, second=0, microsecond=0
         )
-        next_run = _compute_next_run("weekly", "Asia/Kolkata", anchor=anchor)
+        next_run = next_occurrence("weekly", "Asia/Kolkata", anchor=anchor)
 
         assert next_run is not None
         assert next_run > datetime.now(UTC)
@@ -4734,24 +4748,42 @@ class TestComputeNextRunExtra:
 
     def test_an_anchor_already_in_the_future_is_kept_as_is(self):
         anchor = datetime.now(UTC) + timedelta(hours=6)
-        assert _compute_next_run("daily", "UTC", anchor=anchor) == anchor
+        assert next_occurrence("daily", "UTC", anchor=anchor) == anchor
 
     def test_an_anchor_exactly_at_now_advances_by_a_full_step(self):
         """The boundary must use <=, or the next run is now and the job re-fires in a tight loop."""
         now = datetime.now(UTC)
-        with patch(f"{MODULE}.datetime") as mock_dt:
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
             mock_dt.now.return_value = now
-            next_run = _compute_next_run("daily", "UTC", anchor=now)
+            next_run = next_occurrence("daily", "UTC", anchor=now)
 
         assert next_run == now + timedelta(days=1)
+
+    def test_an_anchor_days_before_a_dst_change_keeps_its_wall_clock_after_it(self):
+        """Steps are counted in local days: an hour lost to DST must not land the next run in the past."""
+        anchor = datetime(2025, 3, 1, 8, 0, tzinfo=NEW_YORK)
+        frozen_now = datetime(2025, 3, 10, 12, 30, tzinfo=UTC)
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
+            mock_dt.now.return_value = frozen_now
+            next_run = next_occurrence("daily", "America/New_York", anchor=anchor)
+
+        assert next_run == datetime(2025, 3, 11, 12, 0, tzinfo=UTC)
+
+    def test_a_cron_runs_next_after_the_moment_it_is_asked(self):
+        frozen_now = datetime(2025, 1, 1, 8, 0, tzinfo=UTC)
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
+            mock_dt.now.return_value = frozen_now
+            next_run = next_occurrence("0 9 * * *", "UTC")
+
+        assert next_run == datetime(2025, 1, 1, 9, 0, tzinfo=UTC)
 
     def test_daily_across_a_dst_transition_holds_the_local_wall_clock(self):
         """Across the 2025-03-09 US DST transition, 08:00 EST must stay 08:00 EDT: 13:00 UTC becomes 12:00 UTC, not +24h."""
         anchor = datetime(2025, 3, 8, 8, 0, tzinfo=NEW_YORK)
         frozen_now = datetime(2025, 3, 8, 20, 0, tzinfo=UTC)
-        with patch(f"{MODULE}.datetime") as mock_dt:
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
             mock_dt.now.return_value = frozen_now
-            next_run = _compute_next_run("daily", "America/New_York", anchor=anchor)
+            next_run = next_occurrence("daily", "America/New_York", anchor=anchor)
 
         assert next_run is not None
         assert next_run.astimezone(NEW_YORK).hour == 8
