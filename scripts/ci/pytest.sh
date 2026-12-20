@@ -78,6 +78,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     obscura-bin job builds it (cold: tens of minutes) and the engine slices
 #     wait on that job.
 SLICES_FILE="$SCRIPT_DIR/lib/test-slices.json"
+# A test file moved with its module keeps under half its old text (scout extract -> reader: 47%),
+# below git's default 50% rename cut; its marks must still be read against the old path.
+MOVED_TEST_SIMILARITY="40%"
 
 cmd_slices() {
   local tier="${CI_TIER:-full}"
@@ -490,7 +493,7 @@ cmd_regression_proof() {
   # carried would read as new and be proven again on a base that never moved it.
   # -z keeps each path whole and unquoted.
   renames="$(mktemp -p "$BASE_COPIES")"
-  git -C "$REPO_ROOT" diff -z --find-renames --name-status --diff-filter=R "$BASE"...HEAD > "$renames"
+  git -C "$REPO_ROOT" diff -z --find-renames="$MOVED_TEST_SIMILARITY" --name-status --diff-filter=R "$BASE"...HEAD > "$renames"
   # verdict.py parses each changed file for its marked tests (decorator, class,
   # pytestmark, pytest.param), so only the tests that claim to pin a bug run, and
   # an unrelated file's collection error cannot abort the lane.

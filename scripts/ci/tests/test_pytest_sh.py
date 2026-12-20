@@ -707,6 +707,27 @@ def test_regression_proof_syncs_no_base_venv_when_no_regression_test_is_new(
     assert not calls.exists(), calls.read_text()
 
 
+def test_regression_proof_reads_a_moved_test_file_against_its_base_copy(tmp_path: Path) -> None:
+    """A module rename moved its regression tests into a file under half like the old one.
+
+    git's default 50% rename cut missed it, so every moved regression test read as new and the
+    lane tried to prove it on a base that cannot import the renamed module.
+    """
+    pinned = "import pytest\n\n\n@pytest.mark.regression\ndef test_bug():\n    assert True\n"
+    added = "".join(f"\n\ndef test_new_{n}():\n    assert {n} == {n}\n" for n in range(2))
+    root = _base_and_head(
+        tmp_path,
+        {"tests/test_reader.py": pinned + added},
+        base_files={"tests/test_extract.py": pinned},
+    )
+    (root / "apps" / "api" / "tests" / "test_extract.py").unlink()
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qa", "--amend", "--no-edit")
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "skip"
+
+
 def test_regression_proof_installs_the_base_playwrights_chromium_for_a_render_test(
     tmp_path: Path,
 ) -> None:
