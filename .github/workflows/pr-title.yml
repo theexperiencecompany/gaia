@@ -12,9 +12,10 @@ name: PR title
 
 on:
   pull_request:
-    # closed and enqueued for restack only: they can make a deferred stacked PR
-    # the top or next to merge (ci.yml, the deferred tier).
-    types: [opened, edited, synchronize, reopened, closed, enqueued]
+    # closed, enqueued and labeled for restack only: they can make a deferred
+    # stacked PR the top or next to merge (ci.yml, the deferred tier); labeled
+    # is gitea-mq's `merge-queue` label, which queues the whole stack.
+    types: [opened, edited, synchronize, reopened, closed, enqueued, labeled]
   # A required check must report on the merge group too, or the queue waits for
   # it forever. The title was validated on the PR before it could be queued.
   # gitea-mq/**: gitea-mq's batch branches, the same queue run as a push.
@@ -92,9 +93,10 @@ jobs:
 
       # A deferred stacked PR is re-run in full once it is the top or merges
       # next: its child closed or retargeted away, a push that drops it from
-      # the child, its parent merged, closed or queued.
+      # the child, its parent merged, closed or queued, or its stack labelled
+      # for gitea-mq.
       - name: Re-run CI on a deferred PR this event made the top or next to merge
-        if: "!cancelled() && github.event_name == 'pull_request' && github.event.action != 'opened' && github.event.action != 'reopened' && (github.event.action != 'edited' || github.event.changes.base != '')"
+        if: "!cancelled() && github.event_name == 'pull_request' && github.event.action != 'opened' && github.event.action != 'reopened' && (github.event.action != 'edited' || github.event.changes.base != '') && (github.event.action != 'labeled' || github.event.label.name == 'merge-queue')"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
