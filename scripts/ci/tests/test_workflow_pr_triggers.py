@@ -80,6 +80,8 @@ def test_the_title_check_runs_on_every_pr_event_and_the_merge_queue(
         # restack: a child closed or a parent queued can end a PR's deferral.
         "closed",
         "enqueued",
+        # restack: gitea-mq's merge label on a stack ends every layer's deferral.
+        "labeled",
     }
     # A required check absent from a merge group's checks holds the queue forever.
     assert "merge_group" in triggers

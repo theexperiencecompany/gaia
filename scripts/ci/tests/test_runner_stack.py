@@ -55,6 +55,8 @@ class Stack:
     closes_on_pending: int | None = None
     # The native gh stack, bottom first; None for a chain of bases never linked.
     linked: list[int] | None = field(default_factory=lambda: [1, 2, 3])
+    # PRs carrying gitea-mq's `merge-queue` label.
+    labelled: set[int] = field(default_factory=set)
 
     def pr(self, number: int) -> Pr:
         return next(p for p in self.prs if p.number == number)
@@ -111,6 +113,7 @@ class Stack:
                 "pullRequest": {
                     "number": n,
                     "state": "OPEN" if self.pr(n).is_open else "MERGED",
+                    "labels": {"nodes": [{"name": "merge-queue"}] if n in self.labelled else []},
                 },
             }
             for position, n in enumerate(self.linked, start=1)
@@ -366,3 +369,45 @@ def test_an_unreadable_stack_fails_loud_instead_of_leaving_the_pr_unnoticed(
     proc = restack(github, stack, 3)
     assert proc.returncode == 1
     assert "::error::" in proc.stderr
+
+
+# --- gitea-mq: labelling the top queues the whole stack ----------------------
+
+
+def four_deep() -> Stack:
+    """Build master <- #1 (a) <- #2 (b) <- #3 (c) <- #4 (d)."""
+    stack = Stack()
+    stack.prs.append(Pr(4, "c", "d", "d" * 40))
+    stack.contains |= {("a" * 40, "d" * 40), ("b" * 40, "d" * 40), ("c" * 40, "d" * 40)}
+    stack.linked = [1, 2, 3, 4]
+    return stack
+
+
+def test_a_layer_of_a_stack_gitea_mq_queued_runs_full_ci(
+    github: FakeGitHub, tmp_path: Path
+) -> None:
+    """Regression: with GitHub's queue off, a deferred layer of a gitea-mq-queued stack never got its gate."""
+    stack = four_deep()
+    stack.labelled = {4}
+    assert scope(github, stack, 2, tmp_path)["scope"] == "full"
+
+
+def test_without_the_label_the_middle_layer_stays_deferred(
+    github: FakeGitHub, tmp_path: Path
+) -> None:
+    assert scope(github, four_deep(), 2, tmp_path)["scope"] == "deferred"
+
+
+def test_labelling_the_top_reruns_every_deferred_layer_not_only_its_neighbour(
+    github: FakeGitHub,
+) -> None:
+    stack = four_deep()
+    stack.labelled = {4}
+    stack.statuses = {"b" * 40: "pending", "c" * 40: "pending"}
+    stack.runs = {
+        "b" * 40: [{"id": 22, "status": "completed"}],
+        "c" * 40: [{"id": 33, "status": "completed"}],
+    }
+    proc = restack(github, stack, 4)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert sorted(reruns(github)) == ["22", "33"]

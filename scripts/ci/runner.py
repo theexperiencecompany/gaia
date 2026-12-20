@@ -940,6 +940,10 @@ def cmd_rescope(args: list[str]) -> int:
 # fork, the bottom (base is the default branch), a layer whose parent PR is
 # closed or queued (it merges next), the top. An unreadable fact means FULL.
 # `restack` re-runs a deferred layer's run once a PR event makes it FULL.
+# Queued means GitHub's merge queue (isInMergeQueue) or gitea-mq's: an open PR
+# of the native stack carries its label. gitea-mq lands a stack through
+# GitHub's stack merge, which needs every layer's gate, so labelling the top
+# makes every deferred layer FULL at once.
 
 STACK_STATUS_CONTEXT = "ci / stack / deferred"
 STACK_QUERY = """
@@ -972,12 +976,18 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       stackEntry { position }
-      stack { entries(first: 100) { nodes { position pullRequest { number state } } } }
+      stack {
+        entries(first: 100) {
+          nodes { position pullRequest { number state labels(first: 50) { nodes { name } } } }
+        }
+      }
     }
   }
 }
 """
 CONTAINS = frozenset({"ahead", "identical"})
+# gitea-mq's merge label (its GITEA_MQ_MERGE_LABEL default; `mise pr:ship` adds it).
+GITEA_MQ_LABEL = "merge-queue"
 
 
 class Scope(StrEnum):
@@ -1065,20 +1075,41 @@ def _neighbours(gh: GitHub, repo: str, base: str, head: str) -> tuple[list[Json]
     return same_repo(parents), same_repo(children)
 
 
-def _linked_neighbours(gh: GitHub, repo: str, number: int) -> set[int]:
-    """Return the open PRs right below and above number in its native gh stack."""
+@dataclass(frozen=True)
+class LinkedStack:
+    """number's native gh stack: its open entries by position, and whether gitea-mq queued it."""
+
+    position: int | None
+    open_entries: dict[int, int]
+    queued: bool
+
+    def neighbours(self) -> set[int]:
+        if self.position is None:
+            return set()
+        return {n for n, at in self.open_entries.items() if abs(at - self.position) == 1}
+
+
+def _linked_stack(gh: GitHub, repo: str, number: int) -> LinkedStack:
     data = gh.graphql(LINKED_QUERY, {**_owner_name(repo), "number": number})
     pull = field_of(field_of(data, "repository", dict), "pullRequest", dict)
     entry, stack = pull.get("stackEntry"), pull.get("stack")
     if not isinstance(entry, dict) or not isinstance(stack, dict):
-        return set()
-    position = field_of(entry, "position", int)
-    adjacent = [
-        field_of(node, "pullRequest", dict)
-        for node in records(field_of(stack, "entries", dict), "nodes")
-        if abs(field_of(node, "position", int) - position) == 1
-    ]
-    return {field_of(pr, "number", int) for pr in adjacent if field_of(pr, "state", str) == "OPEN"}
+        return LinkedStack(None, {}, queued=False)
+    open_entries: dict[int, int] = {}
+    queued = False
+    for node in records(field_of(stack, "entries", dict), "nodes"):
+        pr = field_of(node, "pullRequest", dict)
+        if field_of(pr, "state", str) != "OPEN":
+            continue
+        open_entries[field_of(pr, "number", int)] = field_of(node, "position", int)
+        labels = pr.get("labels")
+        names = (
+            {text_of(label, "name") for label in records(labels, "nodes")}
+            if isinstance(labels, dict)
+            else set()
+        )
+        queued = queued or GITEA_MQ_LABEL in names
+    return LinkedStack(field_of(entry, "position", int), open_entries, queued)
 
 
 def _contains(gh: GitHub, repo: str, sha: str, descendant: str) -> bool:
@@ -1096,8 +1127,9 @@ def stack_position(
     parents, children = _neighbours(gh, repo, base, field_of(pull, "headRefName", str))
     parent = Parent.NONE
     if parents:
+        in_queue = any(p.get("isInMergeQueue") is True for p in parents)
         parent = (
-            Parent.QUEUED if any(p.get("isInMergeQueue") is True for p in parents) else Parent.OPEN
+            Parent.QUEUED if in_queue or _linked_stack(gh, repo, number).queued else Parent.OPEN
         )
     covering = next(
         (
@@ -1192,9 +1224,11 @@ def cmd_restack(args: list[str]) -> int:
     parents, children = _neighbours(gh, repo, base, head)
     if old_base := os.environ.get("OLD_BASE", ""):
         parents += _neighbours(gh, repo, old_base, head)[0]
-    linked = _linked_neighbours(gh, repo, number)
+    linked = _linked_stack(gh, repo, number)
+    # A queued stack lands whole, so every deferred layer re-runs, not only the neighbours.
+    stacked = set(linked.open_entries) if linked.queued else linked.neighbours()
     numbers = sorted(
-        ({field_of(pr, "number", int) for pr in parents + children} | linked) - {number}
+        ({field_of(pr, "number", int) for pr in parents + children} | stacked) - {number}
     )
     for other in numbers:
         position = stack_position(gh, repo, other)
