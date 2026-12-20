@@ -344,7 +344,16 @@ redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
 # `rabbitmq-diagnostics` creates .erlang.cookie owned by root and the server
 # (running as rabbitmq) then crashes with eacces
 # (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
-rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q ping; }
+#
+# `ping` and `check_running` alone pass while the metadata store is broken, and every
+# suite then dies after 30 vhost attempts; declaring and deleting a vhost is what the
+# suite's setup needs, so that is what ready means.
+rabbitmq_probe() {
+  local vhost="gaia_readiness_$$"
+  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q check_running \
+    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$vhost" \
+    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"
+}
 
 # rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by
 # RABBITMQ_EXEC_BOUND_SECS, its own output dropped (callers say what happened); every
@@ -449,7 +458,7 @@ wait_ready() {
       echo "${label}: ready (slow probe, container kept)"
       return 0
     fi
-    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and, if it is wedged, run: docker restart ${container}"
+    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and, if it is wedged, run: docker restart ${container}. If it is up but its data is broken (RabbitMQ cannot declare a vhost), recreate it: docker rm -f ${container}, then run test-services.sh up again"
   fi
   ci_warn "${label} not ready after ${READY_TIMEOUT_SECS}s — recreating container once (boot flake)"
   docker rm -f "$container" >/dev/null 2>&1 || true
@@ -459,7 +468,7 @@ wait_ready() {
     return 0
   fi
   docker logs "$container" 2>&1 | tail -50
-  ci_die "${label} (${container}) not ready after ${READY_TIMEOUT_SECS}s and one recreate. Inspect it (docker logs ${container}), then run: docker restart ${container}"
+  ci_die "${label} (${container}) not ready after ${READY_TIMEOUT_SECS}s and one recreate. Inspect it (docker logs ${container}), then run: docker restart ${container}. If it is up but its data is broken (RabbitMQ cannot declare a vhost), recreate it: docker rm -f ${container}, then run test-services.sh up again"
 }
 
 # ── up ────────────────────────────────────────────────────────────────────
@@ -693,9 +702,8 @@ print(json.dumps({"vhosts": [{"name": n} for n in names],
 provision_rabbitmq_vhosts() {
   local lane_vhost="$1" base="$2" definitions tries=0 status
   definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
-  # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
-  # management subsystem accepts vhost commands, so right after `up` the first
-  # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
+  # A rabbitmqctl call can still fail right after `up` (the readiness probe already
+  # declared a vhost, but a lane's import is bigger). Retry briefly.
   while true; do
     status=0
     {

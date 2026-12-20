@@ -417,6 +417,8 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   (docker-library/rabbitmq#318). This bit us as an intermittent-looking
   failure that was actually a race our own probe caused — restart-retry
   couldn't save it because the recreated container got re-poisoned instantly.
+  Ready also means the broker can declare and delete a vhost: `ping` passed on
+  a broken metadata store and every suite then died after 30 vhost attempts.
 - Wall-clock per PR ≈ the slowest `test-python` slice; the four slices
   (`unit-a`, `unit-b`, `integration`, `bridge`) run concurrently on separate
   runner instances, so the lane costs `max(slice)`, not their sum. Worker
