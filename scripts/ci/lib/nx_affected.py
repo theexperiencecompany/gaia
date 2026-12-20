@@ -84,6 +84,9 @@ class Check:
     chained: bool = False
     # Its target runs a command (not nx:noop), so ci:local can run it where CI runs a step.
     command: bool = True
+    # A whole CI job (no check of its own): how to run it on a developer's machine, or why not.
+    local: str | None = None
+    why_not_local: str | None = None
 
     def runs_on(self, event: str, branch: str | None) -> bool:
         """Say whether it runs on this event and branch."""
@@ -145,6 +148,8 @@ class CiMetadata(TypedDict, total=False):
     reuse: bool
     runner: str
     fallback: str
+    local: str
+    why_not_local: str
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -202,6 +207,8 @@ def checks() -> dict[str, Check]:
                 exclusive=spec.get("parallelism") is False,
                 chained=bool(spec.get("dependsOn")),
                 command=spec.get("executor") != "nx:noop",
+                local=ci.get("local"),
+                why_not_local=ci.get("why_not_local"),
             )
     return found
 
