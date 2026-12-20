@@ -8,6 +8,7 @@ target the self-host project's postgres container, never another project's.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -49,6 +50,7 @@ def env(tmp_path: Path) -> dict[str, str]:
     )
     result.pop("GITHUB_ACTIONS", None)
     result.pop("GAIA_CONFIG_DIR", None)
+    result.pop("LLM_STUB_PORT", None)
     return result
 
 
@@ -110,3 +112,34 @@ def test_logs_keeps_the_cli_build_log_a_failed_up_points_at(
     assert result.returncode == 0, result.stderr
     kept = out_dir / "gaia-cli" / "compose-build-2026-11-22T23-39-02.log"
     assert kept.read_text() == "Type error: boom\n"
+
+
+def test_stub_finds_the_host_address_without_linux_only_tools(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """Regression: `ip route get` does not exist on macOS, so the stub never started there."""
+    bin_dir = Path(env["PATH"].split(os.pathsep)[0])
+    (bin_dir / "ip").write_text("#!/bin/sh\nexit 127\n")
+    (bin_dir / "ip").chmod(0o755)
+    (bin_dir / "nohup").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "nohup").chmod(0o755)
+    (bin_dir / "curl").write_text('#!/bin/sh\necho "$*" >> "$DOCKER_CALLS"\n')
+    (bin_dir / "curl").chmod(0o755)
+    output = tmp_path / "steps.out"
+
+    result = _run({**env, "OUT_DIR": str(tmp_path / "out"), "GITHUB_OUTPUT": str(output)}, "stub")
+
+    assert result.returncode == 0, result.stderr
+    base_url = output.read_text().strip().removeprefix("base_url=")
+    host = base_url.removeprefix("http://").split(":")[0]
+    assert ipaddress.ip_address(host).is_private
+    assert base_url == f"http://{host}:9797/api/v1"
+
+
+def test_down_removes_the_selfhost_project_with_its_volumes(env: dict[str, str]) -> None:
+    result = _run(env, "down")
+
+    assert result.returncode == 0, result.stderr
+    assert Path(env["DOCKER_CALLS"]).read_text().splitlines() == [
+        "compose -p gaia-selfhost down --volumes --remove-orphans"
+    ]

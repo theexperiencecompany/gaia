@@ -12,9 +12,15 @@
 #                  --code-sandbox`, and wait until /health/ready answers 200.
 #   postgres <pause|unpause>
 #                  Freeze or thaw the stack's PostgreSQL container.
+#   journey        Install the e2e browser and drive the self-host journey
+#                  (tests/selfhost) against the stack `up` booted.
 #   logs           Write every stack container's logs, and the CLI's own logs
 #                  (the compose build output a failed image build names), into
 #                  $OUT_DIR.
+#   down           Remove the stack (containers, volumes, network) and stop the stub.
+#   e2e            The whole lane on this machine, as selfhost-e2e.yml runs it:
+#                  prepare, stub, up, journey, then always logs and down. What
+#                  `nx run cli:selfhost-e2e` runs.
 #
 # Env contract:
 #   every command  RUNNER_TEMP: the lane's CLI config dir is $RUNNER_TEMP/gaia-config
@@ -24,8 +30,12 @@
 #   up             IMAGE_TAG (optional: pull gaia + gaia-web at that tag; empty
 #                  builds both images from this checkout), WEB_URL (default
 #                  http://localhost:3000), READY_TIMEOUT_SECONDS (default 600).
+#   journey        LLM_STUB_BASE_URL (stub's base_url), SELFHOST_URL (default
+#                  http://localhost:3000).
 #   postgres       none.
 #   logs           OUT_DIR (required).
+#   down           OUT_DIR (the stub's pid file, when stub ran).
+#   e2e            OUT_DIR (default .selfhost-e2e/out), IMAGE_TAG as up.
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
@@ -72,14 +82,17 @@ cmd_stub() {
 
   # The containers reach the stub through the host's own private address, the
   # same shape as a LAN model server, which self-host allows as a provider.
+  # The source address of the default route, read without sending a packet (a UDP
+  # connect only picks a route); `ip route get` does the same but is Linux-only.
   local host_ip
-  host_ip=$(ip -4 route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
+  host_ip=$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("1.1.1.1", 80)); print(s.getsockname()[0])')
   python3 -c 'import ipaddress, sys; sys.exit(0 if ipaddress.ip_address(sys.argv[1]).is_private else 1)' "$host_ip" \
     || ci_die "host address '$host_ip' is not private"
 
   mkdir -p "$OUT_DIR"
   LLM_STUB_HOST=0.0.0.0 LLM_STUB_PORT="$port" \
     nohup uv run "$REPO_ROOT/tools/llm-stub/server.py" > "$OUT_DIR/llm-stub.log" 2>&1 &
+  echo "$!" > "$OUT_DIR/llm-stub.pid"
 
   local deadline=$((SECONDS + 120))
   until curl -fsS "http://$host_ip:$port/health" > /dev/null 2>&1; do
@@ -125,6 +138,42 @@ cmd_up() {
   ci_ok "selfhost up: $web_url ready"
 }
 
+cmd_journey() {
+
+  : "${LLM_STUB_BASE_URL:?LLM_STUB_BASE_URL is required: the base_url stub printed}"
+  ci_group "install the e2e browser"
+  pnpm exec e2e-web install chromium
+  ci_endgroup
+  GAIA_REPO_ROOT="$REPO_ROOT" SELFHOST_URL="${SELFHOST_URL:-http://localhost:3000}" \
+    pnpm exec e2e run --config e2e.selfhost.config.ts
+}
+
+cmd_down() {
+
+  docker compose -p "$COMPOSE_PROJECT" down --volumes --remove-orphans
+  if [[ -n "${OUT_DIR:-}" && -f "$OUT_DIR/llm-stub.pid" ]]; then
+    # uv runs the stub as its child: stop the tree it heads.
+    pkill -TERM -P "$(cat "$OUT_DIR/llm-stub.pid")" 2> /dev/null || true
+    kill -TERM "$(cat "$OUT_DIR/llm-stub.pid")" 2> /dev/null || true
+    rm -f "$OUT_DIR/llm-stub.pid"
+  fi
+  ci_ok "selfhost down: $COMPOSE_PROJECT removed"
+}
+
+cmd_e2e() {
+
+  export OUT_DIR="${OUT_DIR:-$REPO_ROOT/.selfhost-e2e/out}"
+  mkdir -p "$OUT_DIR"
+  export GITHUB_OUTPUT="$OUT_DIR/steps.out"
+  : > "$GITHUB_OUTPUT"
+  # Whatever fails, keep the logs and leave nothing running.
+  trap 'OUT_DIR="$OUT_DIR/logs" cmd_logs || true; cmd_down' EXIT
+  cmd_prepare
+  cmd_stub
+  cmd_up
+  LLM_STUB_BASE_URL="$(sed -n 's/^base_url=//p' "$GITHUB_OUTPUT")" cmd_journey
+}
+
 cmd_postgres() {
 
   local action="${1:-}"
@@ -154,7 +203,7 @@ cmd_logs() {
 }
 
 usage() {
-  sed -n '2,28p' "$0" >&2
+  sed -n '2,38p' "$0" >&2
 }
 
 main() {
@@ -165,7 +214,10 @@ main() {
     stub)    cmd_stub "$@" ;;
     up)      cmd_up "$@" ;;
     postgres) cmd_postgres "$@" ;;
+    journey) cmd_journey "$@" ;;
     logs)    cmd_logs "$@" ;;
+    down)    cmd_down "$@" ;;
+    e2e)     cmd_e2e "$@" ;;
     *)
       echo "selfhost.sh: unknown subcommand '${sub}'" >&2
       usage
