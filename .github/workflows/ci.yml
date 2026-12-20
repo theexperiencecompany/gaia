@@ -305,10 +305,8 @@ jobs:
       - name: Validate release manifest
         run: node scripts/ci/release.mjs validate-manifest
 
-      - name: Read the test-python slice matrices for this tier
+      - name: Read the test-python slice matrices
         id: slices
-        env:
-          CI_TIER: ${{ steps.tier.outputs.tier }}
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-node-pnpm
@@ -347,14 +345,12 @@ jobs:
       # already written. Diff-based, so a master push or dispatch plans nothing;
       # a merge group plans its batch's diff (changes.sh files reads GAIA_PR_BASE,
       # the queue's target branch). test-mutation's nx events: merge_group and dispatch.
-      # What this PR's earlier runs measured per module, so the plan packs by real cost;
-      # a batch has no PR, so it plans from the estimates.
-      - name: Fetch the mutation durations this PR measured before
+      # What the newest batch runs measured and proved per module, so the plan packs by
+      # real cost and skips a module an earlier batch already proved at the same key.
+      - name: Fetch the mutation durations and proofs earlier batches recorded
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_BRANCH: ${{ github.head_ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 

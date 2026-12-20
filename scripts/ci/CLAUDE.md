@@ -180,13 +180,13 @@ mutants, took 245 s on one run and 563 s on the next), and replaying both #1799
 runs' measured durations kept the worst 600 s shard at 1133 s. Measured beats
 estimated: each shard uploads `mutation-durations-N` (`shard.durations.json`,
 the seconds every started module took), `detect` runs `mutation.py history` to
-download those from the PR's five newest earlier runs, and `plan` costs a
+download those from the five newest completed runs on `gitea-mq/` batch branches, and `plan` costs a
 measured module at its newest measurement, falling back to the estimate. A
-module the PR already proved clean is not mutated again: the same artifact
+module an earlier batch already proved clean is not mutated again (a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
 carries `shard.proofs.json`, each clean module's `ModuleWork.proof_key()` (a
 hash of the module, its changed lines, its mapped tests and the conftests above
 them, the shared test catalog, `uv.lock` and the mutation engine), and `plan`
-drops a module whose key an earlier same-repo run of the PR proved. It
+drops a module whose key an earlier same-repo batch run proved. It
 re-publishes the proofs it used as `mutation-durations-reused`, so none ages out
 of the five-run window. Before this, #2232's 513 modules (about 10 hours of
 mutation) re-ran in full on every push. A

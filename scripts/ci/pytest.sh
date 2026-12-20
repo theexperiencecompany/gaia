@@ -9,11 +9,8 @@
 #                            wait on the obscura-bin build), and `slice_defs=<json>`
 #                            mapping each listed name to its definition. A name, not
 #                            the object, is the matrix value so the job row reads
-#                            `test-python (unit-a)`. CI_TIER=fast keeps only the
-#                            slices whose `tier` is fast (a PR push) and no engine
-#                            slice; `verified` (a master push the merge queue
-#                            already passed) and `deferred` (a stacked PR a child
-#                            PR covers) keep none; unset or `full` keeps every slice.
+#                            `test-python (unit-a)`. Whether a tier runs test-python at all
+#                            is detect's job list, not this output.
 #   slice                    Run one test-python slice, either whole or on the
 #                            test-impact selection this job's `test_impact.py
 #                            select` wrote. Reads its inputs from the env. In
@@ -92,21 +89,12 @@ SLICES_FILE="$SCRIPT_DIR/lib/test-slices.json"
 MOVED_TEST_SIMILARITY="40%"
 
 cmd_slices() {
-  local tier="${CI_TIER:-full}"
-  case "$tier" in
-    fast|full|verified|deferred) ;;
-    *) echo "pytest.sh slices: CI_TIER must be fast, full, verified or deferred, got '$tier'" >&2; exit 2 ;;
-  esac
   python3 -c 'import json, sys
 slices = json.load(open(sys.argv[1]))["slices"]
-if sys.argv[2] == "fast":
-    slices = [s for s in slices if s["tier"] == "fast"]
-elif sys.argv[2] in ("verified", "deferred"):
-    slices = []
 for key, engines in (("python_slices", "false"), ("engine_slices", "true")):
     chosen = [s["name"] for s in slices if s["engines"] == engines]
     print(key + "=" + json.dumps(chosen, separators=(",", ":")))
-print("slice_defs=" + json.dumps({s["name"]: s for s in slices}, separators=(",", ":")))' "$SLICES_FILE" "$tier"
+print("slice_defs=" + json.dumps({s["name"]: s for s in slices}, separators=(",", ":")))' "$SLICES_FILE"
 }
 
 # ── slice ─────────────────────────────────────────────────────────────────
