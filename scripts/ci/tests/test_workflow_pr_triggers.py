@@ -78,11 +78,6 @@ def test_the_title_check_runs_on_every_pr_event_and_the_merge_queue(
         "edited",
         "synchronize",
         "reopened",
-        # restack: a child closed or a parent queued can end a PR's deferral.
-        "closed",
-        "enqueued",
-        # restack: gitea-mq's merge label on a stack ends every layer's deferral.
-        "labeled",
     }
     # A required check absent from a merge group's checks holds the queue forever.
     assert "merge_group" in triggers
@@ -98,21 +93,6 @@ def test_a_retarget_re_runs_ci_and_nothing_else_does(title_workflow: Workflow) -
     assert step["run"].endswith("rescope ci.yml")
     assert "edited" in step["if"] and BASE_CHANGE_GUARD in step["if"]
     assert job["permissions"]["actions"] == "write"
-
-
-def test_every_event_that_can_end_a_deferral_runs_restack(title_workflow: Workflow) -> None:
-    (job,) = mapping(title_workflow["jobs"]).values()
-    (step,) = [s for s in job["steps"] if "runner.py restack" in str(s.get("run", ""))]
-    assert step["run"] == "python3 scripts/ci/runner.py restack ci.yml"
-    assert step["env"]["OLD_BASE"] == "${{ github.event.changes.base.ref.from }}"
-    for skipped in ("opened", "reopened"):
-        assert f"github.event.action != '{skipped}'" in step["if"]
-    assert BASE_CHANGE_GUARD in step["if"]
-    (checkout,) = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout")]
-    assert checkout["if"] == "!cancelled() && github.event_name == 'pull_request'"
-    # A child with a bad title must still re-run the parent it stopped covering.
-    assert step["if"].startswith("!cancelled() && ")
-    assert job["permissions"]["statuses"] == "read"
 
 
 def test_no_ci_job_special_cases_an_edit(workflow: Workflow) -> None:
@@ -157,26 +137,8 @@ def test_the_gate_reports_on_a_merge_group(workflow: Workflow) -> None:
     # lives in pr-title.yml (test above).
     jobs = workflow["jobs"]
     assert "always()" in jobs["quality-gate"]["if"]
-    # Renamed only on detect's explicit deferred tier, so the required context
-    # stays unreported there; every other outcome (a failed detect included)
-    # reports as `quality-gate`.
-    assert jobs["quality-gate"]["name"] == (
-        "${{ needs.detect.outputs.tier == 'deferred' && "
-        "format('quality-gate deferred (stacked below #{0})', needs.detect.outputs.stack_child)"
-        " || 'quality-gate' }}"
-    )
-
-
-def test_a_deferred_run_runs_no_check_lane(workflow: Workflow) -> None:
-    selection = nx_affected.Selection({task: [] for task in nx_affected.checks()})
-    deferred = nx_affected.outputs(selection, "pull_request", None, nx_affected.DEFERRED_TIER)
-    assert deferred["jobs"] == "[]"
-    assert deferred["tasks"] == "[]"
-    # changelog-sync runs on a master push only, so no PR run (deferred or not) starts it.
-    assert "github.ref == 'refs/heads/master'" in workflow["jobs"]["changelog-sync"]["if"]
-    (stack,) = [s for s in workflow["jobs"]["detect"]["steps"] if s.get("id") == "stack"]
-    assert stack["if"] == "github.event_name == 'pull_request'"
-    assert stack["run"] == "python3 scripts/ci/runner.py stack-scope"
+    # No `name:`: the check is reported under the job id, the required context.
+    assert "name" not in jobs["quality-gate"]
 
 
 def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
@@ -195,10 +157,11 @@ def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
     (plan,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "plan"]
     assert "tier" not in plan["if"]
     (tier,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "tier"]
+    # A stacked PR plans the same tier as any other: nothing in detect reads the stack.
+    assert [s for s in jobs["detect"]["steps"] if s.get("id") == "stack"] == []
     assert tier["env"]["TIER"] == (
         "${{ github.event_name == 'pull_request' && "
-        "(startsWith(github.head_ref, 'release-please--') && 'release' || "
-        "steps.stack.outputs.scope == 'deferred' && 'deferred' || 'fast') || "
+        "(startsWith(github.head_ref, 'release-please--') && 'release' || 'fast') || "
         "steps.queue.outputs.queue_run != '' && 'verified' || 'full' }}"
     )
 

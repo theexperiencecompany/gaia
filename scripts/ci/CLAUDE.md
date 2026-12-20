@@ -11,7 +11,7 @@ lane without grepping the workflow first.
 
 | Concept | Script | Subcommands |
 | --- | --- | --- |
-| Where and how hard a job runs | `runner.py` | `select`, `watchdog`, `requeue-stranded`, `cancel-superseded`, `rescope`, `stack-scope`, `restack`, `prime-archive`, `parallel`, `dep-marker`, `heal-venv`, `with-slots`, `run-job`, `health` |
+| Where and how hard a job runs | `runner.py` | `select`, `watchdog`, `requeue-stranded`, `cancel-superseded`, `rescope`, `prime-archive`, `parallel`, `dep-marker`, `heal-venv`, `with-slots`, `run-job`, `health` |
 | The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `reset`, `down`, `janitor` |
 | The real browsers a lane drives | `browser.sh` | `locate`, `install-chromium`, `install-playwright-chromium` |
 | Running the Python suite | `pytest.sh` | `slices`, `slice`, `flake-gate`, `regression-proof` |
@@ -569,10 +569,7 @@ Two rules make that enforceable rather than decorative:
 **The gate job itself may never be skipped.** Branch protection counts a
 skipped required check as PASSING, so a gate that skipped alongside a failed
 select-runner would publish green. It runs `if: always()`. ci.yml never runs
-on a PR edit (a retarget re-runs it through `runner.py rescope`). The one
-lane-less PR run is the `deferred` tier (a stacked PR its child contains), and
-there the gate runs under another name, so the required context stays
-unreported rather than skipped or green.
+on a PR edit (a retarget re-runs it through `runner.py rescope`).
 
 `timed_out` is its own status, not a flavour of `fail`, because the two need
 opposite reactions: a failure has a finding to open, a timeout has a diff to
