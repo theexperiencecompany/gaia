@@ -28,7 +28,7 @@ Every bypass command authenticates as `DEV_USER` (default `delivered+dev@resend.
 
 Single API only: `mise dev:api`. Web only: `mise dev:web`. (See `mise tasks` for the full list.)
 
-**Config in a fresh worktree.** It has no `apps/api/.env`. Team members boot with Infisical, `mise infisical -- dev --sim`: what this shell and `.env.worktree` set wins over Infisical, so the worktree keeps its own ports, database and Redis. A script that imports `app.*` outside mise has no `ENV` and stops with `InfisicalConfigError: ENV is not set`, never falling through to production; run it through mise (`mise exec -- uv run ...`) so `.env.worktree` supplies `ENV=development`.
+**Config in a fresh worktree.** It has no `apps/api/.env`. `mise dev --sim` boots anyway, on the fixture keys in `scripts/ci/lib/fixture-env.sh` (each set only when your environment and `apps/api/.env` have none). For real integrations, team members boot with Infisical, `mise infisical -- dev --sim`: what this shell and `.env.worktree` set wins over Infisical, so the worktree keeps its own ports, database and Redis. A script that imports `app.*` outside mise has no `ENV` and stops with `InfisicalConfigError: ENV is not set`, never falling through to production; run it through mise (`mise exec -- uv run ...`) so `.env.worktree` supplies `ENV=development`.
 
 **Logs.** Under `--sim` each process writes its own log in `.sim-stack/` (`stub.log`, `api.log`, `web.log`); a process that dies during boot stops the whole stack and prints its last 40 lines.
 

@@ -95,15 +95,8 @@ cmd_up() {
   export FRONTEND_URL="http://localhost:$WEB_PORT"
   export HOST="http://localhost:$API_PORT"
   export LLM_STUB_PORT WEB_PORT API_PORT
-  # Fixture keys, as tests/offline_env.py provisions them: the auth middleware
-  # builds a WorkOS client the bypass never calls, and agent/MCP tokens need a key.
-  export WORKOS_API_KEY="sk_test_fake" WORKOS_CLIENT_ID="client_fake" WORKOS_COOKIE_PASSWORD="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  export MCP_ENCRYPTION_KEY="dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==" # pragma: allowlist secret
-  export AGENT_SECRET="test-agent-secret-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
-  # The bot API key the harness authenticates with, and the bot session token secret.
-  export GAIA_BOT_API_KEY="sim-bot-api-key-xxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
-  export BOT_SESSION_TOKEN_SECRET="sim-bot-session-secret-xxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
-  export BROWSER_TAKEOVER_TOKEN_SECRET="sim-browser-takeover-secret-xxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
+  # shellcheck source=scripts/ci/lib/fixture-env.sh
+  source "$REPO_ROOT/scripts/ci/lib/fixture-env.sh"
 
   local stub api web
   stub=$(_start llm-stub "$REPO_ROOT" uv run tools/llm-stub/server.py)
@@ -125,7 +118,7 @@ cmd_up() {
     echo "FRONTEND_URL=$FRONTEND_URL"
     # A later step that loads the API settings (payment_setup.py) refuses to boot without it.
     echo "BROWSER_TAKEOVER_TOKEN_SECRET=$BROWSER_TAKEOVER_TOKEN_SECRET"
-    echo "BOT_LOG_HASH_SECRET=0000000000000000000000000000000000000000000000000000000000000000" # pragma: allowlist secret
+    echo "BOT_LOG_HASH_SECRET=$BOT_LOG_HASH_SECRET"
   } >> "$GITHUB_ENV"
   ci_ok "sim stack: web http://localhost:$WEB_PORT, API http://localhost:$API_PORT"
 }
