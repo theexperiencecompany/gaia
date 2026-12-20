@@ -57,6 +57,7 @@ from app.db.repositories.postgres_base import (
     _PostgresBase,
 )
 from app.models.field_types import EMAIL_SHAPE, is_iso_datetime, is_iso_day
+from app.models.workflow_models import WorkflowOrigin
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.ids import new_object_id
 
@@ -360,6 +361,20 @@ def _with_no_next_step_once_done(values: dict[str, Any]) -> dict[str, Any]:
     return values
 
 
+def _without_a_todo_origin(values: dict[str, Any]) -> dict[str, Any]:
+    """Return a workflow no todo asked for: one that did needs its todo's row, which the test does not seed."""
+    origin = values["created_via"]
+    if origin is WorkflowOrigin.TODO_REQUESTED:
+        origin = WorkflowOrigin.USER_CREATED
+    return {
+        **values,
+        "created_via": origin,
+        "total_executions": 0,
+        "successful_executions": 0,
+        "last_executed_at": None,
+    }
+
+
 #: What a document holds that create alone does not write: fields the repository writes through
 #: its own methods, derives from other rows, or fills from rows the test does not seed.
 _PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
@@ -370,7 +385,7 @@ _PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "scout_recipes": _pinned(failed_user_ids=set()),
     "todos": _with_no_next_step_once_done,
     "users": _as_a_new_user,
-    "workflows": _pinned(total_executions=0, successful_executions=0, last_executed_at=None),
+    "workflows": _without_a_todo_origin,
 }
 
 
