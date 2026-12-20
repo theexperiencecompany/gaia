@@ -106,7 +106,10 @@ async def test_a_user_signs_in_on_the_live_page_and_replies_done(
         "Sign in to the fixture site for me; I'll type my password myself.",
         login,
         [
-            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Sign in to the fixture site", "url": login},
+            ),
             _sign_in_handoff("Sign in with your username and password."),
             "Sign in on the live page, then reply done here.",
         ],
@@ -149,7 +152,10 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
         "Sign in to the fixture site for me; I'll type my password myself.",
         login,
         [
-            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Sign in to the fixture site", "url": login},
+            ),
             _sign_in_handoff("Sign in with your username and password."),
             "Sign in on the live page, then reply done here.",
         ],
@@ -171,7 +177,10 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
         "Open my secure page on the fixture site.",
         secure,
         [
-            ExecutorCall("browser_open", {"task": "Open the secure page", "url": secure}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Open the secure page", "url": secure},
+            ),
             cell("Reading the page", READ),
             ExecutorCall("browser_close", {"summary": "Opened the secure page."}),
             f"The page says {SECURE_HEADING}.",
@@ -193,7 +202,10 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
         "Open my secure page on the fixture site.",
         secure,
         [
-            ExecutorCall("browser_open", {"task": "Open the secure page", "url": secure}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Open the secure page", "url": secure},
+            ),
             cell("Reading the page", READ),
             _sign_in_handoff("The site signed you out; sign in again."),
             "Sign in on the live page, then reply done here.",
@@ -224,6 +236,7 @@ async def test_a_password_given_in_chat_is_typed_and_never_shown(
             ExecutorCall(
                 "browser_open",
                 {
+                    "goal": "Opened the page",
                     "task": "Sign in to the fixture site",
                     "url": login,
                     "secrets": {"password": {"value": LOGIN_PASSWORD, "site": host_of(login)}},
@@ -268,6 +281,7 @@ async def test_a_refused_password_is_told_to_the_user_plainly(
             ExecutorCall(
                 "browser_open",
                 {
+                    "goal": "Opened the page",
                     "task": "Sign in to the fixture account",
                     "url": login,
                     "secrets": {"password": {"value": _WRONG_PASSWORD, "site": host_of(login)}},
@@ -305,6 +319,7 @@ async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStac
             ExecutorCall(
                 "browser_open",
                 {
+                    "goal": "Opened the page",
                     "task": "Sign in to the fixture account",
                     "url": login,
                     "secrets": {"password": {"value": LOGIN_PASSWORD, "site": host_of(login)}},
@@ -366,7 +381,10 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
         "Open the fixture site's verification page and get past it.",
         captcha,
         [
-            ExecutorCall("browser_open", {"task": "Get past the check", "url": captcha}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Get past the check", "url": captcha},
+            ),
             ExecutorCall(
                 "browser_handoff",
                 {
@@ -418,7 +436,10 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
         "Apply for the engineer role as Aryan Randeriya, aryan@example.com",
         apply,
         [
-            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Apply for the engineer role", "url": apply},
+            ),
             cell(
                 "Filling in your contact details",
                 fill("input[name=name]", "Aryan Randeriya"),
@@ -456,7 +477,10 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
         "Pune",
         [
             # As the real model did: it opens the task's page again on the reopened browser.
-            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Apply for the engineer role", "url": apply},
+            ),
             cell(
                 "Filling in your city",
                 fill("input[name=city]", "Pune"),
