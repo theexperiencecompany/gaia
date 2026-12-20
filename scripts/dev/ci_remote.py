@@ -1467,6 +1467,11 @@ def lane_advice(report: dict) -> list[str]:
     return advice
 
 
+def pr_ready_to_merge(report: dict) -> bool:
+    """Whether a PR's required checks passed and nothing blocks its merge, whatever else still runs."""
+    return report["pr"] is not None and report["gate_passed"] and not report["merge_blocked"]
+
+
 def state_advice(report: dict, branch: str) -> list[str]:
     """Collect what the PR's state says to do: conflicts, threads, reruns, reviews."""
     advice: list[str] = []
@@ -1497,7 +1502,7 @@ def state_advice(report: dict, branch: str) -> list[str]:
             "retargeted or drops it, or its parent merges or is queued. A push runs it now only "
             "if the PR stacked on it does not contain the new head."
         )
-    elif counts["pending"]:
+    elif counts["pending"] and not pr_ready_to_merge(report):
         advice.append(
             f"{plural(counts['pending'], 'check')} still running: `mise ci:watch {branch}`."
         )
@@ -1697,11 +1702,11 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
         and not report["unreported_required"]
         and all(c["status"] == "passed" for c in checks if c["name"] in gate.required)
     )
-    report["advice"] = collect_advice(report, target.branch)
     conflicting = bool(pr_meta) and pr_meta["mergeable"] == "CONFLICTING"
     report["merge_blocked"] = (
         conflicting or bool(report["blocking_red"]) or report["deferred"] is not None
     )
+    report["advice"] = collect_advice(report, target.branch)
     return report, (1 if report["merge_blocked"] else 0)
 
 
@@ -1955,7 +1960,12 @@ def watch(repo: Repo, target: Target, options: Options) -> tuple[dict, int]:
             break
         # A required check that has not reported is a run still starting or a gate not yet created.
         unreported = report["unreported_required"]
-        settled = pending == 0 and bool(report["checks"]) and not unreported
+        # A PR is mergeable once its required checks passed; a leftover pending check merge
+        # does not wait for (a queued job on a removed runner label) must not hold the watch.
+        # A push's gate passing is not the end: the deploy still runs after it.
+        settled = pr_ready_to_merge(report) or (
+            pending == 0 and bool(report["checks"]) and not unreported
+        )
         if settled or time.monotonic() + options.interval > deadline:
             if not settled:
                 # Out of time is not green: the run is pending, stalled or never started.
