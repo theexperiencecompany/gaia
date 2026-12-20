@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from httpx import AsyncClient
 import pytest
-from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -48,8 +46,7 @@ from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.briefing.conversation import post_brief_message
 from app.services.conversation.log_store import ConversationLogStore
-from app.services.conversation.ports import RuntimePorts
-from app.services.conversation.runtime import install_runtime_ports, runtime_ports
+from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.screen import project_screen
 from app.services.conversation.seeding_utils import seed_first_conversation
 from app.services.conversation.sweeper import sweep_conversations
@@ -68,41 +65,10 @@ from tests.helpers import item_cards, item_text, shown_items
 from tests.integration.real.conftest import ConversationOwners
 from tests.unit.services.conversation.log_helpers import asked, finished, started
 from tests.unit.services.conversation.runtime_doubles import (
-    RecordingAnalytics,
     RecordingEffects,
-    RecordingFrames,
-    ScriptedApprovals,
-    ScriptedRunner,
-    TickGate,
 )
 
 pytestmark = pytest.mark.service
-
-
-async def _no_tick() -> None:
-    return None
-
-
-@pytest.fixture
-def log(
-    conversation_owners: ConversationOwners, real_redis: Redis
-) -> Iterator[ConversationLogStore]:
-    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
-    install_runtime_ports(
-        RuntimePorts(
-            log=log,
-            runner=ScriptedRunner(TickGate()),
-            frames=RecordingFrames(),
-            effects=RecordingEffects(),
-            approvals=ScriptedApprovals(),
-            analytics=RecordingAnalytics(),
-            clock=lambda: datetime.now(UTC),
-            tick=_no_tick,
-            links=FILE_LINKS,
-        )
-    )
-    with patch("app.services.conversation_service.capture"):
-        yield log
 
 
 async def _chat(user_id: str, entries: list[Entry]) -> str:
@@ -140,7 +106,7 @@ async def _messages(user_id: str, conversation_id: str) -> list[tuple[object, ..
 
 async def test_a_seeded_first_conversation_is_gaias_notices_with_their_cards_and_chips(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
     composed = FirstConversation(
@@ -166,13 +132,13 @@ async def test_a_seeded_first_conversation_is_gaias_notices_with_their_cards_and
         (False, ("Plan my day",)),
     ]
     assert item_text(items[2]) == "What first?"
-    state = await log.state(conversation_id, user_id)
+    state = await conversation_runtime.state(conversation_id, user_id)
     assert state.unsettled_waking == ()
 
 
 async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefings_conversation(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
     card = BriefCard(
@@ -204,13 +170,13 @@ async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefi
         ("briefing_data", card.model_dump(mode="json"))
     ]
     assert item_cards(items[1]) == ()
-    state = await log.state(conversation_id, user_id)
+    state = await conversation_runtime.state(conversation_id, user_id)
     assert state.unsettled_waking == ()
 
 
 async def test_the_first_contact_exchange_is_logged_and_wakes_no_reply(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, [])
@@ -228,17 +194,19 @@ async def test_the_first_contact_exchange_is_logged_and_wakes_no_reply(
         ("user", f"first-contact:{conversation_id}:user", "hey gaia"),
         ("notice", f"first-contact:{conversation_id}:intro", "Hi!<NEW_MESSAGE_BREAK>I'm GAIA"),
     ]
-    state = await log.state(conversation_id, user_id)
+    state = await conversation_runtime.state(conversation_id, user_id)
     assert (state.unsettled_waking, state.head) == ((), 2)
 
 
-async def test_put_messages_is_gone(client: AsyncClient, log: ConversationLogStore) -> None:
+async def test_put_messages_is_gone(
+    client: AsyncClient, conversation_runtime: ConversationLogStore
+) -> None:
     response = await client.put("/api/v1/conversations/c1/messages", json={"messages": []})
     assert response.status_code == 405
 
 
 async def test_a_pin_survives_reload_and_lists_until_unpinned(
-    client: AsyncClient, log: ConversationLogStore
+    client: AsyncClient, conversation_runtime: ConversationLogStore
 ) -> None:
     conversation_id = await _chat(FAKE_USER.user_id, _turn("book it"))
     pin = f"/api/v1/conversations/{conversation_id}/messages/r1/pin"
@@ -258,7 +226,7 @@ async def test_a_pin_survives_reload_and_lists_until_unpinned(
 
 async def test_a_detached_runs_cards_sit_where_it_started_until_a_reply_answers_that_work(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
@@ -268,7 +236,7 @@ async def test_a_detached_runs_cards_sit_where_it_started_until_a_reply_answers_
     deltas = WorkDeltas(conversation_id, "job-1")
     deltas({"tool_data": cards[0]})
     await deltas.drain()
-    await log.append(
+    await conversation_runtime.append(
         conversation_id, user_id, UserMessage(id="u2", text="later", surface=ConversationSource.WEB)
     )
     await close_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
@@ -279,13 +247,13 @@ async def test_a_detached_runs_cards_sit_where_it_started_until_a_reply_answers_
         ("work:job-1", tuple(cards)),
         ("u2", ()),
     ]
-    state = await log.state(conversation_id, user_id)
+    state = await conversation_runtime.state(conversation_id, user_id)
     assert (state.work, state.finished_work) == ((), ())
 
 
 async def test_a_detached_run_that_outlives_its_turn_is_not_reported_lost_while_it_runs(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
 ) -> None:
     """Regression: a background browser run's work was logged lost by the first sweep after its turn ended."""
     user_id = await conversation_owners.own(new_object_id())
@@ -293,7 +261,7 @@ async def test_a_detached_run_that_outlives_its_turn_is_not_reported_lost_while_
     assert await open_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
     try:
         report = await sweep_conversations()
-        state = await log.state(conversation_id, user_id)
+        state = await conversation_runtime.state(conversation_id, user_id)
     finally:
         await close_folded_stream("job-1", conversation_id=conversation_id, user_id=user_id)
 
@@ -307,7 +275,7 @@ async def test_a_detached_run_that_outlives_its_turn_is_not_reported_lost_while_
 
 async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, _turn("research it"))
@@ -340,7 +308,7 @@ async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
 
 async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_cancelled(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, _turn("research it"))
@@ -391,7 +359,7 @@ async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_ca
 async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_shows_done(
     conversation_owners: ConversationOwners,
     pg_engine: AsyncEngine,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
 ) -> None:
     """Regression for Sentry GAIA-BACKEND-49K: the replay's WorkStarted failed validation in an empty log."""
     user_id = await conversation_owners.own(new_object_id())
@@ -447,7 +415,7 @@ async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_s
         if isinstance(item, WorkItem)
     ]
     assert work.status is WorkStatus.DONE
-    assert (await log.state(conversation_id, user_id)).work == ()
+    assert (await conversation_runtime.state(conversation_id, user_id)).work == ()
 
 
 async def _card_status(user_id: str, conversation_id: str) -> object:
@@ -482,7 +450,7 @@ def _ended(outcome: ApprovalOutcome, decider: ApprovalDecider | None = None) -> 
 )
 async def test_an_approval_cards_outcome_follows_the_log(
     conversation_owners: ConversationOwners,
-    log: ConversationLogStore,
+    conversation_runtime: ConversationLogStore,
     ending: Entry,
     label: tuple[str, str | None],
 ) -> None:
@@ -492,7 +460,7 @@ async def test_an_approval_cards_outcome_follows_the_log(
     conversation_id = await _chat(user_id, [turn[0], *work, *turn[1:]])
 
     assert await _card_status(user_id, conversation_id) == ("waiting", None)
-    await log.append(conversation_id, user_id, ending)
+    await conversation_runtime.append(conversation_id, user_id, ending)
     assert await _card_status(user_id, conversation_id) == label
 
 

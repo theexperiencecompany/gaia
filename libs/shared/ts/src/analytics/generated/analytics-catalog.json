@@ -19,6 +19,7 @@
             "desktop",
             "bot",
             "voice",
+            "mcp",
             "worker"
           ],
           "title": "EntrySurface",
@@ -3290,6 +3291,161 @@
       }
     },
     {
+      "event": "connected_app:access_narrowed",
+      "class": "ConnectedAppAccessNarrowed",
+      "owner": "server",
+      "domain": "connected_app",
+      "description": "A user made a connected app read-only from Settings.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user made a connected app read-only from Settings.",
+        "properties": {
+          "registration": {
+            "enum": [
+              "dcr",
+              "cimd"
+            ],
+            "title": "Registration",
+            "type": "string"
+          }
+        },
+        "required": [
+          "registration"
+        ],
+        "title": "ConnectedAppAccessNarrowed",
+        "type": "object"
+      }
+    },
+    {
+      "event": "connected_app:authorized",
+      "class": "ConnectedAppAuthorized",
+      "owner": "server",
+      "domain": "connected_app",
+      "description": "A user approved a connected app; reauthorized when the app already held a grant.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user approved a connected app; reauthorized when the app already held a grant.",
+        "properties": {
+          "registration": {
+            "enum": [
+              "dcr",
+              "cimd"
+            ],
+            "title": "Registration",
+            "type": "string"
+          },
+          "access": {
+            "enum": [
+              "read",
+              "read_write"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "reauthorized": {
+            "title": "Reauthorized",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "registration",
+          "access",
+          "reauthorized"
+        ],
+        "title": "ConnectedAppAuthorized",
+        "type": "object"
+      }
+    },
+    {
+      "event": "connected_app:consent_declined",
+      "class": "ConnectedAppConsentDeclined",
+      "owner": "server",
+      "domain": "connected_app",
+      "description": "A user refused an app on the consent page.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user refused an app on the consent page.",
+        "properties": {
+          "registration": {
+            "enum": [
+              "dcr",
+              "cimd"
+            ],
+            "title": "Registration",
+            "type": "string"
+          }
+        },
+        "required": [
+          "registration"
+        ],
+        "title": "ConnectedAppConsentDeclined",
+        "type": "object"
+      }
+    },
+    {
+      "event": "connected_app:revoked",
+      "class": "ConnectedAppRevoked",
+      "owner": "server",
+      "domain": "connected_app",
+      "description": "A connected app's grant ended, by the user or on its own.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A connected app's grant ended, by the user or on its own.",
+        "properties": {
+          "reason": {
+            "enum": [
+              "user",
+              "refresh_reuse",
+              "idle",
+              "member_removed",
+              "client"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ConnectedAppRevoked",
+        "type": "object"
+      }
+    },
+    {
+      "event": "connected_app:server_url_copied",
+      "class": "ConnectedAppServerUrlCopied",
+      "owner": "web",
+      "domain": "connected_app",
+      "description": "A user copied GAIA's MCP server URL from Settings: the funnel's first step, which the server never sees.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user copied GAIA's MCP server URL from Settings: the funnel's first step, which the server never sees.",
+        "properties": {},
+        "title": "ConnectedAppServerUrlCopied",
+        "type": "object"
+      }
+    },
+    {
       "event": "cta:get_started_clicked",
       "class": "CtaGetStartedClicked",
       "owner": "web",
@@ -6476,6 +6632,7 @@
                   "settings_linked_accounts",
                   "settings_usage",
                   "settings_briefings",
+                  "connected_app_consent",
                   "desktop_popup_mirror"
                 ],
                 "type": "string"

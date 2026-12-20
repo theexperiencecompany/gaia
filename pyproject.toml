@@ -116,6 +116,8 @@ ignore_decorators = [
   "@register_after_hook",
   "@register_schema_modifier",
   "@register_suite", # eval suite classes, resolved by name via SUITE_REGISTRY
+  "@on_grant_ended",    # connected-app grant hooks, run by grants.py when a revoke commits
+  "@on_grant_narrowed", # connected-app grant hooks, run by grants.narrow_to_read
   "@*.on",          # LiveKit event handlers (@session.on / @ctx.room.on)
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
@@ -479,7 +481,6 @@ unfixable = [
 "apps/api/app/services/composio/composio_service.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/composio/proxy_client.py" = ["ANN401", "PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/trigger_search.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
-"apps/api/app/services/workflow/workflow_subagent.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/workflow_utils.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/workers/tasks/maintenance_sweep_tasks.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 # ARG001: Composio's Modifier.apply() always calls before/after/schema hooks
@@ -747,6 +748,7 @@ module = [
   "app.models.platform_models",
   "app.models.device_token_models",
   "app.models.device_models",
+  "app.models.connected_app_models",
   "app.models.short_link_models",
 ]
 disallow_untyped_defs = true

@@ -21,7 +21,10 @@ from app.db.redis import redis_cache
 from app.models.agent_models import AgentConfigurable
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
-pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("stored_conversation_source")]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.usefixtures("stored_conversation_source", "stored_conversation_app"),
+]
 
 CONVERSATION = "conv-1"
 

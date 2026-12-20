@@ -187,6 +187,7 @@ UNCOVERED: dict[str, Gap] = {
     "chat:slash_command_selected": Gap.WEB_CLIENT,
     "chat:tools_button_clicked": Gap.WEB_CLIENT,
     "chat:voice_mode_toggled": Gap.WEB_CLIENT,
+    "connected_app:server_url_copied": Gap.WEB_CLIENT,
     "cta:get_started_clicked": Gap.WEB_CLIENT,
     "desktop_popup:dismissed": Gap.WEB_CLIENT,
     "desktop_popup:opened": Gap.WEB_CLIENT,

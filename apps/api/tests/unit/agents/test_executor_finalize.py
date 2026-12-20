@@ -131,7 +131,9 @@ class _Boundaries:
 
 
 # Finalize settles the run's browser record in Redis: never let it reach a real one.
-pytestmark = pytest.mark.usefixtures("stored_conversation_source", "fake_redis")
+pytestmark = pytest.mark.usefixtures(
+    "stored_conversation_source", "stored_conversation_app", "fake_redis"
+)
 
 
 @pytest.fixture(autouse=True)

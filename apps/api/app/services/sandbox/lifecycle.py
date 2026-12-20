@@ -11,6 +11,8 @@ first-call creation vs. subsequent-call connect (auto-resumes a paused sandbox
 canary verification (E2B GH#884 mitigation, force recreate on stale FS across
 pause/resume), and debounced pause-on-idle when refcount hits zero. Yields a
 live AsyncSandbox from e2b.
+
+acquire_ephemeral_sandbox instead yields a new sandbox with no user files, removed on exit.
 """
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ from app.constants.sandbox import (
     SANDBOX_MOUNT_TIMEOUT_SECONDS,
 )
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
-from app.decorators import enforce_rate_limit
+from app.decorators import enforce_cost_budget, enforce_rate_limit
 from app.models.sandbox_models import E2bSandboxDocument, E2bSandboxState, SandboxAcquisition
 from app.services.agent_lab.agents_home import build_agents_setup_command, restored_from
 from app.services.agent_lab.agents_saves import save_agents_home
@@ -60,6 +62,7 @@ from app.services.sandbox.errors import (
 )
 from app.services.sandbox.local_sandbox import (
     CodingSandbox,
+    EphemeralDockerSandbox,
     LocalDockerSandbox,
     get_local_sandbox,
     pop_local_sandbox,
@@ -271,14 +274,24 @@ def _needs_agent_lab_upgrade(current_template_id: str | None, template_id: str) 
     return is_agent_lab_template(template_id) and current_template_id != template_id
 
 
-async def _create_fresh_sandbox(user_id: str, shard_id: int, template_id: str) -> AsyncSandbox:
-    """Provision a new E2B sandbox for the user, run mount script, return handle."""
+async def _create_e2b_sandbox(
+    template_id: str, *, lifetime_seconds: int, metadata: dict[str, str]
+) -> AsyncSandbox:
+    """Provision an E2B sandbox on template_id, timed as a create; nothing is mounted or recorded."""
     e2b_api_key = await _resolved_e2b_api_key()
     if not e2b_api_key:
         raise SandboxAcquisitionError("E2B_API_KEY is not configured")
+    async with fs_timer(FsOps.SBX_CREATE):
+        return await AsyncSandbox.create(
+            template=template_id,
+            timeout=lifetime_seconds,
+            metadata=metadata,
+            api_key=e2b_api_key,
+        )
 
-    async_sandbox_cls = AsyncSandbox
 
+async def _create_fresh_sandbox(user_id: str, shard_id: int, template_id: str) -> AsyncSandbox:
+    """Provision a new E2B sandbox for the user, run mount script, return handle."""
     # Sandbox-wide env is deliberately empty of credentials — see _mount_env
     # docstring. USER_ID is not a secret but we still scope it per-call so
     # there's no implicit reliance on sandbox-wide identity for security.
@@ -289,13 +302,11 @@ async def _create_fresh_sandbox(user_id: str, shard_id: int, template_id: str) -
         e2b_template_id=template_id,
         e2b_domain=settings.E2B_DOMAIN,
     )
-    async with fs_timer(FsOps.SBX_CREATE):
-        sbx = await async_sandbox_cls.create(
-            template=template_id,
-            timeout=sandbox_lifetime_seconds(template_id),
-            metadata={"user_id": user_id, "shard_id": str(shard_id)},
-            api_key=e2b_api_key,
-        )
+    sbx = await _create_e2b_sandbox(
+        template_id,
+        lifetime_seconds=sandbox_lifetime_seconds(template_id),
+        metadata={"user_id": user_id, "shard_id": str(shard_id)},
+    )
     sandbox_id = getattr(sbx, "sandbox_id", None)
     _record(
         created=True,
@@ -1006,3 +1017,54 @@ async def acquire_sandbox(user_id: str) -> AsyncIterator[CodingSandbox]:
                     await e2b_sandbox_repository.touch_last_used(user_id, timestamp=_now())
                 if entry.refcount <= 0:
                     _schedule_pause(user_id, entry)
+
+
+async def _start_ephemeral_sandbox(
+    user_id: str, *, local: bool, lifetime_seconds: int
+) -> CodingSandbox:
+    """Create a sandbox with no workspace of the user's: a bare local container or an unmounted E2B one."""
+    if local:
+        sbx = EphemeralDockerSandbox(user_id, lifetime_seconds=lifetime_seconds)
+        async with fs_timer(FsOps.SBX_CREATE):
+            await sbx.ensure_started()
+        return sbx
+    if not settings.E2B_TEMPLATE_ID:
+        raise SandboxAcquisitionError("E2B_TEMPLATE_ID is not configured")
+    return await _create_e2b_sandbox(
+        settings.E2B_TEMPLATE_ID,
+        lifetime_seconds=lifetime_seconds,
+        metadata={"user_id": user_id, "ephemeral": "true"},
+    )
+
+
+@contextlib.asynccontextmanager
+async def acquire_ephemeral_sandbox(
+    user_id: str, *, lifetime_seconds: int
+) -> AsyncIterator[CodingSandbox]:
+    """Yield a new sandbox holding none of the user's files, removed when the block exits.
+
+    No workspace mount, record or lock, so nothing written in it reaches the user's own
+    sandbox. Each is a sandbox creation: refused on a spent cost budget, then charged to the
+    user's creation limit. lifetime_seconds also ends one whose removal failed.
+    """
+    if not user_id:
+        raise SandboxAcquisitionError("user_id is required")
+    local = await use_local_sandbox()
+    await enforce_cost_budget(user_id, SANDBOX_CREATION_FEATURE_KEY)
+    await _enforce_creation_limit(user_id)
+    sbx = await _start_ephemeral_sandbox(user_id, local=local, lifetime_seconds=lifetime_seconds)
+    _record(operation="acquire_ephemeral", source="create", created=True, sandbox_id=sbx.sandbox_id)
+    try:
+        yield sbx
+    finally:
+        try:
+            await sbx.kill()
+        except Exception as e:
+            # Not raised over the run's own outcome: its lifetime still ends the sandbox.
+            log.error(
+                f"{LogTag.SANDBOX} ephemeral sandbox removal failed",
+                sandbox_id=sbx.sandbox_id,
+                user_id=user_id,
+                error=str(e),
+                error_type=type(e).__name__,
+            )

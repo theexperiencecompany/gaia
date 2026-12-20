@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+import hashlib
 import json
 
 import httpx
@@ -16,6 +18,7 @@ from scripts.analytics_ops.e2e_journeys import (
     await_reply,
     briefing_schedule,
     briefs_off_guard,
+    connected_app,
     workflow,
 )
 
@@ -222,3 +225,84 @@ def test_a_stream_that_ends_before_the_reply_fails_the_journey() -> None:
 def test_a_reply_past_the_deadline_fails_the_journey() -> None:
     with pytest.raises(JourneyError, match="in time"):
         await_reply(iter([": keepalive"]), "m1", deadline=0.0)
+
+
+@dataclass
+class _ConnectedAppStack(Stack):
+    """A Stack whose API and root routes answer the connected-app flow and record every request."""
+
+    sent: list[httpx.Request] = field(default_factory=list)
+    consents: int = 0
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append(request)
+        path = request.url.path
+        if path == "/register":
+            return httpx.Response(201, json={"client_id": "app-1"})
+        if path == "/authorize":
+            self.consents += 1
+            return httpx.Response(
+                302,
+                headers={
+                    "location": f"http://web.test/connected-apps/consent?request=r{self.consents}"
+                },
+            )
+        if path.endswith("/decline"):
+            return httpx.Response(
+                200, json={"redirect_url": "http://127.0.0.1/cb?error=access_denied"}
+            )
+        if path == "/api/v1/connected-apps/approve":
+            return httpx.Response(
+                200, json={"redirect_url": "http://127.0.0.1/cb?code=c-1&state=s"}
+            )
+        if path == "/token":
+            return httpx.Response(200, json={"access_token": "a", "token_type": "Bearer"})
+        if path == "/api/v1/connected-apps/grants":
+            return httpx.Response(200, json={"apps": [{"grant_id": "g-1"}]})
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json={})
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(
+            base_url="http://api.test/api/v1", transport=httpx.MockTransport(self._handle)
+        )
+
+    def root(self) -> httpx.Client:
+        return httpx.Client(base_url="http://api.test", transport=httpx.MockTransport(self._handle))
+
+
+def test_the_connected_app_journey_declines_then_connects_narrows_and_disconnects() -> None:
+    stack = _ConnectedAppStack(api_url="http://api.test", email="e2e@example.com")
+
+    connected_app(stack)
+
+    steps = [(r.method, r.url.path) for r in stack.sent]
+    assert steps == [
+        ("POST", "/register"),
+        ("GET", "/authorize"),
+        ("POST", "/api/v1/connected-apps/consent/r1/decline"),
+        ("GET", "/authorize"),
+        ("POST", "/api/v1/connected-apps/approve"),
+        ("POST", "/token"),
+        ("GET", "/api/v1/connected-apps/grants"),
+        ("PATCH", "/api/v1/connected-apps/grants/g-1"),
+        ("DELETE", "/api/v1/connected-apps/grants/g-1"),
+    ]
+    by_path = {(r.method, r.url.path): r for r in stack.sent}
+    approve = json.loads(by_path[("POST", "/api/v1/connected-apps/approve")].content)
+    assert approve == {"request_id": "r2", "access": "read_write"}
+    token = dict(httpx.QueryParams(by_path[("POST", "/token")].content.decode()))
+    assert token["code"] == "c-1"
+    assert token["grant_type"] == "authorization_code"
+    authorize = by_path[("GET", "/authorize")].url.params
+    assert authorize["code_challenge_method"] == "S256"
+    assert authorize["code_challenge"] == _s256(token["code_verifier"])
+    browser_steps = [r for r in stack.sent if r.url.path.startswith("/api/v1/")]
+    assert all(r.headers[POSTHOG_SESSION_HEADER] == stack.session_id for r in browser_steps)
+    app_steps = [r for r in stack.sent if not r.url.path.startswith("/api/v1/")]
+    assert all(POSTHOG_SESSION_HEADER not in r.headers for r in app_steps)
+
+
+def _s256(verifier: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")

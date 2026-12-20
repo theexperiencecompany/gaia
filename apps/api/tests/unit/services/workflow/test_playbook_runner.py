@@ -38,6 +38,7 @@ from app.agents.middleware.factory import (
 from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT, WORKFLOW_RESULT_LAYOUT
 from app.agents.tools.core.registry import ToolRegistry
 from app.agents.tools.execute.effect_claims import StoredEffect, doc_create_key
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.workspace.offload import mark_offload
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
 from app.constants.hil import HIL_STATUS_KWARG
@@ -425,7 +426,7 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     registry = _FakeRegistry(_tools(recorder))
     ledger = MagicMock()
     ledger.find_live = AsyncMock(return_value=None)
-    ledger.find_latest_denied = AsyncMock(return_value=None)
+    ledger.find_latest_ended = AsyncMock(return_value=None)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(side_effect=lambda _proposal, approval_id: approval_id)
     runtime = Runtime()
@@ -438,7 +439,7 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     with (
         patch(f"{GATE}.approval_ledger_repository", ledger),
         patch(f"{GATE}.new_approval_id", return_value="ap_ledger01"),
-        patch(f"{GATE}._integration_name_for", AsyncMock(return_value=None)),
+        patch(f"{GATE}.integration_name_of", AsyncMock(return_value=None)),
         patch(f"{GATE}.announce_approval", AsyncMock()) as publish,
     ):
         result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy="ask")
@@ -3441,8 +3442,13 @@ class TestReplayCalls:
     async def _replay(
         self, steps: Sequence[ToolStep], tools: dict[str, BaseTool], *, read_only: bool = False
     ) -> Any:
+        async def resolve(user_id: str | None, name: str) -> ResolvedTool | None:
+            tool = tools.get(name)
+            return None if tool is None else ResolvedTool(name, tool, is_integration=True)
+
         with (
             patch(f"{MODULE}.get_tool_registry", AsyncMock(return_value=_FakeRegistry(tools))),
+            patch("app.services.hil.gate.resolve_tool", AsyncMock(side_effect=resolve)),
             _gate_policy("allow"),
         ):
             return await replay_calls(

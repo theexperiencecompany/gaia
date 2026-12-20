@@ -4,7 +4,7 @@
   "actions": [
     {
       "name": "Active user (human)",
-      "description": "SINGLE SOURCE for 'active user' across all dashboards — reference this action, never re-list events. A person is active on a day they used GAIA: sent a chat message (web, desktop, mobile, voice or a linked bot) or ran a workflow themselves. Signup, onboarding, page loads, paywall hits and settings changes are not use. The steps are the facts in shared.py.analytics.activity.ACTIVE_USE_EVENTS, which user:active is emitted from (a test keeps the two equal), so the series means the same before and after user:active was narrowed to them on 2026-11-03; renamed events carry the same bounds as their continuity actions.",
+      "description": "SINGLE SOURCE for 'active user' across all dashboards — reference this action, never re-list events. A person is active on a day they used GAIA: sent a chat message (web, desktop, mobile, voice, a linked bot or an outside app over MCP) or ran a workflow themselves. Signup, onboarding, page loads, paywall hits and settings changes are not use. The steps are the facts in shared.py.analytics.activity.ACTIVE_USE_EVENTS, which user:active is emitted from (a test keeps the two equal), so the series means the same before and after user:active was narrowed to them on 2026-11-03; renamed events carry the same bounds as their continuity actions.",
       "tags": ["canonical"],
       "steps": [
         {

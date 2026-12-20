@@ -11,6 +11,7 @@ import type {
   SetupStatus,
   StoredProviderConfig,
 } from "@/features/settings/api/providersApi";
+import { selfhostDeployment } from "./helpers/deployment";
 
 const CATALOG_LABELS: [string, string][] = [
   ["openrouter", "OpenRouter"],
@@ -106,15 +107,7 @@ const status = {
   registration_policy: "invite_only",
   needs_setup: false,
   wizard_dismissed: false,
-  deployment: {
-    kind: "selfhost",
-    bills: false,
-    local_code_sandbox: false,
-    blob_store: "local",
-    gaia_support: false,
-    instance_toolkits: true,
-    private_network_endpoints: true,
-  },
+  deployment: selfhostDeployment(),
   providers: Object.fromEntries(
     CATALOG_LABELS.map(([key]) => [
       key,

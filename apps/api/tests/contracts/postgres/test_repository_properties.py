@@ -22,7 +22,15 @@ from typing import Annotated, Any, Union, cast, get_args, get_origin
 import zoneinfo
 
 from hypothesis import HealthCheck, assume, given, settings, strategies as st
-from pydantic import AfterValidator, AwareDatetime, BaseModel, JsonValue, ValidationError
+from pydantic import (
+    AfterValidator,
+    AnyHttpUrl,
+    AnyUrl,
+    AwareDatetime,
+    BaseModel,
+    JsonValue,
+    ValidationError,
+)
 from pydantic.fields import FieldInfo
 import pytest
 from redis.asyncio import Redis
@@ -160,6 +168,15 @@ st.register_type_strategy(
         min_value=datetime(1900, 1, 1), max_value=datetime(2200, 1, 1), timezones=st.just(UTC)
     ),
 )
+
+# Hypothesis cannot build pydantic's URL types, whose constructor wraps pydantic_core's Url.
+_URLS = st.builds(
+    "https://{}.example/{}".format,
+    st.from_regex(r"[a-z]{1,8}", fullmatch=True),
+    st.from_regex(r"[a-z0-9]{0,8}", fullmatch=True),
+)
+for _url_type in (AnyUrl, AnyHttpUrl):
+    st.register_type_strategy(_url_type, _URLS.map(_url_type))
 
 
 st.register_type_strategy(
