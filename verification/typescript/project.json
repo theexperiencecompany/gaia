@@ -23,6 +23,7 @@
       ],
       "metadata": {
         "ci": {
+          "label": "shipping",
           "job": "ts-build-test",
           "check": "formal-ts",
           "area": "tests"

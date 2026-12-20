@@ -15,6 +15,7 @@ head's CI run through `runner.py rescope`.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
 from typing import Any
@@ -285,3 +286,43 @@ def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
             assert got == ("" if posts_here else "--no-post"), (name, event, actor, head_repo, got)
     for step in posts:
         assert str(step["run"]).endswith(" $NO_POST"), step["name"]
+
+
+SHIPPED_ONLY = {
+    "desktop-build",
+    "e2e-agentic",
+    "test-mutation",
+    "test-python",
+    "ts-build-test",
+    "web-build",
+}
+
+
+def test_a_pr_push_runs_lint_and_types_until_the_pr_ships() -> None:
+    """Pushes were 68% of CI minutes after the gitea-mq switch: tests run once, when the PR ships."""
+    known = nx_affected.checks()
+    every = nx_affected.Selection({task: [] for task in known})
+
+    def jobs(labels: frozenset[str]) -> set[str]:
+        return set(
+            json.loads(nx_affected.outputs(every, "pull_request", None, "fast", labels)["jobs"])
+        )
+
+    writing, shipping = jobs(frozenset()), jobs(frozenset({"shipping"}))
+    assert not writing & SHIPPED_ONLY
+    assert {"lint-node", "lint-python", "lint-mixed"} <= writing
+    assert shipping >= SHIPPED_ONLY
+
+
+def test_the_test_and_bundle_jobs_follow_the_label_aware_job_list(workflow: Workflow) -> None:
+    jobs = workflow["jobs"]
+    for name in ("test-python", "obscura-bin"):
+        assert "contains(fromJSON(needs.detect.outputs.jobs), 'test-python')" in jobs[name]["if"], (
+            name
+        )
+    web = jobs["web-build"]["if"]
+    assert "contains(fromJSON(needs.detect.outputs.jobs), 'web-build')" in web
+    assert (
+        "github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build')"
+        in web
+    )

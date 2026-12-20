@@ -328,6 +328,7 @@
       ],
       "metadata": {
         "ci": {
+          "label": "shipping",
           "job": "test-python",
           "check": null,
           "area": null

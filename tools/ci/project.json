@@ -1232,6 +1232,7 @@
       ],
       "metadata": {
         "ci": {
+          "label": "shipping",
           "job": "web-build"
         }
       }
@@ -1272,6 +1273,7 @@
       ],
       "metadata": {
         "ci": {
+          "label": "shipping",
           "job": "e2e-agentic"
         }
       }
@@ -1291,6 +1293,7 @@
       ],
       "metadata": {
         "ci": {
+          "label": "shipping",
           "job": "desktop-build"
         }
       }

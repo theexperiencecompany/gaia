@@ -7,9 +7,11 @@ name: CI
 #
 # Tiers, decided once by `detect` (`tier` output):
 #   fast — every PR push: select-runner, detect, lint-node (with the
-#          repo-wide policy checks), lint-python, lint-mixed, ts-build-test,
-#          test-python unit-a + unit-b, quality-gate, and mutation of the
-#          changed modules once the PR is labelled `shipping` (`mise pr:ship`).
+#          repo-wide policy checks and type-check), lint-python (mypy), lint-mixed,
+#          lint-db, quality-gate. Once the PR is labelled `shipping` (`mise pr:ship`)
+#          also the builds and TS tests, test-python unit-a + unit-b, the web
+#          bundle, the desktop package, the agentic e2e and mutation of the
+#          changed modules (metadata.ci `label`).
 #   full — merge_group, a master push with no green queue run, dispatch:
 #          everything above plus the integration/bridge/browser slices
 #          (regression-proof for service-tier tests rides the integration
@@ -927,7 +929,9 @@ jobs:
   # bundle deploy-web ships from this same run.
   web-build:
     needs: [detect]
-    if: ${{ !cancelled() && (contains(fromJSON(needs.detect.outputs.tasks), 'web:build') || contains(fromJSON(needs.detect.outputs.jobs), 'web-build')) }}
+    # On a PR it follows ci:web-bundle's job (label-gated: it runs once the PR ships);
+    # elsewhere an affected web:build is enough.
+    if: ${{ !cancelled() && (contains(fromJSON(needs.detect.outputs.jobs), 'web-build') || (github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build'))) }}
     uses: ./.github/workflows/web-build.yml
     permissions:
       contents: read
@@ -1055,7 +1059,7 @@ jobs:
   # executable bit.
   obscura-bin:
     needs: [detect]
-    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.tasks), 'api:test') && needs.detect.outputs.engine_slices != '[]' }}
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'test-python') && needs.detect.outputs.engine_slices != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -1091,7 +1095,8 @@ jobs:
     # its name literally. GitHub appends the matrix value: `test-python (unit-a)`.
     name: test-python
     needs: [select-runner, detect]
-    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.tasks), 'api:test') }}
+    # jobs, not tasks: api:test is label-gated, so on a PR it runs once the PR ships.
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'test-python') }}
     # A slice that needs the test-services namespace runs on that pool.
     runs-on: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].services == 'true' && fromJSON(needs.select-runner.outputs.services) || fromJSON(needs.select-runner.outputs.heavy) }}
     # The slice's definition, read once: steps cannot index needs by matrix
