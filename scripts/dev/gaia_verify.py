@@ -140,6 +140,26 @@ def print_table(known: dict[str, list[nx_affected.Check]]) -> None:
         heavy = " (heavy)" if job in HEAVY_JOBS else ""
         print(f"{name:28} {job + heavy:28} {', '.join(p.task for p in parts)}")
     print(f"\nRun only in CI (a workflow step): {', '.join(ci_only_checks())}")
+    print("\nWhole CI jobs, which ci:local does not run: how to run each here, or why it can't")
+    for job, line in whole_job_lanes().items():
+        print(f"  {job:26} {line}")
+
+
+def whole_job_lanes() -> dict[str, str]:
+    """Each CI job that is one gate task, not checks: its local command, or why it has none."""
+    lanes: dict[str, str] = {}
+    for check in sorted(nx_affected.checks().values(), key=lambda c: c.task):
+        if check.check:
+            continue
+        if check.local:
+            lanes[check.job] = f"run: {check.local}"
+        elif check.why_not_local:
+            lanes[check.job] = f"not here: {check.why_not_local}"
+        elif check.command:
+            lanes[check.job] = f"run: pnpm nx run {check.task}"
+        else:
+            lanes.setdefault(check.job, f"no local route recorded on {check.task}'s metadata.ci")
+    return dict(sorted(lanes.items()))
 
 
 def plan(

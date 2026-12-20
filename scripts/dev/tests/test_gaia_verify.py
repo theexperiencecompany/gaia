@@ -182,3 +182,59 @@ def test_a_step_check_with_a_command_runs_locally(monkeypatch: pytest.MonkeyPatc
 
     assert sorted(gaia_verify.local_checks()) == ["semgrep", "trivy"]
     assert gaia_verify.ci_only_checks() == ["analytics-sync"]
+
+
+def _gate(
+    task: str,
+    job: str,
+    *,
+    command: bool = True,
+    local: str | None = None,
+    why_not_local: str | None = None,
+) -> nx_affected.Check:
+    return nx_affected.Check(
+        task=task,
+        job=job,
+        check=None,
+        area=None,
+        events=None,
+        branch=None,
+        reuse=True,
+        runner="nx",
+        command=command,
+        local=local,
+        why_not_local=why_not_local,
+    )
+
+
+def test_list_names_each_whole_job_lane_and_how_to_run_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: --list said nothing about docker-image, web-build, desktop-build, e2e-agentic or coverage."""
+    checks = {
+        "ci:web-bundle": _gate("ci:web-bundle", "web-build", command=False, local="cf:build"),
+        "ci:desktop-package": _gate("ci:desktop-package", "desktop-build", command=False),
+        "ci:desktop-package-deps": _gate(
+            "ci:desktop-package-deps", "desktop-build", command=False, local="electron-builder"
+        ),
+        "api:test:browser": _gate("api:test:browser", "engines", why_not_local="Linux only"),
+        "cli:selfhost-e2e": _gate("cli:selfhost-e2e", "selfhost-e2e"),
+        "ci:mystery": _gate("ci:mystery", "mystery", command=False),
+    }
+    monkeypatch.setattr(nx_affected, "checks", lambda: checks)
+    monkeypatch.setattr(sys, "argv", ["gaia_verify.py", "--list"])
+
+    assert gaia_verify.main() == 0
+
+    lines = {
+        line.split()[0]: line.split(None, 1)[1]
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("  ")
+    }
+    assert lines == {
+        "desktop-build": "run: electron-builder",
+        "engines": "not here: Linux only",
+        "mystery": "no local route recorded on ci:mystery's metadata.ci",
+        "selfhost-e2e": "run: pnpm nx run cli:selfhost-e2e",
+        "web-build": "run: cf:build",
+    }

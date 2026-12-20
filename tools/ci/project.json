@@ -1240,7 +1240,8 @@
       "metadata": {
         "ci": {
           "events": ["merge_group", "push", "workflow_dispatch"],
-          "job": "web-build"
+          "job": "web-build",
+          "local": "pnpm --filter ./apps/web cf:build, then bash scripts/ci/smoke-worker.sh (boots the worker in workerd)"
         }
       }
     },
@@ -1281,7 +1282,8 @@
       "metadata": {
         "ci": {
           "events": ["merge_group", "push", "workflow_dispatch"],
-          "job": "e2e-agentic"
+          "job": "e2e-agentic",
+          "local": "mise dev --sim, then E2E_REPLAY_ONLY=1 mise e2e:agentic"
         }
       }
     },
@@ -1301,7 +1303,8 @@
       "metadata": {
         "ci": {
           "events": ["merge_group", "push", "workflow_dispatch"],
-          "job": "desktop-build"
+          "job": "desktop-build",
+          "local": "pnpm nx build desktop, then pnpm --dir apps/desktop exec electron-builder --dir --publish never (signs with a Developer ID in your keychain if there is one; notarizing needs the release secrets)"
         }
       }
     },
@@ -1343,7 +1346,8 @@
       ],
       "metadata": {
         "ci": {
-          "job": "docker-image"
+          "job": "docker-image",
+          "local": "bash scripts/ci/audit.sh playwright-pin && bash scripts/ci/audit.sh model-pin && docker buildx build -f apps/api/Dockerfile . && bash infra/docker/postgres/test-musl-adoption.sh (about 15 GB free disk)"
         }
       }
     },
@@ -1375,6 +1379,7 @@
       "metadata": {
         "ci": {
           "job": "test-mutation",
+          "local": "mise mutation:one <the app modules this branch changed>",
           "events": ["merge_group", "workflow_dispatch"]
         }
       }

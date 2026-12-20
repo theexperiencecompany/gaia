@@ -377,6 +377,7 @@
       "metadata": {
         "ci": {
           "job": "test-python",
+          "local": "mise test:one <files>, or mise test:one:services for a services slice; the queue's 80% coverage gate combines every slice's trace of the whole suite and has no local run",
           "check": null,
           "area": null,
           "events": ["merge_group", "push", "workflow_dispatch"]
@@ -416,6 +417,7 @@
       "metadata": {
         "ci": {
           "job": "test-python-engines",
+          "why_not_local": "the Obscura engine is built for Linux only (non-blocking in the queue)",
           "check": null,
           "area": null,
           "events": ["merge_group", "push", "workflow_dispatch"]
