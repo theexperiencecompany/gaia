@@ -564,9 +564,9 @@ cmd_regression_proof() {
     ci_endgroup
     VENV_PY="$WT/.venv/bin/python"
     # The base's Playwright may want a different Chromium build than the head's, which CI installed.
-    case " ${new_regression_ids[*]} " in
-      *"/integration/render/"*) bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY" ;;
-    esac
+    if bash "$SCRIPT_DIR/browser.sh" needs-playwright-chromium "${new_regression_ids[@]}"; then
+      bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY"
+    fi
   fi
 
   regression_proof_install_node "$WT"
