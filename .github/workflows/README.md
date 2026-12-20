@@ -184,10 +184,6 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 3. On a retarget (`edited` with `github.event.changes.base` set) it re-runs the head's latest ci.yml run in full (`runner.py rescope`, force-cancelling it first if still going), so every lane re-scopes to the new base.
 4. On `closed`, `enqueued`, `synchronize` and a retarget it runs `runner.py restack`: every PR next to this one in its stack (the PR owning its base, the PRs stacked on it, on a retarget the PR owning the old base, and the open PRs next to it in its native `gh stack`, which still names a merged PR's child after GitHub retargeted it to `master`) whose head carries a pending `ci / stack / deferred` status and is now the top or next to merge gets its latest ci.yml run re-run in full. `closed` and `enqueued` are in the trigger types for this step only; the title check skips `closed`.
 
-### `.github/workflows/pr-labels.yml`
-1. Runs on `pull_request` (opened, edited, synchronize, reopened, labeled, unlabeled) and on `merge_group`, where it passes at once so it can become a required check without stalling the queue. `permissions: contents: read`, no secrets, so fork PRs run it too. Not required today.
-2. `scripts/ci/pr.py check` reads the event payload and fails unless the body's five Merge readiness items, the one `ready: N%` label (20 x ticked items), the one `size:` label and at least one area label agree. The failure prints the exact `gh pr edit` fix. Labels are declared in `.github/labels.yml`; agents set them (`.agents/skills/writing-pull-requests`, "Labels and readiness").
-
 ### `.github/workflows/labels-sync.yml`
 1. Runs on a master push that changes `.github/labels.yml`, and on dispatch. `issues: write`.
 2. `scripts/ci/pr.py sync-labels` creates or updates every declared label (`gh label create --force`); it never deletes one.
@@ -221,7 +217,6 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 - `.github/workflows/publish-cli.yml`: CLI package validation/build/publish workflow.
 - `.github/workflows/desktop-release.yml`: desktop installer build and release-asset upload.
 - `.github/workflows/pr-title.yml`: PR title convention enforcement (the `Validate PR Title` required check) and the retarget re-run.
-- `.github/workflows/pr-labels.yml`: checks a PR's ready/size/area labels against its Merge readiness checklist; not required.
 - `.github/workflows/labels-sync.yml`: syncs `.github/labels.yml` to the repository labels on master; never deletes.
 - `.github/workflows/obscura-compat.yml`: nightly Obscura-vs-Chrome compatibility probe over common sites, ratcheted against `scripts/ci/baselines/obscura-compat.txt`; informational, never required.
 - `.github/workflows/selfhost-smoke.yml`: self-host boot smoke on the merge queue, informational, never required; on dispatch it also runs the end-to-end lane (`selfhost-e2e.yml`), which in the merge queue is ci.yml's `selfhost-e2e`, behind `quality-gate`.
