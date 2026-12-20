@@ -632,7 +632,7 @@ cmd_regression_proof() {
   # that cannot import on base, read from the run's report or its output. Paths in
   # the JUnit are relative to apps/api, hence --path-prefix.
   if ! uv run --no-project "$SCRIPT_DIR/verdict.py" regression-proof-verdict "${runs[@]}" \
-    --base-root "$WT/apps/api" --lane "$LANE" --path-prefix apps/api/; then
+    --base-root "$WT/apps/api" --head-repo "$REPO_ROOT" --base-repo "$WT" --lane "$LANE" --path-prefix apps/api/; then
     echo "--- pytest output (base revision) ---"
     tail -40 "$LOG"
     exit 1

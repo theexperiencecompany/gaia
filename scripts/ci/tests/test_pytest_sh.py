@@ -542,6 +542,20 @@ PROVEN_ON_BASE = (
 )
 
 
+# The uv workspace the verdict reads its importable roots from: apps/api, and libs where `shared` lives.
+WORKSPACE_FILES = {
+    "../../pyproject.toml": '[tool.uv.workspace]\nmembers = ["libs", "apps/api"]\n',
+    "pyproject.toml": "[project]\nname = 'api'\n",
+    "../../libs/pyproject.toml": (
+        "[project]\nname = 'gaia-shared'\n"
+        '[tool.setuptools.packages.find]\nwhere = ["."]\ninclude = ["shared*"]\n'
+    ),
+    "../../libs/shared/__init__.py": "",
+    "../../libs/shared/py/__init__.py": "",
+    "../../libs/shared/py/consts.py": "OTHER = 1\n",
+}
+
+
 def _base_and_head(
     tmp_path: Path, head_files: dict[str, str], base_files: dict[str, str] | None = None
 ) -> Path:
@@ -552,7 +566,7 @@ def _base_and_head(
     (api / "app" / "__init__.py").write_text("")
     (api / "app" / "y.py").write_text("Y = 1\n")
     (api / "pytest.ini").write_text("[pytest]\nmarkers =\n    regression: pins a bug\n")
-    for rel, body in (base_files or {}).items():
+    for rel, body in {**WORKSPACE_FILES, **(base_files or {})}.items():
         (api / rel).parent.mkdir(parents=True, exist_ok=True)
         (api / rel).write_text(body)
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
@@ -630,7 +644,7 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     root = _base_and_head(
         tmp_path,
         {
-            "tests/unit/test_a.py": "from app.y import X\n\n" + PROVEN_ON_BASE,
+            "tests/unit/test_a.py": "from app.y import NOWHERE\n\n" + PROVEN_ON_BASE,
             "tests/unit/test_b.py": PROVEN_ON_BASE,
         },
     )
@@ -646,6 +660,104 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     assert "FAILED tests.unit.test_b::test_pins_x" in result.stdout
     # the one run that hit the collection error, then one run per test file
     assert starts == 1 + 2
+
+
+def _unimportable_on_base(imports: str) -> str:
+    return f"import pytest\n{imports}\n\n\n@pytest.mark.regression\ndef test_pins_it():\n    assert True\n"
+
+
+def test_regression_proof_counts_an_import_of_a_name_the_pr_adds_as_failing_on_base(
+    tmp_path: Path,
+) -> None:
+    """Batch 32: `cannot import name 'TELL_TASK' from 'app.constants.notifications'` was rejected."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/constants/notifications.py": "OTHER = 1\nTELL_TASK = 'tell'\n",
+            "tests/unit/test_tell.py": _unimportable_on_base(
+                "from app.constants.notifications import TELL_TASK"
+            ),
+        },
+        base_files={
+            "app/constants/__init__.py": "",
+            "app/constants/notifications.py": "OTHER = 1\n",
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == "pass"
+    assert verdict["summary"] == (
+        "apps/api/tests/unit/test_tell.py fails on base: imports TELL_TASK, which this PR adds"
+    )
+
+
+def test_regression_proof_counts_an_import_of_a_module_the_pr_adds_as_failing_on_base(
+    tmp_path: Path,
+) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/fresh.py": "Z = 1\n",
+            "tests/unit/test_fresh.py": _unimportable_on_base("from app import fresh"),
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "imports fresh, which this PR adds" in str(
+        _verdicts(tmp_path)["regression-proof"]["summary"]
+    )
+
+
+def test_regression_proof_counts_an_import_of_a_name_the_pr_adds_to_libs_shared(
+    tmp_path: Path,
+) -> None:
+    """`shared.py.…` lives under libs, a second importable root beside apps/api."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "../../libs/shared/py/consts.py": "OTHER = 1\nSHARED_NEW = 2\n",
+            "tests/unit/test_shared.py": _unimportable_on_base(
+                "from shared.py.consts import SHARED_NEW"
+            ),
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "imports SHARED_NEW, which this PR adds" in str(
+        _verdicts(tmp_path)["regression-proof"]["summary"]
+    )
+
+
+def test_regression_proof_still_rejects_an_import_of_a_name_the_pr_does_not_add(
+    tmp_path: Path,
+) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {"tests/unit/test_gone.py": _unimportable_on_base("from app.y import NOWHERE")},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == "fail"
+    assert str(verdict["summary"]).startswith(
+        "cannot run on base — apps/api/tests/unit/test_gone.py: "
+    )
+
+
+def test_regression_proof_still_rejects_a_missing_third_party_package(tmp_path: Path) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {"tests/unit/test_pkg.py": _unimportable_on_base("import no_such_package_anywhere")},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "fail"
 
 
 def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path: Path) -> None:
