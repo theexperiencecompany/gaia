@@ -58,7 +58,8 @@
         "ci": {
           "job": "ts-build-test",
           "check": "build",
-          "area": "build"
+          "area": "build",
+          "label": "shipping"
         }
       }
     },
@@ -69,7 +70,8 @@
         "ci": {
           "job": "ts-build-test",
           "check": "test-typescript",
-          "area": "tests"
+          "area": "tests",
+          "label": "shipping"
         }
       }
     },
