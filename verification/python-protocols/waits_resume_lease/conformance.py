@@ -49,6 +49,7 @@ PHASE_AT = {
 async def replay(behaviour: Behaviour) -> None:
     """Drive the real jobs and the repeat ask through behaviour, checking them against the model after every step."""
     scheduler = Scheduler()
+    real_job = {"j1": "j1", "j2": "j2", "k": "k"}
     resumed: Counter[object] = Counter()
     asks: dict[str, WaitDocument] = {}
 
@@ -57,7 +58,7 @@ async def replay(behaviour: Behaviour) -> None:
         resumed[wait.created_at] += 1
 
     async def take(step: Step) -> None:
-        actor = str(step.arguments[0])
+        actor = real_job[str(step.arguments[0])]
         if step.action != "start":
             await scheduler.step(actor, OPERATION[step.action])
         elif actor == "k":
@@ -81,7 +82,9 @@ async def replay(behaviour: Behaviour) -> None:
             asks["first"] = first
             try:
                 await follow(
-                    behaviour, take, lambda state: _check(state, db, scheduler, resumed, first)
+                    behaviour,
+                    take,
+                    lambda state: _check(state, db, scheduler, resumed, first, real_job),
                 )
             finally:
                 await scheduler.close()
@@ -93,7 +96,11 @@ async def _check(
     scheduler: Scheduler,
     resumed: Counter[object],
     first: WaitDocument,
+    real_job: dict[str, str],
 ) -> None:
+    phases = state["phase"]
+    assert isinstance(phases, dict)
+    _align_jobs(phases, scheduler, real_job)
     rows = await db.fetch("SELECT id, created_at, claimed_by FROM waits WHERE user_id = $1", USER)
     _expect("a wait is stored", state["exists"], bool(rows))
     if rows:
@@ -103,20 +110,43 @@ async def _check(
             state["ask"] == 2,
             rows[0]["created_at"] != first.created_at,
         )
-        _expect(
-            "the lease holder", state["claimed"], (rows[0]["claimed_by"] or "").removeprefix("job-")
-        )
+        holder = (rows[0]["claimed_by"] or "").removeprefix("job-")
+        _expect("the lease holder", state["claimed"], _model_job(real_job, holder))
     _expect("resumes of the first ask", state["resumes_1"], resumed[first.created_at])
     _expect(
         "resumes of the second ask",
         state["resumes_2"],
         sum(resumed.values()) - resumed[first.created_at],
     )
-    phases = state["phase"]
-    assert isinstance(phases, dict)
     for actor, phase in phases.items():
         if phase != "idle":
-            _expect(f"{actor} is at", PHASE_AT[str(phase)], scheduler.at(actor))
+            _expect(f"{actor} is at", PHASE_AT[str(phase)], scheduler.at(real_job[actor]))
+
+
+def _align_jobs(
+    phases: dict[object, object], scheduler: Scheduler, real_job: dict[str, str]
+) -> None:
+    """Swap which real job plays j1 and j2 when Postgres woke the other waiter first.
+
+    Waiters on one row race for it once its holder ends and Postgres alone picks the winner. The two
+    jobs run the same code, so the model's j1 and j2 are interchangeable: relabel only when that
+    makes every phase agree, so any other divergence still fails.
+    """
+
+    def agrees(jobs: dict[str, str]) -> bool:
+        return all(
+            PHASE_AT[str(phase)] == scheduler.at(jobs[str(actor)])
+            for actor, phase in phases.items()
+            if phase != "idle"
+        )
+
+    swapped = {**real_job, "j1": real_job["j2"], "j2": real_job["j1"]}
+    if not agrees(real_job) and agrees(swapped):
+        real_job.update(swapped)
+
+
+def _model_job(real_job: dict[str, str], real: str) -> str:
+    return next((model for model, name in real_job.items() if name == real), real)
 
 
 def _expect(what: str, model: object, real: object) -> None:
