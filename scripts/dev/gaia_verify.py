@@ -276,6 +276,9 @@ def main() -> int:
     os.environ[nx_affected.TASK_FILES_ENV] = str(task_files)
     # changes.sh resolves its base before it reads the map, and defaults to master.
     os.environ["GAIA_PR_BASE"] = base
+    # This run's verdicts, as a CI job's go to its own RUNNER_TEMP: never the checkout's
+    # shared verify-logs/verdicts, which a harness test running beside them watches.
+    os.environ["GAIA_VERDICT_DIR"] = str(log_dir / "verdicts")
     tasks = [task for check_tasks in to_run.values() for task in check_tasks]
     results: dict[str, nx_affected.TaskResult] = {}
 
