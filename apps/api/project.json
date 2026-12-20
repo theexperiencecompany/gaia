@@ -251,7 +251,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-check",
           "area": "contracts"
         }
@@ -275,7 +275,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-lint",
           "area": "contracts"
         }
@@ -299,7 +299,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-schema-lint",
           "area": "contracts"
         }
@@ -323,7 +323,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-splinter",
           "area": "security"
         }
@@ -347,7 +347,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-plpgsql-check",
           "area": "contracts"
         }

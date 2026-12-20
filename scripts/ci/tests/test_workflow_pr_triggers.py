@@ -115,16 +115,15 @@ def test_the_gate_reports_on_a_merge_group(workflow: Workflow) -> None:
 
 def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
     # The full-tier jobs never start on a PR push: docker-image gates on detect's
-    # tier, and python-audit's and scan's checks name the events they run on.
+    # tier, and scan's checks name the events they run on.
     jobs = workflow["jobs"]
     assert "needs.detect.outputs.tier == 'full'" in jobs["docker-image"]["if"]
-    full_tier = [c for c in nx_affected.checks().values() if c.job in ("python-audit", "scan")]
+    full_tier = [c for c in nx_affected.checks().values() if c.job == "scan"]
     assert {c.check for c in full_tier} == {"import-cost", "pip-audit", "semgrep", "trivy"}
     for check in full_tier:
         assert not check.runs_on("pull_request", None), check.task
         assert check.runs_on("merge_group", None), check.task
-    for name in ("python-audit", "scan"):
-        assert f"contains(fromJSON(needs.detect.outputs.jobs), '{name}')" in jobs[name]["if"]
+    assert "contains(fromJSON(needs.detect.outputs.jobs), 'scan')" in jobs["scan"]["if"]
     # Mutation plans in the batch only (test-mutation's events), from the batch's diff.
     (plan,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "plan"]
     assert "tier" not in plan["if"]

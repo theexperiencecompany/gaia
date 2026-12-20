@@ -114,7 +114,6 @@ def test_each_check_gets_its_own_status_on_the_head_sha(api: FakeGitHub, tmp_pat
     assert {r.path for r in api.requests if r.method == "POST"} == {f"/repos/{REPO}/statuses/{SHA}"}
     assert _states(api) == {
         "ci / node / biome": "success",
-        "ci / node / deps": "success",
         "ci / node / type-check": "failure",
     }
 
@@ -143,12 +142,14 @@ def test_a_planned_task_with_no_result_fails_its_check_and_the_job(
     assert _job_verdict(tmp_path, "lint-node")["status"] == "fail"
 
 
-def test_a_check_with_no_planned_task_is_skipped_and_passes(
+def test_a_check_with_no_planned_task_passes_and_posts_no_status(
     api: FakeGitHub, tmp_path: Path
 ) -> None:
+    # 34% of every status was a skip, and no reader looks at one.
     assert _post(tmp_path, "lint-node", {"ci:biome": "success"}) == 0
 
-    assert _statuses(api)["ci / node / deps"]["description"].startswith("skipped")
+    assert "ci / node / deps" not in _statuses(api)
+    assert _statuses(api)["ci / node / biome"]["description"] == "passed"
     assert _job_verdict(tmp_path, "lint-node")["status"] == "pass"
 
 
@@ -191,12 +192,12 @@ def test_an_action_checks_step_outcome_is_its_status(
     assert _states(api) == {"ci / security / semgrep": state}
 
 
-def test_an_action_check_whose_step_is_not_passed_is_skipped(
+def test_an_action_check_whose_step_did_not_run_posts_no_status(
     api: FakeGitHub, tmp_path: Path
 ) -> None:
     assert _post(tmp_path, "scan", {}) == 0
 
-    assert _statuses(api)["ci / security / semgrep"]["description"].startswith("skipped")
+    assert "ci / security / semgrep" not in _statuses(api)
 
 
 def test_every_status_links_to_the_job_that_ran_the_check(api: FakeGitHub, tmp_path: Path) -> None:
@@ -208,7 +209,7 @@ def test_every_status_links_to_the_job_that_ran_the_check(api: FakeGitHub, tmp_p
     assert {fields["target_url"] for fields in _posted(api)} == {JOB_URL}
 
 
-def test_a_skipped_check_says_whether_it_was_reused_or_had_nothing_to_check(
+def test_a_reused_check_says_so_and_one_with_nothing_to_check_is_silent(
     api: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # detect planned biome, but reuse-plan carried its earlier pass forward.
@@ -226,7 +227,7 @@ def test_a_skipped_check_says_whether_it_was_reused_or_had_nothing_to_check(
     assert statuses["ci / node / biome"]["state"] == "success"
     assert statuses["ci / node / biome"]["description"].startswith("reused")
     assert "run 7" in statuses["ci / node / biome"]["description"]
-    assert statuses["ci / node / deps"]["description"].startswith("skipped")
+    assert "ci / node / deps" not in statuses
     assert "reused — passed at abc1234 in run 7" in capsys.readouterr().out
 
 
@@ -254,7 +255,7 @@ def test_a_post_that_keeps_failing_fails_the_step_after_trying_every_check(
 ) -> None:
     api.on("POST", STATUSES, Reply(502, {"message": "bad gateway"}))
 
-    assert _post(tmp_path, "lint-python", {"ci:ruff": "success"}) == 1
+    assert _post(tmp_path, "lint-python", {"ci:ruff": "success", "ci:lint-imports": "success"}) == 1
     # Both checks were attempted, each the client's full number of times.
     contexts = [fields["context"] for fields in _posted(api)]
     assert contexts == ["ci / python / lint-imports"] * 3 + ["ci / python / ruff"] * 3
@@ -359,7 +360,7 @@ def test_the_jobs_post_skips_what_run_job_already_posted(api: FakeGitHub, tmp_pa
     api.requests.clear()
 
     assert _post(tmp_path, "lint-node", {"ci:biome": "failure", "ci:deps": "success"}) == 1
-    assert set(_states(api)) == {"ci / node / deps", "ci / node / type-check"}
+    assert set(_states(api)) == {"ci / node / deps"}
     assert _job_verdict(tmp_path, "lint-node")["status"] == "fail"
 
 

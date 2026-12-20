@@ -12,7 +12,7 @@
 #                      must equal the model names in app/constants/memory.py.
 #   alert-rule-tools   Install pinned pint + promtool for the alert-rules lane
 #                      into $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
-#   db-tools           Install squawk + tbls for the lint-db lane, at the versions
+#   db-tools           Install squawk + tbls for lint-python's schema gates, at the versions
 #                      mise.toml [tools] pins and each build's pinned sha256, into
 #                      $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
 #   evlog              Per-file observability ratchet over the changed Python

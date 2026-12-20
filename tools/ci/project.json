@@ -1134,7 +1134,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "python-audit",
+          "job": "scan",
           "check": "import-cost",
           "area": "python",
           "events": ["merge_group", "push", "workflow_dispatch"]
@@ -1157,7 +1157,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "python-audit",
+          "job": "scan",
           "check": "pip-audit",
           "area": "security",
           "reuse": false,

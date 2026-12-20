@@ -14,7 +14,7 @@ which ran 52 jobs per PR push between them, 24 of them for under a minute of
 work behind a runner's setup.
 
 - **Tiers.** A PR push runs the fast tier: `detect`,
-  `lint-node` (with the repo-wide policy checks), `lint-python`, `lint-mixed`, `lint-db`, `quality-gate`.
+  `lint-node` (with the repo-wide policy checks), `lint-python` (with the Postgres schema gates), `lint-mixed`, `quality-gate`.
   The merge queue (`merge_group`), master and dispatch run the full tier on top: the
   `unit-a` and `unit-b` slices, the TS tests,
   `test-mutation` on the changed modules (a survivor ejects the PR from its batch), the
@@ -27,7 +27,7 @@ work behind a runner's setup.
   screen-over-time e2e flows and the bot harness scenarios on the sim stack, when
   their target's inputs changed; two shards each, every shard on its own stack;
   their nx `events` leave out `pull_request`, so a regression there ejects the PR
-  from the queue), `python-audit`, `scan`, `docker-image`, `coverage` and `selfhost-e2e` (the
+  from the queue), `scan`, `docker-image`, `coverage` and `selfhost-e2e` (the
   `gaia up` + e2e journey, `selfhost-e2e.yml`; merge queue and dispatch
   only, when nx's `cli:selfhost-e2e` is affected). The Schemathesis contract fuzz
   is no tier's lane: it runs only from a dispatch with the `contract_fuzz` input
@@ -50,7 +50,7 @@ work behind a runner's setup.
   on a verified push: a merge-queue run's caches are scoped to its
   `gh-readonly-queue` ref and no PR can restore them.
 - **Grouped jobs.** Every check inside `lint-node`, `lint-python`,
-  `lint-mixed`, `scan`, `python-audit` and `ts-build-test` is an
+  `lint-mixed`, `scan` and `ts-build-test` is an
   nx target whose `metadata.ci` names its job, its status (`check`, `area`) and
   any `events`/`branch` it is limited to: `tools/ci/project.json` for the
   repo-wide checks, the code projects' own targets for `api:type-check`,

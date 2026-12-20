@@ -7,8 +7,8 @@ name: CI
 #
 # Tiers, decided once by `detect` (`tier` output):
 #   fast — every PR push: detect, lint-node (with the
-#          repo-wide policy checks and type-check), lint-python (mypy), lint-mixed,
-#          lint-db, quality-gate. The tests (TS and Python), mutation, the builds,
+#          repo-wide policy checks and type-check), lint-python (mypy and the
+#          Postgres schema gates), lint-mixed, quality-gate. The tests (TS and Python), mutation, the builds,
 #          the web bundle, the desktop package and the agentic e2e never run on
 #          a PR: the merge queue's batch runs them (metadata.ci `events`).
 #   full — merge_group, a master push with no green queue run, dispatch:
@@ -365,7 +365,8 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 35
+    # 35 for the static checks, plus the schema gates, which take the services lane one at a time.
+    timeout-minutes: 45
     permissions:
       contents: read
       statuses: write # one `ci / <area> / <check>` status per check
@@ -406,6 +407,20 @@ jobs:
       - name: Install pint + promtool (pinned release binaries, same versions prod runs)
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'alert-rules:check')
         run: bash scripts/ci/audit.sh alert-rule-tools
+      # The Postgres schema gates (api:db-*: Alembic drift and parity, squawk over the
+      # migration SQL, tbls and the schema rules, splinter, plpgsql_check) and the
+      # protocol models' real-code replays each take this runner's test-services lane
+      # (test-services.sh exec), so they run one at a time beside the static checks.
+      - name: Install squawk and tbls
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:db-lint') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:db-schema-lint')
+        run: bash scripts/ci/audit.sh db-tools
+      # TLC, the TLA+ model checker the protocol models run on, is a Java program.
+      - name: Set up Java for TLC
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'verification-python-protocols:check')
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); each check's status is posted as it finishes.
       - name: Run this job's checks through nx
@@ -422,6 +437,9 @@ jobs:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
         run: python3 scripts/ci/verdict.py post-statuses --job lint-python --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -537,144 +555,6 @@ jobs:
           status: ${{ job.status }}
           name: lint-mixed
 
-  # ── python-audit: dependency CVEs + import cost (slow by nature) ─────────
-  python-audit:
-    name: python-audit
-    needs: [detect]
-    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'python-audit') }}
-    runs-on: ubuntu-24.04
-    # Job-level because a workflow-level `env:` cannot read `needs`.
-    env:
-      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
-      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
-      # run-job posts each check's status as it finishes; post-statuses the rest.
-      GH_TOKEN: ${{ github.token }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      # Not on a dispatch (an open PR sharing the head would lose its statuses),
-      # nor for a fork or Dependabot (read-only token).
-      # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
-      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
-      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    # import-cost runs with --report (trend only): every module under app/utils
-    # and app/models costs 6-15 s to import alone (measured 2026-09-17).
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      statuses: write # one `ci / <area> / <check>` status per check
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
-      - uses: ./.github/actions/setup-node-pnpm
-      # import-cost imports the real modules, so it needs the real venv.
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
-          node: "false"
-          restore-models: "false"
-      # Every check detect picked for this job, through nx (tools/ci/project.json and
-      # the code projects' targets); each check's status is posted as it finishes.
-      - name: Run this job's checks through nx
-        continue-on-error: true
-        env:
-          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/runner.py run-job python-audit
-      # Every status run-job did not post (a step's check, a skip, a lost post),
-      # a verdict per failed check, then the job's.
-      - name: Post one commit status per check (fails if any check failed)
-        if: always()
-        env:
-          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job python-audit --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
-      - name: Upload the verdict
-        if: always()
-        uses: ./.github/actions/upload-verdict
-        with:
-          status: ${{ job.status }}
-          name: python-audit
-
-  # ── lint-db: the Postgres schema gates, against the services pool's Postgres ─
-  # Alembic drift and parity, squawk over the migration SQL, tbls and the schema rules,
-  # splinter and plpgsql_check: each an api:db-* nx target that takes this runner's
-  # test-services lane (test-services.sh exec), so they run one at a time. The protocol
-  # models (verification-python-protocols:check) take the lane the same way.
-  lint-db:
-    name: lint-db
-    needs: [detect]
-    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'lint-db') }}
-    runs-on: ubuntu-24.04
-    # Job-level because a workflow-level `env:` cannot read `needs`.
-    env:
-      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
-      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
-      # run-job posts each check's status as it finishes; post-statuses the rest.
-      GH_TOKEN: ${{ github.token }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      # Not on a dispatch (an open PR sharing the head would lose its statuses),
-      # nor for a fork or Dependabot (read-only token).
-      # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
-      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
-      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      statuses: write # one `ci / <area> / <check>` status per check
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
-      - uses: ./.github/actions/setup-node-pnpm
-      # The gates migrate with the app's own import chain; each starts the services itself.
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
-          node: "false"
-          restore-models: "false"
-      - name: Install squawk and tbls
-        run: bash scripts/ci/audit.sh db-tools
-      # TLC, the TLA+ model checker the protocol models run on, is a Java program; the models'
-      # real-code replays run here because the Postgres-backed ones need the lane's Postgres.
-      - name: Set up Java for TLC
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-db'], 'verification-python-protocols:check')
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-      # Every check detect picked for this job, through nx; each check's status is posted as it finishes.
-      - name: Run this job's checks through nx
-        continue-on-error: true
-        env:
-          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/runner.py run-job lint-db
-      # Every status run-job did not post (a step's check, a skip, a lost post),
-      # a verdict per failed check, then the job's.
-      - name: Post one commit status per check (fails if any check failed)
-        if: always()
-        env:
-          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-        run: python3 scripts/ci/verdict.py post-statuses --job lint-db --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
-      - name: Release the test services
-        if: always()
-        run: bash scripts/ci/test-services.sh down
-      - name: Upload the verdict
-        if: always()
-        uses: ./.github/actions/upload-verdict
-        with:
-          status: ${{ job.status }}
-          name: lint-db
-
   # ── ts-build-test: the TS build and the TS tests, one install ────────────
   ts-build-test:
     name: ts-build-test
@@ -770,7 +650,10 @@ jobs:
     permissions:
       contents: read
 
-  # ── scan: Python SAST and the filesystem vulnerability scan ──────────────
+  # ── scan: Python SAST, the filesystem vulnerability scan, dependency CVEs and import cost ─
+  # Full tier only (each check's metadata.ci.events). import-cost runs with --report
+  # (trend only): every module under app/utils and app/models costs 6-15 s to import
+  # alone (measured 2026-09-17).
   scan:
     name: scan
     needs: [detect]
@@ -788,7 +671,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       statuses: write # one `ci / <area> / <check>` status per check
@@ -798,8 +681,15 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - uses: ./.github/actions/task-files
+      - uses: ./.github/actions/setup-uv
       # run-job and post-statuses read the job's checks from the nx graph.
       - uses: ./.github/actions/setup-node-pnpm
+      # import-cost imports the real modules and pip-audit reads the synced venv.
+      - uses: ./.github/actions/setup-python-test-env
+        with:
+          services: "false"
+          node: "false"
+          restore-models: "false"
       # semgrep (dataflow SAST bandit cannot do) is `audit.sh semgrep`: the
       # pinned image and vendored rules, the one command ci:local runs too.
       - name: Run this job's checks through nx
@@ -1545,8 +1435,6 @@ jobs:
       - lint-node
       - lint-python
       - lint-mixed
-      - lint-db
-      - python-audit
       - ts-build-test
       - scan
       - obscura-bin
@@ -1603,7 +1491,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},lint-db=${{ needs.lint-db.result }},python-audit=${{ needs.python-audit.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},obscura-bin=${{ needs.obscura-bin.result }},test-python=${{ needs.test-python.result }},test-python-engines@test-python/browser=${{ needs.test-python-engines.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},obscura-bin=${{ needs.obscura-bin.result }},test-python=${{ needs.test-python.result }},test-python-engines@test-python/browser=${{ needs.test-python-engines.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

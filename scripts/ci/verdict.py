@@ -1798,10 +1798,16 @@ def cmd_post_statuses(args: list[str]) -> int:
     # Checks run-job already posted as they finished; their state cannot change since.
     posted_file = opts.results.with_suffix(".posted")
     posted = set(posted_file.read_text().split()) if posted_file.is_file() else set()
+    # A check with nothing to check posts nothing: 34% of every status was that, and no
+    # reader looks at one (reuse-plan proves a check only by a passed or reused one).
     to_post = (
         {opts.check: outcomes[opts.check]}
         if opts.check
-        else {name: outcome for name, outcome in outcomes.items() if name not in posted}
+        else {
+            name: outcome
+            for name, outcome in outcomes.items()
+            if name not in posted and (outcome != "skipped" or name in reused)
+        }
     )
     landed = True
     if not opts.no_post:
