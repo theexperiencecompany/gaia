@@ -5,7 +5,7 @@ import { AgentCursor } from "@/features/browser/components/AgentCursor";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 
 interface LiveScreenProps {
-  live: Pick<LiveBrowser, "canvasRef" | "status" | "cursor">;
+  live: Pick<LiveBrowser, "canvasRef" | "status" | "cursor" | "press">;
   interactive: boolean;
 }
 
@@ -29,7 +29,9 @@ export function LiveScreen({ live, interactive }: LiveScreenProps) {
             interactive ? "cursor-crosshair touch-none" : "pointer-events-none"
           }`}
         />
-        {!interactive && <AgentCursor cursor={live.cursor} />}
+        {!interactive && (
+          <AgentCursor cursor={live.cursor} press={live.press} />
+        )}
       </div>
       {live.status !== "live" && (
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-400">

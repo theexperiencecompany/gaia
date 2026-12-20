@@ -13,12 +13,15 @@ import { useLiveInput } from "./useLiveInput";
 
 export type LiveStatus = "connecting" | "live" | "closed";
 
-/** GAIA's pointer: x and y are fractions of the page (0 to 1); `pressed` marks an update carrying a new press, and `clicks` counts them. */
+/** GAIA's pointer: x and y are fractions of the page (0 to 1). */
 export interface LiveCursor {
   x: number;
   y: number;
+}
+
+/** A press GAIA made, where it happened, for as long as its ring plays; `clicks` counts presses. */
+export interface LivePress extends LiveCursor {
   clicks: number;
-  pressed: boolean;
 }
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
@@ -56,13 +59,14 @@ export function useLiveBrowser(
 
   // Where GAIA's pointer is, as fractions of the page so it holds at any size.
   const [cursor, setCursor] = useState<LiveCursor | null>(null);
+  const [press, setPress] = useState<LivePress | null>(null);
   // Lives here, not in the overlay, which unmounts while the user has control and
   // would otherwise count its remount as fresh pointing.
   const cursorIdleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  // The press is retired here once its ring has played, not by the overlay, which a
-  // surface change remounts: a retained press would otherwise pulse again.
+  // The press lives here for the length of its ring, not in the overlay, which a surface
+  // change remounts: a press retained there would pulse again.
   const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -148,24 +152,17 @@ export function useLiveBrowser(
       }
       if (msg.type === "cursor") {
         const { w, h } = cssSizeRef.current;
-        setCursor({
-          x: msg.x / w,
-          y: msg.y / h,
-          clicks: msg.clicks,
-          pressed: msg.pressed,
-        });
+        setCursor({ x: msg.x / w, y: msg.y / h });
         clearTimeout(cursorIdleTimer.current);
         cursorIdleTimer.current = setTimeout(
           () => setCursor(null),
           LIVE_CURSOR_IDLE_MS,
         );
         if (msg.pressed) {
+          setPress({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
           clearTimeout(pressTimer.current);
           pressTimer.current = setTimeout(
-            () =>
-              setCursor((held) =>
-                held?.pressed ? { ...held, pressed: false } : held,
-              ),
+            () => setPress(null),
             LIVE_CLICK_RING_MS,
           );
         }
@@ -211,5 +208,5 @@ export function useLiveBrowser(
     enabled: interactive && !!socketUrl,
   });
 
-  return { canvasRef, keyboardRef, openKeyboard, status, page, cursor };
+  return { canvasRef, keyboardRef, openKeyboard, status, page, cursor, press };
 }

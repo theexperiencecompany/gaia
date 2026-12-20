@@ -3,16 +3,8 @@
 import { Cursor01Icon } from "@icons";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useEffect, useRef, useState } from "react";
 import { LIVE_CLICK_RING_MS } from "../constants";
-import type { LiveCursor } from "../hooks/useLiveBrowser";
-
-/** Where a press happened, so its ring stays there while the pointer moves on. */
-interface ClickRing {
-  clicks: number;
-  x: number;
-  y: number;
-}
+import type { LiveCursor, LivePress } from "../hooks/useLiveBrowser";
 
 /** Moves are drawn as one glide; the next arrives well within it while GAIA is working. */
 const GLIDE =
@@ -20,37 +12,28 @@ const GLIDE =
 
 /**
  * Where GAIA is pointing and clicking on the live screen: an accent cursor that
- * glides between the points the browser host reports, with a ring that pulses
- * on each new press that plays out whatever follows it. It sits over the canvas
- * without taking input; the live browser clears the cursor once GAIA stops
- * pointing, which fades it out.
+ * glides between the points the browser host reports, and a ring that plays at
+ * the spot of each press whatever the pointer does next. It sits over the canvas
+ * without taking input; the live browser owns when the cursor and the press end.
  */
-export function AgentCursor({ cursor }: { cursor: LiveCursor | null }) {
-  const [ring, setRing] = useState<ClickRing | null>(null);
-  const ringTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-  const pressHandled = useRef<number | null>(null);
-  useEffect(() => {
-    if (!cursor?.pressed || cursor.clicks === pressHandled.current) return;
-    pressHandled.current = cursor.clicks;
-    setRing({ clicks: cursor.clicks, x: cursor.x, y: cursor.y });
-    clearTimeout(ringTimer.current);
-    ringTimer.current = setTimeout(() => setRing(null), LIVE_CLICK_RING_MS);
-  }, [cursor]);
-  useEffect(() => () => clearTimeout(ringTimer.current), []);
-
+export function AgentCursor({
+  cursor,
+  press,
+}: {
+  cursor: LiveCursor | null;
+  press: LivePress | null;
+}) {
   return (
     <>
-      {ring && (
+      {press && (
         <span
           data-testid="agent-cursor-click"
           aria-hidden="true"
           className="pointer-events-none absolute z-10"
-          style={{ left: `${ring.x * 100}%`, top: `${ring.y * 100}%` }}
+          style={{ left: `${press.x * 100}%`, top: `${press.y * 100}%` }}
         >
           <m.span
-            key={ring.clicks}
+            key={press.clicks}
             className="absolute -top-3 -left-3 size-6 rounded-full bg-accent/40 ring-2 ring-accent"
             initial={{ scale: 0.4, opacity: 1 }}
             animate={{ scale: 1.6, opacity: 0 }}

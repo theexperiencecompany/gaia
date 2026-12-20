@@ -87,12 +87,8 @@ describe("useLiveBrowser", () => {
     say({ type: "frame", data: "", cssWidth: 1000, cssHeight: 500 });
     say({ type: "cursor", x: 250, y: 100, clicks: 2, pressed: true });
 
-    expect(result.current.cursor).toEqual({
-      x: 0.25,
-      y: 0.2,
-      clicks: 2,
-      pressed: true,
-    });
+    expect(result.current.cursor).toEqual({ x: 0.25, y: 0.2 });
+    expect(result.current.press).toEqual({ x: 0.25, y: 0.2, clicks: 2 });
   });
 
   it("drops the pointer once GAIA has not pointed for a while, and not before", () => {
@@ -125,7 +121,7 @@ describe("useLiveBrowser", () => {
     expect(result.current.cursor).toBeNull();
   });
 
-  it("retires a press once its ring has played, so a surface mounted later never replays it", () => {
+  it("keeps a press for the length of its ring only, so a surface mounted later never replays it", () => {
     const { result } = renderHook(() =>
       useLiveBrowser("wss://api/live/s1?t=a", false),
     );
@@ -141,10 +137,11 @@ describe("useLiveBrowser", () => {
         }),
       } as MessageEvent<string>),
     );
-    expect(result.current.cursor?.pressed).toBe(true);
+    expect(result.current.press).toMatchObject({ clicks: 1 });
 
     act(() => vi.advanceTimersByTime(LIVE_CLICK_RING_MS));
 
-    expect(result.current.cursor).toMatchObject({ clicks: 1, pressed: false });
+    expect(result.current.press).toBeNull();
+    expect(result.current.cursor).not.toBeNull();
   });
 });
