@@ -1098,7 +1098,9 @@ def test_a_check_that_opts_out_of_reuse_or_no_nx_task_decides_always_runs(
 # lanes. Anything short of proof of that run means the full tier.
 
 MASTER_SHA = "a" * 40
+MASTER_TREE = "e" * 40
 QUEUE_RUNS = r"/actions/workflows/ci\.yml/runs$"
+MASTER_COMMIT = rf"/git/commits/{MASTER_SHA}$"
 
 
 def _queue_run(**overrides: Any) -> dict[str, Any]:
@@ -1164,12 +1166,80 @@ def test_a_sha_a_green_gitea_mq_batch_run_checked_is_verified(
     ],
 )
 def test_anything_but_a_green_queue_run_for_this_sha_is_the_full_tier(
-    runs: list[dict[str, Any]], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    runs: list[dict[str, Any]],
+    api: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The query parameters are a filter, not a guarantee: each run is re-checked.
     api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": runs}))
+    api.on("GET", MASTER_COMMIT, Reply(body={"tree": {"sha": MASTER_TREE}}))
 
     assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
+    assert "::warning::" not in capsys.readouterr().out
+
+
+def _squash_landed(api: FakeGitHub, *batch_runs: dict[str, Any]) -> None:
+    """Master's commit is a new squash commit: no run has its SHA, only its tree."""
+    api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": []}))
+    api.on(
+        "GET", QUEUE_RUNS, Reply(body={"workflow_runs": list(batch_runs)}), query={"event": "push"}
+    )
+    api.on("GET", MASTER_COMMIT, Reply(body={"tree": {"sha": MASTER_TREE}}))
+
+
+def _batch_run(**overrides: Any) -> dict[str, Any]:
+    batch: dict[str, Any] = {
+        "id": 43,
+        "event": "push",
+        "head_branch": "gitea-mq/batch/9",
+        "head_sha": "c" * 40,
+        "head_commit": {"id": "c" * 40, "tree_id": MASTER_TREE},
+    }
+    return _queue_run(**{**batch, **overrides})
+
+
+def test_a_squash_landing_whose_tree_a_green_batch_tested_is_verified(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _squash_landed(api, _batch_run())
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "43"
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        pytest.param(_batch_run(head_commit={"tree_id": "f" * 40}), id="other-tree"),
+        pytest.param(_batch_run(head_branch="feat/x"), id="same-tree-off-the-queue"),
+        pytest.param(_batch_run(head_branch="master"), id="same-tree-on-master"),
+        pytest.param(_batch_run(conclusion="failure"), id="same-tree-failed-batch"),
+        pytest.param(
+            _batch_run(head_repository={"full_name": "fork/gaia"}), id="same-tree-other-repo"
+        ),
+        pytest.param(_batch_run(head_commit=None), id="no-head-commit"),
+    ],
+)
+def test_a_squash_landing_without_a_green_batch_of_its_tree_is_the_full_tier(
+    run: dict[str, Any], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _squash_landed(api, run)
+
+    assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
+
+
+def test_an_unreadable_commit_is_the_full_tier_never_verified(
+    api: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _squash_landed(api, _batch_run())
+    api.on("GET", MASTER_COMMIT, Reply(body={"tree": None}))
+
+    assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_an_unreadable_run_listing_is_the_full_tier_never_verified(
