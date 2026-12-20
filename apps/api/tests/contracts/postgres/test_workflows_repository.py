@@ -530,8 +530,8 @@ class TestOwnedCrud:
         await _sql(
             pg_engine,
             "INSERT INTO playbooks (playbook_id, workflow_id, user_id, description, steps,"
-            " result_brief, workflow_hash, created_at) VALUES ('pb_1',"
-            " :id, :user, 'd', '[]', 'b', 'h', now())",
+            " workflow_hash, created_at) VALUES ('pb_1',"
+            " :id, :user, 'd', '[]', 'h', now())",
             id=created.id,
             user=OWNER,
         )

@@ -234,7 +234,6 @@ class _Placed:
 def build_playbook(
     description: str,
     picks: Sequence[PlaybookPick],
-    result_brief: str,
     record: Sequence[RecordEntry],
     *,
     replaces: Sequence[ToolStep | ForEachStep] = (),
@@ -266,7 +265,7 @@ def build_playbook(
             )
         )
         return built
-    built.body = PlaybookBody(description=description, steps=steps, result_brief=result_brief)
+    built.body = PlaybookBody(description=description, steps=steps)
     return built
 
 

@@ -72,8 +72,8 @@ async def _playbook_of(engine: AsyncEngine, workflow_id: str, playbook_id: str) 
     await _execute(
         engine,
         "INSERT INTO playbooks (playbook_id, workflow_id, user_id, description, steps,"
-        " result_brief, workflow_hash, created_at)"
-        " VALUES (:playbook, :workflow, :user, 'd', '[]', 'b', 'h', now())",
+        " workflow_hash, created_at)"
+        " VALUES (:playbook, :workflow, :user, 'd', '[]', 'h', now())",
         playbook=playbook_id,
         workflow=workflow_id,
         user=OWNER,
