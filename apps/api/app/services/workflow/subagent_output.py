@@ -14,9 +14,8 @@ from typing import Literal, Self
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel
 from app.models.trigger_gate_models import GateCondition
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import ResultChannel, TriggerType
 from app.utils.markdown_utils import json_blocks
 from shared.py.wide_events import log
 
@@ -63,7 +62,7 @@ class FinalizedOutput(BaseModel):
             "Telegram, 'notify me on ...'): that is delivery_channel."
         )
     )
-    delivery_channel: NotificationChannel | None = Field(
+    delivery_channel: ResultChannel | None = Field(
         default=None,
         description=(
             "The chat app the user named for receiving each result (e.g. 'send it to me on "

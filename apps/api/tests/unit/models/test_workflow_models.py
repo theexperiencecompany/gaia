@@ -15,6 +15,7 @@ from app.constants.notifications import NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.models.workflow_models import (
     DraftedWorkflow,
+    GeneratedPromptOutput,
     PlaybookDiscard,
     PublicWorkflowRow,
     PublicWorkflowStep,
@@ -333,3 +334,22 @@ class TestOnlyASentResultHasAChannel:
         workflow = _workflow(_schedule(), delivery_channel=NotificationChannel.WHATSAPP)
 
         assert workflow.delivery_channel is NotificationChannel.WHATSAPP
+
+
+class TestAGeneratedChannelIsAChatApp:
+    def test_the_generator_cannot_pick_email(self) -> None:
+        with pytest.raises(ValidationError, match="cannot be sent by email"):
+            GeneratedPromptOutput(
+                instructions="Summarize my mail.",
+                trigger_type="manual",
+                delivery_channel=NotificationChannel.EMAIL,
+            )
+
+    def test_the_generator_may_pick_a_chat_app(self) -> None:
+        output = GeneratedPromptOutput(
+            instructions="Summarize my mail.",
+            trigger_type="manual",
+            delivery_channel=NotificationChannel.WHATSAPP,
+        )
+
+        assert output.delivery_channel is NotificationChannel.WHATSAPP

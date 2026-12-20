@@ -62,6 +62,17 @@ def new_workflow_id() -> str:
     return f"wf_{uuid.uuid4().hex[:12]}"
 
 
+def refuse_email_channel(channel: NotificationChannel) -> NotificationChannel:
+    """Return the channel unless it is email: the email adapter renders no workflow result."""
+    if channel is NotificationChannel.EMAIL:
+        raise ValueError("a workflow's result cannot be sent by email; pick a chat app")
+    return channel
+
+
+#: A channel a workflow's result can be sent on.
+ResultChannel = Annotated[NotificationChannel, AfterValidator(refuse_email_channel)]
+
+
 def require_deliverable_channel(
     delivery: WorkflowDelivery, channel: NotificationChannel | None
 ) -> None:
@@ -73,8 +84,7 @@ def require_deliverable_channel(
         return
     if delivery is not WorkflowDelivery.NOW:
         raise ValueError(f"a delivery channel needs delivery 'now', not '{delivery.value}'")
-    if channel is NotificationChannel.EMAIL:
-        raise ValueError("a workflow's result cannot be sent by email; pick a chat app")
+    refuse_email_channel(channel)
 
 
 class WorkflowOrigin(StrEnum):
@@ -784,7 +794,7 @@ class GeneratedPromptOutput(BaseModel):
             "not 'integration'."
         ),
     )
-    delivery_channel: NotificationChannel | None = Field(
+    delivery_channel: ResultChannel | None = Field(
         default=None,
         description=(
             "The chat app the user named as where results should go (send it to me on "
