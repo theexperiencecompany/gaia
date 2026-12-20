@@ -701,9 +701,9 @@ def _unpinned_action_violations() -> list[Violation]:
 
 # ── Hosted runner image: one declaration, every literal label agrees ─────────
 # ubuntu-latest rolled to 26.04 job by job and broke the Playwright install
-# (merge-queue run 45079269367). The release is declared once, in runner.py
-# (it routes every select-runner pool); a literal runs-on in a workflow cannot
-# read it, so each must name the same release and none may name a *-latest.
+# (merge-queue run 45079269367). The release is declared once, in runner.py; a
+# literal runs-on in a workflow cannot read it, so each must name the same
+# release and none may name a *-latest.
 HOSTED_IMAGE_DECLARATION = REPO_ROOT / "scripts/ci/runner.py"
 RUNNER_LABEL_SURFACES = (
     *ACTION_SURFACES,

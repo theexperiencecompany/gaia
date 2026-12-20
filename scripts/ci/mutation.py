@@ -92,7 +92,7 @@ from types import FrameType
 from typing import IO
 from urllib.parse import urlparse
 
-from lib import mutation_report as report, runner_host
+from lib import mutation_report as report
 from lib.github import GitHub, GitHubError, field_of, records
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -102,12 +102,13 @@ LIB = SCRIPT_DIR / "lib"
 # What lib/mutation_matrix.py --scope prints for a module exclusion() leaves out.
 EXCLUDED_SCOPE = "excluded"
 
-# Shards that run at once: the workflow's max-parallel and runner.py's
-# MUTATION_WAVE. More shards than that queue behind it.
-MUTATION_WAVE = 6
-# The most shards a plan makes: four waves, far under GitHub's 256-job matrix
-# limit (a matrix over it is refused, and a skipped lane counts as a pass).
+# The most shards a plan makes, far under GitHub's 256-job matrix limit (a
+# matrix over it is refused, and a skipped lane counts as a pass).
 MAX_SHARDS = 24
+# Shards that run at once: ci.yml's test-mutation max-parallel. Equal to
+# MAX_SHARDS, so every shard a plan makes starts together on the Team plan's 60
+# hosted jobs.
+MUTATION_WAVE = 24
 POOLS = ("unit", "services")
 # The one test tier that needs live Postgres and Redis: `plan` groups by it and
 # `shard` re-derives its own pool from it, through `needs_services`.
@@ -234,13 +235,6 @@ _TIMED_OUT_TEST = re.compile(r"^(FAILED|ERROR) .*Failed: Timeout \(>", re.MULTIL
 # A test pytest -vv reports red before any mutant ran: the stats run's tests fail on clean code.
 _FAILED_TEST = re.compile(r"^(\S+::\S+) (?:FAILED|ERROR)\b", re.MULTILINE)
 CLASSIFIER_KINDS = ("EQUIV", "CHANGED", "UNCHANGED", "LOGGING", "LINTED")
-
-# Holds the host CPU tokens for as long as its stdin stays open, through the
-# same lib/cpu-slots.sh every other lane on the box coordinates with.
-_CPU_SLOT_HOLDER = (
-    'source "$1"; source "$2"; cpu_slots_acquire "$3"; echo held; '
-    'read -r _ || true; cpu_slots_release "$3"'
-)
 
 
 class Status(StrEnum):
@@ -494,9 +488,8 @@ def isolated_children(requested: str | None, default: int) -> str:
 
 
 def mutant_workers() -> int:
-    """Return every thread, or half on the box, where three shards share 16 (clean, 2026-09-17)."""
-    threads = os.cpu_count() or 2
-    return max(threads // 2, 1) if runner_host.on_the_box() else threads
+    """Return every thread: a shard has its hosted runner to itself."""
+    return os.cpu_count() or 2
 
 
 def memory_available() -> int:
@@ -1004,34 +997,6 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
 
 
 @contextmanager
-def cpu_slots(tokens: str) -> Iterator[None]:
-    """Hold `tokens` host CPU tokens for the duration; a no-op off the box (lib/cpu-slots.sh)."""
-    holder = subprocess.Popen(
-        [
-            "bash",
-            "-c",
-            _CPU_SLOT_HOLDER,
-            "cpu-slots",
-            str(LIB / "log.sh"),
-            str(LIB / "cpu-slots.sh"),
-            tokens,
-        ],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    assert holder.stdin is not None and holder.stdout is not None
-    if holder.stdout.readline().strip() != "held":
-        holder.wait()
-        raise SystemExit("mutation shard: the CPU-slot holder exited before taking its tokens")
-    try:
-        yield
-    finally:
-        holder.stdin.close()
-        holder.wait()
-
-
-@contextmanager
 def shard_base() -> Iterator[Path | None]:
     """Stage ONE real copy of app/ + tests/ + scripts/ that every module hardlinks."""
     base = workdir_base() / f".mutation-base-{os.getpid()}"
@@ -1234,14 +1199,14 @@ def cmd_shard(_args: list[str]) -> int:
     record_dir.mkdir(parents=True)
 
     children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers())
-    print(f"mutation shard: {children} mutant worker(s), {children} host CPU token(s)", flush=True)
+    print(f"mutation shard: {children} mutant worker(s)", flush=True)
     env = {
         **os.environ,
         "MUTMUT_MAX_CHILDREN": children,
         "MUTATION_VERDICT_DIR": str(record_dir),
         "GAIA_REPO_ROOT": str(REPO_ROOT),
     }
-    with cpu_slots(children), shard_base() as base:
+    with shard_base() as base:
         if base is not None:
             env["MUTMUT_SHARD_BASE"] = str(base)
         runs = [run_module(entry, log_path, env, deadline, cap) for entry in work]

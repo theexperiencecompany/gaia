@@ -32,7 +32,7 @@ from lib import nx_affected
 SCHEMA_VERSION = 2
 LOG_ROOT = "verify-logs"
 # A PR's checks run by default; --with-heavy adds the builds, tests and audits.
-HEAVY_JOBS = frozenset({"python-audit", "scan", "ts-build-test"})
+HEAVY_JOBS = frozenset({"scan", "ts-build-test"})
 # What a change meets before master: its PR, then the merge queue.
 LOCAL_EVENTS = ("pull_request", "merge_group")
 
@@ -283,7 +283,7 @@ def main() -> int:
         results[task] = result
         say(f"  {'pass' if result['status'] in nx_affected.PASSED else 'FAIL':5} {task}")
 
-    nx_affected.run(tasks, _nx_parallel(root), lambda _cores: [], on_done)
+    nx_affected.run(tasks, _nx_parallel(root), on_done)
 
     report = run_report(to_run, left_out, results, log_dir, root)
     counts = {

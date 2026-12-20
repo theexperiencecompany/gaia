@@ -32,7 +32,6 @@ from lib import mutation_report as report_lib
 REPORT = REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_report.py"
 MUTATION_PY = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 LOG_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "log.sh"
-CPU_SLOTS_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "cpu-slots.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
 # .txt, not .log: the repo .gitignore has a blanket `*.log`, which would
 # silently leave these fixtures out of the commit and red the suite on a fresh
@@ -398,9 +397,6 @@ def _sandbox(tmp_path: Path, mutmut_behaviour: str) -> Path:
         (MUTATION_PY, "mutation.py"),
         *((REPO_ROOT / "scripts" / "ci" / name, name) for name in VERDICT_FILES),
         (LOG_LIB, "lib/log.sh"),
-        (CPU_SLOTS_LIB, "lib/cpu-slots.sh"),
-        (REPO_ROOT / "scripts" / "ci" / "lib" / "runner-host.sh", "lib/runner-host.sh"),
-        (REPO_ROOT / "scripts" / "ci" / "lib" / "runner_host.py", "lib/runner_host.py"),
         (REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_gap.py", "lib/mutation_gap.py"),
         (REPORT, "lib/mutation_report.py"),
     ):
@@ -611,25 +607,15 @@ def _shard_with_env(root: Path, **env: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_shard_takes_its_cpu_tokens_from_a_private_pool_never_the_host(
-    tmp_path: Path, flock: str
+def test_the_shard_writes_its_verdict_into_the_tests_own_dir_never_the_jobs(
+    tmp_path: Path,
 ) -> None:
-    """Keep the shard's CPU grant and verdict inside the test's own pool and verdict dir.
-
-    Inheriting the real pool queued each test 600 s (job 103243166187); inheriting
-    RUNNER_TEMP wrote a foreign verdict the upload refused (run 34595547568).
-    """
+    """Inheriting RUNNER_TEMP wrote a foreign verdict the upload refused (run 34595547568)."""
     root = _sandbox(tmp_path, "exit 0")
-    pool = Path(os.environ["GAIA_CPU_SLOTS_DIR"])
     job_temp = tmp_path / "job-runner-temp"
 
-    # The fake mutmut yields nothing, so the module fails on the zero-output
-    # guard; the tokens are taken before that and released after regardless.
-    result = _shard_with_env(root, RUNNER_NAME="gaia-home-1", RUNNER_TEMP=str(job_temp))
+    _shard_with_env(root, RUNNER_TEMP=str(job_temp))
 
-    assert "cpu-slots" not in result.stdout + result.stderr, "the governor should be live and quiet"
-    assert (pool / "holders").is_dir(), "the shard never touched the private pool"
-    assert not list((pool / "holders").iterdir()), "a grant leaked past the shard's exit"
     assert not (job_temp / "verdicts").exists(), "the shard wrote into the job's own verdict dir"
     assert (Path(os.environ["GAIA_VERDICT_DIR"]) / "mutation").is_dir()
 

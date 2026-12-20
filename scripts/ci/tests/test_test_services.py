@@ -1,4 +1,4 @@
-"""test-services.sh: topology choice, reconciliation and namespace hygiene.
+"""test-services.sh: lanes, reconciliation and namespace hygiene.
 
 ``docker`` is stubbed with a recorder, so these exercise the real
 script — its fingerprinting, its flock-guarded reconcile loop and its SQL —
@@ -6,10 +6,8 @@ without a Docker daemon. Each test names a defect that shipped:
 
 * teardown ran from ``if: always()`` on lanes that never started services and
   hard-failed, reddening green lanes;
-* ``up`` never reconciled a running container against changed flags, so a
-  Postgres started with ``max_connections=300`` kept serving a suite that had
-  since been sized for 1200;
-* ``reset`` is best-effort and a cancelled job never runs it at all, yet
+* ``up`` never reconciled a running container against changed flags;
+* a developer machine's ``up`` reuses the containers a previous run left, yet
   ``prepare`` trusted the namespace it inherited to be clean;
 * the four service image digests lived in three files at once.
 """
@@ -122,43 +120,26 @@ def docker_log(tmp_path: Path) -> str:
 # --- teardown must never red a green lane -----------------------------------
 
 
-def test_reset_without_services_warns_and_succeeds(tmp_path: Path) -> None:
+def test_down_without_services_succeeds(tmp_path: Path) -> None:
     # unit-a / unit-b run with services: "false" and never call `up`, yet their
-    # `if: always()` teardown still calls reset.
+    # `if: always()` teardown still calls down.
     (tmp_path / "running").write_text("false\n")
-    proc = run(tmp_path, "reset", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0
-    assert "nothing to reset" in proc.stderr
-
-
-def test_janitor_without_services_succeeds(tmp_path: Path) -> None:
-    (tmp_path / "running").write_text("false\n")
-    proc = run(tmp_path, "janitor", RUNNER_NAME="gaia-home-1")
+    proc = run(tmp_path, "down")
     assert proc.returncode == 0
 
 
-def test_down_off_the_box_removes_this_jobs_containers(tmp_path: Path) -> None:
-    proc = run(tmp_path, "down", RUNNER_NAME="GitHub Actions 1")
+def test_down_removes_this_jobs_containers(tmp_path: Path) -> None:
+    proc = run(tmp_path, "down")
     assert proc.returncode == 0
     assert "gaia-test-postgres-3" in docker_log(tmp_path)
 
 
-# --- topology is decided by the script, not the caller ----------------------
+# --- each lane binds its own ports -------------------------------------------
 
 
-def test_blacksmith_uses_per_job_containers_despite_reporting_self_hosted(tmp_path: Path) -> None:
-    proc = run(
-        tmp_path,
-        "up",
-        RUNNER_NAME="blacksmith-4vcpu-ubuntu-2404-1",
-        RUNNER_ENVIRONMENT="self-hosted",
-    )
-    assert "per-job containers" in proc.stdout
-
-
-def test_github_hosted_uses_per_job_containers(tmp_path: Path) -> None:
-    proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1")
-    assert "per-job containers" in proc.stdout
+def test_a_lane_binds_the_canonical_ports_offset_by_its_index(tmp_path: Path) -> None:
+    proc = run(tmp_path, "up")
+    assert "lane 3" in proc.stdout
     assert "5732" in proc.stdout  # 5432 + RUNNER_INDEX(3) * 100
 
 
@@ -167,7 +148,7 @@ def test_up_refuses_a_runner_index_outside_the_lanes_before_starting_anything(
     tmp_path: Path, index: str
 ) -> None:
     # `up` started lane 16's containers, then `exec` refused the lane.
-    proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1", RUNNER_INDEX=index)
+    proc = run(tmp_path, "up", RUNNER_INDEX=index)
     assert proc.returncode != 0
     assert "RUNNER_INDEX must be a lane from 0 to 12" in proc.stderr
     assert not [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
@@ -176,29 +157,21 @@ def test_up_refuses_a_runner_index_outside_the_lanes_before_starting_anything(
 def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Path) -> None:
     # macOS bash 3.2 treats an empty "${arr[@]}" as unbound under set -u, so a
     # local per-job `up` died after starting Postgres alone.
-    proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1")
+    proc = run(tmp_path, "up")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
     assert len(runs) == 3
     assert not any("--restart" in line for line in runs)
 
 
-def test_the_box_gives_every_container_a_restart_policy(tmp_path: Path) -> None:
-    proc = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0, proc.stderr
-    runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 3
-    assert all("--restart unless-stopped" in line for line in runs)
-
-
 # --- up reconciles a running container against changed flags ----------------
 
 
 def test_up_is_a_noop_when_the_config_fingerprint_matches(tmp_path: Path) -> None:
-    first = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    first = run(tmp_path, "up")
     assert first.returncode == 0
     (tmp_path / "docker.log").unlink()
-    second = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    second = run(tmp_path, "up")
     assert "already healthy" in second.stdout
     assert "\nrun " not in "\n" + docker_log(tmp_path)
 
@@ -206,38 +179,20 @@ def test_up_is_a_noop_when_the_config_fingerprint_matches(tmp_path: Path) -> Non
 def test_up_recreates_a_container_started_with_stale_flags(tmp_path: Path) -> None:
     # A Postgres still running with the old max_connections must be replaced,
     # not left serving a suite sized for the new one.
-    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
-    (tmp_path / "label-gaia-shared-postgres").write_text("stale-fingerprint\n")
+    run(tmp_path, "up")
+    (tmp_path / "label-gaia-test-postgres-3").write_text("stale-fingerprint\n")
     (tmp_path / "docker.log").unlink()
-    proc = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    proc = run(tmp_path, "up")
     assert proc.returncode == 0
-    assert "gaia-shared-postgres: running with stale configuration" in proc.stderr
+    assert "gaia-test-postgres-3: running with stale configuration" in proc.stderr
     log = docker_log(tmp_path)
-    assert "rm -f gaia-shared-postgres" in log
-    assert "max_connections=1200" in log
+    assert "rm -f gaia-test-postgres-3" in log
+    assert "max_connections=300" in log
     # Only the drifted container is touched; the others keep serving.
-    assert "rm -f gaia-shared-redis" not in log
+    assert "rm -f gaia-test-redis-3" not in log
 
 
-def test_the_fingerprint_covers_the_flags_not_just_the_image(tmp_path: Path) -> None:
-    # Same images, different max_connections => different fingerprint, so a
-    # flag bump actually reconciles instead of looking identical.
-    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
-    label_a = (tmp_path / "label-gaia-shared-postgres").read_text().strip()
-    (tmp_path / "docker.log").unlink()
-    proc = run(
-        tmp_path,
-        "up",
-        RUNNER_NAME="gaia-home-1",
-        GAIA_SHARED_PG_MAX_CONNECTIONS="999",
-    )
-    assert proc.returncode == 0
-    label_b = (tmp_path / "label-gaia-shared-postgres").read_text().strip()
-    assert label_a != label_b
-    assert "max_connections=999" in docker_log(tmp_path)
-
-
-# --- prepare cleans the namespace instead of trusting reset -----------------
+# --- prepare cleans the namespace instead of trusting it --------------------
 
 
 def _worker_databases_dropped(log: str, names: list[str]) -> list[str]:
@@ -249,20 +204,6 @@ def _worker_databases_dropped(log: str, names: list[str]) -> list[str]:
     return [name for name in names if regex.fullmatch(name)]
 
 
-@pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
-def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
-    tmp_path: Path, command: tuple[str, str]
-) -> None:
-    # The app's bare gaia_test_r4 survived every reset, so a legacy head an old job left in it
-    # made the next job's live-server fuzz refuse to boot.
-    proc = run(tmp_path, *command, RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0
-    log = docker_log(tmp_path)
-    assert "DROP DATABASE IF EXISTS gaia_test_r4 WITH (FORCE)" in log
-    names = ["gaia_test_r4_pgrepo_gw0", "gaia_test_r40", "gaia_test_r41_pgrepo_gw0", "gaia_test"]
-    assert _worker_databases_dropped(log, names) == ["gaia_test_r4_pgrepo_gw0"]
-
-
 def _provisioned_vhosts(tmp_path: Path) -> dict[str, str]:
     # The definitions are the import's last argument, after the `sh -c` script's "_" $0.
     [imported] = _rabbit_calls(tmp_path, "import_definitions")
@@ -272,40 +213,17 @@ def _provisioned_vhosts(tmp_path: Path) -> dict[str, str]:
     return granted
 
 
-def test_prepare_gives_the_lane_and_each_of_its_workers_their_own_vhost(tmp_path: Path) -> None:
-    # Two browser stacks on one vhost took each other's bot deliveries, so the slice ran serial.
-    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0, proc.stderr
-    workers = [f"r4_gw{n}" for n in range(16)]
-    assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["r4", *workers], "guest")
-    written_lane = (tmp_path / "gaia-test-services-4.env").read_text()
-    assert "GAIA_RABBITMQ_VHOST_BASE=r4" in written_lane
-    assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written_lane
-
-
 def test_perjob_prepare_gives_each_worker_its_own_vhost_beside_the_default(
     tmp_path: Path,
 ) -> None:
-    proc = run(tmp_path, "prepare", RUNNER_NAME="GitHub Actions 1")
+    # Two browser stacks on one vhost took each other's bot deliveries, so the slice ran serial.
+    proc = run(tmp_path, "prepare")
     assert proc.returncode == 0, proc.stderr
     workers = [f"gaia_test_gw{n}" for n in range(16)]
     assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["/", *workers], "guest")
     written = (tmp_path / "gaia-test-services-3.env").read_text()
     assert "GAIA_RABBITMQ_VHOST_BASE=gaia_test" in written
     assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written
-
-
-@pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
-def test_the_lane_deletes_its_vhost_and_its_workers_and_no_other_lanes(
-    tmp_path: Path, command: tuple[str, str]
-) -> None:
-    proc = run(tmp_path, *command, RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0, proc.stderr
-    found = re.search(r"grep -xE '(.+?)'", docker_log(tmp_path))
-    assert found is not None
-    lane = re.compile(f"^(?:{found.group(1)})$")
-    names = ["r4", "r4_gw0", "r4_gw15", "r40", "r41_gw0", "r4_other", "/", "gaia_test_gw0"]
-    assert [name for name in names if lane.match(name)] == ["r4", "r4_gw0", "r4_gw15"]
 
 
 @pytest.mark.parametrize(
@@ -317,45 +235,11 @@ def test_prepare_fails_when_a_store_cannot_be_cleaned(
 ) -> None:
     (tmp_path / marker).touch()
     env_file = tmp_path / "env"
-    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1", GITHUB_ENV=str(env_file))
+    proc = run(tmp_path, "prepare", GITHUB_ENV=str(env_file))
     assert proc.returncode != 0
     assert service in proc.stderr
     assert "docker restart" in proc.stderr
     assert not env_file.exists()
-
-
-@pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
-def test_the_lane_drops_the_suites_per_worker_databases_and_no_other_lanes(
-    tmp_path: Path, command: tuple[str, str]
-) -> None:
-    proc = run(tmp_path, *command, RUNNER_NAME="gaia-home-1")
-    assert proc.returncode == 0, proc.stderr
-    log = docker_log(tmp_path)
-    assert "datname LIKE 'gaia_test_r4\\_%'" in log
-    assert 'DROP DATABASE IF EXISTS "gaia_test_r4_pgrepo_abcd1234_gw0" WITH (FORCE)' in log
-    assert 'DROP DATABASE IF EXISTS "gaia_test_r4_browser_abcd1234_gw1" WITH (FORCE)' in log
-
-
-def test_prepare_writes_the_lane_env_contract(tmp_path: Path) -> None:
-    gh_env = tmp_path / "github.env"
-    gh_env.touch()
-    proc = run(
-        tmp_path,
-        "prepare",
-        "4",
-        RUNNER_NAME="gaia-home-1",
-        GITHUB_ENV=str(gh_env),
-    )
-    assert proc.returncode == 0
-    written = (tmp_path / "gaia-test-services-4.env").read_text()
-    exported = gh_env.read_text()
-    for key in (
-        "DATABASE_URL=postgresql://gaia:gaia@localhost:25432/gaia_test_r4",
-        "GAIA_REDIS_DB_BASE=136",  # 8 + 4 * 32
-        "RABBITMQ_URL=amqp://guest:guest@localhost:25673/r4",
-    ):
-        assert key in written
-        assert key in exported
 
 
 def test_perjob_prepare_publishes_endpoints_without_the_bookkeeping_list(
@@ -363,12 +247,7 @@ def test_perjob_prepare_publishes_endpoints_without_the_bookkeeping_list(
 ) -> None:
     gh_env = tmp_path / "github.env"
     gh_env.touch()
-    proc = run(
-        tmp_path,
-        "prepare",
-        RUNNER_NAME="GitHub Actions 1",
-        GITHUB_ENV=str(gh_env),
-    )
+    proc = run(tmp_path, "prepare", GITHUB_ENV=str(gh_env))
     assert proc.returncode == 0
     written = (tmp_path / "gaia-test-services-3.env").read_text()
     assert "GAIA_TEST_CONTAINERS=" in written
@@ -571,7 +450,7 @@ def _hang_rabbit(tmp_path: Path, calls: int) -> None:
 
 
 def test_every_rabbitmqctl_call_carries_its_own_timeout(tmp_path: Path) -> None:
-    proc = run(tmp_path, "prepare", RUNNER_NAME="gaia-home-1", GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1")
+    proc = run(tmp_path, "prepare", GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1")
     assert proc.returncode == 0, proc.stderr
     calls = [line for line in docker_log(tmp_path).splitlines() if "rabbitmqctl" in line]
     assert calls
@@ -586,14 +465,13 @@ def test_a_rabbitmq_call_that_hangs_once_is_retried_and_the_lane_prepares(
     proc = run(
         tmp_path,
         "prepare",
-        RUNNER_NAME="gaia-home-1",
         GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
         GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
     )
     assert proc.returncode == 0, proc.stderr
     assert len(_rabbit_calls(tmp_path, "list_vhosts")) == 2
     assert (
-        "RabbitMQ: deleting the vhosts under r3 on lane 3 gave no answer in 2s (attempt 1/2)"
+        "RabbitMQ: deleting the vhosts under gaia_test on lane 3 gave no answer in 2s (attempt 1/2)"
         in proc.stderr
     )
 
@@ -605,36 +483,24 @@ def test_a_rabbitmq_call_that_hangs_twice_fails_prepare_naming_the_step_and_lane
     proc = run(
         tmp_path,
         "prepare",
-        RUNNER_NAME="gaia-home-1",
         GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
         GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
     )
     assert proc.returncode != 0
-    assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
+    assert "RabbitMQ: deleting the vhosts under gaia_test on lane 3 hung twice" in proc.stderr
     assert _rabbit_calls(tmp_path, "import_definitions") == []
     assert not (tmp_path / "gaia-test-services-3.env").exists()
-
-
-def test_a_hung_rabbitmq_teardown_warns_but_never_reds_the_lane(tmp_path: Path) -> None:
-    _hang_rabbit(tmp_path, 2)
-    proc = run(
-        tmp_path,
-        "reset",
-        RUNNER_NAME="gaia-home-1",
-        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
-        GAIA_RABBITMQ_EXEC_BOUND_SECS="2",
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
 
 
 def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
     # A plain exec runs as root, creates a root-owned .erlang.cookie during
     # boot and crashes the server with eacces (docker-library/rabbitmq#318).
-    run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
-    run(tmp_path, "reset", "4", RUNNER_NAME="gaia-home-1")
-    for line in docker_log(tmp_path).splitlines():
-        if "gaia-shared-rabbitmq" in line and line.startswith("exec"):
+    run(tmp_path, "up")
+    run(tmp_path, "prepare")
+    execs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("exec")]
+    assert any("gaia-test-rabbitmq-3" in line for line in execs)
+    for line in execs:
+        if "gaia-test-rabbitmq-3" in line:
             assert "-u rabbitmq" in line, line
 
 
@@ -664,35 +530,31 @@ def run_bounded(
     return proc, time.monotonic() - start
 
 
-@pytest.mark.parametrize("runner", ["GitHub Actions 1", "gaia-home-1"])
 def test_a_rabbitmq_probe_that_never_answers_fails_loud_instead_of_hanging(
-    tmp_path: Path, runner: str
+    tmp_path: Path,
 ) -> None:
     (tmp_path / "hang-rabbitmq-diagnostics").touch()
-    proc, elapsed = run_bounded(tmp_path, "up", RUNNER_NAME=runner)
+    proc, elapsed = run_bounded(tmp_path, "up")
     assert proc.returncode == 1
     assert elapsed < HANG_BOUND_SECS
     assert "RabbitMQ" in proc.stderr
     assert "docker restart" in proc.stderr
 
 
-@pytest.mark.parametrize("runner", ["GitHub Actions 1", "gaia-home-1"])
-def test_a_broker_that_pings_but_cannot_declare_a_vhost_is_not_ready(
-    tmp_path: Path, runner: str
-) -> None:
+def test_a_broker_that_pings_but_cannot_declare_a_vhost_is_not_ready(tmp_path: Path) -> None:
     """Regression: `rabbitmq-diagnostics ping` passed on a broken metadata store; every run then died after 30 vhost attempts."""
     (tmp_path / "rabbit-store-broken").touch()
-    proc, _ = run_bounded(tmp_path, "up", RUNNER_NAME=runner)
+    proc, _ = run_bounded(tmp_path, "up")
     assert proc.returncode == 1
     assert "attempts" not in proc.stderr
-    assert "gaia-test-rabbitmq" in proc.stderr or "gaia-shared-rabbitmq" in proc.stderr
+    assert "gaia-test-rabbitmq" in proc.stderr
     assert "docker rm -f" in proc.stderr
 
 
 def test_a_hung_probe_on_a_healthy_looking_set_does_not_block_up(tmp_path: Path) -> None:
-    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    run(tmp_path, "up")
     (tmp_path / "hang-redis-cli").touch()
-    proc, _ = run_bounded(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    proc, _ = run_bounded(tmp_path, "up")
     assert proc.returncode == 1
     assert "Redis" in proc.stderr
 
@@ -709,14 +571,10 @@ def test_service_image_digests_live_in_exactly_one_place(tmp_path: Path) -> None
     assert holders == {"scripts/ci/lib/service-images.sh"}, holders
 
 
-@pytest.mark.parametrize(
-    ("lane", "runner_name"), [("12", "laptop"), ("0", "GitHub Actions 1"), ("4", "gaia-home-1")]
-)
-def test_ports_lists_every_port_a_lanes_env_contract_names(
-    tmp_path: Path, lane: str, runner_name: str
-) -> None:
+@pytest.mark.parametrize("lane", ["12", "0", "4"])
+def test_ports_lists_every_port_a_lanes_env_contract_names(tmp_path: Path, lane: str) -> None:
     # wt_env.py reserves exactly this list, so a port it misses is one a worktree can take.
-    proc = run(tmp_path, "prepare", lane, RUNNER_INDEX=lane, RUNNER_NAME=runner_name)
+    proc = run(tmp_path, "prepare", lane, RUNNER_INDEX=lane)
     assert proc.returncode == 0, proc.stderr
     contract = (tmp_path / f"gaia-test-services-{lane}.env").read_text()
     named = set(re.findall(r"localhost:(\d+)", contract)) | set(
