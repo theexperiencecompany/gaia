@@ -75,7 +75,7 @@ Log lines to grep: `enqueued PR`, `batch formed|built|joined late|landed|done`,
 
 | Symptom | Usual cause | Fix |
 |---|---|---|
-| Stuck `mq/waiting` | The PR's own `quality-gate` is red or still running; or (stack) a lower PR has no gate: its CI was deferred | Fix the red check. For a stack, the `merge-queue` label re-runs every deferred layer (`runner.py restack`); if it didn't, push the stack again with `mise pr:ship <top>` |
+| Stuck `mq/waiting` | The PR's own `quality-gate` is red or still running | Fix the red check |
 | `removed PR due to new push` | Someone pushed to a queued PR | Expected: ship it again when the fix is in |
 | A batch branch exists but no CI run | ci.yml's `push` trigger or `CI_EVENT` don't cover `gitea-mq/**` | Check the top of ci.yml and `pr-title.yml`'s push trigger |
 | Ejected: "A stack member cannot be merged" | A member has unresolved review threads or a missing required check; gitea-mq checks before CI | `mise pr:comments <each member>`; resolve, then `mise pr:ship <top>` |
@@ -113,5 +113,3 @@ Log lines to grep: `enqueued PR`, `batch formed|built|joined late|landed|done`,
 - Change the queue only while it is idle, one change at a time, with the rollback ready.
 - `GITEA_MQ_SKIP_QUEUE_IF_UP_TO_DATE` must stay `false`, or a PR already on master's tip lands
   on its fast PR checks alone.
-- Stack CI deferral keys on the queue label (`runner.py stack-scope`), not GitHub's
-  `isInMergeQueue`, which gitea-mq never sets.

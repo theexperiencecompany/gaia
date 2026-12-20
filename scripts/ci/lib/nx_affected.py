@@ -48,9 +48,6 @@ TASK_FILES_ENV = "TASK_FILES_PATH"
 # (verdict.py queue-verified): it builds what a deploy ships and publishes what only
 # a master push may, and checks nothing the queue checked.
 VERIFIED_TIER = "verified"
-# detect's tier for a stacked PR push a child PR already contains (runner.py
-# stack-scope): no check runs until the PR is the top or merges next.
-DEFERRED_TIER = "deferred"
 # detect's tier for a release-please PR: it only bumps versions and the changelog,
 # which validate-manifest checks in detect; the merge queue runs the full tier on it.
 RELEASE_TIER = "release"
@@ -441,7 +438,7 @@ def outputs(
     """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too."""
     jobs = job_tasks(selection, event, branch, labels)
     tasks = sorted(selection.tasks)
-    if tier in (DEFERRED_TIER, RELEASE_TIER):
+    if tier == RELEASE_TIER:
         jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
         known = checks()
