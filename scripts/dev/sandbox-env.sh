@@ -43,15 +43,9 @@ export POSTGRES_URL="postgresql://postgres:postgres@localhost:5432/postgres"  # 
 export REDIS_URL="redis://localhost:6379/0"
 export RABBITMQ_URL="amqp://guest:guest@localhost:5672/"
 
-# Required by settings validation; all fake. WORKOS_COOKIE_PASSWORD and the
-# secrets have minimum-length constraints, hence the padding.
-export WORKOS_API_KEY=sandbox-placeholder-workos-key               # pragma: allowlist secret
-export WORKOS_CLIENT_ID=client_fake
-export WORKOS_COOKIE_PASSWORD=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-export MCP_ENCRYPTION_KEY="dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw=="  # pragma: allowlist secret
-export AGENT_SECRET="sandbox-agent-secret-xxxxxxxxxxxxxxxx"           # pragma: allowlist secret
-export BOT_SESSION_TOKEN_SECRET="sandbox-bot-secret-xxxxxxxxxxxxxxxx" # pragma: allowlist secret
-export BROWSER_TAKEOVER_TOKEN_SECRET="sandbox-takeover-secret-xxxxxxxxxxxxxxxx" # pragma: allowlist secret
+# Required by settings validation; all fake.
+# shellcheck source=scripts/ci/lib/fixture-env.sh
+source "$(git rev-parse --show-toplevel)/scripts/ci/lib/fixture-env.sh"
 export E2B_DOMAIN="e2b.dev"
 
 # Embeddings are constructed at startup (GoogleGenerativeAIEmbeddings) and the

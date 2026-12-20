@@ -37,7 +37,7 @@ batch. Run the tests your change reaches yourself before you ship.
      first; it tests the pushed head. The render tests install the Chromium shell they
      launch on first use, so they run on a Mac too;
    - the sim-stack e2e suites, when your diff reaches the chat, web or bots: boot
-     `mise dev --sim` (team members: `mise infisical -- dev --sim`), then
+     `mise dev --sim` (no secrets needed; it boots on fixture keys), then
      `mise e2e:web:screen` and `pnpm nx run bot-harness:e2e`, then `mise sim:down`.
 3. Lint and types for the languages you touched (`mise run lint:py`, `mise run lint`,
    `mise run type-check`).
