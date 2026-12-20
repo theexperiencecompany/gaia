@@ -8,8 +8,8 @@ name: CI
 # Tiers, decided once by `detect` (`tier` output):
 #   fast — every PR push: select-runner, detect, lint-node (with the
 #          repo-wide policy checks), lint-python, lint-mixed, ts-build-test,
-#          test-python unit-a + unit-b, mutation of the changed modules,
-#          quality-gate.
+#          test-python unit-a + unit-b, quality-gate, and mutation of the
+#          changed modules once the PR is labelled `merge-queue` (`mise pr:ship`).
 #   full — merge_group, a master push with no green queue run, dispatch:
 #          everything above plus the integration/bridge/browser slices
 #          (regression-proof for service-tier tests rides the integration
@@ -20,6 +20,8 @@ name: CI
 #   verified — a master push of a SHA a green merge_group run already checked
 #          (`verdict.py queue-verified`): no check lane runs; the images, the
 #          web bundle and the master-only publishing build, then deploy.
+#   release — a release-please PR push: detect validates the release manifest,
+#          no lane runs, and the merge queue runs the full tier on it.
 #   deferred — a stacked PR push whose child PR already contains it, while its
 #          parent PR is open and not queued (`runner.py stack-scope`): no lane
 #          runs and the required gate never reports, so the merge stays
@@ -278,7 +280,7 @@ jobs:
       - name: Decide the tier
         id: tier
         env:
-          TIER: ${{ github.event_name == 'pull_request' && (steps.stack.outputs.scope == 'deferred' && 'deferred' || 'fast') || steps.queue.outputs.queue_run != '' && 'verified' || 'full' }}
+          TIER: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please--') && 'release' || steps.stack.outputs.scope == 'deferred' && 'deferred' || 'fast') || steps.queue.outputs.queue_run != '' && 'verified' || 'full' }}
         shell: bash
         run: |
           echo "tier=$TIER" | tee -a "$GITHUB_OUTPUT"
@@ -327,6 +329,8 @@ jobs:
         id: affected
         env:
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
+          # A `label` check (mutation) runs on a PR only once it carries that label (`mise pr:ship`).
+          PR_LABELS: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels.*.name) || '' }}
           # verified keeps only what a deploy ships and what only a master push publishes.
           CI_TIER: ${{ steps.tier.outputs.tier }}
           TASK_FILES_PATH: ${{ runner.temp }}/task-files.json
@@ -1670,13 +1674,13 @@ jobs:
           lane: mutation/shard-${{ strategy.job-index }}
           family: mutation
 
-  # ── Changelog sync (always; auto-opens a fix PR, never gates) ────────────
+  # ── Changelog sync (master push only; auto-opens a fix PR, never gates) ──
   # GitHub-hosted on purpose: it pushes a branch and opens a PR, not compute.
-  # Not on a merge group: its branch is GitHub's, and a fix PR against it
-  # would target a ref that is gone in minutes.
+  # A commit already regenerates the pages (the prek hook), so on a PR this was
+  # a second copy of that check; on master it catches what bypassed the hook.
   changelog-sync:
     needs: [detect, ts-build-test]
-    if: ${{ !cancelled() && needs.detect.outputs.ci_event != 'merge_group' && needs.detect.outputs.tier != 'deferred' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
@@ -1815,6 +1819,8 @@ jobs:
             echo "quality-gate: deferred — this PR is stacked below another that contains it; no check lane ran, and the required quality-gate reports once it is the top or next to merge" | tee -a "$GITHUB_STEP_SUMMARY"
           elif [ "$TIER" = "fast" ]; then
             echo "### Tier: fast — integration, bridge and browser slices (and regression-proof with them), the dependency audit, the scans and the image build run in the merge queue" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$TIER" = "release" ]; then
+            echo "quality-gate: release-please PR — detect validated the release manifest; the merge queue runs the full tier on it" | tee -a "$GITHUB_STEP_SUMMARY"
           elif [ "$TIER" = "verified" ]; then
             echo "quality-gate: this commit passed the merge queue in $QUEUE_RUN_URL; no check lane ran again" | tee -a "$GITHUB_STEP_SUMMARY"
           else

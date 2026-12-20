@@ -254,3 +254,68 @@ def test_a_verified_push_keeps_every_task_a_production_deploy_waits_on() -> None
                 nx_affected.outputs(selection, "push", "master", "verified")["tasks"]
             )
             assert published == [task], f"{job} waits on {task}, which a verified push drops"
+
+
+# ── a labelled check, and the release tier ─────────────────────────────────
+
+MUTATION = nx_affected.Check(
+    task="ci:test-mutation", job="test-mutation", check=None, area=None,
+    events=("pull_request",), branch=None, reuse=True, runner="nx", label="merge-queue",
+)  # fmt: skip
+SHIP_CHECKS = {MUTATION.task: MUTATION, "ci:ruff": _check("ci:ruff", "lint-python")}
+
+
+@pytest.fixture
+def ship_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(nx_affected, "checks", lambda: SHIP_CHECKS)
+    monkeypatch.setattr(nx_affected, "release_groups", lambda _selection: [])
+
+
+def _pr_jobs(labels: frozenset[str] | None, tier: str = "fast") -> list[str]:
+    selection = nx_affected.Selection(tasks={task: [] for task in SHIP_CHECKS})
+    jobs: list[str] = json.loads(
+        nx_affected.outputs(selection, "pull_request", None, tier, labels)["jobs"]
+    )
+    return jobs
+
+
+@pytest.mark.usefixtures("ship_checks")
+@pytest.mark.parametrize(
+    ("labels", "jobs"),
+    [
+        pytest.param(frozenset(), ["lint-python"], id="a-pr-still-being-written"),
+        pytest.param(frozenset({"size: S"}), ["lint-python"], id="other-labels"),
+        pytest.param(frozenset({"merge-queue"}), ["lint-python", "test-mutation"], id="shipped"),
+        pytest.param(None, ["lint-python", "test-mutation"], id="labels-unknown-runs-it"),
+    ],
+)
+def test_mutation_runs_on_a_pr_only_once_it_is_shipped(
+    labels: frozenset[str] | None, jobs: list[str]
+) -> None:
+    assert _pr_jobs(labels) == jobs
+
+
+@pytest.mark.usefixtures("ship_checks")
+def test_a_release_please_pr_runs_no_lane() -> None:
+    assert _pr_jobs(frozenset({"merge-queue"}), tier="release") == []
+
+
+@pytest.mark.parametrize(
+    ("raw", "labels"),
+    [
+        pytest.param("", None, id="not-a-pr"),
+        pytest.param('["merge-queue", "ci"]', frozenset({"merge-queue", "ci"}), id="a-pr"),
+        pytest.param("[]", frozenset(), id="no-labels"),
+    ],
+)
+def test_pr_labels_come_from_the_event_payload(
+    raw: str, labels: frozenset[str] | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(nx_affected.PR_LABELS_ENV, raw)
+    assert nx_affected._pr_labels() == labels
+
+
+def test_malformed_pr_labels_fail_loud(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(nx_affected.PR_LABELS_ENV, "null")
+    with pytest.raises(SystemExit, match="JSON list"):
+        nx_affected._pr_labels()

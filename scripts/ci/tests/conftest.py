@@ -63,6 +63,7 @@ INHERITED_JOB_ENV = (
     "CI_EVENT",
     "QUEUE_BASE_REF",
     "QUEUE_BASE_SHA",
+    "PR_LABELS",
     "GITHUB_RUN_ID",
     "GITHUB_SHA",
     "RUNNER_TEMP",
