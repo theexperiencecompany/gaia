@@ -28,7 +28,8 @@
 #                      finding and on a scan that saw zero files.
 #   trivy              The pinned trivy image over the tracked tree: CRITICAL and
 #                      HIGH vulnerabilities and secrets, less .trivyignore.yaml's
-#                      exceptions. What `mise ci:local --only trivy` runs.
+#                      exceptions. The scan job's and `mise ci:local --only trivy`'s
+#                      one command, so its version and settings live only here.
 #
 # Both audits fail on every advisory at or above their level, on a PR as on
 # master, as trivy does: a CVE in what master already ships blocks the next

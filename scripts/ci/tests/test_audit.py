@@ -1019,8 +1019,8 @@ def test_trivy_scans_the_tracked_tree_with_the_pinned_image_and_ci_flags(
 
     assert proc.returncode == 0, proc.stderr
     assert scanned == ["./.trivyignore.yaml", "./apps/uv.lock", "./pnpm-lock.yaml"]
-    image = next(a for a in argv if a.startswith("aquasec/trivy:"))
-    assert re.fullmatch(r"aquasec/trivy:[\d.]+@sha256:[0-9a-f]{64}", image)
+    image = next(a for a in argv if a.startswith("ghcr.io/aquasecurity/trivy:"))
+    assert re.fullmatch(r"ghcr\.io/aquasecurity/trivy:[\d.]+@sha256:[0-9a-f]{64}", image)
     assert argv[argv.index(image) + 1] == "fs"
     assert argv[argv.index("--severity") + 1] == "CRITICAL,HIGH"
     assert argv[argv.index("--ignorefile") + 1] == "/src/.trivyignore.yaml"
