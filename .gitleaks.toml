@@ -59,7 +59,7 @@ paths = [
 regexes = [
   '''^0123456789abcdef0123456789abcdef$''',
   '''sk_test_configured''',
-  '''^dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==$''',
+  '''^dGVzdF9tY3BfZW5jcnlwdGlvbl9rZXlfMzJfYnl0ZXM=$''',
   # gitleaks also reports the key's base64-decoded text
   '''^test_encryption_key_32_bytes$''',
   # The db differential harness's own stacks: the Dodo webhook secret it signs test
