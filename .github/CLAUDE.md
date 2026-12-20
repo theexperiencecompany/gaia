@@ -14,10 +14,10 @@ which ran 52 jobs per PR push between them, 24 of them for under a minute of
 work behind a runner's setup.
 
 - **Tiers.** A PR push runs the fast tier: `select-runner`, `detect`,
-  `lint-node` (with the repo-wide policy checks), `lint-python`, `lint-mixed`, `ts-build-test`, the `unit-a` and
-  `unit-b` slices, `test-mutation` on the changed modules (a survivor found
-  only in the queue is an ejection plus a fix round), `quality-gate`. The merge
-  queue (`merge_group`), master and dispatch run the full tier on top: the
+  `lint-node` (with the repo-wide policy checks), `lint-python`, `lint-mixed`, `lint-db`, `quality-gate`.
+  The merge queue (`merge_group`), master and dispatch run the full tier on top: the
+  `unit-a` and `unit-b` slices, the TS tests,
+  `test-mutation` on the changed modules (a survivor ejects the PR from its batch), the
   integration, bridge and browser slices (the regression-proof of a test that
   needs services rides integration, so it stays queue-only; a test only the
   service-free slices own is proven by lint-python's `ci:regression-proof` on
@@ -34,8 +34,8 @@ work behind a runner's setup.
   (after the integration slice), or locally with `nx run api:test:schemathesis`.
   A PR reaches master
   only through the queue, so the slow checks run once per merge, not once per
-  push. `detect` decides the tier (`tier` output) and `pytest.sh slices` cuts
-  the slice matrix to it.
+  push. `detect` decides the tier (`tier` output); `pytest.sh slices` prints every slice
+  and a tier that runs no test-python never starts the job.
 - **Verified tier: master deploys the commit the queue tested.** GitHub
   fast-forwards master to the group commit it tested, so a master push whose SHA
   has a green `merge_group` run of ci.yml (`verdict.py queue-verified`, its one

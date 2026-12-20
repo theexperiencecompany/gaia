@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import configparser
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -63,65 +62,20 @@ def test_the_matrix_is_the_shared_slice_file(workflow: dict[str, Any]) -> None:
     assert step["run"].startswith("bash scripts/ci/pytest.sh slices")
 
 
-def _published_slices(tier: str | None) -> dict[str, Any]:
-    env = {k: v for k, v in os.environ.items() if k != "CI_TIER"}
-    if tier is not None:
-        env["CI_TIER"] = tier
-    lines = subprocess.run(
-        ["bash", str(PYTEST_SH), "slices"], check=True, capture_output=True, text=True, env=env
-    ).stdout.splitlines()
-    return {key: json.loads(payload) for key, _, payload in (line.partition("=") for line in lines)}
-
-
-@pytest.mark.parametrize("tier", [None, "full"])
 def test_pytest_sh_publishes_exactly_the_slice_file_split_by_engine_need(
-    slices: list[dict[str, Any]], tier: str | None
+    slices: list[dict[str, Any]],
 ) -> None:
-    assert _published_slices(tier) == {
+    lines = subprocess.run(
+        ["bash", str(PYTEST_SH), "slices"], check=True, capture_output=True, text=True
+    ).stdout.splitlines()
+    published = {
+        key: json.loads(payload) for key, _, payload in (line.partition("=") for line in lines)
+    }
+    assert published == {
         "python_slices": [s["name"] for s in slices if s["engines"] == "false"],
         "engine_slices": [s["name"] for s in slices if s["engines"] == "true"],
         "slice_defs": {s["name"]: s for s in slices},
     }
-
-
-def test_the_fast_tier_runs_only_the_fast_slices_and_no_engine_slice(
-    slices: list[dict[str, Any]],
-) -> None:
-    # A PR push runs the fast tier; the services, bridge and browser slices are
-    # the merge queue's. Filtering here, not in the workflow, because a matrix
-    # cannot be filtered in an expression.
-    published = _published_slices("fast")
-
-    assert published["python_slices"] == ["unit-a", "unit-b"]
-    assert published["slice_defs"] == {s["name"]: s for s in slices if s["tier"] == "fast"}
-    assert published["engine_slices"] == []
-
-
-def test_the_verified_tier_runs_no_slice() -> None:
-    # A master push the merge queue already passed: the queue ran every slice on this SHA.
-    assert _published_slices("verified") == {
-        "python_slices": [],
-        "engine_slices": [],
-        "slice_defs": {},
-    }
-
-
-def test_every_slice_names_its_tier(slices: list[dict[str, Any]]) -> None:
-    # A slice with no tier would be silently dropped from (or added to) a PR push.
-    for entry in slices:
-        assert entry.get("tier") in {"fast", "full"}, entry["name"]
-    assert all(s["services"] == "false" for s in slices if s["tier"] == "fast"), (
-        "a fast-tier slice needs services, which a PR push no longer reserves"
-    )
-
-
-def test_an_unknown_tier_is_refused() -> None:
-    env = {**os.environ, "CI_TIER": "fsat"}
-    proc = subprocess.run(
-        ["bash", str(PYTEST_SH), "slices"], capture_output=True, text=True, env=env, check=False
-    )
-    assert proc.returncode != 0
-    assert "fsat" in proc.stderr
 
 
 def test_the_engine_slices_wait_on_the_engine_build_and_no_other_slice_does(

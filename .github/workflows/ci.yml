@@ -8,11 +8,9 @@ name: CI
 # Tiers, decided once by `detect` (`tier` output):
 #   fast — every PR push: select-runner, detect, lint-node (with the
 #          repo-wide policy checks and type-check), lint-python (mypy), lint-mixed,
-#          lint-db, quality-gate. Once the PR is labelled `shipping` (`mise pr:ship`)
-#          also the TS tests, test-python unit-a + unit-b and mutation of the
-#          changed modules (metadata.ci `label`). The builds, the web bundle, the
-#          desktop package and the agentic e2e never run on a PR: the merge
-#          queue's batch runs them (metadata.ci `events`).
+#          lint-db, quality-gate. The tests (TS and Python), mutation, the builds,
+#          the web bundle, the desktop package and the agentic e2e never run on
+#          a PR: the merge queue's batch runs them (metadata.ci `events`).
 #   full — merge_group, a master push with no green queue run, dispatch:
 #          everything above plus the integration/bridge/browser slices
 #          (regression-proof for service-tier tests rides the integration
@@ -26,9 +24,8 @@ name: CI
 #   release — a release-please PR push: detect validates the release manifest,
 #          no lane runs, and the merge queue runs the full tier on it.
 # A PR enters master only through the merge queue, so the full tier gates every
-# merge: the slow checks run once per merge instead of once per push. Mutation
-# runs on the PR too: a survivor found only in the queue is an ejection plus a
-# fix round.
+# merge: the slow checks run once per merge instead of once per push. A
+# failing test or a mutation survivor ejects the PR from its batch.
 #
 # Grouped jobs: every check is an nx target whose `metadata.ci` names its job
 # and area (tools/ci/project.json, and the code projects' targets). Each grouped
@@ -291,10 +288,8 @@ jobs:
       - name: Validate release manifest
         run: node scripts/ci/release.mjs validate-manifest
 
-      - name: Read the test-python slice matrices for this tier
+      - name: Read the test-python slice matrices
         id: slices
-        env:
-          CI_TIER: ${{ steps.tier.outputs.tier }}
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-node-pnpm
@@ -315,8 +310,6 @@ jobs:
         id: affected
         env:
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
-          # A `label` check (mutation) runs on a PR only once it carries that label (`shipping`, `mise pr:ship`).
-          PR_LABELS: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels.*.name) || '' }}
           # verified keeps only what a deploy ships and what only a master push publishes.
           CI_TIER: ${{ steps.tier.outputs.tier }}
           TASK_FILES_PATH: ${{ runner.temp }}/task-files.json
@@ -332,17 +325,15 @@ jobs:
       # Last, so everything above is decided even when this fails: it is ALSO
       # the step that fails loudly when changed app code has no test file
       # anywhere, and every lane below runs under `!cancelled()` on the outputs
-      # already written. Diff-based, so a push or dispatch plans nothing. PR
-      # pushes only (test-mutation's nx events): it mutates the PR's own changed
-      # modules against their own tests, which no other queued PR can change the
-      # verdict of, so the queue re-running it was 4,131 min in Nov 2026.
-      # What this PR's earlier runs measured per module, so the plan packs by real cost.
-      - name: Fetch the mutation durations this PR measured before
+      # already written. Diff-based, so a master push or dispatch plans nothing;
+      # a merge group plans its batch's diff (changes.sh files reads GAIA_PR_BASE,
+      # the queue's target branch). test-mutation's nx events: merge_group and dispatch.
+      # What the newest batch runs measured and proved per module, so the plan packs by
+      # real cost and skips a module an earlier batch already proved at the same key.
+      - name: Fetch the mutation durations and proofs earlier batches recorded
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_BRANCH: ${{ github.head_ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 

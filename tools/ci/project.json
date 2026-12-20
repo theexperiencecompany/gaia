@@ -1368,8 +1368,7 @@
       "metadata": {
         "ci": {
           "job": "test-mutation",
-          "events": ["pull_request"],
-          "label": "shipping"
+          "events": ["merge_group", "workflow_dispatch"]
         }
       }
     },

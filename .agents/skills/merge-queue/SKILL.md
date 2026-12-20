@@ -29,8 +29,7 @@ The image tag is in `/opt/gitea-mq/docker-compose.yml`.
 
 ## The flow, and what each state means
 
-1. `mise pr:ship` adds `shipping` (turns mutation on for its push), pushes, then adds
-   `merge-queue`.
+1. `mise pr:ship` adds `merge-queue` to the PR as it is (a stack is rebased and pushed first).
 2. `mq/waiting`: gitea-mq has the PR but its own required checks (`quality-gate`,
    `Validate PR Title`) aren't green yet. For a stack: every member's.
 3. `mq/queued`: green, waiting for the current batch to finish.

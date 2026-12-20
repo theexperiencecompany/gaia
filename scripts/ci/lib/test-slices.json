@@ -2,7 +2,6 @@
   "slices": [
     {
       "name": "unit-a",
-      "tier": "fast",
       "paths": "tests/unit/services tests/unit/agents tests/unit/storage",
       "ignore": "",
       "node": "false",
@@ -16,7 +15,6 @@
     },
     {
       "name": "unit-b",
-      "tier": "fast",
       "paths": "tests/unit tests/meta",
       "ignore": "--ignore=tests/unit/services --ignore=tests/unit/agents --ignore=tests/unit/storage",
       "node": "false",
@@ -30,7 +28,6 @@
     },
     {
       "name": "integration",
-      "tier": "full",
       "paths": "tests/contracts tests/e2e tests/stress",
       "ignore": "--ignore=tests/contracts/postgres/test_todos_repository.py --ignore=tests/contracts/postgres/test_short_links_repository.py --ignore=tests/contracts/postgres/test_conversation_log_store.py --ignore=tests/contracts/postgres/test_integrations_repository.py --ignore=tests/contracts/postgres/test_log_store_parts.py --ignore=tests/contracts/postgres/test_approval_ledger_repository.py --ignore=tests/contracts/postgres/test_workflow_executions_repository.py --ignore=tests/contracts/postgres/test_repository_properties.py --ignore=tests/contracts/postgres/test_briefings_repository.py --ignore=tests/contracts/postgres/test_waits_repository.py --ignore=tests/contracts/postgres/test_users_repository.py --ignore=tests/contracts/postgres/test_conversations_repository.py --ignore=tests/contracts/postgres/test_workflows_repository.py --ignore=tests/contracts/postgres/test_user_integrations_repository.py --ignore=tests/contracts/postgres/test_notifications_repository.py --ignore=tests/contracts/postgres/test_conversation_log_repository.py",
       "node": "true",
@@ -44,7 +41,6 @@
     },
     {
       "name": "contracts-a",
-      "tier": "full",
       "paths": "tests/contracts/postgres/test_todos_repository.py tests/contracts/postgres/test_short_links_repository.py tests/contracts/postgres/test_conversation_log_store.py tests/contracts/postgres/test_integrations_repository.py tests/contracts/postgres/test_log_store_parts.py tests/contracts/postgres/test_approval_ledger_repository.py tests/contracts/postgres/test_workflow_executions_repository.py",
       "ignore": "",
       "node": "true",
@@ -58,7 +54,6 @@
     },
     {
       "name": "contracts-b",
-      "tier": "full",
       "paths": "tests/contracts/postgres/test_repository_properties.py tests/contracts/postgres/test_briefings_repository.py tests/contracts/postgres/test_waits_repository.py tests/contracts/postgres/test_users_repository.py tests/contracts/postgres/test_conversations_repository.py tests/contracts/postgres/test_workflows_repository.py tests/contracts/postgres/test_user_integrations_repository.py tests/contracts/postgres/test_notifications_repository.py tests/contracts/postgres/test_conversation_log_repository.py",
       "ignore": "",
       "node": "true",
@@ -72,7 +67,6 @@
     },
     {
       "name": "integration-runtime",
-      "tier": "full",
       "paths": "tests/integration",
       "ignore": "--ignore=tests/integration/real/test_device_bridge_e2e.py --ignore=tests/integration/real/browser --ignore=tests/integration/render/test_edition_families_render.py --ignore=tests/integration/render/test_edition_codes_scan.py --ignore=tests/integration/render/test_edition_reading_system.py",
       "node": "true",
@@ -86,7 +80,6 @@
     },
     {
       "name": "integration-render",
-      "tier": "full",
       "paths": "tests/integration/render/test_edition_families_render.py tests/integration/render/test_edition_codes_scan.py tests/integration/render/test_edition_reading_system.py",
       "ignore": "",
       "node": "true",
@@ -100,7 +93,6 @@
     },
     {
       "name": "bridge",
-      "tier": "full",
       "paths": "tests/integration/real/test_device_bridge_e2e.py",
       "ignore": "",
       "node": "true",
@@ -114,7 +106,6 @@
     },
     {
       "name": "browser",
-      "tier": "full",
       "paths": "tests/integration/real/browser",
       "ignore": "",
       "node": "true",

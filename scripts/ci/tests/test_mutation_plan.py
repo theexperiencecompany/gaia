@@ -17,6 +17,7 @@ from collections.abc import Callable
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -24,6 +25,7 @@ import subprocess
 import sys
 from typing import ClassVar
 
+from github_fake import REPO, Reply, serve
 import pytest
 import yaml
 
@@ -31,6 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 PLAN_SCRIPT = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 REPORT_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_report.py"
 RUNNER_HOST_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "runner_host.py"
+GITHUB_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "github.py"
 
 
 # Read out of the script under test rather than mirrored here. A hand-copied
@@ -68,6 +71,7 @@ def _install(scripts: Path) -> None:
     lib.mkdir(exist_ok=True)
     shutil.copy(REPORT_LIB, lib / "mutation_report.py")
     shutil.copy(RUNNER_HOST_LIB, lib / "runner_host.py")
+    shutil.copy(GITHUB_LIB, lib / "github.py")
 
 
 def _stub_changes(scripts: Path, changed: list[str]) -> None:
@@ -733,54 +737,6 @@ class TestAModuleOverTheBudgetIsSplitIntoParts:
         assert "at_least" not in module
 
 
-GH_STUB = """#!/usr/bin/env python3
-import json, os, pathlib, sys
-calls = pathlib.Path(os.environ["GH_CALLS"])
-calls.write_text(calls.read_text() + " ".join(sys.argv[1:]) + "\\n")
-if sys.argv[1] == "api":
-    print(json.dumps([9, 7, 5]))
-elif sys.argv[1:3] == ["run", "download"] and sys.argv[3] == "9":
-    out = pathlib.Path(sys.argv[sys.argv.index("-D") + 1]) / "mutation-durations-0"
-    out.mkdir(parents=True)
-    (out / "shard.durations.json").write_text(json.dumps({"app/a.py": 42.0}))
-"""
-
-
-def test_history_lands_the_durations_of_this_prs_earlier_runs(tmp_path: Path) -> None:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    (bin_dir / "gh").write_text(GH_STUB)
-    (bin_dir / "gh").chmod(0o755)
-    calls = tmp_path / "calls"
-    calls.write_text("")
-    history = tmp_path / "history"
-
-    process = subprocess.run(
-        [sys.executable, str(PLAN_SCRIPT), "history"],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "GH_CALLS": str(calls),
-            "GITHUB_REPOSITORY": "acme/gaia",
-            "PR_BRANCH": "feat/x",
-            "PR_NUMBER": "2241",
-            "MUTATION_HISTORY_DIR": str(history),
-        },
-    )
-
-    assert process.returncode == 0, process.stderr
-    downloads = [line for line in calls.read_text().splitlines() if line.startswith("run download")]
-    # Each run is asked for its durations only, never its multi-MB shard logs.
-    assert [line.split()[2] for line in downloads] == ["9", "7", "5"]
-    assert all("-p mutation-durations-*" in line for line in downloads)
-    assert "branch=feat/x&event=pull_request" in calls.read_text()
-    # Runs are kept only when they belong to this PR, not to another that reused the branch name.
-    assert "index(2241)" in calls.read_text()
-    assert "1 module(s) measured across 3 run(s)" in process.stdout
-
-
 # ---------------------------------------------------------------------------
 # Reuse — a module this PR already proved clean, at the same content, is not
 # mutated again. #2232 changed 513 modules: about 10 hours of mutation that
@@ -900,3 +856,87 @@ class TestReuse:
         _, outputs = harness([proven], proofs={"101": {"app/other.py": key}})
 
         assert outputs["count"] == "1"
+
+
+BATCH_BRANCH = "gitea-mq/batch/7"
+
+
+def _ci_run(
+    run_id: int, branch: str, *, repo: str = REPO, conclusion: str = "success"
+) -> dict[str, object]:
+    return {
+        "id": run_id,
+        "head_branch": branch,
+        "conclusion": conclusion,
+        "head_repository": {"full_name": repo},
+    }
+
+
+def _history(
+    tmp_path: Path, runs: list[dict[str, object]] | None, fake_status: int = 200
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run `mutation.py history` against the fake GitHub; return it and the run ids `gh run download` was asked for."""
+    scripts = tmp_path / "scripts" / "ci"
+    scripts.mkdir(parents=True)
+    _install(scripts)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    downloads = tmp_path / "downloads.txt"
+    gh = bin_dir / "gh"
+    gh.write_text(f'#!/usr/bin/env bash\necho "$@" >> {downloads}\n')
+    gh.chmod(0o755)
+    with serve() as fake:
+        fake.on(
+            "GET",
+            "actions/workflows/ci.yml/runs",
+            Reply(status=fake_status, body={"workflow_runs": runs or []}),
+            query={"event": "push", "status": "completed"},
+        )
+        env = fake.env(
+            PATH=f"{bin_dir}:{os.environ['PATH']}",
+            MUTATION_HISTORY_DIR=str(tmp_path / "history"),
+        )
+        done = subprocess.run(
+            [sys.executable, str(scripts / "mutation.py"), "history"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    calls = downloads.read_text().splitlines() if downloads.exists() else []
+    # Each run is asked for its durations only, never its multi-MB shard logs.
+    assert all("-p mutation-durations-*" in call for call in calls)
+    return done, [call.split()[2] for call in calls]
+
+
+def test_history_reads_the_newest_completed_batch_runs_and_nothing_else(tmp_path: Path) -> None:
+    """A re-built batch must find the proofs an earlier batch recorded, not a PR run's (there is none)."""
+    runs = [
+        _ci_run(100, "master"),
+        _ci_run(99, BATCH_BRANCH, conclusion="cancelled"),
+        _ci_run(98, BATCH_BRANCH, repo="someone/fork"),
+        *(
+            _ci_run(n, f"gitea-mq/batch/{n}", conclusion="failure" if n % 2 else "success")
+            for n in range(97, 89, -1)
+        ),
+    ]
+    done, asked = _history(tmp_path, runs)
+    assert done.returncode == 0, done.stderr
+    assert asked == ["97", "96", "95", "94", "93"]
+    assert (tmp_path / "history").is_dir()
+
+
+def test_history_with_no_batch_run_yet_plans_from_the_estimates(tmp_path: Path) -> None:
+    done, asked = _history(tmp_path, [_ci_run(1, "master")])
+    assert done.returncode == 0, done.stderr
+    assert asked == []
+    assert "0 batch run(s)" in done.stdout
+
+
+def test_history_warns_and_plans_from_the_estimates_when_github_is_unreadable(
+    tmp_path: Path,
+) -> None:
+    done, asked = _history(tmp_path, None, fake_status=404)
+    assert done.returncode == 0, done.stderr
+    assert asked == []
+    assert "::warning::mutation history: the batch runs are unreadable" in done.stdout
