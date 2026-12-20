@@ -812,17 +812,28 @@ cmd_selfhost_bots_manifest() {
   ci_ok "selfhost-bots-manifest: ${SELFHOST_BOT_IMAGE_REPOS[*]} tagged :$COMMIT_SHA (amd64 + arm64)"
 }
 
-# Copies SEMGREP_MIRROR_SOURCE to SEMGREP_IMAGE's GHCR repo by digest, registry-side,
-# so the scan never pulls from Docker Hub. Idempotent: re-running re-publishes the same bits.
+# Copies SEMGREP_MIRROR_SOURCE to SEMGREP_IMAGE's GHCR repo, registry-side, so the scan never
+# pulls from Docker Hub. The index carries the repository-source annotation: without it GHCR
+# does not link the new package to this repo and refuses the workflow token's push. The
+# annotation makes the index digest differ from upstream's, so the check is that the platform
+# images under it (the layers a scan runs) are exactly upstream's, and that the index is
+# the one SEMGREP_IMAGE pins. Idempotent.
+mirror_children() {
+  docker buildx imagetools inspect --raw "$1" \
+    | python3 -c 'import json, sys; print("\n".join(sorted(m["digest"] for m in json.load(sys.stdin)["manifests"])))'
+}
+
 cmd_mirror_semgrep() {
   # shellcheck source=scripts/ci/lib/service-images.sh
   source "$(dirname "$0")/lib/service-images.sh"
   local digest="${SEMGREP_IMAGE##*@}" target="${SEMGREP_IMAGE%@*}" got
-  [[ "${SEMGREP_MIRROR_SOURCE##*@}" == "$digest" ]] \
-    || ci_die "mirror-semgrep: SEMGREP_MIRROR_SOURCE and SEMGREP_IMAGE pin different digests in service-images.sh"
-  docker buildx imagetools create -t "$target" "docker.io/$SEMGREP_MIRROR_SOURCE"
+  docker buildx imagetools create -t "$target" \
+    --annotation "index:org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY:-theexperiencecompany/gaia}" \
+    "docker.io/$SEMGREP_MIRROR_SOURCE"
+  [[ "$(mirror_children "$target")" == "$(mirror_children "docker.io/$SEMGREP_MIRROR_SOURCE")" ]] \
+    || ci_die "mirror-semgrep: $target holds different platform images than $SEMGREP_MIRROR_SOURCE"
   got="$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')"
-  [[ "$got" == "$digest" ]] || ci_die "mirror-semgrep: $target is $got, expected $digest; the mirror is not the pinned image"
+  [[ "$got" == "$digest" ]] || ci_die "mirror-semgrep: $target is $got, but service-images.sh pins SEMGREP_IMAGE at $digest; pin the new digest"
   ci_ok "mirror-semgrep: $target@$digest"
 }
 
