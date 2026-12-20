@@ -76,9 +76,7 @@ def run_ci_local(
     monkeypatch.setenv("GH_BASE", "origin/master")
     handed: dict[str, str] = {}
 
-    def fake_run(
-        tasks: list[str], _parallel: int, _wrap: nx_affected.Wrap, on_done: nx_affected.OnDone
-    ) -> bool:
+    def fake_run(tasks: list[str], _parallel: int, on_done: nx_affected.OnDone) -> bool:
         for task in tasks:
             handed[task] = handed_files(task)
             on_done(task, {"status": "success", "code": 0, "output": ""})

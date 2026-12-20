@@ -29,7 +29,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "protocol-models",
           "area": "python"
         }

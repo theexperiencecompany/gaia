@@ -206,9 +206,6 @@ def _sandbox(tmp_path: Path) -> Path:
         MUTATION.name,
         *VERDICT_FILES,
         "lib/log.sh",
-        "lib/cpu-slots.sh",
-        "lib/runner-host.sh",
-        "lib/runner_host.py",
         "lib/mutation_gap.py",
         "lib/mutation_report.py",
     ):

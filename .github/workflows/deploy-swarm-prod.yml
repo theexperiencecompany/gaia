@@ -95,7 +95,7 @@ env:
 jobs:
   deploy:
     if: inputs.action == 'deploy' || inputs.action == 'verify'
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     environment: production
     permissions:
       contents: read
@@ -416,7 +416,7 @@ jobs:
 
   rollback:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     environment: production
     permissions:
       contents: read

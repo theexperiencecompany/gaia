@@ -119,7 +119,7 @@ def _run(tasks: list[str]) -> tuple[dict[str, nx_affected.TaskResult], list[str]
         results[task] = result
         order.append(task)
 
-    passed = nx_affected.run(tasks, 2, lambda _cores: [], on_done)
+    passed = nx_affected.run(tasks, 2, on_done)
     return results, order, passed
 
 

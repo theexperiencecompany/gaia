@@ -101,6 +101,7 @@ import argparse
 import ast
 from collections import defaultdict
 from enum import StrEnum
+import io
 import json
 import os
 from pathlib import Path
@@ -109,6 +110,7 @@ import subprocess
 import sys
 import time
 from typing import NamedTuple, TypedDict
+import zipfile
 
 from lib import nx_affected, output_findings, test_slices
 from lib.github import (
@@ -500,10 +502,9 @@ RESULT_FALLBACK: dict[str, tuple[Status, str]] = {
 _NO_VERDICT = (Status.ERROR, "NO VERDICT — this lane never reported")
 
 # `<job>@result-only`: a lane that CANNOT report. The upload composite is a path
-# in the checked-out tree, so a job with no checkout at all (`probe`) or one
-# pinned to another revision (`select-runner` checks out the DEFAULT BRANCH on
-# purpose — it handles a PAT and must not run PR-authored code, so a composite
-# this branch adds does not exist in its tree) can never run it. Such a lane is
+# in the checked-out tree, so a job with no checkout at all or one pinned to
+# another revision (a composite this branch adds does not exist in its tree)
+# can never run it. Such a lane is
 # DECLARED here rather than quietly dropped from the list: the gate still fails
 # on its job result, it just has no artifact to wait for. Silence from an
 # undeclared lane stays a failure, which is the whole point of the list.
@@ -746,7 +747,7 @@ def cmd_consolidate(args: list[str]) -> int:
             "failure/cancelled job result reds the lane even when every verdict "
             "it did upload passed — a step that goes red AFTER the lane reported "
             "leaves no other trace. "
-            "The family `result-only` (select-runner@result-only) marks a job that "
+            "The family `result-only` (<job>@result-only) marks a job that "
             "CANNOT report — no checkout, or a checkout pinned to another revision, "
             "so it can never run the local upload composite. It is still enforced on "
             "its job result; it just has no verdict to wait for. Declaring it is the "
@@ -1551,14 +1552,16 @@ def cmd_sarif(args: list[str]) -> int:
 # post-statuses
 #
 # The checks list names jobs, and a grouped job carries a dozen checks: a red
-# lint-node says nothing about WHICH of biome, knip or tsc broke. Each check —
-# an nx target whose metadata.ci names this job and a `check` — is posted as its
-# own commit status, `ci / <area> / <check>`, linked to the job that ran it; the
-# area makes the PR list sort into groups. Its outcome is its tasks' results
-# from `runner.py run-job`, or its step's outcome for a check an action runs.
-# The same step is the job's verdict: it fails when any check did. A fork's
-# token cannot write statuses (--no-post), and anywhere else a status that does
-# not land fails the step loudly.
+# lint-node says nothing about WHICH of biome, knip or tsc broke. Each check that
+# did not pass — an nx target whose metadata.ci names this job and a `check` — is
+# posted as its own commit status, `ci / <area> / <check>`, linked to the job
+# that ran it, the moment it fails. A check that passed, was reused or had nothing
+# to check posts nothing: those were 99% of 169k statuses in 30 days, and the one
+# reader of a pass, reuse-plan, reads the job's own record (`--record`) instead.
+# Its outcome is its tasks' results from `runner.py run-job`, or its step's
+# outcome for a check an action runs. The same step is the job's verdict: it
+# fails when any check did. A fork's token cannot write statuses (--no-post),
+# and anywhere else a status that does not land fails the step loudly.
 # ---------------------------------------------------------------------------
 
 STATUS_CONTEXT_PREFIX = "ci / "
@@ -1578,24 +1581,25 @@ def status_context(check: str, area: str) -> str:
     return f"{STATUS_CONTEXT_PREFIX}{area}{STATUS_AREA_SEPARATOR}{check}"
 
 
-def _check_of_context(context: str, areas: dict[str, str]) -> str | None:
-    """Return the check a `ci / <area> / <check>` context names, or None for any other context."""
-    if not context.startswith(STATUS_CONTEXT_PREFIX):
-        return None
-    area, separator, check = context.removeprefix(STATUS_CONTEXT_PREFIX).partition(
-        STATUS_AREA_SEPARATOR
-    )
-    return check if separator and areas.get(check) == area else None
-
-
-# A check's outcome -> (commit status state, description).
+# The outcomes that pass: the checks with no other outcome post no status.
+PASSING_OUTCOMES = frozenset({"success", "skipped"})
+# A check's outcome that did not pass -> (commit status state, description).
 OUTCOME_STATUS: dict[str, tuple[str, str]] = {
-    "success": ("success", "passed"),
     "failure": ("failure", "failed — open the job's log for this check"),
     "cancelled": ("error", "cancelled before it finished"),
-    "skipped": ("success", "skipped — nothing it checks changed"),
 }
 _UNKNOWN_OUTCOME = ("error", "reported no outcome")
+# What the job's record says of each check, for reuse-plan on the PR's next push.
+CHECKS_ARTIFACT_PREFIX = "ci-checks-"
+CHECKS_RECORD = "ci-checks.json"
+PROVEN_OUTCOMES = frozenset({"passed", "reused"})
+
+
+def recorded_outcome(name: str, outcome: str, reused: dict[str, str]) -> str:
+    """Name a check's outcome the way the job's record keeps it."""
+    if outcome == "skipped":
+        return "reused" if name in reused else "skipped"
+    return {"success": "passed", "failure": "failed"}.get(outcome, "error")
 
 
 def job_outcomes(
@@ -1647,12 +1651,10 @@ def _one_line(finding: Finding) -> str:
 
 
 def _status_fields(
-    name: str, area: str, outcome: str, reused: dict[str, str], url: str, finding: str | None
+    name: str, area: str, outcome: str, url: str, finding: str | None
 ) -> dict[str, str]:
     state, description = OUTCOME_STATUS.get(outcome, _UNKNOWN_OUTCOME)
-    if outcome == "skipped" and name in reused:
-        description = f"reused — {reused[name]}"
-    elif outcome == "failure" and finding:
+    if outcome == "failure" and finding:
         description = f"failed — {finding}"
     return {
         "state": state,
@@ -1687,7 +1689,6 @@ def _post(
     gh: GitHub,
     opts: argparse.Namespace,
     outcomes: dict[str, str],
-    reused: dict[str, str],
     findings: dict[str, str],
 ) -> bool:
     """Post one status per check; False when any did not land."""
@@ -1697,7 +1698,7 @@ def _post(
     lost: list[str] = []
     unknown: list[dict[str, str]] = []
     for name, outcome in outcomes.items():
-        fields = _status_fields(name, areas[name], outcome, reused, url, findings.get(name))
+        fields = _status_fields(name, areas[name], outcome, url, findings.get(name))
         try:
             gh.post(endpoint, fields)
         except GitHubError as err:
@@ -1768,6 +1769,9 @@ def cmd_post_statuses(args: list[str]) -> int:
     parser.add_argument(
         "--no-post", action="store_true", help="a fork's token cannot write statuses"
     )
+    parser.add_argument(
+        "--record", type=Path, help=f"write each check's outcome here ({CHECKS_RECORD})"
+    )
     parser.add_argument("--repo")
     parser.add_argument(
         "--sha", help="the PR HEAD sha (a pull_request run's github.sha is the merge)"
@@ -1799,23 +1803,29 @@ def cmd_post_statuses(args: list[str]) -> int:
     # Checks run-job already posted as they finished; their state cannot change since.
     posted_file = opts.results.with_suffix(".posted")
     posted = set(posted_file.read_text().split()) if posted_file.is_file() else set()
-    to_post = (
-        {opts.check: outcomes[opts.check]}
-        if opts.check
-        else {name: outcome for name, outcome in outcomes.items() if name not in posted}
-    )
+    to_post = {
+        name: outcome
+        for name, outcome in outcomes.items()
+        if outcome not in PASSING_OUTCOMES
+        and (name == opts.check if opts.check else name not in posted)
+    }
     landed = True
-    if not opts.no_post:
+    if to_post and not opts.no_post:
         if not (opts.repo and opts.sha and opts.run_id and opts.job_id):
             parser.error("--repo, --sha, --run-id and --job-id are required to post")
-        landed = _post(GitHub.from_env(), opts, to_post, reused, first_findings)
+        landed = _post(GitHub.from_env(), opts, to_post, first_findings)
     if opts.check:
-        if landed and not opts.no_post:
+        if to_post and landed and not opts.no_post:
             with posted_file.open("a") as handle:
                 handle.write(f"{opts.check}\n")
         return 0
 
-    failed = [name for name, outcome in outcomes.items() if outcome not in ("success", "skipped")]
+    if opts.record:
+        checks = {
+            name: recorded_outcome(name, outcome, reused) for name, outcome in outcomes.items()
+        }
+        opts.record.write_text(json.dumps({"job": opts.job, "checks": checks}, indent=2) + "\n")
+    failed = [name for name, outcome in outcomes.items() if outcome not in PASSING_OUTCOMES]
     for name, outcome in outcomes.items():
         label = f"reused — {reused[name]}" if outcome == "skipped" and name in reused else outcome
         print(f"  {name + ':':<24} {label}")
@@ -1850,10 +1860,10 @@ def cmd_post_statuses(args: list[str]) -> int:
 # the skip as a pass. Anything unreadable means no reuse: the only safe
 # direction here is running more.
 #
-# A pass is read from the check's own `ci / <area> / <check>` status (posted by
-# `post-statuses`), never from the job API: a `continue-on-error` step that
-# FAILED reports conclusion `success` there, so a red check read as an anchor.
-# The status's target_url names the run that posted it, which is how the plan
+# A pass is read from the record each grouped job's `post-statuses` writes and
+# uploads as `ci-checks-<job>`, never from the job API: a `continue-on-error`
+# step that FAILED reports conclusion `success` there, so a red check read as an
+# anchor. The artifact belongs to the run that wrote it, which is how the plan
 # finds the base tip that run recorded.
 # ---------------------------------------------------------------------------
 
@@ -1863,9 +1873,6 @@ REUSE_LOOKBACK_RUNS = 30
 # checks the MERGE of head and base, and the base moves between pushes.
 VALIDATED_BASE_TITLE = "reuse-plan base"
 DETECT_JOB = "detect"
-# A status that proves the check passed: it ran green, or it was itself reused
-# from a pass whose scope has not moved since.
-PROVEN_DESCRIPTION = re.compile(r"^(passed|reused)\b")
 
 
 def _check_tasks() -> dict[str, list[str]]:
@@ -1923,20 +1930,30 @@ def _recorded_base(gh: GitHub, job: Json) -> str | None:
     return None
 
 
-def _proven_checks(gh: GitHub, repo: str, sha: str, run_id: int) -> set[str]:
-    """Return the checks whose LATEST status on sha is a pass that run `run_id` posted."""
-    combined = gh.get(f"repos/{repo}/commits/{sha}/status?per_page=100")
-    areas = check_areas()
+def _proven_checks(gh: GitHub, repo: str, run_id: int) -> set[str]:
+    """Return the checks run `run_id`'s grouped jobs recorded as passed, or reused from a pass."""
     proven: set[str] = set()
-    for status in records(combined, "statuses"):
-        check = _check_of_context(str(status.get("context", "")), areas)
-        if (
-            check is not None
-            and status.get("state") == "success"
-            and PROVEN_DESCRIPTION.match(str(status.get("description", "")))
-            and f"/actions/runs/{run_id}/" in str(status.get("target_url", ""))
+    for artifact in gh.collect(
+        f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100", "artifacts"
+    ):
+        if not text_of(artifact, "name").startswith(CHECKS_ARTIFACT_PREFIX) or artifact.get(
+            "expired"
         ):
-            proven.add(check)
+            continue
+        archive = gh.get_bytes(
+            f"repos/{repo}/actions/artifacts/{field_of(artifact, 'id', int)}/zip"
+        )
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive)) as unzipped:
+                record = json.loads(unzipped.read(CHECKS_RECORD))
+        except (zipfile.BadZipFile, KeyError, json.JSONDecodeError) as err:
+            raise GitHubError(
+                f"run {run_id}'s {text_of(artifact, 'name')} is unreadable: {err}"
+            ) from err
+        checks = record.get("checks") if isinstance(record, dict) else None
+        if not isinstance(checks, dict):
+            raise GitHubError(f"run {run_id}'s {text_of(artifact, 'name')} holds no checks")
+        proven |= {str(name) for name, outcome in checks.items() if outcome in PROVEN_OUTCOMES}
     return proven
 
 
@@ -1982,7 +1999,7 @@ def _reuse_anchors(gh: GitHub, pr: _PrRuns, wanted: set[str]) -> dict[str, _Anch
         if pr.base not in _base_refs(run):
             continue
         head_sha = field_of(run, "head_sha", str)
-        passed = (_proven_checks(gh, pr.repo, head_sha, run_id) & wanted) - set(anchors)
+        passed = (_proven_checks(gh, pr.repo, run_id) & wanted) - set(anchors)
         if not passed:
             continue
         detect = next(

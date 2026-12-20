@@ -82,8 +82,6 @@ class Check:
     exclusive: bool = False
     # It depends on other tasks (a build chain), so it runs in the one shared nx run.
     chained: bool = False
-    # Host CPU tokens this task asks the governor to hold while it runs.
-    cpu: int = 1
 
     def runs_on(self, event: str, branch: str | None) -> bool:
         """Say whether it runs on this event and branch."""
@@ -145,7 +143,6 @@ class CiMetadata(TypedDict, total=False):
     reuse: bool
     runner: str
     fallback: str
-    cpu: int
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -201,7 +198,6 @@ def checks() -> dict[str, Check]:
                 fallback=ci.get("fallback"),
                 exclusive=spec.get("parallelism") is False,
                 chained=bool(spec.get("dependsOn")),
-                cpu=ci.get("cpu", 1),
             )
     return found
 
@@ -265,13 +261,11 @@ class TaskResult(TypedDict):
 
 # The nx task statuses that mean the check passed (a cache hit replays a pass).
 PASSED = frozenset({"success", "local-cache", "local-cache-kept-existing", "remote-cache"})
-# A CPU-slot prefix for a command that uses this many cores ([] off the box's governor).
-Wrap = Callable[[int], list[str]]
 # Called with each task's result the moment it has one.
 OnDone = Callable[[str, TaskResult], None]
 
 
-def run(tasks: list[str], parallel: int, wrap: Wrap, on_done: OnDone) -> bool:
+def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
     """Run exactly `tasks` through nx, hand each result to `on_done` as it lands; True when all pass.
 
     A task that writes tracked files runs first, alone. Build chains share one
@@ -290,17 +284,17 @@ def run(tasks: list[str], parallel: int, wrap: Wrap, on_done: OnDone) -> bool:
             on_done(task, result)
 
     # Lists, not generators: all() would stop running checks at the first red one.
-    outcomes = [_run_one(t, wrap, report, known[t].cpu) for t in exclusive]
+    outcomes = [_run_one(t, report) for t in exclusive]
     if chained:
-        outcomes.append(_run_many(chained, parallel, wrap, report))
+        outcomes.append(_run_many(chained, parallel, report))
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
-        outcomes += list(pool.map(lambda t: _run_one(t, wrap, report, known[t].cpu), alone))
+        outcomes += list(pool.map(lambda t: _run_one(t, report), alone))
     return all(outcomes)
 
 
-def _run_one(task: str, wrap: Wrap, report: OnDone, cpu: int = 1) -> bool:
+def _run_one(task: str, report: OnDone) -> bool:
     proc = subprocess.run(
-        [*wrap(cpu), "pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"],
+        ["pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"],
         cwd=REPO_ROOT,
         env={**os.environ, "NX_NO_CLOUD": "true"},
         stdout=subprocess.PIPE,
@@ -314,7 +308,7 @@ def _run_one(task: str, wrap: Wrap, report: OnDone, cpu: int = 1) -> bool:
     return proc.returncode == 0
 
 
-def _run_many(tasks: list[str], parallel: int, wrap: Wrap, report: OnDone) -> bool:
+def _run_many(tasks: list[str], parallel: int, report: OnDone) -> bool:
     """Run tasks in nx run-many calls; the nx-ci-status plugin hands back each task's result."""
     passed = True
     with tempfile.TemporaryDirectory() as scratch:
@@ -322,7 +316,7 @@ def _run_many(tasks: list[str], parallel: int, wrap: Wrap, report: OnDone) -> bo
             part = Path(scratch) / f"{index}.json"
             proc = subprocess.run(
                 [
-                    *wrap(parallel), "pnpm", "exec", "nx", "run-many",
+                    "pnpm", "exec", "nx", "run-many",
                     "-p", ",".join(projects), "-t", ",".join(targets),
                     # stream: static replays a task's output in one write that process.exit() truncates.
                     f"--parallel={parallel}", "--output-style=stream",

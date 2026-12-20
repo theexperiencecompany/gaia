@@ -32,7 +32,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PLAN_SCRIPT = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 REPORT_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_report.py"
-RUNNER_HOST_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "runner_host.py"
 GITHUB_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "github.py"
 
 
@@ -70,7 +69,6 @@ def _install(scripts: Path) -> None:
     lib = scripts / "lib"
     lib.mkdir(exist_ok=True)
     shutil.copy(REPORT_LIB, lib / "mutation_report.py")
-    shutil.copy(RUNNER_HOST_LIB, lib / "runner_host.py")
     shutil.copy(GITHUB_LIB, lib / "github.py")
 
 
@@ -292,8 +290,7 @@ def test_a_costly_diff_gets_as_many_shards_as_it_needs_to_fit_the_budget(
     harness: PlanRun,
 ) -> None:
     # PR #1799: 222 modules worth ~10,000 s were forced into six shards, and
-    # every shard ran past its 28-minute deadline. The count follows the cost,
-    # and shards past the wave queue behind max-parallel.
+    # every shard ran past its 28-minute deadline. The count follows the cost.
     mutants = int((SHARD_BUDGET_SECONDS / 3 - OVERHEAD) / UNIT_RATE) - 1  # three per shard
     entries = [_entry(f"app/m{i}.py", [UNIT_TEST], [i], mutants=mutants) for i in range(40)]
 
@@ -301,7 +298,7 @@ def test_a_costly_diff_gets_as_many_shards_as_it_needs_to_fit_the_budget(
 
     assert process.returncode == 0, process.stderr
     per_module = OVERHEAD + mutants * UNIT_RATE
-    assert MUTATION_WAVE < int(outputs["count"]) <= MAX_SHARDS
+    assert int(outputs["count"]) == math.ceil(len(entries) / 3)
     for group in _groups(outputs):
         assert len(group) * per_module <= SHARD_BUDGET_SECONDS
     assert "::warning::" not in process.stdout
@@ -940,3 +937,13 @@ def test_history_warns_and_plans_from_the_estimates_when_github_is_unreadable(
     assert done.returncode == 0, done.stderr
     assert asked == []
     assert "::warning::mutation history: the batch runs are unreadable" in done.stdout
+
+
+def test_every_shard_a_plan_makes_starts_at_once() -> None:
+    # ci.yml's max-parallel is the wave: below MAX_SHARDS, a costly plan's last
+    # shards waited behind the first (a p90 of 19 min on the old 20-job pool).
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text())
+
+    max_parallel = workflow["jobs"]["test-mutation"]["strategy"]["max-parallel"]
+
+    assert max_parallel == MUTATION_WAVE == MAX_SHARDS

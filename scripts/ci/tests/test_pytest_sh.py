@@ -36,8 +36,6 @@ def _repo(tmp_path: Path) -> Path:
         *VERDICT_FILES,
         "lib/log.sh",
         "lib/pinned-release.sh",
-        "lib/cpu-slots.sh",
-        "lib/runner-host.sh",
     ):
         shutil.copy(CI / name, scripts / name)
     tests = root / "apps" / "api" / "tests"

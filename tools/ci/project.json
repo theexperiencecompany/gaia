@@ -73,7 +73,8 @@
         "ci": {
           "job": "lint-node",
           "check": "circular",
-          "area": "node"
+          "area": "node",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -225,7 +226,8 @@
         "ci": {
           "job": "lint-node",
           "check": "package-hygiene",
-          "area": "node"
+          "area": "node",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -315,8 +317,7 @@
         "ci": {
           "job": "lint-python",
           "check": "custom-lints",
-          "area": "python",
-          "cpu": 8
+          "area": "python"
         }
       }
     },
@@ -876,7 +877,8 @@
         "ci": {
           "job": "lint-mixed",
           "check": "observability-evlog-tests",
-          "area": "contracts"
+          "area": "contracts",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -966,7 +968,8 @@
         "ci": {
           "job": "lint-mixed",
           "check": "wide-event-conformance",
-          "area": "contracts"
+          "area": "contracts",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -1012,8 +1015,7 @@
         "ci": {
           "job": "lint-mixed",
           "check": "harness-tests",
-          "area": "tests",
-          "cpu": 8
+          "area": "tests"
         }
       }
     },
@@ -1136,7 +1138,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "python-audit",
+          "job": "scan",
           "check": "import-cost",
           "area": "python",
           "events": ["merge_group", "push", "workflow_dispatch"]
@@ -1159,7 +1161,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "python-audit",
+          "job": "scan",
           "check": "pip-audit",
           "area": "security",
           "reuse": false,

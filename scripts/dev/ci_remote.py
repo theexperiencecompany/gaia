@@ -17,10 +17,10 @@ killing tests at the per-mutant cap (a re-run away from green) from the suite
 simply failing in the mutation workdir (a re-run away from the same assertion
 error). `--rerun-timeouts` acts on the first and refuses the other two.
 
-A grouped job (lint-node, lint-python, ...) posts each of its checks as a
-`ci / <area> / <check>` commit status linked to the job. Those statuses are
-read with the check runs, and a red one is listed under its red job rather than
-explained twice.
+A grouped job (lint-node, lint-python, ...) posts each of its checks that did
+not pass as a `ci / <area> / <check>` commit status linked to the job, the moment
+it fails. Those statuses are read with the check runs, and a red one is listed
+under its red job rather than explained twice.
 
 `--watch` polls until checks go terminal (bounded), printing transitions;
 a GitHub outage that outlasts lib/github.py's retries skips that poll, not the watch.
@@ -83,6 +83,8 @@ MAX_PARALLEL_FETCHES = 8
 TRUNK = "master"
 VERDICT_RELIST_ATTEMPTS = 3
 VERDICT_PREFIX = "verdict-"
+# A lane the gate does not wait on (the browser slice) uploads under this one instead.
+ADVISORY_VERDICT_PREFIX = "advisory-verdict-"
 FALLBACK_TAIL_LINES = 40  # kept in --json; the human render shows the last SHOWN_TAIL_LINES
 SHOWN_TAIL_LINES = 20
 DETAIL_PREVIEW_LINES = 3
@@ -152,11 +154,6 @@ PYTEST_TIMEOUT_RE = re.compile(r"Timeout >\d+(?:\.\d+)?s")
 PART_LINE_RE = re.compile(r"(?:\s*\n)*part (?P<part>\d+/\d+), ")
 # A module outcome that is a test weakness, not an infrastructure casualty.
 MUTATION_WEAKNESS = ("survivors", "gap")
-RUNNER_HEALTH_TIMEOUT_S = 20
-# Load per thread past which the box is thrashing rather than working. The
-# 15-min average was measured at ~18.5 on 16 threads (2.3x) while the same PR
-# took 11.3 min loaded against 3.6 min idle; 1.5x is the shoulder before that.
-OVERSUBSCRIBED_LOAD_RATIO = 1.5
 GREPTILE_SCORE_RE = re.compile(r"Confidence Score:\s*(\d+)\s*/\s*(\d+)")
 GREPTILE_COMMIT_RE = re.compile(r"Last reviewed commit:.*?\]\((\S*?/commit/([0-9a-f]{7,40}))\)")
 
@@ -565,8 +562,16 @@ def normalize(runs: list[dict], gate: MergeGate) -> list[Check]:
 # ----------------------------------------------------------------------------- verdicts
 
 
+def verdict_stem(artifact: str) -> str | None:
+    """Return a verdict artifact's lane part, or None for any other artifact."""
+    for prefix in (VERDICT_PREFIX, ADVISORY_VERDICT_PREFIX):
+        if artifact.startswith(prefix):
+            return artifact[len(prefix) :]
+    return None
+
+
 def fetch_run_verdicts(repo: Repo, run_id: int) -> list[Verdict]:
-    """Every `verdict-*` artifact on a run, unzipped and parsed.
+    """Every `verdict-*` and `advisory-verdict-*` artifact on a run, unzipped and parsed.
 
     Artifacts are downloadable while the run is still in progress — unlike job
     logs, which only materialise once the whole run completes.
@@ -577,7 +582,7 @@ def fetch_run_verdicts(repo: Repo, run_id: int) -> list[Verdict]:
         wanted = [
             a
             for a in run_artifacts(repo, run_id)
-            if a.get("name", "").startswith(VERDICT_PREFIX) and not a.get("expired")
+            if verdict_stem(a.get("name", "")) is not None and not a.get("expired")
         ]
         with ThreadPoolExecutor(max_workers=MAX_PARALLEL_FETCHES) as pool:
             fetched = list(pool.map(lambda a: cached_artifact(repo, a["id"]), wanted))
@@ -661,7 +666,7 @@ def matrix_index(check_name: str) -> int | None:
 
 def artifact_index(artifact: str) -> tuple[str, int] | None:
     """Split `verdict-test-mutation-2` into ("test-mutation", 2)."""
-    stem = artifact[len(VERDICT_PREFIX) :]
+    stem = verdict_stem(artifact) or ""
     match = ARTIFACT_INDEX_RE.search(stem)
     return (stem[: match.start()], int(match.group(1))) if match else None
 
@@ -694,7 +699,7 @@ def verdict_matches(verdict: Verdict, check_name: str) -> bool:
     target = slug(check_name)
     candidates = (
         slug(verdict.get("lane", "")),
-        slug(verdict.get("artifact", "")[len(VERDICT_PREFIX) :]),
+        slug(verdict_stem(verdict.get("artifact", "")) or ""),
     )
     if any(c and (target == c or target.startswith(f"{c}-")) for c in candidates):
         return True
@@ -1203,59 +1208,6 @@ def build_stack(repo: Repo, payload: dict) -> list[StackRow]:
     return rows
 
 
-# -------------------------------------------------------------------------- runner health
-
-
-def runner_health() -> dict | None:
-    """Ask the box what it is doing, when this IS the box. None everywhere else.
-
-    A queued lane looks identical whether the host is thrashing or the GitHub
-    pool is simply full, and the two have opposite fixes. Silent off the box:
-    a laptop's load average says nothing about CI.
-    """
-    script = Path(__file__).resolve().parents[1] / "ci" / "runner.py"
-    if not script.exists():
-        return None
-    try:
-        proc = subprocess.run(
-            [sys.executable, str(script), "health"],
-            capture_output=True,
-            text=True,
-            timeout=RUNNER_HEALTH_TIMEOUT_S,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if proc.returncode != 0:
-        return None
-    try:
-        health = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return None
-    return health if health.get("is_runner_host") else None
-
-
-def health_line(health: dict) -> str:
-    """One line naming which of the two queueing causes this box is in."""
-    threads = health["threads"] or 1
-    load = health["loadavg"]["1m"]
-    slots = health["cpu_slots"]
-    listeners = health["listeners"]
-    procs = health["processes"]
-    if load > threads * OVERSUBSCRIBED_LOAD_RATIO:
-        verdict = "BOX OVERSUBSCRIBED"
-    elif listeners["online"] and not listeners["idle"]:
-        verdict = "GITHUB POOL SATURATED — every listener is busy"
-    else:
-        verdict = "box has headroom"
-    return (
-        f"BOX: {verdict} | load {load}/{health['loadavg']['5m']}/{health['loadavg']['15m']} "
-        f"on {threads} threads | cpu slots {slots['held']}/{slots['total']} held | "
-        f"listeners {listeners['idle']} idle of {listeners['online']} online | "
-        f"{procs['mutmut']} mutmut, {procs['pytest']} pytest"
-    )
-
-
 # ---------------------------------------------------------------------------- rendering
 
 
@@ -1537,8 +1489,6 @@ def collect_advice(report: dict, branch: str) -> list[str]:
 
 def render(report: dict, verbose: bool) -> None:
     header(report)
-    if report["runner_health"]:
-        print(f"  {health_line(report['runner_health'])}")
     print()
     render_failures(report, verbose)
     render_pending(report)
@@ -1652,7 +1602,6 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
         "fallback_tails": tails,
         "sources": sources,
         "stack": stack_rows,
-        "runner_health": runner_health(),
         "unresolved_thread_count": unresolved,
         "thread_count_total": thread_total,
         "threads_truncated": thread_total > 100,
