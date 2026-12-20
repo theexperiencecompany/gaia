@@ -234,6 +234,18 @@ APPROVAL_TICKET_CONTEXT_KEY: Final = "approval_ticket"
 #: The most open items an agent's context lists; the rest are counted.
 OPEN_ITEMS_SHOWN = 10
 
+# An outside app's ask (services/hil/connected_app.py): the owner its ledger row names, so
+# a decision on it wakes no GAIA run (the app redeems it on its next call), and the chat it
+# is asked in.
+CONNECTED_APP_OWNER: Final = "connected_app"
+CONNECTED_APPS_CONVERSATION_TITLE = "Connected apps"
+CONNECTED_APPS_CHAT_OPENING = (
+    "Apps you connect to GAIA ask here before they do something that needs your approval."
+)
+# How long a denied or expired ask keeps answering the app's identical calls after it
+# ended, so a retry loop hears the user's no; a call made after that asks them again.
+CONNECTED_APP_REFUSAL_WINDOW = timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
+
 # How long a decision's hand-off to the waiting work may take before the sweeper
 # treats it as failed and carries the logged decision out again.
 DECISION_HANDOFF_LEASE = timedelta(minutes=2)
@@ -280,9 +292,6 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
 APPROVAL_REQUEST_TOOL_NAME = "approval_request"
 APPROVAL_TOOL_CATEGORY = "hil"
 
-# A read-only run (configurable read_only) may call a tool only when it is read-only: its
-# own metadata says so (MCP readOnlyHint, Composio tags), or, when the metadata is silent,
-# no write-intent token appears and a cheap model finds no side effect (hil/read_only.py).
 MCP_READ_ONLY_HINT: Final[str] = "readOnlyHint"
 MCP_DESTRUCTIVE_HINT: Final[str] = "destructiveHint"
 #: Key under a tool's metadata where the Composio tags of its slug are stashed.
@@ -417,6 +426,8 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
 
 #: The background unit of work an approval parks, which its verdict wakes.
 BackgroundOwner = Literal["todo", "workflow"]
+#: Who owns a ledger ask: a background unit of work, or an outside app's grant (CONNECTED_APP_OWNER).
+LedgerOwner = BackgroundOwner | Literal["connected_app"]
 
 
 class PermissionScope(StrEnum):

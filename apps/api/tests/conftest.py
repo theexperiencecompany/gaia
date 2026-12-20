@@ -48,8 +48,9 @@ import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side e
 # Imported after the env setup above: document models extend StoredDocument,
 # pulling in app.config.settings which instantiates settings at import
 # time; without ENV set first it boots as production and fails.
+from app.agents.tools.core.registry import init_tool_registry
 from app.config.posthog import init_posthog
-from app.core.lazy_loader import MissingKeyStrategy, providers
+from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry, providers
 from app.db.redis import redis_cache
 from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
@@ -384,6 +385,14 @@ def onboarding_finish_on_link() -> Iterator[AsyncMock]:
         "app.services.platform_link_completion.complete_onboarding_on_platform_link", AsyncMock()
     ) as finish:
         yield finish
+
+
+@pytest.fixture
+def no_stored_home_timezone() -> Iterator[AsyncMock]:
+    with patch(
+        "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)
+    ) as lookup:
+        yield lookup
 
 
 @pytest.fixture
@@ -790,6 +799,20 @@ def free_plan() -> Iterator[MagicMock]:
         return_value=PlanType.FREE,
     ) as mocked:
         yield mocked
+
+
+@pytest.fixture
+def real_tool_registry() -> ProviderRegistry:
+    """Register the real global ToolRegistry provider (in-process only, no pgvector/network).
+
+    format_tool_call_entry needs get_tool_registry() registered to resolve a
+    streamed tool call's category. The provider registry is a process-wide
+    singleton with no reset between tests, so registration happens once and is
+    reused exactly as in a running app.
+    """
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    return providers
 
 
 @pytest.fixture

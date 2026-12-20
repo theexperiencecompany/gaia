@@ -17,12 +17,15 @@ from langgraph.types import StreamMode
 import pytest
 
 from app.agents.tools.execute import dispatch as dispatch_module
-from app.agents.tools.execute.dispatch import ToolExecutionResult, dispatch_tool
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.models.conversation_log_models import ApprovalDecided
+from app.models.execute_models import AllowedEffect, Exposure
 from app.services.hil import ledger_decide
 from shared.py.approvals import ActionResult, ApprovalOutcome
+
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CARD_FRAME = {"integration_connection_required": {"integration_id": "gmail"}}
@@ -48,7 +51,11 @@ class _State(TypedDict):
 async def _redeem_node(state: _State, config: RunnableConfig) -> _State:
     del state
     result = await dispatch_tool(
-        user_id=USER_ID, tool_name="approve", data={"id": "ap_card"}, config=config
+        user_id=USER_ID,
+        tool_name="approve",
+        data={"id": "ap_card"},
+        config=config,
+        space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
     )
     return {"result": result}
 

@@ -366,7 +366,7 @@ class TestAutoBind:
 
         self._patch_registries(monkeypatch, _split_registry(known, integration))
         monkeypatch.setattr(
-            "app.agents.tools.core.retrieval._resolve_for_retrieval",
+            "app.agents.tools.core.retrieval.find_tool",
             AsyncMock(side_effect=lambda _u, n: _resolved_tool(n)),
         )
 
@@ -391,7 +391,7 @@ class TestAutoBind:
             monkeypatch, _split_registry({"GMAIL_FETCH_MESSAGES"}, {"GMAIL_FETCH_MESSAGES"})
         )
         monkeypatch.setattr(
-            "app.agents.tools.core.retrieval._resolve_for_retrieval",
+            "app.agents.tools.core.retrieval.find_tool",
             AsyncMock(side_effect=lambda _u, n: _resolved_tool(n)),
         )
 
@@ -420,7 +420,7 @@ class TestAutoBind:
             monkeypatch, _split_registry({"GMAIL_FETCH_MESSAGES"}, {"GMAIL_FETCH_MESSAGES"})
         )
         monkeypatch.setattr(
-            "app.agents.tools.core.retrieval._resolve_for_retrieval",
+            "app.agents.tools.core.retrieval.find_tool",
             AsyncMock(return_value=None),
         )
 

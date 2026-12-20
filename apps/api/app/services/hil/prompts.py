@@ -286,12 +286,6 @@ GATE_ERROR_TEMPLATE = (
     "error prevented the action and they can retry."
 )
 
-# A read-only run (a brief scout) called a tool not classified read-only.
-READ_ONLY_REFUSAL_TEMPLATE = (
-    "`{tool}` was refused: this run may only read, and the tool is not classified "
-    "read-only. Nothing was performed. Do not retry it; use a tool that only reads."
-)
-
 # A todo that only reads from apps refuses their writes; GAIA's own tools (canvas, memory) still run.
 APPS_READ_ONLY_REFUSAL_TEMPLATE = (
     "`{tool}` was refused: this todo may only read from the user's apps, and the tool is not "

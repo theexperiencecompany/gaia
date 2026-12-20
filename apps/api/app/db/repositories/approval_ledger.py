@@ -10,14 +10,14 @@ a concurrent second insert do nothing, and that caller reads the winner's id. Qu
 would double-insert under races and an approve-all would double-execute.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from pydantic import JsonValue
 from sqlalchemy import ColumnElement, or_, update as sql_update
 
-from app.constants.hil import BackgroundOwner
+from app.constants.hil import BackgroundOwner, LedgerOwner
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
 from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow
@@ -236,6 +236,18 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         """Every approval the user was asked, oldest first, whatever they answered."""
         return await self._find(ApprovalLedgerRow.user_id == user_id, sort=_OLDEST_FIRST)
 
+    async def list_pending_for_owner(
+        self, user_id: str, owner_run_type: LedgerOwner, owner_id: str
+    ) -> list[ApprovalLedgerDocument]:
+        """Every approval one owner of the user's still waits on, oldest first."""
+        return await self._find(
+            ApprovalLedgerRow.owner_run_type == owner_run_type,
+            ApprovalLedgerRow.owner_id == owner_id,
+            ApprovalLedgerRow.user_id == user_id,
+            ApprovalLedgerRow.outcome.is_(None),
+            sort=_OLDEST_FIRST,
+        )
+
     async def list_pending_for_tool(self, tool_name: str) -> list[ApprovalLedgerDocument]:
         """Every undecided approval of one tool, across all users, oldest first."""
         return await self._find(
@@ -244,14 +256,14 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             sort=_OLDEST_FIRST,
         )
 
-    async def find_latest_denied(
-        self, fingerprint: str, conversation_id: str
+    async def find_latest_ended(
+        self, fingerprint: str, conversation_id: str, outcomes: Collection[ApprovalOutcome]
     ) -> ApprovalLedgerDocument | None:
-        """Return the newest denied row for reject-memory context, or None."""
+        """Return the newest row for a fingerprint that ended in one of outcomes, or None."""
         return await self._find_one(
             ApprovalLedgerRow.conversation_id == conversation_id,
             ApprovalLedgerRow.fingerprint == fingerprint,
-            ApprovalLedgerRow.outcome == ApprovalOutcome.DENIED.value,
+            ApprovalLedgerRow.outcome.in_([outcome.value for outcome in outcomes]),
             sort=_NEWEST_FIRST,
         )
 

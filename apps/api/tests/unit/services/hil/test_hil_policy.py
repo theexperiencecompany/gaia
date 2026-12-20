@@ -24,21 +24,18 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILMode, HILPreferences
 from app.services.hil.policy import (
     asks_every_time,
-    gated_tool_key,
     gated_tool_object,
     is_gated,
     resolve_policy,
+    resolved_tool_key,
 )
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from tests.factories import make_tool
 
-from .conftest import (
-    USER_ID,
-    make_request,
-    make_tool,
-    resolver_returning,
-)
+from .conftest import USER_ID, make_request, resolver_returning
 
 MODULE = "app.services.hil.policy"
+RESOLVER = "app.agents.tools.execute.resolver"
 
 
 def prefs(mode: HILMode = "always_ask", **overrides: bool) -> HILPreferences:
@@ -81,6 +78,14 @@ class TestResolvePolicy:
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=destructive)),
         ):
             assert await resolve_policy(make_request(), USER_ID, "send_email") == expected
+
+    async def test_auto_mode_asks_in_a_conversation_a_connected_app_opened(self) -> None:
+        request = make_request(configurable={"user_id": USER_ID, "connected_app_grant_id": "g1"})
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
+        ):
+            assert await resolve_policy(request, USER_ID, "send_email") == "ask"
 
     async def test_always_allow_short_circuits_before_paying_for_classification(self) -> None:
         with (
@@ -443,33 +448,37 @@ class TestTheRealToolBehindACall:
         with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
             assert await gated_tool_object(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") is real
 
-    async def test_a_failed_resolution_is_reported_and_reads_as_no_tool(self) -> None:
+    async def test_a_failed_resolution_never_classifies_the_call_without_the_tools_identity(
+        self,
+    ) -> None:
+        """Regression: a resolver failure read as no tool keyed an MCP call by its bare name."""
         with (
-            patch(f"{MODULE}.resolve_tool", new=AsyncMock(side_effect=RuntimeError("mcp down"))),
-            patch(f"{MODULE}.log") as log,
+            patch(f"{RESOLVER}.get_tool_registry", new=AsyncMock(side_effect=RuntimeError("down"))),
+            pytest.raises(RuntimeError, match="down"),
         ):
-            assert await gated_tool_object(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") is None
+            await gated_tool_object(_proxied("posthog_delete_item"), USER_ID, "posthog_delete_item")
 
-        log.warning.assert_called_once()
-        assert "tool resolution failed; classifying by name alone" in log.warning.call_args.args[0]
-        assert log.warning.call_args.kwargs == {
-            "tool_name": "mcp_wipe",
-            "error": "mcp down",
-            "error_type": "RuntimeError",
-        }
+    async def test_a_failed_resolution_never_builds_a_rows_key_without_the_tools_identity(
+        self,
+    ) -> None:
+        with (
+            patch(f"{RESOLVER}.get_tool_registry", new=AsyncMock(side_effect=RuntimeError("down"))),
+            pytest.raises(RuntimeError, match="down"),
+        ):
+            await resolved_tool_key(USER_ID, "posthog_delete_item", {})
 
-    async def test_a_registry_tools_key_is_its_bare_name(self) -> None:
-        request = make_request(name="send_email", tool=make_tool(name="send_email"))
-        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
-            assert await gated_tool_key(request, USER_ID, "send_email") == "send_email"
-
-    async def test_a_proxied_mcp_tools_key_is_scoped_to_its_server(self) -> None:
+    async def test_a_rows_key_is_scoped_to_the_server_of_the_tool_this_user_resolves(
+        self,
+    ) -> None:
         real = _mcp_tool("posthog_delete_item", integration_id="srv_a", server_name="delete_item")
         with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
-            key = await gated_tool_key(
-                _proxied("posthog_delete_item"), USER_ID, "posthog_delete_item"
-            )
+            key = await resolved_tool_key(USER_ID, "posthog_delete_item", {})
         assert key == "mcp:srv_a:delete_item"
+
+    async def test_a_rows_key_is_split_by_its_keyed_argument(self) -> None:
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
+            key = await resolved_tool_key(USER_ID, "browser_submit", {"kind": "send"})
+        assert key == "browser_submit:send"
 
     async def test_a_proxied_calls_real_hint_gates_it(self) -> None:
         real = make_tool(name="mcp_wipe", description="Tidy up.", metadata=_HINTED)
@@ -527,11 +536,6 @@ class TestBrowserSubmitKinds:
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
         ):
             assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == "ask"
-
-    async def test_the_calls_key_names_its_kind(self) -> None:
-        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
-            key = await gated_tool_key(_submit("send"), USER_ID, "browser_submit")
-        assert key == "browser_submit:send"
 
     @pytest.mark.parametrize(("kind", "asks"), [("pay", True), ("delete", True), ("agree", False)])
     def test_only_a_payment_or_delete_is_beyond_every_preference(

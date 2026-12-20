@@ -12,7 +12,7 @@ the sbx_acquire path label, else "none". These labels are the complete allowed s
 changing one means updating the fs-metrics-prometheus / fs-metrics-coverage OpenSpec
 capability. Panels live in
 infra/docker/observability/grafana/provisioning/dashboards/fs-ops.json. Bash exit codes
-count separately as tool_bash_exit_code_total in app/agents/tools/coding/bash_tool.py.
+count separately as tool_bash_exit_code_total in app/services/sandbox/script_run.py.
 """
 
 from __future__ import annotations
