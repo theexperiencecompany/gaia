@@ -13,16 +13,16 @@ from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
 from app.models.brief_view_models import BriefCard
 from app.models.chat_models import SystemPurpose
-from app.models.conversation_log_models import Notice
-from app.models.conversation_models import ConversationDocument, SystemConversationCreated
-from app.services.briefing import conversation
+from app.models.conversation_log_models import Entry, Notice
+from app.models.conversation_models import ConversationDocument
+from app.services import conversation_service
 from app.services.briefing.conversation import post_brief_message
+from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from shared.py.conversation_wire import ToolDataEntry
 
 NOW = datetime(2026, 11, 12, 6, 0, tzinfo=UTC)
 EXISTING = "conv-briefings"
-CREATED = "conv-new"
 CARD = BriefCard(
     briefing_id="brief-1",
     date=date(2026, 11, 12),
@@ -62,16 +62,15 @@ def find() -> Iterator[AsyncMock]:
 
 @pytest.fixture
 def create() -> Iterator[AsyncMock]:
-    created = SystemConversationCreated(
-        conversation_id=CREATED,
-        user_id=USER,
-        description="Briefings",
-        system_purpose=SystemPurpose.BRIEFING,
-        createdAt=NOW.isoformat(),
-        detail="System conversation created successfully",
-    )
+    """Open a new conversation in the runtime's log alone: its head lives in Postgres."""
+
+    async def _open(
+        ports: RuntimePorts, document: ConversationDocument, entry: Entry, workflow_id: None
+    ) -> Appended:
+        return await ports.log.append(document.conversation_id, document.user_id, entry)
+
     with patch.object(
-        conversation, "create_system_conversation", AsyncMock(return_value=created)
+        conversation_service, "_open_with_first_entry", AsyncMock(side_effect=_open)
     ) as create:
         yield create
 
@@ -131,5 +130,7 @@ async def test_a_user_with_no_briefings_conversation_gets_one_and_the_brief_land
 
     await post_brief_message(USER, "brief-1", "Two things wait on you.", None)
 
-    create.assert_awaited_once_with(USER, "Briefings", SystemPurpose.BRIEFING)
-    assert [n.id for n in await _notices(runtime, CREATED)] == ["brief:brief-1"]
+    document = create.await_args.args[1]
+    assert (document.description, document.system_purpose) == ("Briefings", SystemPurpose.BRIEFING)
+    # Created with the brief as its first entry, never as an empty chat.
+    assert [n.id for n in await _notices(runtime, document.conversation_id)] == ["brief:brief-1"]

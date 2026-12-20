@@ -7,25 +7,12 @@ from app.models.brief_view_models import BriefCard
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice
 from app.models.tool_card_registry import tool_card_data
-from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
-from app.services.conversation_service import create_system_conversation
+from app.services.conversation_service import SystemChat, log_in_system_conversation
 from shared.py.conversation_wire import ToolDataEntry
 
 BRIEFING_CONVERSATION_TITLE = "Briefings"
 BRIEFING_TOOL_NAME = "briefing_data"
-
-
-async def _briefing_conversation_id(user_id: str) -> str:
-    existing = await conversation_repository.find_system_conversation(
-        user_id, SystemPurpose.BRIEFING
-    )
-    if existing is not None:
-        return existing.conversation_id
-    created = await create_system_conversation(
-        user_id, BRIEFING_CONVERSATION_TITLE, SystemPurpose.BRIEFING
-    )
-    return created.conversation_id
 
 
 async def post_brief_message(
@@ -52,4 +39,13 @@ async def post_brief_message(
         origin=f"brief {briefing_id}",
         tool_data=tool_data,
     )
-    await accept(runtime_ports(), await _briefing_conversation_id(user_id), user_id, notice)
+    existing = await conversation_repository.find_system_conversation(
+        user_id, SystemPurpose.BRIEFING
+    )
+    chat = SystemChat(
+        user_id,
+        BRIEFING_CONVERSATION_TITLE,
+        SystemPurpose.BRIEFING,
+        existing.conversation_id if existing else None,
+    )
+    await log_in_system_conversation(runtime_ports(), chat, notice)

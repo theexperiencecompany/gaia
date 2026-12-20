@@ -2588,8 +2588,8 @@ def _replay_seams(rig: Rig, replay: _GatedReplay) -> Iterator[None]:
     """Replay against the rig's conversation; the tools answer through replay, the narration says Two sent."""
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(playbook_runner, "_replay_call", replay.call),
@@ -2663,8 +2663,8 @@ async def _fire_rig(
     notified = AsyncMock()
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(workflow_tasks, "_notify_run_finished", notified),
@@ -2808,7 +2808,7 @@ async def test_a_fire_during_a_users_chat_turn_is_answered_after_it_never_merged
             await appended.wait()
 
         model._during[0] = fire_mid_chat
-        with patch.object(workflow_tasks, "accept", accept_and_say):
+        with patch.object(conversation_service, "accept", accept_and_say):
             await rig.send("m1", "what time is it?")
             await model.entered(0).wait()
             await appended.wait()
