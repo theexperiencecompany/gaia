@@ -82,6 +82,8 @@ class Check:
     exclusive: bool = False
     # It depends on other tasks (a build chain), so it runs in the one shared nx run.
     chained: bool = False
+    # Its target runs a command (not nx:noop), so ci:local can run it where CI runs a step.
+    command: bool = True
 
     def runs_on(self, event: str, branch: str | None) -> bool:
         """Say whether it runs on this event and branch."""
@@ -150,6 +152,7 @@ class TargetMetadata(TypedDict, total=False):
 
 
 class Target(TypedDict, total=False):
+    executor: str
     options: dict[str, str]
     metadata: TargetMetadata
     parallelism: bool
@@ -198,6 +201,7 @@ def checks() -> dict[str, Check]:
                 fallback=ci.get("fallback"),
                 exclusive=spec.get("parallelism") is False,
                 chained=bool(spec.get("dependsOn")),
+                command=spec.get("executor") != "nx:noop",
             )
     return found
 
