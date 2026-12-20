@@ -13,7 +13,7 @@ vi.mock("@/components/browser/RecapSlideshow", () => ({
   RecapSlideshow: () => <div data-testid="slideshow" />,
 }));
 vi.mock("@/features/chat/components/bubbles/bot/SearchedImageDialog", () => ({
-  default: () => null,
+  default: () => <div data-testid="image-dialog" />,
 }));
 
 const GONE = "This recap is no longer available";
@@ -40,6 +40,7 @@ describe("RecapPage", () => {
 
     await waitFor(() => expect(screen.getByText(GONE)).toBeTruthy());
     expect(screen.queryByTestId("slideshow")).toBeNull();
+    expect(screen.queryByTestId("image-dialog")).toBeNull();
   });
 
   it("shows the slideshow for a recap that loads", async () => {
@@ -50,5 +51,6 @@ describe("RecapPage", () => {
     renderPage(new QueryClient());
 
     await waitFor(() => expect(screen.getByTestId("slideshow")).toBeTruthy());
+    expect(screen.getByTestId("image-dialog")).toBeTruthy();
   });
 });

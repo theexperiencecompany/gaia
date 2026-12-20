@@ -72,7 +72,7 @@ export function RecapPage({ code }: { code: string }) {
           )}
         </div>
       </main>
-      <SearchedImageDialog />
+      {!isGone && <SearchedImageDialog />}
     </div>
   );
 }
