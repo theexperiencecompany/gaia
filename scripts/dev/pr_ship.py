@@ -34,7 +34,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gaia_gh import eprint, exit_code, parse_repo
-from lib.github import GitHub, GitHubError, field_of
+from lib.github import GitHub, GitHubError, Json, field_of
 from pr_comments import fetch_threads
 from pr_conflicts import BASE_BRANCH, git
 
@@ -53,7 +53,8 @@ GH_STACK_REBASE_CONFLICT = 3
 PR_QUERY = """
 query($owner:String!,$name:String!,$number:Int!){
   repository(owner:$owner,name:$name){ pullRequest(number:$number){
-    number url title body state isDraft headRefName baseRefName changedFiles stack{ number }
+    number url title body state isDraft headRefName baseRefName changedFiles
+    stack{ number entries(first: 100){ nodes{ pullRequest{ number state } } } }
   } } }
 """
 
@@ -79,6 +80,8 @@ class PrState:
     changed_files: int
     in_stack: bool
     unresolved_threads: int
+    # The other open PRs of its native gh stack: GitHub's stack merge needs every one mergeable.
+    stack_members: tuple[int, ...] = ()
 
     @property
     def stacked(self) -> bool:
@@ -117,7 +120,20 @@ def read_pr(repo: Repo, number: int) -> PrState:
         changed_files=field_of(pr, "changedFiles", int),
         in_stack=isinstance(pr.get("stack"), dict),
         unresolved_threads=sum(1 for thread in threads if not thread.get("isResolved")),
+        stack_members=open_stack_members(pr, number),
     )
+
+
+def open_stack_members(pr: Json, number: int) -> tuple[int, ...]:
+    stack = pr.get("stack")
+    if not isinstance(stack, dict):
+        return ()
+    members = []
+    for entry in field_of(field_of(stack, "entries", dict), "nodes", list):
+        member = field_of(entry, "pullRequest", dict)
+        if field_of(member, "state", str) == "OPEN" and field_of(member, "number", int) != number:
+            members.append(field_of(member, "number", int))
+    return tuple(members)
 
 
 def refuse_unshippable(pr: PrState) -> None:
@@ -136,9 +152,11 @@ def refuse_unshippable(pr: PrState) -> None:
             f"(`type(scope): subject`), which master's ruleset requires"
         )
     if pr.changed_files > MAX_FILES:
-        raise ShipError(
-            f"#{pr.number} changes {pr.changed_files} files (max {MAX_FILES}); "
-            f"split it into a stack with gh stack"
+        print(
+            f"pr:ship: warning: #{pr.number} changes {pr.changed_files} files; a stack of PRs under "
+            f"{MAX_FILES} files each lands, reviews and reverts more safely (gh stack)",
+            file=sys.stderr,
+            flush=True,
         )
 
 
@@ -248,8 +266,12 @@ def ship_one(repo: Repo, pr: PrState, cwd: str | None = None) -> None:
 def ship(repo: Repo, numbers: list[int], cwd: str | None = None) -> None:
     prs = [read_pr(repo, number) for number in numbers]
     # Every PR is checked before any is touched, so a refusal on the last one costs nothing.
+    # A stack lands through GitHub's stack merge, which refuses the whole stack when any
+    # member is not mergeable (an unresolved thread on #2316 sank #2319's landed batch).
     for pr in prs:
         refuse_unshippable(pr)
+        for member in pr.stack_members:
+            refuse_unshippable(read_pr(repo, member))
     for pr in prs:
         ship_one(repo, pr, cwd)
         print(f"queued: {pr.url} — dashboard {repo.dashboard(pr.number)}", flush=True)
