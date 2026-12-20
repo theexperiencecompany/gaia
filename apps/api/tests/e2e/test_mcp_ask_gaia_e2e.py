@@ -166,13 +166,21 @@ class TestAnAppAsksGaia:
             mcp_client_session(grant) as session,
         ):
             started = perf_counter()
-            answer = _answer(await session.call_tool("ask_gaia", {"message": ASK}))
+            asked = _answer(await session.call_tool("ask_gaia", {"message": ASK}))
             took = perf_counter() - started
+            # Whether the work has reached its gate when the wait ends is the runner's speed, not GAIA's.
+            await drain_background_runs()
+            answer = _answer(
+                await session.call_tool(
+                    "ask_gaia_status",
+                    {"conversation_id": asked["conversation_id"], "seq": asked["seq"]},
+                )
+            )
 
         [approval] = answer["approvals"]
         row = await approval_ledger_repository.get_by_approval_id(approval["approval_id"])
         assert row is not None
-        assert answer["status"] == "pending"
+        assert (asked["status"], answer["status"]) == ("pending", "pending")
         assert approval["url"] == FILE_LINKS.conversation_page(answer["conversation_id"])
         # Work parked on an approval never settles, so the ask holds the app for the whole wait.
         assert took >= APPROVAL_WAIT_SECONDS
