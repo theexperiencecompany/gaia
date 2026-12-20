@@ -328,10 +328,10 @@
       ],
       "metadata": {
         "ci": {
-          "label": "shipping",
           "job": "test-python",
           "check": null,
-          "area": null
+          "area": null,
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },

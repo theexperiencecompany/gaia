@@ -191,8 +191,7 @@ def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
         assert check.runs_on("merge_group", None), check.task
     for name in ("python-audit", "scan"):
         assert f"contains(fromJSON(needs.detect.outputs.jobs), '{name}')" in jobs[name]["if"]
-    # Mutation is in both tiers: a survivor found only in the queue ejects the
-    # group and costs a fix round.
+    # Mutation plans in the batch only (test-mutation's events), from the batch's diff.
     (plan,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "plan"]
     assert "tier" not in plan["if"]
     (tier,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "tier"]
@@ -288,33 +287,32 @@ def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
         assert str(step["run"]).endswith(" $NO_POST"), step["name"]
 
 
-# Run on a PR only once it ships (`shipping`): the checks one PR is most likely to break.
-SHIP_ONLY = {"test-mutation", "test-python", "ts-build-test"}
 # Never on a PR: slow, rarely broken by one PR, and the merge-queue batch runs them anyway.
-BATCH_ONLY = {"desktop-build", "e2e-agentic", "web-build"}
+BATCH_ONLY = {
+    "desktop-build",
+    "e2e-agentic",
+    "test-mutation",
+    "test-python",
+    "ts-build-test",
+    "web-build",
+}
 
 
-def test_a_pr_push_runs_lint_and_types_shipping_adds_the_unit_tests_and_the_batch_the_rest() -> (
-    None
-):
-    """Pushes were 68% of CI minutes after the gitea-mq switch; ship then repeated the batch's slow checks."""
+def test_a_pr_push_runs_lint_and_types_and_the_batch_runs_the_tests_mutation_and_the_rest() -> None:
+    """Pushes were 68% of CI minutes after the gitea-mq switch; shipping then repeated the batch's slow checks."""
     known = nx_affected.checks()
     every = nx_affected.Selection({task: [] for task in known})
 
-    def jobs(event: str, labels: frozenset[str] | None) -> set[str]:
-        return set(json.loads(nx_affected.outputs(every, event, None, "fast", labels)["jobs"]))
+    def jobs(event: str) -> set[str]:
+        return set(json.loads(nx_affected.outputs(every, event, None, "fast")["jobs"]))
 
-    writing = jobs("pull_request", frozenset())
-    shipping = jobs("pull_request", frozenset({"shipping"}))
-    queue = jobs("merge_group", None)
-    assert not writing & (SHIP_ONLY | BATCH_ONLY)
-    assert {"lint-node", "lint-python", "lint-mixed"} <= writing
-    assert shipping >= SHIP_ONLY
-    assert not shipping & BATCH_ONLY
-    assert (SHIP_ONLY - {"test-mutation"}) | BATCH_ONLY <= queue
+    assert not jobs("pull_request") & BATCH_ONLY
+    assert {"lint-node", "lint-python", "lint-mixed"} <= jobs("pull_request")
+    assert jobs("merge_group") >= BATCH_ONLY
+    assert {"test-mutation", "test-python", "ts-build-test"} <= jobs("workflow_dispatch")
 
 
-def test_the_test_and_bundle_jobs_follow_the_label_aware_job_list(workflow: Workflow) -> None:
+def test_the_test_and_bundle_jobs_follow_the_event_aware_job_list(workflow: Workflow) -> None:
     jobs = workflow["jobs"]
     for name in ("test-python", "obscura-bin"):
         assert "contains(fromJSON(needs.detect.outputs.jobs), 'test-python')" in jobs[name]["if"], (

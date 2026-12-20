@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """mise pr:ship <PR> [<PR> ...] — hand PRs to gitea-mq, the merge queue that lands them on master.
 
-gitea-mq enqueues a PR when it carries the `merge-queue` label, waits for the PR's own
-required checks, tests up to five queued PRs together on a batch branch and fast-forwards
-master to it, so a PR's branch commits land as they are. An ejected PR gets a comment from
-gitea-mq. Each PR is refused when it is not open, a draft, has unresolved review threads,
-a title the master ruleset rejects, or more than MAX_FILES changed files. Then:
+gitea-mq enqueues a PR when it carries the `merge-queue` label, tests up to five queued PRs
+together on a batch branch (lint, tests, mutation and everything else the PR's own pushes
+skip) and lands each one as its own squash merge on master. An ejected PR gets a comment
+from gitea-mq. Each PR is refused when it is not open, a draft, has unresolved review
+threads, or has a title the master ruleset rejects; more than MAX_FILES changed files is a
+warning. Then:
 
-  - a PR on master is merged with origin/master (plain merge, never a rebase) and squashed to one
-    commit `<title> (#<N>)` on top of it, in the worktree that has its branch checked out;
-  - a PR in a gh stack is synced with `gh stack rebase`, never squashed (GitHub's stack merge
-    squashes), and only the top PR of the stack is labelled.
+  - a PR on master is labelled as it is: nothing is merged, squashed or pushed, so the checks
+    its last push already passed still hold and it enters a batch at once. It is refused when
+    GitHub reports it CONFLICTING with master: merge origin/master into the branch, push, rerun;
+  - a PR in a gh stack is synced with `gh stack rebase` and pushed, in the worktree that has
+    its branch checked out, and only the top PR of the stack is labelled (the push re-runs its
+    checks, so the label goes on after it).
 
-Two labels, in order: `shipping` before the push, so the push's CI run sees it and runs
-mutation (its metadata.ci `label`); `merge-queue` only after the push, so gitea-mq waits for
-the new commit's checks instead of queueing the old one and dropping the PR when the push
-lands. This command never waits.
+This command never waits.
 
 Exit codes: 0 = every PR queued; 1 = a PR is not shippable or a git/gh step failed;
             2 = usage, auth or config error.
@@ -41,19 +41,18 @@ from pr_conflicts import BASE_BRANCH, git
 DEFAULT_TIMEOUT_S = 45
 MAX_FILES = 50
 QUEUE_LABEL = "merge-queue"
-# Turns mutation on for the push's CI run (tools/ci/project.json, test-mutation's `label`).
-SHIP_LABEL = "shipping"
 REMOTE = "origin"
 DASHBOARD_URL = "https://mq.heygaia.io/repo/github/{owner}/{name}/pr/{number}"
 TITLE_PATTERN = re.compile(
     r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([\w\-\.]+\))?: .+"
 )
 GH_STACK_REBASE_CONFLICT = 3
+CONFLICTING = "CONFLICTING"
 
 PR_QUERY = """
 query($owner:String!,$name:String!,$number:Int!){
   repository(owner:$owner,name:$name){ pullRequest(number:$number){
-    number url title body state isDraft headRefName baseRefName changedFiles
+    number url title state isDraft mergeable headRefName baseRefName changedFiles
     stack{ number entries(first: 100){ nodes{ pullRequest{ number state } } } }
   } } }
 """
@@ -72,9 +71,9 @@ class PrState:
     number: int
     url: str
     title: str
-    body: str
     state: str
     is_draft: bool
+    mergeable: str
     head: str
     base: str
     changed_files: int
@@ -112,9 +111,9 @@ def read_pr(repo: Repo, number: int) -> PrState:
         number=number,
         url=field_of(pr, "url", str),
         title=field_of(pr, "title", str),
-        body=pr.get("body") or "",
         state=field_of(pr, "state", str),
         is_draft=field_of(pr, "isDraft", bool),
+        mergeable=field_of(pr, "mergeable", str),
         head=field_of(pr, "headRefName", str),
         base=field_of(pr, "baseRefName", str),
         changed_files=field_of(pr, "changedFiles", int),
@@ -160,6 +159,14 @@ def refuse_unshippable(pr: PrState) -> None:
         )
 
 
+def refuse_conflicting(pr: PrState) -> None:
+    if pr.mergeable == CONFLICTING:
+        raise ShipError(
+            f"#{pr.number} conflicts with {BASE_BRANCH}: merge {REMOTE}/{BASE_BRANCH} into "
+            f"{pr.head}, push, then rerun"
+        )
+
+
 def checked(proc: subprocess.CompletedProcess[str], what: str) -> str:
     if proc.returncode != 0:
         raise ShipError(f"{what} failed: {(proc.stderr or proc.stdout).strip()}")
@@ -184,39 +191,6 @@ def worktree_of(branch: str, cwd: str | None = None) -> str:
     raise ShipError(f"no worktree has {branch} checked out; check it out first")
 
 
-def first_paragraph(body: str) -> str:
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body.strip()) if p.strip()]
-    return paragraphs[0] if paragraphs else ""
-
-
-def squash_message(pr: PrState) -> str:
-    subject = f"{pr.title} (#{pr.number})"
-    paragraph = first_paragraph(pr.body)
-    return f"{subject}\n\n{paragraph}" if paragraph else subject
-
-
-def squash_onto_master(pr: PrState, tree: str) -> str:
-    """Merge origin/master into the branch, squash it to one commit on top; return origin/<branch>'s sha."""
-    checked(git(["fetch", REMOTE], tree), "git fetch")
-    if checked(git(["status", "--porcelain"], tree), "git status"):
-        raise ShipError(f"{tree} has uncommitted changes; commit or discard them first")
-    remote_head = checked(git(["rev-parse", f"{REMOTE}/{pr.head}"], tree), "git rev-parse")
-    if git(["merge-base", "--is-ancestor", remote_head, "HEAD"], tree).returncode != 0:
-        raise ShipError(f"{pr.head} is behind {REMOTE}/{pr.head}; pull it into {tree} first")
-    merge = git(["merge", "--no-edit", f"{REMOTE}/{BASE_BRANCH}"], tree)
-    if merge.returncode != 0:
-        files = checked(git(["diff", "--name-only", "--diff-filter=U"], tree), "git diff")
-        raise ShipError(
-            f"#{pr.number} conflicts with {BASE_BRANCH} in: {', '.join(files.splitlines())}; "
-            f"resolve and commit the merge in {tree}, then rerun"
-        )
-    checked(git(["reset", "--soft", f"{REMOTE}/{BASE_BRANCH}"], tree), "git reset")
-    if git(["diff", "--cached", "--quiet"], tree).returncode == 0:
-        raise ShipError(f"#{pr.number} has no changes against {BASE_BRANCH}")
-    checked(git(["commit", "-m", squash_message(pr)], tree), "git commit")
-    return remote_head
-
-
 def sync_stack(pr: PrState, tree: str) -> None:
     """Rebase the stack onto master locally; refuse a PR that is not the stack's top."""
     view = checked(gh_stack(["view", "--json"], tree), "gh stack view --json")
@@ -239,27 +213,11 @@ def sync_stack(pr: PrState, tree: str) -> None:
     checked(rebase, "gh stack rebase")
 
 
-def push(pr: PrState, tree: str, remote_head: str | None) -> None:
-    if pr.stacked:
-        checked(gh_stack(["push", "--remote", REMOTE], tree), "gh stack push")
-        return
-    lease = f"--force-with-lease={pr.head}:{remote_head}"
-    checked(git(["push", lease, REMOTE, f"HEAD:{pr.head}"], tree), "git push")
-
-
 def ship_one(repo: Repo, pr: PrState, cwd: str | None = None) -> None:
-    tree = worktree_of(pr.head, cwd)
-    remote_head = None
     if pr.stacked:
+        tree = worktree_of(pr.head, cwd)
         sync_stack(pr, tree)
-    else:
-        remote_head = squash_onto_master(pr, tree)
-    repo.github.post(repo.labels_path(pr.number), {"labels": [SHIP_LABEL]})
-    try:
-        push(pr, tree, remote_head)
-    except ShipError:
-        repo.github.send("DELETE", f"{repo.labels_path(pr.number)}/{SHIP_LABEL}")
-        raise
+        checked(gh_stack(["push", "--remote", REMOTE], tree), "gh stack push")
     repo.github.post(repo.labels_path(pr.number), {"labels": [QUEUE_LABEL]})
 
 
@@ -270,6 +228,8 @@ def ship(repo: Repo, numbers: list[int], cwd: str | None = None) -> None:
     # member is not mergeable (an unresolved thread on #2316 sank #2319's landed batch).
     for pr in prs:
         refuse_unshippable(pr)
+        if not pr.stacked:
+            refuse_conflicting(pr)
         for member in pr.stack_members:
             refuse_unshippable(read_pr(repo, member))
     for pr in prs:
@@ -286,7 +246,7 @@ def positive_int(raw: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Label PRs for gitea-mq, squashing or syncing them first, then exit."
+        description="Label PRs for gitea-mq (a stack is rebased and pushed first), then exit."
     )
     parser.add_argument("prs", nargs="+", type=positive_int, metavar="PR", help="PR numbers")
     parser.add_argument(

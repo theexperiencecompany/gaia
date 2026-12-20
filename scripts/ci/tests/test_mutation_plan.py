@@ -900,3 +900,28 @@ class TestReuse:
         _, outputs = harness([proven], proofs={"101": {"app/other.py": key}})
 
         assert outputs["count"] == "1"
+
+
+def test_history_without_a_pull_request_succeeds_and_plans_from_the_estimates(
+    tmp_path: Path,
+) -> None:
+    """A merge-queue batch has no PR branch or number; `history` must not fail the detect job."""
+    history = tmp_path / "history"
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "MUTATION_HISTORY_DIR": str(history),
+        "GITHUB_REPOSITORY": "o/r",
+        "PR_BRANCH": "",
+        "PR_NUMBER": "",
+    }
+    done = subprocess.run(
+        [sys.executable, str(PLAN_SCRIPT), "history"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "not a pull request" in done.stdout
+    assert history.is_dir()
+    assert list(history.iterdir()) == []

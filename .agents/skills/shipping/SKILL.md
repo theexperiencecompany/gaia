@@ -1,7 +1,7 @@
 ---
 name: shipping
 description: >
-  How a GAIA PR gets from a branch to master: what CI runs on a push, at ship and in the
+  How a GAIA PR gets from a branch to master: what CI runs on a push and in the
   merge queue; landing with `mise pr:ship`; stacks; what to do when the queue ejects a PR;
   running integration tests your machine can't run with `mise test:remote`. Use whenever a
   PR is ready to land, was ejected, or you're unsure what CI will run.
@@ -17,15 +17,17 @@ hand: you run one command and move on.
 | Stage | Runs | Time |
 |---|---|---|
 | Push to a PR | lint, format, types, db lints | about 3–5 min |
-| `mise pr:ship` | the push checks plus the unit tests (Python and TS) and mutation of the changed code | about 7–10 min |
-| Merge-queue batch (up to 5 PRs, one CI run) | everything: integration, e2e, builds, web bundle, desktop package, scans, coverage | about 10–20 min |
+| `mise pr:ship` | nothing: it adds the `merge-queue` label to the PR as it is, so a PR whose push checks are green enters a batch at once | seconds |
+| Merge-queue batch (up to 5 PRs, one CI run) | everything: unit and integration tests (Python and TS), mutation of the changed code, e2e, builds, web bundle, desktop package, scans, coverage | about 10–25 min |
 | master | nothing again: it deploys the commit the batch tested | deploy only |
 
-So a push tells you little. Run the tests your change reaches yourself before you ship.
+So a push tells you little, and a failing test or a mutation survivor ejects the PR from its
+batch. Run the tests your change reaches yourself before you ship.
 
 ## Before you ship
 
-1. `git fetch origin && git merge origin/master` (plain merge, never rebase).
+1. `git fetch origin && git merge origin/master` (plain merge, never rebase) when GitHub
+   reports the PR conflicting with master; `pr:ship` refuses a conflicting PR.
 2. Run the tests your diff reaches, one heavy process at a time:
    - unit and touched test files: `mise test:one <files>`;
    - integration/contract/e2e files that call code you changed (find callers, not just files
@@ -43,9 +45,11 @@ So a push tells you little. Run the tests your change reaches yourself before yo
 mise pr:ship <PR> [<PR>…]
 ```
 
-It refuses a closed or draft PR, an unresolved review thread, or a title that isn't a
-conventional commit (on every PR of a stack, not just the top). It merges `origin/master`,
-squashes the branch to one commit `<title> (#N)`, pushes, labels it for the queue and exits.
+It refuses a closed or draft PR, an unresolved review thread, a title that isn't a
+conventional commit (on every PR of a stack, not just the top), or a PR GitHub reports as
+conflicting with master (merge `origin/master` into the branch, push, run it again). It
+touches nothing else: no merge, no squash, no push, so the checks the PR already passed still
+hold. It adds the queue label and exits. A stack is rebased onto master and pushed first.
 A PR over 50 files ships with a warning: split it into a stack next time (`gh stack`), so
 one failure doesn't block ten features.
 
