@@ -16,4 +16,8 @@
 # shellcheck disable=SC2034  # consumed by sourcing scripts
 REDIS_IMAGE="redis:7.4.9-alpine3.21@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99"
 RABBITMQ_IMAGE="rabbitmq:3.13.7-alpine@sha256:d7af1c87c5f1eda13fcfca06db452bf3aeab6619fc3358b68535c0c02c4e52bc"
-SEMGREP_IMAGE="semgrep/semgrep:1.145.0@sha256:b68f9b68483955b85042dac7b4533757779625a02dcf91e470da4c2df1b430be"
+# Served from our GHCR mirror: Docker Hub failed the pull twice and red-ejected merge-queue
+# batches (2026-11-30, 2026-12-15). `release.sh mirror-semgrep` copies SEMGREP_MIRROR_SOURCE
+# there by digest, so both references name the same bits; bump them together.
+SEMGREP_IMAGE="ghcr.io/theexperiencecompany/semgrep:1.145.0@sha256:b68f9b68483955b85042dac7b4533757779625a02dcf91e470da4c2df1b430be"
+SEMGREP_MIRROR_SOURCE="semgrep/semgrep:1.145.0@sha256:b68f9b68483955b85042dac7b4533757779625a02dcf91e470da4c2df1b430be"

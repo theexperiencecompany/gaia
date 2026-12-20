@@ -38,6 +38,9 @@
 #                        files and Caddyfile a self-host install runs, plus a
 #                        manifest) and its .sha256, and attach both to the
 #                        cli-v<version> GitHub Release.
+#   mirror-semgrep       Copy the semgrep engine image from Docker Hub to our GHCR by
+#                        digest (the pull audit.sh semgrep runs), and fail unless the
+#                        copy carries the digest service-images.sh pins.
 #   disable-cf-builds    Probe Cloudflare for a Git-connected Workers Build and
 #                        say how to disconnect it (dashboard-only API).
 #   sync-uv-lock         Re-lock uv.lock on the open release PR branch: the api
@@ -80,6 +83,7 @@
 #                         dist/selfhost); RELEASE_TAG (optional: cli-v<VERSION>,
 #                         uploads; needs GH_TOKEN contents:write); DRY_RUN=1
 #                         builds and names the upload without making it.
+#   mirror-semgrep        a GHCR login that can push packages.
 #   disable-cf-builds     CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
 #                         WORKER_NAME (all optional; no token = manual steps).
 #   sync-uv-lock          RELEASE_BRANCH (required); a checkout whose origin
@@ -808,6 +812,20 @@ cmd_selfhost_bots_manifest() {
   ci_ok "selfhost-bots-manifest: ${SELFHOST_BOT_IMAGE_REPOS[*]} tagged :$COMMIT_SHA (amd64 + arm64)"
 }
 
+# Copies SEMGREP_MIRROR_SOURCE to SEMGREP_IMAGE's GHCR repo by digest, registry-side,
+# so the scan never pulls from Docker Hub. Idempotent: re-running re-publishes the same bits.
+cmd_mirror_semgrep() {
+  # shellcheck source=scripts/ci/lib/service-images.sh
+  source "$(dirname "$0")/lib/service-images.sh"
+  local digest="${SEMGREP_IMAGE##*@}" target="${SEMGREP_IMAGE%@*}" got
+  [[ "${SEMGREP_MIRROR_SOURCE##*@}" == "$digest" ]] \
+    || ci_die "mirror-semgrep: SEMGREP_MIRROR_SOURCE and SEMGREP_IMAGE pin different digests in service-images.sh"
+  docker buildx imagetools create -t "$target" "docker.io/$SEMGREP_MIRROR_SOURCE"
+  got="$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')"
+  [[ "$got" == "$digest" ]] || ci_die "mirror-semgrep: $target is $got, expected $digest; the mirror is not the pinned image"
+  ci_ok "mirror-semgrep: $target@$digest"
+}
+
 # What a self-host install runs from disk, relative to the repo root: the
 # compose files (the stack, the code-sandbox and bot overrides) and the files
 # they mount or extend. Never docker-compose.build.yml: building needs the
@@ -924,6 +942,7 @@ main() {
     connect-cross-check) cmd_connect_cross_check "$@" ;;
     connect-binaries)     cmd_connect_binaries "$@" ;;
     selfhost-bundle)      cmd_selfhost_bundle "$@" ;;
+    mirror-semgrep)       cmd_mirror_semgrep "$@" ;;
     disable-cf-builds)    cmd_disable_cf_builds "$@" ;;
     sync-uv-lock)         cmd_sync_uv_lock "$@" ;;
     missing-latest)       cmd_missing_latest "$@" ;;

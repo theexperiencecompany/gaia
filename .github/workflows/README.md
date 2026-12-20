@@ -187,6 +187,10 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 1. Runs on a master push that changes `.github/labels.yml`, and on dispatch. `issues: write`.
 2. `scripts/ci/pr.py sync-labels` creates or updates every declared label (`gh label create --force`); it never deletes one.
 
+### `.github/workflows/mirror-images.yml`
+1. Runs on a PR or master push that changes `scripts/ci/lib/service-images.sh`, and on dispatch. `packages: write`; a fork's PR skips it.
+2. `release.sh mirror-semgrep` copies the semgrep engine image from Docker Hub to `ghcr.io/theexperiencecompany/semgrep` by digest and fails unless the copy has the digest `SEMGREP_IMAGE` pins, so `audit.sh semgrep` never pulls from Docker Hub.
+
 ### `.github/workflows/obscura-compat.yml`
 1. Triggers on a nightly `schedule`, `workflow_dispatch`, and `pull_request` limited to paths `apps/api/obscura-patches/**`, `apps/api/Dockerfile`, `apps/api/scripts/obscura_compat_probe.py`, `scripts/ci/baselines/obscura-compat.txt`, `.github/actions/build-obscura/**` and the workflow itself. `permissions: contents: read`. Not a required check and not wired into any gate: it loads live third-party sites.
 2. Builds only the `obscura-bin` stage of `apps/api/Dockerfile` (the same `obscura-builder` the api image ships: pinned `OBSCURA_COMMIT` + the `obscura-patches` series) through `.github/actions/build-obscura` (the composite ci.yml's `obscura-bin` job uses too), exported as files (`outputs: type=local`). GHA cache `scope=obscura-bin`, `mode=min`: only the two binaries are cached, so an unchanged build is a full hit and a patch change rebuilds.
@@ -221,6 +225,7 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 - `.github/workflows/desktop-release.yml`: desktop installer build and release-asset upload.
 - `.github/workflows/pr-title.yml`: PR title convention enforcement (the `Validate PR Title` required check) and the retarget re-run.
 - `.github/workflows/labels-sync.yml`: syncs `.github/labels.yml` to the repository labels on master; never deletes.
+- `.github/workflows/mirror-images.yml`: copies the pinned semgrep image to GHCR when `service-images.sh` changes.
 - `.github/workflows/obscura-compat.yml`: nightly Obscura-vs-Chrome compatibility probe over common sites, ratcheted against `scripts/ci/baselines/obscura-compat.txt`; informational, never required.
 - `.github/workflows/selfhost-smoke.yml`: self-host boot smoke on the merge queue, informational, never required; on dispatch it also runs the end-to-end lane (`selfhost-e2e.yml`), which in the merge queue is ci.yml's `selfhost-e2e`, behind `quality-gate`.
 - `.github/workflows/csp-soak.yml`: weekly Slack report on the report-only CSP soak (PostHog `$csp_violation` events, top sources, ready-to-enforce verdict); disables itself once the CSP is enforced. Informational, never required.
