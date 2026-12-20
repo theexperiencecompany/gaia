@@ -289,10 +289,12 @@ verdict says `cannot run on base — <file>: <first error line>` at that file's
 line, with the advice to import only what base has. The exception is a test
 module (never a conftest) whose import error is `cannot import name 'X' from
 'm'`, `module 'm' has no attribute 'X'` or `No module named 'm'` where the PR's
-`apps/api` defines X (a top-level name or a submodule) and base does not: base
+tree defines X (a top-level name or a submodule) and base does not: base
 cannot run it because the fix is missing, so it counts as FAILING on base and
 the verdict says `<file> fails on base: imports X, which this PR adds`
-(`--head-root` is the PR's `apps/api`, `--base-root` the base's). A syntax
+(`--head-repo` and `--base-repo` are the two checkouts; the importable roots are
+read from the uv workspace members' setuptools `where`, so `apps/api`, `libs`
+(`shared.py.…`) and any later member count alike). A syntax
 error, a missing third-party package or a name base has stays rejected. Only
 then is each test
 file rerun alone, so the broken file voids only the tests under it and every

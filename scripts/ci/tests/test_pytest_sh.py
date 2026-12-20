@@ -544,6 +544,20 @@ PROVEN_ON_BASE = (
 )
 
 
+# The uv workspace the verdict reads its importable roots from: apps/api, and libs where `shared` lives.
+WORKSPACE_FILES = {
+    "../../pyproject.toml": '[tool.uv.workspace]\nmembers = ["libs", "apps/api"]\n',
+    "pyproject.toml": "[project]\nname = 'api'\n",
+    "../../libs/pyproject.toml": (
+        "[project]\nname = 'gaia-shared'\n"
+        '[tool.setuptools.packages.find]\nwhere = ["."]\ninclude = ["shared*"]\n'
+    ),
+    "../../libs/shared/__init__.py": "",
+    "../../libs/shared/py/__init__.py": "",
+    "../../libs/shared/py/consts.py": "OTHER = 1\n",
+}
+
+
 def _base_and_head(
     tmp_path: Path, head_files: dict[str, str], base_files: dict[str, str] | None = None
 ) -> Path:
@@ -554,7 +568,7 @@ def _base_and_head(
     (api / "app" / "__init__.py").write_text("")
     (api / "app" / "y.py").write_text("Y = 1\n")
     (api / "pytest.ini").write_text("[pytest]\nmarkers =\n    regression: pins a bug\n")
-    for rel, body in (base_files or {}).items():
+    for rel, body in {**WORKSPACE_FILES, **(base_files or {})}.items():
         (api / rel).parent.mkdir(parents=True, exist_ok=True)
         (api / rel).write_text(body)
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
@@ -695,6 +709,27 @@ def test_regression_proof_counts_an_import_of_a_module_the_pr_adds_as_failing_on
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "imports fresh, which this PR adds" in str(
+        _verdicts(tmp_path)["regression-proof"]["summary"]
+    )
+
+
+def test_regression_proof_counts_an_import_of_a_name_the_pr_adds_to_libs_shared(
+    tmp_path: Path,
+) -> None:
+    """`shared.py.…` lives under libs, a second importable root beside apps/api."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "../../libs/shared/py/consts.py": "OTHER = 1\nSHARED_NEW = 2\n",
+            "tests/unit/test_shared.py": _unimportable_on_base(
+                "from shared.py.consts import SHARED_NEW"
+            ),
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "imports SHARED_NEW, which this PR adds" in str(
         _verdicts(tmp_path)["regression-proof"]["summary"]
     )
 

@@ -53,7 +53,7 @@ Subcommands:
         Print one pytest node id per line for every `@pytest.mark.regression`
         test the PR ADDS. Driven by `pytest.sh regression-proof`.
     regression-proof-verdict [<junit.xml> ...] [--run <junit.xml> <log> ...]
-                             [--base-root DIR] [--head-root DIR] [--lane L] [--path-prefix P] [--out DIR]
+                             [--base-root DIR] [--head-repo DIR] [--base-repo DIR] [--lane L] [--path-prefix P] [--out DIR]
         Decide whether the base-revision run actually proved anything: every
         regression test must have FAILED — not passed, not skipped, not
         merely errored, and not left uncollectable by a conftest or module
@@ -108,6 +108,7 @@ import re
 import subprocess
 import sys
 import time
+import tomllib
 from typing import NamedTuple, TypedDict
 
 from lib import nx_affected, output_findings, test_slices
@@ -1251,12 +1252,29 @@ class AddedImport(NamedTuple):
     imported: str
 
 
-def _module_source(root: Path, module: str) -> Path | None:
-    """Return the file that defines dotted ``module`` under ``root``, if there is one."""
-    stem = root.joinpath(*module.split("."))
-    for candidate in (stem.with_suffix(".py"), stem / "__init__.py"):
-        if candidate.is_file():
-            return candidate
+def _importable_roots(repo: Path) -> list[Path]:
+    """Return the directories ``repo``'s uv workspace members install packages from.
+
+    A member's roots are its setuptools ``packages.find.where`` (default ``.``), so a new
+    workspace member or a moved package dir is picked up without touching this file.
+    """
+    workspace = tomllib.loads((repo / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
+    roots: list[Path] = []
+    for pattern in workspace["members"]:
+        for member in sorted(repo.glob(pattern)):
+            config = tomllib.loads((member / "pyproject.toml").read_text())
+            find = config.get("tool", {}).get("setuptools", {}).get("packages", {}).get("find", {})
+            roots += [member / where for where in find.get("where", ["."])]
+    return roots
+
+
+def _module_source(roots: list[Path], module: str) -> Path | None:
+    """Return the file that defines dotted ``module`` under one of ``roots``, if there is one."""
+    for root in roots:
+        stem = root.joinpath(*module.split("."))
+        for candidate in (stem.with_suffix(".py"), stem / "__init__.py"):
+            if candidate.is_file():
+                return candidate
     return None
 
 
@@ -1275,41 +1293,40 @@ def _top_level_names(source: Path) -> set[str]:
     return names
 
 
-def _provides(root: Path, module: str, name: str) -> bool:
-    """Whether ``from module import name`` resolves under ``root``: a bound name or a submodule."""
-    source = _module_source(root, module)
+def _provides(roots: list[Path], module: str, name: str) -> bool:
+    """Whether ``from module import name`` resolves under ``roots``: a bound name or a submodule."""
+    source = _module_source(roots, module)
     bound = source is not None and name in _top_level_names(source)
-    return bound or _module_source(root, f"{module}.{name}") is not None
+    return bound or _module_source(roots, f"{module}.{name}") is not None
 
 
-def _added_by_this_pr(error: str, head_root: Path, base_root: Path) -> str | None:
+def _added_by_this_pr(error: str, head: list[Path], base: list[Path]) -> str | None:
     """Name what ``error`` says base lacks when the PR's own source defines it, else None."""
     named = _IMPORTED_NAME.search(error) or _MODULE_ATTRIBUTE.search(error)
     if named:
         module, name = named["module"], named["name"]
-        added = _provides(head_root, module, name) and not _provides(base_root, module, name)
+        added = _provides(head, module, name) and not _provides(base, module, name)
         return name if added else None
     missing = _MISSING_MODULE.search(error)
     if missing:
         module = missing["module"]
-        added = _module_source(head_root, module) is not None and (
-            _module_source(base_root, module) is None
-        )
+        added = _module_source(head, module) is not None and _module_source(base, module) is None
         return module if added else None
     return None
 
 
 def _split_added_imports(
-    blocked: list[Uncollectable], head_root: str, base_root: str
+    blocked: list[Uncollectable], head_repo: str, base_repo: str
 ) -> tuple[list[Uncollectable], list[AddedImport]]:
     """Separate the test modules that fail on base for an import this PR adds from the rest."""
-    if not head_root or not base_root:
+    if not head_repo or not base_repo:
         return blocked, []
+    head, base = _importable_roots(Path(head_repo)), _importable_roots(Path(base_repo))
     rejected: list[Uncollectable] = []
     added: list[AddedImport] = []
     for item in dict.fromkeys(blocked):
         imported = (
-            _added_by_this_pr(item.error, Path(head_root), Path(base_root))
+            _added_by_this_pr(item.error, head, base)
             if Path(item.file).name.startswith("test_")
             else None
         )
@@ -1408,7 +1425,8 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
         help="one isolated base run: its report, and the output that names a collection abort",
     )
     parser.add_argument("--base-root", default="", help="the base checkout's pytest rootdir")
-    parser.add_argument("--head-root", default="", help="the PR checkout's pytest rootdir")
+    parser.add_argument("--head-repo", default="", help="the PR checkout's repo root")
+    parser.add_argument("--base-repo", default="", help="the base checkout's repo root")
     opts = parser.parse_args(args)
     runs: list[tuple[str, str | None]] = [(j, None) for j in opts.junit]
     runs += [(junit, log) for junit, log in opts.run]
@@ -1447,7 +1465,7 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
 
     # Every outcome in one verdict: an unimportable file must not hide what its
     # siblings proved or failed to prove.
-    blocked, added_imports = _split_added_imports(blocked, opts.head_root, opts.base_root)
+    blocked, added_imports = _split_added_imports(blocked, opts.head_repo, opts.base_repo)
     findings, summary, advice = _blocked_verdict(blocked)
     for label, label_advice in REGRESSION_REJECTIONS:
         names = rejected[label]
