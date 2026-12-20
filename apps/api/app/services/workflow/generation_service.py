@@ -493,4 +493,8 @@ class WorkflowGenerationService:
                 trigger_name=result.trigger_name,
             )
 
-        return {"prompt": result.instructions, "suggested_trigger": suggested}
+        return {
+            "prompt": result.instructions,
+            "suggested_trigger": suggested,
+            "delivery_channel": result.delivery_channel,
+        }

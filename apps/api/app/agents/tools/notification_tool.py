@@ -11,7 +11,7 @@ from app.constants.notifications import (
     DeliveryChannelType,
     NotificationChannel,
 )
-from app.constants.workflows import WorkflowDelivery
+from app.constants.workflows import WORKFLOW_RESULT_ROUTED_BY_DELIVERY, WorkflowDelivery
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_config import AgentConfigurableView, read_agent_configurable
@@ -288,11 +288,9 @@ def reply_channel_of_run(configurable: AgentConfigurableView) -> ReplyChannel | 
 async def result_is_delivered_automatically(
     configurable: AgentConfigurableView, user_id: str
 ) -> bool:
-    """True for a background workflow or tracked-todo run whose own result is sent to the user."""
+    """True for a background tracked-todo run whose own result is sent to the user."""
     if configurable.execution_mode != "background":
         return False
-    if configurable.workflow_id:
-        return configurable.workflow_delivery is WorkflowDelivery.NOW
     if configurable.active_todo_id:
         todo = await todo_repository.get(configurable.active_todo_id, user_id=user_id)
         return todo is not None and todo.delivery is not WorkflowDelivery.SILENT
@@ -339,10 +337,14 @@ async def send_notification(
         resolved_message = message.strip()
         resolved_type = notification_type or NotificationType.INFO
 
+        configurable = read_agent_configurable(config)
+        if configurable.execution_mode == "background" and configurable.workflow_id:
+            # The workflow's delivery setting is the one owner of where its results go.
+            return {"error": WORKFLOW_RESULT_ROUTED_BY_DELIVERY, "success": False}
+
         # Never an empty list: the orchestrator would auto-inject every user-enabled
         # channel and over-notify. Unnamed means where the user is reachable now, so
         # the fold below still keeps it out of the chat they are already reading.
-        configurable = read_agent_configurable(config)
         reply_channel = reply_channel_of_run(configurable)
         target: ProactiveTarget | None = None
         if not channels:
@@ -350,7 +352,7 @@ async def send_notification(
             channels = (
                 [NotificationChannel.INAPP] if isinstance(target, InApp) else [target.source.value]
             )
-            # A workflow or tracked-todo run's result goes to this same place on its own.
+            # A tracked-todo run's result goes to this same place on its own.
             if reply_channel is None and await result_is_delivered_automatically(
                 configurable, user_id
             ):
