@@ -37,6 +37,8 @@ export function RecapPage({ code }: { code: string }) {
   );
   // Only a code the API no longer knows is "gone"; any other failure is a real error.
   if (recap.isError && !isExpired(recap.error)) throw recap.error;
+  // A refetch that finds the code gone keeps the last frames in the query, so check it first.
+  const isGone = recap.isError;
 
   return (
     <div className="flex min-h-dvh flex-col bg-zinc-950 text-zinc-200">
@@ -55,7 +57,7 @@ export function RecapPage({ code }: { code: string }) {
         <div className="w-full max-w-4xl rounded-2xl bg-zinc-800 p-4">
           {recap.isPending ? (
             <Skeleton className="aspect-[16/10] w-full rounded-2xl" />
-          ) : shots.length > 0 ? (
+          ) : shots.length > 0 && !isGone ? (
             <RecapSlideshow shots={shots} enableKeyboard />
           ) : (
             <div className="flex flex-col items-center gap-2 rounded-2xl bg-zinc-900 px-6 py-16 text-center">
