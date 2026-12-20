@@ -922,16 +922,24 @@ cmd_sync_uv_lock() {
   fi
   ((status == 0)) || ci_die "sync-uv-lock: git ls-remote origin failed (exit $status)"
   git fetch --quiet --depth=1 origin "$RELEASE_BRANCH"
-  git checkout --quiet -B "$RELEASE_BRANCH" FETCH_HEAD
-  uv lock
-  if git diff --quiet -- uv.lock; then
-    ci_ok "sync-uv-lock: uv.lock on $RELEASE_BRANCH already matches its pyproject versions"
-    return 0
-  fi
-  git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
-    commit --quiet -m "chore: sync uv.lock with the release versions" -- uv.lock
-  git push --quiet origin "HEAD:$RELEASE_BRANCH"
-  ci_ok "sync-uv-lock: pushed the re-locked uv.lock to $RELEASE_BRANCH"
+  # A worktree of its own: the job's local composite actions re-read their
+  # action.yml from this checkout in their post steps, so it must never move.
+  local tree
+  tree="$(mktemp -d)/release"
+  git worktree add --quiet --detach "$tree" FETCH_HEAD
+  (
+    trap 'git worktree remove --force "$tree"' EXIT
+    cd "$tree"
+    uv lock
+    if git diff --quiet -- uv.lock; then
+      ci_ok "sync-uv-lock: uv.lock on $RELEASE_BRANCH already matches its pyproject versions"
+      exit 0
+    fi
+    git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
+      commit --quiet -m "chore: sync uv.lock with the release versions" -- uv.lock
+    git push --quiet origin "HEAD:$RELEASE_BRANCH"
+    ci_ok "sync-uv-lock: pushed the re-locked uv.lock to $RELEASE_BRANCH"
+  )
 }
 
 usage() {
