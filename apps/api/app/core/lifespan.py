@@ -29,6 +29,7 @@ from app.services.conversation.composition import (
     build_runtime_ports,
     drain_conversation_steps,
 )
+from app.services.conversation.metrics import create_tell_series
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.stream_metrics import create_events_stream_series
 from app.services.delivery_alerts.dead_letter_tap import (
@@ -84,6 +85,7 @@ async def _stop_background_jobs(
 def _create_alerted_series() -> None:
     """Create every series an alert reads at zero, so an alert on a rate has a baseline from boot."""
     create_link_mint_series()
+    create_tell_series()
     create_outbox_series()
     create_internal_caller_series()
     create_chat_turn_series()

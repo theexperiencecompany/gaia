@@ -32,6 +32,7 @@ import type {
   ApprovalRequested,
   MessageReaction,
   NoticeItem,
+  NoticeLink,
   PartialReply,
   ReplyFile,
   ReplyItem,
@@ -505,12 +506,39 @@ export class ConversationFollower {
       ? await this.sendNoticePhoto(imageUrl, bubbles[0] ?? "")
       : false;
     const lines = photoSent ? bubbles.slice(1) : bubbles;
-    const textSent = await this.sendLines(
+    const textSent = await this.sendTextWithLinks(
       imageUrl && !photoSent ? [...lines, imageUrl] : lines,
+      notice.links ?? [],
     );
     // react-doctor-disable-next-line server-sequential-independent-await -- notice text bubbles must land before its timeline cards
     const cardsSent = await this.renderTimelineCards(notice.timeline);
     if (photoSent || textSent || cardsSent) this.summary.noticesDelivered += 1;
+  }
+
+  /**
+   * Send a notice's text with its links as buttons on its last bubble: a card where the
+   * platform has buttons, the bare URLs after the text where it has none. The text never
+   * carries a link the server meant as a button.
+   */
+  private async sendTextWithLinks(
+    lines: readonly string[],
+    links: readonly NoticeLink[],
+  ): Promise<boolean> {
+    if (links.length === 0) return this.sendLines(lines);
+    const { platform } = this.options;
+    // A card carries one chunk: the earlier chunks go as plain bubbles so none is clamped.
+    const chunks = chunkResponse(
+      lines.at(-1) ?? "",
+      platform,
+      PLATFORM_MARKDOWN[platform],
+    );
+    const last = chunks.pop();
+    await this.sendLines([...lines.slice(0, -1), ...chunks]);
+    await this.deliverCard({
+      blocks: last ? [{ kind: "text", markdown: last }] : [],
+      actions: links.map(({ label, url }) => ({ kind: "link", label, url })),
+    });
+    return true;
   }
 
   /** Send a notice's image captioned with its first bubble; false when the platform would not take it, so the text and link go instead. */

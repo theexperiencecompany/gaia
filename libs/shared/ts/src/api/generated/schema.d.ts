@@ -14868,6 +14868,11 @@ export interface components {
              * @enum {string}
              */
             kind: "notice";
+            /**
+             * Links
+             * @default []
+             */
+            links?: components["schemas"]["NoticeLink"][];
             /** Seq */
             seq: number;
             timeline: components["schemas"]["ToolTimeline"];
@@ -14877,6 +14882,16 @@ export interface components {
              * @default []
              */
             tool_data?: components["schemas"]["ToolDataEntry"][];
+        };
+        /**
+         * NoticeLink
+         * @description A link a notice carries as a button: a chat app's inline button, or the bare URL where it has none.
+         */
+        NoticeLink: {
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
         };
         /**
          * NotificationAction
@@ -23038,6 +23053,7 @@ export type NoteModel = components['schemas']['NoteModel'];
 export type NoteResponse = components['schemas']['NoteResponse'];
 export type NoteSearchResult = components['schemas']['NoteSearchResult'];
 export type NoticeItem = components['schemas']['NoticeItem'];
+export type NoticeLink = components['schemas']['NoticeLink'];
 export type NotificationAction = components['schemas']['NotificationAction'];
 export type NotificationActionView = components['schemas']['NotificationActionView'];
 export type NotificationChannel = components['schemas']['NotificationChannel'];
