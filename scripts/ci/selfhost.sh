@@ -10,7 +10,8 @@
 #                  private address. Writes base_url to $GITHUB_OUTPUT.
 #   up             Build the CLI from this checkout, run `gaia up --yes
 #                  --code-sandbox`, and wait until /health/ready answers 200.
-#                  Refuses a machine that already has a self-host install.
+#                  Refuses a machine that already has a self-host install, and a
+#                  checkout that already has the settings files it writes.
 #   postgres <pause|unpause>
 #                  Freeze or thaw the stack's PostgreSQL container.
 #   journey        Install the e2e browser and drive the self-host journey
@@ -22,7 +23,7 @@
 #                  prepare, stub, up, journey, then always logs and teardown.
 #                  What `nx run cli:selfhost-e2e` runs. The lane shares its
 #                  compose project with a real `gaia up`, and teardown deletes that
-#                  project's volumes, so it refuses a machine that already has one.
+#                  project's volumes, so it refuses what `up` refuses.
 #
 # Env contract:
 #   every command  RUNNER_TEMP: the lane's CLI config dir is $RUNNER_TEMP/gaia-config
@@ -44,6 +45,8 @@ source "$(dirname "$0")/lib/log.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMPOSE_PROJECT="gaia-selfhost"
+# What `gaia up` writes into the checkout it boots, which for this lane is this one.
+SETTINGS_FILES=(apps/api/.env packages/cli/selfhost/.env packages/cli/selfhost/.env.bak)
 # The CLI reads its config from here (packages/cli/src/lib/config.ts), so `gaia up`
 # boots this checkout without touching the developer's own ~/.gaia.
 export GAIA_CONFIG_DIR="${RUNNER_TEMP:-$REPO_ROOT/.selfhost-e2e}/gaia-config"
@@ -164,16 +167,23 @@ _project_leftovers() {
 }
 
 # The lane shares its compose project with a real `gaia up`: on a machine that has one it
-# would run this checkout's migrations on that data, and e2e would delete it.
+# would run this checkout's migrations on that data, and e2e would delete it. A checkout's
+# own settings files would be rewritten for self-host the same way.
 _refuse_an_existing_install() {
-  local found
+  local found file
+  for file in "${SETTINGS_FILES[@]}"; do
+    [[ ! -e "$REPO_ROOT/$file" && ! -L "$REPO_ROOT/$file" ]] \
+      || ci_die "selfhost: this checkout already has $file, which the lane would overwrite with self-host settings. Run the lane from a checkout without one."
+  done
   found=$(_project_leftovers) || exit 1
   [[ -z "$found" ]] \
     || ci_die "selfhost: this machine already has a self-host install, which the lane would migrate and e2e would delete ($found). Run the lane on a machine without one."
 }
 
-# Deletes the project's volumes: only for a run that _refuse_an_existing_install let start.
+# Deletes the settings files and the project's volumes: only for a run that
+# _refuse_an_existing_install let start, so every one of them is that run's own.
 _teardown() {
+  (cd "$REPO_ROOT" && rm -f "${SETTINGS_FILES[@]}")
   # The API starts each code sandbox itself, outside the compose project, on the workspace
   # volume; compose skips those containers and then leaves the volume they hold.
   local on_workspace left
@@ -237,7 +247,7 @@ cmd_logs() {
 }
 
 usage() {
-  sed -n '2,39p' "$0" >&2
+  sed -n '2,40p' "$0" >&2
 }
 
 main() {

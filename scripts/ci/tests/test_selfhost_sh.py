@@ -12,12 +12,14 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "ci" / "selfhost.sh"
+# What `gaia up` writes into the checkout it boots.
+SETTINGS = ("apps/api/.env", "packages/cli/selfhost/.env", "packages/cli/selfhost/.env.bak")
 
 # `docker ps -aq --filter ...` answers the postgres container id only for the
 # gaia-selfhost project's postgres service; the listings by name answer
@@ -52,12 +54,20 @@ def env(tmp_path: Path) -> dict[str, str]:
     stub = bin_dir / "docker"
     stub.write_text(DOCKER_STUB)
     stub.chmod(0o755)
+    # A checkout of its own: the lane writes and removes settings files in the one it runs from.
+    checkout = tmp_path / "checkout"
+    for rel in ("scripts/ci/selfhost.sh", "scripts/ci/lib/log.sh"):
+        (checkout / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / rel, checkout / rel)
+    for rel in SETTINGS:
+        (checkout / rel).parent.mkdir(parents=True, exist_ok=True)
     home = tmp_path / "home"
     home.mkdir()
     result = dict(os.environ)
     result.update(
         PATH=f"{bin_dir}{os.pathsep}{result['PATH']}",
         HOME=str(home),
+        CHECKOUT=str(checkout),
         DOCKER_CALLS=str(tmp_path / "docker-calls.txt"),
         RUNNER_TEMP=str(tmp_path / "runner-temp"),
         # A call that got past the stub must not reach a developer's real install.
@@ -71,7 +81,11 @@ def env(tmp_path: Path) -> dict[str, str]:
 
 def _run(env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, check=False
+        ["bash", f"{env['CHECKOUT']}/scripts/ci/selfhost.sh", *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -84,7 +98,7 @@ def test_prepare_records_this_checkout_as_the_install(env: dict[str, str]) -> No
 
     assert result.returncode == 0, result.stderr
     config = json.loads((_lane_config_dir(env) / "config.json").read_text())
-    assert config == {"repoPath": str(REPO_ROOT)}
+    assert config == {"repoPath": env["CHECKOUT"]}
 
 
 def test_prepare_leaves_the_developers_own_cli_config_alone(env: dict[str, str]) -> None:
@@ -160,8 +174,9 @@ def _run_lane(
     """Run the lane with every program it starts stubbed: no CLI, stub server or browser."""
     bin_dir = Path(env["PATH"].split(os.pathsep)[0])
     for name, body in {
-        "pnpm": 'echo "pnpm $*" >> "${STARTED:-/dev/null}"; exit ${PNPM_EXIT:-0}',
-        "node": 'echo "node $*" >> "${STARTED:-/dev/null}"',
+        "pnpm": 'echo "pnpm $*" >> "${STARTED:-/dev/null}"; [[ "$*" == "exec e2e run"* ]] && exit "${JOURNEY_EXIT:-0}"; exit "${PNPM_EXIT:-0}"',
+        "node": 'echo "node $*" >> "${STARTED:-/dev/null}"; '
+        + "; ".join(f'echo SETUP_MODE=selfhost > "$CHECKOUT/{rel}"' for rel in SETTINGS),
         "nohup": "exec sleep 60",
         "curl": "printf 200",
     }.items():
@@ -262,6 +277,33 @@ def test_up_boots_on_a_clean_machine(env: dict[str, str], tmp_path: Path) -> Non
 
     assert result.returncode == 0, result.stderr
     assert "up --yes --code-sandbox --build" in started.read_text()
+
+
+@pytest.mark.parametrize("command", ["e2e", "up"])
+@pytest.mark.parametrize("settings", SETTINGS)
+def test_the_lane_refuses_a_checkout_with_settings_of_its_own(
+    env: dict[str, str], tmp_path: Path, settings: str, command: str
+) -> None:
+    """Regression: `gaia up` would have written self-host settings into a developer's real .env."""
+    own = Path(env["CHECKOUT"]) / settings
+    own.write_bytes(b"OPENROUTER_API_KEY=mine\n")
+
+    result = _run_lane(env, tmp_path, command=command)
+
+    assert result.returncode != 0
+    assert settings in result.stderr
+    assert own.read_bytes() == b"OPENROUTER_API_KEY=mine\n"
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("journey", ["0", "1"], ids=["green", "failed"])
+def test_e2e_leaves_no_settings_in_the_checkout(
+    env: dict[str, str], tmp_path: Path, journey: str
+) -> None:
+    result = _run_lane(env, tmp_path, JOURNEY_EXIT=journey)
+
+    assert (result.returncode == 0) == (journey == "0"), result.stderr
+    assert [rel for rel in SETTINGS if (Path(env["CHECKOUT"]) / rel).exists()] == []
 
 
 def test_teardown_is_not_a_command_of_its_own(env: dict[str, str]) -> None:
