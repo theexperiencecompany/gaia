@@ -66,6 +66,7 @@ from app.services.briefing.lifecycle import already_delivered, reached_user
 from app.services.briefing.metrics import count_unwritten, counted_run
 from app.services.briefing.payload import PayloadParts, edition_payload
 from app.services.briefing.postmarks import new_stamp
+from app.services.briefing.preferences import composer_rules, rules_of
 from app.services.briefing.prose import Prose, links_in, recent_lines, written_brief
 from app.services.briefing.publish import PoolCounts, Sending, finish_started_delivery, publish
 from app.services.briefing.quiet_note import (
@@ -298,6 +299,10 @@ async def _pool(run: Run) -> FactPool:
             recent_openings=reads.recent.openings,
             unread=reads.gathered.sources_unavailable,
             profile=await user_profile(run.user.id),
+            app_rules=composer_rules(
+                await rules_of(run.user.id),
+                {r.integration_id: r.app for r in reads.scouts.results},
+            ),
         ),
         datetime.now(UTC),
     )

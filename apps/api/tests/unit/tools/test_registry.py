@@ -879,6 +879,9 @@ class TestCoreInitializationContract:
             "set_approval_rule",
             "grant_standing_permission",
             "revoke_standing_permission",
+            "set_brief_rule",
+            "remove_brief_rule",
+            "list_brief_rules",
         ]
         assert {
             tool.name for tool in category.tools if tool.name in hil_constants.ALWAYS_ASK_TOOLS

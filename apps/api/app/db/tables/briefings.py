@@ -50,6 +50,7 @@ from app.db.tables.columns import (
 )
 from app.models.brief_document_models import BriefDelivery, DeliveryStep
 from app.models.brief_item_models import ItemState
+from app.models.brief_preference_models import BriefPreferenceKind
 from app.models.scout_models import ScoutStatus
 
 #: The delivery plan's members the model always fills: all NULL exactly when a brief has no plan.
@@ -308,6 +309,27 @@ class ScoutRow(Base):
         one_of("status", members(ScoutStatus)),
         UniqueConstraint("user_id", "integration_id"),
         Index("ix_scouts_recipe_id", "recipe_id", postgresql_where=text("recipe_id IS NOT NULL")),
+    )
+
+
+class BriefAppPreferenceRow(Base):
+    """A rule the user set in chat for how the brief reads one of their apps."""
+
+    __tablename__ = "brief_app_preferences"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    integration_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    rule: Mapped[str] = mapped_column(Text, nullable=False, comment="The user's own words")
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("kind", members(BriefPreferenceKind)),
+        Index("ix_brief_app_preferences_user_id", "user_id"),
     )
 
 

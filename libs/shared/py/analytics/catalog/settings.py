@@ -178,7 +178,7 @@ class AccountSettingChanged(ServerEvent):
     event: ClassVar[str] = "account:setting_changed"
     budget_per_user_day: ClassVar[int] = 10
 
-    area: Literal["notifications", "preferences", "custom_instructions", "voice"]
+    area: Literal["notifications", "preferences", "custom_instructions", "voice", "brief_app_rules"]
 
 
 class FeatureDiscovered(WebEvent):

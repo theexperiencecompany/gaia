@@ -1,6 +1,8 @@
 """What the writer is told about each signal: its memory as of before today, and the move."""
 
 from datetime import UTC, datetime, timedelta
+import importlib
+from types import ModuleType
 from unittest.mock import AsyncMock, call
 from zoneinfo import ZoneInfo
 
@@ -9,26 +11,24 @@ from tests.factories import make_user_id
 
 from app.constants.briefing import BriefOutcome
 from app.db.repositories.signal_memory import signal_memory_repository
+from app.models import scout_models
 from app.models.brief_item_models import ItemState
 from app.models.scout_models import (
-    LearnQuestion,
     PeopleRole,
     RememberedSignal,
     ScoutOutcome,
     ScoutResult,
     Signal,
-    SignalChanges,
     SignalImportance,
     SignalMemoryDocument,
 )
 from app.models.user_models import UserDocument
 from app.services.briefing.candidates.app_signals import app_signal_candidates
-from app.services.briefing.candidates.gone import gone_candidates
 from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import item_line
-from app.services.briefing.scouts import service as scout_service
+from app.services.briefing.scouts import memory as scout_memory, service as scout_service
 from app.services.briefing.scouts.facts import memory_note
-from app.services.briefing.scouts.memory import changes, remember
+from app.services.briefing.scouts.memory import remember
 
 USER_ID = make_user_id()
 NOW = datetime(2026, 10, 22, 6, 0, tzinfo=UTC)
@@ -63,6 +63,11 @@ def _memory(
         last_shown=last_shown,
         last_state=last_state,
     )
+
+
+def _gone_module() -> ModuleType:
+    """Load the gone-rows module when a test needs it, so the regression tests still collect where it does not exist."""
+    return importlib.import_module("app.services.briefing.candidates.gone")
 
 
 @pytest.fixture
@@ -286,6 +291,8 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
     # Linear was read by earlier briefs; Slack's learn is new.
     first_read = AsyncMock(side_effect=lambda _u, integration_id: integration_id == "slack")
     monkeypatch.setattr(scout_service, "record_first_read", first_read)
+    rules_of = AsyncMock(return_value=[])
+    monkeypatch.setattr(scout_service, "rules_of", rules_of)
     monkeypatch.setattr(
         scout_service,
         "remember",
@@ -300,6 +307,7 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         ("old", True),
         ("ENG-1", False),
     ]
+    rules_of.assert_awaited_once_with(USER_ID)
 
 
 class TestWhatChangedSinceTheLastBrief:
@@ -330,10 +338,12 @@ class TestWhatChangedSinceTheLastBrief:
             amount_unit="USD",
         )
 
-        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        remembered = RememberedSignal(
+            signal=row, memory=held, previous=scout_memory.changes(row, held)
+        )
         [found] = app_signal_candidates([remembered], CLOCK, ())
 
-        assert remembered.previous == SignalChanges(
+        assert remembered.previous == scout_models.SignalChanges(
             due_at=was, title="Old name", assignees=["Ana"], amount=120.0
         )
         assert found.moved and found.is_news
@@ -350,36 +360,40 @@ class TestWhatChangedSinceTheLastBrief:
         held = self._held(last_due_at=was)
         row = self._row()
 
-        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        remembered = RememberedSignal(
+            signal=row, memory=held, previous=scout_memory.changes(row, held)
+        )
         [found] = app_signal_candidates([remembered], CLOCK, ())
 
-        assert remembered.previous == SignalChanges(due_at=was)
+        assert remembered.previous == scout_models.SignalChanges(due_at=was)
         assert "no longer has a due date (was Fri Oct 23)" in " | ".join(found.changes)
         assert "due moved" not in " | ".join(found.changes)
-        assert changes(self._row(), self._held()) is None
+        assert scout_memory.changes(self._row(), self._held()) is None
 
     def test_a_kept_due_date_and_a_first_due_date_are_no_due_change(self) -> None:
         due = datetime(2026, 10, 26, 9, tzinfo=UTC)
         held = self._held(last_title="Old name", last_due_at=due)
         row = self._row(due_at=due)
 
-        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        remembered = RememberedSignal(
+            signal=row, memory=held, previous=scout_memory.changes(row, held)
+        )
         [found] = app_signal_candidates([remembered], CLOCK, ())
 
-        assert remembered.previous == SignalChanges(title="Old name")
+        assert remembered.previous == scout_models.SignalChanges(title="Old name")
         assert "due moved" not in " | ".join(found.changes)
         assert "no longer has a due date" not in " | ".join(found.changes)
-        assert changes(self._row(due_at=due), self._held()) is None
+        assert scout_memory.changes(self._row(due_at=due), self._held()) is None
 
     def test_the_same_assignees_listed_in_another_order_are_no_reassignment(self) -> None:
         """Regression: [Ana, Bo] then [Bo, Ana] read as "reassigned from Ana, Bo to Bo, Ana"."""
         held = self._held(last_assignees=["Ana", "Bo"])
         row = self._row(people=["Bo", "Ana"], people_role=PeopleRole.ASSIGNEE)
 
-        assert changes(row, held) is None
+        assert scout_memory.changes(row, held) is None
 
     def test_the_question_a_rows_call_answers_is_in_its_line(self) -> None:
-        row = self._row(question=LearnQuestion.BROKEN)
+        row = self._row(question=scout_models.LearnQuestion.BROKEN)
         remembered = RememberedSignal(signal=row, memory=self._held(), previous=None)
 
         [found] = app_signal_candidates([remembered], CLOCK, ())
@@ -391,26 +405,28 @@ class TestWhatChangedSinceTheLastBrief:
         held = self._held(last_assignees=["Ana", "Cy"], last_amount=3.0)
         row = self._row(people=["Bo", "Di"], people_role=PeopleRole.ASSIGNEE, amount=4.0)
 
-        remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
+        remembered = RememberedSignal(
+            signal=row, memory=held, previous=scout_memory.changes(row, held)
+        )
         [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert "reassigned from Ana, Cy to Bo, Di" in " | ".join(found.changes)
         assert found.changes[-1] == "amount was 3, now 4"
 
     def test_an_amount_first_seen_today_is_no_change(self) -> None:
-        assert changes(self._row(amount=5.0), self._held()) is None
+        assert scout_memory.changes(self._row(amount=5.0), self._held()) is None
 
     def test_a_row_remembered_before_its_fields_were_tracked_has_no_history(self) -> None:
         untracked = _memory("9", last_state="Todo")
 
-        assert changes(self._row(title="Renamed", amount=5.0), untracked) is None
+        assert scout_memory.changes(self._row(title="Renamed", amount=5.0), untracked) is None
 
     async def test_remember_carries_each_rows_changes(self, store: dict[str, AsyncMock]) -> None:
         store["find_for"].return_value = [self._held(last_title="Old name")]
 
         [remembered] = await remember(USER_ID, [self._row()], NOW)
 
-        assert remembered.previous == SignalChanges(title="Old name")
+        assert remembered.previous == scout_models.SignalChanges(title="Old name")
 
 
 @pytest.mark.usefixtures("fake_redis")
@@ -440,6 +456,7 @@ async def test_only_a_complete_replay_marks_its_unreturned_rows_gone(
     monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=[result]))
     monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=False))
     monkeypatch.setattr(scout_service, "remember", AsyncMock(return_value=[]))
+    monkeypatch.setattr(scout_service, "rules_of", AsyncMock(return_value=[]))
     monkeypatch.setattr(signal_memory_repository, "mark_gone", gone)
 
     await scout_service.scout_signals(UserDocument(email="user@example.com", id=USER_ID), NOW)
@@ -456,7 +473,9 @@ async def test_a_row_gone_since_the_last_brief_is_a_one_time_look_back_of_its_ap
     )
     store["find_gone_since"].return_value = [gone]
 
-    [found] = await gone_candidates(USER_ID, NOW - timedelta(days=1), {"linear": "Linear"})
+    [found] = await _gone_module().gone_candidates(
+        USER_ID, NOW - timedelta(days=1), {"linear": "Linear"}
+    )
 
     store["find_gone_since"].assert_awaited_once_with(USER_ID, NOW - timedelta(days=1))
     assert (found.title, found.app, found.state, found.outcome, found.gone, found.is_news) == (
@@ -479,7 +498,9 @@ async def test_a_gone_row_with_no_state_on_record_was_last_seen_open(
 ) -> None:
     store["find_gone_since"].return_value = [_memory("ENG-8").model_copy(update={"gone_at": NOW})]
 
-    [found] = await gone_candidates(USER_ID, NOW - timedelta(days=1), {"linear": "Linear"})
+    [found] = await _gone_module().gone_candidates(
+        USER_ID, NOW - timedelta(days=1), {"linear": "Linear"}
+    )
 
     assert found.title == "ENG-8"
     assert found.detail is not None
@@ -502,6 +523,7 @@ async def test_an_apps_first_read_ever_is_never_news_even_by_replay(
     ]
     monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=results))
     monkeypatch.setattr(scout_service, "record_first_read", AsyncMock(return_value=True))
+    monkeypatch.setattr(scout_service, "rules_of", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         scout_service,
         "remember",
@@ -524,4 +546,7 @@ async def test_a_gone_row_whose_app_was_not_read_this_run_is_left_for_the_run_th
     )
     store["find_gone_since"].return_value = [gone]
 
-    assert await gone_candidates(USER_ID, NOW - timedelta(days=1), {"github": "GitHub"}) == []
+    assert (
+        await _gone_module().gone_candidates(USER_ID, NOW - timedelta(days=1), {"github": "GitHub"})
+        == []
+    )

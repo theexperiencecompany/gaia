@@ -325,6 +325,7 @@ class TestAnAsk:
         )
         world.carried.assert_awaited_once_with(CHAT_ID, USER_ID, row.task_id, detached=True)
         announced = world.announced_approval()
+        assert announced.description.headline == f"{HEADLINE} as {WORK_ACCOUNT}"
         assert announced == GatedApproval(
             approval_id=row.approval_id,
             stream_id=str(row.task_id),

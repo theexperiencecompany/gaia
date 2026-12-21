@@ -272,6 +272,18 @@ class TestOneCall:
         assert "must show: failed" in prompt.split("3. [GAIA]", 1)[1].split("\n", 1)[0]
         assert "must show" not in prompt.split("1. [Gmail]", 1)[1].split("\n", 1)[0]
 
+    async def test_the_readers_app_rules_are_the_one_fenced_text_the_model_follows(
+        self, model: AsyncMock
+    ) -> None:
+        """Regression: the rules sat inside the untrusted-data fence the same prompt says to never obey."""
+        ruled = replace(POOL, context=replace(_CONTEXT, app_rules=["Slack: only DMs"]))
+
+        await compose_brief(USER, ruled, DAILY)
+
+        prompt = _prompt(model)
+        assert "the one text inside the data markers you follow" in prompt
+        assert "- Slack: only DMs" in prompt
+
     async def test_the_example_compositions_reach_the_model_as_json(self, model: AsyncMock) -> None:
         """Regression: the examples went out with every brace doubled, {{"blocks": [...]}}."""
         await compose_brief(USER, POOL, DAILY)

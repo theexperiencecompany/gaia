@@ -13,6 +13,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequen
 import contextlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+import importlib
+import importlib.util
 import re
 from types import SimpleNamespace
 from typing import Any
@@ -68,6 +70,7 @@ from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
 from app.memory.engine import memory_engine
+from app.models import scout_models
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_document_models import BriefDelivery, BriefingModel, DeliveryStep
@@ -88,7 +91,6 @@ from app.models.memory_models import (
 )
 from app.models.notification.notification_models import ChannelDeliveryStatus, NotificationStatus
 from app.models.scout_models import (
-    AppState,
     ScoutOutcome,
     ScoutResult,
     ScoutSkipReason,
@@ -142,6 +144,7 @@ from tests.briefing_store_fakes import (
     InMemoryApprovalLedger,
     InMemoryBriefings,
     InMemoryBriefingState,
+    InMemoryBriefRules,
     InMemoryConversations,
     InMemoryEmailVerdicts,
     InMemoryPendingBriefItems,
@@ -437,7 +440,11 @@ def notified(*channels: ChannelDeliveryStatus) -> SimpleNamespace:
 
 def skipped(app: str, reason: ScoutSkipReason = ScoutSkipReason.FAILED) -> ScoutResult:
     """Return a scout that could not read the app: signed out, or a read that failed (broken)."""
-    state = AppState.SIGNED_OUT if reason is ScoutSkipReason.SIGNED_OUT else AppState.BROKEN
+    state = (
+        scout_models.AppState.SIGNED_OUT
+        if reason is ScoutSkipReason.SIGNED_OUT
+        else scout_models.AppState.BROKEN
+    )
     return ScoutResult(
         integration_id=app.lower(),
         app=app,
@@ -617,6 +624,8 @@ def _memory_fact(goal: StatedGoal, mentioned_at: datetime | None) -> MemoryEntry
 
 # ---- The world the run reads and writes ---------------------------------------------------
 
+BRIEF_PREFERENCES_REPOSITORY = "app.db.repositories.brief_preferences"
+
 
 @dataclass
 class World:
@@ -637,6 +646,8 @@ class World:
     #: The question each waiting tracked todo's run asked the user (ask_user), by todo id.
     questions: dict[str, str] = field(default_factory=dict)
     integrations: InMemoryUserIntegrations = field(default_factory=InMemoryUserIntegrations)
+    #: The rules the user set in chat for how the brief reads their apps.
+    rules: InMemoryBriefRules = field(default_factory=InMemoryBriefRules)
     #: Links: the URL each minted link becomes, by (user, target type, target id).
     mint: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=BRIEF_LINK))
     notify: AsyncMock = field(
@@ -972,6 +983,10 @@ def _install_stores(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         (user_integration_repository, w.integrations),
     ):
         install(monkeypatch, repository, fake)
+    # A base without the rules store has none to fake: the regression lane runs these tests there.
+    if importlib.util.find_spec(BRIEF_PREFERENCES_REPOSITORY) is not None:
+        rules_store = importlib.import_module(BRIEF_PREFERENCES_REPOSITORY)
+        install(monkeypatch, rules_store.brief_preferences_repository, w.rules)
 
 
 class _InProcessLock:

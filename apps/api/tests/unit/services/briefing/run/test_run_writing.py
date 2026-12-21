@@ -51,7 +51,7 @@ from app.models.brief_payload_models import (
 from app.models.brief_slot_models import CountName
 from app.models.short_link_models import ShortLinkTargetType
 from app.services.analytics_service import AIFeature
-from app.services.briefing.checked_call import CheckedCallExhausted
+from app.services.briefing import checked_call
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.work import TrackedWork
@@ -87,7 +87,7 @@ class TestTheComposition:
 
         before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
 
-        with pytest.raises(CheckedCallExhausted):
+        with pytest.raises(checked_call.CheckedCallExhausted):
             await run_brief(USER, BriefingKind.DAILY)
 
         assert world.composer.await_count == 2 * BRIEF_RUN_ATTEMPTS
@@ -145,7 +145,7 @@ class TestTheVoice:
         world.replies = [MalformedStructuredOutputError("invalid JSON: Expecting value")]
         failed_before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"})
 
-        with pytest.raises(CheckedCallExhausted):
+        with pytest.raises(checked_call.CheckedCallExhausted):
             await run_brief(USER, kind)
 
         # Each of the run's tries asks the voice its every attempt; the brief is counted once.

@@ -20,6 +20,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
+from app.models import scout_models
 from app.models.brief_candidate_models import (
     BriefCandidate,
     CandidateOrigin,
@@ -33,7 +34,6 @@ from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent, UnreadSource
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
-    AppState,
     RememberedSignal,
     ScoutOutcome,
     ScoutResult,
@@ -76,7 +76,8 @@ def memory(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
         "find_gone_since": AsyncMock(return_value=[]),
     }
     for name, mock in seams.items():
-        monkeypatch.setattr(signal_memory_repository, name, mock)
+        # raising=False: the regression lane runs these tests on a base without every seam.
+        monkeypatch.setattr(signal_memory_repository, name, mock, raising=False)
     return seams
 
 
@@ -814,21 +815,21 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_read_says()
                 integration_id="context7",
                 app="Context7",
                 outcome=ScoutOutcome.UTILITY,
-                state=AppState.UTILITY,
+                state=scout_models.AppState.UTILITY,
             ),
             ScoutResult(
                 integration_id="notion",
                 app="Notion",
                 outcome=ScoutOutcome.SKIPPED,
                 skip_reason=ScoutSkipReason.NOT_SHARED,
-                state=AppState.NOT_SHARED,
+                state=scout_models.AppState.NOT_SHARED,
             ),
             ScoutResult(
                 integration_id="mail",
                 app="email automation",
                 outcome=ScoutOutcome.SKIPPED,
                 skip_reason=ScoutSkipReason.SIGNED_OUT,
-                state=AppState.SIGNED_OUT,
+                state=scout_models.AppState.SIGNED_OUT,
             ),
         ],
         remembered=[],
