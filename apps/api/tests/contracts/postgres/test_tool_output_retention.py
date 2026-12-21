@@ -118,7 +118,7 @@ class Chats:
                 "user_id": await self.make_user(new_object_id()),
                 "conversation_id": f"c-{uuid.uuid4().hex}",
                 "source": "web",
-                "createdAt": datetime.now(UTC).isoformat(),
+                "createdAt": datetime.now(UTC),
             }
         )
         await self.repo.create(doc)

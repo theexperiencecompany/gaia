@@ -939,7 +939,7 @@ class TestDeletingTheSource:
                     user_id=OWNER.user_id,
                     conversation_id=conversation_id,
                     source=ConversationSource.WEB,
-                    createdAt="2026-11-01T00:00:00Z",
+                    createdAt=datetime(2026, 11, 1, tzinfo=UTC),
                 )
             )
         file_slug = (await _share(client, workspace.write("chart.png", PNG)))["slug"]
