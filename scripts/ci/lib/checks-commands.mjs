@@ -4,6 +4,7 @@
 import { execFileSync, execSync, spawnSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -132,10 +133,22 @@ const gitLines = (args) =>
     .split("\n")
     .filter(Boolean);
 
-// Tracked files present in the working tree: an unstaged `rm` stays in the
-// index, so plain `ls-files` would hand the gates a path that cannot be read.
+// git lists an unstaged `rm` and a file under an unreadable directory alike as
+// deleted: drop only a path lstat says is gone, so an unreadable one fails the scan.
+function isAbsent(path) {
+  try {
+    lstatSync(path);
+    return false;
+  } catch (error) {
+    if (error.code === "ENOENT") return true;
+    throw error;
+  }
+}
+
 function gitLsFiles(patterns) {
-  const deleted = new Set(gitLines(["ls-files", "--deleted", ...patterns]));
+  const deleted = new Set(
+    gitLines(["ls-files", "--deleted", ...patterns]).filter(isAbsent),
+  );
   return gitLines(["ls-files", ...patterns]).filter((p) => !deleted.has(p));
 }
 
