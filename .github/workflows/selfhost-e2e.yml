@@ -55,18 +55,13 @@ jobs:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: bash scripts/ci/selfhost.sh up
 
-      - name: Install the e2e browser
-        run: pnpm exec e2e-web install chromium
-
       - name: Drive the self-host journey
         id: journey
         shell: python3 scripts/ci/verdict.py check --path-prefix tests/selfhost/ -- bash -e {0}
         env:
           CI: "true"
-          GAIA_REPO_ROOT: ${{ github.workspace }}
           LLM_STUB_BASE_URL: ${{ steps.stub.outputs.base_url }}
-          SELFHOST_URL: http://localhost:3000
-        run: pnpm exec e2e run --config e2e.selfhost.config.ts
+        run: bash scripts/ci/selfhost.sh journey
       # Before the log collection below: the failing tests are readable now.
       - name: Upload the verdict so far (a step above failed)
         if: always() && env.GAIA_VERDICT_PENDING == '1'

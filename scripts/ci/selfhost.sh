@@ -10,11 +10,20 @@
 #                  private address. Writes base_url to $GITHUB_OUTPUT.
 #   up             Build the CLI from this checkout, run `gaia up --yes
 #                  --code-sandbox`, and wait until /health/ready answers 200.
+#                  Refuses a machine that already has a self-host install, and a
+#                  checkout that already has the settings files it writes.
 #   postgres <pause|unpause>
 #                  Freeze or thaw the stack's PostgreSQL container.
+#   journey        Install the e2e browser and drive the self-host journey
+#                  (tests/selfhost) against the stack `up` booted.
 #   logs           Write every stack container's logs, and the CLI's own logs
 #                  (the compose build output a failed image build names), into
 #                  $OUT_DIR.
+#   e2e            The whole lane on this machine, as selfhost-e2e.yml runs it:
+#                  prepare, stub, up, journey, then always logs and teardown.
+#                  What `nx run cli:selfhost-e2e` runs. The lane shares its
+#                  compose project with a real `gaia up`, and teardown deletes that
+#                  project's volumes, so it refuses what `up` refuses.
 #
 # Env contract:
 #   every command  RUNNER_TEMP: the lane's CLI config dir is $RUNNER_TEMP/gaia-config
@@ -24,8 +33,11 @@
 #   up             IMAGE_TAG (optional: pull gaia + gaia-web at that tag; empty
 #                  builds both images from this checkout), WEB_URL (default
 #                  http://localhost:3000), READY_TIMEOUT_SECONDS (default 600).
+#   journey        LLM_STUB_BASE_URL (stub's base_url), SELFHOST_URL (default
+#                  http://localhost:3000).
 #   postgres       none.
 #   logs           OUT_DIR (required).
+#   e2e            OUT_DIR (default .selfhost-e2e/out), IMAGE_TAG as up.
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
@@ -33,6 +45,8 @@ source "$(dirname "$0")/lib/log.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMPOSE_PROJECT="gaia-selfhost"
+# What `gaia up` writes into the checkout it boots, which for this lane is this one.
+SETTINGS_FILES=(apps/api/.env packages/cli/selfhost/.env packages/cli/selfhost/.env.bak)
 # The CLI reads its config from here (packages/cli/src/lib/config.ts), so `gaia up`
 # boots this checkout without touching the developer's own ~/.gaia.
 export GAIA_CONFIG_DIR="${RUNNER_TEMP:-$REPO_ROOT/.selfhost-e2e}/gaia-config"
@@ -72,14 +86,17 @@ cmd_stub() {
 
   # The containers reach the stub through the host's own private address, the
   # same shape as a LAN model server, which self-host allows as a provider.
+  # The source address of the default route, read without sending a packet (a UDP
+  # connect only picks a route); `ip route get` does the same but is Linux-only.
   local host_ip
-  host_ip=$(ip -4 route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
+  host_ip=$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("1.1.1.1", 80)); print(s.getsockname()[0])')
   python3 -c 'import ipaddress, sys; sys.exit(0 if ipaddress.ip_address(sys.argv[1]).is_private else 1)' "$host_ip" \
     || ci_die "host address '$host_ip' is not private"
 
   mkdir -p "$OUT_DIR"
   LLM_STUB_HOST=0.0.0.0 LLM_STUB_PORT="$port" \
     nohup uv run "$REPO_ROOT/tools/llm-stub/server.py" > "$OUT_DIR/llm-stub.log" 2>&1 &
+  echo "$!" > "$OUT_DIR/llm-stub.pid"
 
   local deadline=$((SECONDS + 120))
   until curl -fsS "http://$host_ip:$port/health" > /dev/null 2>&1; do
@@ -93,6 +110,7 @@ cmd_stub() {
 
 cmd_up() {
 
+  _refuse_an_existing_install
   local web_url="${WEB_URL:-http://localhost:3000}"
   local ready_timeout="${READY_TIMEOUT_SECONDS:-600}"
 
@@ -125,6 +143,81 @@ cmd_up() {
   ci_ok "selfhost up: $web_url ready"
 }
 
+cmd_journey() {
+
+  : "${LLM_STUB_BASE_URL:?LLM_STUB_BASE_URL is required: the base_url stub printed}"
+  ci_group "install the e2e browser"
+  pnpm exec e2e-web install chromium
+  ci_endgroup
+  GAIA_REPO_ROOT="$REPO_ROOT" SELFHOST_URL="${SELFHOST_URL:-http://localhost:3000}" \
+    pnpm exec e2e run --config e2e.selfhost.config.ts
+}
+
+# Prints the self-host project's containers and volumes on this machine; nothing when it has none.
+_project_leftovers() {
+  local filter="label=com.docker.compose.project=$COMPOSE_PROJECT" containers volumes
+  containers=$(docker ps -a --filter "$filter" --format '{{.Names}}') \
+    || ci_die "selfhost: docker could not list containers, so an existing install cannot be ruled out"
+  volumes=$(docker volume ls --filter "$filter" --format '{{.Name}}') \
+    || ci_die "selfhost: docker could not list volumes, so an existing install cannot be ruled out"
+  [[ -n "$containers$volumes" ]] || return 0
+  containers="${containers//$'\n'/, }"
+  volumes="${volumes//$'\n'/, }"
+  echo "containers: ${containers:-none}; volumes: ${volumes:-none}"
+}
+
+# The lane shares its compose project with a real `gaia up`: on a machine that has one it
+# would run this checkout's migrations on that data, and e2e would delete it. A checkout's
+# own settings files would be rewritten for self-host the same way.
+_refuse_an_existing_install() {
+  local found file
+  for file in "${SETTINGS_FILES[@]}"; do
+    [[ ! -e "$REPO_ROOT/$file" && ! -L "$REPO_ROOT/$file" ]] \
+      || ci_die "selfhost: this checkout already has $file, which the lane would overwrite with self-host settings. Run the lane from a checkout without one."
+  done
+  found=$(_project_leftovers) || exit 1
+  [[ -z "$found" ]] \
+    || ci_die "selfhost: this machine already has a self-host install, which the lane would migrate and e2e would delete ($found). Run the lane on a machine without one."
+}
+
+# Deletes the settings files and the project's volumes: only for a run that
+# _refuse_an_existing_install let start, so every one of them is that run's own.
+_teardown() {
+  (cd "$REPO_ROOT" && rm -f "${SETTINGS_FILES[@]}")
+  # The API starts each code sandbox itself, outside the compose project, on the workspace
+  # volume; compose skips those containers and then leaves the volume they hold.
+  local on_workspace left
+  on_workspace=$(docker ps -aq --filter "volume=${COMPOSE_PROJECT}_workspace")
+  # shellcheck disable=SC2086 # one argument per container id
+  [[ -z "$on_workspace" ]] || docker rm -f $on_workspace > /dev/null
+  docker compose -p "$COMPOSE_PROJECT" down --volumes --remove-orphans
+  if [[ -n "${OUT_DIR:-}" && -f "$OUT_DIR/llm-stub.pid" ]]; then
+    # uv runs the stub as its child: stop the tree it heads.
+    pkill -TERM -P "$(cat "$OUT_DIR/llm-stub.pid")" 2> /dev/null || true
+    kill -TERM "$(cat "$OUT_DIR/llm-stub.pid")" 2> /dev/null || true
+    rm -f "$OUT_DIR/llm-stub.pid"
+  fi
+  # `compose down` exits 0 with a volume still in use.
+  left=$(_project_leftovers) || exit 1
+  [[ -z "$left" ]] || ci_die "selfhost teardown: left behind $left"
+  ci_ok "selfhost teardown: $COMPOSE_PROJECT removed"
+}
+
+cmd_e2e() {
+
+  _refuse_an_existing_install
+  export OUT_DIR="${OUT_DIR:-$REPO_ROOT/.selfhost-e2e/out}"
+  mkdir -p "$OUT_DIR"
+  export GITHUB_OUTPUT="$OUT_DIR/steps.out"
+  : > "$GITHUB_OUTPUT"
+  # Whatever fails, keep the logs and leave nothing running.
+  trap 'OUT_DIR="$OUT_DIR/logs" cmd_logs || true; _teardown' EXIT
+  cmd_prepare
+  cmd_stub
+  cmd_up
+  LLM_STUB_BASE_URL="$(sed -n 's/^base_url=//p' "$GITHUB_OUTPUT")" cmd_journey
+}
+
 cmd_postgres() {
 
   local action="${1:-}"
@@ -154,7 +247,7 @@ cmd_logs() {
 }
 
 usage() {
-  sed -n '2,28p' "$0" >&2
+  sed -n '2,40p' "$0" >&2
 }
 
 main() {
@@ -165,7 +258,9 @@ main() {
     stub)    cmd_stub "$@" ;;
     up)      cmd_up "$@" ;;
     postgres) cmd_postgres "$@" ;;
+    journey) cmd_journey "$@" ;;
     logs)    cmd_logs "$@" ;;
+    e2e)     cmd_e2e "$@" ;;
     *)
       echo "selfhost.sh: unknown subcommand '${sub}'" >&2
       usage
