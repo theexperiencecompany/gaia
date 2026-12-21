@@ -57,7 +57,7 @@ def _user(**overrides) -> UserDocument:
 def _conversation(
     conversation_id: str = "conv-1",
     *,
-    created_at: str = "2026-01-01T10:00:00+00:00",
+    created_at: datetime = datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
     entries: list[Entry] | None = None,
 ) -> StoredConversation:
     return make_loaded_conversation(
@@ -113,19 +113,14 @@ class TestConversationToMessages:
 
 
 class TestConversationDate:
-    def test_iso_string_is_parsed(self):
-        assert _conversation_date(
-            _conversation(created_at="2026-01-01T10:00:00+00:00")
-        ) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    def test_created_at_is_the_date(self):
+        created = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        assert _conversation_date(_conversation(created_at=created)) == created
 
     def test_a_missing_created_at_reads_the_updated_at_as_utc(self):
         conversation = _conversation().model_copy(
             update={"createdAt": None, "updatedAt": datetime(2026, 1, 1, 10, 0)}
         )
-        assert _conversation_date(conversation) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
-
-    def test_naive_created_at_is_assumed_utc(self):
-        conversation = _conversation(created_at="2026-01-01T10:00:00")
         assert _conversation_date(conversation) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
 
     def test_no_timestamp_falls_back_to_now(self):

@@ -88,7 +88,7 @@ def make_loaded_conversation(
     user_id: str,
     entries: Sequence[Entry],
     *,
-    created_at: str = "2026-01-01T10:00:00+00:00",
+    created_at: datetime = datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
 ) -> StoredConversation:
     """Build a conversation as a load returns it: its entries in log order under a settled head."""
     return StoredConversation(

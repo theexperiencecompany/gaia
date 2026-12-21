@@ -457,7 +457,7 @@ async def test_a_summary_carries_the_list_row_the_sidebar_shows(
         True,
         ConversationSource.DESKTOP,
     )
-    assert datetime.fromisoformat(active.createdAt or "") == created
+    assert active.createdAt == created
     assert active.updatedAt is not None and active.updatedAt > created
     assert (starred.description, starred.starred, starred.is_unread, starred.source) == (
         "Pinned",
