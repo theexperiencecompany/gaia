@@ -4,7 +4,7 @@ import { Cursor01Icon } from "@icons";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { LIVE_CLICK_RING_MS } from "../constants";
-import type { LiveCursor, LivePress } from "../hooks/useLiveBrowser";
+import type { LiveCursor, LivePress } from "../types";
 
 /** Moves are drawn as one glide; the next arrives well within it while GAIA is working. */
 const GLIDE =

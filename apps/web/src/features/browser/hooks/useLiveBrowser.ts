@@ -9,20 +9,10 @@ import {
   LIVE_CURSOR_IDLE_MS,
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
+import type { LiveCursor, LivePress } from "../types";
 import { useLiveInput } from "./useLiveInput";
 
 export type LiveStatus = "connecting" | "live" | "closed";
-
-/** GAIA's pointer: x and y are fractions of the page (0 to 1). */
-export interface LiveCursor {
-  x: number;
-  y: number;
-}
-
-/** A press GAIA made, where it happened, for as long as its ring plays; `clicks` counts presses. */
-export interface LivePress extends LiveCursor {
-  clicks: number;
-}
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
 
