@@ -47,6 +47,14 @@ class TestIsSafeRedirectPath:
     def test_valid_path_with_query_params(self):
         assert is_safe_redirect_path("/c?tab=chat") is True
 
+    def test_control_characters_return_false(self):
+        assert is_safe_redirect_path("/bad\x00path") is False
+        assert is_safe_redirect_path("/bad\x1fpath") is False
+        assert is_safe_redirect_path("/bad\x7fpath") is False
+
+    def test_ordinary_space_is_not_a_control_character(self):
+        assert is_safe_redirect_path("/ok path") is True
+
     def test_empty_string_returns_false(self):
         assert is_safe_redirect_path("") is False
 
@@ -441,3 +449,21 @@ class TestTheAccountAttachedAtInitiate:
             integration_id="gmail",
             connected_account_id="",
         )
+
+
+class TestSafeRedirectPathControlCharacters:
+    """Control characters can be normalized into protocol-relative paths by browsers."""
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/\t/evil.com",
+            "/\n/evil.com",
+            "/\r/evil.com",
+            "/\x00/evil.com",
+            "/c\x1f",
+            "/c\x7f",
+        ],
+    )
+    def test_control_characters_are_rejected(self, path: str) -> None:
+        assert is_safe_redirect_path(path) is False

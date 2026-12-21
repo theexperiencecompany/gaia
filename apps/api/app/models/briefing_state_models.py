@@ -1,12 +1,13 @@
 """One user's briefing state: their schedule and editions, and what the brief engine keeps between runs."""
 
+import datetime as dt
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import BriefingBag, EditionChoice
 from app.models.brief_settings_models import BriefingSchedule
-from app.models.document_models import MongoDocument
+from app.models.document_models import OwnedDocument
 
 
 class BriefingWindDown(BaseModel):
@@ -14,7 +15,7 @@ class BriefingWindDown(BaseModel):
     wound down (None while it is still running), and when it last asked about a goal."""
 
     idle_days: int = Field(default=0, ge=0)
-    date: str | None = None
+    date: dt.date | None = None
     wound_down_since: datetime | None = None
     #: When a brief last asked whether the user's remembered goal is still live.
     goal_asked_at: datetime | None = None
@@ -23,7 +24,6 @@ class BriefingWindDown(BaseModel):
 class DayZeroHello(BaseModel):
     """When and where GAIA's first text after a platform link went out."""
 
-    sent_at: datetime
     platform: str
 
 
@@ -45,7 +45,7 @@ class BagDraw(BaseModel):
     next_state: ShuffleBag
 
 
-class BriefingStateDocument(MongoDocument):
+class BriefingStateDocument(OwnedDocument):
     """A user's briefing state as stored in briefing_state; a user with no row has every default.
 
     editions is keyed by family name, not EditionFamily: a stored family may since have

@@ -175,6 +175,70 @@ class TestAcquireLock:
         assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
 
 
+class TestAContinuationTakesOverItsPausedRunsLock:
+    """The paused run's kept lock passes to its continuation in one step, never through a free gap."""
+
+    async def test_the_kept_lock_is_handed_to_the_continuation(self, redis, stream_side) -> None:
+        kept = build_lock_value("queued_paused", "task-7")
+        await redis.set(BUSY_KEY, kept)
+        # Its holder still reads alive: only the handover, never a dead-lock reclaim, frees it.
+        await hold_run_alive(CONVERSATION, kept)
+
+        prepared = await prepare_run_from_item(
+            CONVERSATION, _item(paused_stream_id="queued_paused")
+        )
+
+        assert prepared is not None
+        assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "task-7")
+        assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
+
+    async def test_a_lock_another_run_took_is_never_handed_over(self, redis) -> None:
+        held = build_lock_value("live-stream", "task-0")
+        await redis.set(BUSY_KEY, held)
+
+        handed = await eq._hand_over_lock(
+            BUSY_KEY, build_lock_value("queued_paused", "task-7"), "continuation"
+        )
+
+        assert not handed
+        assert await redis.get(BUSY_KEY) == held
+
+    async def test_a_lock_taken_mid_handover_is_never_overwritten(self, redis) -> None:
+        kept = build_lock_value("queued_paused", "task-7")
+        await redis.set(BUSY_KEY, kept)
+        real_pipeline = redis.pipeline
+
+        def racing_pipeline(*args: Any, **kwargs: Any) -> Any:
+            pipe = real_pipeline(*args, **kwargs)
+            execute = pipe.execute
+
+            async def execute_after_a_rival() -> Any:
+                await redis.set(BUSY_KEY, "rival")
+                return await execute()
+
+            pipe.execute = execute_after_a_rival
+            return pipe
+
+        with patch.object(redis, "pipeline", racing_pipeline):
+            handed = await eq._hand_over_lock(BUSY_KEY, kept, "continuation")
+
+        assert not handed
+        assert await redis.get(BUSY_KEY) == "rival"
+
+    async def test_a_run_with_no_task_id_takes_over_its_kept_lock(self, redis, stream_side) -> None:
+        kept = build_lock_value("queued_paused", "")
+        await redis.set(BUSY_KEY, kept)
+        await hold_run_alive(CONVERSATION, kept)
+
+        prepared = await prepare_run_from_item(
+            CONVERSATION,
+            _item(identity=_identity(task_id=None), paused_stream_id="queued_paused"),
+        )
+
+        assert prepared is not None
+        assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "")
+
+
 class TestLockOwnership:
     """The ownership contract behind safe finalize handoffs.
 
@@ -255,6 +319,21 @@ class TestBuildRunItem:
     def test_omits_bot_message_id_by_default(self) -> None:
         item = build_run_item(task="do it", configurable={"user_id": "u1"}, identity=_identity())
         assert item["bot_message_id"] is None
+
+    def test_a_continuation_names_the_stream_whose_lock_it_takes_over(self) -> None:
+        item = build_run_item(
+            task="do it",
+            configurable={"user_id": "u1"},
+            identity=_identity(resumes=True),
+            paused_stream_id="queued_s1",
+        )
+        assert item["paused_stream_id"] == "queued_s1"
+        assert (
+            build_run_item(task="do it", configurable={"user_id": "u1"}, identity=_identity())[
+                "paused_stream_id"
+            ]
+            is None
+        )
 
     def test_carries_bot_message_id_when_a_pause_supplies_it(self) -> None:
         item = build_run_item(
@@ -368,6 +447,29 @@ class TestPrepareRunFromItem:
         assert await redis.get(BUSY_KEY) == build_lock_value(run.stream_id, "task-7")
         assert await get_lock_state(CONVERSATION, run.stream_id, run.task_id) is LockState.OURS
         assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
+
+    @pytest.mark.parametrize("resumes", [True, False])
+    async def test_a_continuation_is_rebuilt_as_one_and_a_queued_run_never_is(
+        self, redis, stream_side, resumes: bool
+    ) -> None:
+        item = _item(identity=_identity(resumes=resumes))
+        assert item["resumes"] is resumes
+
+        prepared = await prepare_run_from_item(CONVERSATION, item)
+
+        assert prepared is not None
+        assert prepared.run.resumes is resumes
+
+    async def test_an_item_stored_before_continuations_is_never_one(
+        self, redis, stream_side
+    ) -> None:
+        item = _item()
+        del item["resumes"]
+
+        prepared = await prepare_run_from_item(CONVERSATION, item)
+
+        assert prepared is not None
+        assert prepared.run.resumes is False
 
     async def test_a_rebuilt_run_is_the_same_analytics_fact_as_the_one_stored(
         self, redis, stream_side

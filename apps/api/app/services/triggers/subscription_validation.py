@@ -22,6 +22,7 @@ from app.models.trigger_subscription_models import (
     MatchableField,
     MatchableFieldType,
     MatchableTrigger,
+    RepeatCooldown,
     SubscriptionCondition,
 )
 from app.services.triggers.condition_matching import parse_bool
@@ -125,11 +126,15 @@ def _coerce_bool(value: ConditionValue, field: MatchableField) -> Coerced:
 
 def _coerce_number(value: ConditionValue, field: MatchableField) -> Coerced:
     integer = field.type is MatchableFieldType.INTEGER
-    if isinstance(value, int) if integer else isinstance(value, int | float):
-        return (value if integer else float(value)), None
     try:
-        parsed: int | float = int(str(value)) if integer else float(str(value))
-    except ValueError:
+        # Matching compares as float, so a number beyond float range could never be evaluated.
+        if isinstance(value, int) if integer else isinstance(value, int | float):
+            parsed: ConditionValue = value if integer else float(value)
+            float(parsed)
+            return parsed, None
+        parsed = int(str(value)) if integer else float(str(value))
+        float(parsed)
+    except (ValueError, OverflowError):
         return None, None
     kind = "an integer" if integer else "a number"
     return parsed, f"'{value}' coerced to {kind} for '{field.name}'"
@@ -263,3 +268,15 @@ def validate_conditions(
                 ConditionRepair(original=condition, repaired=repaired, reason=reason)
             )
     return outcome
+
+
+def validate_repeat_cooldown(trigger_name: str, repeat: RepeatCooldown | None) -> list[str]:
+    """Check a repeat cooldown keys on fields the trigger's catalog names."""
+    entry = get_matchable_trigger(trigger_name)
+    if repeat is None or entry is None:
+        return []
+    return [
+        f"'{name}' is not a field of '{trigger_name}'. Fields: {', '.join(entry.field_names)}."
+        for name in repeat.key_fields
+        if entry.field(name) is None
+    ]

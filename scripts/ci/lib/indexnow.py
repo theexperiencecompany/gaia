@@ -370,6 +370,8 @@ def _conclusion(jobs: list[Json], name: str) -> str | None:
 
 def _notified(jobs: list[Json], deploy: str, indexnow: str) -> bool:
     """Whether a run deployed and its pages reached IndexNow, or it predates the IndexNow job."""
+    # A superseded deploy skips its IndexNow job: deploy success + IndexNow
+    # skipped is not a submission, so it must not become the diff base.
     return _conclusion(jobs, deploy) == "success" and _conclusion(jobs, indexnow) in {
         "success",
         None,

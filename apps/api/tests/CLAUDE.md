@@ -11,9 +11,9 @@ One doc, read before writing any test. Enforcement lives in the lints and `tests
 | Unit | `tests/unit/` (mirrors `app/`) | nothing — mocked, hermetic, no I/O | new service fn → `unit/services/`; new endpoint → `unit/api/` |
 | Integration | `tests/integration/` | nothing — real production code, mocked infra | wiring between components, full request cycle |
 | Chromium render | `tests/integration/render/` | Playwright's Chromium shell (`playwright install chromium-headless-shell`; the integration slice installs it) | what a server-side render (edition image, PDF) draws, through the process browser its conftest shares across the package |
-| Real-infra | `tests/integration/real/` (incl. `real/memory/`) | Docker + `USE_REAL_SERVICES=1` — the `real_services` mark (`tests/real_services.py`) fails a test when opted in but Mongo/Redis is unreachable, and otherwise skips it with one summary line | behavior only provable against real Postgres/Redis/Mongo |
+| Real-infra | `tests/integration/real/` (incl. `real/memory/`) | Docker + `USE_REAL_SERVICES=1` — the `real_services` mark (`tests/real_services.py`) fails a test when opted in but Postgres/Redis is unreachable, and otherwise skips it with one summary line | behavior only provable against real Postgres/Redis |
 | Browser stack | `tests/integration/real/browser/` | the real-infra services plus Chrome (`CHROMIUM_BIN` or `google-chrome`), `OBSCURA_BIN` and the self-host Caddy (`CADDY_BIN` or `caddy`); a missing binary fails, never skips | a browser promise a user sees end to end: one answer, a stop, a handoff, a secret kept, an engine or worker death |
-| Contracts | `tests/contracts/` | real Mongo + Redis | repository contract changes (never mocks) |
+| Contracts | `tests/contracts/` (Postgres repositories in `tests/contracts/postgres/`) | real Postgres + Redis | repository contract changes (never mocks) |
 | E2E | `tests/e2e/` | real compiled graphs + fake LLM (`_harness/`), offline | user journey through the compiled graph |
 | Stress | `tests/stress/` | none — in-process fakes, no sleeps | race/retry/idempotency invariants |
 | Meta | `tests/meta/` | nothing | import fences, architecture invariants |
@@ -74,13 +74,15 @@ behavior belongs in `test:real`, not in the default run.
 - **Hermetic paths**: never hardcode `~` or absolute paths — the `_hermetic_environment` fence owns env (it blanks real credentials at session start); any env a test needs is provisioned by fixtures, not read from the developer's machine.
 - **Fixtures catalog** — search before you build:
   - `tests/conftest.py` — env fence, `client` / `unauthed_client` (ASGITransport), `fake_user` / `fake_user_2`, `fake_redis` (per-test fakeredis behind `redis_cache`; any tier whose code path touches Redis without a real-services fixture)
-  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_mongo_db_name`
+  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_database_url` / `worker_rabbitmq_url`
   - `tests/factories.py` — `make_user`, `make_conversation`, `make_state`, `make_config`
-  - `tests/browser_factories.py` — `make_browser_job_state` (kept apart so suites that never touch a browser job import none of its schema)
   - `tests/integration_account_factories.py` — `make_integration_account`, `make_integration_record` (kept apart for the same reason; `tests/factories.py` is imported by every unit conftest)
-  - `tests/unit/conftest.py` — `mock_mongodb`, `mock_redis`
+  - `tests/browser_factories.py` — `element`, `form`, `refusal_info` (kept apart likewise, so a base revision without this browser stack can still collect the unit tree)
+  - `tests/unit/conftest.py` — `mock_redis`
   - `tests/e2e/_harness/graph_run.py` — `RecordingFakeModel` (`last_chat_messages`, `chat_messages_log`), `CallAllToolsModel`, `comms_graph` / `executor_graph`, `run_graph`, `GraphRun`
-  - `tests/integration/real/db_fixtures.py` — `mongodb_url`, `redis_url`, `postgres_url`, `mongo_db`, `real_redis` (shared by e2e and real-infra suites)
+  - `tests/integration/real/db_fixtures.py` — `redis_url`, `postgres_url`, `pg_engine`, `real_redis` (shared by e2e and real-infra suites)
+  - `tests/integration/real/conftest.py` — `conversation_owners` (the Postgres users rows behind the conversations a test seeds; each owner's conversations, entries and approvals are deleted after the test) and `make_conversation` (a head plus logged messages)
+  - `tests/contracts/postgres/conftest.py` — `pg_engine` (a migrated database emptied per test), `make_user`, `conversation` (a head owned by `UID`) and `log` (the stored conversation log on a fake clock)
 - **Copy-from-me scaffolds** live in `tests/_template/` (`_service_example.py`, `_endpoint_example.py`) — underscore-prefixed so pytest never collects them; copy and rename.
 
 ## Environment & hermeticity
@@ -108,27 +110,28 @@ live value is genuinely required.
 
 ## Browser automation
 
-Gates, in order: the hermetic e2e journeys (`tests/e2e/test_browser_task_background.py`,
-the whole job through the real executor graph), the integration suites
-(`tests/integration/agents/test_browser_job_*.py`, relay and delivery over real product
-code), the Obscura conformance suite (`tests/integration/real/test_obscura_conformance.py`),
-and the browser stack (`tests/integration/real/browser/`, the `browser` CI slice;
-`mise test:python:browser`). The stack runs the API and the ARQ browser worker as
-processes, a Chrome and an Obscura host, one fake model server and a two-origin
-fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
-(refused in production), puts the self-host Caddyfile in front of the API so a
-user's live view and links work only where a deployed proxy forwards them, and
-judges each scenario on the Telegram user's transcript read off the outbound
-queue. Its models are scripted, so it proves plumbing and promises, never model judgement: that is the browser eval
-(`mise eval:browser`, real models on real sites, not gating).
+Gates, in order: the unit tests of the browser (`tests/unit/services/browser/` and
+`tests/unit/browser_host/`), and the browser stack (`tests/integration/real/browser/`, the
+`browser` CI slice; `mise test:python:browser`), whose user scenarios are
+`test_scenarios_signin.py`, `test_scenarios_tasks.py` and `test_scenarios_stops.py`, and
+whose safety promises past them are `test_live_browser.py` and `test_cdp_gate.py`. The stack
+runs the API as a process (the executor and its browser tools run there), a Chrome and an
+Obscura host (the API's own, so every scenario drives Obscura), each browser_python cell
+through the real sandbox runner and browser-use on this machine in place of E2B
+(`_stack/sandbox.py`), one fake model server that scripts the executor's calls, and a
+two-origin fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
+(refused in production), puts the self-host Caddyfile in front of the API so a user's live
+view and links work only where a deployed proxy forwards them, and judges each scenario on
+the Telegram user's transcript read off the outbound queue. Its models are scripted, so it
+proves plumbing and promises, never model judgement: the page check's judge answers every
+held step as harmless there. `mise eval:browser` runs the same scenarios on the real
+models, billed and opt-in, never a CI gate.
 
-Unit tests here carry invariants and regressions only: an owner-checked lease, an applied
-cap, a refusal that never enqueues, a note that reaches the goal, the handoff timeout
+Unit tests here carry invariants and regressions only: an owner-checked lease, a final
+step refused until approved, a secret typed only on its site, the handoff timeout
 message. What a journey proves end to end gets no second unit copy, and a test pinning a
 call sequence, a poll count or a line of copy is deleted rather than maintained.
 
 A green suite is not the finish line for a browser change: the browser stack proves the
-product's promises with scripted models, and the browser eval (`mise eval:browser`) shows
-what real models make of real sites. Run the eval for any change to what the agent or Jev
-is told or decides; a real chat on a real platform is still the last word on how cards,
-shots and handoffs read to a person.
+product's promises with scripted models, and only a real chat on a real platform shows
+what real models make of real sites and how cards, shots and handoffs read to a person.

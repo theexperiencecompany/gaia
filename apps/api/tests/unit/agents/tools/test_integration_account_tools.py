@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import partial
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 import pytest
 
@@ -16,6 +17,7 @@ from app.agents.tools.integration_account_tools import (
     rename_integration_account,
     set_primary_integration_account,
 )
+from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -30,7 +32,7 @@ from tests.integration_account_factories import (
 )
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-CONFIG = {"metadata": {"user_id": USER_ID}}
+CONFIG: RunnableConfig = {"metadata": {"user_id": USER_ID}}
 LIFECYCLE = "app.services.integrations.integration_account_lifecycle"
 TOOLS = "app.agents.tools.integration_account_tools"
 
@@ -48,6 +50,7 @@ class Seams:
     disconnect_all: AsyncMock
     disconnect_one_connection: AsyncMock
     tool_capture: MagicMock
+    end_watches: AsyncMock
 
 
 async def _persist(
@@ -76,6 +79,7 @@ def seams() -> Iterator[Seams]:
             f"{TOOLS}.integration_connection_service.disconnect_integration", AsyncMock()
         ) as disconnect_one_connection,
         patch(f"{TOOLS}.capture") as tool_capture,
+        patch(f"{LIFECYCLE}.end_watches_for_removed_account", AsyncMock()) as end_watches,
         patch("app.agents.tools.core.mutations.log"),
     ):
         name.side_effect = lambda _u, _i, account_id, nickname: with_nickname(
@@ -93,6 +97,7 @@ def seams() -> Iterator[Seams]:
             disconnect_all=disconnect_all,
             disconnect_one_connection=disconnect_one_connection,
             tool_capture=tool_capture,
+            end_watches=end_watches,
         )
 
 
@@ -105,7 +110,7 @@ def _two_calendars() -> UserIntegrationDocument:
     )
 
 
-async def _rename(account: str, name: str, config: dict[str, object] = CONFIG) -> str:
+async def _rename(account: str, name: str, config: RunnableConfig = CONFIG) -> str:
     return await rename_integration_account.ainvoke(
         {"integration_id": "googlecalendar", "account": account, "name": name}, config=config
     )
@@ -198,6 +203,17 @@ def _work_and_personal() -> UserIntegrationDocument:
 
 
 class TestSetPrimaryIntegrationAccount:
+    async def test_an_integration_with_no_accounts_is_refused_by_name(self, seams: Seams) -> None:
+        result = await set_primary_integration_account.ainvoke(
+            {"integration_id": "googlecalendar", "account": "Work"}, config=CONFIG
+        )
+
+        assert result == (
+            "Error: The user has no connected googlecalendar accounts "
+            "Fix: Check the integration_id against the connected integrations list"
+        )
+        seams.save.assert_not_awaited()
+
     async def test_the_named_account_becomes_primary(self, seams: Seams) -> None:
         seams.get_record.return_value = _work_and_personal()
 
@@ -215,7 +231,8 @@ class TestSetPrimaryIntegrationAccount:
 
     async def test_an_expired_account_cannot_become_primary(self, seams: Seams) -> None:
         seams.get_record.return_value = _record(
-            make_integration_account("ca_1"), make_integration_account("ca_2", "expired")
+            make_integration_account("ca_1"),
+            make_integration_account("ca_2", IntegrationStatus.EXPIRED),
         )
 
         result = await set_primary_integration_account.ainvoke(
@@ -263,12 +280,13 @@ class TestDisconnectIntegration:
             "ca_2",
         )
         seams.disconnect_all.assert_not_awaited()
+        seams.end_watches.assert_awaited_once_with(USER_ID, "googlecalendar", "ca_1")
 
     async def test_every_account_left_is_named_with_its_tags(self, seams: Seams) -> None:
         seams.get_record.return_value = _record(
             make_integration_account("ca_1", label="work@acme.com"),
             make_integration_account("ca_2", label="me@gmail.com"),
-            make_integration_account("ca_3", "expired", label="old@acme.com"),
+            make_integration_account("ca_3", IntegrationStatus.EXPIRED, label="old@acme.com"),
             primary="ca_1",
         )
 
@@ -306,6 +324,44 @@ class TestDisconnectIntegration:
         )
         seams.disconnect_all.assert_awaited_once_with(USER_ID, "googlecalendar")
         seams.revoke.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_an_added_integration_never_authorized_is_removed_from_the_workspace(
+        self, seams: Seams
+    ) -> None:
+        with patch(
+            f"{TOOLS}.integration_connection_service.remove_from_workspace",
+            AsyncMock(return_value=True),
+        ) as remove:
+            result = await _disconnect("googlecalendar")
+
+        assert result == "Removed googlecalendar; it had no connected account."
+        remove.assert_awaited_once_with(USER_ID, "googlecalendar")
+        seams.disconnect_all.assert_not_awaited()
+        seams.tool_capture.assert_not_called()
+
+    async def test_an_integration_not_in_the_workspace_says_so(self, seams: Seams) -> None:
+        with patch(
+            f"{TOOLS}.integration_connection_service.remove_from_workspace",
+            AsyncMock(return_value=False),
+        ):
+            result = await _disconnect("googlecalendar")
+
+        assert result == (
+            "Error: googlecalendar is not in the user's integrations "
+            "Fix: Check the integration_id against find_integrations"
+        )
+
+    async def test_naming_an_account_of_an_unconnected_integration_removes_nothing(
+        self, seams: Seams
+    ) -> None:
+        with patch(
+            f"{TOOLS}.integration_connection_service.remove_from_workspace", AsyncMock()
+        ) as remove:
+            result = await _disconnect("googlecalendar", "Work")
+
+        assert result.startswith("Error: The user has no connected googlecalendar accounts")
+        remove.assert_not_awaited()
 
     async def test_an_unknown_account_removes_nothing(self, seams: Seams) -> None:
         seams.get_record.return_value = _work_and_personal()

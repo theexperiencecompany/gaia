@@ -38,6 +38,7 @@
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
 @source "../../../config/botPlatforms.ts";
+@source "../../../config/brandLogos.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../config/wallpapers.ts";
@@ -106,6 +107,7 @@
 @source "../../../components/navigation/NavbarLinks.tsx";
 @source "../../../components/navigation/NavbarMenu.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
+@source "../../../components/seo/BrandIcon.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
 @source "../../../components/seo/JsonLd.tsx";
 @source "../../../components/seo/PageBreadcrumbs.tsx";
@@ -154,6 +156,7 @@
 @source "../../../features/bots/pageContent.ts";
 @source "../../../features/chat/constants.tsx";
 @source "../../../features/contact/constants.ts";
+@source "../../../features/download/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";
 @source "../../../features/pricing/types.ts";
@@ -173,6 +176,7 @@
 @source "../../../lib/api/server.ts";
 @source "../../../lib/api/typed.ts";
 @source "../../../lib/electron/api.ts";
+@source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";
@@ -208,6 +212,7 @@
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
 @source "../../../../../../libs/shared/ts/src/todos/store.ts";
+@source "../../../../../../libs/shared/ts/src/todos/subscriptionLifetime.ts";
 @source "../../../../../../libs/shared/ts/src/todos/tracked.ts";
 @source "../../../../../../libs/shared/ts/src/todos/workflowStatus.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/calendar-date-utils.ts";
@@ -222,6 +227,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/argsPreview.ts";
 @source "../../../../../../libs/shared/ts/src/utils/auth.ts";
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
+@source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
@@ -290,6 +296,7 @@
 @source "../../../features/comparisons/data/getTranslatedComparison.ts";
 @source "../../../features/contact/components/ContactForm.tsx";
 @source "../../../features/contact/components/ContactSidebar.tsx";
+@source "../../../features/contact/data/contactChannels.ts";
 @source "../../../features/contact/hooks/useVisitorContact.ts";
 @source "../../../features/download/api/desktopApi.ts";
 @source "../../../features/download/components/DownloadPage.tsx";
@@ -310,6 +317,8 @@
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/landing/constants/data.ts";
+@source "../../../features/landing/data/brandContent.ts";
+@source "../../../features/landing/data/cliContent.ts";
 @source "../../../features/landing/data/featuresAtAGlance.ts";
 @source "../../../features/landing/data/featuresData.ts";
 @source "../../../features/landing/data/personaFaqs.ts";
@@ -320,6 +329,7 @@
 @source "../../../features/mail/hooks/useRecipientSelection.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
 @source "../../../features/onboarding/api/holoCardApi.ts";
+@source "../../../features/personas/data/featuredPersonas.ts";
 @source "../../../features/personas/data/getTranslatedPersona.ts";
 @source "../../../features/personas/data/personaIntegrations.ts";
 @source "../../../features/personas/data/personasData.ts";
@@ -402,7 +412,6 @@
 @source "../../[locale]/(landing)/agency-owners/AgencyClient.tsx";
 @source "../../[locale]/(landing)/bots/page.tsx";
 @source "../../[locale]/(landing)/brand/page.tsx";
-@source "../../[locale]/(landing)/cli/cliContent.ts";
 @source "../../[locale]/(landing)/cli/InstallPageClient.tsx";
 @source "../../[locale]/(landing)/cli/page.tsx";
 @source "../../[locale]/(landing)/contact/page.tsx";

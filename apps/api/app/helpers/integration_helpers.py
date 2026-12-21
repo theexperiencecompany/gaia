@@ -14,6 +14,8 @@ from app.schemas.integrations.responses import (
     PublicIntegrationDetailResponse,
 )
 
+MAX_ONE_LINE_LENGTH = 160
+
 # Stopwords filtered out of free-text integration/tool search queries.
 SEARCH_STOPWORDS = {
     "a",
@@ -69,6 +71,11 @@ def build_search_patterns(query: str) -> list[str]:
     """
     words = re.split(r"[\s,;]+", query.lower())
     return [w for w in words if len(w) >= 2 and w not in SEARCH_STOPWORDS]
+
+
+def one_line(text: str | None) -> str:
+    """Collapse a catalogue description to one line of at most MAX_ONE_LINE_LENGTH characters."""
+    return " ".join((text or "").split())[:MAX_ONE_LINE_LENGTH]
 
 
 def build_search_matcher(query: str | None) -> Callable[[str], bool]:
@@ -161,6 +168,6 @@ def format_public_integration_response(
         clone_count=integration.clone_count,
         tool_count=len(integration.tools),
         published_at=integration.published_at,
-        source="custom",  # MongoDB integrations are always custom
+        source="custom",  # stored integrations are always custom
         content=integration.content,  # LLM-generated; None until published/backfilled
     )

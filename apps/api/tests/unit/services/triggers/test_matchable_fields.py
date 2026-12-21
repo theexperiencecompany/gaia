@@ -12,6 +12,7 @@ from pydantic import BaseModel
 import pytest
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.constants.triggers import GAIA_EVENT_TRIGGERS
 from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
     MatchableFieldType,
@@ -78,8 +79,9 @@ def _covered_prefixes(entry: MatchableTrigger) -> set[str]:
 class TestCatalogCoverage:
     def test_catalog_matches_the_offered_trigger_list_exactly(self) -> None:
         # Equality, not a subset: a new trigger with no catalog entry is
-        # unsubscribable, and a stale entry points at a trigger nobody can fire.
-        assert set(MATCHABLE_TRIGGERS) == _offered_trigger_names()
+        # unsubscribable, and a stale entry points at a trigger nobody can fire. GAIA's
+        # own events are offered by GAIA, not by an integration's trigger list.
+        assert set(MATCHABLE_TRIGGERS) == _offered_trigger_names() | GAIA_EVENT_TRIGGERS
 
     @pytest.mark.parametrize(("trigger_name", "entry"), _CATALOG_ITEMS)
     def test_every_payload_field_is_catalogued_or_excluded(

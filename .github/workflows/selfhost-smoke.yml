@@ -51,13 +51,13 @@ jobs:
 
       - uses: ./.github/actions/setup-node-pnpm
 
-      # The commit the merge group was built on, like ci.yml#detect.
+      # The queue's target branch, like ci.yml#detect.
       - name: Resolve the merge group base
         id: base
         if: github.event_name == 'merge_group'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
         run: bash scripts/ci/changes.sh base
 
       - name: Ask nx which checks this change reaches
@@ -97,10 +97,7 @@ jobs:
           # Minimal infra dummies so SelfHostSettings bootstraps (see
           # _SELFHOST_INFRA_FIELDS in test_prod_isolation.py). Real services
           # aren't needed — the setup suite drives the router over fakes.
-          MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
@@ -125,10 +122,7 @@ jobs:
         env:
           ENV: selfhost
           AUTH_MODE: local
-          MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
@@ -152,10 +146,7 @@ jobs:
         env:
           ENV: selfhost
           AUTH_MODE: local
-          MONGO_DB: mongodb://localhost/gaia
           REDIS_URL: redis://localhost:6379/0
-          CHROMADB_HOST: localhost
-          CHROMADB_PORT: "8000"
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
           RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke

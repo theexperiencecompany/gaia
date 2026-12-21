@@ -12,7 +12,7 @@ Run the tests for the code you changed, not the whole suite. The full suites are
 | --- | --- |
 | API code (`apps/api`) | `mise test:one tests/unit/path/test_x.py [more files]`, paths relative to `apps/api/` |
 | Web app (`apps/web`) | `nx test web` |
-| A user-facing web flow | `mise e2e:web`, with `mise dev --sim` running in another terminal |
+| A user-facing web flow | `mise e2e:agentic`, with `mise dev --sim` running in another terminal |
 | Bots (`apps/bots`) | `mise test:bots` |
 | The `gaia` CLI (`packages/cli`) | `mise test:cli` |
 | Shared TypeScript (`libs/shared/ts`) | `nx test shared-typescript` |
@@ -20,7 +20,7 @@ Run the tests for the code you changed, not the whole suite. The full suites are
 
 **Why `mise test:one` and not plain `pytest`.** It runs pytest exactly as CI does: the same markers, the same default filter and the same timeout, but on one process. Running the full API suite starts several worker processes that each load the whole app, which can exhaust a laptop's memory.
 
-TypeScript tests use [Vitest](https://vitest.dev). Web end-to-end tests use [Playwright](https://playwright.dev) and drive a real browser against your running stack. Set `E2E_SIM=1` to include the scripted-chat test.
+TypeScript tests use [Vitest](https://vitest.dev). Web end-to-end tests use [e2e](https://e2e.com) and drive a real browser against your running stack. Start `mise dev --sim` and run `mise e2e:agentic`; the task enables the scripted-chat flows and leaves the merge-queue screen suite and the credential-gated payments out.
 
 ## The API test tiers
 
@@ -33,11 +33,13 @@ API tests live in `apps/api/tests/`, one folder per **tier**. A tier is a level 
 | End to end | `tests/e2e/` | Nothing. The real agent graphs with a fake model | A user journey through the agents |
 | Stress | `tests/stress/` | Nothing | Retries, races or idempotency |
 | Meta | `tests/meta/` | Nothing | Architecture rules, such as which module may import which |
-| Real infra | `tests/integration/real/` | Docker and `USE_REAL_SERVICES=1` | The behavior only shows against real Postgres, Redis or Mongo |
-| Contracts | `tests/contracts/` | Real Mongo and Redis | You change a repository (database access) class |
+| Real infra | `tests/integration/real/` | Docker and `USE_REAL_SERVICES=1` | The behavior only shows against real Postgres or Redis |
+| Contracts | `tests/contracts/` | Real Postgres and Redis | You change a repository (database access) class |
 | Live | `tests/composio/`, `tests/model_onboarding/` | Real credentials, costs money | Rarely. Excluded by default |
 
 By default pytest deselects the tests marked `composio`, `model_onboarding` and `schemathesis`. Real-infra and contract tests skip themselves unless `USE_REAL_SERVICES=1` is set.
+
+The Schemathesis API contract fuzz is a manual run, not part of the merge queue. Locally, run `nx run api:test:schemathesis` against the Docker services. In CI, dispatch `ci.yml` with the `contract_fuzz` input (`gh workflow run ci.yml --ref <branch> -f contract_fuzz=true`), which runs it after the integration slice.
 
 Broader runs, when you need them:
 

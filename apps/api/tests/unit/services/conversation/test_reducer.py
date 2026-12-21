@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     ApprovalDecided,
@@ -20,10 +21,12 @@ from app.models.conversation_log_models import (
     RejectReason,
     ReplySettled,
     StartAck,
+    StopBrowser,
     StopBy,
     Transition,
     WithdrawApprovals,
     WorkFinished,
+    WorkflowFired,
     WorkOutcome,
     WorkStarted,
 )
@@ -114,6 +117,12 @@ def test_user_message_wakes_and_acks_unless_voice(voice: bool, effects: tuple[ob
     assert result.effects == effects
 
 
+def test_an_outside_apps_message_wakes_without_an_instant_reaction() -> None:
+    state, _ = fold([user("u1")])
+    result = _accept(state, 2, user("m").model_copy(update={"surface": ConversationSource.MCP}))
+    assert result.effects == (KickStep(),)
+
+
 def test_a_reaction_or_revision_on_a_user_message_never_changes_state() -> None:
     plain = user("m")
     decorated = plain.model_copy(
@@ -131,7 +140,7 @@ def test_stop_without_covers_through_covers_everything_before_it() -> None:
     result = _accept(state, 3, stop("s"))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == ()
-    assert result.effects == (Preempt(stop_through=2),)
+    assert result.effects == (Preempt(stop_through=2), StopBrowser())
 
 
 def test_stop_with_covers_through_drops_only_waking_at_or_before_it() -> None:
@@ -139,7 +148,7 @@ def test_stop_with_covers_through_drops_only_waking_at_or_before_it() -> None:
     result = _accept(state, 4, stop("s", covers_through=2))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == (3,)
-    assert result.effects == (Preempt(stop_through=2),)
+    assert result.effects == (Preempt(stop_through=2), StopBrowser())
 
 
 def test_stop_never_lowers_stopped_through() -> None:
@@ -147,7 +156,7 @@ def test_stop_never_lowers_stopped_through() -> None:
     result = _accept(state, 5, stop("s2", covers_through=1))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == (4,)
-    assert result.effects == (Preempt(stop_through=1),)
+    assert result.effects == (Preempt(stop_through=1), StopBrowser())
 
 
 def test_stop_cancels_exactly_the_work_caused_at_or_before_it() -> None:
@@ -163,14 +172,17 @@ def test_stop_cancels_exactly_the_work_caused_at_or_before_it() -> None:
     )
     result = _accept(state, 7, stop("s", covers_through=3))
     assert [item.task_id for item in result.state.work] == ["t3"]
-    assert result.effects == (Preempt(stop_through=3), CancelWork(task_ids=("t1", "t2")))
+    assert result.effects == (
+        Preempt(stop_through=3),
+        CancelWork(task_ids=("t1", "t2"), by=StopBy.USER),
+    )
 
 
 def test_stop_leaves_work_caused_after_it_untouched_and_emits_no_cancel() -> None:
     state, _ = fold([user("u1"), user("u2"), started("w", "t1", 2)])
     result = _accept(state, 4, stop("s", covers_through=1))
     assert result.state.work == state.work
-    assert result.effects == (Preempt(stop_through=1),)
+    assert result.effects == (Preempt(stop_through=1), StopBrowser())
 
 
 @pytest.mark.parametrize("covers_through", [3, 4])
@@ -237,6 +249,24 @@ def test_a_replay_is_refused_while_other_work_runs_in_its_conversation() -> None
 def test_a_replay_is_refused_while_a_fire_is_unanswered() -> None:
     state, _ = fold([fired("f1", "ex_1")])
     assert _reason(state, 2, _replay("p", "playbook_1", 1)) is RejectReason.FIRE_OVERLAPS
+
+
+def _replay_fired(entry_id: str) -> WorkflowFired:
+    return fired(entry_id).model_copy(update={"replayed": True})
+
+
+@pytest.mark.regression
+def test_a_replayed_fire_wakes_no_step_and_its_replay_still_starts() -> None:
+    state, _ = fold([])
+    fire = _accept(state, 1, _replay_fired("f"))
+    assert (fire.state.unsettled_waking, fire.state.unsettled_fires, fire.effects) == ((), (), ())
+    replay = _accept(fire.state, 2, _replay("p", "playbook_1", 1))
+    assert [w.task_id for w in replay.state.work] == ["playbook_1"]
+
+
+def test_a_replayed_fire_is_refused_like_any_fire_while_another_is_unanswered() -> None:
+    state, _ = fold([fired("f1", "ex_1")])
+    assert _reason(state, 2, _replay_fired("f2")) is RejectReason.FIRE_OVERLAPS
 
 
 def test_no_work_starts_while_a_replay_runs_in_its_conversation() -> None:
@@ -308,6 +338,16 @@ def test_work_started_is_rejected_when_its_cause_was_stopped(
         assert result == Rejected(reason=RejectReason.CAUSE_STOPPED)
 
 
+def test_work_started_in_an_empty_conversation_is_not_stopped_until_a_stop_is_logged() -> None:
+    result = _accept(EMPTY, 1, started("w", "t1", 0))
+    assert result.state.work == (
+        LiveWork(task_id="t1", cause_through=0, answers=(), pending_approvals=()),
+    )
+
+    stopped = _accept(result.state, 2, stop("s"))
+    assert stopped.state.work == ()
+
+
 def test_work_started_is_rejected_when_the_task_is_already_live() -> None:
     state, _ = fold([user("u1"), started("w1", "t1", 1)])
     assert _reason(state, 3, started("w2", "t1", 1)) is RejectReason.TASK_ALREADY_LIVE
@@ -344,7 +384,7 @@ def test_work_joining_work_that_is_not_live_is_rejected() -> None:
 def test_a_stop_covering_joined_work_cancels_every_task_handed_to_it() -> None:
     state, _ = fold([user("u1"), started("w1", "t1", 1), user("u3"), _joining("w2", "t2", 3, "t1")])
     result = _accept(state, 5, stop("s"))
-    assert CancelWork(task_ids=("t1", "t2")) in result.effects
+    assert CancelWork(task_ids=("t1", "t2"), by=StopBy.USER) in result.effects
     assert result.state.work == ()
 
 
@@ -594,7 +634,7 @@ def test_approval_requested_then_stop_cancels_the_waiting_task() -> None:
     )
     assert effects[-2:] == [
         Preempt(stop_through=3),
-        CancelWork(task_ids=("t1",), approval_ids=("ap1",)),
+        CancelWork(task_ids=("t1",), approval_ids=("ap1",), by=StopBy.USER),
     ]
 
 
@@ -635,7 +675,12 @@ def test_stop_while_a_reply_is_open() -> None:
         open_reply=None,
         work=(),
     )
-    assert effects == [KickStep(), StartAck(message_id="u1"), Preempt(stop_through=2)]
+    assert effects == [
+        KickStep(),
+        StartAck(message_id="u1"),
+        Preempt(stop_through=2),
+        StopBrowser(),
+    ]
 
 
 def test_stopped_reply_may_settle_answering_nothing() -> None:
@@ -656,7 +701,7 @@ def test_work_started_after_a_stop_survives_it() -> None:
     state, effects = fold(log)
     assert state.work == (_work("t2", 4),)
     assert state.unsettled_waking == (4,)
-    assert effects.count(CancelWork(task_ids=("t1",))) == 1
+    assert effects.count(CancelWork(task_ids=("t1",), by=StopBy.USER)) == 1
     assert not any(isinstance(effect, CancelWork) and "t2" in effect.task_ids for effect in effects)
 
 
@@ -690,7 +735,7 @@ def test_gaia_stop_covering_up_to_its_batch_leaves_the_batch_waking() -> None:
     )
     assert state.unsettled_waking == (batch_start,)
     assert (state.stopped_through, state.work) == (4, ())
-    assert effects[-2:] == [Preempt(stop_through=4), CancelWork(task_ids=("t1",))]
+    assert effects[-2:] == [Preempt(stop_through=4), CancelWork(task_ids=("t1",), by=StopBy.GAIA)]
 
 
 def test_ten_user_messages_then_one_reply() -> None:
@@ -998,7 +1043,7 @@ def test_a_replay_parked_on_its_approval_does_not_hold_off_other_work() -> None:
 def test_a_stop_cancels_parked_work_and_the_approval_it_waits_on() -> None:
     result = _accept(_parked(), 7, stop("s"))
     assert result.state.work == ()
-    assert CancelWork(task_ids=("t1",), approval_ids=("ap1",)) in result.effects
+    assert CancelWork(task_ids=("t1",), approval_ids=("ap1",), by=StopBy.USER) in result.effects
 
 
 def _resumed_by_the_first_of_two() -> ConversationState:

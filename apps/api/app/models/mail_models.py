@@ -51,6 +51,8 @@ class GmailToolResult(BaseModel):
 
     successful: bool = True
     error: str | None = None
+    # True when the call broke mid-flight, so whether Gmail acted is not known.
+    outcome_unknown: bool = False
     data: dict[str, Any] | None = None
     id: str | None = None
     thread_id: str | None = Field(default=None, alias="threadId")
@@ -90,7 +92,6 @@ class GmailMessageSummary(ResponseModel):
     time: str = ""
     snippet: str = ""
     body: str = ""
-    is_thread: bool = Field(default=False, alias="isThread")
     is_unread: bool = False
     label_ids: list[str] = Field(default_factory=list, alias="labelIds")
 

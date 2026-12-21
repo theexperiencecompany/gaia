@@ -30,7 +30,6 @@ _NOTE_RESPONSE = {
     "id": "note-001",
     "content": "<p>Test note</p>",
     "plaintext": "Test note",
-    "auto_created": False,
     "user_id": "507f1f77bcf86cd799439033",
     "title": None,
     "description": None,
@@ -70,7 +69,7 @@ async def test_rate_limit_exceeded_returns_429(
     body = response.json()
     assert body["code"] == "rate_limit_exceeded"
     assert body["feature"] == "notes"
-    assert body["message"] == "Rate limit exceeded for notes"
+    assert body["message"] == "You've hit today's limit for notes management. It resets tomorrow."
     assert body["reset_time"] == reset_time.isoformat()
 
     # The handler never ran: the 429 comes from the real decision logic, not

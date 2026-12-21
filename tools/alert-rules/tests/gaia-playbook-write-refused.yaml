@@ -22,7 +22,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
-              service: arq_worker
+              service: api
             exp_annotations:
               description: >-
                 A workflow run asked to freeze its calls as a playbook was told no, so that workflow keeps reasoning every fire from scratch at full model cost instead of replaying. Users see nothing: the run's own result is delivered either way. The reason label says why (not_in_record, empty_result, time_layout, malformed, ... or outcome="error" for a crash); the runbook has the query and how to pull the attempt.
@@ -39,7 +39,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
-              service: arq_worker
+              service: api
             exp_annotations:
               description: >-
                 A workflow run asked to freeze its calls as a playbook was told no, so that workflow keeps reasoning every fire from scratch at full model cost instead of replaying. Users see nothing: the run's own result is delivered either way. The reason label says why (not_in_record, empty_result, time_layout, malformed, ... or outcome="error" for a crash); the runbook has the query and how to pull the attempt.

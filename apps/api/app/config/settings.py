@@ -32,8 +32,8 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
-from app.constants.browser import BrowserAgentEffort
-from app.constants.email import BRIEF_SENDER, BRIEF_SENDER_MAILBOX
+from app.constants.browser import BROWSER_RUN_CAP_SECONDS
+from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
 from app.constants.llm import DevLLMApi
@@ -46,6 +46,8 @@ from app.constants.short_links import SHORTLINK_WEB_ROUTE
 from shared.py.wide_events import log
 
 MIN_LINK_CONTENT_SIGNING_KEY_LENGTH = 32
+#: The shortest HS256 secret takeover_token signs live-view takeover links with.
+MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH = 32
 
 load_dotenv()
 
@@ -73,10 +75,10 @@ class Settings(BrowserHostSettings):
     # Dev-only overrides; production code reads them (app/agents/llm/client.py
     # evaluates GAIA_SIM_MODE at import time), and a real deployment refuses to boot with one set.
     GAIA_SIM_MODE: bool = False  # every LLM factory resolves to the local scripted stub
-    # Where the scripted stub lives when sim mode is on; consumed only by
-    # _sim_llm (defaults to SIM_STUB_BASE_URL when unset).
+    # Where the scripted stub lives when sim mode is on; every sim client (models,
+    # artifacts, embeddings) asks it there (defaults to SIM_STUB_BASE_URL when unset).
     OPENROUTER_BASE_URL: str | None = None
-    # Every request authenticates as this Mongo user with no WorkOS session.
+    # Every request authenticates as this user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
     # of requests/day against a free-plan dev user, which 429s at 200/day
@@ -86,6 +88,13 @@ class Settings(BrowserHostSettings):
     # docker-compose.sandbox.yml override (`gaia up --code-sandbox`), which is
     # also what mounts the Docker socket it needs.
     LOCAL_CODE_SANDBOX: bool = False
+    # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
+    # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
+    MAINTENANCE_MODE: bool = False
+    # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
+    # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
+    # must not act on user data needs its own Redis.
+    BACKGROUND_WORK: bool = True
     # Where files live; unset is the deployment's default (see deployment_profile).
     BLOB_STORE: BlobStoreKind | None = None
     # Where blobs live under BLOB_STORE=local; the self-host compose mounts the
@@ -119,7 +128,18 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database Connections
     # ----------------------------------------------
-    MONGO_DB: str
+    POSTGRES_URL: str
+    # The role the release step runs DDL as (scripts/post_deploy.py), so the app's own
+    # role needs only reads and writes. Unset where one role does both (development, self-host).
+    POSTGRES_MIGRATION_URL: str | None = None
+    # Engine + checkpointer = PgBouncer's 20 server connections (default_pool_size) per process,
+    # so a burst queues in the app pool where gaia_db_pool_wait_seconds sees it. No overflow: an
+    # idle client holds no server connection behind transaction pooling.
+    POSTGRES_POOL_SIZE: int = 10
+    POSTGRES_MAX_OVERFLOW: int = 0
+    POSTGRES_CHECKPOINTER_POOL_SIZE: int = 10
+    # Below the ~15 min after which Swarm's conntrack drops an idle TCP flow.
+    POSTGRES_POOL_RECYCLE_SECONDS: int = 300
     REDIS_URL: str
 
     # WorkOS credentials only required in workos mode (see the AUTH_MODE
@@ -139,7 +159,7 @@ class Settings(BrowserHostSettings):
         return v
 
     # Instance-wide secret. Env wins; otherwise generated once and persisted in
-    # Mongo by the secrets store (survives container recreation). Signs local
+    # Postgres by the secrets store (survives container recreation). Signs local
     # sessions and derives Fernet keys for stored provider credentials.
     INSTANCE_SECRET: str | None = None
 
@@ -167,7 +187,6 @@ class Settings(BrowserHostSettings):
     # brief@<FRONTEND_URL's host>: a domain its own Resend account must verify.
     EMAIL_FROM: str = BRIEF_SENDER
     DUMMY_IP: str = "8.8.8.8"
-    WORKER_TYPE: str = "unknown"
     ENABLE_LAZY_LOADING: bool = True
     # Code mode — bash-injected `gaia.execute` client letting sandbox scripts
     # call GAIA tools back server-side. On by default; off mints no token
@@ -200,6 +219,11 @@ class Settings(BrowserHostSettings):
             local_code_sandbox=self.LOCAL_CODE_SANDBOX,
             blob_store=self.BLOB_STORE,
         )
+
+    @property
+    def background_work_enabled(self) -> bool:
+        """Whether this process may start background work; the one owner of that decision."""
+        return self.BACKGROUND_WORK and not self.MAINTENANCE_MODE
 
     @property
     def telegram_bot_username(self) -> str | None:
@@ -259,7 +283,7 @@ class Settings(BrowserHostSettings):
             return CRAWL4AI_DEFAULT_MAX_BROWSERS
         return max(CRAWL4AI_MIN_MAX_BROWSERS, parsed)
 
-    # --- Browser-Use (autonomous browser automation) ---
+    # --- Browser automation ---
     # Always on in every environment; an unreachable host fails loudly at task time.
 
     # Cloudflare R2, the fast edge store for browser step screenshots; Cloudinary
@@ -269,49 +293,6 @@ class Settings(BrowserHostSettings):
     R2_ACCESS_KEY_ID: str | None = None
     R2_SECRET_ACCESS_KEY: str | None = None
     R2_PUBLIC_BASE_URL: str | None = None
-    # Jev "System One" decision policy (TypeSafe AI): each step's decision is a
-    # single Jev evaluation over the page's indexed element table, not a
-    # generative chat completion. Screenshots are never sent to Jev.
-    BROWSER_USE_JEV_MODEL: str = "~typesafe/jev-latest"
-    # Which gateway serves Jev decisions: "openrouter" (default) or "vercel"
-    # (Vercel AI Gateway). Hot-swappable at boot: both speak the same
-    # {model, state, questions} decisions shape.
-    BROWSER_JEV_PROVIDER: Literal["openrouter", "vercel"] = "openrouter"
-    # Vercel AI Gateway key + model, read only when BROWSER_JEV_PROVIDER=vercel.
-    BROWSER_JEV_VERCEL_API_KEY: str | None = None
-    BROWSER_JEV_VERCEL_MODEL: str = "typesafe-ai/jev"
-    # Text helper for the loop, called only when a decision needs a typed value.
-    # deepseek-v4-flash answers a URL/value prompt in ~1.5-5s with minimal
-    # reasoning (measured 2026-09-22); forcing reasoning off made it return null.
-    BROWSER_USE_JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
-    # The browser agent's model, the same for every user whatever their chat lane: it
-    # steers and signs off while Jev does the stepping. Served by OpenRouter.
-    BROWSER_AGENT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
-    BROWSER_AGENT_REASONING_EFFORT: BrowserAgentEffort = "low"
-    # Browser-Use's flash mode: the agent writes only its memory and actions, no evaluation of
-    # its last step and no next goal or plan. Browser-Use turns it on only for its own trained
-    # model; on ours the agent stopped noticing it was looping (38 steps on GitHub's code page).
-    BROWSER_AGENT_FLASH_MODE: bool = False
-
-    # Hard limits — everything is bounded so no browser task can run away. The
-    # agent's step count is only Browser-Use's required backstop: a run ends on
-    # the agent's finish or its time and cost budgets.
-    BROWSER_USE_MAX_STEPS: int = 100
-    BROWSER_USE_MAX_ACTIONS_PER_STEP: int = 5
-    BROWSER_USE_TASK_TIMEOUT_SECONDS: int = 600
-    # How long a paused run waits for the user's handoff step (a login, a CAPTCHA).
-    # The one source: the job deadline, its TTLs and the relay's wait all derive
-    # from it (job_lifetime.py); resolving sooner resumes at once.
-    BROWSER_USE_HANDOFF_TIMEOUT_SECONDS: int = 600
-    # Active work budget for a single step. A handoff waits after its step ends,
-    # outside this budget, so a step is never killed while the user completes one.
-    BROWSER_USE_STEP_TIMEOUT_SECONDS: int = 180
-    # Stream per-step screenshots into the chat card / bot messages.
-    BROWSER_USE_STREAM_SCREENSHOTS: bool = True
-
-    # There is no automatic CAPTCHA solver: when set, the agent gets an action to
-    # hand a CAPTCHA to the user, who solves it in live-view before it continues.
-    BROWSER_USE_SOLVE_CAPTCHA: bool = True
 
     # --- Browser host (gaia-browser-host, our own low-RAM Chromium host) ---
 
@@ -319,13 +300,18 @@ class Settings(BrowserHostSettings):
     # CDP with an authenticated screencast live view. Reached internally by
     # service name; override locally to http://localhost:8930.
 
-    # The Chromium host when BROWSER_HOST_URL runs Obscura: every default user's run
-    # opens here and Obscura runs fall back here. It runs BROWSER_ENGINE=chromium with
+    # The Chromium host every browser opens on when BROWSER_HOST_URL runs Obscura;
+    # unset, browsers open on BROWSER_HOST_URL. It runs BROWSER_ENGINE=chromium with
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
+    BROWSER_CHROME_HOST_URL: str | None = None
+    # Retired name of BROWSER_CHROME_HOST_URL, read only to refuse a deployment still setting it.
     BROWSER_FALLBACK_HOST_URL: str | None = None
+    # How long one executor run may drive the browser (BROWSER_RUN_CAP_SECONDS); the
+    # browser stack tier shortens it to reach the cap inside a test.
+    BROWSER_RUN_CAP_SECONDS: int = BROWSER_RUN_CAP_SECONDS
 
     # Fernet key (32 url-safe base64 bytes) encrypting each user's saved browser
-    # login (storage_state) at rest in Mongo. Infisical-provided in production;
+    # login (storage_state) at rest in Postgres. Infisical-provided in production;
     # persistence fails loud if a save/load is attempted while it's unset.
     BROWSER_STATE_ENCRYPTION_KEY: str | None = None
     # HMAC secret (>=32 chars) for the short-lived live-view takeover JWT handed
@@ -351,6 +337,9 @@ class Settings(BrowserHostSettings):
     # Integration id -> auth config id, as JSON, for a Composio project other than
     # production's, whose auth config ids the integration catalog hardcodes.
     COMPOSIO_AUTH_CONFIG_OVERRIDES: dict[str, str] = Field(default_factory=dict)
+    # Integration id -> hosted MCP server id, as JSON, for the same project: the catalog
+    # hardcodes production's server ids too (app/constants/mcp.py).
+    COMPOSIO_MCP_SERVER_OVERRIDES: dict[str, str] = Field(default_factory=dict)
 
     # Deletes a workflow conversation's LangGraph checkpoint threads before every
     # run, so run N stops replaying runs 1..N-1 (one production workflow held
@@ -455,9 +444,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database & Message Queue Connections
     # ----------------------------------------------
-    CHROMADB_HOST: str | None = None
-    CHROMADB_PORT: int | None = None
-    POSTGRES_URL: str | None = None
     RABBITMQ_URL: str | None = None
 
     # ----------------------------------------------
@@ -470,7 +456,7 @@ class Settings(BrowserHostSettings):
     OPENAI_API_KEY: str | None = None
     GOOGLE_API_KEY: str | None = None
     OPENROUTER_API_KEY: str | None = None
-    # Cloudflare Workers AI; set together, they put every LLM role on it (see OVERRIDE_PROVIDER).
+    # Cloudflare Workers AI; set together, they configure it (routing: see OVERRIDE_PROVIDERS).
     CLOUDFLARE_AI_ACCOUNT_ID: str | None = None
     CLOUDFLARE_AI_API_TOKEN: str | None = None
 
@@ -527,7 +513,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Content Management
     # ----------------------------------------------
-    BLOG_BEARER_TOKEN: str | None = None  # Bearer token for blog management operations
 
     # ----------------------------------------------
     # Code Execution Environment
@@ -679,7 +664,12 @@ class Settings(BrowserHostSettings):
     def _email_from_the_instances_domain(self) -> Self:
         """Send from the instance's own web domain unless it is GAIA Cloud's or EMAIL_FROM is set."""
         if not self.deployment.gaia_mail_domain and "EMAIL_FROM" not in self.model_fields_set:
-            self.EMAIL_FROM = f"{BRIEF_SENDER_MAILBOX}@{urlsplit(self.FRONTEND_URL).hostname}"
+            host = urlsplit(self.FRONTEND_URL).hostname
+            if not host:
+                raise ValueError(
+                    f"FRONTEND_URL {self.FRONTEND_URL!r} names no host to send email from"
+                )
+            self.EMAIL_FROM = brief_sender(host)
         return self
 
     @field_validator(
@@ -726,6 +716,36 @@ class Settings(BrowserHostSettings):
         self.LINK_CONTENT_URL_TEMPLATE = None
         return self
 
+    @model_validator(mode="after")
+    def _refuse_the_retired_chrome_host_name(self) -> Self:
+        """Refuse BROWSER_FALLBACK_HOST_URL: ignored, it silently moved every browser off the Chrome host."""
+        if self.BROWSER_FALLBACK_HOST_URL is not None:
+            raise RuntimeError(
+                "BROWSER_FALLBACK_HOST_URL was renamed to BROWSER_CHROME_HOST_URL; "
+                "set the new name and remove the old one."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _browser_takeover_links_can_be_signed(self) -> Self:
+        """Refuse a deployment with a browser host and no secret to sign its takeover links.
+
+        Raises RuntimeError rather than ValueError so pydantic does not fold a
+        boot refusal into a field ValidationError.
+        """
+        secret = self.BROWSER_TAKEOVER_TOKEN_SECRET or ""
+        if (
+            self.deployment.browser_automation
+            and len(secret) < MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH
+        ):
+            raise RuntimeError(
+                f"BROWSER_TAKEOVER_TOKEN_SECRET must be set ({MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH}+ "
+                "characters) whenever a browser "
+                "host runs: it signs the live-view takeover links. Generate one with "
+                "`openssl rand -hex 32`."
+            )
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def _selfhost_signs_in_locally_by_default(cls, data: object) -> object:
@@ -755,11 +775,12 @@ class Settings(BrowserHostSettings):
                         "development overrides must never run in a real deployment."
                     )
         if profile.kind is DeploymentKind.PRODUCTION:
-            if self.COMPOSIO_AUTH_CONFIG_OVERRIDES:
-                raise RuntimeError(
-                    "COMPOSIO_AUTH_CONFIG_OVERRIDES is set but ENV=production — "
-                    "it points integrations at a non-production Composio project."
-                )
+            for name, is_set in self._composio_project_overrides().items():
+                if is_set:
+                    raise RuntimeError(
+                        f"{name} is set but ENV=production — "
+                        "it points integrations at a non-production Composio project."
+                    )
             if self.DODO_PAYMENTS_BASE_URL and not self.DODO_PAYMENTS_BASE_URL.startswith(
                 "https://"
             ):
@@ -773,6 +794,13 @@ class Settings(BrowserHostSettings):
                     f"with AUTH_MODE={self.AUTH_MODE} — see app/config/capability_requirements.py."
                 )
         return self
+
+    def _composio_project_overrides(self) -> dict[str, bool]:
+        """Each override of the catalog's production Composio ids and whether it is set."""
+        return {
+            "COMPOSIO_AUTH_CONFIG_OVERRIDES": bool(self.COMPOSIO_AUTH_CONFIG_OVERRIDES),
+            "COMPOSIO_MCP_SERVER_OVERRIDES": bool(self.COMPOSIO_MCP_SERVER_OVERRIDES),
+        }
 
     def _development_overrides(self) -> dict[str, bool]:
         """Each development-only override and whether it is switched on."""
@@ -814,7 +842,7 @@ def get_settings() -> Settings:
     log.info(f"{LogTag.STARTUP} Starting settings initialization...")
     _ensure_infisical_loaded()
     try:
-        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills MONGO_DB/REDIS_URL from env; mypy sees only the init signature
+        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills POSTGRES_URL/REDIS_URL from env; mypy sees only the init signature
     except Exception as e:
         log.error(
             f"{LogTag.STARTUP} Error initializing settings",

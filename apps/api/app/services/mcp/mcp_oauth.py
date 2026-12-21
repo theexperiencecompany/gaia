@@ -15,6 +15,14 @@ import secrets
 from typing import TypedDict
 import urllib.parse
 
+from mcp.client.auth.exceptions import OAuthRegistrationError
+from mcp.client.auth.oauth2 import PKCEParameters
+from mcp.client.auth.utils import (
+    create_client_registration_request,
+    get_client_metadata_scopes,
+    handle_registration_response,
+)
+from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
 from pydantic import AnyHttpUrl, AnyUrl, BaseModel, ConfigDict, JsonValue
 
 from app.constants.integrations import IntegrationStatus
@@ -38,10 +46,15 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
-from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
+from app.services.mcp.mcp_errors import (
+    DCRNotSupportedError,
+    DCRRegistrationError,
+    OAuthGrantLockUnavailableError,
+)
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_oauth_client
 from app.services.mcp.oauth_discovery import discover_oauth_config
+from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.utils.mcp_oauth_utils import (
     MCP_PROTOCOL_VERSION,
     basic_auth_header,
@@ -53,14 +66,6 @@ from app.utils.mcp_oauth_utils import (
     validate_pkce_support,
 )
 from app.utils.url_safety import assert_may_carry_credentials
-from mcp.client.auth.exceptions import OAuthRegistrationError
-from mcp.client.auth.oauth2 import PKCEParameters
-from mcp.client.auth.utils import (
-    create_client_registration_request,
-    get_client_metadata_scopes,
-    handle_registration_response,
-)
-from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
 from shared.py.wide_events import log
 
 
@@ -146,12 +151,14 @@ def _build_oauth_scope_string(
             or ""
         )
 
-    # Inject offline_access when the server supports it and it's missing:
-    # without it many OAuth servers issue short-lived refresh tokens,
-    # breaking "connect once, stay forever". Only added when advertised.
-    scopes_supported = oauth_config.scopes_supported
+    # Without offline_access many servers issue no refresh token. It is an
+    # auth-server scope: Manicule's resource lists only "mcp", its server lists it.
+    advertised = {
+        *oauth_config.scopes_supported,
+        *(oauth_config.as_metadata.scopes_supported or []),
+    }
     scope_parts = scope_str.split() if scope_str else []
-    if "offline_access" in scopes_supported and "offline_access" not in scope_parts:
+    if "offline_access" in advertised and "offline_access" not in scope_parts:
         scope_parts.append("offline_access")
         log.info(
             f"{LogTag.MCP} Added offline_access scope for long-lived refresh token",
@@ -197,7 +204,7 @@ async def build_oauth_auth_url(
     optional pre-fetched WWW-Authenticate challenge, passed to avoid
     duplicate discovery HTTP calls.
     """
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")
@@ -224,12 +231,20 @@ async def build_oauth_auth_url(
 
     # Create OAuth state (stores code_verifier for token exchange)
     state = await token_store.create_oauth_state(integration_id, pkce.code_verifier)
-    state_data = f"{state}:{integration_id}:{redirect_path}"
+    safe_redirect_path = redirect_path if is_safe_redirect_path(redirect_path) else "/integrations"
+    state_data = f"{state}:{integration_id}:{safe_redirect_path}"
 
     # Build authorization URL
     auth_endpoint = str(oauth_config.as_metadata.authorization_endpoint)
 
     scope_str = _build_oauth_scope_string(integration_id, mcp_config, oauth_config, excluded_scopes)
+    log.set_ns(
+        "oauth",
+        operation="authorize",
+        provider=resolved.name,
+        integration_id=integration_id,
+        scope_requested=scope_str,
+    )
 
     # Get resource URL for token binding (RFC 8707)
     # This ensures the token is bound to the specific MCP server
@@ -477,7 +492,7 @@ async def handle_oauth_callback(
     if not is_valid:
         raise ValueError("Invalid OAuth state - possible CSRF attack or expired state")
 
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")
@@ -545,29 +560,54 @@ async def handle_oauth_callback(
         has_refresh_token=new_refresh_token is not None,
         expires_at=expires_at,
     )
-
-    # Store tokens (~20ms) — required before redirect so reconnect can use them.
-    log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
-    await token_store.store_oauth_tokens(
+    log.set_ns(
+        "oauth",
+        operation="callback",
+        provider=resolved.name,
         integration_id=integration_id,
-        access_token=access_token,
-        refresh_token=new_refresh_token,
-        expires_at=expires_at,
+        scope_granted=token.scope,
+        has_refresh_token=new_refresh_token is not None,
+        expires_in_s=token.expires_in,
     )
-
-    # Optimistically flip status to connected so the redirect fires
-    # immediately; connect_after_oauth reconciles (resets to disconnected)
-    # if credentials prove dead.
-    try:
-        await update_user_integration_status(
-            token_store.user_id, integration_id, IntegrationStatus.CONNECTED
-        )
-    except Exception as status_err:
+    if new_refresh_token is None and expires_at is not None:
+        # Manicule, 2026-12-04: a 15-minute token and no refresh token read as a
+        # successful connect, then the integration expired mid-run.
         log.warning(
-            f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+            f"{LogTag.MCP} OAuth grant cannot be refreshed: the server issued no refresh token, "
+            "so the connection ends when this access token expires",
             integration_id=integration_id,
-            error=str(status_err),
-            error_type=type(status_err).__name__,
+            provider=resolved.name,
+            expires_at=expires_at,
+            scope_granted=token.scope,
         )
+
+    # Under the grant lock a refresh holds: a refresh that drops the old grant and marks the
+    # integration signed out finishes before these tokens and CONNECTED are written, never after.
+    async with token_store.grant_lock(integration_id).hold() as held:
+        if not held:
+            raise OAuthGrantLockUnavailableError(integration_id)
+        # Store tokens (~20ms) — required before redirect so reconnect can use them.
+        log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
+        await token_store.store_oauth_tokens(
+            integration_id=integration_id,
+            access_token=access_token,
+            refresh_token=new_refresh_token,
+            expires_at=expires_at,
+        )
+
+        # Optimistically flip status to connected so the redirect fires
+        # immediately; connect_after_oauth reconciles (resets to disconnected)
+        # if credentials prove dead.
+        try:
+            await update_user_integration_status(
+                token_store.user_id, integration_id, IntegrationStatus.CONNECTED
+            )
+        except Exception as status_err:
+            log.warning(
+                f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+                integration_id=integration_id,
+                error=str(status_err),
+                error_type=type(status_err).__name__,
+            )
 
     await connect_after_oauth(integration_id)

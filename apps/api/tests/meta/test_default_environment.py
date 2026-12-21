@@ -2,7 +2,7 @@
 
 The API's runtime dependencies sit in the backend dependency group. When
 the defaults left it out, uv run pytest built a venv where importing the
-app failed on bson.
+app failed on a missing import.
 """
 
 from pathlib import Path

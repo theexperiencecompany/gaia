@@ -35,7 +35,7 @@ from app.config.rate_limits import (
 from app.models.payment_models import PlanType
 from tests.helpers import effective_limit, rate_limit_detail
 
-#: The limiter records each refusal against a GAIA user id, which is a Mongo ObjectId.
+#: The limiter records each refusal against a GAIA user id, which is an ObjectId.
 USER_1 = "6812f0b3c9a14e2b7d5a9101"
 USER_2 = "6812f0b3c9a14e2b7d5a9102"
 PRO_USER = "6812f0b3c9a14e2b7d5a9103"
@@ -476,7 +476,10 @@ class TestRateLimitExceptionDetail:
     def test_exception_with_plan_required(self) -> None:
         exc = RateLimitExceededException(feature="generate_image", plan_required="pro")
         assert rate_limit_detail(exc)["plan_required"] == "pro"
-        assert "Upgrade to Pro" in rate_limit_detail(exc)["message"]
+        assert (
+            rate_limit_detail(exc)["message"]
+            == "Ai image generation comes with Pro. Upgrade to use it."
+        )
 
     def test_exception_with_reset_time(self) -> None:
         reset = datetime(2026, 4, 2, 0, 0, 0, tzinfo=UTC)

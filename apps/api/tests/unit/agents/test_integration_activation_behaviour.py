@@ -1,5 +1,6 @@
 """Exact-output and exact-argument behaviour of integration_activation helpers."""
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -14,8 +15,11 @@ from app.agents.core.subagents.integration_activation import (
 )
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.core.subagents.registry import all_subagents
+from app.config.oauth_config import set_user_toolkit_integrations
 from app.constants.mcp import MCP_PRELOAD_ALL_MAX
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.subagent_models import Subagent
+from app.services.composio.instance_toolkits import build_toolkit_integration
 
 _MOD = "app.agents.core.subagents.integration_activation"
 
@@ -54,7 +58,12 @@ class TestActivateMcpTools:
         client.ensure_connected.assert_awaited_once_with("abc123")
         render.assert_awaited_once_with("abc123", "user1", ["tool_0", "tool_1"])
         assert activated == ActivatedTools(
-            total=2, bind=[], preload=["tool_0", "tool_1"], docs="DOCS", preload_capped=False
+            total=2,
+            bind=[],
+            preload=["tool_0", "tool_1"],
+            docs="DOCS",
+            preload_capped=False,
+            tool_names=["tool_0", "tool_1"],
         )
 
     async def test_a_server_with_no_tools_is_not_reported_as_capped(self) -> None:
@@ -146,6 +155,20 @@ class TestActivationHeader:
             "Anything you spawn inherits the bound tools.\n\n"
         )
 
+    def test_remaining_tool_names_under_the_cap_have_no_overflow_suffix(self) -> None:
+        header = _activation_header(
+            "gmail",
+            ActivatedTools(5, [], [], "", tool_names=[f"TOOL_{i}" for i in range(5)]),
+            True,
+        )
+
+        assert header == (
+            "Integration 'gmail' is now active with 5 tools. "
+            "Use retrieve_tools to bind the ones this task needs. "
+            "Other gmail tools by name: TOOL_0, TOOL_1, TOOL_2, TOOL_3, TOOL_4. "
+            "Anything you spawn inherits the bound tools.\n\n"
+        )
+
 
 @pytest.mark.unit
 @pytest.mark.asyncio
@@ -158,3 +181,50 @@ class TestConnectAndActivateOwnership:
 
         assert result == "Unknown integration 'abc123'."
         owns.assert_awaited_once_with("user1", "abc123")
+
+
+@pytest.fixture
+def user_added_attio() -> Iterator[Subagent]:
+    record = ToolkitRecord(
+        slug="attio", name="Attio", description="CRM", category="crm", auth_scheme="OAUTH2"
+    )
+    set_user_toolkit_integrations(
+        [build_toolkit_integration(record, origin="user", auth_config_id="ac_1")]
+    )
+    yield next(s for s in all_subagents() if s.id == "attio")
+    set_user_toolkit_integrations([])
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+class TestUserAddedToolkitOwnership:
+    async def test_a_toolkit_this_user_never_added_points_to_connect_integration(
+        self, user_added_attio: Subagent
+    ) -> None:
+        owns = AsyncMock(return_value=False)
+        connection = AsyncMock()
+        with (
+            patch(f"{_MOD}.check_user_has_integration", new=owns),
+            patch(f"{_MOD}.check_integration_connection", new=connection),
+        ):
+            result = await _connect_and_activate(user_added_attio, "user1")
+
+        assert result == (
+            "Attio is not in this user's integrations yet. Add it with "
+            "connect_integration(integration_ids=['attio']), which also shows its connect card."
+        )
+        owns.assert_awaited_once_with("user1", "attio")
+        connection.assert_not_awaited()
+
+    async def test_a_toolkit_this_user_added_goes_on_to_the_connection_check(
+        self, user_added_attio: Subagent
+    ) -> None:
+        connection = AsyncMock(return_value="Attio needs to be connected.")
+        with (
+            patch(f"{_MOD}.check_user_has_integration", new=AsyncMock(return_value=True)),
+            patch(f"{_MOD}.check_integration_connection", new=connection),
+        ):
+            result = await _connect_and_activate(user_added_attio, "user1")
+
+        assert result == "Attio needs to be connected."
+        connection.assert_awaited_once_with("attio", "user1")

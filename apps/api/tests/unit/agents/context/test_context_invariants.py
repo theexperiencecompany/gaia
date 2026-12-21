@@ -277,7 +277,7 @@ FALLIBLE_SOURCES = [
     # Comms reads its memories from the fast lane, not the deep recall.
     ("app.memory.fast_recall.fast_recall", "Ships on Fridays"),
     (
-        "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+        "app.agents.context.fetchers.search_knowledge",
         "GAIA can run scheduled workflows",
     ),
     (
@@ -300,7 +300,7 @@ COMMS_CONTEXT = SectionContext(
 class TestOneFailingSourceCostsOnlyItsOwnSection:
     """Sections are gathered concurrently, so one raising instead of degrading takes the whole gather down and serves an empty stable block.
 
-    build_tracked_todos_block was the one fetcher that left its service call unguarded, costing a comms turn every other piece of context on a Mongo blip.
+    build_tracked_todos_block was the one fetcher that left its service call unguarded, costing a comms turn every other piece of context on a database blip.
     """
 
     @pytest.mark.parametrize(("target", "own_text"), FALLIBLE_SOURCES)

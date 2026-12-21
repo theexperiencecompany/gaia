@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource
+from app.constants.chat import ConversationSource
 from app.models.conversation_log_models import (
     LoggedEntry,
     Reply,
@@ -67,16 +67,10 @@ UNPROMPTED = AnalyticsContext(
 
 def spoken_context(message: UserMessage) -> AnalyticsContext:
     """Return the analytics context of what a user message causes: the user, on its surface and session."""
-    if message.surface is ConversationSource.VOICE:
-        surface = EntrySurface.VOICE
-    elif message.surface in BOT_CONVERSATION_SOURCES:
-        surface = EntrySurface.BOT
-    elif message.surface is ConversationSource.DESKTOP:
-        surface = EntrySurface.DESKTOP
-    else:
-        surface = EntrySurface.WEB
     return AnalyticsContext(
-        attribution=Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=surface),
+        attribution=Attribution(
+            actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=message.surface.entry_surface
+        ),
         posthog_session_id=message.posthog_session_id,
     )
 

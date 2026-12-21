@@ -48,6 +48,8 @@ export interface InboundEvent extends TranscriptEventBase {
 /** A brand-new message bubble delivered to the channel. */
 export interface SendEvent extends TranscriptEventBase {
   type: "send";
+  /** The chat the bubble was sent to: the user id for a DM. */
+  channelId: string;
   /** Synthetic message id assigned by the harness. */
   messageId: string;
   /** Final rendered text the platform SDK would receive. */
@@ -61,6 +63,7 @@ export interface SendEvent extends TranscriptEventBase {
 /** An in-place edit of a previously-sent bubble. */
 export interface EditEvent extends TranscriptEventBase {
   type: "edit";
+  channelId: string;
   messageId: string;
   text: string;
   length: number;
@@ -69,6 +72,7 @@ export interface EditEvent extends TranscriptEventBase {
 /** A previously-sent bubble removed from the channel. */
 export interface DeleteEvent extends TranscriptEventBase {
   type: "delete";
+  channelId: string;
   messageId: string;
 }
 
@@ -83,14 +87,17 @@ export interface TypingEvent extends TranscriptEventBase {
 /** An ephemeral (invoker-only) message, e.g. an auth link in a public channel. */
 export interface EphemeralEvent extends TranscriptEventBase {
   type: "ephemeral";
+  /** The chat it was shown in, to its invoker only where the platform can. */
+  channelId: string;
   text: string;
 }
 
-/** A structured rich message (Discord embed / markdown fallback on others). */
-export interface RichEvent extends TranscriptEventBase {
-  type: "rich";
-  title: string;
-  /** Rendered representation of the rich payload for the emulated platform. */
+/** A card (`/help`, a connect prompt, an approval), as text for the emulated platform. */
+export interface CardEvent extends TranscriptEventBase {
+  type: "card";
+  channelId: string;
+  title?: string;
+  /** The card's text rendering, converted for the emulated platform. */
   text: string;
 }
 
@@ -158,7 +165,7 @@ export type TranscriptEvent =
   | DeleteEvent
   | TypingEvent
   | EphemeralEvent
-  | RichEvent
+  | CardEvent
   | OutboundDeliveryEvent
   | OutboundAttachmentEvent
   | ReactionEvent;
@@ -173,7 +180,7 @@ export type TranscriptEventInput =
   | Omit<DeleteEvent, keyof TranscriptEventBase>
   | Omit<TypingEvent, keyof TranscriptEventBase>
   | Omit<EphemeralEvent, keyof TranscriptEventBase>
-  | Omit<RichEvent, keyof TranscriptEventBase>
+  | Omit<CardEvent, keyof TranscriptEventBase>
   | Omit<OutboundDeliveryEvent, keyof TranscriptEventBase>
   | Omit<OutboundAttachmentEvent, keyof TranscriptEventBase>
   | Omit<ReactionEvent, keyof TranscriptEventBase>;

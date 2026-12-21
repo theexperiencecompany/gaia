@@ -382,7 +382,6 @@ describe("slash menu icons", () => {
   const categories = [
     ...Object.keys(toolIconConfigs),
     ...UNCONFIGURED_REGISTRY_CATEGORIES,
-    "browser",
     "acme_mcp_no_logo",
   ];
   const iconMatches = [

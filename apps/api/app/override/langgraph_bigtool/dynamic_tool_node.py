@@ -29,18 +29,30 @@ from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
 from app.agents.middleware.executor import MiddlewareExecutor
+from app.agents.tools.execute.exposure import ask_turn_refusal
 from app.agents.tools.execute.unwrap import unwrap_execute_call
+from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import RecordingTool
+from app.config.sentry import tool_error_returned_to_model
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.llm import (
     TOOL_EXECUTION_TIMEOUT_SECONDS,
     TOOL_TIMEOUT_BACKSTOP_BUFFER_SECONDS,
     TOOL_TIMEOUT_EXEMPT_TOOLS,
 )
-from app.models.agent_models import agent_configurable, run_analytics_context
+from app.models.agent_models import (
+    agent_configurable,
+    run_analytics_context,
+    runtime_configurable,
+)
 from shared.py.analytics.context import analytics_context
 
 ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command]]
+
+
+def returned_to_model(exc: BaseException) -> bool:
+    """Whether this node hands exc back to the model as a tool result; an interrupt must reach the runtime."""
+    return isinstance(exc, Exception) and not isinstance(exc, GraphBubbleUp)
 
 
 def format_tool_error(exc: Exception) -> str:
@@ -49,18 +61,16 @@ def format_tool_error(exc: Exception) -> str:
     Arguments are checked before the tool starts, so a ToolInvocationError here wraps a
     ValidationError the running tool raised: it reports that error, never a call that did not run.
     """
-    if isinstance(exc, GraphBubbleUp):
-        # ToolNode hands its wrapper's exceptions here unfiltered; an interrupt must reach the runtime.
+    if not returned_to_model(exc):
+        # ToolNode hands its wrapper's exceptions here unfiltered.
         raise exc
     cause = exc.source if isinstance(exc, ToolInvocationError) else exc
     return f"Error: {type(cause).__name__}: {cause}"
 
 
 def _invalid_arguments_text(tool_name: str, errors: Sequence[ErrorDetails]) -> str:
-    """Name each model-controlled argument that failed validation, one 'field: problem' line each."""
-    lines = "\n".join(
-        f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in errors
-    )
+    """Say the call was not run and why, field by field, for the model to fix and retry."""
+    lines = invalid_argument_lines(errors)
     return (
         f"Error: {ToolInvocationError.__name__}: '{tool_name}' was not run, its arguments "
         f"are invalid:\n{lines}\n"
@@ -188,7 +198,11 @@ class DynamicToolNode(ToolNode):
         config: RunnableConfig,
     ) -> ToolMessage | Command | list[Command | ToolMessage]:
         """Run the parent ToolNode's own invocation, with the tool recording its call."""
-        return await super()._execute_tool_async(_recording(request), input_type, config)
+        returned = tool_error_returned_to_model.set(returned_to_model)
+        try:
+            return await super()._execute_tool_async(_recording(request), input_type, config)
+        finally:
+            tool_error_returned_to_model.reset(returned)
 
     def _execute_tool_sync(
         self,
@@ -197,12 +211,23 @@ class DynamicToolNode(ToolNode):
         config: RunnableConfig,
     ) -> ToolMessage | Command | list[Command | ToolMessage]:
         """Sync twin of _execute_tool_async."""
-        return super()._execute_tool_sync(_recording(request), input_type, config)
+        returned = tool_error_returned_to_model.set(returned_to_model)
+        try:
+            return super()._execute_tool_sync(_recording(request), input_type, config)
+        finally:
+            tool_error_returned_to_model.reset(returned)
 
     async def _run_tool_call(
         self, request: ToolCallRequest, execute: ToolCallExecutor
     ) -> ToolMessage | Command:
-        """Run one call through the middleware chain; its innermost link checks arguments, then runs bounded."""
+        """Run one call through the middleware chain; its innermost link checks arguments, then runs bounded.
+
+        A connected app's ask may run only the tools exposed to apps, so any other is refused
+        before the chain, ahead of an approval the user could never usefully give.
+        """
+        refused = await _ask_turn_refusal(request)
+        if refused is not None:
+            return refused
 
         async def run_checked(checked: ToolCallRequest) -> ToolMessage | Command:
             invalid = self._reject_invalid_arguments(checked)
@@ -237,6 +262,28 @@ class DynamicToolNode(ToolNode):
                 status="error",
             )
         return None
+
+
+async def _ask_turn_refusal(request: ToolCallRequest) -> ToolMessage | None:
+    """Answer a call a connected app's ask may not make with the refusal, as the model's to act on."""
+    configurable = runtime_configurable(request)
+    grant_id = configurable.get("connected_app_grant_id")
+    if not grant_id:
+        return None
+    call = request.tool_call
+    # An execute call is held to the tool it proxies, before the gate could ask to approve it.
+    name, args = unwrap_execute_call(call["name"], call.get("args") or {})
+    refusal = await ask_turn_refusal(
+        configurable.get("user_id"), grant_id, name, args, configurable.get("conversation_id")
+    )
+    if refusal is None:
+        return None
+    return ToolMessage(
+        content=f"{refusal.detail} {refusal.hint}",
+        tool_call_id=call["id"],
+        name=call["name"],
+        status="error",
+    )
 
 
 def _recording(request: ToolCallRequest) -> ToolCallRequest:

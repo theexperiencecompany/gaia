@@ -12,15 +12,12 @@ from app.models.mail_models import (
     SendEmailForm,
     SendEmailWithAttachmentsResponse,
 )
-from app.services.analytics_service import capture
 from app.services.mail.mail_service import (
     EmailContent,
     search_messages,
     send_draft,
     send_email,
 )
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.mail import EmailReplied, EmailSent
 from shared.py.wide_events import log
 
 router = APIRouter()
@@ -131,15 +128,6 @@ async def send_email_route(
                 detail=sent_message.error or "Failed to send email",
             )
 
-        attachment_count = len(form.attachments) if form.attachments else 0
-        capture(
-            UserId(user_id),
-            EmailReplied(has_attachments=bool(form.attachments), attachment_count=attachment_count)
-            if form.thread_id
-            else EmailSent(
-                has_attachments=bool(form.attachments), attachment_count=attachment_count
-            ),
-        )
         log.set(
             operation="send_email",
             thread_id=form.thread_id,
@@ -178,7 +166,6 @@ async def send_draft_route(
 
         if sent_message.successful:
             thread_id = sent_message.thread_id or ""
-            capture(UserId(user_id), EmailSent())
             log.set(
                 operation="send_draft",
                 email_id=draft_id,

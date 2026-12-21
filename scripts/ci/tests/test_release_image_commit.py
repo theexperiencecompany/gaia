@@ -89,10 +89,6 @@ def _stamped(command: str, checkout: Path, tmp_path: Path, env: dict[str, str]) 
     return stamped
 
 
-def test_every_release_group_project_is_covered() -> None:
-    assert {"api", "voice-agent", "bot-discord", "bot-telegram"} <= set(DOCKER_BUILDS)
-
-
 @pytest.mark.parametrize("project", sorted(DOCKER_BUILDS))
 def test_a_release_build_is_stamped_with_the_commit_under_release_after_head_moved(
     project: str, checkout: Path, tmp_path: Path

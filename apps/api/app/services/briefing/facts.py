@@ -251,6 +251,7 @@ def build_facts(
             counts=counts,
             series={s.id: pooled.series[s.id] for s in _voiced_series(sources)},
             quoted=figures_in(own_words),
+            unread=tuple(dict.fromkeys(source.app for source in sources.unread)),
         ),
         deliverables=deliverables,
         addresses=addresses,

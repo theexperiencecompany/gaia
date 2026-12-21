@@ -5,8 +5,11 @@ from datetime import UTC, date, datetime
 import pytest
 from tests.briefing_helpers import user_clock
 
-from app.constants.briefing import MAX_BRIEF_ITEMS, BriefAction, BriefOutcome
-from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
+from app.constants.briefing import (
+    BriefAction,
+    BriefOutcome,
+)
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_composition_models import (
     BriefComposition,
     ChartKind,
@@ -16,18 +19,10 @@ from app.models.brief_composition_models import (
     ComposedItems,
     ComposedLead,
     ComposedNote,
-    placed_items,
 )
 from app.models.brief_item_models import GroupState, ItemState
 from app.models.brief_pool_models import DataSeries, SeriesPoint, SeriesShape
-from app.models.scout_models import SignalMemoryDocument
-from app.services.briefing.composition.compose import pool_values
-from app.services.briefing.composition.repair import (
-    derived_heading,
-    pool_composition,
-    repaired,
-    salvaged,
-)
+from app.services.briefing.composition.repair import repaired
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 
 _CONTEXT = PoolContext(
@@ -47,7 +42,9 @@ _MEETINGS = DataSeries(
     shape=SeriesShape.TIME_SERIES,
     points=[SeriesPoint(x=f"2026-11-{d:02d}", y=d % 3) for d in range(5, 12)],
 )
-NOTE = ComposedNote(kind="note", text="A light day.")
+NOTE = ComposedNote(kind="note", text="A light day.", covers=[])
+#: Two full groups' worth of items: as many as the old ten-item page budget held.
+_FULL = 10
 
 
 def _candidate(title: str, **fields: object) -> BriefCandidate:
@@ -71,7 +68,6 @@ def _pool(*candidates: BriefCandidate) -> FactPool:
         quotes=[],
         goals=[],
         context=_CONTEXT,
-        criteria={},
     )
 
 
@@ -151,6 +147,16 @@ class TestTheProducersSide:
 
         assert isinstance(group, ComposedItems)
         assert group.state is GroupState.NEEDS_YOU
+
+    def test_news_that_needs_nothing_is_worth_knowing_never_done(self) -> None:
+        """Live brief, Dec 11: a stopped deployment has nowhere to stand but a note's prose."""
+        pool = _pool(_candidate("Deployment #6 stopped", state=ItemState.NOTE))
+        said = _item(1, action=None, outcome=BriefOutcome.CHANGED)
+
+        (group,) = repaired(_of(_group(said, state=GroupState.DONE)), pool).blocks
+
+        assert isinstance(group, ComposedItems)
+        assert group.state is GroupState.WORTH_KNOWING
 
     def test_a_group_whose_items_differ_keeps_its_declared_state(self) -> None:
         pool = _pool(_candidate("Ask"), _candidate("Done", state=ItemState.LOOKBACK))
@@ -233,7 +239,9 @@ class TestOneHeading:
 
 
 APPROVAL = _candidate(
-    "Connect integration", origin=CandidateOrigin.APPROVAL, action=BriefAction.APPROVE
+    "Connect integration",
+    origin=CandidateOrigin.APPROVAL,
+    action=BriefAction.APPROVE,
 )
 PLACED_APPROVAL = ComposedItems(
     kind="items",
@@ -243,113 +251,17 @@ PLACED_APPROVAL = ComposedItems(
 )
 
 
-class TestAnApprovalNoBriefHasShown:
-    """Replay of Dhruv's Nov 9: the composer left out an unseen approval, and the day went quiet."""
-
-    def test_it_is_placed_after_the_asks_when_the_composer_leaves_it_out(self) -> None:
-        pool = _pool(_candidate("Ask 1"), APPROVAL)
-        done = _group(_item(1, action=None, outcome=BriefOutcome.FINISHED), state=GroupState.DONE)
-
-        assert repaired(_of(_group(_item(1)), NOTE), pool) == _of(
-            _group(_item(1)), PLACED_APPROVAL, NOTE
-        )
-        assert repaired(_of(done), pool) == _of(PLACED_APPROVAL, done)
-
-    def test_one_shown_before_and_unchanged_is_the_composers_call(self) -> None:
-        shown = APPROVAL.model_copy(
-            update={
-                "memory": SignalMemoryDocument(
-                    user_id="u",
-                    integration_id="gaia",
-                    external_id="approval:1",
-                    first_seen=datetime(2026, 11, 9, tzinfo=UTC),
-                    times_shown=1,
-                )
-            }
-        )
-
-        assert repaired(_of(_group(_item(1))), _pool(_candidate("Ask 1"), shown)) == _of(
-            _group(_item(1))
-        )
-
-    def test_one_titled_as_an_earlier_item_is_said_once_not_placed_again(self) -> None:
-        pool = _pool(_candidate("Ask 1"), APPROVAL)
-        composition = _of(
-            _group(_item(1, title="Connect integration")),
-            _group(_item(2, action=BriefAction.APPROVE, title="Connect integration")),
-        )
-
-        assert repaired(composition, pool) == _of(_group(_item(1, title="Connect integration")))
-
-    def test_more_than_a_group_holds_are_placed_in_groups_of_at_most_five(self) -> None:
-        approvals = [APPROVAL.model_copy(update={"title": f"Approve {n}"}) for n in range(1, 7)]
-        owed = [_item(n, action=BriefAction.APPROVE, title=f"Approve {n}") for n in range(1, 7)]
-
-        assert repaired(_of(NOTE), _pool(*approvals)) == _of(
-            PLACED_APPROVAL.model_copy(update={"items": owed[:5]}),
-            PLACED_APPROVAL.model_copy(update={"items": owed[5:]}),
-            NOTE,
-        )
-
-    def test_one_the_composer_placed_stays_where_it_put_it(self) -> None:
-        placed = ComposedItems(
-            kind="items",
-            state=GroupState.NEEDS_YOU,
-            heading="Sign-offs",
-            items=[_item(2, action=BriefAction.APPROVE, title="Connect integration")],
-        )
-        pool = _pool(_candidate("Ask 1"), APPROVAL)
-
-        assert repaired(_of(placed, NOTE), pool) == _of(placed, NOTE)
-
-    def test_one_the_composer_groups_costs_no_other_item_its_place(self) -> None:
-        others = [_candidate(f"Ask {n}") for n in range(1, MAX_BRIEF_ITEMS)]
-        pool = _pool(*others, APPROVAL)
-        approval = _item(MAX_BRIEF_ITEMS, action=BriefAction.APPROVE, title="Connect")
-        composition = _of(
-            _group(*(_item(n) for n in range(1, 6))),
-            _group(*(_item(n) for n in range(6, MAX_BRIEF_ITEMS)), approval),
-        )
-
-        assert repaired(composition, pool) == composition
-
-    def test_one_the_composer_leads_with_costs_no_other_item_its_place(self) -> None:
-        others = [_candidate(f"Ask {n}") for n in range(1, MAX_BRIEF_ITEMS)]
-        pool = _pool(*others, APPROVAL)
-        lead = _lead(_item(MAX_BRIEF_ITEMS, action=BriefAction.APPROVE, title="Connect"))
-        composition = _of(
-            lead,
-            _group(*(_item(n) for n in range(1, 6))),
-            _group(*(_item(n) for n in range(6, MAX_BRIEF_ITEMS))),
-        )
-
-        assert repaired(composition, pool) == composition
-
-    def test_it_takes_its_place_inside_the_brief_cap(self) -> None:
-        pool = _pool(*(_candidate(f"Ask {n}") for n in range(1, MAX_BRIEF_ITEMS + 1)), APPROVAL)
-        full = _of(
-            _group(*(_item(n) for n in range(1, 6))),
-            _group(*(_item(n) for n in range(6, MAX_BRIEF_ITEMS + 1))),
-        )
-
-        placed = [i.id for b in repaired(full, pool).blocks for i in placed_items(b)]
-
-        assert placed == [*range(1, MAX_BRIEF_ITEMS), MAX_BRIEF_ITEMS + 1]
-
-
 class TestThePageBudget:
-    def test_items_past_the_brief_cap_are_cut_in_reading_order(self) -> None:
+    @pytest.mark.regression
+    def test_no_item_the_composer_placed_is_cut_for_a_page_budget(self) -> None:
+        """Regression: a brief cut every item past ten, so needs-you work went unsaid."""
         composition = _of(
             _lead(_item(1)),
             _group(*(_item(n) for n in range(2, 7))),
             _group(*(_item(n) for n in range(7, 12))),
         )
 
-        assert repaired(composition, MANY) == _of(
-            _lead(_item(1)),
-            _group(*(_item(n) for n in range(2, 7))),
-            _group(*(_item(n) for n in range(7, 11))),
-        )
+        assert repaired(composition, MANY) == composition
 
     def test_a_group_left_with_nothing_is_dropped_and_what_follows_is_kept(self) -> None:
         composition = _of(_group(_item(98), _item(99)), NOTE)
@@ -362,174 +274,18 @@ class TestThePageBudget:
         assert repaired(composition, MANY) == _of(_chart("First"), NOTE, _chart("Second"), NOTE)
 
 
-class TestSalvage:
-    def test_a_lead_gaia_cannot_act_on_becomes_a_group_of_its_item(self) -> None:
-        pool = _pool(_candidate("Re: contract", app="Gmail", source="gmail", gaia_acts=False))
+class TestCodeWritesNothing:
+    """Founder rule: code never places or words an item; what the composer leaves out goes back to it."""
 
-        kept = salvaged(_of(_lead(_item(1)), NOTE), pool, pool_values(pool))
-
-        assert kept == _of(
-            ComposedItems(
-                kind="items", state=GroupState.NEEDS_YOU, heading="To review", items=[_item(1)]
-            ),
-            NOTE,
-        )
-
-    def test_an_item_that_breaks_its_contract_is_dropped_and_the_rest_kept(self) -> None:
-        long = _item(2, title="A title far longer than any brief item may carry on a page")
-
-        kept = salvaged(_of(_group(_item(1), long), NOTE), MANY, pool_values(MANY))
-
-        assert kept == _of(
-            ComposedItems(
-                kind="items", state=GroupState.NEEDS_YOU, heading="To review", items=[_item(1)]
-            ),
-            NOTE,
-        )
-
-    def test_a_composition_with_nothing_that_holds_is_built_from_the_pool(self) -> None:
-        pool = _pool(_candidate("Sync job"))
-
-        kept = salvaged(_of(_group(_item(9))), pool, pool_values(pool))
-
-        assert kept == _of(
-            ComposedItems(
-                kind="items",
-                state=GroupState.NEEDS_YOU,
-                heading="To review",
-                items=[_item(1, title="Sync job")],
-            )
-        )
-
-    def test_groups_whose_broken_headings_give_way_to_one_are_one_group_and_the_rest_kept(
-        self,
-    ) -> None:
-        composition = _of(
-            _group(_item(1), heading="Everything that came in for you while you slept"),
-            _group(_item(2), heading="And everything else that is waiting on you today"),
-            NOTE,
-        )
-
-        kept = salvaged(composition, MANY, pool_values(MANY))
-
-        assert kept == _of(_group(_item(1), _item(2), heading="To review"), NOTE)
-
-
-class TestThePoolsOwnBrief:
-    def test_its_news_is_grouped_by_state_with_each_items_own_side(self) -> None:
+    def test_a_must_show_item_the_composer_left_out_is_not_placed_by_code(self) -> None:
         pool = _pool(
-            _candidate("Reply to Maya"),
-            _candidate("Board deck", state=ItemState.LOOKBACK),
-            _candidate("Weekly update", state=ItemState.LOOKBACK, outcome=BriefOutcome.SENT),
-            _candidate("Inbox triage", state=ItemState.GAIA),
-            _candidate("Standup", state=ItemState.NOTE, origin=CandidateOrigin.EVENT),
+            _candidate("Deploy failed", must_show=MustShowReason.FAILED), _candidate("Other")
         )
 
-        assert pool_composition(pool, pool_values(pool)) == _of(
-            ComposedItems(
-                kind="items",
-                state=GroupState.NEEDS_YOU,
-                heading="To review",
-                items=[_item(1, title="Reply to Maya")],
-            ),
-            ComposedItems(
-                kind="items",
-                state=GroupState.DONE,
-                heading="Done",
-                items=[
-                    _item(2, action=None, outcome=BriefOutcome.FINISHED, title="Board deck"),
-                    _item(3, action=None, outcome=BriefOutcome.SENT, title="Weekly update"),
-                ],
-            ),
-            ComposedItems(
-                kind="items",
-                state=GroupState.IN_PROGRESS,
-                heading="Still in progress",
-                items=[_item(4, action=None, outcome=BriefOutcome.STARTED, title="Inbox triage")],
-            ),
-        )
+        assert repaired(_of(_group(_item(2))), pool) == _of(_group(_item(2)))
 
-    def test_a_failed_item_asks_the_user_to_look(self) -> None:
-        pool = _pool(_candidate("Sync job", state=ItemState.FAILED))
+    def test_a_must_show_item_titled_like_an_earlier_item_is_kept(self) -> None:
+        pool = _pool(_candidate("Deploy"), _candidate("Deploy", must_show=MustShowReason.FAILED))
+        composition = _of(_group(_item(1, title="Deploy"), _item(2, title="Deploy")))
 
-        assert pool_composition(pool, pool_values(pool)) == _of(
-            ComposedItems(
-                kind="items",
-                state=GroupState.NEEDS_YOU,
-                heading="To review",
-                items=[_item(1, title="Sync job")],
-            )
-        )
-
-    @pytest.mark.parametrize(
-        ("title", "shown"),
-        [
-            ("Quarterly planning review for the Series A pitches", None),
-            (
-                "Quarterly planning review for the Series A pitch and the board call",
-                "Quarterly planning review for the Series A pitch…",
-            ),
-            (
-                "Quarterly planning review for the Series A pitches and the call",
-                "Quarterly planning review for the Series A…",
-            ),
-        ],
-    )
-    def test_a_long_title_is_cut_at_a_word_under_the_cap(
-        self, title: str, shown: str | None
-    ) -> None:
-        pool = _pool(_candidate(title))
-
-        (group,) = pool_composition(pool, pool_values(pool)).blocks
-
-        assert isinstance(group, ComposedItems)
-        assert group.items[0].title == (shown or title)
-
-
-class TestADerivedHeading:
-    """Founder's Nov 22: every salvaged group read "Needs you", the user's own list among them."""
-
-    def test_the_users_own_undated_todos_are_still_on_their_list(self) -> None:
-        pool = _pool(*(_candidate(f"Todo {n}", origin=CandidateOrigin.BACKLOG) for n in (1, 2)))
-
-        assert derived_heading(_group(_item(1), _item(2)), pool) == "Still on your list"
-
-    def test_items_asking_one_act_are_headed_by_it(self) -> None:
-        pool = _pool(_candidate("PR"), _candidate("Thread", app="Gmail"))
-        replies = _group(_item(1, action=BriefAction.REPLY), _item(2, action=BriefAction.REPLY))
-
-        assert derived_heading(replies, pool) == "Replies to send"
-
-    def test_items_of_one_app_asking_several_acts_are_headed_by_their_app(self) -> None:
-        github = {"app": "GitHub", "source": "github"}
-        pool = _pool(_candidate("PR", **github), _candidate("Issue", **github))
-        mixed = _group(_item(1, action=BriefAction.READ), _item(2, action=BriefAction.REPLY))
-
-        assert derived_heading(mixed, pool) == "Needs you in GitHub"
-
-    def test_items_sharing_nothing_are_headed_by_their_state(self) -> None:
-        pool = _pool(_candidate("PR", app="GitHub"), _candidate("Thread", app="Gmail"))
-        mixed = _group(_item(1, action=BriefAction.READ), _item(2, action=BriefAction.REPLY))
-
-        assert derived_heading(mixed, pool) == "Needs you"
-
-    def test_a_lone_item_is_headed_by_its_state_not_its_app(self) -> None:
-        pool = _pool(_candidate("PR", app="GitHub", source="github"))
-        merged = _group(_item(1, action=None, outcome=BriefOutcome.FINISHED), state=GroupState.DONE)
-
-        assert derived_heading(merged, pool) == "Done"
-
-    @pytest.mark.parametrize(
-        ("app", "heading"),
-        [
-            ("Northwind Field Service Hub", "Needs you in Northwind Field Service Hub"),
-            ("Northwind Field Services Hub", "Needs you"),
-        ],
-    )
-    def test_an_app_heading_is_kept_up_to_the_heading_cap_and_no_further(
-        self, app: str, heading: str
-    ) -> None:
-        pool = _pool(_candidate("PR", app=app), _candidate("Issue", app=app))
-        mixed = _group(_item(1, action=BriefAction.READ), _item(2, action=BriefAction.REPLY))
-
-        assert derived_heading(mixed, pool) == heading
+        assert repaired(composition, pool) == composition

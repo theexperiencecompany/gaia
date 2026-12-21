@@ -38,7 +38,8 @@ SHELL_RUNNERS = frozenset({"bash", "sh", "zsh", "dash", "ssh"})
 WATCH_ADVICE = (
     "Wait on CI with `mise ci:watch <PR|branch>` (exits on the first red check that blocks merge and prints its failure; "
     "`mise ci:watch master` also watches the deploy, rollback included), "
-    "run it in the background, and read the result when it exits."
+    "run it in the background, and read the result when it exits. "
+    "To land PRs, run `mise pr:ship <PR> [<PR>…]`: it labels them for the gitea-mq merge queue and exits."
 )
 
 

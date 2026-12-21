@@ -9,6 +9,7 @@ import {
   CheckmarkCircle02Icon,
   Clock01Icon,
   FlashIcon,
+  Timer02Icon,
   WorkflowSquare10Icon,
 } from "@/components/icons";
 import { Text } from "@/components/ui/text";
@@ -23,6 +24,7 @@ const WAKE_ICONS = {
   schedule: Clock01Icon,
   trigger: FlashIcon,
   approval: CheckmarkCircle02Icon,
+  watch_expired: Timer02Icon,
 } satisfies Record<TodoRunWake["kind"], typeof Clock01Icon>;
 
 /** The user's side of a run GAIA started on its own: what started it, as a chip. */

@@ -1,6 +1,6 @@
 """Docstrings for desktop tools: actions executed on the user's own computer.
 
-These descriptions are embedded into ChromaDB for tool discovery, so they must
+These descriptions are embedded into the tool catalog for tool discovery, so they must
 make clear the action happens on the user's machine via the GAIA desktop app.
 """
 

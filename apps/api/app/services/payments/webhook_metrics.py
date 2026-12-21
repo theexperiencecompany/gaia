@@ -1,6 +1,6 @@
 """Count every Dodo webhook delivery by what GAIA did with it, the signal the payment alerts read.
 
-processed, ignored, failed and abandoned are the processing result's own values; invalid_signature
+processed, ignored, failed, deferred and abandoned are the processing result's own values; invalid_signature
 is a delivery that did not verify, error one that raised before it had a result. Every series is
 created at zero when the API starts, so the first failure after a restart is an increase.
 """

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
@@ -21,7 +22,9 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
 
   const goToIntegration = () => {
     setTimeout(() => {
-      router.push(`/integrations?id=${integration.integrationId}&refresh=true`);
+      router.push(
+        integrationPagePath(integration.integrationId, { refresh: true }),
+      );
     }, 1000);
   };
 
@@ -91,7 +94,7 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
   };
 
   const viewIntegration = () =>
-    router.push(`/integrations?id=${integration.integrationId}`);
+    router.push(integrationPagePath(integration.integrationId));
 
   return {
     bearer,

@@ -20,6 +20,7 @@ from app.agents.tools.coding._context import (
     canonical_path,
     get_session_id,
     get_user_id,
+    note_writer,
     safe_emit,
 )
 from app.agents.workspace.paths import WORKSPACE_ROOT, MountRole
@@ -57,6 +58,8 @@ class EditTarget:
     role: MountRole
     role_conv: str | None
     session_id: str | None
+    #: Who writes a tracked todo's notes, when the path names one.
+    writer: gaia_task_files.NoteWriter
 
 
 def _validate_patch(patch: EditPatch) -> str | None:
@@ -108,7 +111,12 @@ async def edit(
         return refusal
 
     target = EditTarget(
-        user_id=user_id, abs_path=abs_path, role=role, role_conv=role_conv, session_id=session_id
+        user_id=user_id,
+        abs_path=abs_path,
+        role=role,
+        role_conv=role_conv,
+        session_id=session_id,
+        writer=note_writer(config, user_id),
     )
     # Tracked-todo files are edited on the todo document, not in the sandbox.
     if (handled := await _maybe_edit_task_file(rel, target, patch)) is not None:
@@ -220,7 +228,7 @@ async def _edit_task_file(
     if isinstance(outcome, str):
         return outcome
     new_content, replaced = outcome
-    refusal = await gaia_task_files.write_file(task_ref, target.user_id, new_content)
+    refusal = await gaia_task_files.write_file(task_ref, target.writer, new_content)
     if refusal is not None:
         return refusal
     log.set(write_via="todo_document")

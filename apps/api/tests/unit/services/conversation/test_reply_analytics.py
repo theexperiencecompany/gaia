@@ -51,6 +51,15 @@ def test_a_message_is_counted_on_the_surface_it_was_sent_from(
     )
 
 
+@pytest.mark.parametrize(
+    "source", [ConversationSource.BACKGROUND, ConversationSource.WORKFLOW_SYSTEM]
+)
+def test_a_handoff_click_in_a_todo_or_workflow_chat_is_counted_on_web(
+    source: ConversationSource,
+) -> None:
+    assert spoken_context(_said(source)).attribution.surface is EntrySurface.WEB
+
+
 def test_an_answered_reply_counts_its_first_text_and_full_turn_to_the_hundredth_ms() -> None:
     analytics = RecordingAnalytics()
     asked = _at(1, _said(ConversationSource.WEB), 0)

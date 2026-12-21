@@ -116,7 +116,7 @@ async def _client() -> AsyncOpenAI:
     return AsyncOpenAI(api_key=config.api_key)
 
 
-def _meter(request: ArtifactRequest, usage: ResponseUsage | None, duration_ms: float) -> None:
+def _meter(request: ArtifactRequest, usage: ResponseUsage | None, duration_ms: int) -> None:
     if usage is None:
         return
     cached = usage.input_tokens_details.cached_tokens if usage.input_tokens_details else 0
@@ -201,7 +201,7 @@ async def generate_reply(
             raise ArtifactRefusedError(message="the provider refused the artifact request") from exc
         raise
     finally:
-        _meter(request, usage, (time.perf_counter() - started) * 1000)
+        _meter(request, usage, round((time.perf_counter() - started) * 1000))
     return GeneratedReply(
         text="".join(text),
         input_tokens=usage.input_tokens if usage else 0,

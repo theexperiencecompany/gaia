@@ -4,7 +4,9 @@ import * as path from "path";
 import type { SelfhostBot } from "./bots.js";
 import { CLI_VERSION } from "./version.js";
 
-export const GAIA_CONFIG_DIR = path.join(os.homedir(), ".gaia");
+/** ~/.gaia, or GAIA_CONFIG_DIR: the self-host e2e lane's own, so it never writes the developer's. */
+export const GAIA_CONFIG_DIR =
+  process.env.GAIA_CONFIG_DIR || path.join(os.homedir(), ".gaia");
 export const CONFIG_PATH = path.join(GAIA_CONFIG_DIR, "config.json");
 
 /** How `gaia setup` filled apps/api/.env: prompts, or an Infisical project. */

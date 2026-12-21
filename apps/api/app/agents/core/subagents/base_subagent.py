@@ -27,7 +27,6 @@ from app.agents.tools.coding import grep, query_json, read
 from app.agents.tools.coding.bash_tool import build_bash_tool
 from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
 from app.agents.tools.core.retrieval import partition_startup_tools
-from app.agents.tools.core.store import get_tools_store
 from app.agents.tools.core.tool_runtime_config import (
     build_create_agent_tool_kwargs,
     build_provider_parent_tool_runtime_config,
@@ -45,6 +44,7 @@ from app.agents.tools.todo_tools import create_todo_tools
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.log_tags import LogTag
+from app.db.vector.catalog_store import get_catalog_store
 from app.override.langgraph_bigtool.agent_config import AgentConfig, HookConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
 from shared.py.wide_events import log
@@ -187,7 +187,7 @@ class SubAgentFactory:
             direct_tools=use_direct_tools,
         )
 
-        store, tool_registry = await asyncio.gather(get_tools_store(), get_tool_registry())
+        store, tool_registry = await asyncio.gather(get_catalog_store(), get_tool_registry())
 
         scoped_tool_dict, initial_tool_ids = build_scoped_tool_dict(
             tool_registry=tool_registry,
@@ -199,8 +199,9 @@ class SubAgentFactory:
         # Subagents can never spawn sub-subagents — create_subagent_middleware
         # structurally omits the spawn middleware (only the executor spawns).
         middleware = create_subagent_middleware(
+            chat_llm=llm,
             agent_name=name,
-            subagent=SubagentStackOptions(llm=llm, tool_space=tool_space),
+            subagent=SubagentStackOptions(tool_space=tool_space),
         )
 
         # Create todo tools and register them in the scoped tool registry

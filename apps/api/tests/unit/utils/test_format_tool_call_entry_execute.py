@@ -11,9 +11,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.messages import ToolCall
 import pytest
 
-from app.utils.agent_utils import format_tool_call_entry
+from app.agents.core.agent_utils import format_tool_call_entry
 
-REGISTRY_PATCH = "app.utils.agent_utils.get_tool_registry"
+REGISTRY_PATCH = "app.agents.core.agent_utils.get_tool_registry"
 
 
 def _registry(category: str = "GMAIL") -> MagicMock:

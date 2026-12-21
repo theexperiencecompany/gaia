@@ -12,6 +12,7 @@ import {
   getFeatureEntry,
   getFeatureSlugs,
 } from "@/lib/feature-data";
+import type { SponsoredPlacementData } from "@/types/features/sponsoredTypes";
 
 export interface AlternativeData {
   slug: string;
@@ -41,6 +42,9 @@ export interface AlternativeData {
     gaia: string;
     competitor: string;
   }>;
+  /** ISO date the page copy last changed; emitted as WebPage dateModified. */
+  updated?: string;
+  sponsoredPlacement?: SponsoredPlacementData;
 }
 
 const FEATURE = "alternatives";

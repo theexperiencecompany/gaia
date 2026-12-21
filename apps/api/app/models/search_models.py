@@ -1,15 +1,16 @@
 from typing import Union
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.conversation_models import ConversationDescriptionHit, ConversationMessageHit
-from app.models.document_models import MongoDocument
+from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
 from app.models.notes_models import NoteSearchHit
 from app.models.web_search_models import WebSearchResult
 
 
 class URLRequest(BaseModel):
-    urls: list[str]  # Always accept array of URLs
+    urls: list[str] = Field(max_length=50)  # Always accept array of URLs
 
 
 class EmailSearchResponse(BaseModel):
@@ -54,14 +55,14 @@ class MultiURLResponse(BaseModel):
     results: dict[str, URLResponse]  # URL -> metadata mapping
 
 
-class SearchUrlDocument(MongoDocument):
-    """A scraped URL's metadata as cached in the ``search_urls`` collection.
+class SearchUrlDocument(Document):
+    """A scraped URL's metadata as cached in the ``search_urls`` table.
 
-    Global, keyed by ``url`` (the incidental Mongo ``_id`` is unused above the
+    Global, keyed by ``url`` (the row id is unused above the
     repository). Same shape as :class:`URLResponse`, which is the API projection.
     """
 
-    url: str
+    url: NonBlankStr
     title: str | None = None
     description: str | None = None
     favicon: str | None = None

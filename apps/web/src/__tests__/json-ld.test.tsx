@@ -26,6 +26,22 @@ describe("JsonLd", () => {
     expect(schema.author).toEqual(organization);
   });
 
+  it("escapes script-breaking characters in serialized values", () => {
+    const html = renderToStaticMarkup(
+      <JsonLd
+        data={
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            name: "</script><script>alert(1)</script>",
+          } as WithContext<Thing>
+        }
+      />,
+    );
+    expect(html).not.toContain("</script><script>");
+    expect(html).toContain("\\u003c/script\\u003e");
+  });
+
   it("drops a property that loops back to an enclosing node", () => {
     const schema: Record<string, unknown> = {
       "@context": "https://schema.org",

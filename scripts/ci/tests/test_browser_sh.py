@@ -210,7 +210,7 @@ fi
 """
 
 
-def _install_playwright(
+def _install_chromium(
     tmp_path: Path, *, failures: int
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     bin_dir = tmp_path / "bin"
@@ -228,7 +228,7 @@ def _install_playwright(
         "INSTALL_RETRY_SECONDS": "0",
     }
     result = subprocess.run(
-        ["bash", str(SCRIPT), "install-playwright"],
+        ["bash", str(SCRIPT), "install-chromium"],
         env=env,
         capture_output=True,
         text=True,
@@ -237,18 +237,48 @@ def _install_playwright(
     return result, calls.read_text().splitlines() if calls.exists() else []
 
 
-def test_a_playwright_install_that_fails_once_is_run_again(tmp_path: Path) -> None:
+def test_a_chromium_install_that_fails_once_is_run_again(tmp_path: Path) -> None:
     # The Ubuntu mirror 404ed a package its index still named (run 139875169011).
-    result, calls = _install_playwright(tmp_path, failures=1)
+    result, calls = _install_chromium(tmp_path, failures=1)
 
     assert result.returncode == 0, result.stderr
-    assert calls == ["--filter ./apps/web exec playwright install --with-deps chromium"] * 2
+    assert calls == ["exec e2e-web install chromium --with-deps"] * 2
     assert "::warning::" in result.stderr
 
 
-def test_a_playwright_install_that_always_fails_fails_after_three_tries(tmp_path: Path) -> None:
-    result, calls = _install_playwright(tmp_path, failures=99)
+def test_a_chromium_install_that_always_fails_fails_after_three_tries(tmp_path: Path) -> None:
+    result, calls = _install_chromium(tmp_path, failures=99)
 
     assert result.returncode != 0
     assert len(calls) == 3
     assert "404 Not Found (call 3)" in result.stdout + result.stderr
+
+
+API_DIR = Path(__file__).resolve().parents[3] / "apps" / "api"
+
+
+def _needs_playwright_chromium(*args: str) -> bool:
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "needs-playwright-chromium", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode in (0, 1), result.stderr
+    return result.returncode == 0
+
+
+def test_a_render_test_needs_the_playwright_chromium_shell() -> None:
+    assert _needs_playwright_chromium("tests/integration/render/test_process_chromium.py::test_x")
+    assert _needs_playwright_chromium("-q", str(API_DIR / "tests/integration/render"))
+
+
+def test_a_directory_holding_the_render_tests_needs_the_shell() -> None:
+    # An unnormalised path, as `mise test:one ../api/tests` hands it on.
+    assert _needs_playwright_chromium(str(API_DIR / "../api/tests/integration"))
+
+
+def test_tests_outside_render_need_no_shell() -> None:
+    assert not _needs_playwright_chromium("tests/conftest.py", str(API_DIR / "tests/unit"))
+    assert not _needs_playwright_chromium("-k", "render", "tests/integration/render/missing.py")
+    assert not _needs_playwright_chromium()

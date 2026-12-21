@@ -3,123 +3,64 @@
 import { Kbd, ScrollShadow, Tooltip } from "@heroui/react";
 import { InternetIcon, PuzzleIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { useCallback, useMemo, useState } from "react";
-import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
-import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useIntegrationModalActions } from "@/stores/uiStore";
 
+function renderIntegrationItem(integration: MyIntegrationItem) {
+  const isConnected = integration.status === "connected";
+  const isCreated = integration.status === "created";
+  const isPublic = integration.isPublic === true;
+
+  return (
+    <LinkButton
+      key={integration.id}
+      href={integrationPagePath(integration.id)}
+      scroll={false}
+      fullWidth
+      className="justify-start text-start text-sm"
+      variant="ghost"
+      tone="faint"
+      hoverTone="dim"
+      inset="tight"
+      size="sm"
+    >
+      <div className="relative">
+        <IntegrationIcon
+          integrationId={integration.id}
+          iconUrl={integration.iconUrl}
+          size={18}
+        />
+      </div>
+      <div className="flex items-center justify-between w-full">
+        <span className="truncate">{integration.name}</span>
+
+        <div className="flex items-center gap-2">
+          {isPublic && (
+            <InternetIcon width={14} height={14} className="text-accent" />
+          )}
+          {isConnected && (
+            <span className="h-1.5 w-1.5 rounded-full bg-success" />
+          )}
+          {isCreated && (
+            <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+          )}
+        </div>
+      </div>
+    </LinkButton>
+  );
+}
+
+/** The left nav's integration list; each item opens the page's sidebar through its link, so the page owns the one panel. */
 export default function IntegrationsSidebar() {
   const { openIntegrationModal } = useIntegrationModalActions();
-  const {
-    integrations,
-    connectIntegration,
-    disconnectIntegration,
-    deleteCustomIntegration,
-    publishIntegration,
-    unpublishIntegration,
-  } = useIntegrations();
-
-  // Track which integration is currently shown in the right sidebar
-  const [selectedIntegrationId, setSelectedIntegrationId] = useState<
-    string | null
-  >(null);
-
-  const clearSelection = useCallback(() => setSelectedIntegrationId(null), []);
-
-  const selectedIntegration = useMemo(
-    () => integrations.find((i) => i.id === selectedIntegrationId) ?? null,
-    [integrations, selectedIntegrationId],
-  );
-
-  const handleDisconnect = useCallback(
-    async (id: string) => {
-      await disconnectIntegration(id);
-      setSelectedIntegrationId(null);
-    },
-    [disconnectIntegration],
-  );
-
-  const handleDelete = useCallback(
-    async (id: string) => {
-      await deleteCustomIntegration(id);
-      setSelectedIntegrationId(null);
-    },
-    [deleteCustomIntegration],
-  );
-
-  const handleIntegrationClick = useCallback(
-    (integration: MyIntegrationItem) => {
-      setSelectedIntegrationId(integration.id);
-    },
-    [],
-  );
-
-  const renderIntegrationItem = useCallback(
-    (integration: MyIntegrationItem) => {
-      const isConnected = integration.status === "connected";
-      const isCreated = integration.status === "created";
-      const isPublic = integration.isPublic === true;
-
-      return (
-        <GaiaButton
-          key={integration.id}
-          fullWidth
-          onPress={() => handleIntegrationClick(integration)}
-          className="justify-start text-start text-sm"
-          variant="ghost"
-          tone="faint"
-          hoverTone="dim"
-          inset="tight"
-          size="sm"
-        >
-          <div className="relative">
-            <IntegrationIcon
-              integrationId={integration.id}
-              iconUrl={integration.iconUrl}
-              size={18}
-            />
-          </div>
-          <div className="flex items-center justify-between w-full">
-            <span className="truncate">{integration.name}</span>
-
-            <div className="flex items-center gap-2">
-              {isPublic && (
-                <InternetIcon width={14} height={14} className="text-accent" />
-              )}
-              {isConnected && (
-                <span className="h-1.5 w-1.5 rounded-full bg-success" />
-              )}
-              {isCreated && (
-                <span className="h-1.5 w-1.5 rounded-full bg-warning" />
-              )}
-            </div>
-          </div>
-        </GaiaButton>
-      );
-    },
-    [handleIntegrationClick],
-  );
-
-  const isCustomIntegration = selectedIntegration?.source === "custom";
+  const { integrations } = useIntegrations();
 
   return (
     <div className="flex flex-col space-y-3">
-      {selectedIntegration && (
-        <RightSidebarPanel mode="sidebar" onClose={clearSelection}>
-          <IntegrationSidebar
-            integration={selectedIntegration}
-            onConnect={connectIntegration}
-            onDisconnect={handleDisconnect}
-            onDelete={isCustomIntegration ? handleDelete : undefined}
-            onPublish={isCustomIntegration ? publishIntegration : undefined}
-            onUnpublish={isCustomIntegration ? unpublishIntegration : undefined}
-            category={selectedIntegration.name}
-          />
-        </RightSidebarPanel>
-      )}
       <Tooltip>
         <GaiaButton
           variant="accent-soft"

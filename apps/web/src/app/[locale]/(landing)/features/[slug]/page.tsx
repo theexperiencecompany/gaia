@@ -39,6 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: feature.metaTitle,
     description: feature.subheadline,
     path: `/features/${slug}`,
+    markdown: true,
     keywords: [
       feature.title,
       `GAIA ${feature.title}`,

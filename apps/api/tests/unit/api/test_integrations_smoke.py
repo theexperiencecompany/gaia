@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, patch
 
 from app.helpers.integration_helpers import ParsedIntegrationSlug
-from app.models.integration_models import Integration
+from app.models.integration_models import IntegrationWithCreator, PublicIntegrationSearchHit
 
 _NO_SLUG = ParsedIntegrationSlug(name_part="bad-slug", category=None, shortid=None)
 _LEGACY_SLUG = ParsedIntegrationSlug(name_part="legacy", category=None, shortid="abc123")
@@ -14,8 +14,8 @@ INTEGRATION_ID = "integ-001"
 def _make_integration(
     integration_id: str = INTEGRATION_ID,
     name: str = "My Tool",
-) -> Integration:
-    return Integration.model_validate(
+) -> IntegrationWithCreator:
+    return IntegrationWithCreator.model_validate(
         {
             "integration_id": integration_id,
             "name": name,
@@ -45,10 +45,7 @@ class TestSearchIntegrations:
 
     async def test_search_with_results(self, client):
         search_results = [
-            {
-                "integration_id": INTEGRATION_ID,
-                "relevance_score": 0.95,
-            }
+            PublicIntegrationSearchHit(integration_id=INTEGRATION_ID, relevance_score=0.95)
         ]
 
         with (
@@ -59,14 +56,14 @@ class TestSearchIntegrations:
             ),
             patch("app.api.v1.endpoints.integrations.public.integration_repository") as mock_repo,
         ):
-            mock_repo.find_public_by_ids = AsyncMock(return_value=[_make_integration()])
+            mock_repo.community_by_ids = AsyncMock(return_value=[_make_integration()])
 
             resp = await client.get("/api/v1/integrations/search?q=tool")
             assert resp.status_code == 200
             data = resp.json()
             assert len(data["integrations"]) == 1
             assert data["integrations"][0]["integrationId"] == INTEGRATION_ID
-            mock_repo.find_public_by_ids.assert_awaited_once_with([INTEGRATION_ID])
+            mock_repo.community_by_ids.assert_awaited_once_with([INTEGRATION_ID])
 
     async def test_search_no_matches(self, client):
         with patch(

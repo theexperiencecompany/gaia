@@ -12,6 +12,7 @@ import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import { toast } from "@/lib/toast";
 
@@ -43,9 +44,7 @@ export function IntegrationRow({
       <button
         type="button"
         className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
-        onClick={() =>
-          router.push(`/integrations?id=${encodeURIComponent(integration.id)}`)
-        }
+        onClick={() => router.push(integrationPagePath(integration.id))}
       >
         <div className="shrink-0 pt-0.5">
           <IntegrationIcon

@@ -1,7 +1,7 @@
-"""When the briefs land: each brief's weekdays by frequency, at its hour past quiet hours.
+"""When the briefs land: each enabled brief's weekdays, at its hour past quiet hours.
 
-BRIEF_RUN_DAYS names the briefs each frequency runs and the weekdays they land on: the
-daily brief at the user's hour, the weekly digest on Sunday at WEEKLY_DIGEST_HOUR. A
+The daily brief lands on its chosen weekdays at the user's hour, the weekly digest on Sunday
+at WEEKLY_DIGEST_HOUR. A
 brief whose hour falls inside quiet hours runs when they end, at the user's slot minute.
 Every cron, description, next landing and the Inbox desk's sweep hour derive from that one spec.
 """
@@ -12,12 +12,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 
 from app.constants.briefing import (
-    BRIEF_RUN_DAYS,
+    DAILY_BRIEF_RUN_DAYS,
     DAILY_BRIEFING_WORKFLOW_KEY,
     EVERY_DAY,
+    SUNDAY,
     WEEKLY_DIGEST_HOUR,
     WEEKLY_DIGEST_WORKFLOW_KEY,
-    BriefingFrequency,
 )
 from app.constants.todos import INBOX_DESK_LEAD_HOURS
 from app.models.brief_settings_models import BriefingSchedule
@@ -70,17 +70,32 @@ def _past_quiet_hours(hour: int, quiet_hours: QuietHours) -> int:
     return quiet_hours.end_after(slot).hour
 
 
+def _every_slot(
+    schedule: BriefingSchedule, quiet_hours: QuietHours, minute: int
+) -> dict[str, BriefSlot]:
+    """Return both briefs' slots, by workflow key, whether or not the schedule runs them."""
+    daily_hour = _past_quiet_hours(schedule.daily.hour, quiet_hours)
+    weekly_hour = _past_quiet_hours(WEEKLY_DIGEST_HOUR, quiet_hours)
+    return {
+        DAILY_BRIEFING_WORKFLOW_KEY: BriefSlot(
+            DAILY_BRIEF_RUN_DAYS[schedule.daily.days], time(daily_hour, minute)
+        ),
+        WEEKLY_DIGEST_WORKFLOW_KEY: BriefSlot(SUNDAY, time(weekly_hour, minute)),
+    }
+
+
 def brief_slots(
     schedule: BriefingSchedule, quiet_hours: QuietHours, minute: int
 ) -> dict[str, BriefSlot]:
     """Return the briefs the schedule runs, by workflow key, each at minute past its hour past quiet hours."""
-    hours = {
-        DAILY_BRIEFING_WORKFLOW_KEY: schedule.hour,
-        WEEKLY_DIGEST_WORKFLOW_KEY: WEEKLY_DIGEST_HOUR,
+    enabled = {
+        DAILY_BRIEFING_WORKFLOW_KEY: schedule.daily.enabled,
+        WEEKLY_DIGEST_WORKFLOW_KEY: schedule.weekly.enabled,
     }
     return {
-        key: BriefSlot(days, time(_past_quiet_hours(hours[key], quiet_hours), minute))
-        for key, days in BRIEF_RUN_DAYS[schedule.frequency].items()
+        key: slot
+        for key, slot in _every_slot(schedule, quiet_hours, minute).items()
+        if enabled[key]
     }
 
 
@@ -109,32 +124,49 @@ def describe_briefing_schedule(slots: Mapping[str, BriefSlot]) -> str:
     return ", plus ".join(runs)
 
 
-def next_brief_lands(slots: Mapping[str, BriefSlot], now_local: datetime) -> str | None:
-    """Say when the next brief of any kind lands on the user's clock ("tomorrow at 7:12 AM"); None when briefs are off."""
+def _next_brief_slot(
+    slots: Mapping[str, BriefSlot], now_local: datetime
+) -> tuple[int, time] | None:
+    """Return the soonest brief's days ahead (0 is today) and local time; None when briefs are off."""
     if not slots:
         return None
-    ahead, at = min(
+    return min(
         (days, slot.at)
         for slot in slots.values()
         for days in range(8)  # pragma: no mutate — day 7 repeats day 0's weekday, so 8+ never wins
         if (now_local + timedelta(days=days)).weekday() in slot.days
         and (days or now_local.time() < slot.at)
     )
-    day = {0: "today", 1: "tomorrow"}.get(ahead, weekday(now_local + timedelta(days=ahead)))
+
+
+def next_brief_lands(slots: Mapping[str, BriefSlot], now_local: datetime) -> str | None:
+    """Say when the next brief of any kind lands on the user's clock ("tomorrow at 7:12 AM"); None when briefs are off."""
+    ahead = _next_brief_slot(slots, now_local)
+    if ahead is None:
+        return None
+    days, at = ahead
+    day = {0: "today", 1: "tomorrow"}.get(days, weekday(now_local + timedelta(days=days)))
     return f"{day} at {clock_time(at)}"
+
+
+def next_brief_at(slots: Mapping[str, BriefSlot], now_local: datetime) -> datetime | None:
+    """Return the instant the next brief of any kind lands, in now_local's zone; None when briefs are off."""
+    ahead = _next_brief_slot(slots, now_local)
+    if ahead is None:
+        return None
+    days, at = ahead
+    return datetime.combine((now_local + timedelta(days=days)).date(), at, tzinfo=now_local.tzinfo)
 
 
 def briefing_cron(key: str, user: UserDocument, schedule: BriefingSchedule) -> str:
     """Return the cron the schedule gives the user's briefing workflow under key, at their slot minute.
 
-    A workflow the frequency does not run keeps the every-day cron at the user's hour.
+    A workflow the schedule does not run keeps the cron it would run on.
     """
-    if key not in BRIEF_RUN_DAYS[schedule.frequency]:
-        schedule = schedule.model_copy(update={"frequency": BriefingFrequency.DAILY})
-    return user_brief_slots(user, schedule)[key].cron
+    return _every_slot(schedule, user.effective_quiet_hours, slot_minute(user.id))[key].cron
 
 
 def inbox_desk_recurrence(schedule: BriefingSchedule, quiet_hours: QuietHours) -> str:
     """Return the Inbox desk's daily cron: INBOX_DESK_LEAD_HOURS before the daily brief."""
-    hour = (_past_quiet_hours(schedule.hour, quiet_hours) - INBOX_DESK_LEAD_HOURS) % 24
+    hour = (_past_quiet_hours(schedule.daily.hour, quiet_hours) - INBOX_DESK_LEAD_HOURS) % 24
     return f"0 {hour} * * *"

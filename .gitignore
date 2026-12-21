@@ -24,6 +24,7 @@ venv/
 
 .ruff_cache
 .mypy_cache
+.lint_cache
 *.egg-info/
 
 */logs/
@@ -41,8 +42,6 @@ debug_logs/
 
 .terraform.lock.hcl
 main.tf
-
-chroma-data/
 
 
 sticky-notes.snotes
@@ -66,7 +65,6 @@ node_modules/
 **/playwright-report/
 **/.playwright/
 **/blob-report/
-apps/web/e2e/visual/.baseline/
 **/playwright/.cache/
 
 # next.js
@@ -122,6 +120,7 @@ out
 postman/
 
 .agents/plans/
+.agents/db-migration/
 .agents/prod-convos/
 .agents/recording/
 .agents/sim/
@@ -184,9 +183,6 @@ evlog.map.json
 # Redis snapshot — created if a local redis-server is started from the repo root.
 dump.rdb
 
-# Embedding sidecar benchmark outputs (regenerable; charts live in the PR)
-apps/api/scripts/sidecar_benchmark/results/
-
 # Per-invocation mutation workdirs (scripts/ci/mutation.py module, .mutation-<pid>) —
 # a full app/tests/scripts copy plus mutmut's mutants/ tree, ~3.5k files. Left
 # behind only on a crash or MUTMUT_KEEP_WORKDIR=1, and swept into a commit once.
@@ -215,3 +211,9 @@ apps/api/.test-impact/
 apps/api/.grimp_cache/
 
 .nx/migrate-runs
+# e2e run output; the replay cache is committed so CI replays recorded agent steps.
+.e2e/*
+!.e2e/cache/
+
+# The self-host e2e lane's own CLI config dir (scripts/ci/selfhost.sh, run locally)
+.selfhost-e2e/

@@ -3,8 +3,7 @@
 # Every rule runs at squirrel's own defaults, so the lane scores the site the way a
 # plain `squirrel audit` does. Only what does not score is set here, plus one
 # category off by decision and keyword-stuffing's stop list carried past English. Each finding (page, check and item) is held to
-# scripts/ci/baselines/squirrel-build.txt (the PR gate) or squirrel-live.txt (the
-# full crawl). The squirrel bugs it cannot express (CJK lengths and word counts,
+# scripts/ci/baselines/squirrel-live.txt. The squirrel bugs it cannot express (CJK lengths and word counts,
 # wiki-link text, cron syntax read as markdown) are dropped in
 # scripts/ci/lib/squirrel.py's IGNORED, since squirrel only disables a rule whole.
 

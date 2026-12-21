@@ -394,6 +394,7 @@ async def _ask_jev(
                 _desk_view(event).as_email(),
                 thread=_thread_facts(event),
                 quiet=hold is not None,
+                from_gaia=_desk_view(event).from_gaia,
             )
             decision = _settle_verdict(verdict, event, hold=hold)
         else:

@@ -4,8 +4,8 @@
 Every check is an nx target whose metadata.ci names its ci.yml job and status
 (tools/ci/project.json and the code projects' targets). This selects with the
 same nx answer CI's detect publishes and runs the same tasks the same way
-(nx_affected.run), so local and CI cannot disagree. A check a workflow step
-runs (an action, a live secret) stays CI's and is listed as such.
+(nx_affected.run), so local and CI cannot disagree. A check whose target has no
+command (a workflow step that needs a live secret) stays CI's and is listed as such.
 
 Usage:
   mise ci:local [--json] [--all] [--only a,b] [--skip a,b] [--with-heavy]
@@ -32,7 +32,7 @@ from lib import nx_affected
 SCHEMA_VERSION = 2
 LOG_ROOT = "verify-logs"
 # A PR's checks run by default; --with-heavy adds the builds, tests and audits.
-HEAVY_JOBS = frozenset({"python-audit", "scan", "ts-build-test"})
+HEAVY_JOBS = frozenset({"scan", "ts-build-test"})
 # What a change meets before master: its PR, then the merge queue.
 LOCAL_EVENTS = ("pull_request", "merge_group")
 
@@ -92,7 +92,7 @@ def local_checks() -> dict[str, list[nx_affected.Check]]:
     for check in nx_affected.checks().values():
         if (
             check.check
-            and check.runner == "nx"
+            and check.command
             and any(check.runs_on(event, None) for event in LOCAL_EVENTS)
         ):
             by_name.setdefault(check.check, []).append(check)
@@ -100,8 +100,8 @@ def local_checks() -> dict[str, list[nx_affected.Check]]:
 
 
 def ci_only_checks() -> list[str]:
-    """Name the checks a workflow step runs, which ci:local cannot."""
-    return sorted({c.check for c in nx_affected.checks().values() if c.check and c.runner != "nx"})
+    """Name the checks only a workflow step runs: their target has no command ci:local can run."""
+    return sorted({c.check for c in nx_affected.checks().values() if c.check and not c.command})
 
 
 def _names(raw: str, flag: str, known: dict[str, list[nx_affected.Check]]) -> set[str]:
@@ -140,6 +140,26 @@ def print_table(known: dict[str, list[nx_affected.Check]]) -> None:
         heavy = " (heavy)" if job in HEAVY_JOBS else ""
         print(f"{name:28} {job + heavy:28} {', '.join(p.task for p in parts)}")
     print(f"\nRun only in CI (a workflow step): {', '.join(ci_only_checks())}")
+    print("\nWhole CI jobs, which ci:local does not run: how to run each here, or why it can't")
+    for job, line in whole_job_lanes().items():
+        print(f"  {job:26} {line}")
+
+
+def whole_job_lanes() -> dict[str, str]:
+    """Each CI job that is one gate task, not checks: its local command, or why it has none."""
+    lanes: dict[str, str] = {}
+    for check in sorted(nx_affected.checks().values(), key=lambda c: c.task):
+        if check.check:
+            continue
+        if check.local:
+            lanes[check.job] = f"run: {check.local}"
+        elif check.why_not_local:
+            lanes[check.job] = f"not here: {check.why_not_local}"
+        elif check.command:
+            lanes[check.job] = f"run: pnpm nx run {check.task}"
+        else:
+            lanes.setdefault(check.job, f"no local route recorded on {check.task}'s metadata.ci")
+    return dict(sorted(lanes.items()))
 
 
 def plan(
@@ -276,6 +296,9 @@ def main() -> int:
     os.environ[nx_affected.TASK_FILES_ENV] = str(task_files)
     # changes.sh resolves its base before it reads the map, and defaults to master.
     os.environ["GAIA_PR_BASE"] = base
+    # This run's verdicts, as a CI job's go to its own RUNNER_TEMP: never the checkout's
+    # shared verify-logs/verdicts, which a harness test running beside them watches.
+    os.environ["GAIA_VERDICT_DIR"] = str(log_dir / "verdicts")
     tasks = [task for check_tasks in to_run.values() for task in check_tasks]
     results: dict[str, nx_affected.TaskResult] = {}
 
@@ -283,7 +306,7 @@ def main() -> int:
         results[task] = result
         say(f"  {'pass' if result['status'] in nx_affected.PASSED else 'FAIL':5} {task}")
 
-    nx_affected.run(tasks, _nx_parallel(root), lambda _cores: [], on_done)
+    nx_affected.run(tasks, _nx_parallel(root), on_done)
 
     report = run_report(to_run, left_out, results, log_dir, root)
     counts = {

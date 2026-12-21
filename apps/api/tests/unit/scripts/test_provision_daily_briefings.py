@@ -49,7 +49,7 @@ async def test_every_user_is_rolled_out_under_a_bound_analytics_context(
 
     # A script has no app lifespan: it boots (loop + the providers capture() and the
     # workflow provisioning read), or every user fails on "Provider not found".
-    register.assert_called_once_with("main_app")
+    register.assert_called_once_with()
     assert "[APPLY] done: 2/2; breakdown={'normal': 2}" in capsys.readouterr().out
 
 

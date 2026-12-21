@@ -11,7 +11,7 @@ This page is the overview. The complete map, with every authoritative file path,
 | Process | Code | What it does |
 | --- | --- | --- |
 | API | `apps/api` (`app/main.py`) | REST and streaming endpoints, and runs the AI agents for each chat message |
-| ARQ worker | `apps/api` (`app/worker.py`) | Background jobs the API queues in Redis: reminders, scheduled workflows, emails, memory upkeep |
+| ARQ job queues | `apps/api` (`app/worker.py`), run inside the API process | Background jobs the API queues in Redis: reminders, scheduled workflows, emails, memory upkeep |
 | Web app | `apps/web` | The browser client. Desktop wraps the same build in Electron |
 | Mobile app | `apps/mobile` | The iOS and Android client |
 | Voice agent | `apps/voice-agent` | Voice conversations through LiveKit |

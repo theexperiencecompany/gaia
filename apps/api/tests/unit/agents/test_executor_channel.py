@@ -35,14 +35,13 @@ from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.llm import PRO_PER_REQUEST_TOKEN_CEILING
 from app.constants.log_tags import LogTag
 from app.db.redis import AsyncRedisCommands, redis_cache
-from app.db.repositories.usage_daily import UsageDailyIncrement
 from app.models.agent_models import InboxEntry
+from app.models.llm_call_models import ModelCallSpend
 from app.override.langgraph_bigtool.utils import (
     INJECTED_MESSAGES_KEY,
     State,
     pop_injected_messages,
 )
-from app.services import cost_budget
 from app.services.cost_budget import get_request_tokens, record_model_call_usage
 from tests.helpers import captured_wide_event
 
@@ -172,15 +171,11 @@ class TestInbox:
         """A second Stop must not report the first one's notices as pending work, or wipe them."""
         await inbox.append("pending", "the task being cancelled")
         await inbox.announce_interruption()
-        await inbox.append("browser", "stopped", AgentTag.BROWSER_STOPPED)
 
         removed = await inbox.clear()
 
         assert removed == 1
-        assert [entry.tag for entry in await inbox.read()] == [
-            AgentTag.EXECUTOR_INTERRUPTED,
-            AgentTag.BROWSER_STOPPED,
-        ]
+        assert [entry.tag for entry in await inbox.read()] == [AgentTag.EXECUTOR_INTERRUPTED]
         assert await inbox.clear() == 0
 
     async def test_an_unreadable_entry_does_not_wedge_the_channel(
@@ -408,6 +403,19 @@ class TestDrainHook:
 
         assert result.get(INJECTED_MESSAGES_KEY, []) == []
 
+    @pytest.mark.regression
+    async def test_a_winding_down_call_leaves_pending_work_for_the_next_run(
+        self, inbox: ExecutorInbox
+    ) -> None:
+        """Regression: an approval's change landed in the tool-less report call and was never acted on."""
+        await inbox.append("t1", "APPROVAL_READY a1: make the call again with the change")
+        winding: RunnableConfig = {"configurable": {**CONFIG["configurable"], "winding_down": True}}
+
+        result = await drain_inbox_hook(_state(), winding, STORE)
+
+        assert result.get(INJECTED_MESSAGES_KEY, []) == []
+        assert [entry.id for entry in await inbox.read()] == ["t1"]
+
     async def test_injecting_does_not_remove_the_entry(self, inbox: ExecutorInbox) -> None:
         """Staging is not committing: a run that dies at the model call must leave the entry pending, so the thread stays the only record of what was actually delivered."""
         await inbox.append("t1", "also check spam")
@@ -504,16 +512,13 @@ class TestAnAbsorbedUserTurnGetsItsOwnRequestCeiling:
 
     @pytest.fixture(autouse=True)
     def budget_redis(self, redis: AsyncRedisCommands) -> Iterator[None]:
-        with (
-            patch.object(redis_cache, "redis", redis),
-            patch.object(cost_budget, "record_cost", AsyncMock()),
-        ):
+        with patch.object(redis_cache, "redis", redis):
             yield
 
     async def _first_turn_spent(self, tokens: int) -> None:
         await record_model_call_usage(
             None,
-            UsageDailyIncrement(input_tokens=tokens),
+            ModelCallSpend(input_tokens=tokens),
             FIRST_TURN_REQUEST,
             charge_to_budget=False,
         )
