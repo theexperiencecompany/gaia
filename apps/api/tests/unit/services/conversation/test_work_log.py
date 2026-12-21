@@ -15,6 +15,7 @@ from app.constants.conversation import (
     STEP_DRAIN_GRACE_SECONDS,
     WORK_ENDED_KEY_PREFIX,
     WORK_ENDED_TTL_SECONDS,
+    WORK_FINISH_SAVE_SECONDS,
     WORK_LOST_REPORT,
     WORK_UNRECORDED_REPORT,
 )
@@ -317,9 +318,9 @@ async def test_a_finish_the_store_never_answers_is_given_up_on_at_its_deadline(
 
 
 def test_the_finish_saves_budget_fits_a_shutdown_and_a_timed_out_jobs_cleanup() -> None:
-    assert work_log.WORK_FINISH_SAVE_SECONDS < STEP_DRAIN_GRACE_SECONDS
-    assert work_log.WORK_FINISH_SAVE_SECONDS < ARQ_BACKSTOP_GRACE_SECONDS
-    assert work_log.WORK_FINISH_SAVE_SECONDS < EXECUTOR_ALIVE_GIVE_UP_SECONDS
+    assert WORK_FINISH_SAVE_SECONDS < STEP_DRAIN_GRACE_SECONDS
+    assert WORK_FINISH_SAVE_SECONDS < ARQ_BACKSTOP_GRACE_SECONDS
+    assert WORK_FINISH_SAVE_SECONDS < EXECUTOR_ALIVE_GIVE_UP_SECONDS
 
 
 async def test_a_finish_never_saved_raises_what_the_store_said_when_it_cannot_be_marked(
