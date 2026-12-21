@@ -13,14 +13,20 @@ controls, so it is a hint, never an authorisation.
 """
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from dodopayments import NotFoundError
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.models.payment_models import CheckoutSessionDocument, SubscriptionDocument
+from app.constants.payments import SubscriptionWorkflowSync
+from app.models.outbox_models import SubscriptionAutomationSync, SubscriptionWelcomeEmail
+from app.models.payment_models import (
+    CheckoutSessionDocument,
+    SubscriptionDocument,
+    SubscriptionStatus,
+)
 from app.services.payments.payment_service import DodoPaymentService
 from tests.helpers import captured_wide_event
 from tests.unit.services.conftest import SAMPLE_USER_DOC, _set_user
@@ -29,7 +35,6 @@ SERVICE_MODULE = "app.services.payments.payment_service"
 ACTIVATION_MODULE = "app.services.payments.subscription_events"
 
 # Activation queues the Inbox desk; keep that off the real Redis.
-pytestmark = pytest.mark.usefixtures("mock_queue_inbox_desk")
 
 USER_ID = "507f1f77bcf86cd799439011"
 OTHER_USER_ID = "507f1f77bcf86cd799439012"
@@ -81,7 +86,7 @@ def _activated_row() -> SubscriptionDocument:
         dodo_subscription_id=DODO_SUBSCRIPTION_ID,
         user_id=USER_ID,
         product_id="prod_pro",
-        status="active",
+        status=SubscriptionStatus.ACTIVE,
         quantity=1,
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
@@ -126,8 +131,7 @@ class TestVerifyPaymentReconcilesWithDodo:
             patch(f"{SERVICE_MODULE}.subscription_repository") as service_repo,
             patch(f"{SERVICE_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
             patch(f"{ACTIVATION_MODULE}.subscription_repository") as activation_repo,
-            patch(f"{ACTIVATION_MODULE}.send_welcome_email_safely", new_callable=AsyncMock),
-            patch(f"{ACTIVATION_MODULE}.reactivate_workflows_safely", new_callable=AsyncMock),
+            patch(f"{ACTIVATION_MODULE}.outbox_repository", new_callable=AsyncMock),
             patch(f"{ACTIVATION_MODULE}.track_subscription_event"),
         ):
             # No local row until the activation writes one.
@@ -146,7 +150,9 @@ class TestVerifyPaymentReconcilesWithDodo:
         # Dodo is asked about the subscription the caller named, and the
         # recovered row is read back for that caller — both reads scoped, or a
         # user could be handed someone else's subscription.
-        service.client.subscriptions.retrieve.assert_called_once_with(DODO_SUBSCRIPTION_ID)
+        cast(MagicMock, service.client).subscriptions.retrieve.assert_called_once_with(
+            DODO_SUBSCRIPTION_ID
+        )
         assert [call.args for call in service_repo.get_latest_active_for_user.await_args_list] == [
             (USER_ID,),
             (USER_ID,),
@@ -207,7 +213,7 @@ class TestVerifyPaymentReconcilesWithDodo:
 
         assert result.payment_completed is False
         activation_repo.create.assert_not_awaited()
-        service.client.subscriptions.retrieve.assert_called_once_with("sub_forged")
+        cast(MagicMock, service.client).subscriptions.retrieve.assert_called_once_with("sub_forged")
         # An id Dodo has never seen is the forged-hint case: the wide event has
         # to say which user tried it and why nothing was reconciled.
         assert event["warnings"] == [
@@ -263,7 +269,7 @@ class TestVerifyPaymentReconcilesWithDodo:
         # a user who has just paid and is being told they have not. Left
         # unasserted, it could say anything at all.
         assert result.message == "No active subscription found"
-        service.client.subscriptions.retrieve.assert_not_called()
+        cast(MagicMock, service.client).subscriptions.retrieve.assert_not_called()
 
 
 def _paid_checkout_service() -> DodoPaymentService:
@@ -297,7 +303,7 @@ def _buried_paid_session_service() -> DodoPaymentService:
     service = _paid_checkout_service()
     paid = MagicMock(payment_id="pay_1", payment_status="succeeded")
     unpaid = MagicMock(payment_id=None, payment_status=None)
-    service.client.checkout_sessions.retrieve.side_effect = (
+    cast(MagicMock, service.client).checkout_sessions.retrieve.side_effect = (
         lambda session_id: paid if session_id == "cks_paid" else unpaid
     )
     return service
@@ -331,10 +337,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             patch(
                 f"{ACTIVATION_MODULE}.invalidate_plan_cache", new_callable=AsyncMock
             ) as drop_cache,
-            patch(
-                f"{ACTIVATION_MODULE}.reactivate_workflows_safely", new_callable=AsyncMock
-            ) as reactivate,
-            patch(f"{ACTIVATION_MODULE}.send_welcome_email_safely", new_callable=AsyncMock),
+            patch(f"{ACTIVATION_MODULE}.outbox_repository", new_callable=AsyncMock) as outbox,
             patch(f"{ACTIVATION_MODULE}.track_subscription_event"),
         ):
             checkout_repo.list_recent_for_user = AsyncMock(return_value=[_recorded_checkout()])
@@ -355,7 +358,11 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         drop_cache.assert_awaited_once_with(USER_ID)
         # Workflows switched off when the subscription lapsed only come back
         # through this call — nothing else ever re-enables them.
-        reactivate.assert_awaited_once_with(USER_ID)
+        owed = [o.payload for c in outbox.add.await_args_list for o in c.args[0]]
+        assert (
+            SubscriptionAutomationSync(user_id=USER_ID, sync=SubscriptionWorkflowSync.RESUME)
+            in owed
+        )
         # The row is written by the shared activation, not by a second
         # implementation living in the verification path.
         created = activation_repo.create.await_args.args[0]
@@ -374,8 +381,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             patch(f"{SERVICE_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
             patch(f"{ACTIVATION_MODULE}.subscription_repository") as activation_repo,
             patch(f"{ACTIVATION_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
-            patch(f"{ACTIVATION_MODULE}.reactivate_workflows_safely", new_callable=AsyncMock),
-            patch(f"{ACTIVATION_MODULE}.send_welcome_email_safely", new_callable=AsyncMock),
+            patch(f"{ACTIVATION_MODULE}.outbox_repository", new_callable=AsyncMock),
             patch(f"{ACTIVATION_MODULE}.track_subscription_event"),
         ):
             # Newest first, exactly as the repository returns them.
@@ -400,10 +406,11 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         # Every session between the paid one and now was asked about, in
         # newest-first order — the scan stops at the first one Dodo calls paid.
         assert [
-            call.args[0] for call in service.client.checkout_sessions.retrieve.call_args_list
+            call.args[0]
+            for call in cast(MagicMock, service.client).checkout_sessions.retrieve.call_args_list
         ] == ["cks_block_2", "cks_block_1", "cks_paid"]
         # The payment behind the paid session is the one that gets resolved.
-        service.client.payments.retrieve.assert_called_once_with("pay_1")
+        cast(MagicMock, service.client).payments.retrieve.assert_called_once_with("pay_1")
         activation_repo.create.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -411,7 +418,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         """The scan runs precisely when something has already gone wrong, so a session Dodo can't answer for must not hide the paid one."""
         service = _buried_paid_session_service()
         paid = MagicMock(payment_id="pay_1", payment_status="succeeded")
-        service.client.checkout_sessions.retrieve.side_effect = (
+        cast(MagicMock, service.client).checkout_sessions.retrieve.side_effect = (
             lambda session_id: paid
             if session_id == "cks_paid"
             else (_ for _ in ()).throw(RuntimeError("Dodo API down"))
@@ -423,8 +430,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             patch(f"{SERVICE_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
             patch(f"{ACTIVATION_MODULE}.subscription_repository") as activation_repo,
             patch(f"{ACTIVATION_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
-            patch(f"{ACTIVATION_MODULE}.reactivate_workflows_safely", new_callable=AsyncMock),
-            patch(f"{ACTIVATION_MODULE}.send_welcome_email_safely", new_callable=AsyncMock),
+            patch(f"{ACTIVATION_MODULE}.outbox_repository", new_callable=AsyncMock),
             patch(f"{ACTIVATION_MODULE}.track_subscription_event"),
         ):
             checkout_repo.list_recent_for_user = AsyncMock(
@@ -455,7 +461,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
     @pytest.mark.asyncio
     async def test_refuses_a_checkout_subscription_owned_by_someone_else(self) -> None:
         service = _paid_checkout_service()
-        service.client.subscriptions.retrieve.return_value = _remote_subscription(
+        cast(MagicMock, service.client).subscriptions.retrieve.return_value = _remote_subscription(
             metadata={"user_id": OTHER_USER_ID}
         )
 
@@ -497,11 +503,8 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             patch(f"{SERVICE_MODULE}.user_repository") as service_users,
             patch(f"{ACTIVATION_MODULE}.subscription_repository") as activation_repo,
             patch(f"{ACTIVATION_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
-            patch(f"{ACTIVATION_MODULE}.reactivate_workflows_safely", new_callable=AsyncMock),
             patch(f"{ACTIVATION_MODULE}.user_repository") as activation_users,
-            patch(
-                f"{ACTIVATION_MODULE}.send_pro_subscription_email", new_callable=AsyncMock
-            ) as send_email,
+            patch(f"{ACTIVATION_MODULE}.outbox_repository", new_callable=AsyncMock) as outbox,
             patch(f"{ACTIVATION_MODULE}.track_subscription_event"),
         ):
             checkout_repo.list_recent_for_user = AsyncMock(return_value=[_recorded_checkout()])
@@ -521,4 +524,10 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         # Verification used to mail the user itself on top of the activation's
         # own welcome, so a recovered payment sent two — and every refresh of
         # the success page sent another.
-        send_email.assert_awaited_once()
+        welcomes = [
+            o.payload
+            for c in outbox.add.await_args_list
+            for o in c.args[0]
+            if isinstance(o.payload, SubscriptionWelcomeEmail)
+        ]
+        assert len(welcomes) == 1

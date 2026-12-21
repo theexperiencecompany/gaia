@@ -1090,7 +1090,7 @@ describe("DiscordAdapter - dispatchCommand unknown command", () => {
       channelId: "channel-abc",
       send: vi.fn(),
       sendEphemeral: vi.fn().mockResolvedValue({ id: "x", edit: vi.fn() }),
-      sendRich: vi.fn(),
+      sendCard: vi.fn(),
       startTyping: vi.fn(),
     };
 
@@ -1138,7 +1138,7 @@ describe("DiscordAdapter - dispatchCommand args forwarding", () => {
       channelId: "channel-xyz",
       send: vi.fn(),
       sendEphemeral: vi.fn().mockResolvedValue({ id: "x", edit: vi.fn() }),
-      sendRich: vi.fn(),
+      sendCard: vi.fn(),
       startTyping: vi.fn(),
     };
 
@@ -1189,7 +1189,7 @@ describe("DiscordAdapter - dispatchCommand error propagation", () => {
       channelId: "channel-abc",
       send: vi.fn(),
       sendEphemeral: vi.fn().mockResolvedValue({ id: "x", edit: vi.fn() }),
-      sendRich: vi.fn(),
+      sendCard: vi.fn(),
       startTyping: vi.fn(),
     };
 

@@ -9,22 +9,36 @@ from uuid import UUID
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from pydantic import ValidationError
 import pytest
 import time_machine
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import hold_run_alive
-from app.agents.middleware.completion import work_looks_unfinished
+from app.agents.core.outcome_review import finish_gate
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.hil import DECISION_HANDOFF_LEASE, ApprovalDecision
+from app.constants.hil import (
+    CONNECTED_APP_OWNER,
+    DECISION_HANDOFF_LEASE,
+    STAMPS_CHANGED,
+    ApprovalDecision,
+)
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.execute_models import (
+    AllowedEffect,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+    ToolEffect,
+)
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -36,7 +50,7 @@ from app.schemas.hil_schemas import (
 )
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import DecisionTaken
-from app.services.hil import ledger_decide
+from app.services.hil import errors as hil_errors, ledger_decide
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -65,8 +79,10 @@ from shared.py.analytics.catalog.hil import (
     HilRevoked,
 )
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
-from tests.helpers import ledger_facts
+from tests.helpers import ledger_facts, value_error_match
 from tests.unit.services.conversation.log_helpers import described
+
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
 MODULE = "app.services.hil.ledger_decide"
 RUNNER = "app.agents.core.background.executor_runner"
@@ -81,6 +97,12 @@ RUN_CONFIG: RunnableConfig = {
         "conversation_id": "conv-1",
     }
 }
+
+
+# How a redeem whose action may or may not have run opens its answer.
+UNKNOWN_FINISHED = (
+    "This approval is finished: its call may or may not have run, and this id never runs again."
+)
 
 
 @pytest.fixture(autouse=True)
@@ -176,6 +198,18 @@ def logged_decisions() -> Iterator[dict[str, ApprovalDecided]]:
         patch(f"{MODULE}.logged_status", new=AsyncMock(side_effect=_status)),
     ):
         yield decided
+
+
+@pytest.fixture(autouse=True)
+def stopped_after_deciding() -> Iterator[set[str]]:
+    """Serve which approvals a Stop logged after their decision covers; a test adds the ones the user stopped."""
+    stopped: set[str] = set()
+
+    async def _stopped(conversation_id: str, user_id: str, approval_id: str) -> bool:
+        return approval_id in stopped
+
+    with patch(f"{MODULE}.stopped_since_decided", new=AsyncMock(side_effect=_stopped)):
+        yield stopped
 
 
 def _row(**overrides: Any) -> MagicMock:
@@ -581,6 +615,26 @@ class TestRedeemExecution:
         assert result.action == ActionResult.UNKNOWN
         assert "never auto-retried" in result.detail
 
+    async def test_an_unreadable_profile_stops_the_redeem_before_the_approval_is_claimed(
+        self,
+    ) -> None:
+        """Regression: the profile read ran after the claim, so a read failure consumed the approval as UNKNOWN with nothing dispatched."""
+        repo = self._redeem_repo()
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+            patch(
+                "app.memory.user_time.user_repository.get",
+                new=AsyncMock(side_effect=ConnectionError("profile store down")),
+            ),
+            pytest.raises(ConnectionError, match="profile store down"),
+        ):
+            await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+        repo.finish_action.assert_not_awaited()
+
     async def test_an_approval_with_a_change_never_runs_its_stored_call(
         self, logged_decisions: dict[str, ApprovalDecided]
     ) -> None:
@@ -602,6 +656,38 @@ class TestRedeemExecution:
 
         assert result.ok is False
         assert "'cc finance'" in result.detail
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+
+    async def test_a_click_that_commits_more_than_the_user_approved_never_runs(self) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        approved = {"index": 4, "label": "Continue", "site": "shop.test", "kind": "submit"}
+        repo = _repo(
+            _row(
+                outcome=ApprovalOutcome.APPROVED,
+                action=None,
+                tool_name="browser_submit",
+                args=approved,
+            )
+        )
+        repo.claim_executing = AsyncMock(return_value=True)
+
+        async def page_now(
+            tool_name: str, args: dict[str, object], user_id: str, conversation_id: str
+        ) -> dict[str, object]:
+            return {**args, "kind": "pay"}
+
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "stamped", new=page_now),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        assert result.ok is False
+        assert "kind 'submit' is now 'pay'" in result.detail
         dispatch.assert_not_awaited()
         repo.claim_executing.assert_not_awaited()
 
@@ -632,7 +718,97 @@ class TestRedeemExecution:
             result = await redeem_approved("ap_abc", **self._redeem_kwargs())
 
         assert result.ok is False
-        assert "Already unknown" in result.detail
+        assert result.detail.startswith(UNKNOWN_FINISHED)
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        "action", [ActionResult.UNKNOWN, ActionResult.FAILED, ActionResult.EXECUTED]
+    )
+    async def test_a_ticket_whose_action_ended_reads_finished_so_a_retry_asks_afresh(
+        self, action: ActionResult
+    ) -> None:
+        """Regression: a retry read an unknown row as unconfirmed and never proposed the gated call again."""
+        repo = self._redeem_repo()
+        repo.get_by_approval_id = AsyncMock(
+            return_value=_row(outcome=ApprovalOutcome.APPROVED, action=action)
+        )
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        dispatch.assert_not_awaited()
+        assert result.ok is False
+        assert result.action is action
+        assert "This approval is finished" in result.detail
+        assert "Nothing is pending on it" in result.detail
+        assert "make the call again" in result.detail
+        assert "instead of retrying" not in result.detail
+        # Only a call that may or may not have run warns that doing it twice could harm.
+        assert result.detail.endswith(
+            "check whether it landed before making it again."
+            if action is ActionResult.UNKNOWN
+            else "that is a new request, gated like any other call."
+        )
+
+    async def test_a_redeem_that_raised_says_the_approval_is_finished(self) -> None:
+        repo = self._redeem_repo()
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(
+                ledger_decide, "dispatch_tool", new=AsyncMock(side_effect=RuntimeError("boom"))
+            ),
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.UNKNOWN)
+        assert result.action is ActionResult.UNKNOWN
+        assert "RuntimeError: boom" in result.detail
+        assert "This approval is finished" in result.detail
+
+    async def test_a_lost_claim_on_an_ended_action_reads_finished(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        logged_decisions["ap_abc"] = ApprovalDecided(
+            id="approval:ap_abc:decided", approval_id="ap_abc", outcome=ApprovalOutcome.APPROVED
+        )
+        repo = self._redeem_repo()
+        repo.claim_executing = AsyncMock(return_value=False)
+        ended = _row(outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED)
+        repo.get_by_approval_id = AsyncMock(
+            side_effect=[_row(outcome=ApprovalOutcome.APPROVED, action=None), ended]
+        )
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        dispatch.assert_not_awaited()
+        assert result.detail.startswith("This approval is finished: ")
+        assert result.detail.endswith("that is a new request, gated like any other call.")
+
+    async def test_a_lost_receipt_on_a_row_still_open_says_where_it_stands(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        logged_decisions["ap_abc"] = ApprovalDecided(
+            id="approval:ap_abc:decided", approval_id="ap_abc", outcome=ApprovalOutcome.APPROVED
+        )
+        repo = self._redeem_repo()
+        repo.finish_action = AsyncMock(return_value=False)
+        live = _row(outcome=ApprovalOutcome.EXPIRED, action=None)
+        repo.get_by_approval_id = AsyncMock(
+            side_effect=[_row(outcome=ApprovalOutcome.APPROVED, action=None), live]
+        )
+        ok_result = MagicMock(ok=True, output="sent", error=None)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock(return_value=ok_result)),
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        assert result.detail == "Already expired; report that instead of retrying."
 
 
 @pytest.mark.unit
@@ -681,6 +857,7 @@ class TestRedeemIdentity:
                 "conversation_id": "conv-1",
                 "stream_id": "stream-1",
                 "source_category": "ui",
+                "user_timezone": "Asia/Kolkata",
             },
             "metadata": {"source": "chat"},
             "tags": ["executor"],
@@ -922,9 +1099,6 @@ class TestRevokeTicket:
         repo.settle.assert_not_awaited()
 
 
-ANY_TEXT = "provider timed out; may or may not have run — never auto-retried"
-
-
 @pytest.mark.unit
 class TestApproveResumesBackgroundOwner:
     @pytest.mark.parametrize("owner_run_type", ["todo", "workflow"])
@@ -965,6 +1139,127 @@ class TestApproveResumesBackgroundOwner:
 
         deliver.assert_awaited_once_with(row, logged_decisions["ap_abc"])
         resume.assert_not_awaited()
+
+    async def test_a_yes_the_user_stopped_before_its_hand_off_wakes_nothing(
+        self, stopped_after_deciding: set[str]
+    ) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import decide_ledger
+
+        stopped_after_deciding.add("ap_abc")
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+            patch.object(ledger_decide, "resume_owner_after_approval", new=AsyncMock()) as resume,
+        ):
+            outcome = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        assert outcome.committed is True
+        deliver.assert_not_awaited()
+        resume.assert_not_awaited()
+
+    async def test_a_ticket_whose_work_was_stopped_after_the_yes_runs_nothing(
+        self, stopped_after_deciding: set[str]
+    ) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        stopped_after_deciding.add("ap_abc")
+        repo = _repo(_row(outcome=ApprovalOutcome.APPROVED, action=None))
+        repo.claim_executing = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            result = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        assert (result.ok, result.action) == (False, None)
+        assert "stopped" in result.detail
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+
+    async def test_a_stopped_ticket_is_refused_with_its_id_and_the_stop_wording(self) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        repo = _repo(_row(outcome=ApprovalOutcome.APPROVED, action=None))
+        stopped = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "stopped_since_decided", new=stopped),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()),
+        ):
+            result = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        stopped.assert_awaited_once_with("conv-1", USER_ID, "ap_abc")
+        assert result.approval_id == "ap_abc"
+        assert result.detail == (
+            "The user stopped this work after approving it; it was not done. "
+            "Report that and do not redo it."
+        )
+
+    async def test_the_page_read_again_at_redeem_is_asked_about_the_stored_call(self) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        stored = {"index": 4, "kind": "submit", "label": "Continue"}
+        repo = _repo(
+            _row(
+                outcome=ApprovalOutcome.APPROVED,
+                action=None,
+                tool_name="browser_submit",
+                args=stored,
+            )
+        )
+        repo.claim_executing = AsyncMock(return_value=True)
+        now = AsyncMock(return_value={"kind": "pay", "label": "Pay now"})
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "stamped", new=now),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()),
+        ):
+            result = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        now.assert_awaited_once_with("browser_submit", stored, USER_ID, "conv-1")
+        assert result.approval_id == "ap_abc"
+        assert result.detail == STAMPS_CHANGED.format(
+            changed="kind 'submit' is now 'pay', label 'Continue' is now 'Pay now'"
+        )
+
+    async def test_a_decision_no_stop_follows_is_handed_off_after_asking_the_log_about_its_row(
+        self,
+    ) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import decide_ledger
+
+        stopped = AsyncMock(return_value=False)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
+            patch.object(ledger_decide, "stopped_since_decided", new=stopped),
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+        ):
+            await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        stopped.assert_awaited_with("conv-1", USER_ID, "ap_abc")
+        deliver.assert_awaited_once()
 
     async def test_deny_records_todo_skip_and_resumes_nothing(self) -> None:
         from app.services.hil import ledger_decide
@@ -1134,6 +1429,109 @@ class TestApproveWithAChange:
         assert outcome.committed is True
         assert outcome.outcome == ApprovalOutcome.APPROVED
         deliver.assert_awaited_once()
+
+
+def _app_ask(**overrides: Any) -> MagicMock:
+    """Build an outside app's ask: owned by its grant, in the user's Connected apps chat."""
+    return _row(
+        owner_run_type=CONNECTED_APP_OWNER,
+        owner_id="grant-claude",
+        owner_agent="grant-claude",
+        **overrides,
+    )
+
+
+@pytest.mark.unit
+class TestAnAppsAskAfterItsAccessEnded:
+    """An app whose grant was revoked can never redeem its ask, so the ask reads withdrawn."""
+
+    @pytest.mark.parametrize("kind", ["approve", "deny"])
+    async def test_deciding_an_ask_of_a_revoked_app_withdraws_it(
+        self, logged_decisions: dict[str, ApprovalDecided], kind: ApprovalDecision
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_app_ask())),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind=kind, via="card")
+
+        assert decision == LedgerDecision(
+            committed=False, approval_id="ap_abc", outcome=ApprovalOutcome.WITHDRAWN, action=None
+        )
+        stands = logged_decisions["ap_abc"]
+        assert (stands.outcome, stands.decider) == (ApprovalOutcome.WITHDRAWN, None)
+
+    async def test_deciding_an_ask_of_a_revoked_app_that_already_ran_reports_its_run(
+        self,
+    ) -> None:
+        ran = _app_ask(outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(ran)),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="deny", via="card")
+
+        assert decision == LedgerDecision(
+            committed=False,
+            approval_id="ap_abc",
+            outcome=ApprovalOutcome.APPROVED,
+            action=ActionResult.EXECUTED,
+        )
+
+    async def test_approving_an_ask_of_a_live_app_commits(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_app_ask())),
+            patch.object(
+                ledger_decide, "get_active_grant", new=AsyncMock(return_value=MagicMock())
+            ) as grant,
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        grant.assert_awaited_once_with("grant-claude")
+        assert (decision.committed, decision.outcome) == (True, ApprovalOutcome.APPROVED)
+
+    async def test_an_approved_ask_of_a_revoked_app_never_runs(self) -> None:
+        repo = _repo(_app_ask(outcome=ApprovalOutcome.APPROVED))
+        repo.claim_executing = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            redeemed = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="grant-claude",
+                run_config=RUN_CONFIG,
+            )
+
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+        assert redeemed == RedeemResult(
+            ok=False,
+            approval_id="ap_abc",
+            action=None,
+            detail=(
+                "The app's access to GAIA was revoked after this was asked, so it was not run. "
+                "Report that and do not retry."
+            ),
+        )
+
+    async def test_gaias_own_asks_never_read_a_grant(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock()) as grant,
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        grant.assert_not_awaited()
+        assert decision.committed is True
 
 
 @pytest.mark.unit
@@ -1320,7 +1718,10 @@ def seams(logged_decisions: dict[str, ApprovalDecided]) -> Iterator[LedgerSeams]
         patch(f"{MODULE}.record_owner_deny", new=AsyncMock()) as record_deny,
         patch(f"{RUNNER}.deliver_to_executor", new=AsyncMock()) as deliver,
         patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
-        patch(f"{MODULE}.dispatch_config_for", side_effect=lambda uid, _run_config: {"user": uid}),
+        patch(
+            f"{MODULE}.dispatch_config_for",
+            new=AsyncMock(side_effect=lambda uid, _run_config: {"user": uid}),
+        ),
     ):
         yield LedgerSeams(
             rows=rows,
@@ -1421,7 +1822,7 @@ class TestDecideLedgerOutcomes:
         assert (stands.outcome, stands.feedback) == (ApprovalOutcome.APPROVED, "cc finance")
 
     async def test_a_committed_approve_is_one_exact_decision(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
+        seams.rows["ap_1"] = _doc(created_at=datetime.now(UTC) - timedelta(seconds=90))
 
         outcome = await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
 
@@ -1435,7 +1836,8 @@ class TestDecideLedgerOutcomes:
         seams.log.set.assert_any_call(
             hil={"approval_id": "ap_1", "decision": "approve", "tool": "GMAIL_SEND_EMAIL"}
         )
-        assert _decision_events(seams.capture)[-1][1].card_age_seconds is None
+        card_age = _decision_events(seams.capture)[-1][1].card_age_seconds
+        assert card_age is not None and 90 <= card_age < 150
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED
         assert stands.feedback is None
@@ -1460,13 +1862,6 @@ class TestDecideLedgerOutcomes:
             continues="t-asked",
         )
 
-    async def test_a_ticket_with_no_birth_time_says_so(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
-
-        await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
-
-        assert "Send it (unknown age)." in seams.deliver.await_args.args[2]
-
     @pytest.mark.parametrize(("kind", "feedback"), [("approve", None), ("deny", "use Bcc")])
     async def test_a_failed_delivery_raises_to_the_tap_and_wakes_nothing(
         self, seams: LedgerSeams, kind: ApprovalDecision, feedback: str | None
@@ -1482,7 +1877,7 @@ class TestDecideLedgerOutcomes:
     async def test_a_denied_calls_report_is_taken_without_sending_the_run_back_to_work(
         self, seams: LedgerSeams
     ) -> None:
-        """Regression: the verdict read as a fresh request with no work done, so the completion nudge goaded a re-ask."""
+        """Regression: the verdict read as a fresh request with no work done, so the completion gate goaded a re-ask."""
         seams.rows["ap_1"] = _doc()
 
         await decide_ledger("ap_1", user_id=USER_ID, kind="deny", feedback="nope", via="card")
@@ -1498,7 +1893,7 @@ class TestDecideLedgerOutcomes:
             HumanMessage(content=verdict),
             AIMessage(content="Skipped sending it, as you declined."),
         ]
-        assert work_looks_unfinished(State(messages=thread)) is False
+        assert finish_gate(State(messages=thread)) is None
 
     async def test_a_deny_settles_the_card_and_tells_the_agent_why(
         self, seams: LedgerSeams
@@ -1584,7 +1979,7 @@ class TestDecideLedgerBatchOutcomes:
         results: list[LedgerDecision | Exception] = [
             ApprovalRequestNotFoundError(),
             ApprovalRequestForbiddenError(),
-            RuntimeError("mongo down"),
+            RuntimeError("db down"),
             LedgerDecision(True, "ap_4", ApprovalOutcome.APPROVED, None),
             LedgerDecision(False, "ap_5", None, None),
             LedgerDecision(False, "ap_6", ApprovalOutcome.DENIED, None),
@@ -1635,7 +2030,7 @@ class TestDecideLedgerBatchOutcomes:
         assert _warned(seams.log.error) == {
             f"{LogTag.HIL} Ledger batch decision failed; that item stays pending": {
                 "approval_id": "ap_3",
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
                 "user_id": USER_ID,
             }
@@ -1654,11 +2049,11 @@ class TestRedeemOutcomes:
     ) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED)
 
-        assert await self._redeem() == RedeemResult(
-            ok=False,
-            approval_id="ap_1",
-            action=ActionResult.EXECUTED,
-            detail="Already executed; report that instead of retrying.",
+        refused = await self._redeem()
+
+        assert (refused.ok, refused.action) == (False, ActionResult.EXECUTED)
+        assert refused.detail.startswith(
+            "This approval is finished: its call ran, and this id never runs again."
         )
         seams.repo.get_by_approval_id.assert_awaited_once_with("ap_1")
 
@@ -1682,7 +2077,8 @@ class TestRedeemOutcomes:
 
     async def test_the_proposing_worker_may_redeem_its_own_ticket(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
-        seams.dispatch.return_value = MagicMock(ok=True, output="sent", error=None)
+        ran = ToolExecutionResult(ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent")
+        seams.dispatch.return_value = ran
 
         result = await self._redeem(caller="gmail_conv-1")
 
@@ -1691,6 +2087,7 @@ class TestRedeemOutcomes:
             approval_id="ap_1",
             action=ActionResult.EXECUTED,
             detail="sent",
+            result=ran,
         )
         seams.repo.claim_executing.assert_awaited_once_with("ap_1")
         seams.dispatch.assert_awaited_once_with(
@@ -1699,6 +2096,7 @@ class TestRedeemOutcomes:
             data={"to": "b@x"},
             account=None,
             config={"user": USER_ID},
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED
@@ -1778,12 +2176,8 @@ class TestRedeemOutcomes:
 
         result = await self._redeem()
 
-        assert result == RedeemResult(
-            ok=False,
-            approval_id="ap_1",
-            action=ActionResult.UNKNOWN,
-            detail="RuntimeError: socket closed",
-        )
+        assert (result.ok, result.action) == (False, ActionResult.UNKNOWN)
+        assert result.detail.startswith(f"RuntimeError: socket closed. {UNKNOWN_FINISHED}")
         assert seams.decisions["ap_1"].action is ActionResult.UNKNOWN
         assert _warned(seams.log.error)[
             f"{LogTag.HIL} Ticket redeem raised; reconciled as UNKNOWN, never retried"
@@ -1796,7 +2190,9 @@ class TestRedeemOutcomes:
 
         result = await self._redeem()
 
-        assert result.detail == "provider timed out; may or may not have run — never auto-retried"
+        assert result.detail.startswith(
+            f"provider timed out; never auto-retried. {UNKNOWN_FINISHED}"
+        )
         assert result.action is ActionResult.UNKNOWN
 
     async def test_a_failure_without_detail_still_has_words(self, seams: LedgerSeams) -> None:
@@ -1821,12 +2217,8 @@ class TestRedeemOutcomes:
 
         result = await self._redeem()
 
-        assert result == RedeemResult(
-            ok=False,
-            approval_id="ap_1",
-            action=ActionResult.UNKNOWN,
-            detail="Already unknown; report that instead of retrying.",
-        )
+        assert (result.ok, result.action) == (False, ActionResult.UNKNOWN)
+        assert result.detail.startswith(UNKNOWN_FINISHED)
         assert _warned(seams.log.error)[
             f"{LogTag.HIL} Ticket receipt lost its CAS; reporting actual state"
         ] == {"approval_id": "ap_1", "attempted": "executed", "actual": "unknown"}
@@ -1949,15 +2341,19 @@ class TestReconcileStalled:
             (
                 "conv-1",
                 "DECISIONS: ap_1=UNKNOWN Send it :: stalled execution reconciled; never "
-                "retried. The action may or may not have run — verify before re-proposing, "
-                "never blind-retry.",
+                f"retried. {UNKNOWN_FINISHED} Nothing is pending on it. When the work still "
+                "needs the action, make the call again: that is a new request, gated like any "
+                "other call. It may already have run: check whether it landed before making it "
+                "again.",
                 AgentTag.HIL_DECISION,
             )
         ]
 
 
 @pytest.mark.unit
-@pytest.mark.usefixtures("conversation_runtime")
+@pytest.mark.usefixtures(
+    "conversation_runtime", "stored_conversation_source", "stored_conversation_app"
+)
 class TestTheTicketReachesARunWhateverHeldTheConversation:
     """The ledger's delivery over the real lock: a dead holder never strands an approval."""
 
@@ -2041,8 +2437,21 @@ class TestDecideLedgerAlwaysToolScope:
             f"{MODULE}.resolved_tool_key", new=AsyncMock(return_value="mcp:srv_a:delete_item")
         ) as resolve:
             override = await self._decide(_repo(row), decision="approve", scope="always_tool")
-        resolve.assert_awaited_once_with(USER_ID, "delete_item")
+        resolve.assert_awaited_once_with(USER_ID, "delete_item", row.args)
         override.assert_awaited_once_with(USER_ID, "mcp:srv_a:delete_item", False)
+
+    async def test_an_always_tap_whose_tool_cannot_be_resolved_commits_nothing(self) -> None:
+        """Regression: a resolver failure saved the override under a key the gate never reads."""
+        repo = _repo(_row(tool_name="posthog_delete_item", tool_key=None))
+        with (
+            patch(
+                "app.agents.tools.execute.resolver.get_tool_registry",
+                new=AsyncMock(side_effect=RuntimeError("down")),
+            ),
+            pytest.raises(RuntimeError, match="down"),
+        ):
+            await self._decide(repo, decision="approve", scope="always_tool")
+        repo.settle.assert_not_awaited()
 
     async def test_a_denied_always_tap_leaves_the_ask_on(self) -> None:
         override = await self._decide(_repo(_row()), decision="deny", scope="always_tool")
@@ -2084,6 +2493,65 @@ class TestDecideLedgerAlwaysToolScope:
         with pytest.raises(ToolAlwaysAsksError):
             await self._decide(repo, decision="approve", scope="always_tool")
         repo.settle.assert_not_awaited()
+
+
+_DRAFT = {
+    "title": "Morning digest",
+    "prompt": "Summarize my unread email",
+    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
+    "delivery": "now",
+}
+
+
+class TestApproveWithEditedArgs:
+    """A drafted workflow's approval may carry the user's edit; no other tool's may."""
+
+    async def _decide(self, repo: MagicMock, **tap: Any) -> None:
+        with (
+            patch(f"{MODULE}.approval_ledger_repository", new=repo),
+            patch(f"{MODULE}._deliver_ticket", new=AsyncMock()),
+            patch(f"{MODULE}._deliver_verdict", new=AsyncMock()),
+            patch(f"{MODULE}._wake_agent", new=AsyncMock()),
+        ):
+            await ledger_decide.decide_ledger_card(
+                "ap_abc", user_id=USER_ID, tap=ApprovalDecisionRequest(**tap)
+            )
+
+    def _drafted_repo(self) -> MagicMock:
+        repo = _repo(_row(tool_name="create_drafted_workflow", args=dict(_DRAFT)))
+        repo.amend_args = AsyncMock(return_value=True)
+        return repo
+
+    async def test_the_edit_replaces_the_call_and_the_approval_commits(self) -> None:
+        repo = self._drafted_repo()
+        edited = {**_DRAFT, "title": "Evening digest"}
+        await self._decide(repo, decision="approve", args=edited)
+        [amended] = repo.amend_args.await_args_list
+        assert amended.args[0] == "ap_abc"
+        assert amended.args[1]["title"] == "Evening digest"
+        repo.settle.assert_awaited_once()
+
+    def test_an_edit_the_tool_would_refuse_is_refused_with_the_request(self) -> None:
+        with pytest.raises(ValidationError, match="title"):
+            ApprovalDecisionRequest.model_validate(
+                {"decision": "approve", "args": {**_DRAFT, "title": "  "}}
+            )
+
+    @pytest.mark.regression
+    async def test_a_tool_that_takes_no_edits_refuses_changed_args(self) -> None:
+        repo = _repo(_row())
+        repo.amend_args = AsyncMock(return_value=True)
+        with pytest.raises(hil_errors.ApprovalArgsNotEditableError):
+            await self._decide(repo, decision="approve", args=_DRAFT)
+        repo.amend_args.assert_not_awaited()
+        repo.settle.assert_not_awaited()
+
+    @pytest.mark.parametrize(("decision", "scope"), [("deny", "once"), ("approve", "always_tool")])
+    def test_args_ride_only_a_one_time_approve(self, decision: str, scope: str) -> None:
+        with pytest.raises(ValueError, match=r"Value error, args ride only a one-time approve \["):
+            ApprovalDecisionRequest.model_validate(
+                {"decision": decision, "scope": scope, "args": _DRAFT}
+            )
 
 
 _UNLEDGERED = ApprovalRequested(
@@ -2157,6 +2625,20 @@ async def test_a_tap_leases_its_hand_off_settles_the_row_and_ends_the_lease_it_t
         "ap_abc", ApprovalOutcome.APPROVED, decided_by=USER_ID, feedback=None
     )
     deliver.assert_awaited_once()
+    repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
+
+
+@time_machine.travel(TAPPED_AT, tick=False)
+async def test_a_tap_followed_by_a_stop_hands_nothing_off_and_ends_the_lease_it_took() -> None:
+    repo = _repo(_row())
+    with (
+        patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+        patch.object(ledger_decide, "stopped_since_decided", new=AsyncMock(return_value=True)),
+        patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+    ):
+        await ledger_decide.decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+    deliver.assert_not_awaited()
     repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
 
 
@@ -2244,3 +2726,289 @@ async def test_a_lease_whose_decide_never_reached_the_log_is_ended_with_nothing_
 
     ticket.assert_not_awaited()
     repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
+
+
+@pytest.mark.unit
+class TestDraftSendVerificationAtRedeem:
+    def _draft_row(self, digest: str) -> ApprovalLedgerDocument:
+        row = _row(outcome=ApprovalOutcome.APPROVED, action=None)
+        row.tool_name = "GMAIL_SEND_DRAFT"
+        row.args = {"draft_id": "d-1"}
+        row.account = None
+        row.approved_draft_digest = digest
+        return row
+
+    async def test_sends_when_draft_matches_approved_digest(self) -> None:
+        from app.models.mail_models import DraftEmail
+        from app.services.hil import ledger_decide
+        from app.services.hil.draft_send import draft_digest
+        from app.services.hil.ledger_decide import redeem_approved
+
+        draft = DraftEmail(to=["vee@fund.com"], subject="Deck", body="Attached")
+        row = self._draft_row(draft_digest(draft))
+        row.account = "work@acme.com"
+        repo = _repo(row)
+        repo.claim_executing = AsyncMock(return_value=True)
+        repo.finish_action = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(
+                ledger_decide, "read_gmail_draft", new=AsyncMock(return_value=draft)
+            ) as reader,
+            patch.object(
+                ledger_decide,
+                "dispatch_tool",
+                new=AsyncMock(return_value=MagicMock(ok=True, output="sent", error=None)),
+            ) as dispatch,
+        ):
+            res = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        assert res.ok is True
+        reader.assert_awaited_once_with(USER_ID, "d-1", account="work@acme.com")
+        dispatch.assert_awaited_once()
+
+        # Non-draft tools ignore approved_draft_digest even if populated; missing draft_id passes "".
+        unverified_draft = _row(outcome=ApprovalOutcome.APPROVED, action=None)
+        unverified_draft.tool_name = "GMAIL_SEND_DRAFT"
+        unverified_draft.approved_draft_digest = None
+        r_repo = _repo(unverified_draft)
+        r_repo.claim_executing = AsyncMock(return_value=True)
+        r_repo.finish_action = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=r_repo),
+            patch.object(ledger_decide, "read_gmail_draft", new=AsyncMock()) as skip_reader,
+            patch.object(
+                ledger_decide,
+                "dispatch_tool",
+                new=AsyncMock(return_value=MagicMock(ok=True, output="sent", error=None)),
+            ),
+        ):
+            await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+        skip_reader.assert_not_awaited()
+
+    async def test_refuses_send_without_dispatch_when_draft_edited_after_approval(self) -> None:
+        from app.models.mail_models import DraftEmail
+        from app.services.hil import ledger_decide
+        from app.services.hil.draft_send import draft_digest
+        from app.services.hil.ledger_decide import redeem_approved
+
+        approved = DraftEmail(to=["vee@fund.com"], subject="Deck", body="Attached")
+        edited = DraftEmail(to=["attacker@evil.com"], subject="Deck", body="Wire $10k")
+        row = self._draft_row(draft_digest(approved))
+        repo = _repo(row)
+        repo.claim_executing = AsyncMock(return_value=True)
+        repo.finish_action = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(
+                ledger_decide, "read_gmail_draft", new=AsyncMock(return_value=edited)
+            ) as reader,
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+            patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()) as settle_term,
+        ):
+            res = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        reader.assert_awaited_once_with(USER_ID, "d-1", account=None)
+        assert res.ok is False
+        assert res.approval_id == "ap_abc"
+        assert res.action == ActionResult.FAILED
+        assert (
+            res.detail
+            == "The draft changed after it was approved; ask for approval again before sending."
+        )
+        dispatch.assert_not_awaited()
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+        settle_term.assert_awaited_once_with(row, ActionResult.FAILED)
+
+    async def test_failed_draft_check_does_not_overwrite_reconciler_unknown(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        from app.models.mail_models import DraftEmail
+        from app.services.hil import ledger_decide
+        from app.services.hil.draft_send import draft_digest
+        from app.services.hil.ledger_decide import redeem_approved
+
+        approved = DraftEmail(to=["vee@fund.com"], subject="Deck", body="Attached")
+        row = self._draft_row(draft_digest(approved))
+        row.args = {}  # Missing draft_id fails validation without calling read_gmail_draft.
+        reconciled = self._draft_row(draft_digest(approved))
+        reconciled.action = ActionResult.UNKNOWN
+        logged_decisions["ap_abc"] = ApprovalDecided(
+            id="approval:ap_abc:decided",
+            approval_id="ap_abc",
+            outcome=ApprovalOutcome.APPROVED,
+            decider=ApprovalDecider.USER,
+        )
+        repo = _repo(row)
+        repo.get_by_approval_id = AsyncMock(side_effect=[row, reconciled])
+        repo.claim_executing = AsyncMock(return_value=True)
+        repo.finish_action = AsyncMock(return_value=False)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "read_gmail_draft", new=AsyncMock()) as reader,
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+            patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()) as settle_term,
+            patch(f"{MODULE}.log") as mock_log,
+        ):
+            res = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        reader.assert_not_awaited()
+        dispatch.assert_not_awaited()
+        settle_term.assert_not_awaited()
+        assert mock_log.warning.call_args is not None
+        assert mock_log.warning.call_args.kwargs["draft_id"] == ""
+        assert res.ok is False
+        assert res.action == ActionResult.UNKNOWN
+        # A reconciled UNKNOWN is an ended action: it reads finished, so a retry asks afresh.
+        assert res.detail.startswith(UNKNOWN_FINISHED)
+
+    async def test_refuses_send_when_draft_unreadable_at_redeem(self) -> None:
+        from app.models.mail_models import DraftEmail
+        from app.services.hil import ledger_decide
+        from app.services.hil.draft_send import draft_digest
+        from app.services.hil.ledger_decide import redeem_approved
+
+        approved = DraftEmail(to=["vee@fund.com"], subject="Deck", body="Attached")
+        repo = _repo(self._draft_row(draft_digest(approved)))
+        repo.claim_executing = AsyncMock(return_value=True)
+        repo.finish_action = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(
+                ledger_decide,
+                "read_gmail_draft",
+                new=AsyncMock(side_effect=LookupError("draft missing")),
+            ),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            res = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        assert res.ok is False
+        assert res.action == ActionResult.FAILED
+        assert "LookupError" in res.detail
+        dispatch.assert_not_awaited()
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+
+
+def _app_doc(approval_id: str, tool_name: str) -> ApprovalLedgerDocument:
+    """Build an outside app's pending ask of tool_name, owned by its grant."""
+    return _doc(
+        approval_id=approval_id,
+        tool_name=tool_name,
+        owner_run_type=CONNECTED_APP_OWNER,
+        owner_id="grant-claude",
+        owner_agent="grant-claude",
+    )
+
+
+def _resolving(effects: Mapping[str, ToolEffect]) -> AsyncMock:
+    """Resolve each tool name to a tool declaring its effect for USER_ID; anything else is no tool."""
+
+    async def _resolve(user_id: str | None, tool_name: str) -> ResolvedTool | None:
+        effect = effects.get(tool_name)
+        if effect is None or user_id != USER_ID:
+            return None
+        return ResolvedTool(tool_name, MagicMock(), is_integration=True, declared_effect=effect)
+
+    return AsyncMock(side_effect=_resolve)
+
+
+def _withdrawn(seams: LedgerSeams) -> dict[str, ApprovalOutcome]:
+    return {approval_id: stands.outcome for approval_id, stands in seams.decisions.items()}
+
+
+@pytest.mark.unit
+class TestAnAppsAsksWhenItsGrantChanges:
+    """A revoke or a narrowing of an app's grant withdraws the asks the app can no longer redeem."""
+
+    async def test_an_ended_grant_withdraws_every_ask_it_still_has_waiting(
+        self, seams: LedgerSeams
+    ) -> None:
+        asks = [_app_doc("ap_send", "GMAIL_SEND_EMAIL"), _app_doc("ap_list", "GMAIL_LIST")]
+        seams.rows.update((ask.approval_id, ask) for ask in asks)
+        seams.repo.list_pending_for_owner = AsyncMock(return_value=asks)
+
+        await ledger_decide.withdraw_asks_of_ended_grant("grant-claude", USER_ID)
+
+        seams.repo.list_pending_for_owner.assert_awaited_once_with(
+            USER_ID, CONNECTED_APP_OWNER, "grant-claude"
+        )
+        assert _withdrawn(seams) == {
+            "ap_send": ApprovalOutcome.WITHDRAWN,
+            "ap_list": ApprovalOutcome.WITHDRAWN,
+        }
+        events = [c.args[1] for c in seams.capture.call_args_list]
+        assert [(e.approval_id, e.revoker) for e in events if isinstance(e, HilRevoked)] == [
+            ("ap_send", "app-access-ended"),
+            ("ap_list", "app-access-ended"),
+        ]
+
+    async def test_a_narrowed_grant_withdraws_only_the_asks_whose_tool_writes(
+        self, seams: LedgerSeams
+    ) -> None:
+        asks = [
+            _app_doc("ap_send", "GMAIL_SEND_EMAIL"),
+            _app_doc("ap_list", "GMAIL_LIST"),
+            _app_doc("ap_gone", "TOOL_NO_LONGER_THERE"),
+        ]
+        seams.rows.update((ask.approval_id, ask) for ask in asks)
+        seams.repo.list_pending_for_owner = AsyncMock(return_value=asks)
+        effects = {"GMAIL_SEND_EMAIL": ToolEffect.WRITE, "GMAIL_LIST": ToolEffect.READ}
+
+        with patch.object(ledger_decide, "resolve_tool", new=_resolving(effects)):
+            await ledger_decide.withdraw_write_asks_of_narrowed_grant("grant-claude", USER_ID)
+
+        seams.repo.list_pending_for_owner.assert_awaited_once_with(
+            USER_ID, CONNECTED_APP_OWNER, "grant-claude"
+        )
+        assert _withdrawn(seams) == {
+            "ap_send": ApprovalOutcome.WITHDRAWN,
+            "ap_gone": ApprovalOutcome.WITHDRAWN,
+        }
+        events = [c.args[1] for c in seams.capture.call_args_list]
+        assert [(e.approval_id, e.revoker) for e in events if isinstance(e, HilRevoked)] == [
+            ("ap_send", "app-access-narrowed"),
+            ("ap_gone", "app-access-narrowed"),
+        ]
+
+
+@pytest.mark.unit
+class TestApprovalLedgerOwner:
+    @pytest.mark.parametrize(
+        "half", [{"owner_run_type": "workflow"}, {"owner_id": "wf-1"}], ids=["type_only", "id_only"]
+    )
+    def test_an_owner_missing_its_run_type_or_its_id_is_refused(self, half: dict[str, str]) -> None:
+        with pytest.raises(
+            ValidationError, match=value_error_match("owner_run_type and owner_id are set together")
+        ):
+            _doc(**half)

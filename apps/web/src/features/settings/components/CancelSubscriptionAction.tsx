@@ -36,7 +36,9 @@ export function CancelSubscriptionAction({
     const confirmed = await confirm({
       title: "Cancel subscription?",
       message:
-        "You'll keep Pro access until the end of your current billing period, then your subscription won't renew. You can resubscribe anytime.",
+        subscription.status === "active"
+          ? "You'll keep Pro access until the end of your current billing period, then your subscription won't renew. You can resubscribe anytime."
+          : "Your subscription will be cancelled. You can resubscribe anytime.",
       confirmText: "Cancel subscription",
       variant: "destructive",
     });
@@ -44,13 +46,18 @@ export function CancelSubscriptionAction({
     await performCancellation();
   };
 
+  const canCancel =
+    (subscription.status === "active" ||
+      subscription.status === "on_hold" ||
+      subscription.status === "failed") &&
+    !cancellationScheduled;
+
   return (
     <>
-      {subscription.status === "active" && !cancellationScheduled && (
+      {canCancel && (
         <GaiaButton
-          variant="ghost"
+          variant="danger-soft"
           size="sm"
-          className="w-full"
           isPending={isCancelling}
           onPress={handleCancelSubscription}
         >

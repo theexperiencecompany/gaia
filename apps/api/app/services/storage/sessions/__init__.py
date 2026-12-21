@@ -13,6 +13,7 @@ let the package-level re-exports stay stable.
 
 from app.services.storage.sessions.artifacts import (
     ArtifactInfo,
+    ArtifactsScanIncomplete,
     list_artifacts,
     list_user_uploaded,
     pin_session_artifact,
@@ -33,6 +34,7 @@ from app.services.storage.sessions.lifecycle import (
 
 __all__ = [
     "ArtifactInfo",
+    "ArtifactsScanIncomplete",
     "chmod_path",
     "delete_session_dir",
     "list_artifacts",

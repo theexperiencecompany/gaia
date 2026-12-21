@@ -12,6 +12,8 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
+from app.agents.llm.image_codec import ImageCodec, InlineImage, InvalidImageError
+from app.agents.llm.multimodal import ContentBlock, text_content_block
 from app.agents.tools.coding._context import get_session_id, get_user_id
 from app.agents.workspace.paths import session_screenshot_relpath
 from app.constants.chat import SCREENSHOT_CARD
@@ -31,8 +33,6 @@ from app.templates.docstrings.desktop_tool_docs import (
     TAKE_SCREENSHOT,
     WRITE_CLIPBOARD,
 )
-from app.utils.image_codec import ImageCodec, InlineImage, InvalidImageError
-from app.utils.multimodal import ContentBlock, text_content_block
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
 

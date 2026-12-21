@@ -21,6 +21,12 @@ nx run bot-harness:sim -- send --emulate telegram --user "$DEV_USER" --out t.jso
 nx run bot-harness:sim -- run apps/bots/harness/scenarios/plain-reply.yaml --out run.jsonl
 ```
 
+`gaia-sim serve --emulate telegram --control-port <port> --out t.jsonl` keeps one
+bot up for every user until SIGTERM, for a driver that sends each message itself
+(`POST /messages {platformUserId, text, channelId?}`, `POST /settle`). The API's
+browser stack tier (`apps/api/tests/integration/real/browser/_stack/bot.py`)
+drives it so its chats are what the real follower renders.
+
 Flags: `--emulate <discord|slack|telegram|whatsapp>`, `--user <email>`,
 `--out <file>` (optional), `--api <url>` (default `$GAIA_API_URL` →
 `http://localhost:$API_PORT` → `:8000`), `--channel <id>` (optional),

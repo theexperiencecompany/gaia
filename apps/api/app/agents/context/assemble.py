@@ -166,10 +166,8 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
 async def assemble_context(ctx: SectionContext) -> AssembledContext:
     """Build the context ctx.tier hands its model — the one entry point for it.
 
-    Degrades to an empty stable block if the gather itself fails. That block is
-    byte-stable on purpose: a persistent failure here must not produce a
-    *different* prompt every minute, which would invalidate the prompt cache on
-    every call on top of the original problem.
+    Degrades to an empty stable block if the gather itself fails: byte-stable so a
+    persistent failure does not thrash the prompt cache.
     """
     try:
         return await _gather_sections(ctx)

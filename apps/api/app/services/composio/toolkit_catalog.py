@@ -13,6 +13,8 @@ from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.cache import COMPOSIO_TOOLKIT_CATALOG_KEY, COMPOSIO_TOOLKIT_CATALOG_TTL
 from app.constants.providers import CredentialProviderName
 from app.decorators.caching import Cacheable
+from app.helpers.integration_helpers import build_search_patterns
+from app.models.composio_toolkit_models import UNCATEGORISED_TOOLKIT_CATEGORY
 from app.schemas.integrations.composio_setup import (
     ComposioCatalogEntry,
     ComposioCatalogResponse,
@@ -59,7 +61,12 @@ async def cached_toolkits() -> list[ComposioToolkit]:
 
 
 def _rank(toolkit: ComposioToolkit, query: str) -> int | None:
-    """Lower ranks first; None drops the toolkit from the results."""
+    """Lower ranks first; None drops the toolkit from the results.
+
+    The whole query as one phrase ranks first (tiers 0-3). Failing that, the
+    toolkit ranks by how many of the query's keywords its own text covers, so a
+    multi-word need ("shared expense tracking") still finds "expense" apps.
+    """
     name = toolkit.name.lower()
     tiers = (
         name.startswith(query) or toolkit.slug.startswith(query),
@@ -67,7 +74,15 @@ def _rank(toolkit: ComposioToolkit, query: str) -> int | None:
         any(query in c.lower() for c in toolkit.categories),
         query in toolkit.description.lower(),
     )
-    return next((rank for rank, hit in enumerate(tiers) if hit), None)
+    phrase_rank = next((rank for rank, hit in enumerate(tiers) if hit), None)
+    if phrase_rank is not None:
+        return phrase_rank
+    keywords = build_search_patterns(query)
+    haystack = f"{toolkit.slug} {name} {' '.join(toolkit.categories)} {toolkit.description}".lower()
+    coverage = sum(keyword.removesuffix("s") in haystack for keyword in keywords)
+    if coverage == 0:
+        return None
+    return len(tiers) + len(keywords) - coverage
 
 
 def search_toolkits(
@@ -81,6 +96,41 @@ def search_toolkits(
     ranked = [(rank, t) for t in in_category if (rank := _rank(t, needle)) is not None]
     # sorted is stable, so toolkits of one rank keep Composio's order
     return [t for _, t in sorted(ranked, key=lambda entry: entry[0])]
+
+
+def _normalize_toolkit_name(value: str) -> str:
+    """Lowercase alphanumerics only, so "Google Calendar" == "google_calendar"."""
+    return "".join(ch for ch in value.lower() if ch.isalnum())
+
+
+async def find_toolkit(name: str) -> ComposioToolkit | None:
+    """Return the catalog toolkit named exactly the given name, ignoring case and separators.
+
+    Exact matching only: a fuzzy hit on a generic word ("notes", "search") must
+    never silently add the wrong service.
+    """
+    normalized = _normalize_toolkit_name(name)
+    if not normalized:
+        return None
+    return next(
+        (
+            toolkit
+            for toolkit in await cached_toolkits()
+            if normalized
+            in (_normalize_toolkit_name(toolkit.slug), _normalize_toolkit_name(toolkit.name))
+        ),
+        None,
+    )
+
+
+def primary_category(toolkit: ComposioToolkit) -> str:
+    """Return the category an added toolkit is filed under: Composio's first, else the catch-all."""
+    return toolkit.categories[0] if toolkit.categories else UNCATEGORISED_TOOLKIT_CATEGORY
+
+
+def addable_without_credentials(toolkit: ComposioToolkit) -> bool:
+    """Whether a user can add the toolkit from chat: Composio signs them in with its own app."""
+    return toolkit.composio_managed and not toolkit.no_auth
 
 
 async def annotate(toolkits: Sequence[ComposioToolkit]) -> list[ComposioCatalogEntry]:

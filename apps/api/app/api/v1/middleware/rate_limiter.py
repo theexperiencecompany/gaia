@@ -6,7 +6,6 @@ by user id, GAIA's web server by the address presenting INTERNAL_API_TOKEN
 the bucket; authentication never reads it.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 import ipaddress
@@ -15,7 +14,7 @@ import time
 
 from fastapi import FastAPI
 from fastapi.responses import UJSONResponse
-from fastapi.routing import APIRoute, iter_route_contexts
+from fastapi.routing import iter_route_contexts
 from limits import RateLimitItem, RateLimitItemPerMinute
 from limits.errors import StorageError
 from limits.storage import MemoryStorage
@@ -130,21 +129,13 @@ limiter = build_limiter(redis_cache.redis_url)
 _FALLBACK_STRATEGY = FixedWindowRateLimiter(MemoryStorage())
 
 
-def find_route_handler(app: FastAPI, scope: Scope) -> Callable[..., object] | None:
-    """Find the endpoint a request will reach, seeing through FastAPI's lazy routers.
+def is_routed(app: FastAPI, scope: Scope) -> bool:
+    """Whether any route the app serves matches: an APIRoute, or a root Starlette route (/token, /mcp).
 
     A route context matches on its effective path, so a prefix given at
     include_router time (every router sits under /api/v1) is part of the match.
     """
-    for ctx in iter_route_contexts(app.routes):
-        if not isinstance(ctx.original_route, APIRoute):
-            continue
-        match, _ = ctx.matches(scope)
-        if match == Match.FULL:
-            # The first full match is the route Starlette dispatches to (/explore before /{id}).
-            endpoint: Callable[..., object] | None = ctx.endpoint
-            return endpoint
-    return None
+    return any(ctx.matches(scope)[0] == Match.FULL for ctx in iter_route_contexts(app.routes))
 
 
 def _hit(strategy: RateLimiter, charge: BucketCharge) -> bool:
@@ -230,7 +221,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         # An unrouted path is a 404 with no route to limit; per-route decorator limits apply on top.
-        if find_route_handler(app, request.scope) is None:
+        if not is_routed(app, request.scope):
             return await call_next(request)
 
         for charge in request_charges(request):

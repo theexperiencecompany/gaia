@@ -6,6 +6,7 @@ MCP traffic forever. Closing with 1008 (policy violation) matches how the same
 handler already rejects a revoked device.
 """
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.exceptions import WebSocketException
@@ -18,6 +19,12 @@ pytestmark = pytest.mark.unit
 
 MODULE = "app.api.v1.endpoints.device_ws"
 TOKEN_INFO = {"device_id": "dev-1", "user_id": "user-1"}
+
+
+async def _subscribed_relay(
+    _websocket: object, _device_id: str, _sessions: object, ready: asyncio.Event
+) -> None:
+    ready.set()
 
 
 def _socket() -> AsyncMock:
@@ -109,7 +116,7 @@ async def test_a_user_who_just_paid_connects_off_the_row_not_the_stale_cache() -
         patch(f"{MODULE}.device_connection_manager"),
         patch(f"{MODULE}.mark_online", new_callable=AsyncMock),
         patch(f"{MODULE}.mark_offline", new_callable=AsyncMock),
-        patch(f"{MODULE}._down_relay", new_callable=AsyncMock),
+        patch(f"{MODULE}._down_relay", _subscribed_relay),
         patch(f"{MODULE}._heartbeat", new_callable=AsyncMock),
         patch(f"{MODULE}._receive_loop", new_callable=AsyncMock),
     ):

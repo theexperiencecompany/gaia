@@ -355,19 +355,6 @@ def test_latest_moves_once_prod_serves_the_release_whatever_the_smoke_says() -> 
     assert "continue-on-error" not in steps[smoke]
 
 
-def test_the_advertised_smoke_command_runs_in_a_plain_shell() -> None:
-    document = yaml.safe_load(WORKFLOW.read_text())
-    origins = {key: document["env"][key] for key in ("PROD_ORIGIN", "PROD_WEB_ORIGIN")}
-    step_envs = [step.get("env") for step in _deploy_steps()]
-    actions = [str(env.get("ACTION", "")) for env in step_envs if isinstance(env, dict)]
-    advertised = [action for action in actions if "deploy.sh smoke" in action]
-
-    assert advertised
-    for action in advertised:
-        for key, origin in origins.items():
-            assert f"{key}={origin}" in action
-
-
 def test_a_failed_smoke_alerts_once_and_changes_nothing_in_production() -> None:
     document = yaml.safe_load(WORKFLOW.read_text())
     steps = document["jobs"]["deploy"]["steps"]

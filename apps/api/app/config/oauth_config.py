@@ -89,7 +89,11 @@ from app.agents.prompts.subagent_prompts import (
     YELP_AGENT_SYSTEM_PROMPT,
     ZOOM_AGENT_SYSTEM_PROMPT,
 )
-from app.config.composio_auth_configs import check_auth_config_ids
+from app.config.composio_auth_configs import (
+    check_auth_config_ids,
+    check_mcp_server_ids,
+    composio_mcp_config,
+)
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -163,16 +167,15 @@ from app.constants.hil_destructive_tools import (
     TWITTER_DESTRUCTIVE_TOOLS,
     ZOOM_DESTRUCTIVE_TOOLS,
 )
-from app.constants.mcp import YELP_MCP_SERVER_URL
 from app.constants.triggers import (
     GMAIL_EMAIL_SENT_COMPOSIO_SLUG,
     GMAIL_EMAIL_SENT_TRIGGER_NAME,
     GMAIL_NEW_MESSAGE_TRIGGER_NAME,
 )
+from app.helpers.integration_helpers import normalize_server_url
 from app.models.mcp_config import (
     ComposioConfig,
     MCPConfig,
-    OAuthScope,
     ProviderMetadataConfig,
     SubAgentConfig,
     ToolMetadataConfig,
@@ -195,16 +198,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Schedule meetings and manage your calendar events",
         category="productivity",
         provider="google",
-        scopes=[
-            OAuthScope(
-                scope="https://www.googleapis.com/auth/calendar.events",
-                description="Create and manage calendar events",
-            ),
-            OAuthScope(
-                scope="https://www.googleapis.com/auth/calendar.readonly",
-                description="View calendar events",
-            ),
-        ],
         is_featured=True,
         short_name="calendar",
         managed_by="composio",
@@ -308,7 +301,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Create, edit, and share documents in your workspace",
         category="productivity",
         provider="googledocs",
-        scopes=[],
         is_featured=True,
         short_name="docs",
         managed_by="composio",
@@ -387,7 +379,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Search, organize, share, and retrieve your files in Google Drive",
         category="productivity",
         provider="googledrive",
-        scopes=[],
         is_featured=True,
         short_name="drive",
         managed_by="composio",
@@ -429,7 +420,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage tasks, projects, and personal productivity with AI assistance",
         category="productivity",
         provider="todos",
-        scopes=[],
         available=True,
         is_featured=False,
         short_name="todos",
@@ -462,7 +452,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Schedule time-based reminders with AI assistance",
         category="productivity",
         provider="reminders",
-        scopes=[],
         available=True,
         is_featured=False,
         short_name="reminders",
@@ -476,7 +465,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Install, create, and manage agent skills from GitHub or inline",
         category="productivity",
         provider="skills",
-        scopes=[],
         available=True,
         is_featured=False,
         short_name="skills",
@@ -501,12 +489,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage emails, compose messages, and organize your inbox",
         category="communication",
         provider="gmail",
-        scopes=[
-            OAuthScope(
-                scope="https://www.googleapis.com/auth/gmail.modify",
-                description="Read, compose, and send emails",
-            )
-        ],
         is_featured=True,
         short_name="gmail",
         managed_by="composio",
@@ -617,7 +599,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage pages, databases, and workspace content",
         category="productivity",
         provider="notion",
-        scopes=[],
         available=True,
         is_featured=True,
         short_name="notion",
@@ -728,7 +709,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Post tweets, read timelines, and manage your account",
         category="social_media",
         provider="twitter",
-        scopes=[],
         available=True,
         short_name="twitter",
         managed_by="composio",
@@ -778,7 +758,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Create, read, and update spreadsheets",
         category="productivity",
         provider="googlesheets",
-        scopes=[],
         available=True,
         short_name="sheets",
         managed_by="composio",
@@ -861,7 +840,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Share posts and engage with your professional network",
         category="social_media",
         provider="linkedin",
-        scopes=[],
         available=True,
         short_name="linkedin",
         managed_by="composio",
@@ -900,7 +878,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage repositories, issues, pull requests, and automate your development workflow",
         category="developer",
         provider="github",
-        scopes=[],
         available=True,
         short_name="github",
         managed_by="composio",
@@ -1047,7 +1024,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Post content, manage comments, and engage with communities on Reddit",
         category="social_media",
         provider="reddit",
-        scopes=[],
         available=True,
         short_name="reddit",
         managed_by="composio",
@@ -1085,7 +1061,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Create and manage bases, tables, and records with AI-powered automation",
         category="business",
         provider="airtable",
-        scopes=[],
         available=True,
         short_name="airtable",
         managed_by="composio",
@@ -1123,7 +1098,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage issues, projects, and track development progress with AI assistance",
         category="developer",
         provider="linear",
-        scopes=[],
         available=True,
         short_name="linear",
         managed_by="composio",
@@ -1233,7 +1207,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Send messages, manage channels, and automate team communication",
         category="communication",
         provider="slack",
-        scopes=[],
         available=True,
         is_featured=True,
         short_name="slack",
@@ -1345,7 +1318,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage CRM contacts, deals, and automate sales and marketing workflows",
         category="business",
         provider="hubspot",
-        scopes=[],
         available=True,
         short_name="hubspot",
         managed_by="composio",
@@ -1383,7 +1355,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Create, manage, and organize your tasks and to-do lists",
         category="productivity",
         provider="googletasks",
-        scopes=[],
         available=True,
         short_name="tasks",
         managed_by="composio",
@@ -1421,7 +1392,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage tasks, projects, and productivity workflows with advanced task management",
         category="productivity",
         provider="todoist",
-        scopes=[],
         available=True,
         short_name="todoist",
         managed_by="composio",
@@ -1474,7 +1444,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Collaborate with teams, send messages, manage channels, and automate team workflows",
         category="communication",
         provider="microsoft_teams",
-        scopes=[],
         available=True,
         short_name="teams",
         managed_by="composio",
@@ -1512,7 +1481,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Create and manage Zoom meetings, webinars, and video conferencing",
         category="communication",
         provider="zoom",
-        scopes=[],
         available=True,
         short_name="zoom",
         managed_by="composio",
@@ -1540,7 +1508,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Schedule and manage video meetings with Google Meet",
         category="communication",
         provider="googlemeet",
-        scopes=[],
         available=True,
         short_name="meet",
         managed_by="composio",
@@ -1573,7 +1540,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Search locations, get directions, and manage place information",
         category="productivity",
         provider="google_maps",
-        scopes=[],
         available=True,
         short_name="maps",
         managed_by="composio",
@@ -1611,7 +1577,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage projects, tasks, and team workflows with comprehensive project management",
         category="business",
         provider="asana",
-        scopes=[],
         available=True,
         short_name="asana",
         managed_by="composio",
@@ -1670,7 +1635,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Organize projects with boards, lists, and cards for visual task management",
         category="productivity",
         provider="trello",
-        scopes=[],
         available=True,
         short_name="trello",
         managed_by="composio",
@@ -1708,7 +1672,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage your Instagram account, post content, and engage with your audience",
         category="social_media",
         provider="instagram",
-        scopes=[],
         available=True,
         short_name="instagram",
         managed_by="composio",
@@ -1746,7 +1709,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage tasks, projects, and workflows with comprehensive project management",
         category="productivity",
         provider="clickup",
-        scopes=[],
         available=True,
         short_name="clickup",
         managed_by="composio",
@@ -1784,7 +1746,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage bookings, availability, and booking links on Cal.com",
         category="productivity",
         provider="calcom",
-        scopes=[],
         available=True,
         short_name="calcom",
         managed_by="composio",
@@ -1822,7 +1783,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="View scheduled meetings, share scheduling links, and manage Calendly events",
         category="productivity",
         provider="calendly",
-        scopes=[],
         available=True,
         short_name="calendly",
         managed_by="composio",
@@ -1867,7 +1827,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Read and draft email, manage your calendar, and schedule meetings in Microsoft Outlook",
         category="communication",
         provider="outlook",
-        scopes=[],
         available=True,
         short_name="outlook",
         managed_by="composio",
@@ -1917,7 +1876,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Track issues, manage sprints, and move work through your Jira workflow",
         category="developer",
         provider="jira",
-        scopes=[],
         available=True,
         short_name="jira",
         managed_by="composio",
@@ -1962,7 +1920,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Search, read, organize, and share files in your Dropbox",
         category="productivity",
         provider="dropbox",
-        scopes=[],
         available=True,
         short_name="dropbox",
         managed_by="composio",
@@ -2007,7 +1964,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="AI-powered documentation for any GitHub repository. Ask questions and explore codebases.",
         category="developer",
         provider="deepwiki",
-        scopes=[],
         available=True,
         short_name="deepwiki",
         managed_by="mcp",
@@ -2035,13 +1991,10 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Browse and search Hacker News stories, comments, and discussions.",
         category="news",
         provider="hackernews",
-        scopes=[],
         available=True,
         short_name="hn",
         managed_by="mcp",
-        mcp_config=MCPConfig(
-            server_url="https://backend.composio.dev/v3/mcp/0f5b8d43-4e16-4919-8788-b462f1089b91/mcp",
-        ),
+        mcp_config=composio_mcp_config("hackernews"),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="hackernews_agent",
@@ -2063,13 +2016,10 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Search for local businesses, restaurants, and read reviews.",
         category="lifestyle",
         provider="yelp",
-        scopes=[],
         available=True,
         short_name="yelp",
         managed_by="mcp",
-        mcp_config=MCPConfig(
-            server_url=YELP_MCP_SERVER_URL,
-        ),
+        mcp_config=composio_mcp_config("yelp"),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="yelp_agent",
@@ -2091,7 +2041,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Fetch up-to-date, version-specific documentation and code examples for any library or framework.",
         category="developer",
         provider="context7",
-        scopes=[],
         available=True,
         is_featured=False,
         short_name="context7",
@@ -2119,7 +2068,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="AI-powered web search with detailed, contextually relevant results and citations.",
         category="productivity",
         provider="perplexity",
-        scopes=[],
         available=True,
         is_featured=True,
         short_name="perplexity",
@@ -2147,7 +2095,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="AgentMail is the email inbox API for AI agents. It gives agents their own email inboxes, like Gmail does for humans.",
         category="communication",
         provider="agentmail",
-        scopes=[],
         available=True,
         is_featured=True,
         short_name="agentmail",
@@ -2175,15 +2122,17 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Product analytics and experimentation platform - track events, analyze user funnels, run A/B tests, manage feature flags, and query session recordings.",
         category="business",
         provider="posthog",
-        scopes=[],
         available=True,
         is_featured=True,
         short_name="posthog",
         managed_by="mcp",
         mcp_config=MCPConfig(
-            server_url="https://mcp.posthog.com/mcp",
+            # split_writes: PostHog's default mode lists one exec tool its server declares
+            # not read-only, so nothing reads it; split, exec-read is declared read-only.
+            server_url="https://mcp.posthog.com/mcp?split_writes=true",
             requires_auth=True,
         ),
+        result_auth_error_codes=("INVALID_API_KEY",),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="posthog_agent",
@@ -2192,9 +2141,9 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             capabilities="tracking events, analyzing funnels, running A/B tests, managing feature flags, querying session recordings, creating dashboards",
             use_cases="product analytics, user behavior analysis, A/B testing, feature flag management, session replay analysis",
             system_prompt=POSTHOG_AGENT_SYSTEM_PROMPT,
-            # PostHog's MCP runs in CLI mode: one `exec` tool wraps every
+            # PostHog's MCP runs in CLI mode, split: exec-read and exec-write wrap every
             # PostHog tool, reached via search/info/schema/call subcommands.
-            auto_bind_tools=["exec"],
+            auto_bind_tools=["exec-read", "exec-write"],
             memory_prompt=POSTHOG_MEMORY_PROMPT,
         ),
         content=POSTHOG_CONTENT,
@@ -2206,9 +2155,11 @@ check_auth_config_ids(
     settings.COMPOSIO_AUTH_CONFIG_OVERRIDES,
     origin="COMPOSIO_AUTH_CONFIG_OVERRIDES",
 )
+check_mcp_server_ids(settings.COMPOSIO_MCP_SERVER_OVERRIDES, origin="COMPOSIO_MCP_SERVER_OVERRIDES")
 
 
 _instance_integrations: tuple[OAuthIntegration, ...] = ()
+_user_toolkit_integrations: tuple[OAuthIntegration, ...] = ()
 _instance_catalog_version = 0
 
 
@@ -2217,8 +2168,13 @@ def all_integrations() -> tuple[OAuthIntegration, ...]:
     return (*OAUTH_INTEGRATIONS, *_instance_integrations)
 
 
+def known_integrations() -> tuple[OAuthIntegration, ...]:
+    """Return the catalog plus every toolkit any user added; for resolving, never for listing."""
+    return (*all_integrations(), *_user_toolkit_integrations)
+
+
 def instance_catalog_version() -> int:
-    """Return a counter bumped on every change to the instance-enabled set, for keying caches."""
+    """Return a counter bumped on every change to the instance or user toolkit layers, for keying caches."""
     return _instance_catalog_version
 
 
@@ -2226,7 +2182,7 @@ _T = TypeVar("_T")
 
 
 class CatalogCached(Generic[_T]):
-    """A zero-argument builder over the integration catalog, rebuilt when the instance set changes."""
+    """A zero-argument builder over the integration catalog, rebuilt when a toolkit layer changes."""
 
     def __init__(self, build: Callable[[], _T]) -> None:
         self._build = build
@@ -2243,28 +2199,85 @@ class CatalogCached(Generic[_T]):
         self._entry = None
 
 
-def set_instance_integrations(integrations: Sequence[OAuthIntegration]) -> None:
-    """Replace this pod's instance-enabled integrations; refuse any that shadow a code one."""
-    code_ids = {i.id for i in OAUTH_INTEGRATIONS}
-    code_toolkits = {
-        i.composio_config.toolkit.upper() for i in OAUTH_INTEGRATIONS if i.composio_config
-    }
-    shadowing = sorted(
+def shadowing_ids(
+    candidates: Sequence[OAuthIntegration], existing: Sequence[OAuthIntegration]
+) -> list[str]:
+    """Return the ids of candidates sharing an id or Composio toolkit with an existing integration."""
+    existing_ids = {i.id for i in existing}
+    existing_toolkits = {i.composio_config.toolkit.upper() for i in existing if i.composio_config}
+    return sorted(
         i.id
-        for i in integrations
-        if i.id in code_ids
-        or (i.composio_config and i.composio_config.toolkit.upper() in code_toolkits)
+        for i in candidates
+        if i.id in existing_ids
+        or (i.composio_config and i.composio_config.toolkit.upper() in existing_toolkits)
     )
+
+
+def set_instance_integrations(integrations: Sequence[OAuthIntegration]) -> None:
+    """Replace this pod's instance-enabled integrations; refuse any that shadow a code one.
+
+    A user-added toolkit the admin now enables is dropped from the user layer: the instance wins.
+    """
+    shadowing = shadowing_ids(integrations, OAUTH_INTEGRATIONS)
     if shadowing:
         raise ValueError(f"Instance integrations shadow code integrations: {shadowing}")
-    global _instance_integrations, _instance_catalog_version
+    global _instance_integrations, _user_toolkit_integrations, _instance_catalog_version
     _instance_integrations = tuple(integrations)
+    superseded = set(shadowing_ids(_user_toolkit_integrations, _instance_integrations))
+    _user_toolkit_integrations = tuple(
+        i for i in _user_toolkit_integrations if i.id not in superseded
+    )
+    _instance_catalog_version += 1
+
+
+def set_user_toolkit_integrations(integrations: Sequence[OAuthIntegration]) -> None:
+    """Replace this pod's user-added toolkits; refuse any that shadow a code or instance one."""
+    shadowing = shadowing_ids(integrations, all_integrations())
+    if shadowing:
+        raise ValueError(f"User toolkits shadow catalog integrations: {shadowing}")
+    global _user_toolkit_integrations, _instance_catalog_version
+    _user_toolkit_integrations = tuple(integrations)
     _instance_catalog_version += 1
 
 
 def get_integration_by_id(integration_id: str) -> OAuthIntegration | None:
     """Return the matching integration, or None if no integration has this id."""
-    return next((i for i in all_integrations() if i.id == integration_id), None)
+    return next((i for i in known_integrations() if i.id == integration_id), None)
+
+
+#: Other URLs users paste for a built-in server; each resolves to that integration.
+SERVER_URL_ALIASES: dict[str, tuple[str, ...]] = {"posthog": ("https://mcp.posthog.com/mcp",)}
+
+
+def get_integration_by_server_url(server_url: str) -> OAuthIntegration | None:
+    """Return the MCP integration served at the given server URL (normalized match), or None."""
+    normalized = normalize_server_url(server_url)
+    return next(
+        (
+            i
+            for i in known_integrations()
+            if i.mcp_config
+            and normalized
+            in {
+                normalize_server_url(url)
+                for url in (i.mcp_config.server_url, *SERVER_URL_ALIASES.get(i.id, ()))
+            }
+        ),
+        None,
+    )
+
+
+def find_integration_by_name(name: str) -> OAuthIntegration | None:
+    """Return the integration whose id, name or short name equals the given name (case-insensitive)."""
+    search_name = name.lower().strip()
+    return next(
+        (
+            i
+            for i in known_integrations()
+            if search_name in {n.lower() for n in (i.id, i.name, i.short_name) if n}
+        ),
+        None,
+    )
 
 
 def canonical_integration_id(integration_id: str) -> str:
@@ -2283,7 +2296,7 @@ def get_composio_integrations_by_provider() -> dict[str, OAuthIntegration]:
     """Map each Composio-managed integration's provider to the integration."""
     return {
         integration.provider: integration
-        for integration in all_integrations()
+        for integration in known_integrations()
         if integration.managed_by == "composio"
     }
 
@@ -2294,7 +2307,7 @@ def get_integration_by_toolkit(toolkit: str) -> OAuthIntegration | None:
     return next(
         (
             i
-            for i in all_integrations()
+            for i in known_integrations()
             if i.composio_config and i.composio_config.toolkit.upper() == normalized
         ),
         None,
@@ -2309,7 +2322,7 @@ def get_integration_by_tool_slug(tool_name: str) -> OAuthIntegration | None:
     """
     matches = [
         (i.composio_config.toolkit, i)
-        for i in all_integrations()
+        for i in known_integrations()
         if i.composio_config and tool_name.startswith(f"{i.composio_config.toolkit.upper()}_")
     ]
     if not matches:

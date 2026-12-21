@@ -53,7 +53,6 @@ def _workflow() -> Workflow:
             cron_expression="0 9 * * *",
             next_run=datetime.now(UTC) + timedelta(hours=12),
         ),
-        scheduled_at=datetime.now(UTC) + timedelta(hours=12),
     )
 
 
@@ -147,7 +146,7 @@ class TestWorkflowToolSerialization917:
 
     async def test_apply_workflow_edit_emits_json_safe_frames(self) -> None:
         from app.services.workflow.subagent_output import FinalizedOutput
-        from app.utils.workflow_utils import apply_workflow_edit
+        from app.services.workflow.workflow_utils import apply_workflow_edit
 
         workflow = _workflow()
         draft = FinalizedOutput(

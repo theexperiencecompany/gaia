@@ -12,6 +12,10 @@
 import { WORKFLOW_DELIVERIES } from "@gaia/shared";
 import type { WorkflowDelivery } from "@shared/api/generated";
 import { z } from "zod";
+import {
+  isNotificationChannel,
+  type NotificationChannel,
+} from "@/features/notification/constants";
 import { isValidTimezone } from "@/lib/timezone";
 import type {
   TriggerConfigDraft,
@@ -19,6 +23,10 @@ import type {
 } from "@/types/features/workflowTypes";
 import { workflowApi } from "../api/workflowApi";
 import { GATE_CONDITION_MAX_CHARS } from "../constants/gates";
+
+export const notificationChannelSchema = z.custom<NotificationChannel>(
+  (value) => typeof value === "string" && isNotificationChannel(value),
+);
 
 // =============================================================================
 // TRIGGER CONFIG SCHEMAS
@@ -105,6 +113,8 @@ export const workflowFormSchema = z.object({
         });
       }
     }),
+  // The chat app a "now" result goes to; null sends it where the user's default points.
+  delivery_channel: notificationChannelSchema.nullable(),
   // "Runs only when": an empty condition is no gate. A system gate's is its preset's wording.
   gate: z.object({
     condition: z
@@ -145,6 +155,7 @@ export const getDefaultFormValues = (): WorkflowFormData => ({
     enabled: true,
   },
   delivery: null,
+  delivery_channel: null,
   gate: NO_GATE,
 });
 
@@ -158,6 +169,15 @@ export const chosenDelivery = (data: WorkflowFormData): WorkflowDelivery => {
   }
   return data.delivery;
 };
+
+/**
+ * The chat app a submitted form sends results to. Only a "now" result is sent
+ * anywhere, so any other delivery carries none.
+ */
+export const chosenDeliveryChannel = (
+  data: WorkflowFormData,
+): WorkflowFormData["delivery_channel"] =>
+  data.delivery === "now" ? data.delivery_channel : null;
 
 /**
  * Convert existing workflow to form data for editing.
@@ -202,6 +222,7 @@ export const workflowToFormData = (workflow: Workflow): WorkflowFormData => {
     selectedTrigger,
     trigger_config: workflow.trigger_config,
     delivery: workflow.delivery,
+    delivery_channel: workflow.delivery_channel ?? null,
     gate: workflow.gate
       ? {
           condition: workflow.gate.display_condition,

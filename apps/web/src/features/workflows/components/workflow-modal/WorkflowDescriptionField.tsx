@@ -110,6 +110,14 @@ export default function WorkflowDescriptionField({
       });
       setValue("prompt", result.prompt, { shouldDirty: true });
 
+      // A chat app the description named is a delivery setting, not instructions.
+      if (result.delivery_channel) {
+        setValue("delivery", "now", { shouldDirty: true });
+        setValue("delivery_channel", result.delivery_channel, {
+          shouldDirty: true,
+        });
+      }
+
       // Auto-fill trigger config from AI suggestion
       if (result.suggested_trigger) {
         const { type, cron_expression, trigger_name } =

@@ -5,11 +5,6 @@ its handoff to the comms agent. Centralized so the executor runner, capture,
 and any future consumers reference a single source of truth.
 """
 
-# User-facing error text when the executor exhausts its recursion budget
-# (GraphRecursionError). Handed to comms as the error result so it's re-voiced in
-# GAIA's persona instead of leaking the raw LangGraph traceback string.
-EXECUTOR_STEP_LIMIT_MESSAGE = "This task hit its step limit. Try breaking it into smaller pieces."
-
 # User-facing text when a run crashed outright. Said plainly, because part of the
 # work may already have happened: a re-run is the caller's call, never GAIA's.
 EXECUTOR_CRASH_MESSAGE = (
@@ -25,6 +20,9 @@ EXECUTOR_CRASH_MESSAGE = (
 EXECUTOR_ERROR_PREP_FAILED = "executor_prep_failed"
 #: The run ended with no answer at all; it is delivered as EXECUTOR_CRASH_MESSAGE.
 EXECUTOR_ERROR_NO_ANSWER = "no_answer"
+
+# The worker job that continues an executor run paused at the end of its time slot.
+CONTINUE_EXECUTOR_RUN_TASK = "continue_executor_run"
 
 # Seed task for a run started for inbox work no live run will absorb (late work, a
 # subagent landing on a rested executor). The entries arrive through the drain hook;

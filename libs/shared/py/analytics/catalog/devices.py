@@ -8,6 +8,7 @@ from shared.py.analytics.catalog.properties import Identifier
 __all__ = [
     "DesktopPopupDismissed",
     "DesktopPopupOpened",
+    "DesktopUpdateRestarted",
     "DeviceApproved",
     "DeviceRevoked",
     "DeviceSelfPaired",
@@ -52,3 +53,10 @@ class DesktopPopupDismissed(WebEvent):
 
     event: ClassVar[str] = "desktop_popup:dismissed"
     budget_per_user_day: ClassVar[int] = 50
+
+
+class DesktopUpdateRestarted(WebEvent):
+    """The user restarted the desktop app to install a downloaded update."""
+
+    event: ClassVar[str] = "desktop_update:restarted"
+    budget_per_user_day: ClassVar[int] = 10

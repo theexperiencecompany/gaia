@@ -11,8 +11,8 @@ The trap this file exists to avoid: materialize_user_integrations and delete_ses
 "if not _is_mounted(): return", so a test that calls provision_user_workspace without a mount runs
 nothing, raises nothing, and passes while asserting nothing. Every test runs against the mount
 fixture (a real tmpdir plus a patched _is_mounted) and asserts on a file that is or is not on disk;
-TestWithoutAMount pins the vacuous case so it stays deliberate. No FUSE, no docker, no Mongo -- the
-only stub is get_all_instructions, the single Mongo touch on this path.
+TestWithoutAMount pins the vacuous case so it stays deliberate. No FUSE, no docker, no Postgres -- the
+only stub is get_all_instructions, the single Postgres touch on this path.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def unmounted_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def instructions(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Stands in for the Mongo-backed per-user instructions read.
+    """Stands in for the Postgres-backed per-user instructions read.
 
     Mutate the returned dict to model the user editing their instructions
     between provisioning runs.
@@ -440,7 +440,7 @@ class TestTheStalenessGate:
 
 
 class TestInstructionsProjection:
-    """integrations/<id>/agent/instructions.md is a read-only projection of Mongo.
+    """integrations/<id>/agent/instructions.md is a read-only projection of Postgres.
 
     A file that outlives its row is the agent following an instruction the
     user believes they deleted.

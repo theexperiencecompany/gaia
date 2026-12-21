@@ -1,9 +1,9 @@
-"""Browser mid-run handoff + live-view token endpoints (authenticated, same-origin).
+"""Browser handoff, live-view token, task history and saved-login endpoints (authenticated, same-origin).
 
-Handoff: when the agent hands off a sensitive step to the user, the card's
-Continue/Cancel buttons POST here; the decision is written to Redis, unblocking
-the browser tool that is polling for it (the tool may run in a different worker
-process — Redis is the bridge).
+Handoff: when the executor hands a step to the user, the card's Done/Stop
+buttons POST here: Done is sent to the conversation as the user's message,
+which starts the executor's next run on the same browser; Stop stops the
+conversation, which releases the browser (handoff_buttons.py).
 
 Live-view token: the live view itself is served at ``/browser/live/{id}``
 (``endpoints/browser_live_view.py``). The chat card fetches a short-lived ``?t=``

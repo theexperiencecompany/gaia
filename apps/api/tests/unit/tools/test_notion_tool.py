@@ -29,13 +29,13 @@ from app.agents.tools.integrations.notion_tool import (
 from app.constants.log_tags import LogTag
 from app.models.common_models import GatherContextInput
 from app.models.composio_schemas import ComposioResponse
+from app.models.integrations import notion as notion_integration
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.notion import (
     NotionGetPagePropertyArgs,
     NotionParent,
     NotionPropertyValue,
     NotionRichTextSegment,
-    NotionSearchResult,
 )
 from app.models.integrations.notion_blocks import (
     NotionBlock,
@@ -67,7 +67,7 @@ def _scoped_account_id(user_id: str, toolkit: str) -> str:
 
 @pytest.fixture(autouse=True)
 def scoped_account() -> Iterator[MagicMock]:
-    """Pin the account the call is scoped to; resolving it reads Mongo, not the subject here."""
+    """Pin the account the call is scoped to; resolving it reads the database, not the subject here."""
     with patch(
         "app.agents.tools.integrations.notion_tool.scoped_connected_account_id",
         MagicMock(side_effect=_scoped_account_id),
@@ -257,6 +257,121 @@ def test_fetch_data_sends_exact_search_request_and_maps_results() -> None:
     }
 
 
+def test_fetch_data_all_fans_out_to_databases_and_pages() -> None:
+    request = FetchDataInput(fetch_type="all", page_size=5)
+    proxy = MagicMock(
+        side_effect=[
+            {
+                "results": [
+                    {"id": "d1", "object": "database", "title": [{"plain_text": "Tasks DB"}]}
+                ],
+                "has_more": False,
+            },
+            {
+                "results": [
+                    {
+                        "id": "p1",
+                        "object": "page",
+                        "properties": {
+                            "Name": {"type": "title", "title": [{"plain_text": "Notes"}]}
+                        },
+                    }
+                ],
+                "has_more": True,
+            },
+        ]
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result == {
+        "values": [
+            {"id": "d1", "title": "Tasks DB", "type": "database"},
+            {"id": "p1", "title": "Notes", "type": "page"},
+        ],
+        "count": 2,
+        "has_more": True,
+    }
+    filters = [call.args[0].body["filter"]["value"] for call in proxy.call_args_list]
+    assert filters == ["database", "page"]
+
+
+def test_fetch_data_all_respects_the_combined_page_size() -> None:
+    request = FetchDataInput(fetch_type="all", page_size=1)
+    proxy = MagicMock(
+        side_effect=[
+            {
+                "results": [
+                    {"id": "d1", "object": "database", "title": [{"plain_text": "Tasks DB"}]}
+                ],
+                "has_more": False,
+            },
+            {
+                "results": [
+                    {
+                        "id": "p1",
+                        "object": "page",
+                        "properties": {
+                            "Name": {"type": "title", "title": [{"plain_text": "Notes"}]}
+                        },
+                    }
+                ],
+                "has_more": False,
+            },
+        ]
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result == {
+        "values": [{"id": "d1", "title": "Tasks DB", "type": "database"}],
+        "count": 1,
+        "has_more": True,
+    }
+
+
+def test_fetch_data_all_at_exact_page_size_keeps_has_more_false() -> None:
+    request = FetchDataInput(fetch_type="all", page_size=2)
+    proxy = MagicMock(
+        side_effect=[
+            {"results": [{"id": "d1", "object": "database", "title": []}], "has_more": False},
+            {"results": [{"id": "p1", "object": "page", "properties": {}}], "has_more": False},
+        ]
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result["count"] == 2
+    assert result["has_more"] is False
+
+
+def test_fetch_data_all_caps_combined_results_at_100() -> None:
+    request = FetchDataInput(fetch_type="all", page_size=150)
+    proxy = MagicMock(
+        side_effect=[
+            {
+                "results": [{"id": f"d{i}", "object": "database", "title": []} for i in range(100)],
+                "has_more": False,
+            },
+            {
+                "results": [
+                    {"id": f"p{i}", "object": "page", "properties": {}} for i in range(100)
+                ],
+                "has_more": False,
+            },
+        ]
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result["count"] == 100
+    assert result["has_more"] is True
+
+
 def test_fetch_data_databases_without_query_omits_query_and_defaults_has_more() -> None:
     request = FetchDataInput(fetch_type="databases", page_size=5)
     proxy = MagicMock(return_value={"results": []})
@@ -275,6 +390,37 @@ def test_fetch_data_databases_without_query_omits_query_and_defaults_has_more() 
         )
     )
     assert result == {"values": [], "count": 0, "has_more": False}
+
+
+@pytest.mark.regression
+def test_fetch_data_reads_databases_whose_properties_are_schemas_not_values() -> None:
+    """Regression for GAIA-BACKEND-46J: a database's title property is the schema {} not a list."""
+    request = FetchDataInput(fetch_type="databases")
+    proxy = MagicMock(
+        return_value={
+            "results": [
+                {
+                    "id": "d1",
+                    "object": "database",
+                    "title": [{"plain_text": "Tasks DB"}],
+                    "properties": {
+                        "Name": {"id": "title", "name": "Name", "type": "title", "title": {}},
+                        "Done": {"id": "a%3Ab", "name": "Done", "type": "checkbox", "checkbox": {}},
+                    },
+                }
+            ],
+            "has_more": False,
+        }
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result == {
+        "values": [{"id": "d1", "title": "Tasks DB", "type": "database"}],
+        "count": 1,
+        "has_more": False,
+    }
 
 
 def test_fetch_data_body_that_is_not_a_search_response_fails() -> None:
@@ -848,7 +994,7 @@ def test_insert_markdown_all_tables_succeeds_without_content_call(
 
 
 def test_item_title_page_with_empty_title_property_falls_back_to_untitled() -> None:
-    item = NotionSearchResult(
+    item = notion_integration.NotionSearchPage(
         id="p1",
         object="page",
         properties={"Name": NotionPropertyValue(type="title", title=[])},
@@ -858,11 +1004,14 @@ def test_item_title_page_with_empty_title_property_falls_back_to_untitled() -> N
 
 
 def test_item_title_database_without_title_falls_back_to_untitled() -> None:
-    assert _item_title(NotionSearchResult(id="d1", object="database", title=[])) == "Untitled"
+    assert (
+        _item_title(notion_integration.NotionSearchDatabase(id="d1", object="database", title=[]))
+        == "Untitled"
+    )
 
 
 def test_item_title_page_reads_the_title_property_not_the_first_property() -> None:
-    item = NotionSearchResult(
+    item = notion_integration.NotionSearchPage(
         id="p1",
         object="page",
         properties={
@@ -877,4 +1026,4 @@ def test_item_title_page_reads_the_title_property_not_the_first_property() -> No
 
 
 def test_item_title_page_without_properties_falls_back_to_untitled() -> None:
-    assert _item_title(NotionSearchResult(id="p1", object="page")) == "Untitled"
+    assert _item_title(notion_integration.NotionSearchPage(id="p1", object="page")) == "Untitled"

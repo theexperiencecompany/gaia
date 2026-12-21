@@ -11,8 +11,8 @@
     "Limited to calendar and tasks; does not manage the rest of your workflow",
     "Scheduling conflicts require manual intervention to resolve"
   ],
-  "metaTitle": "Motion App Alternative in {{CURRENT_YEAR}}: Proactive AI Assistant",
-  "metaDescription": "Motion is a paid smart calendar with no email integration. GAIA creates tasks from Gmail and flags calendar conflicts. Compare pricing.",
+  "metaTitle": "Motion Alternatives: Reclaim, Sunsama, Akiflow and More",
+  "metaDescription": "Motion alternatives by use: Reclaim.ai for auto-scheduling, Sunsama or Akiflow for manual timeboxing, Todoist or TickTick for lists, GAIA for tasks from email.",
   "keywords": [
     "motion alternative",
     "best motion alternative",
@@ -118,5 +118,27 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier."
     }
-  ]
+  ],
+  "sponsoredPlacement": {
+    "label": "Sponsored",
+    "name": "Town",
+    "slug": "town",
+    "href": "https://town.com",
+    "tagline": "An AI work assistant with its own @town.com email address",
+    "paragraphs": [
+      "Town gives every user a “Townie”, a named AI assistant with its own @town.com email address that handles the inbox, calendar and follow-up work around your tools.",
+      "Choose Town if you want more than a smarter calendar: it sorts email, coordinates meetings across calendars and chases follow-ups, with ready-made routines for recruiting, sales and EA work. It drafts in your voice, asks before anything sends, has a free tier, and paid plans start at $15 per month."
+    ],
+    "links": [
+      {
+        "href": "https://town.com",
+        "label": "Visit Town"
+      },
+      {
+        "href": "https://town.com/pricing",
+        "label": "Town pricing"
+      }
+    ]
+  },
+  "updated": "2026-12-18"
 }

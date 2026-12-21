@@ -9,7 +9,6 @@ guard for multi-worker deployments.
 """
 
 import asyncio
-from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -66,6 +65,8 @@ class StreamSession:
     tool_output_owners: dict[str, str | None] = field(default_factory=dict)
     #: The beat proving a detached stream's work runs, from its open to its close; None on a live run.
     alive: asyncio.Task[None] | None = None
+    #: Its owner cut the run at the end of its time slot, to continue it: not an interruption.
+    paused: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,8 @@ class RunIdentity:
     #: Wall-clock dispatch time, kept across a queue pop and a HIL resume so a
     #: rerun of the same task re-sends its lifecycle events as the same rows.
     dispatched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    #: A continuation of a run paused at the end of its time slot: it resumes its checkpoint.
+    resumes: bool = False
 
 
 def run_user_from_configurable(configurable: AgentConfigurable) -> AuthenticatedUser:
@@ -151,6 +154,11 @@ class ExecutorRun:
     queued: bool = False
     #: Dispatch time, carried from ``RunIdentity`` — see its comment.
     dispatched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    #: Carried from ``RunIdentity`` — see its comment.
+    resumes: bool = False
+    #: Whoever awaits the run continues it when its time slot ends (a tracked todo's job);
+    #: otherwise the runner queues the continuation itself.
+    owner_continues: bool = False
 
     @classmethod
     def from_configurable(
@@ -186,6 +194,7 @@ class ExecutorRun:
             t_dispatch_perf=identity.t_dispatch_perf,
             queued=identity.queued,
             dispatched_at=identity.dispatched_at,
+            resumes=identity.resumes,
         )
 
     @property
@@ -201,6 +210,7 @@ class ExecutorRun:
             t_dispatch_perf=self.t_dispatch_perf,
             queued=self.queued,
             dispatched_at=self.dispatched_at,
+            resumes=self.resumes,
         )
 
     @property
@@ -237,8 +247,6 @@ def create_session(stream_id: str, kind: RunKind) -> StreamSession:
     """
     session = StreamSession(stream_id=stream_id, kind=kind)
     _sessions[stream_id] = session
-    if stream_id in _abandoned:
-        _abandoned.remove(stream_id)
     return session
 
 
@@ -253,12 +261,6 @@ def teardown_session(stream_id: str) -> None:
 
 
 # ── Executor lifecycle helpers ───────────────────────────────────────
-
-#: Streams whose todo run gave up on the executor and stopped it, oldest first.
-#: Bounded because nothing else forgets a stream id; a finalize for one of these
-#: skips delivery, since the worker retries the todo and a late answer would double it.
-_ABANDONED_REMEMBERED = 1024
-_abandoned: deque[str] = deque(maxlen=_ABANDONED_REMEMBERED)
 
 
 def mark_executor_spawned(stream_id: str) -> None:
@@ -279,23 +281,17 @@ def signal_executor_done(
         session.done_event.set()
 
 
-def mark_executor_failed(stream_id: str, reason: str) -> None:
-    """Record that the executor failed without finishing (a todo run gave up and stopped it).
-
-    The stream is also marked abandoned, outside the session: the waiter tears
-    the session down right after, and the executor's own finalize, whenever it
-    comes, has to find out that nobody is listening any more.
-    """
+def mark_executor_paused(stream_id: str) -> None:
+    """Record that the run's owner is cutting it at the end of its time slot, to continue it."""
     session = _sessions.get(stream_id)
     if session is not None:
-        session.executor_failed = True
-        session.executor_failure = reason
-    _abandoned.append(stream_id)
+        session.paused = True
 
 
-def executor_abandoned(stream_id: str) -> bool:
-    """Whether the run that waited on this executor gave up on it."""
-    return stream_id in _abandoned
+def executor_paused(stream_id: str) -> bool:
+    """Whether the run on this stream was cut at the end of its time slot."""
+    session = _sessions.get(stream_id)
+    return bool(session and session.paused)
 
 
 def executor_failed(stream_id: str) -> bool:

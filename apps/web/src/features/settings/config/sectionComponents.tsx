@@ -6,6 +6,7 @@ import AccountSettings from "@/features/settings/components/AccountSettings";
 import { BriefingsSettings } from "@/features/settings/components/BriefingsSettings";
 import BrowserSettings from "@/features/settings/components/BrowserSettings";
 import { ComposioSetupSettings } from "@/features/settings/components/ComposioSetupSettings";
+import ConnectedAppsSettings from "@/features/settings/components/ConnectedAppsSettings";
 import DesktopSettings from "@/features/settings/components/DesktopSettings";
 import DevicesSettings from "@/features/settings/components/DevicesSettings";
 import ExperimentalFeaturesSettings from "@/features/settings/components/ExperimentalFeaturesSettings";
@@ -58,6 +59,7 @@ const SECTION_PANELS: Record<
   briefings: () => <BriefingsSettings />,
   postmarks: () => <PostmarksSettings />,
   devices: () => <DevicesSettings />,
+  "connected-apps": () => <ConnectedAppsSettings />,
   browser: () => <BrowserSettings />,
   experimental: () => <ExperimentalFeaturesSettings />,
   desktop: () => <DesktopSettings />,

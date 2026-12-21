@@ -1,0 +1,42 @@
+"""The capability eval drives the executor on the production segment driver and records its calls."""
+
+from typing import Any, cast
+from unittest.mock import patch
+
+from langchain_core.messages import AIMessage
+import pytest
+from scripts.evals.suites import capability
+
+from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
+
+
+def _card(tool_call_id: str, tool_name: str, inputs: dict[str, object]) -> dict[str, object]:
+    return {
+        "tool_data": {
+            "tool_name": "tool_calls_data",
+            "data": {"tool_call_id": tool_call_id, "tool_name": tool_name, "inputs": inputs},
+        }
+    }
+
+
+@pytest.mark.unit
+async def test_a_turn_records_its_calls_in_stream_order_with_the_executors_raw_names() -> None:
+    raw = {"name": "execute", "args": {"tool": "GMAIL_SEND_EMAIL"}, "id": "own-1"}
+    ctx = cast(SubagentExecutionContext, object())
+
+    async def fake_run(given: object, *, stream_writer: Any) -> SubagentOutcome:
+        assert given is ctx
+        stream_writer(_card("own-1", "GMAIL_SEND_EMAIL", {}))
+        stream_writer(_card("sub-1", "GMAIL_FETCH_MESSAGES", {"query": "x"}))
+        stream_writer(_card("sub-1", "GMAIL_FETCH_MESSAGES", {"query": "x"}))
+        stream_writer({"progress": "not a card"})
+        return SubagentOutcome(text="sent", run_messages=(AIMessage(content="", tool_calls=[raw]),))
+
+    with patch("app.agents.core.subagents.subagent_runner.execute_subagent_stream", fake_run):
+        calls, text = await capability._run_turn(ctx)
+
+    assert calls == [
+        {"name": "execute", "args": {"tool": "GMAIL_SEND_EMAIL"}},
+        {"name": "GMAIL_FETCH_MESSAGES", "args": {"query": "x"}},
+    ]
+    assert text == "sent"

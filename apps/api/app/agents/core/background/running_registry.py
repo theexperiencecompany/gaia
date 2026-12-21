@@ -24,6 +24,7 @@ from app.constants.cache import (
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.agent_models import RunningSubagent
+from app.models.conversation_log_models import StopBy
 from shared.py.wide_events import log
 
 
@@ -106,9 +107,11 @@ class RunningSubagents:
         return stopped
 
 
-async def stop_stream(conversation_id: str, stream_id: str) -> list[RunningSubagent]:
+async def stop_stream(
+    conversation_id: str, stream_id: str, by: StopBy | None = None
+) -> list[RunningSubagent]:
     """Stop a stream and every subagent it dispatched, however deep; the one way to stop a run."""
-    await request_stop(stream_id)
+    await request_stop(stream_id, by)
     return await RunningSubagents(conversation_id).stop_dispatched_by(stream_id)
 
 

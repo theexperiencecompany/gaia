@@ -58,7 +58,7 @@
 - [ ] 8.2 Update `_create_fresh_sandbox` and any other caller of `_mount_env` to drop the `shard_id` argument (no shard concept anymore).
 - [ ] 8.3 Add status gating at the top of the sandbox acquisition path: read `tenant_volumes.status`; if `provisioning`, await with a 5s bounded timeout; if still not ready or in any rejected status, raise `SandboxAcquisitionError` with a user-friendly message.
 - [ ] 8.4 Delete `apps/api/app/services/sandbox/shard_router.py` and remove every import of it.
-- [ ] 8.5 Update the `e2b_sandboxes` Mongo doc to stop recording `shard_id` (or keep the field nullable for backward read compatibility, then drop in a follow-up).
+- [ ] 8.5 Update the `e2b_sandboxes` row to stop recording `shard_id` (or keep the field nullable for backward read compatibility, then drop in a follow-up).
 
 ## 9. Mount Script Update
 

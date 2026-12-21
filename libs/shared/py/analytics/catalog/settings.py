@@ -8,8 +8,9 @@ from shared.py.analytics.catalog.properties import Identifier
 
 __all__ = [
     "AccountSettingChanged",
-    "BriefingFrequencyName",
+    "BriefChannelName",
     "BriefingScheduleChangedVia",
+    "DailyBriefDaysName",
     "FeatureDiscovered",
     "FeatureFlagEvaluated",
     "FeatureToggled",
@@ -71,18 +72,24 @@ class SettingsNotificationsToggled(ServerEvent):
 
 
 BriefingScheduleChangedVia = Literal["settings", "agent"]
-#: How often briefs come: BriefingFrequency's values, kept equal by a test in apps/api.
-BriefingFrequencyName = Literal["daily", "weekdays", "weekly_only", "off"]
+#: The daily brief's weekdays: DailyBriefDays's values, kept equal by a test in apps/api.
+DailyBriefDaysName = Literal["every_day", "weekdays"]
+#: Where a brief goes beyond in-app: BriefChannel's values, kept equal by a test in apps/api.
+BriefChannelName = Literal["email", "chat"]
 
 
 class SettingsBriefingScheduleUpdated(ServerEvent):
-    """A user changed how often briefs come and the daily brief's hour, in settings or by asking GAIA."""
+    """A user changed their daily brief or weekly digest settings, in settings or by asking GAIA."""
 
     event: ClassVar[str] = "settings:briefing_schedule_updated"
     budget_per_user_day: ClassVar[int] = 20
 
-    frequency: BriefingFrequencyName
+    daily_enabled: bool
+    daily_days: DailyBriefDaysName
     hour: int
+    daily_channels: list[BriefChannelName]
+    weekly_enabled: bool
+    weekly_channels: list[BriefChannelName]
     via: BriefingScheduleChangedVia
 
 
@@ -141,8 +148,9 @@ class SettingsDesktopPreferenceChanged(WebEvent):
     event: ClassVar[str] = "settings:desktop_preference_changed"
     budget_per_user_day: ClassVar[int] = 50
 
-    setting: Literal["popup_shortcut", "app_icon"]
+    setting: Literal["popup_shortcut", "app_icon", "wake_word"]
     app_icon_id: Identifier | None = None
+    enabled: bool | None = None
 
 
 class ProfileUpdated(ServerEvent):
@@ -170,7 +178,7 @@ class AccountSettingChanged(ServerEvent):
     event: ClassVar[str] = "account:setting_changed"
     budget_per_user_day: ClassVar[int] = 10
 
-    area: Literal["notifications", "preferences", "custom_instructions", "voice"]
+    area: Literal["notifications", "preferences", "custom_instructions", "voice", "brief_app_rules"]
 
 
 class FeatureDiscovered(WebEvent):

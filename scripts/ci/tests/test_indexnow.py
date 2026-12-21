@@ -361,6 +361,34 @@ def test_previous_is_the_last_run_whose_deploy_job_succeeded(
     assert {"/compare/a", "/for/z", "/de/for/z", "/for"} <= updated
 
 
+def test_a_superseded_deploy_is_not_a_previous_deploy(
+    repo: Path, site: tuple[str, Routes, list[tuple[str, bytes]]], github: FakeGitHub
+) -> None:
+    base, _routes, _posts = site
+    previous, _shipped_head = _shipped(repo)
+    superseded = _write(repo, {"apps/web/public/data/personas/z.json": '{"name": "Z2"}'})
+    head = _write(repo, {"apps/web/public/data/personas/z.json": '{"name": "Z3"}'})
+    # 29 was superseded: its deploy job succeeded with every step skipped, so
+    # IndexNow was skipped too. It must not become the diff base; 28 deployed.
+    _actions(
+        github,
+        30,
+        {
+            CI: [
+                (30, head, "success", None),
+                (29, superseded, "success", "skipped"),
+                (28, previous, "success", None),
+            ]
+        },
+    )
+
+    result = _run(repo, base, "--head", head, "--dry-run", env=_actions_env(github, 30))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    updated = _listed(result.stdout, "updated", base)
+    assert {"/compare/a", "/for/z", "/de/for/z", "/for"} <= updated
+
+
 def test_previous_carries_across_the_deploys_move_into_ci(
     repo: Path, site: tuple[str, Routes, list[tuple[str, bytes]]], github: FakeGitHub
 ) -> None:

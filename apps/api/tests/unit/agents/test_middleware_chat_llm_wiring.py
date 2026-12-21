@@ -21,10 +21,11 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
+from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.factory import (
-    CODING_TOOL_NAMES,
     RECORD_LIMITED_TOOLS,
     SPAWN_SUBAGENT_TOOL,
     AccountingOptions,
@@ -46,16 +47,18 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.llm import EXECUTOR_RECURSION_LIMIT
+from app.constants.llm import CODING_TOOL_NAMES, EXECUTOR_SEGMENT_STEPS
 from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,
     COMMS_SUMMARIZATION_KEEP_TOKENS,
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
+    WORKER_FOLD_KEEP_TOKENS,
+    WORKER_FOLD_TRIGGER_TOKENS,
 )
 from app.services.storage import JuiceFSUnavailable
 from tests.helpers import BindableToolsFakeModel, tool_call_request
 
-COMPACTION_EXCLUSIONS = CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL
+COMPACTION_EXCLUSIONS = SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES
 
 
 def _fake_llm() -> BaseChatModel:
@@ -95,35 +98,14 @@ class TestChatLlmWiring:
         assert _summary_llm(summarizer) is llm
         assert compactor.summary_llm is llm
 
-    def test_no_chat_llm_drops_summarization_and_the_digest_tier(self, monkeypatch) -> None:
-        warnings: list[str] = []
+    def test_a_worker_stack_folds_at_the_worker_context_budget(self) -> None:
+        stack = create_middleware_stack(chat_llm=_fake_llm())
 
-        class _StubLog:
-            def warning(self, msg: str, **kw: object) -> None:
-                warnings.append(msg)
-
-            def error(self, *a: object, **k: object) -> None:
-                pass
-
-            def debug(self, *a: object, **k: object) -> None:
-                pass
-
-            def set(self, *a: object, **k: object) -> None:
-                pass
-
-            def info(self, *a: object, **k: object) -> None:
-                pass
-
-        from app.agents.middleware import factory as factory_mod
-
-        monkeypatch.setattr(factory_mod, "log", _StubLog())
-        stack = create_middleware_stack(chat_llm=None)
-
-        assert not any(isinstance(mw, WorkspaceArchivingSummarizationMiddleware) for mw in stack)
-        compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
-        assert compactor.summary_llm is None
-        # the operator must be told WHY summarization vanished
-        assert any("summarization middleware skipped" in w for w in warnings)
+        summarizer = next(
+            mw for mw in stack if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
+        )
+        assert summarizer.trigger == ("tokens", WORKER_FOLD_TRIGGER_TOKENS)
+        assert summarizer.keep == ("tokens", WORKER_FOLD_KEEP_TOKENS)
 
     def test_executor_stack_takes_chat_llm(self) -> None:
         llm = _fake_llm()
@@ -144,19 +126,21 @@ class TestChatLlmWiring:
         # the executor instead of naming a tool it cannot call.
         assert summarizer.archive == "executor"
         # Settled turns fold in the background at the budget; the in-graph fold is the
-        # safety valve past twice it. Past 272K input tokens OpenAI bills the whole
-        # request at 2x, so even the valve stays under it.
+        # safety valve past it. Past 272K input tokens OpenAI bills the whole request
+        # at 2x, so even the valve stays under it.
         assert summarizer.trigger == ("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS)
         fold = create_comms_history_fold(llm)
         assert fold.trigger == ("tokens", COMMS_SUMMARIZATION_TRIGGER_TOKENS)
         assert fold.keep == ("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS)
         assert fold.archive == "executor"
-        assert COMMS_SUMMARIZATION_CEILING_TOKENS == 2 * COMMS_SUMMARIZATION_TRIGGER_TOKENS
+        assert COMMS_SUMMARIZATION_CEILING_TOKENS > COMMS_SUMMARIZATION_TRIGGER_TOKENS
         assert COMMS_SUMMARIZATION_CEILING_TOKENS < 272_000
 
     def test_subagent_stack_rides_its_own_llm(self) -> None:
         llm = _fake_llm()
-        stack = create_subagent_middleware(subagent=SubagentStackOptions(enabled=False, llm=llm))
+        stack = create_subagent_middleware(
+            chat_llm=llm, subagent=SubagentStackOptions(enabled=False)
+        )
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
         assert compactor.summary_llm is llm
 
@@ -272,20 +256,21 @@ class TestStackConfigurationPropagation:
 
     def test_accounting_identity_per_agent(self) -> None:
         from app.agents.middleware.accounting import LLMAccountingMiddleware
-        from app.constants.llm import EXECUTOR_RECURSION_LIMIT
+        from app.constants.llm import EXECUTOR_SEGMENT_STEPS
 
         stack = create_executor_middleware(chat_llm=_fake_llm())
         accounting = next(mw for mw in stack if isinstance(mw, LLMAccountingMiddleware))
         assert accounting.agent_name == "executor_agent"
-        assert accounting.recursion_limit == EXECUTOR_RECURSION_LIMIT
+        assert accounting.recursion_limit == EXECUTOR_SEGMENT_STEPS
 
     def test_a_subagent_meters_under_its_own_name(self) -> None:
         """Without its own name, every one of ~35 integration subagents meters as provider_subagent."""
         from app.agents.middleware.accounting import LLMAccountingMiddleware
 
         stack = create_subagent_middleware(
+            chat_llm=_fake_llm(),
             agent_name="gmail_agent",
-            subagent=SubagentStackOptions(enabled=False, llm=_fake_llm()),
+            subagent=SubagentStackOptions(enabled=False),
         )
         accounting = next(mw for mw in stack if isinstance(mw, LLMAccountingMiddleware))
         assert accounting.agent_name == "gmail_agent"
@@ -295,14 +280,14 @@ class TestStackConfigurationPropagation:
         from app.agents.middleware.accounting import LLMAccountingMiddleware
 
         stack = create_subagent_middleware(
-            subagent=SubagentStackOptions(enabled=False, llm=_fake_llm())
+            chat_llm=_fake_llm(), subagent=SubagentStackOptions(enabled=False)
         )
         accounting = next(mw for mw in stack if isinstance(mw, LLMAccountingMiddleware))
         assert accounting.agent_name == "provider_subagent"
 
     def test_subagent_exclusions_are_the_union(self) -> None:
         stack = create_subagent_middleware(
-            subagent=SubagentStackOptions(enabled=False, llm=_fake_llm())
+            chat_llm=_fake_llm(), subagent=SubagentStackOptions(enabled=False)
         )
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
         assert compactor.excluded_tools == COMPACTION_EXCLUSIONS
@@ -351,7 +336,7 @@ class TestBuildGraphChatLlmPassThrough:
 
         llm = scripted_model(["hi"])
         with (
-            patch.object(bg, "get_tools_store", AsyncMock(return_value=InMemoryStore())),
+            patch.object(bg, "get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch.object(bg, "get_checkpointer_manager", AsyncMock(return_value=None)),
             patch.object(bg, "create_agent", new=MagicMock(return_value=MagicMock())),
             patch.object(bg, "create_comms_middleware", new=spy),
@@ -370,14 +355,13 @@ class TestSpawnWiring:
     def _wired() -> tuple[
         SubagentMiddleware, BaseChatModel, ToolRuntimeConfig, dict[str, BaseTool]
     ]:
-        subagent_llm = _fake_llm()
+        chat_llm = _fake_llm()
         runtime = ToolRuntimeConfig(initial_tool_names=["read"], enable_retrieve_tools=False)
         registry = {"spawnable": _spawnable_tool}
         stack = create_middleware_stack(
-            chat_llm=_fake_llm(),
+            chat_llm=chat_llm,
             subagent=SubagentStackOptions(
                 enabled=True,
-                llm=subagent_llm,
                 tools=[_spawnable_tool],
                 registry=registry,
                 excluded_tools={"handoff"},
@@ -387,12 +371,12 @@ class TestSpawnWiring:
         )
         spawner = next((mw for mw in stack if isinstance(mw, SubagentMiddleware)), None)
         assert isinstance(spawner, SubagentMiddleware)
-        return spawner, subagent_llm, runtime, registry
+        return spawner, chat_llm, runtime, registry
 
     def test_every_spawn_field_reaches_the_middleware(self) -> None:
-        spawner, subagent_llm, runtime, registry = self._wired()
+        spawner, chat_llm, runtime, registry = self._wired()
 
-        assert spawner._llm is subagent_llm
+        assert spawner._llm is chat_llm
         assert spawner._available_tools == [_spawnable_tool]
         assert spawner._tool_registry == registry
         # SubagentMiddleware adds spawn_subagent itself; the caller's exclusion
@@ -428,6 +412,7 @@ class TestSpawnWiring:
         assert _types(child) == [
             LLMAccountingMiddleware,
             HILApprovalMiddleware,
+            WorkspaceArchivingSummarizationMiddleware,
             WorkspaceCompactionMiddleware,
             MediaDescriptionMiddleware,
             LoopGuardMiddleware,
@@ -443,11 +428,14 @@ class TestSpawnWiring:
             captured.update(kwargs)
             return []
 
-        spawner, *_ = self._wired()
+        spawner, chat_llm, *_ = self._wired()
         monkeypatch.setattr(factory_mod, "create_subagent_middleware", spy)
 
         assert spawner._spawn_middleware_factory("gmail") == []
-        assert captured == {"subagent": SubagentStackOptions(enabled=False, tool_space="gmail")}
+        assert captured == {
+            "chat_llm": chat_llm,
+            "subagent": SubagentStackOptions(enabled=False, tool_space="gmail"),
+        }
 
 
 class TestLoopGuardWiring:
@@ -487,11 +475,10 @@ class TestExecutorStackComposition:
     """The executor is the only tier that both spawns subagents and must collect them."""
 
     @staticmethod
-    def _executor(chat_llm: BaseChatModel, subagent_llm: BaseChatModel, runtime, registry) -> list:
+    def _executor(chat_llm: BaseChatModel, runtime, registry) -> list:
         return create_executor_middleware(
             chat_llm=chat_llm,
             subagent=SubagentStackOptions(
-                llm=subagent_llm,
                 tools=[_spawnable_tool],
                 registry=registry,
                 excluded_tools={"handoff"},
@@ -500,9 +487,11 @@ class TestExecutorStackComposition:
         )
 
     def test_the_executor_stack_is_this_exact_sequence(self) -> None:
-        stack = self._executor(_fake_llm(), _fake_llm(), ToolRuntimeConfig(), {})
+        stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
 
         assert _types(stack) == [
+            BrowserSessionToolsMiddleware,
+            BrowserStopMiddleware,
             LLMAccountingMiddleware,
             HILApprovalMiddleware,
             SubagentMiddleware,
@@ -513,22 +502,22 @@ class TestExecutorStackComposition:
         ]
 
     def test_the_executor_spawn_wiring_reaches_the_middleware(self) -> None:
-        subagent_llm = _fake_llm()
+        chat_llm = _fake_llm()
         runtime = ToolRuntimeConfig(initial_tool_names=["bash"])
         registry = {"spawnable": _spawnable_tool}
 
-        stack = self._executor(_fake_llm(), subagent_llm, runtime, registry)
+        stack = self._executor(chat_llm, runtime, registry)
         spawner = next(mw for mw in stack if isinstance(mw, SubagentMiddleware))
 
-        assert spawner._llm is subagent_llm
+        assert spawner._llm is chat_llm
         assert spawner._available_tools == [_spawnable_tool]
         assert spawner._tool_registry == registry
         assert spawner._excluded_tools == {"handoff", "spawn_subagent"}
         assert spawner._tool_runtime_config is runtime
 
     def test_the_executor_compacts_everything_but_the_self_bounded_tools(self) -> None:
-        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, offloaders write their own format."""
-        stack = self._executor(_fake_llm(), _fake_llm(), ToolRuntimeConfig(), {})
+        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, the newest page is acted on."""
+        stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
 
         assert compactor.excluded_tools == COMPACTION_EXCLUSIONS
@@ -536,25 +525,25 @@ class TestExecutorStackComposition:
     def test_the_executor_delegates_the_exact_options(self, monkeypatch) -> None:
         captured = _spy_on_stack(monkeypatch)
         chat_llm = _fake_llm()
-        subagent_llm = _fake_llm()
         runtime = ToolRuntimeConfig(initial_tool_names=["bash"])
         registry = {"spawnable": _spawnable_tool}
 
-        self._executor(chat_llm, subagent_llm, runtime, registry)
+        self._executor(chat_llm, runtime, registry)
 
         assert captured == {
             "agent_name": "executor_agent",
             "chat_llm": chat_llm,
-            "accounting": AccountingOptions(recursion_limit=EXECUTOR_RECURSION_LIMIT),
+            "accounting": AccountingOptions(recursion_limit=EXECUTOR_SEGMENT_STEPS),
             "subagent": SubagentStackOptions(
                 enabled=True,
-                llm=subagent_llm,
                 tools=[_spawnable_tool],
                 registry=registry,
                 excluded_tools={"handoff"},
                 tool_runtime_config=runtime,
             ),
-            "context": ContextOptions(compaction_excluded_tools=COMPACTION_EXCLUSIONS),
+            "context": ContextOptions(
+                compaction_excluded_tools=COMPACTION_EXCLUSIONS,
+            ),
         }
 
 
@@ -595,7 +584,9 @@ class TestCommsAndSubagentDelegation:
         """Without summarization, production subagent runs averaged 91k input tokens per call against 43k elsewhere."""
         llm = _fake_llm()
 
-        stack = create_subagent_middleware(subagent=SubagentStackOptions(enabled=False, llm=llm))
+        stack = create_subagent_middleware(
+            chat_llm=llm, subagent=SubagentStackOptions(enabled=False)
+        )
         summarizer = next(
             (mw for mw in stack if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)), None
         )
@@ -607,9 +598,9 @@ class TestCommsAndSubagentDelegation:
         """Everything the caller passed reaches the stack verbatim — except enabled, which is forced off below."""
         captured = _spy_on_stack(monkeypatch)
         llm = _fake_llm()
-        options = SubagentStackOptions(enabled=True, llm=llm, tool_space="gmail")
+        options = SubagentStackOptions(enabled=True, tool_space="gmail")
 
-        create_subagent_middleware(agent_name="gmail_agent", subagent=options)
+        create_subagent_middleware(chat_llm=llm, agent_name="gmail_agent", subagent=options)
 
         assert captured == {
             "agent_name": "gmail_agent",
@@ -625,8 +616,9 @@ class TestCommsAndSubagentDelegation:
         captured = _spy_on_stack(monkeypatch)
 
         create_subagent_middleware(
+            chat_llm=_fake_llm(),
             agent_name="gmail_agent",
-            subagent=SubagentStackOptions(enabled=True, llm=_fake_llm(), tool_space="gmail"),
+            subagent=SubagentStackOptions(enabled=True, tool_space="gmail"),
         )
 
         assert captured["subagent"].enabled is False

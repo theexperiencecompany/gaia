@@ -5,7 +5,6 @@ import socket
 from typing import Any, ClassVar
 
 from arq.cron import CronJob
-from arq.typing import StartupShutdown
 from arq.worker import Function
 
 from app.config.arq_redis import arq_redis_settings
@@ -29,17 +28,13 @@ class WorkerSettings:
 
     redis_settings = arq_redis_settings()
 
-    # Populated from the main worker file. Not ARQ's WorkerCoroutine protocol:
+    # Populated by app.worker. Not ARQ's WorkerCoroutine protocol:
     # tasks arrive wrapped by instrument_task, and a Callable never
     # structurally matches (ctx, *args, **kwargs) — only the return type stays checked.
     functions: ClassVar[list[WorkerFunction]] = []
 
-    # Cron jobs will be populated from the main worker file
+    # Populated by app.worker.
     cron_jobs: ClassVar[list[CronJob]] = []
-
-    # Lifecycle functions will be set from the main worker file
-    on_startup: StartupShutdown | None = None
-    on_shutdown: StartupShutdown | None = None
 
     # Performance settings — sized from measured load: 10.9s mean duration at
     # 0.72 tasks/s needs ~8 concurrent (Little's Law, peaks ~16); below ~8 the

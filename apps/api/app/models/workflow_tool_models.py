@@ -16,7 +16,7 @@ DataT = TypeVar("DataT")
 JsonObject: TypeAlias = dict[str, JsonValue]
 
 WorkflowToolStatus = Literal[
-    "draft_sent", "clarifying", "completed", "created", "unchanged", "updated"
+    "drafted", "clarifying", "completed", "created", "unchanged", "updated"
 ]
 
 
@@ -33,10 +33,11 @@ class WorkflowToolSuccess(TypedDict, Generic[DataT]):
 
 
 class WorkflowStatusData(TypedDict):
-    """Where a create or edit ended up; question only when clarifying, workflow_id once one exists."""
+    """Where a create or edit ended up; question only when clarifying, draft only when drafted, workflow_id once one exists."""
 
     status: WorkflowToolStatus
     question: NotRequired[str]
+    draft: NotRequired[JsonObject]
     workflow_id: NotRequired[str | None]
 
 
@@ -74,27 +75,6 @@ class TriggerSearchPage(TypedDict):
     triggers: list[JsonObject]
     connected_count: int
     not_connected_count: int
-
-
-class IntegrationSummary(TypedDict):
-    id: str
-    name: str
-    category: str
-    description: str
-    connected: bool
-    source: Literal["platform", "custom", "public"]
-
-
-class MyIntegrationsPage(TypedDict):
-    integrations: list[IntegrationSummary]
-    connected_count: int
-    truncated: bool
-    query: str | None
-
-
-class PublicIntegrationsPage(TypedDict):
-    integrations: list[IntegrationSummary]
-    query: str
 
 
 class IntegrationToolSummary(TypedDict):

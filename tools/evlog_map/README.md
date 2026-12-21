@@ -72,7 +72,7 @@ hardcoded, and anything unresolvable (a moved app factory, a non-literal
 prefix, a router included at two different prefixes) **raises** — silently
 dropping a branch would hand ~90 handlers a path the server never serves and
 nothing would say so. A module the app never includes keeps no prefix:
-`services/embedding_sidecar/server.py` is its own ASGI app, not a branch of
+`browser_host/server.py` is its own ASGI app, not a branch of
 this one. Mounts are keyed by repo-relative path so the CI merge-base worktree
 resolves them identically to the working tree.
 

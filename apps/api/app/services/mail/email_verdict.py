@@ -46,6 +46,10 @@ _SKIP_JUDGMENTS = (
 )
 
 
+# Judgments asked after the eval was recorded; an answer without them reads as the table before.
+_LATER_JUDGMENTS = frozenset({Judgment.NAMES_DEADLINE_OR_PERSON, Judgment.ACCOUNT_NOTICE})
+
+
 @dataclass(frozen=True, slots=True)
 class ThreadFacts:
     """What code knows about the email's thread, read off Gmail before JEV is asked."""
@@ -71,16 +75,16 @@ def band(probability: float) -> Band:
 def desk_bucket(answers: Mapping[Judgment, float], *, conversation: bool) -> DeskBucket | None:
     """Return the bucket the decision table gives; None when an unsure answer leaves the desk to judge.
 
-    conversation is reply; a reported issue or an official notice is act; a person asking a
-    relevant ask is reply; bulk mail reporting nothing is junk, or fyi when it is relevant;
-    once every skip judgment is settled, the rest is fyi, or junk when nobody wrote it and it
-    is irrelevant.
+    conversation is reply; a reported issue or an official notice is act (_act_or_fyi); a
+    person asking a relevant ask is reply; bulk mail reporting nothing is junk, or fyi when it
+    is relevant; an unsettled account notice is fyi; once every skip judgment is settled, the rest
+    is fyi, or junk when nobody wrote it and it is irrelevant.
     """
     if conversation:
         return DeskBucket.REPLY
     bands = {judgment: band(p) for judgment, p in answers.items()}
     if Band.YES in (bands[Judgment.REPORTS_ISSUE], bands[Judgment.OFFICIAL]):
-        return DeskBucket.ACT
+        return _act_or_fyi(bands)
     if (
         bands[Judgment.IS_PERSON] is Band.YES
         and bands[Judgment.ASKS_USER] is Band.YES
@@ -90,9 +94,39 @@ def desk_bucket(answers: Mapping[Judgment, float], *, conversation: bool) -> Des
     if _bulk_noise(bands):
         return DeskBucket.FYI if bands[Judgment.RELEVANT] is Band.YES else DeskBucket.JUNK
     if any(bands[judgment] is Band.UNSURE for judgment in _SKIP_JUDGMENTS):
-        return None
+        return DeskBucket.FYI if _account_notice(bands) else None
     nobody = bands[Judgment.IS_PERSON] is Band.NO
     return DeskBucket.JUNK if nobody and bands[Judgment.RELEVANT] is Band.NO else DeskBucket.FYI
+
+
+def _act_or_fyi(bands: Mapping[Judgment, Band]) -> DeskBucket | None:
+    """Return act for an issue a person reports; for an automated one, only when it asks by a deadline or for a person.
+
+    A security alert, a billing or system notice that names neither is a briefing line, never a todo.
+    """
+    deadline = bands.get(Judgment.NAMES_DEADLINE_OR_PERSON)
+    # Answers JEV gave before it was asked about a deadline (a kept or recorded verdict) stay act.
+    if bands[Judgment.IS_PERSON] is not Band.NO or deadline is None:
+        return DeskBucket.ACT
+    asks = (bands[Judgment.ASKS_USER], deadline)
+    if all(answer is Band.YES for answer in asks):
+        return DeskBucket.ACT
+    if Band.UNSURE in asks:
+        return None
+    return DeskBucket.FYI
+
+
+def _account_notice(bands: Mapping[Judgment, Band]) -> bool:
+    """Say whether it is a routine notice about the user's own account: a sign-in, a setting, an install.
+
+    Settled as an account notice that no person sent, naming no deadline and nobody waiting: unsure
+    whether it asks something, it is a briefing line. A settled issue was judged above.
+    """
+    return (
+        bands.get(Judgment.ACCOUNT_NOTICE) is Band.YES
+        and bands[Judgment.IS_PERSON] is Band.NO
+        and bands.get(Judgment.NAMES_DEADLINE_OR_PERSON) is Band.NO
+    )
 
 
 def _bulk_noise(bands: Mapping[Judgment, Band]) -> bool:
@@ -116,9 +150,14 @@ class EmailVerdict(BaseModel):
 
     @property
     def skips(self) -> bool:
-        """Whether the desk gate skips the email: fyi or junk that is bulk noise or asks nothing."""
+        """Whether the desk gate skips the email: fyi or junk that is bulk noise or asks nothing.
+
+        A verdict code gave without asking JEV (GAIA's own mail) skips when it is junk.
+        """
         if self.bucket not in (DeskBucket.FYI, DeskBucket.JUNK):
             return False
+        if not self.answers:
+            return self.bucket is DeskBucket.JUNK
         bands = {judgment: band(p) for judgment, p in self.answers.items()}
         return _bulk_noise(bands) or all(bands[j] is Band.NO for j in _SKIP_JUDGMENTS)
 
@@ -164,8 +203,16 @@ def verdict_request(
 def read_verdict(
     body: JevDecisionsResponse, *, quiet: bool, conversation: bool = False
 ) -> EmailVerdict:
-    """Return the verdict JEV's answers give; raise ValueError for an answer missing or malformed."""
-    answers = {judgment: body.noul(judgment.value) for judgment in Judgment}
+    """Return the verdict JEV's answers give; raise ValueError for an answer missing or malformed.
+
+    The judgments added after the eval was recorded are read only when answered: a recorded
+    answer has none, and the decision table reads each one's absence as the table before it.
+    """
+    answers = {
+        judgment: body.noul(judgment.value)
+        for judgment in Judgment
+        if judgment not in _LATER_JUDGMENTS or judgment.value in body.answers
+    }
     return EmailVerdict(
         answers=answers,
         bucket=desk_bucket(answers, conversation=conversation),
@@ -214,12 +261,16 @@ async def email_verdict(
     *,
     thread: ThreadFacts | None,
     quiet: bool = False,
+    from_gaia: bool = False,
 ) -> EmailVerdict:
     """Return the email's kept verdict, or ask JEV once and keep it; raise when JEV gives none.
 
-    A conversation is reply, and by day JEV is not asked. A kept verdict without urgency does
-    not answer a quiet-hours ask. An email with no message id is asked every time.
+    GAIA's own mail (a brief, a notice) is junk and JEV is not asked. A conversation is reply,
+    and by day JEV is not asked. A kept verdict without urgency does not answer a quiet-hours
+    ask. An email with no message id is asked every time.
     """
+    if from_gaia:
+        return EmailVerdict(answers={}, bucket=DeskBucket.JUNK)
     kept = await email_verdict_repository.get(message_id, user_id=user_id) if message_id else None
     if kept is not None and (not quiet or kept.urgency is not None):
         return EmailVerdict(answers=kept.answers, bucket=kept.bucket, urgency=kept.urgency)

@@ -475,7 +475,7 @@ class TestFullDeviceLifecycle:
         """Warm-connect makes the server's tools discoverable without hitting /mcp/test.
 
         No ARQ worker runs in this harness, so the task is invoked inline —
-        this still exercises the real tunnel connect + Chroma index + DB
+        this still exercises the real tunnel connect + pgvector index + DB
         record, just not the queue hop itself.
         """
         summary = await warm_device_servers({}, device_id)
@@ -593,14 +593,14 @@ class TestDeviceServerRemoval:
     """Remove a device MCP server end to end, through the real daemon and real HTTP (no internal calls)."""
 
     @pytest.fixture(autouse=True)
-    def _record_chroma_cleanup(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Record the Chroma cleanup instead of running it.
+    def _record_catalog_cleanup(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Record the catalog cleanup instead of running it.
 
-        The live app runs without ChromaDB (see _device_bridge_lifespan), so the
+        The live app runs without the catalog store (see _device_bridge_lifespan), so the
         cleanup's first store access would embed every builtin tool inside the request.
         """
-        self.chroma_cleanup = AsyncMock()
-        monkeypatch.setattr(custom_crud, "cleanup_integration_chroma_data", self.chroma_cleanup)
+        self.catalog_cleanup = AsyncMock()
+        monkeypatch.setattr(custom_crud, "cleanup_integration_catalog", self.catalog_cleanup)
 
     @pytest.mark.usefixtures("clean_bridge_tables", "warm_cli")
     async def test_gaia_bridge_rm_removes_the_server_from_the_cloud(
@@ -664,8 +664,8 @@ class TestDeviceServerRemoval:
 
             deleted = await owner.delete(f"/api/v1/integrations/custom/{integration_id}")
             assert deleted.status_code == 200, deleted.text
-            self.chroma_cleanup.assert_awaited_once()
-            assert self.chroma_cleanup.await_args.args[0] == integration_id
+            self.catalog_cleanup.assert_awaited_once()
+            assert self.catalog_cleanup.await_args.args[0] == integration_id
             daemon.mark("integration deleted in cloud")
 
             # The cloud drops the server row immediately...

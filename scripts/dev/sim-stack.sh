@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# The one way to run the sim stack: scripted LLM stub, API, ARQ worker and web, with the
+# The one way to run the sim stack: scripted LLM stub, API (which runs the ARQ queues in-process) and web, with the
 # dev auth bypass, on this worktree's own ports, database, Redis and RabbitMQ vhost.
 #
 #   sim-stack.sh up [--no-web] [--no-seed]   start detached; return once every process is ready
-#   sim-stack.sh down [--purge]              stop what `up` started (--purge drops the Mongo database)
+#   sim-stack.sh down [--purge]              stop what `up` started (--purge drops the Postgres database)
 #   sim-stack.sh status                      each process, its pid, port and log
 #   sim-stack.sh logs [name]                 log paths, or the last 100 lines of one
 #
-# Every process gets the same environment, so the worker runs the scripted model and the
-# bypass user exactly as the API does. Each writes its own log under .sim-stack/, and
+# Every process gets the same environment, so the API's queue workers run the scripted model and the
+# bypass user. Each writes its own log under .sim-stack/, and
 # `down` stops only the process trees recorded in .sim-stack/*.pid.
 
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 state_dir="$root/.sim-stack"
-processes=(stub api worker web)
+processes=(stub api web)
 boot_timeout_s=600
 probe_timeout_s=5
 
@@ -23,7 +23,6 @@ ports_of() {
   case "$1" in
     stub) echo "${LLM_STUB_PORT:-9797}" ;;
     api) echo "${API_PORT:-8000}" ;;
-    worker) echo "${ARQ_METRICS_PORT:-9100}" ;;
     web) echo "${WEB_PORT:-3000}" ;;
   esac
 }
@@ -86,7 +85,7 @@ worktree_redis() {
   docker compose -p "gaia-wt$((GAIA_WT_SLOT * 10))" -f "$root/infra/docker/docker-compose.worktree.yml" "$@"
 }
 
-worker_registered() {
+queue_worker_registered() {
   [ -n "$(worktree_redis exec -T redis redis-cli --scan --pattern 'arq:health:*')" ]
 }
 
@@ -127,13 +126,16 @@ cmd_up() {
       exit 1
     fi
   done
-  local wanted=(stub api worker)
+  local wanted=(stub api)
   [ -n "$web" ] && wanted+=(web)
   local port_args=()
   for name in "${wanted[@]}"; do port_args+=("$name=$(ports_of "$name")"); done
   bash "$root/scripts/dev/check-ports.sh" "${port_args[@]}"
 
   bash "$root/scripts/dev/docker-up.sh"
+  # The API draws postmarks and editions with its Chromium shell, which uv does not install.
+  uv run --directory "$root/apps/api" --group backend --group dev \
+    bash "$root/scripts/ci/browser.sh" install-playwright-chromium python
 
   mkdir -p "$state_dir"
   export DEV_AUTH_BYPASS_EMAIL="${DEV_USER:-dev@gaia.local}"
@@ -146,6 +148,9 @@ cmd_up() {
   # A scripted model's traces mean nothing, and exporting them logs an OTEL ERROR per
   # batch whenever the Langfuse host is unreachable; blank is "not configured".
   export LANGFUSE_HOST=""
+  # The keys settings validation needs, when Infisical or apps/api/.env did not give them.
+  # shellcheck source=scripts/ci/lib/fixture-env.sh
+  source "$root/scripts/ci/lib/fixture-env.sh"
   local api="http://localhost:$(ports_of api)"
 
   started=()
@@ -153,27 +158,28 @@ cmd_up() {
   trap 'exit 130' INT TERM
   start stub uv run tools/llm-stub/server.py && started+=(stub)
   start api nx run api:dev --output-style=stream && started+=(api)
-  start worker nx run api:worker --output-style=stream && started+=(worker)
   [ -n "$web" ] && start web nx run web:dev --output-style=stream && started+=(web)
   {
     echo "commit=$(git -C "$root" rev-parse --short HEAD)"
     echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "slot=${GAIA_WT_SLOT:-0} mongo_db=${MONGO_DB_NAME:-GAIA} redis=${REDIS_URL:-shared} vhost=${RABBITMQ_VHOST:-/}"
+    echo "slot=${GAIA_WT_SLOT:-0} postgres_db=${POSTGRES_URL##*/} redis=${REDIS_URL:-shared} vhost=${RABBITMQ_VHOST:-/}"
     echo "user=$DEV_AUTH_BYPASS_EMAIL api=$api web=http://localhost:$(ports_of web) stub=$OPENROUTER_BASE_URL"
   } >"$state_dir/state"
 
   echo "sim stack starting (logs in $state_dir/):"
   wait_for stub "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$LLM_STUB_PORT/health"
-  # /health/ready, not /health: it answers only once Mongo, Postgres, Redis, RabbitMQ and Chroma do.
+  # /health/ready, not /health: it answers only once Postgres, Redis and RabbitMQ do.
   wait_for api "curl -sf --max-time $probe_timeout_s -o /dev/null $api/health/ready"
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
-    wait_for worker worker_registered
+    wait_for 'queue worker' queue_worker_registered
   else
-    echo "  worker started (main checkout: Redis is shared, so its health key cannot be told from another worker's)"
+    echo "  queue worker started with the API (main checkout: Redis is shared, so its health key cannot be told from another process's)"
   fi
   [ -n "$web" ] && wait_for web "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$(ports_of web)/"
   if [ -n "$seed" ]; then
-    SEED_TODOS=0 SEED_CONVERSATIONS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
+    # What the CI sim lanes seed: no postmarks, whose images need a storage bucket a bare
+    # checkout has no keys for.
+    SEED_TODOS=0 SEED_CONVERSATIONS=0 SEED_POSTMARKS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
     echo "  $DEV_AUTH_BYPASS_EMAIL minted with Pro"
   fi
   trap - EXIT INT TERM
@@ -187,11 +193,11 @@ cmd_down() {
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
     worktree_redis down >/dev/null 2>&1
     if [ -n "$purge" ]; then
-      docker exec mongo mongosh --quiet --eval "db.getSiblingDB('$MONGO_DB_NAME').dropDatabase()" >/dev/null
-      echo "dropped Mongo database $MONGO_DB_NAME"
+      docker exec postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"${POSTGRES_URL##*/}\" WITH (FORCE)" >/dev/null
+      echo "dropped Postgres database ${POSTGRES_URL##*/}"
     fi
   elif [ -n "$purge" ]; then
-    echo "ERROR: --purge refuses the main checkout, whose database is the shared GAIA one." >&2
+    echo "ERROR: --purge refuses the main checkout, whose database is the shared one." >&2
     exit 1
   fi
   echo "sim stack down"

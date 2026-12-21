@@ -30,11 +30,10 @@ from app.db.repositories.workflows import workflow_repository
 from app.models.playbook_models import PlaybookDocument
 from app.services.calendar_service import get_calendar_events
 from app.services.system_workflows.definitions import SYSTEM_RECIPES
-from app.services.system_workflows.recipes import RECIPE_AUTHORED_RUN_PREFIX
 from app.services.user_service import get_user_by_id
 from app.services.workflow.playbook.dry_run import DryRun
 from app.services.workflow.playbook.evaluator import PlaybookUser
-from app.services.workflow.playbook.runner import run_playbook
+from app.services.workflow.playbook.runner import ReplayFire, run_playbook
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.attribution import Trigger
@@ -66,12 +65,12 @@ async def _next_event_trigger(user_id: str) -> dict[str, object]:
 
 
 async def _run(args: argparse.Namespace) -> int:
-    boot_process("arq_worker")
+    boot_process()
     user = await get_user_by_id(args.user_id)
     if user is None:
         raise SystemExit(f"no user {args.user_id}")
     playbook_user = PlaybookUser(
-        email=user.email or "",
+        email=user.email,
         name=user.name or "",
         timezone=user.timezone or Timezone.utc().value,
     )
@@ -88,12 +87,10 @@ async def _run(args: argparse.Namespace) -> int:
             workflow_id=workflow.id,
             user_id=args.user_id,
             workflow_hash=workflow_hash(workflow.prompt, workflow.steps),
-            authored_run=f"{RECIPE_AUTHORED_RUN_PREFIX}{key}",
             created_at=now,
             updated_at=now,
             description=body.description,
             steps=body.steps,
-            result_brief=body.result_brief,
         )
         trigger = await _next_event_trigger(args.user_id) if key in _CALENDAR_KEYS else {}
         print(f"== {key} ({workflow.id})\ntrigger: {json.dumps(trigger)}")
@@ -102,7 +99,7 @@ async def _run(args: argparse.Namespace) -> int:
             user=playbook_user,
             conversation_id=f"dry_run_{workflow.id}",
             stream_id=f"dry_run_{workflow.id}",
-            trigger=trigger,
+            fire=ReplayFire(trigger=trigger, instructions=workflow.prompt),
             dry_run=DryRun(),
         )
         for line in result.completed:

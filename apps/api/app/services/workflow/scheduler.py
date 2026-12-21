@@ -10,6 +10,7 @@ from app.db.repositories.workflows import workflow_repository
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
+    EnqueueOutcome,
     ScheduleConfig,
     ScheduledTaskStatus,
     TaskExecutionResult,
@@ -67,12 +68,15 @@ class WorkflowScheduler(BaseSchedulerService):
         """Enqueue a fire on the queue its workflow declares, and the work it starts ahead of itself."""
         workflow = await workflow_repository.get(task_id)
         behaviour = behaviour_of(workflow.system_workflow_key if workflow else None)
-        if not await self._enqueue_on(task_id, scheduled_at, behaviour.queue):
-            return False
+        outcome = await self._enqueue_on(task_id, scheduled_at, behaviour.queue)
         # The fire just went out on this pool, so it is set whenever there is work ahead.
-        if behaviour.run_ahead is not None and self.arq_pool is not None:
+        if (
+            outcome is EnqueueOutcome.ENQUEUED
+            and behaviour.run_ahead is not None
+            and self.arq_pool is not None
+        ):
             await self._enqueue_run_ahead(self.arq_pool, task_id, scheduled_at, behaviour.run_ahead)
-        return True
+        return outcome.armed
 
     @staticmethod
     async def _enqueue_run_ahead(
@@ -235,7 +239,7 @@ class WorkflowScheduler(BaseSchedulerService):
     async def get_pending_task(self, current_time: datetime) -> list[BaseScheduledTask]:
         """Return recurring (cron) workflows that are due and activated.
 
-        The repeat filter is load-bearing: every Workflow defaults to
+        The cron filter is load-bearing: every Workflow defaults to
         status="scheduled" (even non-cron ones), so without it the recovery
         scan would re-run them every pass. The due-filter itself lives on
         find_pending_before, shared with the reminder scan.
@@ -287,16 +291,13 @@ class WorkflowScheduler(BaseSchedulerService):
             )
             return False
 
-    async def reschedule_workflow(
-        self, workflow_id: str, new_scheduled_at: datetime, repeat: str | None = None
-    ) -> bool:
-        """Reschedule an existing workflow."""
+    async def reschedule_workflow(self, workflow_id: str, new_scheduled_at: datetime) -> bool:
+        """Reschedule an existing workflow to the trigger's new next run."""
         try:
-            # Update the workflow's scheduling fields in database
             db_success = await self.update_task_status(
                 workflow_id,
                 ScheduledTaskStatus.SCHEDULED,
-                TaskRearm(scheduled_at=new_scheduled_at, repeat=repeat),
+                TaskRearm(scheduled_at=new_scheduled_at),
             )
 
             if not db_success:

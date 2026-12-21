@@ -23,6 +23,8 @@ from langgraph.runtime import Runtime
 from langgraph.store.base import BaseStore
 from langgraph.types import StreamWriter
 
+from app.agents.core.outcome_review import WorkRecord
+from app.agents.tools.todo_tools import Todo
 from app.override.langgraph_bigtool.utils import State
 
 
@@ -35,6 +37,8 @@ class GaiaAgentState(AgentState[object], total=False):
     """AgentState plus the graph state keys GAIA's own middleware reads."""
 
     verbatim_message_ids: list[str]
+    todos: list[Todo]
+    work_log: list[WorkRecord]
 
 
 def to_agent_state(state: State) -> GaiaAgentState:
@@ -42,6 +46,10 @@ def to_agent_state(state: State) -> GaiaAgentState:
     agent_state = GaiaAgentState(messages=list(state.get("messages", [])))
     if "verbatim_message_ids" in state:
         agent_state["verbatim_message_ids"] = state["verbatim_message_ids"]
+    if "todos" in state:
+        agent_state["todos"] = state["todos"]
+    if "work_log" in state:
+        agent_state["work_log"] = state["work_log"]
     jump_to = state.get("jump_to")
     if jump_to in {"tools", "model", "end"}:
         agent_state["jump_to"] = jump_to

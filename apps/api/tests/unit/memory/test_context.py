@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.db.repositories.users import user_repository
-from app.memory import context, pg_store, user_time, vector_index
-from app.models.memory_db_models import MemoryEpisode
+from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry
+from app.memory import context, pg_store, user_time
 
 USER = "user-1"
 
@@ -23,7 +23,8 @@ def make_episode(
     entries: list[dict[str, str]] | None = None,
     summary: str | None = None,
 ) -> MemoryEpisode:
-    return MemoryEpisode(user_id=USER, date=day, entries=entries or [], summary=summary)
+    lines = [MemoryEpisodeEntry(source="", **line) for line in entries or []]
+    return MemoryEpisode(user_id=USER, date=day, entries=lines, summary=summary)
 
 
 @pytest.fixture
@@ -137,15 +138,13 @@ class TestAboutTheUser:
 
 
 @pytest.mark.unit
-async def test_invalidating_a_users_memory_caches_also_marks_their_vectors_changed() -> None:
-    """Every memory mutation goes through here; a missed bump serves stale held vectors."""
+async def test_invalidating_a_users_memory_caches_clears_recall_and_core_context() -> None:
+    """Every memory mutation goes through here; a missed clear serves stale recall."""
     with (
         patch("app.memory.context.invalidate_recall_cache", new=AsyncMock()) as recall,
         patch.object(context, "invalidate_core_context", new=AsyncMock()) as core,
-        patch.object(vector_index, "bump_version", new=AsyncMock()) as bump,
     ):
         await context.invalidate_user_memory_caches("u1")
 
     recall.assert_awaited_once_with("u1")
     core.assert_awaited_once_with("u1")
-    bump.assert_awaited_once_with("u1")

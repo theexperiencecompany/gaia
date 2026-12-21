@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 
 import pytest
 
@@ -80,19 +82,108 @@ def test_flags_and_unresolvable_args_pass_through_unchanged(
     assert argv == [*PYTEST_PREFIX, *args]
 
 
-def test_a_path_outside_apps_api_still_runs_under_its_pytest_config(tmp_path: Path) -> None:
+def test_a_path_outside_apps_api_still_runs_under_its_pytest_config() -> None:
     """Regression: a scripts/ path moved pytest's rootdir off apps/api, so asyncio_mode=auto was lost."""
-    probe = tmp_path / "test_probe.py"
-    # An unmarked async test is only run in apps/api/pytest.ini's asyncio_mode=auto.
-    probe.write_text("async def test_runs_under_auto_mode() -> None:\n    assert True\n")
-    env = {**os.environ, "MISE_ORIGINAL_CWD": str(REPO_ROOT)}
+    # pytest scans every parent of a path outside its rootdir: under a shared /tmp that
+    # hit another runner's unreadable lock file, so the probe lives in the checkout.
+    probe_dir = Path(tempfile.mkdtemp(dir=SCRIPT.parent / "tests"))
+    try:
+        probe = probe_dir / "test_probe.py"
+        # An unmarked async test is only run in apps/api/pytest.ini's asyncio_mode=auto.
+        probe.write_text("async def test_runs_under_auto_mode() -> None:\n    assert True\n")
+        env = {**os.environ, "MISE_ORIGINAL_CWD": str(REPO_ROOT)}
+        done = subprocess.run(
+            ["bash", str(SCRIPT), str(probe), "-p", "no:cacheprovider"],
+            cwd=REPO_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        shutil.rmtree(probe_dir)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "1 passed" in done.stdout
+
+
+def test_a_mise_shim_is_bypassed_for_the_real_uv(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Regression: the uv shim re-applied .env.worktree over test-services' endpoints (2026-12-03)."""
+    root = tmp_path_factory.mktemp("tools")
+    shims = root / "relocated-shims"
+    shims.mkdir()
+    real = root / "real-uv"
+    log = root / "uv.log"
+    real.write_text(f"#!/bin/sh\necho real > {log}\n")
+    (root / "bin").mkdir()
+    mise = root / "bin" / "mise"
+    mise.write_text(f'#!/bin/sh\n[ "$1 $2" = "which uv" ] && echo {real} || echo shim > {log}\n')
+    (shims / "uv").symlink_to(mise)
+    for script in (real, mise):
+        script.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{shims}{os.pathsep}{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
+        "MISE_ORIGINAL_CWD": str(REPO_ROOT),
+    }
+
+    subprocess.run(["bash", str(SCRIPT), "-q"], cwd=REPO_ROOT, env=env, check=True)
+
+    assert log.read_text().strip() == "real"
+
+
+def test_a_db_migration_test_runs_with_its_conftest_and_extras() -> None:
+    """Regression: tools/db-migration's conftest imports tests.offline_env and faker, which test:one could not see."""
+    env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    env["MISE_ORIGINAL_CWD"] = str(REPO_ROOT)
     done = subprocess.run(
-        ["bash", str(SCRIPT), str(probe), "-p", "no:cacheprovider"],
+        [
+            "bash",
+            str(SCRIPT),
+            "tools/db-migration/tests/test_deploy_steps.py",
+            "-p",
+            "no:cacheprovider",
+        ],
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "1 passed" in done.stdout
+    assert done.returncode == 0, (done.stdout + done.stderr)[-1500:]
+    assert " passed" in done.stdout
+
+
+def _uv_calls(args: list[str], tmp_path_factory: pytest.TempPathFactory) -> list[str]:
+    """Run the script with a uv that logs each call's argv on one line; return the lines."""
+    bin_dir = tmp_path_factory.mktemp("bin")
+    log = bin_dir / "uv.log"
+    uv = bin_dir / "uv"
+    uv.write_text(f'#!/bin/sh\necho "$*" >> {log}\n')
+    uv.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "MISE_ORIGINAL_CWD": str(REPO_ROOT),
+    }
+    subprocess.run(["bash", str(SCRIPT), *args], cwd=REPO_ROOT, env=env, check=True)
+    return log.read_text().splitlines()
+
+
+def test_a_render_test_gets_the_chromium_shell_ci_installs_first(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Regression: on a fresh Mac every render test failed with "Executable doesn't exist"."""
+    calls = _uv_calls(["apps/api/tests/integration/render"], tmp_path_factory)
+    browser = REPO_ROOT / "scripts/ci/browser.sh"
+    assert (
+        calls[0]
+        == f"run --group backend --group dev bash {browser} install-playwright-chromium python"
+    )
+    assert calls[1].startswith("run --group backend --group dev pytest")
+    assert len(calls) == 2
+
+
+def test_other_tests_install_no_browser(tmp_path_factory: pytest.TempPathFactory) -> None:
+    calls = _uv_calls(["apps/api/tests/conftest.py"], tmp_path_factory)
+    assert len(calls) == 1
+    assert calls[0].startswith("run --group backend --group dev pytest")

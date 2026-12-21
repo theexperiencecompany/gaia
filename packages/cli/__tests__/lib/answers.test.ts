@@ -91,7 +91,7 @@ describe("createUpAnswerResolver precedence", () => {
     );
     // Infra vars never reach the chain — they're answered as skip because
     // runEnvSetup pre-applies INFRASTRUCTURE_DEFAULTS before prompting.
-    expect(resolve.env_var?.({ varName: "MONGO_DB" })).toBe("");
+    expect(resolve.env_var?.({ varName: "REDIS_URL" })).toBe("");
   });
 
   it("answers flow-control prompt ids so up never blocks", () => {
@@ -119,10 +119,10 @@ describe("createUpAnswerResolver precedence", () => {
   });
 
   it("does not throw for schema-required vars that resolve from defaults", () => {
-    // MONGO_DB is the only schema-required family today and always resolves
+    // POSTGRES_URL is schema-required and always resolves
     // at the defaults layer — never throws, even non-interactively.
     const resolve = makeResolver({ interactive: false });
-    expect(() => resolve.env_var?.({ varName: "MONGO_DB" })).not.toThrow();
+    expect(() => resolve.env_var?.({ varName: "POSTGRES_URL" })).not.toThrow();
   });
 });
 

@@ -46,15 +46,12 @@ _TRANSPORT_FAULTS: tuple[tuple[type[BaseException], str], ...] = (
 
 # Faults arriving as a generic exception type (usually RuntimeError), matched
 # by message and anchored to a real raise in app/db (postgresql.py:147,
-# chromadb.py:44/50/285, rabbitmq.py:85); none is invented or agent-emitted.
+# rabbitmq.py:85); none is invented or agent-emitted.
 _FAULT_SIGNATURES: tuple[tuple[str, str], ...] = (
     ("postgresql engine not available", "postgres"),
     ("the database system is shutting down", "postgres"),
     ("the database system is starting up", "postgres"),
     ("connection to server at", "postgres"),
-    ("chromadb client not initialized", "chroma"),
-    ("chromadb client could not be initialized", "chroma"),
-    ("chromadb connection failed", "chroma"),
     ("failed to establish rabbitmq connection", "rabbitmq"),
     ("all connection attempts failed", "api"),
     ("server disconnected without sending a response", "api"),
@@ -101,7 +98,7 @@ def confirmed_down(fault: Fault) -> bool:
     A transport exception's type can't say which peer dropped: it once
     killed three healthy LongMemEval runs (a CDN hiccup mislabeled as our
     API). So the accused backend is probed before abort; signature-matched
-    faults (Postgres, Chroma) are not second-guessed.
+    faults (Postgres) are not second-guessed.
     """
     if fault.backend != "api":
         return True

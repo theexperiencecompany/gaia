@@ -22,7 +22,6 @@ from uuid import uuid4
 from langchain_core.messages import AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
-from redis.asyncio.client import Pipeline
 from redis.exceptions import ResponseError
 
 from app.agents.core.background.executor_queue import decode_raw_item
@@ -44,6 +43,7 @@ class _StoredInboxEntry(TypedDict):
     id: str
     text: str
     tag: NotRequired[str]
+    continues: NotRequired[str]
 
 
 def decide_drain(entries: list[InboxEntry], messages: list[AnyMessage]) -> InboxDrain:
@@ -57,6 +57,11 @@ def decide_drain(entries: list[InboxEntry], messages: list[AnyMessage]) -> Inbox
     inject = [entry for entry in entries if entry.id not in committed]
     retire = [entry for entry in entries if entry.id in committed]
     return InboxDrain(inject=inject, retire=retire)
+
+
+def continues_unread(entries: list[InboxEntry], messages: list[AnyMessage], task_id: str) -> bool:
+    """Return whether an entry continuing task_id waits in entries that the thread never received."""
+    return any(entry.continues == task_id for entry in decide_drain(entries, messages).inject)
 
 
 def as_interjection(entry: InboxEntry) -> HumanMessage:
@@ -95,20 +100,19 @@ class RedisInbox:
     def _encode(entry: InboxEntry) -> str:
         """Encode deterministically so retire can remove the exact value append wrote."""
         stored: _StoredInboxEntry = {"id": entry.id, "text": entry.text, "tag": entry.tag.value}
+        if entry.continues is not None:
+            stored["continues"] = entry.continues
         return json.dumps(stored, sort_keys=True)
 
-    async def append(self, entry_id: str, text: str, tag: AgentTag | None = None) -> InboxEntry:
+    async def append(
+        self, entry_id: str, text: str, tag: AgentTag | None = None, *, continues: str | None = None
+    ) -> InboxEntry:
         """Add pending work for whichever run reads this channel next."""
-        entry = InboxEntry(id=entry_id, text=text, tag=tag or self.default_tag)
+        entry = InboxEntry(id=entry_id, text=text, tag=tag or self.default_tag, continues=continues)
         if redis_cache.client:
             await redis_cache.client.rpush(self._key, self._encode(entry))
             await redis_cache.client.expire(self._key, self.ttl)
         return entry
-
-    def stage_append(self, pipe: Pipeline, entry: InboxEntry) -> None:
-        """Queue the same append on pipe, for a write the entry must land with or not at all."""
-        pipe.rpush(self._key, self._encode(entry))
-        pipe.expire(self._key, self.ttl)
 
     async def read(self) -> list[InboxEntry]:
         """Every pending entry, oldest first. Does not remove anything."""
@@ -189,17 +193,21 @@ class ExecutorInbox(RedisInbox):
             entries.append(await self.append(str(uuid4()), message))
         return entries
 
-    async def discard(self, entry_ids: set[str]) -> list[str]:
-        """Drop the named entries; return the ids actually removed.
+    async def discard(self, task_ids: set[str]) -> list[str]:
+        """Drop the entries these tasks own, queued as them or continuing them; return the queued task ids removed.
 
-        Entry ids are the task_id the dispatching tool minted, so a user
-        cancelling "that second thing I asked for" reaches work still pending
-        here as well as work already running.
+        An entry's id is the task_id the dispatching tool minted; an approval's decision
+        continues the task that asked it, so it goes with that task too.
         """
-        removed = [entry for entry in await self.read() if entry.id in entry_ids]
+        removed = [
+            entry
+            for entry in await self.read()
+            if entry.id in task_ids or entry.continues in task_ids
+        ]
         for entry in removed:
             await self.retire(entry)
-        return [entry.id for entry in removed]
+        log.set(inbox_continuations_dropped=sum(entry.id not in task_ids for entry in removed))
+        return [entry.id for entry in removed if entry.id in task_ids]
 
 
 def _decode(raw: bytes | memoryview | str) -> InboxEntry | None:
@@ -216,6 +224,7 @@ def _decode(raw: bytes | memoryview | str) -> InboxEntry | None:
             id=payload["id"],
             text=payload["text"],
             tag=AgentTag(payload.get("tag", AgentTag.USER_INTERJECTION)),
+            continues=payload.get("continues"),
         )
     except (json.JSONDecodeError, KeyError, TypeError, ValueError):
         log.warning(f"{LogTag.AGENT} Discarding unreadable executor inbox entry")
@@ -256,13 +265,16 @@ async def drain_inbox_hook(state: State, config: RunnableConfig, store: BaseStor
     """Pre-model hook: pull pending work into the run that is already going.
 
     Runs before every executor model call, so work handed over mid-run lands on
-    the next reasoning step rather than the next run.
+    the next reasoning step rather than the next run. A winding-down call has no
+    tools to act on work with, so it leaves the work pending for the run that carries it.
     """
     try:
         # conversation_id, never thread_id: the executor graph runs on the WRAPPED
         # thread (executor_<conversation>), so keying the inbox on thread_id builds
         # executor:inbox:executor_<conv> and silently never matches call_executor.
         configurable: AgentConfigurable = agent_configurable(config)
+        if configurable.get("winding_down"):
+            return state
         conversation_id = configurable.get("conversation_id")
         if not conversation_id:
             log.warning(f"{LogTag.AGENT} drain_inbox_hook: run carries no conversation_id")

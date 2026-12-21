@@ -16,6 +16,7 @@ interface CopyButtonProps {
   className?: string;
   copied?: boolean; // Optional external copied state
   onCopy?: () => void; // Optional external copy handler
+  onCopied?: () => void; // Called once the built-in copy has succeeded
 }
 
 export default function CopyButton({
@@ -25,6 +26,7 @@ export default function CopyButton({
   className = "",
   copied: externalCopied,
   onCopy,
+  onCopied,
 }: CopyButtonProps) {
   const [internalCopied, setInternalCopied] = useState(false);
 
@@ -38,6 +40,7 @@ export default function CopyButton({
     } else {
       // Otherwise use internal logic
       if (!(await copyWithFeedback(textToCopy))) return;
+      onCopied?.();
       setInternalCopied(true);
       setTimeout(() => setInternalCopied(false), 2000);
     }

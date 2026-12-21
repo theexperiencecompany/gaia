@@ -1,32 +1,14 @@
-"""Deep-link notification actions for todos.
+"""The todos deep link a message GAIA writes about todos carries as its button.
 
-Extracted from the maintenance-sweep worker once trigger dispatch needed the same
-link: a service importing a worker task module is an import cycle waiting to
-happen, and the redirect shape has to stay identical or the two surfaces drift
-into two different "View todo" behaviours.
+Shared by the maintenance sweep and trigger dispatch, so both open a todo the same way.
 """
 
-from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    RedirectConfig,
-)
+from app.constants.notifications import LinkPurpose
+from app.models.tell_models import TellLink
 
 
-def todo_redirect_action(label: str, todo_id: str | None) -> NotificationAction:
-    """Build a primary REDIRECT action to the todos page.
-
-    Deep-links the specific todo via ?todoId when one is given (single-item
-    notifications), otherwise lands on the todos list (multi-item digest).
-    """
-    url = f"/todos?todoId={todo_id}" if todo_id else "/todos"
-    return NotificationAction(
-        type=ActionType.REDIRECT,
-        label=label,
-        style=ActionStyle.PRIMARY,
-        config=ActionConfig(
-            redirect=RedirectConfig(url=url, open_in_new_tab=False, close_notification=True)
-        ),
-    )
+def todo_link(todo_id: str | None) -> TellLink:
+    """Link one todo's page, or the todo list when the message is about several."""
+    if todo_id is None:
+        return TellLink(purpose=LinkPurpose.OPEN_TODOS, url="/todos")
+    return TellLink(purpose=LinkPurpose.OPEN_TODO, url=f"/todos?todoId={todo_id}")

@@ -6,9 +6,11 @@ URL flows through the resolved provider config into init_openrouter_llm;
 production is protected by the boot guard, not by a silent client-side drop.
 """
 
+from pathlib import Path
 import re
 from types import SimpleNamespace
 
+from dotenv import dotenv_values
 from pydantic import SecretStr, ValidationError
 import pytest
 
@@ -20,6 +22,7 @@ from app.config.settings import MIN_LINK_CONTENT_SIGNING_KEY_LENGTH, Settings, g
 from app.config.settings_validator import settings_validator
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.llm import (
+    AGENT_REASONING,
     DEFAULT_LLM_TEMPERATURE,
     DEFAULT_MAX_TOKENS,
     DEV_LLM_MAX_OUTPUT_TOKENS,
@@ -27,7 +30,6 @@ from app.constants.llm import (
     OPENROUTER_DEV_APP_TITLE,
     OPENROUTER_DEV_APP_URL,
     OPENROUTER_MAX_OUTPUT_TOKENS,
-    OPENROUTER_REASONING,
     DevLLMApi,
     LLMProviderName,
 )
@@ -35,6 +37,7 @@ from app.constants.log_tags import LogTag
 from app.constants.providers import LLM_MODEL_PROFILES
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
 from shared.py.wide_events import log
+from tests.helpers import required_settings_stubs
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +56,7 @@ DEV_OVERRIDE_VARS = (
     "OPENROUTER_BASE_URL",
     "GAIA_SIM_MODE",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
+    "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
     "OBSCURA_ALLOW_PRIVATE_NETWORK",
     "BROWSER_HOST_TEST_CA_FILE",
@@ -104,17 +108,24 @@ def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):
     )
 
 
-def test_composio_overrides_refuse_production_and_say_why(monkeypatch):
+@pytest.mark.parametrize(
+    ("env_var", "value"),
+    [
+        ("COMPOSIO_AUTH_CONFIG_OVERRIDES", '{"gmail": "ac_dev"}'),
+        ("COMPOSIO_MCP_SERVER_OVERRIDES", '{"yelp": "srv_dev"}'),
+    ],
+)
+def test_composio_overrides_refuse_production_and_say_why(monkeypatch, env_var, value):
     monkeypatch.setenv("ENV", "production")
     for var in DEV_OVERRIDE_VARS:
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("COMPOSIO_AUTH_CONFIG_OVERRIDES", '{"gmail": "ac_dev"}')
+    monkeypatch.setenv(env_var, value)
 
     with pytest.raises(RuntimeError) as exc:
         get_settings()
 
     assert str(exc.value) == (
-        "COMPOSIO_AUTH_CONFIG_OVERRIDES is set but ENV=production — "
+        f"{env_var} is set but ENV=production — "
         "it points integrations at a non-production Composio project."
     )
 
@@ -232,15 +243,14 @@ def test_init_openrouter_base_url_enforcement_is_the_boot_guard(monkeypatch):
     assert captured["base_url"] == "http://localhost:9797"
 
 
+#: A required key's stand-in, long enough for every key with a minimum length (a signing secret).
 def _prod_settings(**overrides):
     """Build production settings with every required key stubbed.
 
     Direct construction (not get_settings()) so the test exercises only the
     validators — no ambient .env, no missing-key noise.
     """
-    dummies: dict[str, object] = {"ENV": DeploymentKind.PRODUCTION}
-    for name in required_keys(baseline_profile(DeploymentKind.PRODUCTION)):
-        dummies[name] = 0 if Settings.model_fields[name].annotation == int | None else "x"
+    dummies = required_settings_stubs(DeploymentKind.PRODUCTION)
     dummies.update(overrides)
     return Settings(**dummies)
 
@@ -336,10 +346,12 @@ def test_an_explicit_selfhost_short_link_base_wins(monkeypatch) -> None:
     assert settings_obj.SHORTLINK_BASE_URL == "https://go.example.org"
 
 
-def test_production_sends_brief_email_from_the_heygaia_domain(monkeypatch) -> None:
+@pytest.mark.regression
+def test_production_sends_brief_email_as_gaia_from_the_heygaia_domain(monkeypatch) -> None:
+    """Regression: a bare address made Gmail list the sender as "brief"."""
     monkeypatch.delenv("EMAIL_FROM", raising=False)
 
-    assert _prod_settings().EMAIL_FROM == "brief@heygaia.io"
+    assert _prod_settings().EMAIL_FROM == "GAIA <brief@heygaia.io>"
 
 
 def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -> None:
@@ -348,7 +360,16 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
 
     settings_obj = _selfhost_settings("local", FRONTEND_URL="https://gaia.example.org:8443/")
 
-    assert settings_obj.EMAIL_FROM == "brief@gaia.example.org"
+    assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
+
+
+def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:
+    monkeypatch.delenv("EMAIL_FROM", raising=False)
+
+    with pytest.raises(ValidationError) as refused:
+        _selfhost_settings("local", FRONTEND_URL="gaia.example.org")
+
+    assert "FRONTEND_URL 'gaia.example.org' names no host to send email from" in str(refused.value)
 
 
 def test_an_explicit_selfhost_sender_wins(monkeypatch) -> None:
@@ -386,6 +407,43 @@ def test_a_blank_sandbox_execute_secret_reads_as_unset():
     assert _prod_settings(SANDBOX_EXECUTE_TOKEN_SECRET="").SANDBOX_EXECUTE_TOKEN_SECRET is None
 
 
+def test_copying_the_env_example_sets_no_comment_as_a_value():
+    """Dotenv reads KEY=  # note as the value "# note": a copied template once set a public takeover secret."""
+    example = dotenv_values(Path(__file__).parents[3] / ".env.example")
+
+    assert {key: value for key, value in example.items() if (value or "").startswith("#")} == {}
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("blank", [None, "", "x" * 31], ids=["unset", "empty", "too-short"])
+def test_a_browser_deployment_without_the_takeover_secret_refuses_to_boot(blank):
+    """A takeover link is minted per handoff, so a missing or short signing secret would only fail mid-conversation, after the browser already ran."""
+    with pytest.raises(
+        RuntimeError,
+        match=(
+            r"BROWSER_TAKEOVER_TOKEN_SECRET must be set \(32\+ characters\) whenever a browser "
+            r"host runs: it signs the live-view takeover links\. Generate one with "
+            r"`openssl rand -hex 32`\."
+        ),
+    ):
+        _prod_settings(BROWSER_TAKEOVER_TOKEN_SECRET=blank)
+
+
+@pytest.mark.regression
+def test_the_retired_fallback_host_name_refuses_to_boot(monkeypatch):
+    """Regression: prod kept setting the old name after the rename and silently lost its Fortress host."""
+    monkeypatch.setenv("BROWSER_FALLBACK_HOST_URL", "http://browser-host-fallback:8931")
+
+    with pytest.raises(RuntimeError, match="BROWSER_CHROME_HOST_URL"):
+        _prod_settings()
+
+
+def test_a_selfhost_without_a_browser_boots_without_the_takeover_secret(monkeypatch):
+    monkeypatch.delenv("BROWSER_TAKEOVER_TOKEN_SECRET")
+
+    assert _selfhost_settings("local").BROWSER_TAKEOVER_TOKEN_SECRET is None
+
+
 def test_init_openrouter_llm_pins_context_window_profile(monkeypatch):
     """Every chat LLM must carry its context-window profile: fractional-token middleware reads it at graph build and raises otherwise."""
     captured: dict[str, object] = {}
@@ -404,7 +462,7 @@ def test_init_openrouter_llm_pins_context_window_profile(monkeypatch):
     assert captured["app_url"] == OPENROUTER_DEV_APP_URL
     assert captured["app_title"] == OPENROUTER_DEV_APP_TITLE
     assert captured["app_categories"] == OPENROUTER_APP_CATEGORIES
-    assert captured["reasoning"] == OPENROUTER_REASONING
+    assert captured["reasoning"] == AGENT_REASONING
     assert captured["streaming"] is True
     assert captured["stream_usage"] is True
     assert llm.profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
@@ -526,14 +584,16 @@ def test_production_boots_with_only_the_datastores_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Master warned and booted on a missing production key; refusing would take
-    # GAIA Cloud down on deploy for one unset integration id.
+    # GAIA Cloud down on deploy for one unset integration id. The takeover secret is the
+    # one exception: its absence breaks every browser handoff, so it refuses (tested below).
     _clear_required_env(monkeypatch, DeploymentKind.PRODUCTION)
 
     settings_obj = Settings(
         ENV=DeploymentKind.PRODUCTION,
         AUTH_MODE="workos",
-        MONGO_DB="mongodb://mongo:27017",
+        POSTGRES_URL="postgresql://postgres:5432/gaia",
         REDIS_URL="redis://redis:6379",
+        BROWSER_TAKEOVER_TOKEN_SECRET="x" * 32,
     )
 
     assert settings_obj.deployment.kind is DeploymentKind.PRODUCTION
@@ -545,10 +605,10 @@ def test_selfhost_refuses_to_boot_without_its_infrastructure(
 ) -> None:
     _clear_required_env(monkeypatch, DeploymentKind.SELFHOST)
 
-    with pytest.raises(RuntimeError, match="POSTGRES_URL"):
+    with pytest.raises(RuntimeError, match="RABBITMQ_URL"):
         Settings(
             ENV=DeploymentKind.SELFHOST,
-            MONGO_DB="mongodb://mongo:27017",
+            POSTGRES_URL="postgresql://postgres:5432/gaia",
             REDIS_URL="redis://redis:6379",
         )
 
@@ -587,7 +647,7 @@ def test_selfhost_keeps_an_explicit_workos_sign_in() -> None:
 
 
 def test_selfhost_names_every_missing_key_in_one_refusal() -> None:
-    # The keys that may be left unset; MONGO_DB and REDIS_URL fail type validation first.
+    # The keys that may be left unset; POSTGRES_URL and REDIS_URL fail type validation first.
     unsettable = sorted(
         name
         for name in required_keys(baseline_profile(DeploymentKind.SELFHOST))
@@ -623,7 +683,7 @@ def test_only_development_routes_slack_through_the_localhost_proxy(
         settings_obj = Settings(
             ENV=env,
             HOST="https://gaia.example.com",
-            MONGO_DB="mongodb://mongo:27017",
+            POSTGRES_URL="postgresql://postgres:5432/gaia",
             REDIS_URL="redis://redis:6379",
         )
 
@@ -633,13 +693,13 @@ def test_only_development_routes_slack_through_the_localhost_proxy(
 def test_boot_judges_the_configuration_against_its_own_deployment(monkeypatch) -> None:
     monkeypatch.setenv("ENV", "development")
     monkeypatch.setenv("SHOW_MISSING_KEY_WARNINGS", "true")
-    monkeypatch.setenv("MONGO_DB", "mongodb://localhost:27017/gaia")
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://localhost:5432/gaia")
 
     settings_obj = get_settings()
 
     assert settings_validator.show_warnings is True
     assert settings_validator.profile == settings_obj.deployment
-    assert "MongoDB Connection" not in {
+    assert "PostgreSQL Connection" not in {
         group.name for group, _ in settings_validator.missing_groups
     }
 

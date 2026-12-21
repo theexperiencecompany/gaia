@@ -20,6 +20,7 @@ from langchain_core.messages import ToolCall
 from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
+from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import (
     HIL_JUDGE_MAX_ARGS_CHARS,
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
@@ -29,6 +30,7 @@ from app.constants.hil import (
     HIL_JUDGE_NONCE_BYTES,
 )
 from app.models.agent_models import AgentConfigurable, runtime_configurable
+from app.models.hil_models import ApprovalDescription
 from app.utils.general_utils import clip_text
 
 
@@ -55,8 +57,8 @@ class GatedApproval:
     conversation_id: str
     tool_call: GatedCall
     summary: str
-    #: What a single-action prompt asks, the sentence a chat app shows the user.
-    question: str
+    #: The call in plain words, the facts GAIA writes the ask from.
+    description: ApprovalDescription
     integration_name: str | None
 
 
@@ -125,6 +127,11 @@ def unpack_tool_call(request: ToolCallRequest) -> GatedCall:
         account=execute_call_note(raw.name, raw.args, "account"),
         amends=execute_call_note(raw.name, raw.args, "amends"),
     )
+
+
+def is_proxied(request: ToolCallRequest) -> bool:
+    """Whether the call rides the execute proxy, so request.tool is the proxy and not the tool it runs."""
+    return raw_tool_call(request).name == EXECUTE_TOOL_NAME
 
 
 def tool_of(request: ToolCallRequest) -> BaseTool | None:

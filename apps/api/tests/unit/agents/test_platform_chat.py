@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+import pickle
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,7 +16,7 @@ from app.constants.notifications import (
 )
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.bot_service import BotService
@@ -25,11 +26,11 @@ from app.utils.redis_utils import RedisPoolManager
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 
 USER = AuthenticatedUser(user_id="user-1", email="u@gaia.local")
-CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7", basis="priority")
+CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7")
 TEXT = f"Invoice overdue.{NEW_MESSAGE_BREAKER}Chase them?"
 NOON_UTC = datetime(2026, 10, 14, 12, 0, tzinfo=UTC)
 NIGHT_UTC = datetime(2026, 10, 14, 23, 30, tzinfo=UTC)
-AWAKE_USER = UserDocument(timezone="UTC")
+AWAKE_USER = UserDocument(email="user@example.com", timezone="UTC")
 POOL = MagicMock(name="arq-pool")
 IMAGE_URL = "https://cdn.test/brief.png"
 
@@ -51,7 +52,9 @@ class _Posted:
         return entry
 
 
-async def _post(text: str = TEXT, image_url: str | None = None) -> _Posted:
+async def _post(
+    text: str = TEXT, image_url: str | None = None, links: tuple[NoticeLink, ...] = ()
+) -> _Posted:
     session = AsyncMock(return_value="dm-conv")
     accept = AsyncMock()
     ports = MagicMock()
@@ -72,6 +75,7 @@ async def _post(text: str = TEXT, image_url: str | None = None) -> _Posted:
                 origin="notification from ai_agent",
                 message_class=ProactiveMessageClass.ROUTINE,
                 image_url=image_url,
+                links=links,
             ),
         )
     return _Posted(session, accept, ports, returned)
@@ -98,6 +102,26 @@ async def test_it_is_logged_as_one_notice_keyed_by_the_callers_id() -> None:
     assert posted.notice == Notice(
         id="notice:n-1", text=TEXT, origin="notification from ai_agent", image_url=None
     )
+
+
+async def test_its_links_ride_on_the_notice_as_buttons_outside_the_text() -> None:
+    link = NoticeLink(label="Open in GAIA", url="https://app.test/c/1")
+    posted = await _post(links=(link,))
+
+    assert (posted.notice.text, posted.notice.links) == (TEXT, (link,))
+
+
+def test_a_deferred_message_queued_before_links_existed_unpickles_with_no_links() -> None:
+    queued = platform_chat.ProactiveMessage(
+        notice_id="n-1", text=TEXT, origin="test", message_class=ProactiveMessageClass.ROUTINE
+    )
+    state = queued.__getstate__()
+    state["__dict__"] = {k: v for k, v in state["__dict__"].items() if k != "links"}
+    restored = platform_chat.ProactiveMessage.__new__(platform_chat.ProactiveMessage)
+    restored.__setstate__(state)
+
+    assert restored.links == ()
+    assert pickle.loads(pickle.dumps(queued)) == queued
 
 
 async def test_nothing_to_send_is_skipped_and_logs_nothing() -> None:
@@ -181,7 +205,6 @@ class TestQuietHours:
             user_id="user-1",
             source=ConversationSource.TELEGRAM,
             platform_user_id="tg-7",
-            basis="priority",
             message=platform_chat.ProactiveMessage(
                 notice_id="notice:n-1",
                 text=TEXT,
@@ -205,6 +228,7 @@ class TestQuietHours:
     async def test_the_users_own_window_and_clock_decide(self) -> None:
         # 12:00 UTC is 17:30 in Kolkata, inside a 17-19 window that ends 13:30 UTC.
         user = UserDocument(
+            email="user@example.com",
             timezone="Asia/Kolkata",
             quiet_hours=QuietHours(enabled=True, start_hour=17, end_hour=19),
         )
@@ -231,9 +255,19 @@ class TestQuietHours:
         publish.assert_awaited_once()
         enqueue.assert_not_awaited()
 
+    async def test_an_ask_that_lapses_in_minutes_is_sent_inside_the_window(self) -> None:
+        """A browser step held until morning would time out before the user saw it."""
+        result, enqueue, publish = await self._post_at(NIGHT_UTC, ProactiveMessageClass.EXPIRING)
+
+        assert result is OutboundResult.PUBLISHED
+        publish.assert_awaited_once()
+        enqueue.assert_not_awaited()
+
     async def test_switched_off_quiet_hours_hold_nothing(self) -> None:
         user = UserDocument(
-            timezone="UTC", quiet_hours=QuietHours(enabled=False, start_hour=22, end_hour=8)
+            email="user@example.com",
+            timezone="UTC",
+            quiet_hours=QuietHours(enabled=False, start_hour=22, end_hour=8),
         )
         result, enqueue, _ = await self._post_at(NIGHT_UTC, ProactiveMessageClass.ROUTINE, user)
 
@@ -261,7 +295,9 @@ class TestQuietHours:
             NIGHT_UTC, ProactiveMessageClass.ROUTINE, text="Rent is due."
         )
         moved_window = UserDocument(
-            timezone="UTC", quiet_hours=QuietHours(enabled=True, start_hour=22, end_hour=9)
+            email="user@example.com",
+            timezone="UTC",
+            quiet_hours=QuietHours(enabled=True, start_hour=22, end_hour=9),
         )
         _, other_release, _ = await self._post_at(
             NIGHT_UTC, ProactiveMessageClass.ROUTINE, moved_window

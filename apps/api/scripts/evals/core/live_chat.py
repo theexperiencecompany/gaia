@@ -22,6 +22,7 @@ from uuid import uuid4
 import httpx
 from pydantic import BaseModel
 
+from app.constants.chat import ConversationSource
 from app.models.conversation_frame_models import RetractFrame, StateFrame
 from app.models.conversation_log_models import DisplayState
 from app.models.conversation_screen_models import (
@@ -122,22 +123,31 @@ def card_tool_names(entry: ToolDataEntry, *, include_nested: bool = True) -> lis
 
 
 def called_tools(tool_data: list[ToolDataEntry]) -> list[dict[str, object]]:
-    """Every tool call a tool_calls_data card announced, once per tool_call_id, as name and args."""
+    """Every tool call a tool_calls_data card announced, once per tool_call_id, as name, args and output."""
     calls: list[dict[str, object]] = []
-    seen: set[str] = set()
+    by_id: dict[str, dict[str, object]] = {}
     for entry in tool_data:
         data = entry["data"]
         if entry["tool_name"] != TOOL_CALLS_CARD or not isinstance(data, dict):
             continue
         call_id = data.get("tool_call_id")
-        if isinstance(call_id, str):
-            if call_id in seen:
-                continue
-            seen.add(call_id)
+        existing = by_id.get(call_id) if isinstance(call_id, str) else None
+        if existing is not None:
+            output = data.get("output")
+            if isinstance(output, str) and output:
+                existing["output"] = output
+            continue
         inputs = data.get("inputs")
-        calls.append(
-            {"name": data.get("tool_name"), "args": inputs if isinstance(inputs, dict) else {}}
-        )
+        call: dict[str, object] = {
+            "name": data.get("tool_name"),
+            "args": inputs if isinstance(inputs, dict) else {},
+        }
+        output = data.get("output")
+        if isinstance(output, str):
+            call["output"] = output
+        calls.append(call)
+        if isinstance(call_id, str):
+            by_id[call_id] = call
     return calls
 
 
@@ -393,7 +403,12 @@ async def open_conversation(client: httpx.AsyncClient, api_url: str, description
     conversation_id = str(uuid4())
     response = await client.post(
         f"{api_url}/api/v1/conversations",
-        json={"conversation_id": conversation_id, "description": description},
+        # The harness speaks the web client's wire, so its conversations live on the web surface.
+        json={
+            "conversation_id": conversation_id,
+            "description": description,
+            "source": ConversationSource.WEB,
+        },
         timeout=30.0,
     )
     response.raise_for_status()

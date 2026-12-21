@@ -28,7 +28,6 @@ from app.models.support_models import (
     SupportRateLimitWindow,
     SupportRequestCreate,
     SupportRequestListResponse,
-    SupportRequestSource,
     SupportRequestStatus,
     SupportRequestSubmissionResponse,
     SupportRequestType,
@@ -237,7 +236,6 @@ async def submit_public_support_request(
         user_id=user_id,
         user_email=user_email,
         user_name=request_data.name or (current_user.name if current_user else None),
-        source=SupportRequestSource.PUBLIC_CONTACT_FORM,
     )
     log.set(ticket_id=result.ticket_id, outcome="success")
     return result

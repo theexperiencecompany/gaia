@@ -29,7 +29,7 @@ from types import ModuleType
 from facts import repo_relative
 import pytest
 from routers import collect_router_mounts
-from scan import MapResult, RouteEntry, collect_worker_registry, scan
+from scan import MapResult, RouteEntry, collect_worker_registry, iter_python_files, scan
 from schema import canonical_fields
 from voice import collect_voice_registry
 
@@ -208,6 +208,49 @@ def test_a_boundary_inside_a_nested_helper_is_credited(tmp_path: Path) -> None:
     entry = _by_name(result)["run"]
     assert _status(entry, "wide-event") == "pass"
     assert entry.checks["wide-event"].message == ""
+
+
+_WEBSOCKET_BOUNDARY_SOURCE = """\
+from fastapi import FastAPI, WebSocket
+from shared.py.wide_events import log_context
+
+app = FastAPI()
+
+
+def _ws_event(session_id: str):
+    return log_context("ws", browser={"session_id": session_id})
+
+
+@app.websocket("/live/{session_id}")
+async def live(websocket: WebSocket, session_id: str) -> None:
+    async with _ws_event(session_id):
+        await websocket.accept()
+
+
+@app.websocket("/bare/{session_id}")
+async def bare(websocket: WebSocket, session_id: str) -> None:
+    await websocket.accept()
+
+
+@app.websocket("/foreign/{session_id}")
+async def foreign(websocket: WebSocket, other, session_id: str) -> None:
+    async with other._ws_event(session_id):
+        await websocket.accept()
+
+
+@app.websocket("/unentered/{session_id}")
+async def unentered(websocket: WebSocket, session_id: str) -> None:
+    _ws_event(session_id)
+    await websocket.accept()
+"""
+
+
+def test_a_websocket_whose_boundary_opens_in_a_module_helper_is_credited(tmp_path: Path) -> None:
+    path = _write(tmp_path, "app/ws_boundary.py", _WEBSOCKET_BOUNDARY_SOURCE)
+    entries = _by_name(scan([path], FIELDS, frozenset(), {}, {}))
+    assert _status(entries["live"], "wide-event") == "pass"
+    for name in ("bare", "foreign", "unentered"):
+        assert _status(entries[name], "wide-event") != "pass", name
 
 
 # --------------------------------------------------------------------------- #
@@ -563,3 +606,13 @@ def test_a_waiver_needs_a_reason_or_it_waives_nothing(tmp_path: Path) -> None:
     assert (reasonless.status, reasonless.suppressed) == ("fail", False)
     assert entries["reasonless_handler"].score == 60  # 100 - the wide-event weight
     assert any("no '-- <reason>'" in warning for warning in result.warnings)
+
+
+def test_a_model_check_probe_is_not_a_product_entry_point(tmp_path: Path) -> None:
+    probe = tmp_path / "verification/python-protocols/auth_paywall_gate/probe.py"
+    probe.parent.mkdir(parents=True)
+    probe.write_text(
+        'from fastapi import FastAPI\napp = FastAPI()\n@app.get("/ok")\nasync def ok() -> dict[str, bool]:\n    return {"ok": True}\n'
+    )
+    product = _write(tmp_path, "api/v1/endpoints/ok.py", "x = 1\n")
+    assert iter_python_files([tmp_path]) == [product.resolve()]

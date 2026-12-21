@@ -15,11 +15,11 @@ tests:
         values: '0+50x40'
       - series: 'trigger_gate_decision_total{job="gaia-api",owner="workflow",outcome="run",reason="jev_error"}'
         values: '0+2x40'
-      - series: 'trigger_gate_decision_total{job="arq_worker",owner="todo",outcome="run",reason="jev_timeout"}'
+      - series: 'trigger_gate_decision_total{job="gaia-api",owner="todo",outcome="run",reason="jev_timeout"}'
         values: '0+1x40'
       - series: 'trigger_gate_decision_total{job="gaia-api",owner="workflow",outcome="run",reason="jev_run"}'
         values: '0+4x40'
-      - series: 'trigger_gate_decision_total{job="arq_worker",owner="todo",outcome="skip",reason="jev_skip"}'
+      - series: 'trigger_gate_decision_total{job="gaia-api",owner="todo",outcome="skip",reason="jev_skip"}'
         values: '0+2x40'
     alert_rule_test:
       - eval_time: 30m
@@ -55,9 +55,9 @@ tests:
       # A held or let-through event got an answer; leaving them out would page every night.
       - series: 'trigger_gate_decision_total{job="gaia-api",owner="workflow",outcome="hold",reason="jev_error"}'
         values: '0+2x40'
-      - series: 'trigger_gate_decision_total{job="arq_worker",owner="todo",outcome="hold",reason="jev_can_wait"}'
+      - series: 'trigger_gate_decision_total{job="gaia-api",owner="todo",outcome="hold",reason="jev_can_wait"}'
         values: '0+9x40'
-      - series: 'trigger_gate_decision_total{job="arq_worker",owner="todo",outcome="bypass",reason="jev_urgent"}'
+      - series: 'trigger_gate_decision_total{job="gaia-api",owner="todo",outcome="bypass",reason="jev_urgent"}'
         values: '0+1x40'
     alert_rule_test:
       - eval_time: 30m
