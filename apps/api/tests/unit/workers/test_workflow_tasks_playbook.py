@@ -678,7 +678,7 @@ async def test_a_fallback_that_outlives_its_job_continues_and_is_never_recorded_
     harness.playbook_run = AsyncMock(return_value=_stopped_replay())
     harness.chat = AsyncMock(side_effect=WorkflowRunContinues("execution continues"))
 
-    with patch(f"{MODULE}.notification_service.notify", AsyncMock()) as notify:
+    with patch(f"{MODULE}.tell_user", AsyncMock()) as notify:
         await _fire(harness)
 
     harness.complete_execution.assert_not_awaited()
@@ -694,7 +694,7 @@ async def test_a_fallback_that_raises_still_records_the_replays_calls() -> None:
     harness.chat = AsyncMock(side_effect=RuntimeError("agent exploded"))
 
     with (
-        patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+        patch(f"{MODULE}.tell_user", AsyncMock()),
         pytest.raises(PlaybookFallbackFailed, match="^agent exploded$"),
     ):
         await _fire(harness)
@@ -716,7 +716,7 @@ async def test_a_failed_outcome_write_after_a_replay_still_records_its_calls() -
     harness.record_run_outcome = AsyncMock(side_effect=ConnectionError("database away"))
 
     with (
-        patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+        patch(f"{MODULE}.tell_user", AsyncMock()),
         pytest.raises(PlaybookFallbackFailed, match="^database away$"),
     ):
         await _fire(harness)
@@ -1610,7 +1610,7 @@ class _LockedReplayHarness(_Harness):
             patch(f"{MODULE}.record_work_carried", self.work_started),
             patch(f"{MODULE}.record_work_finished", self.work_finished),
             patch(f"{MODULE}.build_playbook_tool_data", self.cards),
-            patch(f"{MODULE}.notification_service.notify", self.notify),
+            patch(f"{MODULE}.tell_user", self.notify),
             patch(f"{MODULE}.require_owner", self.get_user),
         ]
 
@@ -2607,7 +2607,7 @@ class TestAFailureAfterAReplayIsStillTheWorkflowsOwn:
         harness.chat = AsyncMock(side_effect=RuntimeError("agent exploded"))
 
         with (
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()) as notify,
+            patch(f"{MODULE}.tell_user", AsyncMock()) as notify,
             pytest.raises(PlaybookFallbackFailed, match="^agent exploded$"),
         ):
             await _fire(harness)

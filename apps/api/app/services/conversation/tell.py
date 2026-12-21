@@ -1,46 +1,39 @@
-"""The one way GAIA tells a user something on its own: code hands over facts, the comms voice writes it.
+"""The one way GAIA tells a user something on its own: code hands over facts, and the message is worded from them.
 
-The tell_user job writes the message from the facts and the conversation they come
-from, then sends it through the one notify pipeline. The writer never sees a URL: each link rides on the notification as a button, which every
-surface attaches to the message. A write that fails is retried with backoff for a few
-minutes. If it never succeeds the user gets nothing and the team is alerted: no
-message is ever worded by code.
+tell_queue.tell_user queues the message; this job words it and sends it through the one
+notify pipeline. A fixed event (overdue todo, paused workflow, lost sign-in, a limit) gets
+its one fixed text from app.constants.fixed_messages; anything whose content varies is
+written by the comms voice from the facts and the conversation they come from. Each link
+rides on the notification as a button. A write that fails is retried with backoff for a
+few minutes; if it never succeeds the user gets nothing and the team is alerted.
 """
 
-from app.agents.llm.client import ainvoke_structured, metered_config
-from app.agents.prompts.comms_prompts import tell_prompt
-from app.constants.notifications import LINK_BUTTON_LABELS, TELL_TASK, LinkPurpose
 from app.db.repositories.notifications import notification_repository
-from app.models.message_models import CHAT_TURNS
-from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
-    RedirectConfig,
-)
-from app.models.tell_models import Tell, TellLink, WrittenTell
+from app.models.notification.notification_models import NotificationContent, NotificationRequest
+from app.models.tell_models import Tell, WrittenTell
+from app.services.conversation.fixed_text import fallback_message, fixed_message
 from app.services.conversation.metrics import TellOutcome, count_tell
-from app.services.conversation.runtime import runtime_ports
-from app.services.conversation.turns_before import turns_before
+from app.services.conversation.tell_writer import report_tell_failed, write_tell
+from app.services.notification.link_buttons import link_button
 from app.services.notification_service import notification_service
-from shared.py.wide_events import log
 
 
 class TellNotDelivered(Exception):
     """Every channel a written tell was routed to refused it."""
 
 
-async def write_and_send(tell: Tell) -> TellOutcome:
-    """Write the message from the facts and send it with its links as buttons; raise when the write fails.
+async def write_and_send(tell: Tell, *, fallback: bool = False) -> TellOutcome:
+    """Word the message (a fixed event's fixed text, else GAIA's writer) and send it with its links as buttons.
 
-    A retry resumes the notification an earlier attempt stored instead of writing it again.
-    Counted and returned by what delivery did: reached the user, held for quiet hours, or
-    refused everywhere (terminal: a retry cannot help, each channel already claimed the id).
+    A retry resumes the notification an earlier attempt stored instead of wording it again.
+    Raises when the write fails. Counted and returned by what delivery did: reached the user,
+    held for quiet hours, or refused everywhere (terminal: each channel already claimed the id).
+    With fallback, the asks go in their own words instead of the writer's.
     """
-    notified = await notification_service.notify(await _request(tell))
+    own_words = fallback_message(tell.facts) if fallback else None
+    if fallback and own_words is None:
+        return TellOutcome.FAILED
+    notified = await notification_service.notify(await _request(tell, own_words))
     channels = notified.record.channels
     if any(channel.reached_user for channel in channels):
         count_tell(TellOutcome.SENT)
@@ -52,75 +45,26 @@ async def write_and_send(tell: Tell) -> TellOutcome:
     return TellOutcome.FAILED
 
 
-def report_tell_failed(tell: Tell, cause: BaseException) -> None:
-    """Report, loudly, a message that could not be written: the user gets nothing and the team is alerted."""
-    count_tell(TellOutcome.FAILED)
-    log.error(
-        "tell: the message could not be written and sent; nothing reached the user",
-        tell_id=tell.id,
-        user_id=tell.user_id,
-        conversation_id=tell.conversation_id,
-        facts=[fact.kind for fact in tell.facts],
-        error=str(cause),
-        error_type=type(cause).__name__,
-    )
-
-
-async def _request(tell: Tell) -> NotificationRequest:
-    """Return the notification an earlier attempt stored, else one written now."""
+async def _request(tell: Tell, own_words: WrittenTell | None) -> NotificationRequest:
+    """Return the notification an earlier attempt stored, else one worded now."""
     stored = await notification_repository.get_for_user(tell.id, tell.user_id)
     if stored is not None:
         return stored.original_request
-    written = await _write(tell)
+    written = own_words or fixed_message(tell.facts) or await write_tell(tell)
     return NotificationRequest(
         id=tell.id,
         user_id=tell.user_id,
         source=tell.source,
+        type=tell.type,
+        priority=tell.priority,
         channels=list(tell.channels),
+        conversation_id=tell.conversation_id,
         content=NotificationContent(
             title=written.title,
             body=written.message,
-            actions=[_button(link) for link in tell.links] or None,
+            actions=[link_button(link) for link in tell.links] or None,
         ),
         details=tell.details,
         message=written.message,
         message_class=tell.message_class,
-    )
-
-
-def _button(link: TellLink) -> NotificationAction:
-    """Attach a link as a button under the message; the live browser opens outside the app."""
-    return NotificationAction(
-        type=ActionType.REDIRECT,
-        label=LINK_BUTTON_LABELS[link.purpose],
-        style=ActionStyle.PRIMARY,
-        config=ActionConfig(
-            redirect=RedirectConfig(
-                url=link.url, open_in_new_tab=link.purpose is LinkPurpose.LIVE_BROWSER
-            )
-        ),
-    )
-
-
-async def _write(tell: Tell) -> WrittenTell:
-    """Have the comms voice write the message from the facts."""
-    return await ainvoke_structured(
-        WrittenTell,
-        await _prompt(tell),
-        label=TELL_TASK,
-        config=metered_config(tell.user_id),
-    )
-
-
-async def _prompt(tell: Tell) -> str:
-    """Render the facts, the buttons under the message and the chat they come from for the writer."""
-    log_port = runtime_ports().log
-    state = await log_port.state(tell.conversation_id, tell.user_id)
-    turns = await turns_before(log_port, tell.conversation_id, tell.user_id, state.head + 1)
-    return tell_prompt(
-        facts="\n".join(fact.model_dump_json() for fact in tell.facts),
-        buttons=[LINK_BUTTON_LABELS[link.purpose] for link in tell.links],
-        conversation="\n".join(
-            f"{turn.role}: {turn.content}" for turn in CHAT_TURNS.validate_python(turns)
-        ),
     )

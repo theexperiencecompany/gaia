@@ -112,8 +112,6 @@ class BriefOutcome(StrEnum):
     FAILED = "failed"
 
 
-# Title of the in-app note that releases what was held when no daily brief will carry it.
-HELD_RELEASE_TITLE: Final[str] = "While you were away"
 #: What the lead's section is headed: the composition gives the lead no heading of its own.
 LEAD_HEADING: Final[str] = "First up"
 #: A group code heads (a salvage, a misfit heading) when every item asks one act.
@@ -197,12 +195,9 @@ FREQUENCY_CLAIMS: Final[tuple[str, ...]] = (
     "as always",
     "once again",
 )
-# Voice attempts per brief: one mend of the last brief when its slots fail the facts (the
-# mend shows it what it wrote), then code voices it plainly from its facts (briefing.checked_call).
-MAX_VOICE_ATTEMPTS: Final[int] = 2
-#: The plain voice a brief gets when the model's never holds to its facts.
-PLAIN_BRIEF_HEADLINE: Final[str] = "Your brief"
-PLAIN_BRIEF_EMPTY: Final[str] = "Here is your brief."
+# Voice attempts per run, each mend shown what it wrote and what broke the facts; past the
+# last the run fails, the team is alerted and the run is tried again (briefing.pipeline).
+MAX_VOICE_ATTEMPTS: Final[int] = 3
 
 # The user's own todos due today or overdue the daily brief weighs as candidates.
 DUE_TODO_CANDIDATES_LIMIT: Final[int] = 20
@@ -384,6 +379,9 @@ BRIEF_RUN_LOCK_PREFIX: Final[str] = "briefing:run:"
 BRIEF_RUN_LOCK_LEASE_SECONDS: Final[int] = 60
 BRIEF_RUN_LOCK_RENEW_SECONDS: Final[int] = 20
 BRIEF_RUN_LOCK_MAX_HOLD_SECONDS: Final[int] = 1800
+# A failed run is tried again a few minutes later, inside its lock; 3 tries fit well within the hold.
+BRIEF_RUN_ATTEMPTS: Final[int] = 3
+BRIEF_RUN_RETRY_DELAY_SECONDS: Final[int] = 180
 
 # The workflow execution's summary for each outcome, shown in the run history.
 BRIEFING_RUN_SUMMARIES: Final[dict[BriefingRunOutcome, str]] = {
@@ -437,12 +435,8 @@ BRIEF_TITLES: Final[dict[BriefingKind, str]] = {
     BriefingKind.DAILY: "Your daily brief \u00b7 {when}",
     BriefingKind.WEEKLY: "Your weekly digest \u00b7 {when}",
 }
-#: The greeting every brief's message opens on, by the hour it was written: (from hour, words).
-BRIEF_GREETINGS: Final[tuple[tuple[int, str], ...]] = (
-    (0, "Good morning"),
-    (12, "Good afternoon"),
-    (17, "Good evening"),
-)
+#: The button under a brief that collected a new stamp, which opens the stamps page.
+BRIEF_STAMPS_BUTTON_LABEL: Final[str] = "See your stamps"
 #: The days a weekly digest covers, ending on the Sunday it lands.
 WEEKLY_DIGEST_SPAN_DAYS: Final[int] = 7
 

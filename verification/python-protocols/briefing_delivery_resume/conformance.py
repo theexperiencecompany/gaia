@@ -114,7 +114,7 @@ async def replay(behaviour: Behaviour) -> None:
             "post_brief_message": sending("converse", DeliveryStep.CONVERSATION),
             "_post_to_chat": sending("chat", DeliveryStep.CHAT),
             "resolve_proactive_target": AsyncMock(return_value=target),
-            "delivered_message": MagicMock(return_value="brief text"),
+            "brief_message": MagicMock(return_value="brief text"),
             "persist_draws": AsyncMock(),
             "settle_brief": AsyncMock(),
         }.items():

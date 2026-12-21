@@ -18,6 +18,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
 )
 from app.constants.workflows import WorkflowDelivery
+from app.models.tell_models import RunBlock, RunNotDone, RunSubject
 from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
@@ -260,7 +261,7 @@ class TestTheFireTakesTheBriefingPath:
 
 @pytest.mark.unit
 class TestAFailedBrief:
-    """A failed brief told the user "Workflow Failed: Daily brief" for a workflow they never see."""
+    """A failed brief once told the user its workflow failed, for a workflow they never see."""
 
     async def _fail(
         self, workflow: Workflow, pipelines: _Pipelines, raised: type[Exception]
@@ -270,7 +271,7 @@ class TestAFailedBrief:
         harness.chat.side_effect = RuntimeError("the chat turn broke")
         notify = AsyncMock()
         with (
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             pytest.raises(raised),
         ):
             await _fire(harness, pipelines)
@@ -297,4 +298,10 @@ class TestAFailedBrief:
         )
 
         [call] = notify.await_args_list
-        assert call.args[0].content.title == "Workflow Failed: Daily brief"
+        assert call.args[0].facts == (
+            RunNotDone(
+                subject=RunSubject.WORKFLOW,
+                title="Daily brief",
+                block=RunBlock.FAILED,
+            ),
+        )

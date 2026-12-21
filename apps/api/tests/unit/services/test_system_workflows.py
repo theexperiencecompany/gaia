@@ -17,6 +17,7 @@ from app.constants.briefing import (
     WEEKLY_DIGEST_WORKFLOW_KEY,
 )
 from app.constants.log_tags import LogTag
+from app.constants.notifications import LinkPurpose
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.briefing_state_models import BriefingStateDocument
@@ -24,6 +25,7 @@ from app.models.notification.notification_models import notification_id
 from app.models.payment_models import PlanType
 from app.models.quiet_hours_models import QuietHours
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import TellLink, WorkflowsSetUp
 from app.models.user_models import UserDocument
 from app.models.workflow_models import (
     TriggerConfig,
@@ -311,96 +313,38 @@ async def test_provisioning_stamps_the_profile_timezone_on_schedule_workflows(
 
 class TestNotifyWorkflowsProvisioned:
     @pytest.mark.asyncio
-    @patch(f"{MODULE}.NotificationService")
-    async def test_single_workflow_title(self, mock_notif_cls: MagicMock) -> None:
-        mock_svc = AsyncMock()
-        mock_notif_cls.return_value = mock_svc
-
-        from app.services.system_workflows.provisioner import (
-            _notify_workflows_provisioned,
-        )
-
-        req = _make_workflow_request("Email Digest", "Daily digest of important emails")
-        await _notify_workflows_provisioned("user-1", "Gmail", [req])
-
-        mock_svc.notify.assert_awaited_once()
-        call_args = mock_svc.notify.call_args
-        notification = call_args[0][0]
-        assert "I set up a workflow" in notification.content.title
-        assert "Gmail" in notification.content.title
-
-    @pytest.mark.asyncio
-    @patch(f"{MODULE}.NotificationService")
-    async def test_multiple_workflows_title(self, mock_notif_cls: MagicMock) -> None:
-        mock_svc = AsyncMock()
-        mock_notif_cls.return_value = mock_svc
-
-        from app.services.system_workflows.provisioner import (
-            _notify_workflows_provisioned,
-        )
-
-        req1 = _make_workflow_request("Digest", "desc1")
-        req2 = _make_workflow_request("Sorter", "desc2")
-        await _notify_workflows_provisioned("user-1", "Gmail", [req1, req2])
-
-        notification = mock_svc.notify.call_args[0][0]
-        assert "2 workflows" in notification.content.title
-
-    @pytest.mark.asyncio
-    @patch(f"{MODULE}.NotificationService")
-    async def test_one_set_of_workflows_is_announced_under_one_id_in_any_order(
-        self, mock_notif_cls: MagicMock
+    async def test_gaia_is_told_every_workflow_with_the_workflows_page_as_its_button(
+        self,
     ) -> None:
-        mock_svc = AsyncMock()
-        mock_notif_cls.return_value = mock_svc
-        digest = _make_workflow_request("Digest", "desc1")
-        sorter = _make_workflow_request("Sorter", "desc2")
+        """The user only learns what was switched on from this message, so every workflow is a fact GAIA words."""
+        told = AsyncMock()
+        with patch(f"{MODULE}.tell_user", told):
+            await _notify_workflows_provisioned(
+                "user-1",
+                "Gmail",
+                [
+                    _make_workflow_request("Sorter", "Files your mail"),
+                    _make_workflow_request("Digest", "Daily digest"),
+                ],
+            )
 
-        await _notify_workflows_provisioned("user-1", "Gmail", [sorter, digest])
-
-        notification = mock_svc.notify.call_args[0][0]
-        assert notification.id == notification_id(
+        (tell,) = told.await_args.args
+        assert tell.facts == (
+            WorkflowsSetUp(
+                integration="Gmail",
+                workflows=("Sorter", "Digest"),
+            ),
+        )
+        assert tell.links == (TellLink(purpose=LinkPurpose.OPEN_WORKFLOWS, url="/workflows"),)
+        # One set of workflows is one announcement, in any order.
+        assert tell.id == notification_id(
             "user-1", "system_workflows_provisioned", "Gmail", "Digest,Sorter"
         )
 
     @pytest.mark.asyncio
-    @patch(f"{MODULE}.NotificationService")
-    async def test_the_body_lists_every_workflow_one_per_line_with_its_description(
-        self, mock_notif_cls: MagicMock
-    ) -> None:
-        """The user only learns what was switched on from this body, so each workflow needs its own bulleted line."""
-        mock_svc = AsyncMock()
-        mock_notif_cls.return_value = mock_svc
-
-        from app.services.system_workflows.provisioner import (
-            _notify_workflows_provisioned,
-        )
-
-        req1 = _make_workflow_request("Digest", "Daily digest")
-        req2 = _make_workflow_request("Sorter", "Files your mail")
-        await _notify_workflows_provisioned("user-1", "Gmail", [req1, req2])
-
-        notification = mock_svc.notify.call_args[0][0]
-        assert notification.content.body == (
-            "Here's what I've got running for you:\n\n"
-            "\u2022 Digest: Daily digest\n"
-            "\u2022 Sorter: Files your mail\n\n"
-            "You can adjust or turn them off anytime."
-        )
-
-    @pytest.mark.asyncio
-    @patch(f"{MODULE}.NotificationService")
-    async def test_notification_failure_does_not_raise(self, mock_notif_cls: MagicMock) -> None:
-        mock_svc = AsyncMock()
-        mock_svc.notify = AsyncMock(side_effect=RuntimeError("notify fail"))
-        mock_notif_cls.return_value = mock_svc
-
-        from app.services.system_workflows.provisioner import (
-            _notify_workflows_provisioned,
-        )
-
-        # Should not raise
-        await _notify_workflows_provisioned("user-1", "Gmail", [_make_workflow_request()])
+    async def test_notification_failure_does_not_raise(self) -> None:
+        with patch(f"{MODULE}.tell_user", AsyncMock(side_effect=RuntimeError("queue down"))):
+            await _notify_workflows_provisioned("user-1", "Gmail", [_make_workflow_request()])
 
 
 class TestResetSystemWorkflowToDefault:

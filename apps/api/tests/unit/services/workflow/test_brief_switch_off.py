@@ -7,7 +7,6 @@ import pytest
 
 from app.constants.briefing import (
     DAILY_BRIEFING_WORKFLOW_KEY,
-    HELD_RELEASE_TITLE,
     WEEKLY_DIGEST_WORKFLOW_KEY,
     BriefItemSource,
 )
@@ -18,6 +17,7 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import HeldResults
 from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
@@ -27,8 +27,8 @@ from app.models.workflow_models import (
     WorkflowWithIntegrations,
 )
 from app.services import member_offboarding
+from app.services.briefing import held
 from app.services.member_offboarding import stop_acting_for_removed_member
-from app.services.notification_service import notification_service
 from app.services.platform_link_service import PlatformLinkService
 from app.services.workflow.scheduler import WorkflowScheduler
 from app.services.workflow.service import WorkflowService
@@ -97,16 +97,16 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
     monkeypatch.setattr(workflow_repository, "deactivate", deactivate)
     monkeypatch.setattr(pending_brief_items_repository, "list_for_user", held_for)
     monkeypatch.setattr(pending_brief_items_repository, "consume", s.consume)
-    monkeypatch.setattr(notification_service, "notify", s.notify)
+    monkeypatch.setattr(held, "tell_user", s.notify)
     return s
 
 
 def _released(seams: _Seams) -> None:
-    [request] = [c.args[0] for c in seams.notify.await_args_list]
-    assert (request.user_id, request.content.title, request.content.body) == (
+    [told] = [c.args[0] for c in seams.notify.await_args_list]
+    # Facts for GAIA to word, never a "While you were away" list built here.
+    assert (told.user_id, told.facts) == (
         seams.user_id,
-        HELD_RELEASE_TITLE,
-        "Digest: Three new leads",
+        (HeldResults(results=("Digest: Three new leads",)),),
     )
     seams.consume.assert_awaited_once_with(seams.user_id, [doc.id for doc in seams.held])
 
@@ -198,11 +198,8 @@ class TestTellMeNow:
             digest.id, UpdateWorkflowRequest(delivery=WorkflowDelivery.NOW), seams.user_id
         )
 
-        [request] = [c.args[0] for c in seams.notify.await_args_list]
-        assert (request.content.title, request.content.body) == (
-            HELD_RELEASE_TITLE,
-            "Digest: Three new leads",
-        )
+        [told] = [c.args[0] for c in seams.notify.await_args_list]
+        assert told.facts == (HeldResults(results=("Digest: Three new leads",)),)
         seams.consume.assert_awaited_once_with(seams.user_id, [seams.held[0].id])
 
     async def test_switching_it_to_silent_leaves_its_results_for_the_brief(

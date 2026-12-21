@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from unittest.mock import call
 
+from prometheus_client import REGISTRY
 import pytest
 from tests.briefing_run_world import (
     BRIEF_ID,
@@ -38,6 +39,7 @@ from app.agents.prompts.briefing_prompts import (
     RecentLines,
 )
 from app.constants.briefing import (
+    BRIEF_RUN_ATTEMPTS,
     BRIEF_VOICE_LABEL,
     MAX_VOICE_ATTEMPTS,
     BriefForm,
@@ -51,6 +53,7 @@ from app.models.brief_payload_models import (
 from app.models.brief_slot_models import CountName
 from app.models.short_link_models import ShortLinkTargetType
 from app.services.analytics_service import AIFeature
+from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.work import TrackedWork
@@ -90,7 +93,7 @@ class TestTheComposition:
         assert world.composer.await_count == 2
         assert len(salvaged(event, "composition")) == 1
         sent = world.capture.call_args.args[1]
-        assert (sent.composition_salvaged, sent.voice_salvaged) == (True, False)
+        assert sent.composition_salvaged
         (section,) = world.stored().sections
         assert (section.title, [i.text for i in section.items]) == (
             "Replies to send",
@@ -120,19 +123,23 @@ class TestTheVoice:
         assert AIFeature.for_label(BRIEF_VOICE_LABEL) is AIFeature.BRIEFING
 
     @pytest.mark.parametrize("kind", [BriefingKind.DAILY, BriefingKind.WEEKLY])
-    async def test_a_voice_unreadable_on_every_attempt_still_sends_the_brief_plainly(
+    async def test_a_voice_unreadable_on_every_attempt_sends_no_brief_and_is_counted(
         self, world: World, kind: BriefingKind
     ) -> None:
+        """Code once sent a plain brief of its own ("Your brief") when the voice never held."""
         world.replies = [MalformedStructuredOutputError("invalid JSON: Expecting value")]
+        failed_before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"})
 
-        async with captured_wide_event() as event:
-            assert await run_brief(USER, kind) is BriefingRunOutcome.SENT
+        with pytest.raises(CheckedCallExhausted):
+            await run_brief(USER, kind)
 
-        assert world.voice.await_count == MAX_VOICE_ATTEMPTS
-        assert len(salvaged(event, "voice")) == 1
-        sent = world.capture.call_args.args[1]
-        assert (sent.composition_salvaged, sent.voice_salvaged) == (False, True)
-        world.sent_plainly()
+        # Each of the run's tries asks the voice its every attempt, and is counted.
+        assert world.voice.await_count == MAX_VOICE_ATTEMPTS * BRIEF_RUN_ATTEMPTS
+        assert REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"}) == (
+            (failed_before or 0.0) + BRIEF_RUN_ATTEMPTS
+        )
+        world.nothing_sent()
+        world.told.assert_awaited_once()
 
     async def test_the_stored_brief_holds_each_slot_filled_from_its_fact(
         self, world: World

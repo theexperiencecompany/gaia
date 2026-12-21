@@ -115,13 +115,20 @@ from app.models.conversation_log_models import (
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
 )
 from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import (
+    AllowanceNotice,
+    RunAfter,
+    RunBlock,
+    RunNotDone,
+    RunSubject,
+    Tell,
+)
 from app.models.todo_models import (
     ExternalRef,
     ExternalRefSource,
@@ -144,12 +151,13 @@ from app.models.trigger_subscription_models import (
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitMetPayload
 from app.models.workflow_models import TriggerType
+from app.services import usage_heads_up
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
-from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todos import open_state
 from app.services.todos.open_state import next_occurrence, spread_offset
+from app.services.todos.todo_notifications import todo_link
 from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
@@ -1310,18 +1318,11 @@ class TestDeliveryContractInThePrompt:
         assert DELIVERED_REPORT_FORM not in prompt
 
 
-_MONTHLY_STOP = (
-    "You've used this month's AI usage allowance, so chat, workflows and tracked "
-    "todos are paused until December 1, when it resets."
-)
-
-
 def _monthly_wall() -> CostBudgetExceededException:
     return CostBudgetExceededException(
         feature=TRIGGER_TODO_FEATURE_KEY,
         reset_time=datetime(2099, 12, 1, tzinfo=UTC),
         current_plan="pro",
-        message=_MONTHLY_STOP,
         period=RateLimitPeriod.MONTH,
     )
 
@@ -1334,19 +1335,18 @@ def _wall(reset: datetime) -> CostBudgetExceededException:
         feature=TRIGGER_TODO_FEATURE_KEY,
         reset_time=reset,
         current_plan="pro",
-        message=_MONTHLY_STOP,
         period=RateLimitPeriod.MONTH,
     )
 
 
 class _NotifyOncePerId:
-    """notify's contract (tests/contracts/test_notifications_repository.py): a repeated id sends nothing."""
+    """A tell's contract: keyed by its id, so a repeated id is queued and sent once."""
 
     def __init__(self) -> None:
-        self.sent: list[NotificationRequest] = []
+        self.sent: list[Tell] = []
         self._seen: set[str] = set()
 
-    async def __call__(self, request: NotificationRequest) -> None:
+    async def __call__(self, request: Tell) -> None:
         if request.id not in self._seen:
             self._seen.add(request.id)
             self.sent.append(request)
@@ -1378,7 +1378,7 @@ class TestTriggeredExecutionGating:
             patch(f"{MODULE}._execute_on_executor", via_agent),
             patch(f"{MODULE}.enforce_cost_budget", budget),
             patch(f"{MODULE}._execute_on_executor", via_agent),
-            patch.object(notification_service, "notify", notify),
+            patch.object(usage_heads_up, "tell_user", notify),
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
@@ -1396,7 +1396,10 @@ class TestTriggeredExecutionGating:
         assert self.result == "walled:d7071d09ca908f903e13d1b4"
         assert log.get()["tracked_todo"] == {"walled": "month"}
         via_agent.assert_not_awaited()
-        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        assert (
+            TodoActivityEvent.RUN_SKIPPED,
+            "skipped: the month's usage limit",
+        ) in _recorded(activity)
 
     async def test_a_triggered_run_takes_the_cost_wall_first(self):
         # A chatty subscription must not be able to spend a user's whole day of
@@ -1426,7 +1429,10 @@ class TestTriggeredExecutionGating:
 
         assert self.result == "walled:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
-        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        assert (
+            TodoActivityEvent.RUN_SKIPPED,
+            "skipped: the month's usage limit",
+        ) in _recorded(activity)
         ((expected, payload),) = _schedule_writes(self.repo)
         assert expected is not None and abs(expected - repo_doc.scheduled_at) < timedelta(minutes=1)
         reset = datetime(2099, 12, 1, tzinfo=UTC)
@@ -1476,9 +1482,12 @@ class TestTriggeredExecutionGating:
         assert other.user_id == "6812f0b3c9a14e2b7d5a91d0"
         assert first.user_id == OWNER_ID
         assert first.source is NotificationSourceEnum.USAGE_LIMIT
-        assert first.content.title == "Your tracked todos are paused"
-        assert "paused until December 3, when your allowance resets" in first.content.body
-        assert "paused until January 3, when your allowance resets" in renewed.content.body
+        assert [fact.resets_on for fact in first.facts if isinstance(fact, AllowanceNotice)] == [
+            "December 3"
+        ]
+        assert [fact.resets_on for fact in renewed.facts if isinstance(fact, AllowanceNotice)] == [
+            "January 3"
+        ]
 
     async def test_a_wall_that_names_no_reset_fails_loudly_for_its_todo(self):
         unnamed = CostBudgetExceededException(feature=TRIGGER_TODO_FEATURE_KEY, reset_time=None)
@@ -2456,7 +2465,7 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
                 LOAD_USER,
                 AsyncMock(side_effect=_user_context(timezone=timezone)),
             ),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.teardown_subscriptions", teardown),
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
@@ -2508,11 +2517,16 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
         )
         (request,) = (c.args[0] for c in seams.notify.await_args_list)
         assert (request.user_id, request.type) == (OWNER_ID, NotificationType.ERROR)
-        assert request.content.title == "Scheduled Task Failed: Inbox desk"
-        assert request.content.body == (
-            f"This run of 'Inbox desk' failed after {MAX_RETRY_ATTEMPTS} attempts. "
-            "It runs again at its next scheduled time."
+        assert request.facts == (
+            RunNotDone(
+                subject=RunSubject.TRACKED_TODO,
+                title="Inbox desk",
+                block=RunBlock.FAILED,
+                after=RunAfter.NEXT_OCCURRENCE,
+                attempts=MAX_RETRY_ATTEMPTS,
+            ),
         )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         assert request.details == TodoFailedNotification(
             kind=NotificationKind.TODO_FAILED,
             todo_id="d7071d09ca908f903e13d1b4",
@@ -4642,7 +4656,7 @@ class TestMarkTodoFailed:
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.teardown_subscriptions", teardown),
         ):
             doc = _doc(title="Nightly backup", scheduled_at=datetime(2026, 11, 14, 8, tzinfo=UTC))
@@ -4662,8 +4676,16 @@ class TestMarkTodoFailed:
         assert request.user_id == OWNER_ID
         assert request.source == NotificationSourceEnum.BACKGROUND_JOB
         assert request.type == NotificationType.ERROR
-        assert request.content.title == "Scheduled Task Failed: Nightly backup"
-        assert f"after {MAX_RETRY_ATTEMPTS} attempts" in request.content.body
+        assert request.facts == (
+            RunNotDone(
+                subject=RunSubject.TRACKED_TODO,
+                title="Nightly backup",
+                block=RunBlock.FAILED,
+                after=RunAfter.STOPPED,
+                attempts=MAX_RETRY_ATTEMPTS,
+            ),
+        )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         assert request.details == TodoFailedNotification(
             kind=NotificationKind.TODO_FAILED,
             todo_id="d7071d09ca908f903e13d1b4",
@@ -4677,7 +4699,7 @@ class TestMarkTodoFailed:
                 "app.workers.tasks.todo_run_context.todo_repository",
                 MagicMock(add_labels=AsyncMock()),
             ),
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+            patch(f"{MODULE}.tell_user", AsyncMock()),
             patch(f"{MODULE}.teardown_subscriptions", AsyncMock(return_value=0)),
         ):
             await _mark_todo_failed("d7071d09ca908f903e13d1b4", OWNER_ID, _doc())
@@ -4700,7 +4722,7 @@ class TestMarkTodoFailed:
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
             patch(
-                f"{MODULE}.notification_service.notify",
+                f"{MODULE}.tell_user",
                 AsyncMock(side_effect=RuntimeError("notification bus down")),
             ),
             patch(f"{MODULE}.teardown_subscriptions", AsyncMock(return_value=0)),
@@ -5093,7 +5115,7 @@ class TestResumeTrackedTodo:
             "d7071d09ca908f903e13d1b4",
             "user-7",
             TodoActivityEvent.RUN_SKIPPED,
-            f"skipped: {_MONTHLY_STOP}",
+            "skipped: the month's usage limit",
         )
 
     async def test_it_holds_the_todos_execution_lock_for_the_run(self) -> None:

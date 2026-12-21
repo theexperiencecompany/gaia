@@ -2,7 +2,7 @@
  * Why a bot operation failed, as one closed code set shared by every platform,
  * so `| json | reason="account_not_linked"` finds the same failure on each.
  */
-import { getApiErrorCode, getHttpStatus } from "./logger";
+import { getApiErrorCode, getErrorReason, getHttpStatus } from "./logger";
 import { wideLog } from "./wide-events";
 
 /** API error codes the bots act on; mirrors apps/api/app/constants/error_codes.py. */
@@ -13,6 +13,9 @@ const API_ERROR_CODE = {
   MAINTENANCE: "MAINTENANCE",
 } as const;
 
+/** The `period` a usage-wall 429 names when the month's allowance bound; mirrors RateLimitPeriod.MONTH. */
+const MONTHLY_PERIOD = "month";
+
 export const BOT_FAILURE_REASON = {
   ACCOUNT_NOT_LINKED: "account_not_linked",
   BOT_API_KEY_INVALID: "bot_api_key_invalid",
@@ -22,6 +25,8 @@ export const BOT_FAILURE_REASON = {
   MAINTENANCE: "maintenance",
   NOT_FOUND: "not_found",
   RATE_LIMITED: "rate_limited",
+  /** The month's allowance is used up; the refusal carries GAIA's own words for it. */
+  ALLOWANCE_USED_UP: "allowance_used_up",
   DESTINATION_NOT_FOUND: "destination_not_found",
   DESTINATION_BLOCKED: "destination_blocked",
   CLIENT_ERROR: "client_error",
@@ -120,7 +125,11 @@ function reasonFromStatus(
   if (status === HTTP_REQUEST_TIMEOUT) return BOT_FAILURE_REASON.TIMEOUT;
   if (status === HTTP_FORBIDDEN) return BOT_FAILURE_REASON.UNAUTHORIZED;
   if (status === HTTP_NOT_FOUND) return BOT_FAILURE_REASON.NOT_FOUND;
-  if (status === HTTP_TOO_MANY_REQUESTS) return BOT_FAILURE_REASON.RATE_LIMITED;
+  if (status === HTTP_TOO_MANY_REQUESTS) {
+    return getErrorReason(error).period === MONTHLY_PERIOD
+      ? BOT_FAILURE_REASON.ALLOWANCE_USED_UP
+      : BOT_FAILURE_REASON.RATE_LIMITED;
+  }
   if (
     status === HTTP_SERVICE_UNAVAILABLE &&
     getApiErrorCode(error) === API_ERROR_CODE.MAINTENANCE
