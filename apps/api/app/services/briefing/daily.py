@@ -176,9 +176,14 @@ class DailyStanding(Standing):
         """Push a brief with anything in it.
 
         The ladder's goal question, warning and goodbye, and a winback, are messages in their
-        own right, so they push even on an otherwise empty day.
+        own right, so they push even on an otherwise empty day; so does an app GAIA could not read.
         """
-        empty = not payload.blocks and not payload.undrawn and not payload.calendar
+        empty = (
+            not payload.blocks
+            and not payload.undrawn
+            and not payload.calendar
+            and not payload.sources_unavailable
+        )
         return not empty or self._ladder.wind_down is not None or self.winback.is_winback
 
     @override

@@ -1,11 +1,11 @@
-# gaia-brief-voice-failed — fires when any brief try failed because a model call never held to its check.
+# gaia-brief-voice-failed — fires when any brief failed for good because a model call never held to its check, on every try.
 #
 # gaia_brief_unwritten_total{call} is created at 0 for each call at process start.
 rule_files: [../gaia-rules.yaml]
 evaluation_interval: 1m
 
 tests:
-  - name: gaia-brief-voice-failed fires on one failed brief try
+  - name: gaia-brief-voice-failed fires on one brief that failed for good
     interval: 1m
     input_series:
       - series: 'gaia_brief_unwritten_total{call="voice"}'
@@ -19,7 +19,7 @@ tests:
               service: api
             exp_annotations:
               description: >-
-                A brief's try failed: every answer the model gave for one of its calls (composition or voice) broke its check. The run tries again a few minutes later; after its last try the user is told "Something went wrong with today's brief." The brief run's wide event carries brief_composition.rejections or brief_voice.rejections, one line per attempt naming what broke. Fix the prompt, the check or the provider they share.
+                A brief failed for good: every answer the model gave for one of its calls (composition or voice) broke its check on every try, and the user was told "Something went wrong with today's brief." The brief run's wide event carries brief_composition.rejections or brief_voice.rejections, one line per attempt naming what broke. Fix the prompt, the check or the provider they share.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-voice-failed
 
   - name: gaia-brief-voice-failed stays quiet while every brief is written

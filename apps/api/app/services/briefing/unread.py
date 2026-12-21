@@ -1,8 +1,8 @@
-"""The apps a brief could not read: which it names, and when it may stay quiet."""
+"""The apps a brief could not read: which it names, and whether the written brief names them."""
 
 from app.constants.integrations import ReadReason
 from app.models.brief_payload_models import UnreadSource
-from app.models.scout_models import ScoutOutcome, ScoutResult, ScoutSkipReason
+from app.models.scout_models import ScoutResult, ScoutSkipReason
 from app.services.integrations.read_status import unread_integrations
 
 
@@ -26,11 +26,6 @@ async def unread_sources(user_id: str, results: list[ScoutResult]) -> list[Unrea
         if r.skip_reason is ScoutSkipReason.SIGNED_OUT
     }
     return list(unread.values())
-
-
-def mostly_unread(results: list[ScoutResult], unread: list[UnreadSource]) -> bool:
-    """Say whether the brief could not read more of its apps than it read: such a day is never quiet."""
-    return len(unread) > sum(r.outcome is not ScoutOutcome.SKIPPED for r in results)
 
 
 def unnamed_unread(message: str, unread: list[str]) -> list[str]:

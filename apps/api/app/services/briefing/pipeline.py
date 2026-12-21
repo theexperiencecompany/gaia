@@ -46,6 +46,7 @@ from app.services.briefing.candidates.pool import (
     GatheredCandidates,
     gather_candidates,
 )
+from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.clock import DayWindow, UserClock, resolve_clock
 from app.services.briefing.composition.compose import Composed, compose_brief
 from app.services.briefing.edition_draws import draw_edition
@@ -63,7 +64,7 @@ from app.services.briefing.held import held_items
 from app.services.briefing.kinds import KIND_SPECS, BriefKindSpec
 from app.services.briefing.lifecycle import already_delivered, reached_user
 from app.services.briefing.lookback import last_brief_made
-from app.services.briefing.metrics import counted_run
+from app.services.briefing.metrics import count_unwritten, counted_run
 from app.services.briefing.payload import PayloadParts, edition_payload
 from app.services.briefing.postmarks import new_stamp
 from app.services.briefing.prose import Prose, links_in, recent_lines, written_brief
@@ -172,6 +173,8 @@ async def _run_held(user_id: str, spec: BriefKindSpec) -> BriefingRunOutcome:
     try:
         return await _run_today(user, clock, spec)
     except Exception as failed:
+        if isinstance(failed, CheckedCallExhausted):
+            count_unwritten(failed.call)
         if not await reached_user(user_id, clock, spec.kind):
             log.error(
                 "briefing.run_failed",
@@ -213,8 +216,9 @@ async def _run_today(
     stood_run = Run(user, state, clock, spec, stood, reads)
     pool = await _pool(stood_run)
     run = replace(stood_run, standing=await stood.climbed(reads.gathered, pool))
-    # A day it could not read most of its apps is no quiet day: it goes out as an edition.
-    may_be_quiet = not reads.gathered.mostly_unread
+    # "Nothing new" is said only when nothing is news and every app was read: an unread app may hold some.
+    gathered = reads.gathered
+    may_be_quiet = not (gathered.has_news or gathered.sources_unavailable or reads.calendar.unread)
     if may_be_quiet and run.standing.quiet_before_composing(pool):
         return await _quiet(run, pool)
     composed = await compose_brief(user_id, pool, spec)
@@ -317,7 +321,6 @@ async def _quiet(run: Run, pool: FactPool) -> BriefingRunOutcome:
         QuietFacts(
             calendar=reads.calendar.gap,
             overdue=reads.todos.overdue,
-            unread=reads.gathered.sources_unavailable,
         ),
     )
     await publish(
@@ -420,6 +423,5 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
                 if (seen := sighting(c)) is not None
             ],
             settlement=standing.settlement(),
-            composition_salvaged=composed.salvaged,
         ),
     )

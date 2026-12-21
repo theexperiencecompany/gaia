@@ -22,7 +22,6 @@ from tests.briefing_run_world import (
     items_block,
     own,
     own_open,
-    salvaged,
     stored_brief,
     todo_link,
     tracked,
@@ -31,7 +30,6 @@ from tests.briefing_run_world import (
     wrote,
 )
 from tests.factories import stable_object_id
-from tests.helpers import captured_wide_event
 
 from app.agents.llm.client import metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
@@ -44,7 +42,6 @@ from app.constants.briefing import (
     MAX_VOICE_ATTEMPTS,
     BriefForm,
     BriefingKind,
-    BriefingRunOutcome,
 )
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_payload_models import (
@@ -62,10 +59,10 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 
 
 class TestTheComposition:
-    async def test_a_composition_broken_on_every_attempt_still_sends_what_holds_of_it(
+    async def test_a_composition_broken_on_every_attempt_sends_nothing_and_is_counted(
         self, world: World
     ) -> None:
-        """Dhruv's Nov 11: a heading typing a stray "9" failed the brief and he got nothing."""
+        """Founder rule (Dec 16/17): code never writes a brief; the run is tried again, then the user is told and the team alerted once."""
         world.track(brief_work())
         world.composer.side_effect = None
         world.composer.return_value = BriefComposition.model_validate(
@@ -87,19 +84,16 @@ class TestTheComposition:
             }
         )
 
-        async with captured_wide_event() as event:
-            assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
+        before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
 
-        assert world.composer.await_count == 2
-        assert len(salvaged(event, "composition")) == 1
-        sent = world.capture.call_args.args[1]
-        assert sent.composition_salvaged
-        (section,) = world.stored().sections
-        assert (section.title, [i.text for i in section.items]) == (
-            "Replies to send",
-            ["Priya reply"],
-        )
-        world.notify.assert_awaited()
+        with pytest.raises(CheckedCallExhausted):
+            await run_brief(USER, BriefingKind.DAILY)
+
+        assert world.composer.await_count == 2 * BRIEF_RUN_ATTEMPTS
+        after = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
+        assert after == (before or 0.0) + 1
+        world.nothing_sent()
+        world.told.assert_awaited_once()
 
     async def test_the_composition_is_one_call_metered_to_the_user(self, world: World) -> None:
         world.track(brief_work())
@@ -133,10 +127,10 @@ class TestTheVoice:
         with pytest.raises(CheckedCallExhausted):
             await run_brief(USER, kind)
 
-        # Each of the run's tries asks the voice its every attempt, and is counted.
+        # Each of the run's tries asks the voice its every attempt; the brief is counted once.
         assert world.voice.await_count == MAX_VOICE_ATTEMPTS * BRIEF_RUN_ATTEMPTS
         assert REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"}) == (
-            (failed_before or 0.0) + BRIEF_RUN_ATTEMPTS
+            (failed_before or 0.0) + 1
         )
         world.nothing_sent()
         world.told.assert_awaited_once()
