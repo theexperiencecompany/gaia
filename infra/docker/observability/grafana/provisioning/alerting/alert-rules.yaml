@@ -3350,12 +3350,12 @@ groups:
           severity: warning
           service: api
 
-      # 22. A brief GAIA could not write. gaia_brief_unwritten_total{call} counts each try
-      # of a brief whose composition or voice failed its check on every attempt
-      # (services/briefing/checked_call.py): code never writes a brief of its own, so the run
-      # tries again minutes later, and after its last try tells the user it went wrong.
+      # 22. A brief GAIA could not write, after every try. gaia_brief_unwritten_total{call}
+      # counts each brief whose composition or voice failed its check on every attempt of every
+      # try (services/briefing/pipeline.py): code never writes a brief of its own, so the run
+      # tried again minutes apart, and the user was told it went wrong. One is already a missed brief.
       - uid: gaia-brief-voice-failed
-        title: A brief's try failed because GAIA could not write it
+        title: A brief failed for good because GAIA could not write it
         condition: C
         data:
           - refId: A
@@ -3381,14 +3381,14 @@ groups:
         for: 0m
         annotations:
           summary: >-
-            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} brief tries failed in
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} briefs failed for good in
             the last 15 minutes because a model call never held to its check{{ else }}Unable
             to read the unwritten-brief count — this rule could not be evaluated, which almost
             always means Prometheus is down or unreachable.{{ end }}
           description: >-
-            A brief's try failed: every answer the model gave for one of its calls (composition
-            or voice) broke its check. The run tries again a few minutes later; after its last try
-            the user is told "Something went wrong with today's brief." The brief run's wide event carries
+            A brief failed for good: every answer the model gave for one of its calls (composition
+            or voice) broke its check on every try, and the user was told "Something went wrong
+            with today's brief." The brief run's wide event carries
             brief_composition.rejections or brief_voice.rejections, one line per attempt
             naming what broke. Fix the prompt, the check or the provider they share.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-voice-failed

@@ -4,7 +4,6 @@ from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
-from prometheus_client import REGISTRY
 from pydantic import ValidationError
 import pytest
 from tests.briefing_factories import make_briefing_payload
@@ -429,22 +428,21 @@ class TestAFigureTheFactsShow:
 
 
 class TestTheBriefsWideEvent:
-    async def test_a_voice_that_never_holds_sends_nothing_counts_it_and_logs_each_draft(
+    async def test_a_voice_that_never_holds_raises_and_logs_each_draft(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Code once sent a plain brief of its own ("- Reply to Dan") when the voice never held."""
         asked = AsyncMock(side_effect=[_voice(message="Nothing.")] * MAX_VOICE_ATTEMPTS)
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
-        failed_before = (
-            REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"}) or 0.0
-        )
 
         async with captured_wide_event() as event:
             with pytest.raises(
                 CheckedCallExhausted,
                 match=f"^the brief's voice failed its check {MAX_VOICE_ATTEMPTS} times$",
-            ):
+            ) as exhausted:
                 await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
+
+        assert exhausted.value.call == "voice"
 
         missed = (
             "the message never refers to the lead, fact 1 (Reply to Dan); say it in your own "
@@ -454,10 +452,6 @@ class TestTheBriefsWideEvent:
             "attempts": MAX_VOICE_ATTEMPTS,
             "rejections": [missed] * MAX_VOICE_ATTEMPTS,
         }
-        assert (
-            REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"})
-            == failed_before + 1
-        )
 
     async def test_a_brief_voiced_first_time_says_so(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(checked_call, "ainvoke_structured", AsyncMock(side_effect=[_voice()]))

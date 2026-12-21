@@ -31,7 +31,7 @@ BRIEF_UNWRITTEN_TOTAL = register_once(
     "gaia_brief_unwritten_total",
     lambda: Counter(
         name="gaia_brief_unwritten_total",
-        documentation="Brief tries that failed because a model call (composition or voice) failed its check on every attempt",
+        documentation="Briefs that failed for good: a model call (composition or voice) failed its check on every attempt of every try",
         labelnames=("call",),
     ),
 )

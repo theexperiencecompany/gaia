@@ -35,6 +35,19 @@ class CandidateOrigin(StrEnum):
     EVENT = "event"
 
 
+class MustShowReason(StrEnum):
+    """Why the brief must show an item, by a fact about it; its value is how the item's line says it."""
+
+    FAILED = "failed"
+    DUE_TODAY = "due today"
+    #: A thread the user owes a reply on: someone waits on them.
+    PERSON_WAITING = "someone waits on their reply"
+    #: A row its app's scout marked important: something is wrong or urgent there.
+    REAL_PROBLEM = "marked important"
+    #: A pending approval no brief has shown.
+    APPROVAL = "an approval no brief has shown"
+
+
 class HeldResult(BaseModel):
     """The origin of a result a workflow or todo run held for the brief: the id it is cleared by."""
 
@@ -121,8 +134,8 @@ class BriefCandidate(BaseModel):
     #: Already open before the last brief, untouched since, or found by its app's first read:
     #: never news.
     seen_before: bool = False
-    #: The brief must show it however the composer chooses, and is never quiet while it stands.
-    must_show: bool = False
+    #: Why the brief must show it however the composer chooses; None when nothing makes it.
+    must_show: MustShowReason | None = None
 
     @property
     def is_event(self) -> bool:

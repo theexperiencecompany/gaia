@@ -32,7 +32,7 @@ from app.services.briefing.candidates.tracked import (
 )
 from app.services.briefing.clock import UserClock
 from app.services.briefing.scouts.service import ScoutSignals
-from app.services.briefing.unread import mostly_unread, unread_sources
+from app.services.briefing.unread import unread_sources
 from app.services.briefing.work import TrackedWork
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.utils.timezone import as_utc
@@ -50,8 +50,6 @@ class GatheredCandidates:
     pool: dict[int, BriefCandidate]
     duplicate_held_ids: list[str]
     sources_unavailable: list[UnreadSource]
-    #: More of the brief's apps went unread than were read: the day can never read as quiet.
-    mostly_unread: bool
 
     @property
     def has_news(self) -> bool:
@@ -221,6 +219,4 @@ async def gather_candidates(
     weighed = [c for c in deduplicated if _worth_weighing(c, sources.due_before)]
     pool = dict(enumerate(_capped(weighed), start=1))
     unread = await unread_sources(user_id, sources.scouts.results)
-    return GatheredCandidates(
-        pool, duplicates, unread, mostly_unread(sources.scouts.results, unread)
-    )
+    return GatheredCandidates(pool, duplicates, unread)
