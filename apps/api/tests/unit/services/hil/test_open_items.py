@@ -542,6 +542,20 @@ class TestTheAiAnswer:
         seams.resume.assert_not_awaited()
         seams.asked.assert_awaited_with(USER, CHAT)
 
+    async def test_an_answer_to_another_chats_question_resumes_that_chat_not_this_one(
+        self, seams: Seams
+    ) -> None:
+        """Regression: after /new, the answer ran as a new task here and left the asking chat's work paused."""
+        asked = _chat_question(waiter_id="chat-a", subject_id="chat-a")
+        seams.sent.return_value = [asked]
+        with _waiting():
+            answered = await answer_open_item(
+                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+            )
+
+        assert answered.outcome is AnswerOutcome.TAKEN
+        seams.resume.assert_awaited_once_with(asked, "the work one", "reply")
+
     async def test_a_question_that_offered_choices_resumes_with_the_one_picked(
         self, seams: Seams
     ) -> None:

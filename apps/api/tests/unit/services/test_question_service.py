@@ -207,6 +207,24 @@ class TestAnAnswerResumesTheRun:
             context={WAIT_MET_CONTEXT_KEY: question_answered_brief("Which database?", "Use Tasks")},
         )
 
+    async def test_a_chats_executor_is_handed_the_answer_in_the_chat_that_asked(
+        self, _closes
+    ) -> None:
+        """Regression: an answer given in a newer chat ran as a new task there and left the asking chat's work paused."""
+        asked = _question(waiter=WaiterKind.CHAT, waiter_id="chat-a", subject_id="chat-a")
+        with patch(
+            "app.agents.core.background.executor_runner.deliver_to_executor", AsyncMock()
+        ) as delivered:
+            assert await resume_with_answer(asked, "the first one", "reply") is True
+
+        _closes.assert_awaited_once_with(asked, "reply")
+        (chat, user, task), _ = delivered.await_args
+        assert (chat, user.user_id, task) == (
+            "chat-a",
+            USER,
+            question_answered_brief("Which database?", "the first one"),
+        )
+
     async def test_a_workflow_that_cannot_be_queued_says_so(self) -> None:
         asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")
         with (
