@@ -50,6 +50,7 @@ from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationErr
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_oauth_client
 from app.services.mcp.oauth_discovery import discover_oauth_config
+from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.utils.mcp_oauth_utils import (
     MCP_PROTOCOL_VERSION,
     basic_auth_header,
@@ -226,7 +227,8 @@ async def build_oauth_auth_url(
 
     # Create OAuth state (stores code_verifier for token exchange)
     state = await token_store.create_oauth_state(integration_id, pkce.code_verifier)
-    state_data = f"{state}:{integration_id}:{redirect_path}"
+    safe_redirect_path = redirect_path if is_safe_redirect_path(redirect_path) else "/integrations"
+    state_data = f"{state}:{integration_id}:{safe_redirect_path}"
 
     # Build authorization URL
     auth_endpoint = str(oauth_config.as_metadata.authorization_endpoint)

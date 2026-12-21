@@ -46,8 +46,9 @@ class InsertMarkdownInput(BaseModel):
 class FetchDataInput(BaseModel):
     """Input for fetching databases or pages from Notion."""
 
-    fetch_type: Literal["databases", "pages"] = Field(
-        ..., description="Type of data to fetch: 'databases' or 'pages'."
+    fetch_type: Literal["databases", "pages", "all"] = Field(
+        ...,
+        description="Type of data to fetch: 'databases', 'pages', or 'all' for both.",
     )
     page_size: int = Field(
         default=100,

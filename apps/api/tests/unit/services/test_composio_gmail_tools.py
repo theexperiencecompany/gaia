@@ -470,9 +470,20 @@ class TestFetchInputsModelsSend:
         request = FetchMessagesInput.model_validate({"fields": ["id", "subject", "bucket"]})
         assert request.fields == ["id", "subject", "bucket"]
 
-    def test_an_unknown_field_is_still_refused(self):
-        with pytest.raises(ValueError, match="isImportant"):
-            FetchMessagesInput.model_validate({"fields": ["from", "isImportant"]})
+    @pytest.mark.regression
+    def test_an_unknown_field_is_dropped_not_refused(self):
+        # Projection is a hint: one invented field name must not fail the whole fetch.
+        request = FetchMessagesInput.model_validate({"fields": ["from", "isImportant", "body"]})
+        assert request.fields == ["from", "body"]
+
+    @pytest.mark.regression
+    def test_fields_that_are_all_unknown_fall_back_to_the_default_set(self):
+        request = FetchMessagesInput.model_validate({"fields": ["isImportant", "tab"]})
+        assert request.fields == list(DEFAULT_SUMMARY_FIELDS)
+
+    def test_an_explicit_empty_field_list_still_means_every_field(self):
+        request = FetchMessagesInput.model_validate({"fields": []})
+        assert request.fields == []
 
 
 # ---------------------------------------------------------------------------
@@ -1265,12 +1276,14 @@ class TestTheInlineEmailCard:
         assert row["time"]
 
     @pytest.mark.regression
-    def test_a_sandbox_dispatched_fetch_returns_its_messages_without_a_card(
+    async def test_a_sandbox_dispatched_fetch_returns_its_messages_without_a_card(
         self, mock_proxy: MagicMock
     ) -> None:
         """Regression for GAIA-BACKEND-433: the sandbox route's run config carries no graph runtime."""
         mock_proxy.side_effect = _one_message_mailbox()
         fetch = _register_and_get_tools()["FETCH_MESSAGES"]
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)):
+            config = await dispatch_config_for(AUTH_CREDS["user_id"])
 
         result = RunnableLambda(
             lambda _: fetch(
@@ -1278,7 +1291,7 @@ class TestTheInlineEmailCard:
                 execute_request=MagicMock(),
                 auth_credentials=AUTH_CREDS,
             )
-        ).invoke(None, config=dispatch_config_for(AUTH_CREDS["user_id"]))
+        ).invoke(None, config=config)
 
         assert [message["id"] for message in result["messages"]] == ["msg-1"]
 
@@ -1972,3 +1985,24 @@ class TestTheScopedAccountReachesEveryRequest:
             )
 
         assert requested == [FETCH_CONCURRENCY] * 2
+
+
+@pytest.mark.regression
+def test_fetch_fields_accept_the_synonyms_models_actually_send() -> None:
+    """is_unread/from_name/draft_id are spellings the model sends; canonicalize them."""
+    request = FetchMessagesInput.model_validate({"fields": ["is_unread", "from_name", "draft_id"]})
+
+    assert request.fields == ["isRead", "from", "id"]
+    thread_request = FetchThreadInput.model_validate(
+        {"thread_ids": ["t1"], "fields": ["is_unread"]}
+    )
+    assert thread_request.fields == ["isRead"]
+
+
+@pytest.mark.regression
+def test_fetch_fields_accept_camel_case_and_attachment_spellings_models_send() -> None:
+    request = FetchMessagesInput.model_validate(
+        {"fields": ["draftId", "attachmentList", "messageTimestamp"]}
+    )
+
+    assert request.fields == ["id", "attachments", "time"]

@@ -53,7 +53,11 @@ from app.agents.workspace.offload import (
 )
 from app.constants.llm import DEFAULT_MAX_TOKENS
 from app.constants.log_tags import LogTag
-from app.constants.offload import OFFLOAD_BULK_SCRIPT_INSTRUCTION
+from app.constants.offload import (
+    OFFLOAD_BULK_SCRIPT_INSTRUCTION,
+    RECORD_FIELD_BUDGET_CHARS,
+    RECORD_FIELD_SAMPLE_RECORDS,
+)
 from app.constants.summarization import (
     COMPACTION_FALLBACK_HEAD_CHARS,
     COMPACTION_FALLBACK_TAIL_CHARS,
@@ -295,6 +299,34 @@ def _offload_kwargs(
     }
 
 
+def _record_fields(content_str: str) -> str:
+    """Field names from the first offloaded records (first-seen order, char-budgeted)."""
+    records: list[dict[str, object]] = []  # pragma: no mutate
+    try:
+        payload = json.loads(content_str)
+    except (json.JSONDecodeError, RecursionError, ValueError):
+        payload = None  # pragma: no mutate
+    if isinstance(payload, list):
+        records = [item for item in payload if isinstance(item, dict)]
+    else:
+        extracted = extract_offload_records(content_str)
+        records = extracted.records if extracted is not None else []
+    names: list[str] = []
+    seen: set[str] = set()
+    budget = RECORD_FIELD_BUDGET_CHARS
+    for record in records[:RECORD_FIELD_SAMPLE_RECORDS]:
+        for key in record:
+            if key in seen:
+                continue
+            cost = len(key) + 2
+            if cost > budget:
+                continue
+            seen.add(key)
+            names.append(key)
+            budget -= cost
+    return ", ".join(names)
+
+
 def _stub_spill_message(
     *,
     content_str: str,
@@ -319,12 +351,20 @@ def _stub_spill_message(
         if fmt in ("json", "jsonl")
         else "use `grep` to pull matching lines"
     )
+    bulk_mining = (
+        "`query_json` (filter/group_count_by/count_only) or `grep`"
+        if fmt in ("json", "jsonl")
+        else "`grep`"
+    )
+    fields = _record_fields(content_str)
+    fields_line = f"[Record fields: {fields}]\n" if fields else ""
     body = (
         f"{summary}\n\n"
         f"[Full output ({size_kb:.1f} KB / {len(content_str)} chars) "
         f"stored at: {sandbox_path}]\n"
-        f"[Do NOT `read` the whole file back into context, that undoes the offload. "
-        f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
+        f"{fields_line}"
+        f"[Mine only the matching slice into context with the tools below; "
+        f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path, mining=bulk_mining)}. "
         f"For a single lookup, {mine}.]"
     )
 
@@ -393,13 +433,20 @@ def _summarized_compact_message(
     if spilled:
         fmt, sandbox_path = spilled
         mine = "query_json/grep" if fmt in ("json", "jsonl") else "grep"
+        bulk_mining = (
+            "`query_json` (filter/group_count_by/count_only) or `grep`"
+            if fmt in ("json", "jsonl")
+            else "`grep`"
+        )
         size_kb = len(content_str) / 1024
+        fields = _record_fields(content_str)
+        fields_part = f" Record fields: {fields}." if fields else ""
         body += (
-            f"\n\n[Full raw output ({size_kb:.1f} KB) saved at {sandbox_path}. If the "
+            f"\n\n[Full raw output ({size_kb:.1f} KB) saved at {sandbox_path}.{fields_part} If the "
             f"digest missed something you need: "
-            f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
-            f"For a single lookup, mine just that with {mine}. Do NOT "
-            f"read the whole file back into context.]"
+            f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path, mining=bulk_mining)}. "
+            f"For a single lookup, mine just that with {mine}; the full output "
+            f"stays on disk.]"
         )
         additional["workspace_path"] = sandbox_path
         additional["compaction_strategy"] = "llm_summary_workspace_spill"
@@ -739,8 +786,14 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
             summary_llm=summary_llm,
         )
         if compacted is not None:
-            # The reply keeps the call's own name (execute), which providers match to the call.
-            message = compacted.model_copy(update={"name": message.name})
+            # The reply keeps the call's own name (execute), which providers match to the call,
+            # and its artifact, which repeat-reuse reads without re-running the tool.
+            if message.artifact is not None:
+                message = compacted.model_copy(
+                    update={"name": message.name, "artifact": message.artifact}
+                )
+            else:
+                message = compacted.model_copy(update={"name": message.name})
 
         # Surface the file-mining tools on any offload marker the message carries.
         bound = self._bind_offload_tools(message, request)

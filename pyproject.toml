@@ -12,7 +12,8 @@
 # `exclude-newer-package = { name = "..." }` or `uv lock --exclude-newer ...`.
 exclude-newer = "3 days"
 # certifi releases are CA revocations (GHSA-6q48-6c7w-9gw2): a 3-day delay keeps a compromised root trusted
-exclude-newer-package = { certifi = false }
+# tla-python is our own release (github.com/theexperiencecompany/tla-py); exempt by the founder's decision on 2026-12-19
+exclude-newer-package = { certifi = false, tla-python = false }
 # crawl4ai declares patchright (a second Playwright driver, ~127 MB with its own
 # Node) for its UndetectedAdapter path only, imported lazily inside that path.
 # GAIA never builds an UndetectedAdapter; every launch goes through playwright.
@@ -115,6 +116,8 @@ ignore_decorators = [
   "@register_after_hook",
   "@register_schema_modifier",
   "@register_suite", # eval suite classes, resolved by name via SUITE_REGISTRY
+  "@on_grant_ended",    # connected-app grant hooks, run by grants.py when a revoke commits
+  "@on_grant_narrowed", # connected-app grant hooks, run by grants.narrow_to_read
   "@*.on",          # LiveKit event handlers (@session.on / @ctx.room.on)
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
@@ -478,7 +481,6 @@ unfixable = [
 "apps/api/app/services/composio/composio_service.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/composio/proxy_client.py" = ["ANN401", "PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/trigger_search.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
-"apps/api/app/services/workflow/workflow_subagent.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/workflow_utils.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/workers/tasks/maintenance_sweep_tasks.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 # ARG001: Composio's Modifier.apply() always calls before/after/schema hooks
@@ -600,6 +602,7 @@ unfixable = [
 # not a debugging leftover. The lint rules and the llm-stub both run as CLIs, and
 # wake-word training is a standalone ML pipeline outside the app entirely.
 "tools/**/*.py" = ["T20"]
+"verification/**/*.py" = ["T20"]  # the model checks run as a CLI; their verdicts and traces are printed output
 "libs/wake-word/**/*.py" = ["T20"]  # standalone ML pipeline outside the app; prints are its output
 "**/migrations/**/*.py" = ["INP001", "N999", "ANN"]  # migration runners are not namespace packages and skip annotations
 "**/__init__.py" = ["F401"]  # re-export modules intentionally re-export imported names
@@ -744,6 +747,8 @@ module = [
   "app.models.brief_view_models",
   "app.models.platform_models",
   "app.models.device_token_models",
+  "app.models.device_models",
+  "app.models.connected_app_models",
   "app.models.short_link_models",
 ]
 disallow_untyped_defs = true

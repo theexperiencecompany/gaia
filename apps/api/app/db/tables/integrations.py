@@ -17,7 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.providers import CredentialProviderName
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import (
@@ -176,7 +176,15 @@ class UserIntegrationRow(Base):
     expired_reason: Mapped[str | None] = mapped_column(
         Text, **provider_vocabulary(IdIssuer.COMPOSIO)
     )
+    # When the stored status was last confirmed against its provider; the
+    # daily verification sweep orders by it (null = never verified).
+    last_verified_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     tools_setup: Mapped[str | None] = mapped_column(Text)
+    #: Why GAIA could not read it the last time it tried; None while it reads (services/integrations/read_status.py).
+    read_issue: Mapped[str | None] = mapped_column(Text)
+    read_issue_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    #: When GAIA first read it: the read before it is an app's backlog, never news.
+    first_read_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     primary_account_id: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -184,6 +192,7 @@ class UserIntegrationRow(Base):
         PrimaryKeyConstraint("user_id", "integration_id"),
         one_of("status", members(IntegrationStatus)),
         one_of("tools_setup", members(ToolsSetup)),
+        one_of("read_issue", members(ReadIssue)),
         # The primary account is one of the record's own; checked at commit, since replacing the
         # account list deletes and reinserts the rows it names.
         ForeignKeyConstraint(
@@ -199,6 +208,7 @@ class UserIntegrationRow(Base):
             use_alter=True,
         ),
         Index("ix_user_integrations_user_id_status_created_at", "user_id", "status", "created_at"),
+        Index("user_integration_last_verified", "last_verified_at"),
         Index("ix_user_integrations_user_id_created_at", "user_id", "created_at"),
         # An integration's adders: its clone count and the cascade from the integration both read it.
         Index("ix_user_integrations_integration_id_user_id", "integration_id", "user_id"),

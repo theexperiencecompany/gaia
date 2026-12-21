@@ -1,24 +1,22 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, assert_never
 
 from fastapi import Request
 
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
-    CHANNEL_TYPE_CONVERSATION,
     CHANNEL_TYPE_PUSH,
     EXTERNAL_NOTIFICATION_CHANNELS,
     DeliveryChannelType,
     NotificationChannel,
 )
 from app.core.websocket_manager import websocket_manager
-from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.notifications import notification_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
+from app.models.chat_models import ConversationSource
 from app.models.notification.notification_models import (
     ActionResult,
     BulkActions,
@@ -37,7 +35,6 @@ from app.services.delivery.chat_channel import (
     ChatChannel,
     InApp,
     ProactiveTarget,
-    is_active_place,
     resolve_proactive_target,
 )
 from app.services.notification.actions import (
@@ -48,7 +45,6 @@ from app.services.notification.actions import (
 )
 from app.services.notification.channels import (
     ChannelAdapter,
-    ConversationChannelAdapter,
     DiscordChannelAdapter,
     EmailChannelAdapter,
     ImessageChannelAdapter,
@@ -85,16 +81,6 @@ class Notified:
         return None
 
 
-def _lands_in_conversation(target: ProactiveTarget, source: ConversationSource | None) -> bool:
-    """Whether a fact goes back into its conversation: yes, unless the user is active somewhere else."""
-    if not is_active_place(target):
-        return True
-    if isinstance(target, ChatChannel):
-        return source is target.source
-    # Anything not a chat app's conversation is an app chat.
-    return source not in BOT_CONVERSATION_SOURCES
-
-
 class NotificationOrchestrator:
     """Core notification engine: creation, multi-channel delivery, actions, bulk operations, and status management."""
 
@@ -113,7 +99,6 @@ class NotificationOrchestrator:
     # INITIALIZATION & REGISTRATION METHODS
     def _register_default_components(self, email_renderers: EmailRenderers) -> None:
         """Register default adapters, handlers, and sources."""
-        self.register_channel_adapter(ConversationChannelAdapter())
         self.register_channel_adapter(PushChannelAdapter())
         self.register_channel_adapter(TelegramChannelAdapter())
         self.register_channel_adapter(DiscordChannelAdapter())
@@ -237,9 +222,8 @@ class NotificationOrchestrator:
     ) -> tuple[list[DeliveryChannelType], ProactiveTarget | None]:
         """Choose the channels once: the ones the request names, else by where the user is reached.
 
-        By default: the inbox; the conversation the fact belongs to, unless the
-        user is active somewhere else; the chat app the user is reached on, unless
-        that conversation already is its chat; and push to the user's phones for an approval.
+        By default: the inbox, the one chat app the user is reached on wherever the
+        fact began, and push to the user's phones for an approval.
         """
         if request.channels:
             named = [
@@ -251,14 +235,6 @@ class NotificationOrchestrator:
         target = await self._proactive_target(request.user_id)
         channels: list[DeliveryChannelType] = [NotificationChannel.INAPP]
         chat_app = target.source if isinstance(target, ChatChannel) else None
-        if request.conversation_id is not None:
-            source = await conversation_repository.get_source(
-                request.conversation_id, user_id=request.user_id
-            )
-            if _lands_in_conversation(target, source):
-                channels.append(CHANNEL_TYPE_CONVERSATION)
-                if source is chat_app:
-                    chat_app = None
         if chat_app is not None:
             channels.append(NotificationChannel(chat_app.value))
         if self._can_send(CHANNEL_TYPE_PUSH, request):
@@ -287,7 +263,7 @@ class NotificationOrchestrator:
                 error=str(e),
                 error_type=type(e).__name__,
             )
-            return InApp(reason="no_chat_app")
+            return InApp()
 
     async def _deliver_via_channel(
         self, request: NotificationRequest, adapter: ChannelAdapter[TContent]
@@ -484,17 +460,27 @@ class NotificationOrchestrator:
         self, notification_ids: list[str], user_id: str, action: BulkActions
     ) -> dict[str, bool]:
         """Perform a bulk action across notifications, returning per-ID success."""
-        results = {}
+        apply: Callable[[str], Awaitable[bool]]
+        match action:
+            case BulkActions.MARK_READ:
 
+                async def apply(notification_id: str) -> bool:
+                    """Mark one notification read; False when it does not exist."""
+                    return await self.mark_as_read(notification_id, user_id) is not None
+
+            case BulkActions.ARCHIVE:
+
+                async def apply(notification_id: str) -> bool:
+                    """Archive one notification; False when it does not exist."""
+                    return await self.archive_notification(notification_id, user_id)
+
+            case _:
+                assert_never(action)
+
+        results: dict[str, bool] = {}
         for notification_id in notification_ids:
             try:
-                if action == BulkActions.MARK_READ:
-                    result = await self.mark_as_read(notification_id, user_id)
-                    success = result is not None
-                elif action == BulkActions.ARCHIVE:
-                    success = await self.archive_notification(notification_id, user_id)
-
-                results[notification_id] = success
+                results[notification_id] = await apply(notification_id)
             except Exception as e:
                 log.error(
                     f"{LogTag.NOTIFICATION} Bulk action failed for",

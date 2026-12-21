@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
@@ -15,6 +15,7 @@ from app.db.repositories.files import FilesRepository
 from app.db.repositories.openui_artifacts import OpenUIArtifactsRepository
 from app.db.repositories.search_urls import SearchUrlsRepository
 from app.db.repositories.support_requests import SupportRequestsRepository
+from app.db.tables.vectors import DocumentEmbedding
 from app.models.files_models import FileDocument, FileUpdate
 from app.models.openui_artifact_models import ArtifactKind, OpenUIArtifact
 from app.models.search_models import SearchUrlDocument
@@ -33,6 +34,7 @@ OTHER_CONVERSATION = "conv-other"
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
 #: The conversations the files and artifacts below name, which their foreign keys need.
 CONVERSATIONS = ("conv-1", "conv-2")
+_MODEL = "test-model"
 SUMMARY = [{"data": {"page_number": 1, "content": "p1"}, "summary": "s1"}]
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -157,6 +159,37 @@ class TestFiles:
         )
 
         assert await _scalar(pg_engine, "SELECT page_wise_summary IS NULL FROM files") is True
+
+    async def test_page_lacking_vectors_reads_summarized_files_with_no_vector(
+        self, repo, pg_engine
+    ):
+        bare = await repo.create(_file())
+        paged = await repo.create(_file(description=None, page_wise_summary={"summary": "p"}))
+        embedded = await repo.create(_file())
+        other_model = await repo.create(_file())
+        await repo.create(_file(description=None))
+        await repo.create(_file(user_id=OTHER))
+        for file, model in ((embedded, _MODEL), (other_model, "another-model")):
+            async with pg_engine.begin() as connection:
+                await connection.execute(
+                    insert(DocumentEmbedding).values(
+                        id=file.file_id,
+                        model=model,
+                        user_id=USER,
+                        file_id=file.file_id,
+                        embedding=[1.0],
+                    )
+                )
+
+        page = await repo.page_lacking_vectors(None, limit=10, user_id=USER, model=_MODEL)
+        first = await repo.page_lacking_vectors(None, limit=1, user_id=USER, model=_MODEL)
+        rest = await repo.page_lacking_vectors(
+            first[0].file_id, limit=10, user_id=USER, model=_MODEL
+        )
+
+        expected = sorted([bare.file_id, paged.file_id, other_model.file_id])
+        assert [f.file_id for f in page] == expected
+        assert [f.file_id for f in first + rest] == expected
 
     async def test_delete_by_file_id_is_scoped(self, repo):
         created = await repo.create(_file())

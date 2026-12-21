@@ -56,6 +56,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
 @source "../../../lib/clipboard.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/feature-data.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
@@ -144,6 +145,7 @@
 @source "../../../lib/docs-links/automate-links.ts";
 @source "../../../lib/docs-links/index.ts";
 @source "../../../lib/electron/api.ts";
+@source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";

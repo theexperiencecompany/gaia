@@ -802,6 +802,7 @@ export abstract class BaseBotAdapter {
       STREAMING_DEFAULTS[this.platform],
       (_ctx, conversationId, report) =>
         recordDeliveryReport(this.gaia, this.platform, conversationId, report),
+      this.reportDeliveryFailure,
     );
     return this._followers;
   }
@@ -825,14 +826,29 @@ export abstract class BaseBotAdapter {
     onAuthError: (authUrl: string) => Promise<void>,
   ): Promise<void> {
     if (reason === BOT_FAILURE_REASON.ACCOUNT_NOT_LINKED) {
-      const { authUrl } = await this.gaia.createLinkToken(
-        request.platform,
-        request.platformUserId,
-      );
-      wideLog.audit("auth_link_issued", {
-        user_hash: hashLogIdentifier(request.platformUserId),
-      });
-      await onAuthError(authUrl);
+      try {
+        const { authUrl } = await this.gaia.createLinkToken(
+          request.platform,
+          request.platformUserId,
+        );
+        wideLog.audit("auth_link_issued", {
+          user_hash: hashLogIdentifier(request.platformUserId),
+        });
+        await onAuthError(authUrl);
+      } catch (error) {
+        // The link service is down: tell the user, or the refusal reads as silence.
+        wideLog.warning("auth_link_create_failed", {
+          ...sanitizeErrorForLog(error),
+          user_hash: hashLogIdentifier(request.platformUserId),
+        });
+        await surface.send(
+          renderForPlatform(
+            "I couldn't create your sign-in link just now. Try again in a moment.",
+            request.platform,
+          ),
+          null,
+        );
+      }
       return;
     }
     const text =

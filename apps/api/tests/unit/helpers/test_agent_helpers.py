@@ -927,15 +927,19 @@ class TestStampLangfuse:
             "langfuse_tags": ["tag-one"],
         }
 
-    def test_an_untraced_run_stamps_nothing_at_all(self):
-        """No trace id means no Langfuse binding anywhere, not even the tags."""
+    @pytest.mark.regression
+    def test_an_untraced_run_still_stamps_session_and_user(self):
+        """Session and user are stamped even without a trace id."""
         configurable = {}
         metadata = {}
 
         _stamp_langfuse(configurable, metadata, None, None, USER_ID, CONV_ID)
 
         assert configurable == {}
-        assert metadata == {}
+        assert metadata == {
+            "langfuse_session_id": CONV_ID,
+            "langfuse_user_id": USER_ID,
+        }
 
     def test_tags_reach_the_configurable_even_without_a_trace_id(self):
         """Tags are stamped from their own guard, so a child inherits them even when this run has no trace of its own."""
@@ -945,7 +949,11 @@ class TestStampLangfuse:
         _stamp_langfuse(configurable, metadata, None, ["tag-one"], USER_ID, CONV_ID)
 
         assert configurable == {"langfuse_tags": ["tag-one"]}
-        assert metadata == {}
+        assert metadata == {
+            "langfuse_session_id": CONV_ID,
+            "langfuse_user_id": USER_ID,
+            "langfuse_tags": ["tag-one"],
+        }
 
     def test_an_anonymous_user_leaves_the_user_dimension_off(self):
         """A background run has no user id, so Langfuse gets no user key at all rather than a null one."""
@@ -1010,7 +1018,20 @@ class TestBuildAgentConfigCallbackWiring:
             tracing=AgentTracing(usage_metadata_callback=usage_cb),
         )
 
-        assert mock_build_callbacks.call_args.args == (usage_cb,)
+        args = mock_build_callbacks.call_args.args
+        assert args[0] is usage_cb
+        # The run's root id seeds its single Langfuse trace.
+        assert isinstance(args[1], str) and args[1]
+
+    def test_the_trace_seed_reaches_the_langfuse_callback(self) -> None:
+        sentinel = object()
+        with patch(
+            "app.helpers.agent_helpers.build_langfuse_callback", return_value=sentinel
+        ) as mock_build:
+            callbacks = _build_agent_callbacks(None, "seed-9")
+
+        mock_build.assert_called_once_with("seed-9")
+        assert sentinel in callbacks
 
 
 class TestBuildAgentConfigLaneResolution:
@@ -1226,6 +1247,32 @@ class TestBuildAgentConfigWorkflowInheritance:
         assert configurable["workflow_id"] == "wf_123"
         assert configurable["workflow_title"] == ""
         assert configurable["workflow_delivery"] is WorkflowDelivery.NOW
+
+
+class TestBuildAgentConfigAskTurnInheritance:
+    @pytest.mark.parametrize("agent_name", ["executor_agent", "spawned_subagent"])
+    async def test_every_run_an_apps_ask_starts_is_held_as_the_ask_is(
+        self, agent_name: str
+    ) -> None:
+        config = await build_agent_config(
+            identity=AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name=agent_name),
+            thread=AgentThread(
+                base_configurable={
+                    "conversation_source": "web",
+                    "connected_app_grant_id": "grant-1",
+                }
+            ),
+        )
+
+        assert config["configurable"]["connected_app_grant_id"] == "grant-1"
+
+    async def test_a_run_the_users_own_turn_starts_is_not_held(self) -> None:
+        config = await build_agent_config(
+            identity=AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor"),
+            thread=AgentThread(base_configurable={"conversation_source": "web"}),
+        )
+
+        assert "connected_app_grant_id" not in config["configurable"]
 
 
 class TestBuildAgentConfigPresence:

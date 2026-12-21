@@ -328,7 +328,7 @@
       },
       {
         "question": "Sind meine Daten im GAIA-Wissensgraphen sicher?",
-        "answer": "Ja. GAIA ist Open Source und kann selbst gehostet werden, das heißt, du kannst es auf deiner eigenen Infrastruktur ausführen und hast die vollständige Kontrolle über deine Daten. Dein Wissensgraph bleibt privat und wird niemals zum Training von KI-Modellen verwendet."
+        "answer": "Ja. GAIA ist Source-available und kann selbst gehostet werden, das heißt, du kannst es auf deiner eigenen Infrastruktur ausführen und hast die vollständige Kontrolle über deine Daten. Dein Wissensgraph bleibt privat und wird niemals zum Training von KI-Modellen verwendet."
       }
     ]
   },
@@ -455,12 +455,12 @@
     "extendedDescription": "Open-Source-KI ist aus mehreren Gründen wichtig. Die Transparenz ermöglicht es den Nutzern, nachzuvollziehen, was die Software mit ihren Daten macht. Beiträge aus der Community beschleunigen die Entwicklung und Fehlerbehebung. Die Möglichkeit zum Selbst-Hosting gibt den Nutzern vollständige Datenkontrolle. Unabhängigkeit vom Anbieter verhindert eine Abhängigkeit (Vendor-Lock-in). Die offene Prüfung des KI-Verhaltens schafft Vertrauen. Gerade im Bereich KI-Assistenten ist Open Source besonders wertvoll, da diese Systeme mit sensiblen persönlichen und geschäftlichen Daten umgehen. Nutzer sollten überprüfen können, dass ihre E-Mails, Kalendereinträge und Kommunikationen sicher verarbeitet werden.",
     "keywords": [
       "Open-Source-KI",
-      "Open-Source-KI-Assistent",
+      "Source-available-KI-Assistent",
       "transparente KI",
       "Community-KI",
       "KI-Quellcode"
     ],
-    "howGaiaUsesIt": "GAIA ist komplett Open Source. Der gesamte Quellcode ist auf GitHub verfügbar – einschließlich der KI-Agenten, Backend-API, Web-Frontend, Desktop-App, Mobile-App und aller Integrationen. Jeder kann nachvollziehen, wie GAIA Daten verarbeitet, neue Funktionen beitragen, eigene Integrationen erstellen und die Plattform selbst hosten. Durch den Open-Source-Charakter von GAIA müssen Sie keiner Blackbox Ihre persönlichen Daten anvertrauen. Die Community trägt aktiv zu Integrationen, Fehlerbehebungen und Verbesserungen bei.",
+    "howGaiaUsesIt": "GAIA ist Source-available. Der gesamte Quellcode ist auf GitHub verfügbar – einschließlich der KI-Agenten, Backend-API, Web-Frontend, Desktop-App, Mobile-App und aller Integrationen. Jeder kann nachvollziehen, wie GAIA Daten verarbeitet, neue Funktionen beitragen, eigene Integrationen erstellen und die Plattform selbst hosten. Durch den Source-available-Charakter von GAIA müssen Sie keiner Blackbox Ihre persönlichen Daten anvertrauen. Die Community trägt aktiv zu Integrationen, Fehlerbehebungen und Verbesserungen bei.",
     "faqs": [
       {
         "question": "Gibt es eine kostenlose Möglichkeit, GAIA zu nutzen, und ist der Code offen?",
@@ -1420,11 +1420,11 @@
       "KI-Werte-Alignment",
       "GAIA-Alignment"
     ],
-    "howGaiaUsesIt": "Ausrichtungsprinzipien sind in das Design von GAIA eingebettet. GAIA implementiert menschliche Kontrolle für sensible Aktionen, ist transparent darüber, was es tut und warum, erlaubt eine einfache Übersteuerung und Korrektur von Entscheidungen, beschränkt autonome Handlungen auf explizit autorisierte Aktionen und kommuniziert Unsicherheiten klar. GAIA ist Open Source, sodass das Verhalten vollständig prüfbar ist und keine Blackbox bleibt – auch das ist ein Aspekt von Alignment.",
+    "howGaiaUsesIt": "Ausrichtungsprinzipien sind in das Design von GAIA eingebettet. GAIA implementiert menschliche Kontrolle für sensible Aktionen, ist transparent darüber, was es tut und warum, erlaubt eine einfache Übersteuerung und Korrektur von Entscheidungen, beschränkt autonome Handlungen auf explizit autorisierte Aktionen und kommuniziert Unsicherheiten klar. GAIA ist Source-available, sodass das Verhalten vollständig prüfbar ist und keine Blackbox bleibt – auch das ist ein Aspekt von Alignment.",
     "faqs": [
       {
         "question": "Ist GAIA auf meine Ziele ausgerichtet?",
-        "answer": "GAIA ist um Ihre Produktivitätsziele herum konzipiert und bietet explizite Mechanismen zur Ausrichtung: Sie bestimmen, welche Aktionen genehmigt werden müssen, GAIA erklärt seine Entscheidungsfindung, Sie können jede Entscheidung übersteuern und das gesamte Verhalten ist Open Source und überprüfbar. Alignment ist eine kontinuierliche Designaufgabe und keine einmalige Korrektur."
+        "answer": "GAIA ist um Ihre Produktivitätsziele herum konzipiert und bietet explizite Mechanismen zur Ausrichtung: Sie bestimmen, welche Aktionen genehmigt werden müssen, GAIA erklärt seine Entscheidungsfindung, Sie können jede Entscheidung übersteuern und das gesamte Verhalten ist Source-available und überprüfbar. Alignment ist eine kontinuierliche Designaufgabe und keine einmalige Korrektur."
       },
       {
         "question": "Warum ist KI-Alignment bei einem Produktivitätsassistenten wichtig?",
@@ -1779,7 +1779,7 @@
       "Low-Code vs. No-Code",
       "GAIA Low-Code"
     ],
-    "howGaiaUsesIt": "GAIA geht über die klassische Low-Code-Automatisierung hinaus. Statt Workflows mit einem visuellen Editor zu konfigurieren, beschreibt man sie einfach mit natürlicher Sprache. GAIA übernimmt die Umsetzung über alle verbundenen Tools hinweg – ganz ohne Kenntnisse zu Ablauf-Logik, Datenzuordnung oder API-Konfigurationen. Für technische Nutzer:innen bietet die Open-Source-Architektur von GAIA die Möglichkeit, eigene MCP-Integrationen und Agenten direkt im Code anzupassen.",
+    "howGaiaUsesIt": "GAIA geht über die klassische Low-Code-Automatisierung hinaus. Statt Workflows mit einem visuellen Editor zu konfigurieren, beschreibt man sie einfach mit natürlicher Sprache. GAIA übernimmt die Umsetzung über alle verbundenen Tools hinweg – ganz ohne Kenntnisse zu Ablauf-Logik, Datenzuordnung oder API-Konfigurationen. Für technische Nutzer:innen bietet die Source-available-Architektur von GAIA die Möglichkeit, eigene MCP-Integrationen und Agenten direkt im Code anzupassen.",
     "faqs": [
       {
         "question": "Ist GAIA ein Low-Code- oder No-Code-Tool?",
@@ -2428,8 +2428,8 @@
   },
   "subagent": {
     "term": "Subagent",
-    "metaTitle": "Subagent: Was er ist und wie Subagents zusammenarbeiten",
-    "metaDescription": "Ein Subagent ist ein spezialisierter KI-Agent für einen Teil einer Aufgabe. Sehen Sie, wie Subagents Ergebnisse teilen und wie viele GAIA parallel führt.",
+    "metaTitle": "Subagent: Was ist das und wann setzt man ihn ein",
+    "metaDescription": "Ein Subagent ist ein KI-Agent, den ein anderer Agent für einen Teil einer größeren Aufgabe startet. Wann er sich lohnt, Unterschied zum Agenten, GAIA.",
     "definition": "Ein Subagent ist ein KI-Agent, den ein anderer Agent startet, um einen Teil einer größeren Aufgabe zu erledigen. Der übergeordnete Agent (oft Supervisor oder Orchestrator genannt) gibt ihm eine schriftliche Aufgabe, ausgewählte Tools und einen eigenen, frischen Kontext; der Subagent bearbeitet diesen Teil selbstständig und gibt nur sein Ergebnis zurück. So aufgeteilt, können mehrere Subagenten parallel laufen, und der Kontext des Hauptagenten bleibt übersichtlich.",
     "extendedDescription": "Subagenten sind die Arbeiter in einem Supervisor-Worker-Mehragentensystem. Jeder Subagent ist für einen bestimmten Bereich oder Aufgabentyp optimiert: Einer kann auf E-Mail-Operationen spezialisiert sein, ein anderer auf Kalenderverwaltung, wieder ein anderer auf Datenbankabfragen oder externe API-Aufrufe.\n\nSubagenten können parallel arbeiten, wenn ihre Aufgaben unabhängig sind, was erhebliche Geschwindigkeitsvorteile gegenüber sequentieller Verarbeitung ermöglicht. Eine Anfrage wie „Bereite mich auf meine Meetings am Montag vor“ kann Subagenten gleichzeitig beauftragen: Sie holen Teilnehmerdaten aus dem Kalender, rufen aktuelle E-Mails dieser Teilnehmer ab, prüfen offene Aufgaben im Projekttool und sammeln relevante Dokumente aus Notion – und erledigen so in Sekunden, was sequentiell Minuten dauern würde.\n\nSubagenten ermöglichen außerdem Spezialisierung, was die Qualität verbessert. Ein E-Mail-Subagent kann E-Mail-spezifische Prompts, Tools und Kontexte nutzen, um E-Mails effektiver zu bearbeiten als ein Allzweck-Agent. Diese Spezialisierung ist vergleichbar damit, wie Expert:innen in ihrem Fachbereich effizienter arbeiten als Generalisten.\n\nIn LangGraph (GAIAs Agenten-Framework) werden Subagenten als Knoten im Graphen dargestellt. Die Graphenstruktur definiert, wann welcher Knoten ausgeführt wird, welche Eingaben er erhält und wie seine Ausgaben an andere Knoten weitergeleitet werden.\n\nWas ein Subagent bekommt und was er zurückgibt: in der Regel einen System-Prompt für sein Fachgebiet, die vom Hauptagenten formulierte Aufgabe, eine Auswahl an Tools und Grenzen wie eine maximale Zahl an Schritten. Das vollständige Gespräch des Hauptagenten sieht er nur, wenn dieser es weitergibt. Am Ende liefert er eine Zusammenfassung oder ein strukturiertes Ergebnis statt seines ganzen Verlaufs, und genau darum geht es: Ein Subagent kann zwanzig Dateien lesen oder zehn Suchen ausführen und einen einzigen Absatz zurückgeben.\n\nFachagenten oder Aufgaben-Subagenten: Manche Systeme halten langlebige Fachagenten vor (einen E-Mail-Agenten, einen Datenbank-Agenten), an die der Supervisor Anfragen weiterleitet. Andere starten bei Bedarf kurzlebige Subagenten für eine einzelne Aufgabe, etwa die Recherche zu einem Thema oder die Prüfung eines Dokuments, und verwerfen sie danach. Coding-Assistenten wie Claude Code nutzen den zweiten Ansatz: Der Hauptagent startet Subagenten, die parallel eine Codebasis erkunden oder ein Review durchführen, jeder in seinem eigenen Kontext.\n\nWann Subagenten helfen und wann sie schaden: Sie lohnen sich, wenn Teilaufgaben unabhängig sind, viele Zwischenergebnisse erzeugen oder andere Tools brauchen. Sie schaden, wenn Teilaufgaben eng von den Details der anderen abhängen, weil bei jeder Übergabe Kontext verloren geht und der Hauptagent ihn erneut erklären muss. Jeder Subagent macht außerdem eigene Modellaufrufe, drei parallele Subagenten kosten also ungefähr dreimal so viele Tokens wie einer.",
     "keywords": [
@@ -2803,8 +2803,8 @@
   },
   "follow-up-automation": {
     "term": "Follow-up-Automatisierung",
-    "metaTitle": "Follow-ups automatisieren: so klappt der Follow-up-Prozess",
-    "metaDescription": "Behalte im Blick, was du schuldest und worauf du wartest. Erfahre, wie GAIA offene Mails und Zusagen erkennt, Follow-ups vorbereitet und ob es sie sendet.",
+    "metaTitle": "Wie man Follow-ups automatisiert: Mails und Zusagen",
+    "metaDescription": "Follow-up-Automatisierung erfasst Zusagen und offene Aufgaben und bereitet Folgemails zum richtigen Zeitpunkt vor. So erkennt GAIA, was fällig ist.",
     "definition": "Follow-up-Automatisierung ist der Einsatz von Software oder KI, um Gespräche, Zusagen und Aufgaben, die eine spätere Nachverfolgung erfordern, automatisch zu erfassen und Folgemails zum richtigen Zeitpunkt zu senden oder vorzubereiten.",
     "extendedDescription": "Follow-ups gehen häufig verloren, weil sie daran erinnern erfordern, zu einem späteren Zeitpunkt zu handeln – ein grundsätzlich unzuverlässiges menschliches Verhalten, besonders bei vielen parallelen Konversationen. Das führt zu nicht eingehaltenen Zusagen, verzögerten Projekten und verpassten Chancen.\n\nDer klassische Workaround sind manuelle Erinnerungen: E-Mails markieren, Kalendereinträge erstellen oder Aufgaben mit Fälligkeitsdatum anlegen. Das erfordert für jedes Follow-up einen bewussten Aufwand, der selbst leicht vergessen wird oder zu Fehlern führt.\n\nAutomatisierte Follow-up-Systeme erkennen, wann ein Follow-up nötig ist (z. B. wenn Sie eine E-Mail senden und innerhalb von X Tagen keine Antwort erhalten), erstellen eine Erinnerung oder einen vorgefertigten Entwurf und stellen diesen zur Überprüfung oder zum automatischen Versand bereit. Fortgeschrittene Systeme erkennen auch den Kontext – ein Follow-up bei einer Kaltakquise unterscheidet sich vom Follow-up bei einem laufenden Vertragsabschluss.\n\nFür KI-Assistenten bedeutet Follow-up-Automatisierung auch, Zusagen kanalübergreifend zu verfolgen: „Ich schicke dir den Bericht bis Freitag“ in einer E-Mail, „Ich prüfe das bis Ende der Woche“ in Slack, „Ich rufe morgen zurück“ im Meeting erwähnt. Solche Zusagen zu erkennen und nachzuverfolgen, erfordert ein Verständnis des Gesprächskontexts über verschiedene Tools hinweg.",
     "keywords": [
@@ -2841,7 +2841,7 @@
       "Self-hosted Datenhoheit",
       "GAIA Datenhoheit"
     ],
-    "howGaiaUsesIt": "Gaias Open-Source-Architektur, die sich selbst hosten lässt, adressiert das Thema Datenhoheit direkt. Wenn Sie GAIA selbst hosten, verbleiben all Ihre E-Mails, Aufgaben, Kalenderereignisse und KI-Interaktionen auf Ihrer eigenen Infrastruktur. GAIA sendet Ihre Daten niemals an Anthropic oder GAIAs Server – es kommuniziert nur mit dem von Ihnen konfigurierten LLM-Anbieter und verwendet dabei Ihren eigenen API-Schlüssel.",
+    "howGaiaUsesIt": "Gaias Source-available-Architektur, die sich selbst hosten lässt, adressiert das Thema Datenhoheit direkt. Wenn Sie GAIA selbst hosten, verbleiben all Ihre E-Mails, Aufgaben, Kalenderereignisse und KI-Interaktionen auf Ihrer eigenen Infrastruktur. GAIA sendet Ihre Daten niemals an Anthropic oder GAIAs Server – es kommuniziert nur mit dem von Ihnen konfigurierten LLM-Anbieter und verwendet dabei Ihren eigenen API-Schlüssel.",
     "faqs": [
       {
         "question": "Verwendet GAIA meine Daten, um KI-Modelle zu trainieren?",
@@ -2867,7 +2867,7 @@
       "Datenschutzverordnung",
       "GAIA DSGVO"
     ],
-    "howGaiaUsesIt": "Die Architektur von GAIA unterstützt die DSGVO-Konformität durch Datenminimierung (es werden nur notwendige Daten verarbeitet), vom Nutzer gesteuerte Datenlöschung, Datenportabilität (Sie können Ihre Daten jederzeit exportieren) und Self-Hosting-Optionen, die personenbezogene Daten in Ihrem Hoheitsgebiet halten. Der Open-Source-Code von GAIA ermöglicht eine vollständige Einsicht in die Datenverarbeitungspraktiken.",
+    "howGaiaUsesIt": "Die Architektur von GAIA unterstützt die DSGVO-Konformität durch Datenminimierung (es werden nur notwendige Daten verarbeitet), vom Nutzer gesteuerte Datenlöschung, Datenportabilität (Sie können Ihre Daten jederzeit exportieren) und Self-Hosting-Optionen, die personenbezogene Daten in Ihrem Hoheitsgebiet halten. Der Source-available-Code von GAIA ermöglicht eine vollständige Einsicht in die Datenverarbeitungspraktiken.",
     "faqs": [
       {
         "question": "Ist GAIA DSGVO-konform?",
@@ -3427,8 +3427,8 @@
   },
   "body-doubling": {
     "term": "Body Doubling",
-    "metaTitle": "Body Doubling: Funktioniert es wirklich? ADHS-Fokus erklärt",
-    "metaDescription": "Body Doubling nutzt die Anwesenheit eines anderen, um anzufangen und dranzubleiben. Erfahre, ob es wirkt, was es vom Coworking trennt und wie GAIA hilft.",
+    "metaTitle": "Body Doubling: Funktioniert das wirklich? Auch bei ADHS",
+    "metaDescription": "Body Doubling: Die Anwesenheit einer arbeitenden Person hilft beim Anfangen und Dranbleiben, besonders bei ADHS. Wirkt es? Unterschied zu Coworking, mit GAIA.",
     "definition": "Body Doubling ist eine Produktivitätstechnik, die besonders für Menschen mit ADHS wirksam ist: Die Anwesenheit einer weiteren arbeitenden Person in der Nähe hilft, den Fokus zu stärken, Prokrastination zu verringern und den Einstieg in Aufgaben zu erleichtern.",
     "extendedDescription": "Body Doubling nutzt eine kontraintuitive Erkenntnis: Allein die Anwesenheit einer anderen arbeitenden Person kann Ihre eigene Konzentration und Produktivität steigern – selbst ohne Interaktion. Die Wirkung scheint mit Verantwortlichkeit (jemand könnte bemerken, wenn Sie aufhören zu arbeiten), verringerter Isolation und dem sozialen Impuls zusammenzuhängen, den eine fokussierte Person in der Nähe auslöst. Body Doubling wird von Menschen mit ADHS häufig verwendet, funktioniert aber auch für viele Wissensarbeiter, denen der Einstieg in Aufgaben schwerfällt oder die beim Alleinarbeiten zu Aufschub neigen. Virtuelle Body-Doubling-Sitzungen per Videocall mit Kollegen sind bei Remote-Arbeitenden inzwischen sehr beliebt.",
     "keywords": [
@@ -3770,7 +3770,7 @@
       },
       {
         "question": "Ist GAIAs kognitive Architektur anpassbar?",
-        "answer": "Ja. Da GAIA Open Source ist, kann die kognitive Architektur vollständig eingesehen und angepasst werden. Sie können das Verhalten bestimmter Komponenten modifizieren, neue Speichersysteme hinzufügen oder den Ablauf der Entscheidungsfindung für bestimmte Aufgaben verändern."
+        "answer": "Ja. Da GAIA Source-available ist, kann die kognitive Architektur vollständig eingesehen und angepasst werden. Sie können das Verhalten bestimmter Komponenten modifizieren, neue Speichersysteme hinzufügen oder den Ablauf der Entscheidungsfindung für bestimmte Aufgaben verändern."
       }
     ]
   },
@@ -4247,7 +4247,7 @@
     "faqs": [
       {
         "question": "Speichert GAIA meine Passwörter?",
-        "answer": "Nein. GAIA verwendet für alle Integrationen OAuth, wodurch Zugriffstoken statt Ihrer Passwörter empfangen werden. Ihre Passwörter bleiben in Ihren Konten und im Passwort-Manager gespeichert. Die Open-Source-Architektur von GAIA ermöglicht es Ihnen, dieses Verhalten selbst zu überprüfen."
+        "answer": "Nein. GAIA verwendet für alle Integrationen OAuth, wodurch Zugriffstoken statt Ihrer Passwörter empfangen werden. Ihre Passwörter bleiben in Ihren Konten und im Passwort-Manager gespeichert. Die Source-available-Architektur von GAIA ermöglicht es Ihnen, dieses Verhalten selbst zu überprüfen."
       },
       {
         "question": "Welcher Passwort-Manager wird für GAIA-Nutzer empfohlen?",
@@ -4394,8 +4394,8 @@
   },
   "buffer-time": {
     "term": "Pufferzeit",
-    "metaTitle": "Pufferzeit: Bedeutung und wie viel Sie einplanen sollten",
-    "metaDescription": "Pufferzeit ist bewusst freie Zeit zwischen Meetings zum Durchatmen und Vorbereiten. Erfahren Sie, wie viel sinnvoll ist und wie GAIA sie beim Planen einhält.",
+    "metaTitle": "Pufferzeit: Bedeutung, Puffertag und wie viel Sie planen",
+    "metaDescription": "Pufferzeit ist freie Zeit zwischen Meetings: 5 bis 10 Minuten nach einem 30-Minuten-Call, 15 nach einer Stunde. Puffertag und Pufferperiode erklärt, plus GAIA.",
     "definition": "Pufferzeit ist freie Zeit, die Sie bewusst zwischen Meetings, zwischen Aufgaben oder vor einer Deadline einplanen, damit Überziehungen, Wege, Vorbereitung und Nacharbeit Platz haben, statt den nächsten Termin zu verschieben. Ein 10-Minuten-Puffer bedeutet 10 unverplante Minuten zwischen zwei Terminen; ein Puffertag ist ein Reservetag im Plan; eine Pufferperiode ist derselbe Spielraum in größerem Maßstab.",
     "extendedDescription": "Meetings ohne Pause hintereinander sind eine der häufigsten Ursachen für beruflichen Stress und geringere Effektivität. Ohne Pufferzeit zwischen Besprechungen bleibt keine Gelegenheit, Notizen zu überprüfen, Zusagen nachzuverfolgen oder gedanklich umzuschalten. Viele wechseln direkt von einem Meeting in das nächste und können Verpflichtungen erst nach Feierabend abarbeiten. Die Praxis der Pufferzeit verhindert das: Fünf bis fünfzehn Minuten werden bewusst zwischen Meetings eingeplant, damit Zeit für Erholung, Kontextwechsel und Aufgaben bleibt.\n\nPufferzeit, Puffertag und Pufferperiode beschreiben dieselbe Idee in unterschiedlichem Maßstab. Im Büro meint Pufferzeit meist die Minuten zwischen Meetings. Ein Puffertag ist ein Reservearbeitstag vor einer Deadline, nach einer Reise oder am Ende eines Sprints, damit eine verspätete Aufgabe nicht den Termin kippt. Pufferperiode wird breiter verwendet: Im Projektplan ist es der Spielraum vor einem Meilenstein, in Verträgen, im Personalwesen und bei Abrechnungen oft eine Karenzfrist, bevor eine Regel oder Gebühr greift. Ein Pufferdatum ist das interne Ziel, das vor der echten Deadline liegt. Die Anweisung ist immer dieselbe: Planen Sie weniger Zeit ein, als Sie haben, und lassen Sie die Differenz bewusst frei.\n\nWie viel Puffer: 5 bis 10 Minuten nach einem 30-minütigen Call, 15 Minuten nach einem einstündigen Meeting, 30 Minuten nach einer Kundenpräsentation, einem Bewerbungsgespräch oder allem, was Sie danach ausformulieren müssen, und bei Terminen vor Ort die Fahrzeit plus 10 Minuten. Bei Deadlines schlagen Sie 10 bis 20 Prozent auf die Schätzung auf oder halten pro geplanter Arbeitswoche einen Puffertag frei. Wenn die Puffer regelmäßig aufgebraucht werden, stimmen die Schätzungen nicht: Korrigieren Sie die Schätzungen, statt den Puffer zu kürzen.\n\nAutomatische Meeting-Puffer lassen sich an drei Stellen einrichten. Die Einstellung für kurze Besprechungen in Google Kalender beendet Termine, die Sie erstellen, ein paar Minuten früher. Buchungstools wie Calendly und Cal.com legen vor und nach jedem gebuchten Termin einen Puffer an, sodass niemand direkt an ein anderes Meeting anschließend buchen kann. Ein KI-Assistent wendet Ihre Pufferregel an, wann immer er für Sie plant. Puffer in einem Buchungslink schützen nur Termine, die über diesen Link gebucht werden. Gegen Einladungen, die Ihnen andere direkt schicken, helfen sie nicht, deshalb lohnt sich ein wöchentlicher Blick auf Back-to-Back-Blöcke weiterhin.",
     "keywords": [
@@ -4664,8 +4664,8 @@
   },
   "token": {
     "term": "Token",
-    "metaTitle": "Was sind Tokens in der KI? Kosten und Kontextfenster",
-    "metaDescription": "Ein Token ist das Textstück, das ein KI-Modell liest und abrechnet. Erfahren Sie, wie viele Tokens ein Chat braucht, warum APIs so abrechnen und wie GAIA spart.",
+    "metaTitle": "KI Token: Was Tokens sind, Kosten und Kontextfenster",
+    "metaDescription": "Ein Token ist etwa 4 Zeichen oder ¾ eines englischen Wortes. 10 Nachrichten brauchen 500 bis 2.000 Tokens. Warum APIs pro Token abrechnen und Kosten je Sprache.",
     "definition": "In der KI ist ein Token die grundlegende Texteinheit, die von Sprachmodellen verarbeitet wird – etwa gleichbedeutend mit 4 Zeichen oder ¾ eines durchschnittlichen englischen Wortes. Tokens werden verwendet, um die Kapazität des Kontextfensters zu messen und die API-Nutzungskosten zu bestimmen.",
     "extendedDescription": "Sprachmodelle verarbeiten Texte weder Zeichen für Zeichen noch Wort für Wort. Stattdessen arbeiten sie mit Tokens – Untereinheiten von Wörtern, die durch einen Tokenizer erzeugt werden, der Texte anhand von Häufigkeitsmustern im Trainingskorpus in Abschnitte zerlegt. Gängige kurze Wörter wie „the“ oder „is“ sind in der Regel einzelne Tokens, während längere oder seltene Wörter in zwei oder mehr Tokens aufgeteilt werden können.\n\nDas Verständnis von Tokens ist aus zwei Gründen wesentlich. Erstens besitzt jedes Modell ein Kontextfenster, das in Tokens gemessen wird – die maximale Textmenge, die das Modell auf einmal berücksichtigen kann. GPT-4o besitzt ein Kontextfenster von 128.000 Tokens, Claude 3.5 Sonnet unterstützt 200.000. Zweitens berechnen die meisten LLM-APIs ihre Gebühren pro verarbeitetem Token (Eingabe + Ausgabe), wodurch ein Bewusstsein für Tokens die Kosten direkt beeinflusst.\n\nAls Faustregel gilt: 1.000 Tokens entsprechen ca. 750 Wörtern oder etwa 1.500 Zeichen. Eine durchschnittliche Geschäftsemail umfasst 200–400 Tokens. Ein langes Forschungspapier kann mehr als 8.000 Tokens umfassen. Beim Erstellen von KI-Anwendungen geht es beim Prompt-Design oft darum, den Tokenverbrauch effizient zu gestalten und die Kosten zu kontrollieren.",
     "keywords": [
@@ -4766,8 +4766,8 @@
   },
   "ical": {
     "term": "iCal (iCalendar)",
-    "metaTitle": "Was ist iCal? .ics-Dateien, Import oder Abo erklärt",
-    "metaDescription": "iCal (iCalendar) ist das offene Format hinter .ics-Dateien. Sehen Sie, wann Import oder Abo passt, wie es zu Google Kalender steht und wie GAIA es unterstützt.",
+    "metaTitle": "iCal: Was ist das? .ics-Dateien, Import und Abo",
+    "metaDescription": "iCal ist die Kurzform von iCalendar (RFC 5545), dem Format hinter .ics-Dateien. Ein Import kopiert Termine einmal, ein Abo hält sie aktuell, auch in Google.",
     "definition": "iCal ist die Kurzform von iCalendar, dem offenen Standardformat (RFC 5545), mit dem Kalender-Apps Termine austauschen. Eine iCal-Datei ist eine reine Textdatei mit der Endung .ics, ein iCal-Link ist eine URL auf eine solche Datei: Google Kalender, Outlook, Apple Kalender und fast jeder andere Kalender können die Termine einmalig importieren oder abonnieren und automatisch aktuell halten. iCal hieß außerdem die Kalender-App von Apple auf dem Mac, bis Apple sie 2012 in Kalender umbenannte, daher die doppelte Bedeutung.",
     "extendedDescription": "Der iCalendar-Standard wurde 1998 veröffentlicht und ist seither die universelle Sprache für Kalenderdaten. Eine .ics-Datei (oder ein iCal-Feed) enthält strukturierten Text zu Kalendereinträgen: Titel, Anfangs- und Endzeit, Wiederholungsregeln, Teilnehmer, Ort und Beschreibung. Jede Kalenderanwendung mit iCalendar-Unterstützung kann solche Dateien plattformübergreifend lesen, importieren und abonnieren – unabhängig davon, auf welcher Plattform sie erstellt wurden.\n\nDer Standard unterstützt zwei Hauptanwendungsfälle: Erstens das statische Exportieren/Importieren von .ics-Dateien – man lädt eine Datei aus einem Kalender herunter und importiert sie in einen anderen. Zweitens, Live-Kalenderabonnements – die Kalender-App abonniert eine URL, die stets eine aktuelle .ics-Datei liefert, die regelmäßig aktualisiert wird, sodass Änderungen direkt bei den Abonnenten ankommen.\n\nFür die persönliche Produktivität ist iCal das Mittel, das plattformübergreifende Kalenderfreigabe ermöglicht. Das Hinzufügen eines Konferenzplans, Spielplänen eines Sportvereins oder eines Feiertagskalenders in den eigenen Kalender läuft fast immer über eine iCal-Abonnement-URL. Für Entwickler ist das iCalendar-Format essenziell, um Anwendungen zu erstellen, die Kalendereinträge über Systeme hinweg erstellen, lesen oder synchronisieren.\n\nTypische Felder im iCalendar-Standard sind DTSTART und DTEND für Start und Ende eines Ereignisses, RRULE für Wiederholungsmuster (z. B. „jeden Montag um 9 Uhr“), ATTENDEE für E-Mail-Adressen von Teilnehmern und ORGANIZER für den Veranstalter. VTIMEZONE-Komponenten regeln die Zeitzonenumrechnung, ein häufiger Fehlergrund bei Kalenderschnittstellen.\n\nWas in einer .ics-Datei steht: Sie ist reiner Text und lässt sich mit jedem Editor öffnen. Sie beginnt mit BEGIN:VCALENDAR, gefolgt von VERSION:2.0 und einer PRODID-Zeile mit dem Namen der erzeugenden App. Jeder Termin steht in einem eigenen Block von BEGIN:VEVENT bis END:VEVENT, mit UID (einer festen Kennung, damit ein Update den richtigen Termin ersetzt), DTSTAMP, DTSTART, DTEND und SUMMARY sowie optional LOCATION, DESCRIPTION, RRULE und ATTENDEE. END:VCALENDAR schließt die Datei. Jede Eigenschaft steht in einer Zeile NAME:Wert; Zeilen über 75 Oktette werden in der nächsten Zeile fortgesetzt, die mit einem Leerzeichen beginnt. Eine Uhrzeit mit Z am Ende ist UTC, jede andere trägt einen TZID-Parameter, der auf einen VTIMEZONE-Block verweist.\n\niCal in Google Kalender, Outlook und Apple Kalender nutzen: In Google Kalender fügen Sie einen Feed unter Weitere Kalender über die URL-Option hinzu und laden eine Datei über Importieren und Exportieren in den Einstellungen. Outlook nennt einen abonnierten Feed Internetkalender, und Besprechungseinladungen, die Outlook sendet und empfängt, sind .ics-Anhänge: Das meint Outlook mit einer iCalendar-Datei. Auf dem Mac abonniert die App Kalender über Ablage, Neues Kalenderabonnement. Ein webcal://-Link ist derselbe Feed über HTTP; das webcal-Schema sagt dem Gerät nur, dass es den Link in der Kalender-App öffnen soll. So abonniert man auch typische Feeds wie Feiertage, Schulferien oder Kalenderwochen.\n\niCal-Verbindung oder API-Verbindung: Buchungstools, Projektmanagement-Software und Schulportale bieten oft eine iCal-Verbindung an, also eine private Feed-URL, die Ihr Kalender liest. Sie funktioniert nur in eine Richtung und nur lesend. Ihre Kalender-App entscheidet selbst, wie oft sie den Feed neu abruft, deshalb erscheinen Änderungen teils erst nach Stunden, Sie können diese Termine weder bearbeiten noch zusagen, und jeder mit der URL kann den Feed lesen, behandeln Sie sie also wie ein Passwort. Eine API-Verbindung (direkte Verbindung) meldet sich per OAuth beim Kalenderanbieter an, etwa über die Google Calendar API oder Microsoft Graph für Outlook. Sie funktioniert in beide Richtungen: Die App kann Termine anlegen, verschieben und löschen, und Änderungen sind binnen Minuten sichtbar. Nutzen Sie einen iCal-Feed, um einen Plan zu veröffentlichen oder zu verfolgen, und eine API-Verbindung, wenn ein Tool Ihren Kalender verwalten soll.\n\niCal ist nicht CalDAV: iCalendar ist das Datenformat, CalDAV (RFC 4791) ist das Protokoll, mit dem Server wie iCloud oder Fastmail Kalender in beide Richtungen synchronisieren, und darunter transportiert es iCalendar-Daten. Wer nach einem iCal-Server sucht, meint meist einen CalDAV-Server: Auch Apples früheres Produkt iCal Server war ein CalDAV-Server, kein eigenes Dateiformat.",
     "keywords": [
@@ -4851,8 +4851,8 @@
   },
   "instinct": {
     "term": "Instinct",
-    "metaTitle": "Was ist Instinct? Was der SMS-Agent kann und wer ihn nutzt",
-    "metaDescription": "Instinct ist der SMS-Agent von Spear Street für Reisen und Besorgungen per Text. Erfahren Sie, wie er arbeitet und wo GAIA bei Postfach und Kalender hilft.",
+    "metaTitle": "Instinct KI: Was ist der SMS-Agent von Spear Street",
+    "metaDescription": "Instinct ist ein KI-Agent von Spear Street für Reisebuchungen und Besorgungen per Text oder Anruf. Was er kann, ob er öffentlich ist und wo GAIA passt.",
     "definition": "Instinct ist ein KI-Agent von Spear Street für Reisebuchungen und Alltagsbesorgungen per Text oder Anruf. Sie erreichen ihn über WhatsApp, iMessage oder E-Mail, und er arbeitet in Ihren verbundenen Apps und Geräten.",
     "extendedDescription": "Instinct arbeitet dort, wo Sie ohnehin schreiben. Es gibt keine App zu lernen und kein Dashboard zu prüfen. Sie senden eine Nachricht zu einem Flug, einer Buchung oder einer Besorgung, und der Agent kümmert sich darum.\n\nDas Produkt wuchs über eine Warteliste, mit klarem Fokus auf Reisen und Besorgungen, bevor es sich erweiterte. Dieser enge Fokus ist der Punkt: Instinct will der schnellste Weg sein, eine Aufgabe per Text abzugeben.\n\nText-Agenten tauschen Offenheit gegen Komfort. Instinct verbindet E-Mail, Nachrichten, Kalender und Geräte, und speichert Ihre Vorlieben. Der Preis ist Kontrolle: Es ist ein geschlossenes Produkt nur auf Einladung, das Sie weder prüfen noch selbst betreiben können.",
     "keywords": [
@@ -4862,7 +4862,7 @@
       "spear street instinct",
       "instinct warteliste"
     ],
-    "howGaiaUsesIt": "GAIA trifft Sie an denselben Orten: Es arbeitet in WhatsApp und Telegram, nicht nur im Web. Der Unterschied ist Kontrolle. GAIA ist Open Source und selbst hostbar mit zahlreichen Integrationen, also verbindet sich eine gebuchte Reise mit Ihrem Plan, Ihrem Postfach und Ihren Aufgaben in einem System, das Sie prüfen können.",
+    "howGaiaUsesIt": "GAIA trifft Sie an denselben Orten: Es arbeitet in WhatsApp und Telegram, nicht nur im Web. Der Unterschied ist Kontrolle. GAIA ist Source-available und selbst hostbar mit zahlreichen Integrationen, also verbindet sich eine gebuchte Reise mit Ihrem Plan, Ihrem Postfach und Ihren Aufgaben in einem System, das Sie prüfen können.",
     "faqs": [
       {
         "question": "Was macht Instinct?",
@@ -4876,8 +4876,8 @@
   },
   "openai-dots": {
     "term": "OpenAI Dots",
-    "metaTitle": "Was ist OpenAI Dots? Der Unterschied zum KI-Assistenten",
-    "metaDescription": "Dots ist OpenAIs Dauer-Agent auf einem eigenen Cloud-Rechner. Sehen Sie, was er abdeckt, was ihn von einem vollen Assistenten trennt und wann GAIA passt.",
+    "metaTitle": "OpenAI Dots: Was es ist und was zum Assistenten fehlt",
+    "metaDescription": "Dots ist OpenAIs dauerhafter Agent auf eigenem Cloud-Computer und verbindet Tausende Apps über ChatGPT, Slack und Teams. Was er abdeckt und wann GAIA passt.",
     "definition": "Dots ist OpenAIs dauerhafter Agent für laufende Arbeit. Er lernt Ihre Vorlieben und Ziele, läuft auf seinem eigenen Cloud-Computer und verbindet Tausende Apps über ChatGPT, Slack und Teams.",
     "extendedDescription": "Die Idee hinter Dots ist einfach: ein Agent, der nach dem Chat am Job bleibt. Er behält Ihre Ziele, lernt aus Feedback und arbeitet im Hintergrund weiter.\n\nStand 2026 entwickelt sich die Oberfläche noch, behandeln Sie also alles, was Sie über Dots lesen, als Momentaufnahme, nicht als Datenblatt.\n\nDots teilt eine Grenze mit jedem geschlossenen Agenten: Er läuft auf OpenAIs Cloud, also können Sie den Code weder prüfen noch selbst hosten. Diese Kontrolllücke füllt ein offener Assistent.",
     "keywords": [
@@ -4895,7 +4895,7 @@
       },
       {
         "question": "Wie unterscheidet sich Dots von einem vollen KI-Assistenten?",
-        "answer": "Beide erinnern sich und handeln. Der Unterschied ist Kontrolle: Dots läuft geschlossen auf OpenAIs Cloud, und GAIA ist Open Source und selbst hostbar mit Gedächtnis unter Ihrer Kontrolle."
+        "answer": "Beide erinnern sich und handeln. Der Unterschied ist Kontrolle: Dots läuft geschlossen auf OpenAIs Cloud, und GAIA ist Source-available und selbst hostbar mit Gedächtnis unter Ihrer Kontrolle."
       }
     ]
   },
@@ -4920,7 +4920,7 @@
       },
       {
         "question": "Wohin gehen frühere Dot-Nutzer?",
-        "answer": "Suchen Sie einen Assistenten mit echtem Gedächtnis über Gespräche und Tools hinweg. GAIA ist Open Source, erinnert sich an Ihre Arbeitsweise und verbindet sich mit E-Mail und Kalender."
+        "answer": "Suchen Sie einen Assistenten mit echtem Gedächtnis über Gespräche und Tools hinweg. GAIA ist Source-available, erinnert sich an Ihre Arbeitsweise und verbindet sich mit E-Mail und Kalender."
       }
     ]
   },
@@ -4962,7 +4962,7 @@
       "omi wearable",
       "offener ki anhänger"
     ],
-    "howGaiaUsesIt": "GAIA respektiert die offene Haltung und teilt sie: GAIA ist vollständig Open Source und per Docker selbst hostbar. Wo OMI bei der Erinnerung stoppt, macht GAIA mit Handlung weiter und verwandelt erfassten Kontext in entworfene E-Mails, erstellte Aufgaben und geplante Termine über zahlreiche Integrationen.",
+    "howGaiaUsesIt": "GAIA respektiert die offene Haltung und teilt sie: GAIA ist Source-available und per Docker selbst hostbar. Wo OMI bei der Erinnerung stoppt, macht GAIA mit Handlung weiter und verwandelt erfassten Kontext in entworfene E-Mails, erstellte Aufgaben und geplante Termine über zahlreiche Integrationen.",
     "faqs": [
       {
         "question": "Wie viel kostet OMI?",
@@ -5001,8 +5001,8 @@
   },
   "siri": {
     "term": "Siri",
-    "metaTitle": "Was ist Siri? Was sie gut kann und wo sie aufhört",
-    "metaDescription": "Siri ist der eingebaute Sprachassistent für iPhone und Mac. Erfahren Sie, was er gut kann und wo ein proaktiver Assistent weiter geht.",
+    "metaTitle": "Was ist Siri? Was sie kann und wann sich der Wechsel lohnt",
+    "metaDescription": "Siri ist der Sprachassistent von iPhone und Mac. Lesen Sie, was er gut kann, wo er aufhört und wann ein proaktiver Assistent wie GAIA besser passt.",
     "definition": "Siri ist der eingebaute Sprachassistent auf jedem iPhone, iPad und Mac. Er übernimmt schnelle Befehle wie Timer, Anrufe und einfache Fragen.",
     "extendedDescription": "Siri war der erste massentaugliche Sprachassistent und beherrscht noch immer die Ebene schneller Befehle auf Apple-Geräten. Bitten Sie um einen Timer, einen Anruf, eine Route oder das Wetter, und er antwortet in einer Sekunde.\n\nSeine Grenze ist bekannt. Mehrstufige Anfragen scheitern, es gibt kein Gedächtnis über Gespräche hinweg, und er kann weder in Ihren E-Mails noch in Projekt-Tools arbeiten. Power-Nutzer stoßen schnell an diese Grenze.\n\nSiri steuert Ihr Gerät. Es wurde nie gebaut, um Ihren Arbeitstag zu tragen, und genau diese Lücke füllt ein proaktiver Assistent.",
     "keywords": [
@@ -5029,7 +5029,7 @@
     "metaTitle": "Was war ChatGPT Atlas? Das Aus und was es ersetzt",
     "metaDescription": "ChatGPT Atlas war ein inzwischen eingestelltes KI-Produkt. Sehen Sie, was passiert ist, was es konnte und zu welchen Assistenten Nutzer wechseln, etwa GAIA.",
     "definition": "ChatGPT Atlas war ein KI-Produkt, das im August 2026 abgeschaltet wurde. Frühere Nutzer auf der Suche nach einem tieferen Assistenten landen oft bei offenen Tools wie GAIA.",
-    "extendedDescription": "Atlas hatte seinen Moment und war dann weg. Die Abschaltung im August 2026 ließ Nutzer mit Gewohnheiten zurück, die auf einem Produkt aufgebaut waren, das sich nicht mehr öffnet.\n\nAbschaltungen folgen einem Muster: Exportieren Sie, was Sie können, finden Sie das nächstliegende lebende Gegenstück und bauen Sie den Ablauf neu auf. Die Nutzer, die sich am schnellsten erholen, wählen Tools, die man ihnen nicht wegnehmen kann.\n\nDieser letzte Punkt spricht für Open Source. Ein selbst gehosteter Assistent arbeitet weiter, unabhängig von der Roadmap eines Unternehmens, und genau diese Garantie haben Atlas-Nutzer schätzen gelernt.",
+    "extendedDescription": "Atlas hatte seinen Moment und war dann weg. Die Abschaltung im August 2026 ließ Nutzer mit Gewohnheiten zurück, die auf einem Produkt aufgebaut waren, das sich nicht mehr öffnet.\n\nAbschaltungen folgen einem Muster: Exportieren Sie, was Sie können, finden Sie das nächstliegende lebende Gegenstück und bauen Sie den Ablauf neu auf. Die Nutzer, die sich am schnellsten erholen, wählen Tools, die man ihnen nicht wegnehmen kann.\n\nDieser letzte Punkt spricht für Source-available und Self-Hosting. Ein selbst gehosteter Assistent arbeitet weiter, unabhängig von der Roadmap eines Unternehmens, und genau diese Garantie haben Atlas-Nutzer schätzen gelernt.",
     "keywords": [
       "chatgpt atlas",
       "was war chatgpt atlas",
@@ -5045,7 +5045,7 @@
       },
       {
         "question": "Was ersetzt ChatGPT Atlas?",
-        "answer": "GAIA ist vollständig Open Source und selbst hostbar, keine Abschaltung kann es Ihnen also nehmen. Es deckt E-Mail, Kalender, Aufgaben und Gedächtnis über zahlreiche Tools ab."
+        "answer": "GAIA ist Source-available und selbst hostbar, keine Abschaltung kann es Ihnen also nehmen. Es deckt E-Mail, Kalender, Aufgaben und Gedächtnis über zahlreiche Tools ab."
       }
     ]
   },

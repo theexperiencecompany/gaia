@@ -105,7 +105,7 @@ def new_user_id() -> str:
     return new_object_id()
 
 
-# async to match the awaited check_user_has_integration coroutine they replace.
+# async to match the awaited is_connected coroutine they replace.
 async def always_connected(*_args: object, **_kwargs: object) -> bool:  # NOSONAR python:S7503
     return True
 

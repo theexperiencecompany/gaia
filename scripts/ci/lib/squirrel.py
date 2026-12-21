@@ -1,13 +1,10 @@
-"""Choose the pages squirrelscan audits for the SEO lane and hold its findings to a baseline.
+"""Choose the pages squirrelscan audits after a deploy and hold its findings to a baseline.
 
-pages   lists the pages to audit: every sitemap URL (--all), or for a PR one page per
-        template per locale plus every page the diff renders (indexnow.py's mapping).
+pages   lists every sitemap URL.
 ratchet reads the finished crawl from squirrel's own database, one finding per page,
-        check and item, and fails on any finding the baseline does not list. A full
-        crawl also holds every category score to its baseline and, with --tighten,
-        rewrites the baseline without what it fixed; a PR's crawl judges only its pages.
-drop    applies the fixes a ratchet run printed (its CI log or verdict) to the baseline,
-        so the PR that fixed them drops their lines without a full crawl.
+        check and item, and fails on any finding the baseline does not list. It also
+        holds every category score to its baseline and, with --tighten, rewrites the
+        baseline without what it fixed.
 """
 
 from __future__ import annotations
@@ -16,7 +13,7 @@ import argparse
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from contextlib import closing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -26,9 +23,8 @@ import sys
 from typing import TypedDict
 import urllib.parse
 
-# python -I leaves scripts/ci off sys.path; the sitemap reader and the diff mapping are shared.
+# python -I leaves scripts/ci off sys.path; the sitemap reader is shared.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lib.indexnow import classify, load_repo, map_changes, split_url, web_diff
 from lib.seo_audit import LOCALE_PREFIX as SITE_LOCALE, Site, sitemap_urls
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -36,9 +32,6 @@ FINDING_STATUSES = ("fail", "warn")
 SCORE_PREFIX = "score:"
 PERFECT_SCORE = 100
 SITE_WIDE = "*"
-UPDATE_HINT = "`python3 scripts/ci/lib/squirrel.py drop --log <this log> --baseline <it>`"
-FIXED = re.compile(r"squirrel: fixed, drop it from the baseline: (\S+) (\S+)(?: \[(.*)\])?\s*$")
-RAISED = re.compile(r"squirrel: (.+?) rose to (\d+), baseline (\d+)\s*$")
 ALERT_RULES = 4
 ALERT_EXAMPLES = 3
 CJK_LOCALES = ("ja", "ko")
@@ -55,18 +48,6 @@ BUILD_ID = re.compile(r"/_next/static/(?!chunks/|media/|css/)[^/\s\"]+/")
 BUILD_PATH = re.compile(r"/_next/")
 # React's useId values move whenever the component tree above them does.
 REACT_ID = re.compile(r"react-aria-[\w-]+")
-# Rules that judge a page against the rest of the crawl (its inbound links, its schema
-# next to its peers'): on the PR gate's 126 pages they disagreed with the full crawl of
-# the same build on 69 pages, and no-contextual-inbound on 18, so only a full crawl judges them.
-CRAWL_RELATIVE_RULES = frozenset(
-    {
-        "content/title-pattern-outlier",
-        "links/orphan-pages",
-        "links/weak-internal-links",
-        "links/no-contextual-inbound",
-        "schema/coverage-outlier",
-    }
-)
 # Listing pages with no sitemap page under them, kept short on purpose (#1701 shortened their intros).
 SHORT_PAGES = frozenset({"/download", "/contact"})
 MARKETPLACE_PAGE = re.compile(r"^/marketplace/[^/]+$")
@@ -99,14 +80,11 @@ BASELINE_HEADER = """\
 # squirrelscan's findings, which `scripts/ci/smoke-web.sh` holds to this file:
 # `<page path>\\t<rule id>/<check>[\\t<item>]`, one per line, `*` as the page of a
 # site-wide finding, and `score:<category>=<score>` the lowest score a category
-# below 100 may fall to. squirrel-build.txt is the PR gate's, on the production
-# build served locally (`audit-build`, which audits only some pages and judges
-# only those); squirrel-live.txt is the full crawl's, on https://heygaia.io
-# (`squirrel`, after every deploy and nightly). They differ where Cloudflare's
-# edge does: image resizing, caching and response headers.
+# below 100 may fall to. It is the full crawl's, on https://heygaia.io (`squirrel`,
+# after every deploy and nightly).
 #
 # Generated, never hand-edited: a crawl rewrites it (SMOKE_SQUIRREL_UPDATE=1).
-# The PR that fixes a finding drops its line, and a finding not listed fails.
+# A finding not listed fails; a crawl that fixed one opens the PR that drops its line.
 """
 
 
@@ -403,46 +381,26 @@ class Verdict:
     raised: list[ScoreChange]
 
 
-def _sampled(finding: Finding, crawl: Crawl) -> bool:
-    """Whether a crawl of only some pages can tell this finding is gone."""
-    return finding.page in crawl.pages and finding.rule not in CRAWL_RELATIVE_RULES
-
-
-def judge(crawl: Crawl, scores: dict[str, int] | None, baseline: Baseline) -> Verdict:
-    """Compare a crawl with the baseline; scores is None for a crawl of only some pages.
-
-    A crawl of some pages judges only the page findings on them, and none of a rule
-    that needs the whole site: a finding it does not see may be on a page it skipped.
-    """
-    if scores is None:
-        found = {f for f in crawl.findings if f.rule not in CRAWL_RELATIVE_RULES}
-        judged = {f for f in baseline.findings if _sampled(f, crawl)}
-    else:
-        # Every line, a page no longer in the sitemap included: its findings are gone too.
-        found = set(crawl.findings)
-        judged = set(baseline.findings)
+def judge(crawl: Crawl, scores: dict[str, int], baseline: Baseline) -> Verdict:
+    """Compare a full crawl with the baseline: a page no longer in the sitemap loses its lines too."""
     dropped: list[ScoreChange] = []
     raised: list[ScoreChange] = []
-    for key in sorted((scores or {}).keys() | baseline.scores.keys()):
-        now = (scores or {}).get(key, PERFECT_SCORE)
+    for key in sorted(scores.keys() | baseline.scores.keys()):
+        now = scores.get(key, PERFECT_SCORE)
         allowed = baseline.scores.get(key, PERFECT_SCORE)
-        if scores is not None and now != allowed:
+        if now != allowed:
             (dropped if now < allowed else raised).append((key[len(SCORE_PREFIX) :], allowed, now))
-    return Verdict(sorted(found - baseline.findings), sorted(judged - found), dropped, raised)
+    return Verdict(
+        sorted(crawl.findings - baseline.findings),
+        sorted(baseline.findings - crawl.findings),
+        dropped,
+        raised,
+    )
 
 
 def tightened(baseline: Baseline, verdict: Verdict) -> Baseline:
     scores = dict(baseline.scores) | {f"{SCORE_PREFIX}{c}": now for c, _, now in verdict.raised}
     return Baseline(baseline.findings - set(verdict.fixed), scores)
-
-
-def recorded(baseline: Baseline, crawl: Crawl, scores: dict[str, int] | None) -> Baseline:
-    """Accept a crawl as the baseline: a full one replaces it, a sample replaces its pages' lines."""
-    if scores is not None:
-        return Baseline(crawl.findings, scores)
-    kept = {f for f in baseline.findings if not _sampled(f, crawl)}
-    found = {f for f in crawl.findings if f.rule not in CRAWL_RELATIVE_RULES}
-    return Baseline(frozenset(kept | found), baseline.scores)
 
 
 def alert_message(verdict: Verdict, site: str) -> str:
@@ -481,49 +439,48 @@ def _write_output(path: Path, name: str, value: str) -> None:
         out.write(f"{name}<<SQUIRREL_EOF\n{value}\nSQUIRREL_EOF\n")
 
 
-def _check_coverage(crawl: Crawl, pages_file: Path, site: str, sample: bool) -> None:
-    """Fail unless a sample audited exactly its list, and a full crawl at least every listed page."""
+def _check_coverage(crawl: Crawl, pages_file: Path, site: str) -> None:
+    """Fail unless the crawl audited at least every listed page."""
     listed = frozenset(_path(u, site) for u in pages_file.read_text().split())
-    missing, extra = sorted(listed - crawl.pages), sorted(crawl.pages - listed)
-    if missing or (sample and extra):
+    missing = sorted(listed - crawl.pages)
+    if missing:
         raise SystemExit(
             f"squirrel: audited {len(crawl.pages)} pages, not the {len(listed)} listed "
-            f"(missing {missing[:5]}, extra {extra[:5]})"
+            f"(missing {missing[:5]})"
         )
 
 
-def _report(verdict: Verdict, strict: bool, annotated: Path) -> bool:
+def _report(verdict: Verdict, annotated: Path) -> bool:
     """Print the verdict as annotations; return whether it fails the run."""
     for finding in verdict.new:
         print(f"::error file={annotated}::squirrel: new finding {finding}")
     for category, old, new in verdict.dropped:
         print(f"::error file={annotated}::squirrel: {category} scored {new}, baseline {old}")
-    prefix = f"::error file={annotated}::" if strict else ""
     for finding in verdict.fixed:
-        print(f"{prefix}squirrel: fixed, drop it from the baseline: {finding}")
+        print(f"squirrel: fixed, drop it from the baseline: {finding}")
     for category, old, new in verdict.raised:
-        print(f"{prefix}squirrel: {category} rose to {new}, baseline {old}")
-    if strict and (verdict.fixed or verdict.raised):
-        print(f"squirrel: drop the fixes from {annotated} in this PR: {UPDATE_HINT}")
-    return bool(verdict.new or verdict.dropped or (strict and (verdict.fixed or verdict.raised)))
+        print(f"squirrel: {category} rose to {new}, baseline {old}")
+    return bool(verdict.new or verdict.dropped)
 
 
 def cmd_ratchet(args: argparse.Namespace) -> int:
     site = args.site.rstrip("/")
     crawl = read_crawl(project_db(args.home), site)
-    _check_coverage(crawl, args.pages, site, args.sample)
-    scores = None if args.sample else category_scores(json.loads(args.report.read_text()))
+    _check_coverage(crawl, args.pages, site)
+    scores = category_scores(json.loads(args.report.read_text()))
     if not args.baseline.exists() and not args.update:
-        raise SystemExit(f"squirrel: no baseline at {args.baseline}; record one with {UPDATE_HINT}")
+        raise SystemExit(
+            f"squirrel: no baseline at {args.baseline}; record one with SMOKE_SQUIRREL_UPDATE=1"
+        )
     baseline = read_baseline(args.baseline) if args.baseline.exists() else Baseline(frozenset(), {})
     if args.update:
-        write_baseline(args.baseline, recorded(baseline, crawl, scores))
+        write_baseline(args.baseline, Baseline(crawl.findings, scores))
         print(
             f"squirrel: recorded {len(crawl.findings)} findings on {len(crawl.pages)} pages in {args.baseline}"
         )
         return 0
     verdict = judge(crawl, scores, baseline)
-    failed = _report(verdict, args.strict, _annotated(args.baseline))
+    failed = _report(verdict, _annotated(args.baseline))
     if args.tighten and (verdict.fixed or verdict.raised):
         write_baseline(args.baseline, tightened(baseline, verdict))
         print(
@@ -539,63 +496,11 @@ def cmd_ratchet(args: argparse.Namespace) -> int:
     return int(failed)
 
 
-def template_of(url: str, site: str, locales: tuple[str, ...]) -> tuple[str, str]:
-    """Name the template a sitemap URL renders: its locale and its route with each slug as *."""
-    locale, path = split_url(url, site, locales)
-    segments = [s for s in path.split("/") if s]
-    return locale, "/" + "/".join(segments[:1] + ["*"] * (len(segments) - 1))
-
-
-def sample(urls: list[str], site: str, locales: tuple[str, ...]) -> list[str]:
-    """Pick one page per template per locale: the first URL of each in sort order."""
-    picked: dict[tuple[str, str], str] = {}
-    for url in sorted(urls):
-        picked.setdefault(template_of(url, site, locales), url)
-    return sorted(picked.values())
-
-
 def cmd_pages(args: argparse.Namespace) -> int:
     site = args.site.rstrip("/")
-    urls = sitemap_urls(Site(site, args.base.rstrip("/")), None)
-    if args.all:
-        chosen = set(urls)
-    else:
-        repo = load_repo(args.repo, args.previous, args.head)
-        # Every page the diff renders, as IndexNow is told, but for a change to the shell
-        # every page wraps: it renders the same on each, so one page per template judges it.
-        changes = replace(map_changes(repo, web_diff(repo)), whole_site=False)
-        changed, _ = classify(changes, set(urls), site, repo)
-        templates = sample(urls, site, repo.locales)
-        chosen = set(templates) | changed
-        print(
-            f"squirrel: {len(templates)} template pages + {len(changed - set(templates))} the diff renders"
-        )
-    args.out.write_text("\n".join(sorted(chosen)) + "\n")
-    print(f"squirrel: {len(chosen)} of {len(urls)} sitemap pages to audit")
-    return 0
-
-
-def cmd_drop(args: argparse.Namespace) -> int:
-    baseline = read_baseline(args.baseline)
-    fixed: set[Finding] = set()
-    scores = dict(baseline.scores)
-    for line in args.log.read_text(errors="replace").splitlines():
-        if match := FIXED.search(line):
-            fixed.add(Finding(match[1], match[2], match[3] or ""))
-        elif match := RAISED.search(line):
-            key, now, logged = f"{SCORE_PREFIX}{match[1]}", int(match[2]), int(match[3])
-            if baseline.scores.get(key, PERFECT_SCORE) != logged:
-                raise SystemExit(
-                    f"squirrel: {key} is {baseline.scores.get(key)} in {args.baseline}, the log saw {logged}: a stale log"
-                )
-            scores[key] = now
-    unknown = fixed - baseline.findings
-    if unknown:
-        raise SystemExit(
-            f"squirrel: {len(unknown)} fixed finding(s) not in {args.baseline}: {sorted(unknown)[:3]}"
-        )
-    write_baseline(args.baseline, Baseline(baseline.findings - fixed, scores))
-    print(f"squirrel: dropped {len(fixed)} fixed finding(s) from {args.baseline}")
+    urls = sitemap_urls(Site(site, site), None)
+    args.out.write_text("\n".join(sorted(set(urls))) + "\n")
+    print(f"squirrel: {len(set(urls))} sitemap pages to audit")
     return 0
 
 
@@ -605,20 +510,9 @@ def main() -> int:
     os.set_blocking(sys.stdout.fileno(), True)
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    drop = sub.add_parser("drop", help="apply the fixes a ratchet run printed to the baseline")
-    drop.add_argument(
-        "--log", type=Path, required=True, help="a CI log or verdict that printed them"
-    )
-    drop.add_argument("--baseline", type=Path, required=True)
-    drop.set_defaults(run=cmd_drop)
     pages = sub.add_parser("pages", help="list the pages to audit")
     pages.add_argument("--site", required=True, help="the origin the pages name")
-    pages.add_argument("--base", required=True, help="where to fetch the sitemap from")
     pages.add_argument("--out", type=Path, required=True)
-    pages.add_argument("--all", action="store_true", help="every sitemap URL")
-    pages.add_argument("--repo", type=Path, default=REPO_ROOT)
-    pages.add_argument("--previous", help="the commit the diff starts from")
-    pages.add_argument("--head", default="HEAD")
     pages.set_defaults(run=cmd_pages)
     ratchet = sub.add_parser("ratchet", help="compare a finished crawl with the baseline")
     ratchet.add_argument("--site", required=True)
@@ -626,19 +520,13 @@ def main() -> int:
     ratchet.add_argument("--report", type=Path, required=True, help="the --format json report")
     ratchet.add_argument("--pages", type=Path, required=True, help="the pages the crawl was given")
     ratchet.add_argument("--baseline", type=Path, required=True)
-    ratchet.add_argument("--sample", action="store_true", help="the crawl audited only some pages")
     ratchet.add_argument("--update", action="store_true", help="record the crawl as the baseline")
-    ratchet.add_argument(
-        "--strict", action="store_true", help="also fail on a fix not yet recorded"
-    )
     ratchet.add_argument(
         "--tighten", action="store_true", help="drop fixed findings from the baseline"
     )
     ratchet.add_argument("--github-output", type=Path, help="write the alert message here")
     ratchet.set_defaults(run=cmd_ratchet)
     args = parser.parse_args()
-    if args.command == "pages" and not args.all and not args.previous:
-        parser.error("pages: --previous is required unless --all")
     return int(args.run(args))
 
 

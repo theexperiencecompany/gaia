@@ -33,4 +33,8 @@ cd "$repo_root/apps/api"
 # The real uv: under `test-services.sh exec` a shim sent every services test to the
 # dev stack's Redis and Postgres instead of the lane's.
 uv_bin="$(bash "$repo_root/scripts/dev/real-uv.sh")"
+# CI's setup installs the Chromium shell the render tests launch; uv does not.
+if bash "$repo_root/scripts/ci/browser.sh" needs-playwright-chromium ${args[@]+"${args[@]}"}; then
+  "$uv_bin" run --group backend --group dev bash "$repo_root/scripts/ci/browser.sh" install-playwright-chromium python
+fi
 exec "$uv_bin" run --group backend --group dev ${extras[@]+"${extras[@]}"} pytest -c pytest.ini -p no:xdist -q ${args[@]+"${args[@]}"}

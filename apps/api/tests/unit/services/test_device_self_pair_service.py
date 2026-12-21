@@ -16,7 +16,7 @@ from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
 from app.db.tables.devices import Device
 from app.models.device_models import DeviceStatus
 from app.services.device import device_service
-from app.services.device.device_auth import hash_refresh_token
+from app.services.refresh_credential import hash_refresh_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
 

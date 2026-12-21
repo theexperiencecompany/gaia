@@ -30,6 +30,7 @@ from app.services.canvas_markdown import bounded_canvas
 from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_redirect_action
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import tracked_todo_service
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.wide_events import log
@@ -37,9 +38,12 @@ from shared.py.wide_events import log
 DORMANT_DAYS = 5
 WAITING_LABEL_MAX_DAYS = 8
 MAX_HEALTH_CHECKS_PER_USER = 10  # Max agent health-check calls per user per sweep
-# Legacy-migration page size: the cursor loop pages to a short page, so the
-# scan is complete no matter how many tracked todos exist.
+# Canvas-repair page size: the cursor loop pages to a short page, so the scan is
+# complete no matter how many tracked todos changed.
 _MIGRATION_PAGE_SIZE = 200
+# The sweep runs every 2h; three runs' worth means a missed run, or a repair that lost
+# a revision race, is still retried. Every older canvas was repaired long ago.
+CANVAS_REPAIR_LOOKBACK = timedelta(hours=6)
 
 # Escalating backoff between repeat notifications for the same todo: notify, then
 # wait 1 day, then 3, then 7 before each repeat. After the schedule is exhausted
@@ -76,7 +80,7 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
     )
     away_ids = {user.id for user in away}
     todos = [todo for todo in todos if todo.user_id not in away_ids]
-    migrated = await _normalize_all_canvases()
+    migrated = await _normalize_recent_canvases(now - CANVAS_REPAIR_LOOKBACK)
     expired, overdue, dormant = await _classify_tracked_todos(pool, now, todos)
 
     # Track health-check calls per user to cap LLM usage per sweep
@@ -114,17 +118,16 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
     return summary
 
 
-async def _normalize_all_canvases() -> int:
-    """Cursor every tracked todo, active or completed, through canvas normalization.
+async def _normalize_recent_canvases(since: datetime) -> int:
+    """Cursor every tracked todo written since since, active or completed, through canvas normalization.
 
-    The tier classification scans active todos only, so this loop covers completed
-    ones too; normalization is idempotent, so re-scans are safe.
+    Normalization is idempotent, so the overlap between runs is safe.
     """
     migrated = 0
     after_id: str | None = None
     while True:
-        page = await todo_repository.list_tracked_for_legacy_migration(
-            limit=_MIGRATION_PAGE_SIZE, after_id=after_id
+        page = await todo_repository.page_tracked_changed_since(
+            since, limit=_MIGRATION_PAGE_SIZE, after_id=after_id
         )
         if not page:
             break
@@ -430,7 +433,7 @@ async def _health_check_dormant(todo: TodoDocument, pool: ArqRedis) -> DormantOu
         await todo_repository.update(
             todo_id, user_id=user_id, update=TodoUpdate(scheduled_at=scheduled_at)
         )
-        await tracked_todo_service.schedule_execution(todo_id, scheduled_at)
+        await schedule_execution(todo_id, scheduled_at)
         action = response[len("EXECUTE:") :].strip()
         await record_todo_activity(
             todo_id,

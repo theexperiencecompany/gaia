@@ -41,6 +41,13 @@ async def accept(
 ) -> Accepted:
     """Append entry, publish it, and run its effects; a duplicate does neither."""
     appended = await ports.log.append(conversation_id, user_id, entry, alongside=alongside)
+    return await deliver_appended(ports, conversation_id, user_id, appended)
+
+
+async def deliver_appended(
+    ports: RuntimePorts, conversation_id: str, user_id: str, appended: Appended
+) -> Accepted:
+    """Publish a committed append and run its effects; a duplicate does neither."""
     if appended.duplicate:
         return Accepted(appended=appended, failed_effects=())
     await publish_appended(ports.frames, conversation_id, appended)

@@ -66,7 +66,7 @@ prek = "0.2.23"
 # apps/mobile tasks shell out to `eas`; a floating global CLI changes build output.
 "npm:eas-cli" = "25.3.0"
 # worktrunk (`wt`) — parallel-worktree workflow. Pinned so every clone gets the same CLI.
-"ubi:max-sixty/worktrunk" = { version = "0.68.0", exe = "wt" }
+"github:max-sixty/worktrunk" = "0.68.0"
 # ratchet — typechecks CLAUDE.md / AGENTS.md / SKILL.md (CI: lint-node `guidance-lint`).
 # Pinned so `mise install` and the workflow's RATCHET_VERSION are the same binary;
 # bump .github/workflows/ci.yml in the same commit.
@@ -79,6 +79,8 @@ caddy = "2.10.2"
 # (scripts/ci/audit.sh db-tools reads them from here).
 "github:sbdchd/squawk" = "2.74.0"
 tbls = "1.97.0"
+# TLC, the protocol-models checker, is a JVM program (CI: lint-db's setup-java, Temurin 21).
+java = "temurin-21.0.13.1+2.0.LTS"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -155,6 +157,7 @@ echo "Installing all dependencies..."
 pnpm install
 echo "Installing API dependencies..."
 (cd apps/api && uv sync --group backend --group dev)
+(cd apps/api && uv run --group backend --group dev bash ../../scripts/ci/browser.sh install-playwright-chromium python)
 echo "Installing voice-agent dependencies..."
 (cd apps/voice-agent && uv sync)
 echo "All dependencies installed"
@@ -612,6 +615,10 @@ run = "bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
 description = "`mise test:one` against this machine's own test-services lane (scripts/ci/test-services.sh exec): integration, contract and e2e files the merge queue runs with real services"
 run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
 
+[tasks."test:remote"]
+description = "Run API test files on GitHub Actions with the integration slice's real services (Postgres, Redis, RabbitMQ, Chromium), for a machine that cannot: `mise test:remote apps/api/tests/contracts/postgres/test_todos_repository.py` tests the branch's pushed head (refuses unpushed commits), waits for that run and prints the failing tests. ~5 min"
+run = "uv run python scripts/dev/test_remote.py"
+
 [tasks."test:python:unit"]
 description = "Run Python unit tests only (no services, fast)"
 run = "cd apps/api && USE_REAL_SERVICES=0 uv run --group backend --group dev pytest tests/unit --tb=short -q"
@@ -898,7 +905,7 @@ description = "One normalized read of a PR's CI: red lanes, verdict findings, fa
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
 
 [tasks."pr:ship"]
-description = "Ship PRs: `mise pr:ship <PR> [<PR>…]` waits for each quality-gate, enqueues it (gh stack merge for a stacked PR), follows it through the merge queue (an ejection prints the reason and the red lanes), then watches the master deploy as ci:watch does. Exits 0 only once the deploy succeeded"
+description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a closed or draft PR, one with unresolved threads, a non-conventional title or a merge conflict with master (more than 50 files only warns), then adds the merge-queue label without touching the branch (a gh stack is rebased and pushed first, and only its top PR labelled) and prints the queue dashboard URL. Never waits"
 run = "uv run python scripts/dev/pr_ship.py"
 
 [tasks."mutation:one"]

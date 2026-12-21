@@ -20,7 +20,7 @@ from tests.factories import make_user_id, stable_object_id
 from tests.helpers import captured_wide_event
 import time_machine
 
-from app.constants.integrations import IntegrationStatus
+from app.constants.integrations import IntegrationStatus, ReadIssue
 from app.constants.scouts import (
     SCOUT_DAILY_COST_CEILING_USD,
     SCOUT_RELEARN_BACKOFF,
@@ -50,7 +50,7 @@ from app.models.scout_models import (
     SignalSource,
 )
 from app.models.user_models import UserDocument
-from app.services.briefing.scouts import learning, replay, service, turn
+from app.services.briefing.scouts import baseline, learning, replay, service, turn
 from app.services.briefing.scouts.learn import Learned
 from app.services.briefing.scouts.spend import ScoutSpend
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
@@ -83,6 +83,12 @@ def _list_issues() -> str:
     return "[]"
 
 
+@tool
+def _issue_page(page: int) -> str:
+    """Read one page of the user's issues."""
+    return str(page)
+
+
 USER = UserDocument(id=USER_ID, email="ada@example.com", name="Ada", timezone="Asia/Kolkata")
 ADA = PlaybookUser(email="ada@example.com", name="Ada", timezone="Asia/Kolkata")
 LINEAR = ScoutIntegration(integration_id="linear", name="Linear")
@@ -113,7 +119,6 @@ _WATCH = ScoutWatch(
     playbook=PlaybookBody(
         description="open issues",
         steps=[ToolStep(id="assigned", tool="list_issues")],
-        result_brief="-",
     ),
     sources=[_SOURCE],
     criteria=CRITERIA,
@@ -211,6 +216,23 @@ class Scouts:
     watch: AsyncMock = field(default_factory=AsyncMock)
     broken_tools: dict[str, Exception] = field(default_factory=dict)
     writes: int = 0
+    #: The baseline call's answer, by step id; a side effect to make it fail.
+    baseline: AsyncMock = field(default_factory=AsyncMock)
+    #: What each integration's record says of the last read: its read issue, None when it read.
+    read_issues: dict[str, ReadIssue | None] = field(default_factory=dict)
+
+    async def record_read(self, user_id: str, integration_id: str, issue: ReadIssue | None) -> None:
+        assert user_id == USER_ID
+        self.read_issues[integration_id] = issue
+
+    #: The apps GAIA has read before, by the stamp on their records.
+    read_before: set[str] = field(default_factory=set)
+
+    async def record_first_read(self, user_id: str, integration_id: str) -> bool:
+        assert user_id == USER_ID
+        first = integration_id not in self.read_before
+        self.read_before.add(integration_id)
+        return first
 
     recipes: dict[str, ScoutRecipeDocument] = field(default_factory=dict)
 
@@ -261,6 +283,7 @@ def scouts(
     s.watch.side_effect = lambda user, user_id, frozen, tools: [
         _signal(frozen.integration, "replayed-1")
     ]
+    s.baseline.return_value = {"baseline": [{"id": "base-1", "title": "Listed item"}]}
 
     async def tools(user_id: str, integration_id: str) -> ScoutTools:
         assert user_id == USER_ID
@@ -302,6 +325,9 @@ def scouts(
     monkeypatch.setattr(replay, "watch", s.watch)
     monkeypatch.setattr(service, "activity_status_of", activity)
     monkeypatch.setattr(service, "is_paid", paid)
+    monkeypatch.setattr(baseline, "replay_scout_calls", s.baseline)
+    monkeypatch.setattr(service, "record_read", s.record_read)
+    monkeypatch.setattr(service, "record_first_read", s.record_first_read)
     with time_machine.travel(_NOW, tick=False):
         yield s
 
@@ -381,18 +407,30 @@ class TestReplayOrLearn:
         [result] = await service.run_scouts(USER)
         assert result.outcome is ScoutOutcome.LEARNED
 
-    async def test_a_learn_over_the_daily_ceiling_is_skipped_as_budget(
+    async def test_a_learn_over_the_daily_ceiling_reads_the_app_by_its_baseline_call(
         self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
+        """Replay of Nov 24: the $0.05 learn budget ran out and nine apps went unread."""
         await _spent(fake_redis, SCOUT_DAILY_COST_CEILING_USD)
 
         [result] = await service.run_scouts(USER)
 
-        assert (result.outcome, result.skip_reason) == (
-            ScoutOutcome.SKIPPED,
+        assert (result.outcome, result.missed, _ids(result)) == (
+            ScoutOutcome.BASELINE,
             ScoutSkipReason.BUDGET,
+            ["base-1"],
         )
         scouts.learn.assert_not_awaited()
+        scouts.baseline.assert_awaited_once_with(
+            ADA,
+            USER_ID,
+            LINEAR,
+            PlaybookBody(
+                description="Read Linear by its baseline call",
+                steps=[ToolStep(id="baseline", tool="list_issues", args={})],
+            ),
+            READ_ONLY,
+        )
 
 
 class TestScoutSignals:
@@ -417,6 +455,7 @@ class TestScoutSignals:
             ),
         ]
         monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
+        monkeypatch.setattr(service, "record_first_read", AsyncMock(return_value=True))
         monkeypatch.setattr(service, "remember", AsyncMock(return_value=[]))
 
         signals = await service.scout_signals(USER, _NOW)
@@ -602,6 +641,8 @@ class TestTypedSkips:
         assert (result.app, result.skip_reason) == ("GitHub", ScoutSkipReason.SIGNED_OUT)
         scouts.learn.assert_not_awaited()
         scouts.watch.assert_not_awaited()
+        # The sign-in's own status says it; a scout never writes over it.
+        assert scouts.read_issues == {}
 
     async def test_an_integration_with_no_read_only_tool_is_never_learned(
         self, scouts: Scouts
@@ -613,6 +654,135 @@ class TestTypedSkips:
         assert result.skip_reason is ScoutSkipReason.NO_READ_ONLY_TOOLS
         scouts.learn.assert_not_awaited()
         assert scouts.stored == {}
+        assert scouts.read_issues == {"linear": ReadIssue.NO_READ_TOOLS}
+
+    async def test_an_app_whose_every_tool_needs_an_argument_it_cannot_fill_reads_as_failed(
+        self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        scouts.read_only = {"issue_page": _issue_page}
+        await _spent(fake_redis, SCOUT_DAILY_COST_CEILING_USD)
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, result.skip_reason) == (
+            ScoutOutcome.SKIPPED,
+            ScoutSkipReason.BUDGET,
+        )
+        scouts.baseline.assert_not_awaited()
+        assert scouts.read_issues == {"linear": ReadIssue.READ_FAILED}
+
+    async def test_a_read_clears_what_an_earlier_brief_recorded(self, scouts: Scouts) -> None:
+        scouts.keep(_scout(LINEAR))
+
+        await service.run_scouts(USER)
+
+        assert scouts.read_issues == {"linear": None}
+
+    async def test_a_read_at_connect_leaves_the_backlog_to_the_first_brief(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: a connect-time read stamped the first read, so the first brief called the backlog news."""
+        scouts.learn.side_effect = TimeoutError()
+        await service.learn_connected_integration(USER, "linear")
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+
+        signals = await service.scout_signals(USER, _NOW)
+
+        assert [r.baseline for r in signals.remembered] == [True]
+
+    async def test_only_the_apps_first_baseline_read_ever_is_its_backlog(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scouts.stored["linear"] = _failed(1, _NOW + timedelta(days=1))
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+
+        first = await service.scout_signals(USER, _NOW)
+        again = await service.scout_signals(USER, _NOW)
+
+        assert [r.baseline for r in first.remembered] == [True]
+        assert [r.baseline for r in again.remembered] == [False]
+        assert scouts.read_before == {"linear"}
+
+    async def test_a_learn_is_the_apps_first_read_so_a_later_baseline_is_news(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review: a learned read left the stamp unset, so the next baseline read called new rows backlog."""
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+        await service.scout_signals(USER, _NOW)
+        scouts.watch.side_effect = _RATE_LIMITED
+        scouts.stored["linear"] = scouts.stored["linear"].model_copy(
+            update={"next_learn_at": _NOW + timedelta(days=1)}
+        )
+
+        later = await service.scout_signals(USER, _NOW)
+
+        assert [r.baseline for r in later.remembered] == [False]
+
+    async def test_an_app_skipped_before_another_never_stops_the_others_first_read(
+        self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scouts.integrations = [
+            ScoutIntegration("github", "GitHub", IntegrationStatus.EXPIRED),
+            LINEAR,
+        ]
+        scouts.stored["linear"] = _failed(1, _NOW + timedelta(days=1))
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+
+        signals = await service.scout_signals(USER, _NOW)
+
+        assert [(r.signal.integration_id, r.baseline) for r in signals.remembered] == [
+            ("linear", True)
+        ]
+
+    async def test_a_failed_read_never_stamps_a_first_read(self, scouts: Scouts) -> None:
+        scouts.read_only = {}
+
+        await service.scout_signals(USER, _NOW)
+
+        assert scouts.read_before == set()
+
+    async def test_a_learn_that_froze_nothing_and_found_nothing_reads_by_the_baseline_call(
+        self, scouts: Scouts
+    ) -> None:
+        """Review: an empty report counted as LEARNED, so the app was recorded read with nothing read."""
+        scouts.learn.side_effect = lambda *_: Learned(
+            signals=[], recipe=None, freeze_problem="the report froze no calls"
+        )
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, result.missed, result.error, _ids(result)) == (
+            ScoutOutcome.BASELINE,
+            ScoutSkipReason.LEARN_FAILED,
+            "the report froze no calls",
+            ["base-1"],
+        )
+
+    async def test_a_newly_connected_app_records_how_its_first_read_went(
+        self, scouts: Scouts
+    ) -> None:
+        scouts.learn.side_effect = TimeoutError()
+        scouts.baseline.side_effect = _RATE_LIMITED
+
+        await service.learn_connected_integration(USER, "linear")
+
+        assert scouts.read_issues == {"linear": ReadIssue.READ_FAILED}
 
     @pytest.mark.parametrize(("total", "can_write"), [(1, False), (2, True)])
     async def test_gaia_can_write_to_an_app_only_when_it_has_a_tool_beyond_the_read_only_ones(
@@ -645,7 +815,11 @@ class TestBackoff:
 
         [result] = await service.run_scouts(USER)
 
-        assert result.skip_reason is ScoutSkipReason.FAILED
+        assert (result.outcome, result.missed, result.error) == (
+            ScoutOutcome.BASELINE,
+            ScoutSkipReason.LEARN_FAILED,
+            "TimeoutError: ",
+        )
         stored = scouts.stored["linear"]
         assert (stored.status, stored.failed_learns, stored.next_learn_at) == (
             ScoutStatus.LEARN_FAILED,
@@ -665,15 +839,15 @@ class TestBackoff:
             update={"learned_at": _NOW}
         )
 
-    async def test_inside_the_backoff_the_scout_is_skipped_without_a_learn(
+    async def test_inside_the_backoff_the_app_is_read_by_its_baseline_call_without_a_learn(
         self, scouts: Scouts
     ) -> None:
         scouts.stored["linear"] = _failed(1, _NOW + timedelta(seconds=1))
 
         [result] = await service.run_scouts(USER)
 
-        assert (result.outcome, result.skip_reason) == (
-            ScoutOutcome.SKIPPED,
+        assert (result.outcome, result.missed) == (
+            ScoutOutcome.BASELINE,
             ScoutSkipReason.BACKOFF,
         )
         scouts.learn.assert_not_awaited()
@@ -717,6 +891,10 @@ _RATE_LIMITED = ScoutSourceFailed(message="scout replay for linear stopped", why
 class TestAnAppThatDoesNotAnswer:
     """A rate limit, a 5xx or a dead sign-in relearned at once, and a failed relearn wiped the scout."""
 
+    @pytest.fixture(autouse=True)
+    def _baseline_down_too(self, scouts: Scouts) -> None:
+        scouts.baseline.side_effect = _RATE_LIMITED
+
     async def test_the_working_scout_is_kept_and_not_relearned(self, scouts: Scouts) -> None:
         scouts.keep(_scout(LINEAR))
         scouts.watch.side_effect = _RATE_LIMITED
@@ -739,8 +917,34 @@ class TestAnAppThatDoesNotAnswer:
                 "reason": "429",
                 "error_type": "ScoutSourceFailed",
                 "error": "scout replay for linear stopped",
-            }
+            },
+            {
+                "msg": "briefing.scout_baseline_failed",
+                "integration_id": "linear",
+                "missed": "source_failed",
+                "reason": "429",
+                "error_type": "ScoutSourceFailed",
+                "error": "scout replay for linear stopped",
+            },
         ]
+        assert scouts.read_issues == {"linear": ReadIssue.READ_FAILED}
+
+    async def test_a_recipe_that_fails_falls_back_to_the_baseline_call(
+        self, scouts: Scouts
+    ) -> None:
+        """Replay of Notion: its recipe hit a deleted block (404) fourteen briefs in a row and went silent."""
+        scouts.keep(_scout(LINEAR))
+        scouts.watch.side_effect = _RATE_LIMITED
+        scouts.baseline.side_effect = None
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, result.missed, _ids(result)) == (
+            ScoutOutcome.BASELINE,
+            ScoutSkipReason.SOURCE_FAILED,
+            ["base-1"],
+        )
+        assert scouts.read_issues == {"linear": None}
 
     async def test_it_relearns_only_once_the_app_has_failed_briefs_in_a_row(
         self, scouts: Scouts
@@ -770,7 +974,7 @@ class TestAnAppThatDoesNotAnswer:
 
         [result] = await service.run_scouts(USER)
 
-        assert result.skip_reason is ScoutSkipReason.FAILED
+        assert result.skip_reason is ScoutSkipReason.LEARN_FAILED
         assert scouts.stored["linear"] == working.model_copy(
             update={
                 "failed_replays": SCOUT_REPLAY_FAILURES_BEFORE_RELEARN,
@@ -828,19 +1032,44 @@ class TestAnAppThatDoesNotAnswer:
 
 
 class TestTheDailyCeiling:
-    async def test_a_brief_starts_one_learn_and_the_others_wait_for_a_later_brief(
+    async def test_a_brief_starts_one_learn_and_reads_the_others_by_their_baseline_call(
         self, scouts: Scouts
     ) -> None:
+        """Replay: one learn per brief left every other new app unread until a later brief."""
         scouts.integrations = [ScoutIntegration(f"app-{n}", f"App {n}") for n in range(3)]
 
         results = await service.run_scouts(USER)
 
-        assert sorted(r.skip_reason is ScoutSkipReason.LEARN_DEFERRED for r in results) == [
-            False,
-            True,
-            True,
+        assert sorted((r.outcome, r.missed) for r in results) == [
+            (ScoutOutcome.BASELINE, ScoutSkipReason.LEARN_DEFERRED),
+            (ScoutOutcome.BASELINE, ScoutSkipReason.LEARN_DEFERRED),
+            (ScoutOutcome.LEARNED, None),
         ]
         assert scouts.learn.await_count == 1
+        assert scouts.read_issues == dict.fromkeys(["app-0", "app-1", "app-2"])
+
+    async def test_the_nov_24_shape_still_reads_every_app(
+        self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        """Replay of Nov 24: the learn budget was spent, learns kept failing, and nine apps went unread."""
+        scouts.integrations = [ScoutIntegration(f"app-{n}", f"App {n}") for n in range(9)]
+        for n in range(3):
+            scouts.stored[f"app-{n}"] = _failed(n + 1, _NOW + timedelta(days=1)).model_copy(
+                update={"integration_id": f"app-{n}"}
+            )
+        await _spent(fake_redis, SCOUT_DAILY_COST_CEILING_USD)
+
+        results = await service.run_scouts(USER)
+
+        assert [r.outcome for r in results] == [ScoutOutcome.BASELINE] * 9
+        # The one learn the brief allows found the budget spent; the other new apps waited for it.
+        assert sorted(r.missed or "" for r in results) == sorted(
+            [ScoutSkipReason.BACKOFF] * 3
+            + [ScoutSkipReason.BUDGET]
+            + [ScoutSkipReason.LEARN_DEFERRED] * 5
+        )
+        assert scouts.read_issues == {f"app-{n}": None for n in range(9)}
+        scouts.learn.assert_not_awaited()
 
     async def test_a_learn_books_what_it_really_cost(
         self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
@@ -1119,11 +1348,11 @@ class TestSharedRecipes:
         assert set(scouts.recipes) == {_recipe_id("linear", "fp-1", None)}
         assert scouts.stored["linear"] == _learned(LINEAR, owner=None)
 
-    async def test_an_adopted_recipe_is_relearned_only_once_enough_of_its_users_fail_it(
+    async def test_a_shared_recipe_that_fails_one_adopter_relearns_for_that_adopter_alone(
         self, scouts: Scouts
     ) -> None:
-        recipe = _shared_recipe(LINEAR)
-        scouts.recipes[recipe.id or ""] = recipe
+        shared = _shared_recipe(LINEAR)
+        scouts.recipes[shared.id or ""] = shared
         scouts.stored["linear"] = _learned(LINEAR, owner=None)
         for n in range(2):
             other = f"other-{n}"
@@ -1131,20 +1360,85 @@ class TestSharedRecipes:
                 update={"user_id": other, "integration_id": other}
             )
         scouts.watch.side_effect = PlaceholderError(message="title is a dict")
-
-        [first] = await service.run_scouts(USER)
-        scouts.recipes[recipe.id or ""] = scouts.recipes[recipe.id or ""].model_copy(
-            update={"failed_user_ids": {USER_ID, "other-0", "other-1"}}
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, spend: Learned(
+            signals=[_signal(integration, "learned-1")],
+            recipe=_recipe(integration, owner=None),
         )
-        [second] = await service.run_scouts(USER)
 
-        assert (first.outcome, first.skip_reason, first.error) == (
-            ScoutOutcome.SKIPPED,
-            ScoutSkipReason.SOURCE_FAILED,
-            "title is a dict",
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, _ids(result)) == (ScoutOutcome.LEARNED, ["learned-1"])
+        assert scouts.recipes[shared.id or ""] == shared.model_copy(
+            update={"failed_user_ids": {USER_ID}}
         )
-        assert second.outcome is ScoutOutcome.LEARNED
-        assert scouts.learn.await_count == 1
+        assert scouts.stored["linear"] == _learned(LINEAR, owner=USER_ID)
+        assert scouts.recipes[_recipe_id("linear", "fp-1", USER_ID)].user_id == USER_ID
+
+    async def test_a_shared_recipe_failing_an_adopter_whose_private_relearn_fails_is_still_read(
+        self, scouts: Scouts
+    ) -> None:
+        """Both rules: #2268's private relearn is tried at once, and the app is read this brief anyway."""
+        shared = _shared_recipe(LINEAR)
+        scouts.recipes[shared.id or ""] = shared
+        scouts.stored["linear"] = _learned(LINEAR, owner=None)
+        scouts.watch.side_effect = PlaceholderError(message="title is a dict")
+        scouts.learn.side_effect = TimeoutError()
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, result.missed, _ids(result)) == (
+            ScoutOutcome.BASELINE,
+            ScoutSkipReason.LEARN_FAILED,
+            ["base-1"],
+        )
+        scouts.learn.assert_awaited_once()
+        assert scouts.recipes[shared.id or ""] == shared.model_copy(
+            update={"failed_user_ids": {USER_ID}}
+        )
+        stored = scouts.stored["linear"]
+        assert (stored.failed_learns, stored.next_learn_at) == (1, _NOW + SCOUT_RELEARN_BACKOFF[0])
+
+    async def test_an_app_failing_a_shared_recipe_for_briefs_relearns_for_that_adopter_alone(
+        self, scouts: Scouts
+    ) -> None:
+        shared = _shared_recipe(LINEAR)
+        scouts.recipes[shared.id or ""] = shared
+        scouts.stored["linear"] = _learned(LINEAR, owner=None).model_copy(
+            update={"failed_replays": SCOUT_REPLAY_FAILURES_BEFORE_RELEARN - 1}
+        )
+        scouts.stored["other"] = _learned(LINEAR, owner=None).model_copy(
+            update={"user_id": "other", "integration_id": "other"}
+        )
+        scouts.watch.side_effect = _RATE_LIMITED
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, spend: Learned(
+            signals=[_signal(integration, "learned-1")],
+            recipe=_recipe(integration, owner=None),
+        )
+
+        [result] = await service.run_scouts(USER)
+
+        assert result.outcome is ScoutOutcome.LEARNED
+        assert scouts.stored["linear"] == _learned(LINEAR, owner=USER_ID)
+
+    async def test_a_shared_recipe_is_replaced_once_enough_of_its_users_fail_it(
+        self, scouts: Scouts
+    ) -> None:
+        shared = _shared_recipe(LINEAR).model_copy(
+            update={"failed_user_ids": {"other-0", "other-1"}}
+        )
+        scouts.recipes[shared.id or ""] = shared
+        scouts.stored["linear"] = _learned(LINEAR, owner=None)
+        scouts.watch.side_effect = PlaceholderError(message="title is a dict")
+        scouts.learn.side_effect = lambda user, user_id, integration, tools, spend: Learned(
+            signals=[_signal(integration, "learned-1")],
+            recipe=_recipe(integration, owner=None),
+        )
+
+        [result] = await service.run_scouts(USER)
+
+        assert result.outcome is ScoutOutcome.LEARNED
+        assert scouts.stored["linear"] == _learned(LINEAR, owner=None)
+        assert set(scouts.recipes) == {shared.id}
 
     async def test_an_adopted_apps_first_rows_are_its_baseline(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1158,6 +1452,7 @@ class TestSharedRecipes:
             )
         ]
         monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
+        monkeypatch.setattr(service, "record_first_read", AsyncMock(return_value=True))
         monkeypatch.setattr(
             service,
             "remember",
@@ -1212,9 +1507,10 @@ class TestTheWideEvent:
             await service.run_scouts(USER)
 
         assert event["scouts"] == {
-            "outcomes": {"github": "skipped", "linear": "replayed"},
-            "skip_reasons": {"github": "budget"},
-            "signal_count": 1,
+            "outcomes": {"github": "baseline", "linear": "replayed"},
+            "skip_reasons": {},
+            "baseline_for": {"github": "budget"},
+            "signal_count": 2,
         }
 
     async def test_a_relearn_records_why_the_replay_failed(self, scouts: Scouts) -> None:

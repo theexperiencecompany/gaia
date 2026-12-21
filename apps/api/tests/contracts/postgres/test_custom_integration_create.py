@@ -13,7 +13,11 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.constants.integrations import IntegrationStatus
 from app.db.redis import set_cache
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.integration_models import CreateCustomIntegrationRequest, UserIntegration
+from app.models.integration_models import (
+    CreateCustomIntegrationRequest,
+    UpdateCustomIntegrationRequest,
+    UserIntegration,
+)
 from app.services.integrations import custom_crud
 from app.services.integrations.user_integrations import add_user_integration
 from shared.py.ids import new_object_id
@@ -40,6 +44,18 @@ async def test_a_created_integration_is_linked_to_its_creator(make_user: MakeUse
 
     record = await user_integration_repository.get_for_user(user_id, created.integration_id)
     assert record is not None and record.status == IntegrationStatus.CREATED
+
+
+async def test_another_users_private_integration_cannot_be_added(
+    make_user: MakeUser,
+) -> None:
+    creator, other = await make_user(new_object_id()), await make_user(new_object_id())
+    created = await custom_crud.create_custom_integration(
+        creator, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
+    )
+
+    with pytest.raises(ValueError, match="not found"):
+        await add_user_integration(other, created.integration_id)
 
 
 async def test_a_failed_link_leaves_no_integration(
@@ -109,6 +125,11 @@ async def test_deleting_an_integration_unlinks_every_member_and_clears_their_cac
     monkeypatch.setattr(custom_crud, "drop_local_sessions", drop_local_sessions)
     created = await custom_crud.create_custom_integration(
         creator, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
+    )
+    await custom_crud.update_custom_integration(
+        creator,
+        created.integration_id,
+        UpdateCustomIntegrationRequest.model_validate({"is_public": True}),
     )
     await add_user_integration(member, created.integration_id)
     await set_cache(f"tool_namespaces:{member}", ["acme"])

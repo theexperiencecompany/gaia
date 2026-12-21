@@ -16,9 +16,9 @@ import uuid
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.pool import NullPool
 from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
 from tests.helpers import (
+    create_test_engine,
     ensure_migrated_database,
     ensure_postgres_conversation,
     ensure_postgres_user,
@@ -44,11 +44,19 @@ SetDatabaseSetting = Callable[[str, str], Awaitable[None]]
 
 
 @pytest.fixture
-async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngine]:
+def pooled_connections() -> bool:
+    """Whether pg_engine reuses connections; a module overrides it to True when none of its tests change a login-time setting."""
+    return False
+
+
+@pytest.fixture
+async def pg_engine(
+    monkeypatch: pytest.MonkeyPatch, pooled_connections: bool
+) -> AsyncIterator[AsyncEngine]:
     """Return this worker's migrated database with every table emptied, wired into the app's engine accessor."""
     url = worker_database_url("pgrepo")
     await ensure_migrated_database(url)
-    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+    engine = create_test_engine(url, pooled=pooled_connections)
     tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
     async with engine.begin() as connection:
         await connection.execute(text(f"TRUNCATE {tables} CASCADE"))

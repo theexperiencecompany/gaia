@@ -91,7 +91,7 @@ def _free_conversation():
     )
     with (
         patch(
-            "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
+            "app.workers.tasks.workflow_tasks.conversation_repository.find_workflow_conversation_id",
             AsyncMock(return_value="conv_1"),
         ),
         patch("app.workers.tasks.workflow_tasks.redis_cache", MagicMock(client=admission)),

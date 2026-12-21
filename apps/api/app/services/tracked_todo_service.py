@@ -24,15 +24,12 @@ from app.constants.todos import (
     CANVAS_DONE_WHEN_SECTION,
     CANVAS_EVIDENCE_SECTION,
     CANVAS_STANDING_RULES_SECTION,
-    EXECUTE_TRACKED_TODO_TASK,
     GAIA_TRACKED_LABEL,
     MAX_NEXT_CHECK_AHEAD,
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
-    SUB_TODO_PARENT_WAKE_DELAY,
     TodoActivityEvent,
     TodoCompleter,
-    WaitingOn,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -71,7 +68,6 @@ from app.services.todo_activity import (
     agent_actor,
     field_change_lines,
     record_field_changes,
-    record_todo_activity,
     record_waiting_change,
     waiting_change_line,
 )
@@ -90,6 +86,7 @@ from app.services.todos.errors import (
 from app.services.todos.external_ref_watch import watch_external_ref
 from app.services.todos.open_state import (
     describe_open_state,
+    reopened_next_step,
     require_open_state,
 )
 from app.services.todos.todo_service import (
@@ -99,15 +96,15 @@ from app.services.todos.todo_service import (
     require_project,
     todo_responses,
 )
-from app.services.triggers.subscription_service import teardown_subscriptions
+from app.services.todos.tracked_lifecycle import complete_tracked_todo, schedule_execution
 from app.services.triggers.todo_trigger_window import release_trigger_events_held_while_paused
-from app.utils.occurrence import occurrence_stamp
-from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
-from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRefReopened
 from shared.py.wide_events import log
+
+#: Who gives a reopened todo its schedule back, in its activity log.
+REOPENED_REARM_ACTOR = "GAIA, re-arming the reopened todo"
 
 CANVAS_TEMPLATE = """# {title}
 
@@ -217,7 +214,7 @@ async def _reconcile_parent_completion(user_id: str, parent_todo_id: str, child_
     try:
         await require_sub_todo_parent(user_id, parent_todo_id)
     except SubTodoParentError:
-        await TrackedTodoService.complete_tracked_todo(
+        await complete_tracked_todo(
             child_id,
             user_id,
             summary="Parent completed while this sub-todo was being created.",
@@ -573,86 +570,6 @@ class TrackedTodoService:
         return response
 
     @staticmethod
-    async def complete_tracked_todo(
-        todo_id: str, user_id: str, summary: str, *, by: TodoCompleter
-    ) -> bool:
-        """Complete a tracked todo and its open sub-todos, as by: log it, mark it done, stop its watches."""
-        doc = await todo_repository.get(todo_id, user_id=user_id)
-        if not doc:
-            return False
-
-        # Guard against double-completion
-        if doc.completed:
-            return True
-
-        # Sub-todos first, so a retry after a partial failure finds the parent still open.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
-
-        now = datetime.now(UTC)
-
-        await record_todo_activity(todo_id, user_id, TodoActivityEvent.COMPLETED, summary)
-
-        # Derived, never the stored one: legacy docs carry a host-side /users/<uid>/todos/<id>
-        # label this heals. The repository's cache refresh shows the completion at once.
-        await todo_repository.update(
-            todo_id,
-            user_id=user_id,
-            update=TodoUpdate(
-                completed=True,
-                completed_at=now,
-                completed_by=by,
-                vfs_path=build_vfs_label(todo_id),
-            ),
-        )
-
-        # A completed todo must stop watching. Teardown lives here rather than at
-        # the callers (tool, sweep, worker) so no completion path can forget it.
-        await teardown_subscriptions(todo_id, user_id, reason="completed")
-
-        # Again, for any sub-todo created after the first sweep and before the parent closed.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
-        # A sub-todo reports to its parent: its outcome is in the parent's next run.
-        if doc.parent_todo_id:
-            await record_todo_activity(
-                doc.parent_todo_id,
-                user_id,
-                TodoActivityEvent.SUB_TODO_COMPLETED,
-                f'"{doc.title}" ({todo_id}): {summary}',
-            )
-            await TrackedTodoService._wake_waiting_parent(doc.parent_todo_id, user_id)
-
-        log.info("tracked_todo.completed", todo_id=todo_id, user_id=user_id, summary=summary)
-        schedule_gaia_tasks_sync(user_id)
-        return True
-
-    @staticmethod
-    async def _wake_waiting_parent(parent_id: str, user_id: str) -> None:
-        """Run a parent that waits on its sub-todos soon after one of them completes."""
-        parent = await todo_repository.get(parent_id, user_id=user_id)
-        if parent is None or parent.completed or parent.waiting_on is not WaitingOn.SUB_TODOS:
-            return
-        wake_at = datetime.now(UTC) + SUB_TODO_PARENT_WAKE_DELAY
-        if parent.scheduled_at is not None and parent.scheduled_at <= wake_at:
-            return
-        await todo_repository.update(
-            parent_id, user_id=user_id, update=TodoUpdate(scheduled_at=wake_at)
-        )
-        await TrackedTodoService.schedule_execution(parent_id, wake_at)
-
-    @staticmethod
-    async def _complete_open_sub_todos(
-        parent: TodoDocument, summary: str, by: TodoCompleter
-    ) -> None:
-        for child in await todo_repository.find_sub_todos(parent.user_id, [parent.id]):
-            if not child.completed:
-                await TrackedTodoService.complete_tracked_todo(
-                    child.id,
-                    parent.user_id,
-                    summary=f'Parent "{parent.title}" completed: {summary}',
-                    by=by,
-                )
-
-    @staticmethod
     async def get_active_tracked_summary(user_id: str, active_todo_id: str | None = None) -> str:
         """Format active top-level tracked todos, each with its open sub-todo count.
 
@@ -723,31 +640,28 @@ class TrackedTodoService:
         return repaired is not None
 
     @staticmethod
-    async def schedule_execution(
-        todo_id: str,
-        scheduled_at: datetime,
-        *,
-        defer_until: datetime | None = None,
-    ) -> bool:
-        """Queue the run armed for scheduled_at; False when that occurrence is already queued.
-
-        Store scheduled_at on the todo first: the job id dedupes a repeat enqueue,
-        and a fire whose todo has moved off its stamp is dropped as stale, which is
-        how a reschedule retires the job ARQ cannot cancel. defer_until only delays it.
-        """
-        # A naive datetime is read as UTC, so the stamp must name that instant.
-        armed_for = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=UTC)
-        stamp = occurrence_stamp(armed_for)
-        pool = await RedisPoolManager.get_pool()
-        job = await enqueue_worker_job(
-            pool,
-            EXECUTE_TRACKED_TODO_TASK,
-            todo_id,
-            scheduled_for=stamp,
-            _job_id=f"{EXECUTE_TRACKED_TODO_TASK}:{todo_id}:{stamp}",
-            _defer_until=defer_until or armed_for,
-        )
-        return job is not None
+    async def rearm_reopened(user_id: str, todo_ids: Sequence[str]) -> None:
+        """Give each reopened tracked todo left without a schedule its next step back, and queue it."""
+        hours = await user_repository.get_hours(user_id)
+        if hours is None:
+            raise LookupError(f"Reopened todos {list(todo_ids)} belong to no user {user_id}")
+        now = datetime.now(UTC)
+        for doc in await todo_repository.find_by_ids(user_id, list(todo_ids)):
+            if doc.completed:
+                continue
+            if doc.scheduled_at is not None:
+                await schedule_execution(doc.id, doc.scheduled_at)
+                continue
+            step = reopened_next_step(doc, hours.timezone, now)
+            armed = await todo_repository.update_if_scheduled_at(
+                doc.id, user_id, expected=None, update=step
+            )
+            if armed is None or armed.scheduled_at is None:
+                # Scheduled by someone else since it was read; that schedule stands.
+                continue
+            await record_field_changes(doc.id, user_id, step, by=REOPENED_REARM_ACTOR)
+            await record_waiting_change(doc.id, user_id, step, by=REOPENED_REARM_ACTOR)
+            await schedule_execution(doc.id, armed.scheduled_at)
 
     @staticmethod
     async def _rearm_resumed(todo: TodoDocument) -> None:
@@ -757,7 +671,7 @@ class TrackedTodoService:
         a job for that same occurrence is still queued, it is the run and none is added.
         """
         if todo.scheduled_at is not None:
-            await TrackedTodoService.schedule_execution(
+            await schedule_execution(
                 todo.id, todo.scheduled_at, defer_until=max(todo.scheduled_at, datetime.now(UTC))
             )
         await release_trigger_events_held_while_paused(todo.id)
@@ -810,7 +724,7 @@ class TrackedTodoService:
         the completion entry in activity.md carries the reason.
         """
         try:
-            return await TrackedTodoService.complete_tracked_todo(
+            return await complete_tracked_todo(
                 todo_id, user_id, summary=f"Auto-archived: {reason}", by=TodoCompleter.SYSTEM
             )
         except Exception as e:

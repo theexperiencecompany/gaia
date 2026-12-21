@@ -53,7 +53,7 @@ Subcommands:
         Print one pytest node id per line for every `@pytest.mark.regression`
         test the PR ADDS. Driven by `pytest.sh regression-proof`.
     regression-proof-verdict [<junit.xml> ...] [--run <junit.xml> <log> ...]
-                             [--base-root DIR] [--lane L] [--path-prefix P] [--out DIR]
+                             [--base-root DIR] [--head-repo DIR] [--base-repo DIR] [--lane L] [--path-prefix P] [--out DIR]
         Decide whether the base-revision run actually proved anything: every
         regression test must have FAILED — not passed, not skipped, not
         merely errored, and not left uncollectable by a conftest or module
@@ -79,6 +79,14 @@ Subcommands:
     queue-verified --repo R --workflow W --sha S
         Write `queue_run` / `queue_run_url`: the green merge_group run that
         already checked S, or empty (full tier), including when the API fails.
+    flaky-tests <pytest output> --out FILE
+        Write the tests that failed and then passed on the flake gate's rerun,
+        each with its first attempt's traceback, as JSON. Driven by
+        `pytest.sh flake-gate`.
+    flaky-issues <FILE> --repo R --run-url U
+        Keep one `flaky: <nodeid>` issue per test in FILE: create it, or update
+        its last-seen run and count and reopen it. Always exits 0: a GitHub
+        failure is a warning, never a red job.
 
 Interpreters: the JUnit readers need defusedxml and are invoked with
 `uv run --no-project` (the PEP 723 block above is what supplies it); the rest
@@ -93,6 +101,7 @@ import argparse
 import ast
 from collections import defaultdict
 from enum import StrEnum
+import io
 import json
 import os
 from pathlib import Path
@@ -100,11 +109,21 @@ import re
 import subprocess
 import sys
 import time
+import tomllib
 from typing import NamedTuple, TypedDict
+import zipfile
 
 from lib import nx_affected, output_findings, test_slices
-from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
-from lib.output_findings import Finding
+from lib.github import (
+    STATUS_DESCRIPTION_LIMIT,
+    GitHub,
+    GitHubError,
+    Json,
+    field_of,
+    records,
+    text_of,
+)
+from lib.output_findings import Finding, FlakyTest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Where verdicts go, most specific first. The checkout is LAST on purpose: a
@@ -118,6 +137,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # a runner; `verify-logs/verdicts` stays the answer on a dev machine.
 VERDICT_DIR_ENV = "GAIA_VERDICT_DIR"
 CHECKOUT_VERDICT_DIR = REPO_ROOT / "verify-logs" / "verdicts"
+FLAKY_LABEL = "flaky-test"
+FLAKY_TITLE_PREFIX = "flaky: "
+FLAKY_TITLE_CHARS = 256  # GitHub's issue title limit
+FLAKY_TRACEBACK_CHARS = 4000
+FLAKY_ISSUES_PER_PAGE = 100
+FLAKY_OCCURRENCES = re.compile(r"^- Occurrences: (?P<count>\d+)$", re.MULTILINE)
 
 
 def default_out_dir() -> Path:
@@ -478,10 +503,9 @@ RESULT_FALLBACK: dict[str, tuple[Status, str]] = {
 _NO_VERDICT = (Status.ERROR, "NO VERDICT — this lane never reported")
 
 # `<job>@result-only`: a lane that CANNOT report. The upload composite is a path
-# in the checked-out tree, so a job with no checkout at all (`probe`) or one
-# pinned to another revision (`select-runner` checks out the DEFAULT BRANCH on
-# purpose — it handles a PAT and must not run PR-authored code, so a composite
-# this branch adds does not exist in its tree) can never run it. Such a lane is
+# in the checked-out tree, so a job with no checkout at all or one pinned to
+# another revision (a composite this branch adds does not exist in its tree)
+# can never run it. Such a lane is
 # DECLARED here rather than quietly dropped from the list: the gate still fails
 # on its job result, it just has no artifact to wait for. Silence from an
 # undeclared lane stays a failure, which is the whole point of the list.
@@ -724,7 +748,7 @@ def cmd_consolidate(args: list[str]) -> int:
             "failure/cancelled job result reds the lane even when every verdict "
             "it did upload passed — a step that goes red AFTER the lane reported "
             "leaves no other trace. "
-            "The family `result-only` (select-runner@result-only) marks a job that "
+            "The family `result-only` (<job>@result-only) marks a job that "
             "CANNOT report — no checkout, or a checkout pinned to another revision, "
             "so it can never run the local upload composite. It is still enforced on "
             "its job result; it just has no verdict to wait for. Declaring it is the "
@@ -1213,6 +1237,107 @@ def _read_regression_run(
     return ran, blocked
 
 
+# A test module whose import fails on base for a name this diff adds went red
+# without its fix: base cannot run it because the fix is missing. Any other
+# collection error (a syntax error, a missing third-party package, a name base
+# does have) proves nothing, so it stays a rejection.
+_IMPORTED_NAME = re.compile(r"cannot import name '(?P<name>\w+)' from '(?P<module>[\w.]+)'")
+_MODULE_ATTRIBUTE = re.compile(r"module '(?P<module>[\w.]+)' has no attribute '(?P<name>\w+)'")
+_MISSING_MODULE = re.compile(r"No module named '(?P<module>[\w.]+)'")
+
+
+class AddedImport(NamedTuple):
+    """A test module that cannot import on base because the name or module it needs is this PR's."""
+
+    item: Uncollectable
+    imported: str
+
+
+def _importable_roots(repo: Path) -> list[Path]:
+    """Return the directories ``repo``'s uv workspace members install packages from.
+
+    A member's roots are its setuptools ``packages.find.where`` (default ``.``), so a new
+    workspace member or a moved package dir is picked up without touching this file.
+    """
+    workspace = tomllib.loads((repo / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
+    roots: list[Path] = []
+    for pattern in workspace["members"]:
+        for member in sorted(repo.glob(pattern)):
+            config = tomllib.loads((member / "pyproject.toml").read_text())
+            find = config.get("tool", {}).get("setuptools", {}).get("packages", {}).get("find", {})
+            roots += [member / where for where in find.get("where", ["."])]
+    return roots
+
+
+def _module_source(roots: list[Path], module: str) -> Path | None:
+    """Return the file that defines dotted ``module`` under one of ``roots``, if there is one."""
+    for root in roots:
+        stem = root.joinpath(*module.split("."))
+        for candidate in (stem.with_suffix(".py"), stem / "__init__.py"):
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def _top_level_names(source: Path) -> set[str]:
+    """Return the names ``source`` binds at module level: defs, classes, assignments and imports."""
+    names: set[str] = set()
+    for node in ast.parse(source.read_text()).body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            names.update(n.id for t in node.targets for n in ast.walk(t) if isinstance(n, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            names.update(a.asname or a.name.split(".")[0] for a in node.names)
+    return names
+
+
+def _provides(roots: list[Path], module: str, name: str) -> bool:
+    """Whether ``from module import name`` resolves under ``roots``: a bound name or a submodule."""
+    source = _module_source(roots, module)
+    bound = source is not None and name in _top_level_names(source)
+    return bound or _module_source(roots, f"{module}.{name}") is not None
+
+
+def _added_by_this_pr(error: str, head: list[Path], base: list[Path]) -> str | None:
+    """Name what ``error`` says base lacks when the PR's own source defines it, else None."""
+    named = _IMPORTED_NAME.search(error) or _MODULE_ATTRIBUTE.search(error)
+    if named:
+        module, name = named["module"], named["name"]
+        added = _provides(head, module, name) and not _provides(base, module, name)
+        return name if added else None
+    missing = _MISSING_MODULE.search(error)
+    if missing:
+        module = missing["module"]
+        added = _module_source(head, module) is not None and _module_source(base, module) is None
+        return module if added else None
+    return None
+
+
+def _split_added_imports(
+    blocked: list[Uncollectable], head_repo: str, base_repo: str
+) -> tuple[list[Uncollectable], list[AddedImport]]:
+    """Separate the test modules that fail on base for an import this PR adds from the rest."""
+    if not head_repo or not base_repo:
+        return blocked, []
+    head, base = _importable_roots(Path(head_repo)), _importable_roots(Path(base_repo))
+    rejected: list[Uncollectable] = []
+    added: list[AddedImport] = []
+    for item in dict.fromkeys(blocked):
+        imported = (
+            _added_by_this_pr(item.error, head, base)
+            if Path(item.file).name.startswith("test_")
+            else None
+        )
+        if imported is None:
+            rejected.append(item)
+        else:
+            added.append(AddedImport(item, imported))
+    return rejected, added
+
+
 # What each way of not failing on base means, in the order a reader needs it.
 REGRESSION_REJECTIONS: tuple[tuple[str, str], ...] = (
     (
@@ -1301,6 +1426,8 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
         help="one isolated base run: its report, and the output that names a collection abort",
     )
     parser.add_argument("--base-root", default="", help="the base checkout's pytest rootdir")
+    parser.add_argument("--head-repo", default="", help="the PR checkout's repo root")
+    parser.add_argument("--base-repo", default="", help="the base checkout's repo root")
     opts = parser.parse_args(args)
     runs: list[tuple[str, str | None]] = [(j, None) for j in opts.junit]
     runs += [(junit, log) for junit, log in opts.run]
@@ -1339,6 +1466,7 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
 
     # Every outcome in one verdict: an unimportable file must not hide what its
     # siblings proved or failed to prove.
+    blocked, added_imports = _split_added_imports(blocked, opts.head_repo, opts.base_repo)
     findings, summary, advice = _blocked_verdict(blocked)
     for label, label_advice in REGRESSION_REJECTIONS:
         names = rejected[label]
@@ -1361,6 +1489,12 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
     print(f"regression-proof: {len(proven)} regression test(s) fail on base as required")
     for name in proven:
         print(f"  FAILED {name}")
+    accepted = [
+        f"{a.item.file} fails on base: imports {a.imported}, which this PR adds"
+        for a in added_imports
+    ]
+    for line in accepted:
+        print(f"  {line}")
     if findings:
         report(
             opts.lane,
@@ -1374,7 +1508,12 @@ def cmd_regression_proof_verdict(args: list[str]) -> int:
     report(
         opts.lane,
         Status.PASS,
-        f"{len(proven)} regression test(s) fail on base as required",
+        "; ".join(
+            [
+                *([f"{len(proven)} regression test(s) fail on base as required"] if proven else []),
+                *accepted,
+            ]
+        ),
         out_dir=opts.out,
     )
     return 0
@@ -1529,14 +1668,16 @@ def cmd_sarif(args: list[str]) -> int:
 # post-statuses
 #
 # The checks list names jobs, and a grouped job carries a dozen checks: a red
-# lint-node says nothing about WHICH of biome, knip or tsc broke. Each check —
-# an nx target whose metadata.ci names this job and a `check` — is posted as its
-# own commit status, `ci / <area> / <check>`, linked to the job that ran it; the
-# area makes the PR list sort into groups. Its outcome is its tasks' results
-# from `runner.py run-job`, or its step's outcome for a check an action runs.
-# The same step is the job's verdict: it fails when any check did. A fork's
-# token cannot write statuses (--no-post), and anywhere else a status that does
-# not land fails the step loudly.
+# lint-node says nothing about WHICH of biome, knip or tsc broke. Each check that
+# did not pass — an nx target whose metadata.ci names this job and a `check` — is
+# posted as its own commit status, `ci / <area> / <check>`, linked to the job
+# that ran it, the moment it fails. A check that passed, was reused or had nothing
+# to check posts nothing: those were 99% of 169k statuses in 30 days, and the one
+# reader of a pass, reuse-plan, reads the job's own record (`--record`) instead.
+# Its outcome is its tasks' results from `runner.py run-job`, or its step's
+# outcome for a check an action runs. The same step is the job's verdict: it
+# fails when any check did. A fork's token cannot write statuses (--no-post),
+# and anywhere else a status that does not land fails the step loudly.
 # ---------------------------------------------------------------------------
 
 STATUS_CONTEXT_PREFIX = "ci / "
@@ -1556,26 +1697,25 @@ def status_context(check: str, area: str) -> str:
     return f"{STATUS_CONTEXT_PREFIX}{area}{STATUS_AREA_SEPARATOR}{check}"
 
 
-def _check_of_context(context: str, areas: dict[str, str]) -> str | None:
-    """Return the check a `ci / <area> / <check>` context names, or None for any other context."""
-    if not context.startswith(STATUS_CONTEXT_PREFIX):
-        return None
-    area, separator, check = context.removeprefix(STATUS_CONTEXT_PREFIX).partition(
-        STATUS_AREA_SEPARATOR
-    )
-    return check if separator and areas.get(check) == area else None
-
-
-# The status API rejects a longer description.
-STATUS_DESCRIPTION_LIMIT = 140
-# A check's outcome -> (commit status state, description).
+# The outcomes that pass: the checks with no other outcome post no status.
+PASSING_OUTCOMES = frozenset({"success", "skipped"})
+# A check's outcome that did not pass -> (commit status state, description).
 OUTCOME_STATUS: dict[str, tuple[str, str]] = {
-    "success": ("success", "passed"),
     "failure": ("failure", "failed — open the job's log for this check"),
     "cancelled": ("error", "cancelled before it finished"),
-    "skipped": ("success", "skipped — nothing it checks changed"),
 }
 _UNKNOWN_OUTCOME = ("error", "reported no outcome")
+# What the job's record says of each check, for reuse-plan on the PR's next push.
+CHECKS_ARTIFACT_PREFIX = "ci-checks-"
+CHECKS_RECORD = "ci-checks.json"
+PROVEN_OUTCOMES = frozenset({"passed", "reused"})
+
+
+def recorded_outcome(name: str, outcome: str, reused: dict[str, str]) -> str:
+    """Name a check's outcome the way the job's record keeps it."""
+    if outcome == "skipped":
+        return "reused" if name in reused else "skipped"
+    return {"success": "passed", "failure": "failed"}.get(outcome, "error")
 
 
 def job_outcomes(
@@ -1627,12 +1767,10 @@ def _one_line(finding: Finding) -> str:
 
 
 def _status_fields(
-    name: str, area: str, outcome: str, reused: dict[str, str], url: str, finding: str | None
+    name: str, area: str, outcome: str, url: str, finding: str | None
 ) -> dict[str, str]:
     state, description = OUTCOME_STATUS.get(outcome, _UNKNOWN_OUTCOME)
-    if outcome == "skipped" and name in reused:
-        description = f"reused — {reused[name]}"
-    elif outcome == "failure" and finding:
+    if outcome == "failure" and finding:
         description = f"failed — {finding}"
     return {
         "state": state,
@@ -1667,7 +1805,6 @@ def _post(
     gh: GitHub,
     opts: argparse.Namespace,
     outcomes: dict[str, str],
-    reused: dict[str, str],
     findings: dict[str, str],
 ) -> bool:
     """Post one status per check; False when any did not land."""
@@ -1677,7 +1814,7 @@ def _post(
     lost: list[str] = []
     unknown: list[dict[str, str]] = []
     for name, outcome in outcomes.items():
-        fields = _status_fields(name, areas[name], outcome, reused, url, findings.get(name))
+        fields = _status_fields(name, areas[name], outcome, url, findings.get(name))
         try:
             gh.post(endpoint, fields)
         except GitHubError as err:
@@ -1748,6 +1885,9 @@ def cmd_post_statuses(args: list[str]) -> int:
     parser.add_argument(
         "--no-post", action="store_true", help="a fork's token cannot write statuses"
     )
+    parser.add_argument(
+        "--record", type=Path, help=f"write each check's outcome here ({CHECKS_RECORD})"
+    )
     parser.add_argument("--repo")
     parser.add_argument(
         "--sha", help="the PR HEAD sha (a pull_request run's github.sha is the merge)"
@@ -1779,23 +1919,29 @@ def cmd_post_statuses(args: list[str]) -> int:
     # Checks run-job already posted as they finished; their state cannot change since.
     posted_file = opts.results.with_suffix(".posted")
     posted = set(posted_file.read_text().split()) if posted_file.is_file() else set()
-    to_post = (
-        {opts.check: outcomes[opts.check]}
-        if opts.check
-        else {name: outcome for name, outcome in outcomes.items() if name not in posted}
-    )
+    to_post = {
+        name: outcome
+        for name, outcome in outcomes.items()
+        if outcome not in PASSING_OUTCOMES
+        and (name == opts.check if opts.check else name not in posted)
+    }
     landed = True
-    if not opts.no_post:
+    if to_post and not opts.no_post:
         if not (opts.repo and opts.sha and opts.run_id and opts.job_id):
             parser.error("--repo, --sha, --run-id and --job-id are required to post")
-        landed = _post(GitHub.from_env(), opts, to_post, reused, first_findings)
+        landed = _post(GitHub.from_env(), opts, to_post, first_findings)
     if opts.check:
-        if landed and not opts.no_post:
+        if to_post and landed and not opts.no_post:
             with posted_file.open("a") as handle:
                 handle.write(f"{opts.check}\n")
         return 0
 
-    failed = [name for name, outcome in outcomes.items() if outcome not in ("success", "skipped")]
+    if opts.record:
+        checks = {
+            name: recorded_outcome(name, outcome, reused) for name, outcome in outcomes.items()
+        }
+        opts.record.write_text(json.dumps({"job": opts.job, "checks": checks}, indent=2) + "\n")
+    failed = [name for name, outcome in outcomes.items() if outcome not in PASSING_OUTCOMES]
     for name, outcome in outcomes.items():
         label = f"reused — {reused[name]}" if outcome == "skipped" and name in reused else outcome
         print(f"  {name + ':':<24} {label}")
@@ -1830,10 +1976,10 @@ def cmd_post_statuses(args: list[str]) -> int:
 # the skip as a pass. Anything unreadable means no reuse: the only safe
 # direction here is running more.
 #
-# A pass is read from the check's own `ci / <area> / <check>` status (posted by
-# `post-statuses`), never from the job API: a `continue-on-error` step that
-# FAILED reports conclusion `success` there, so a red check read as an anchor.
-# The status's target_url names the run that posted it, which is how the plan
+# A pass is read from the record each grouped job's `post-statuses` writes and
+# uploads as `ci-checks-<job>`, never from the job API: a `continue-on-error`
+# step that FAILED reports conclusion `success` there, so a red check read as an
+# anchor. The artifact belongs to the run that wrote it, which is how the plan
 # finds the base tip that run recorded.
 # ---------------------------------------------------------------------------
 
@@ -1843,9 +1989,6 @@ REUSE_LOOKBACK_RUNS = 30
 # checks the MERGE of head and base, and the base moves between pushes.
 VALIDATED_BASE_TITLE = "reuse-plan base"
 DETECT_JOB = "detect"
-# A status that proves the check passed: it ran green, or it was itself reused
-# from a pass whose scope has not moved since.
-PROVEN_DESCRIPTION = re.compile(r"^(passed|reused)\b")
 
 
 def _check_tasks() -> dict[str, list[str]]:
@@ -1903,20 +2046,30 @@ def _recorded_base(gh: GitHub, job: Json) -> str | None:
     return None
 
 
-def _proven_checks(gh: GitHub, repo: str, sha: str, run_id: int) -> set[str]:
-    """Return the checks whose LATEST status on sha is a pass that run `run_id` posted."""
-    combined = gh.get(f"repos/{repo}/commits/{sha}/status?per_page=100")
-    areas = check_areas()
+def _proven_checks(gh: GitHub, repo: str, run_id: int) -> set[str]:
+    """Return the checks run `run_id`'s grouped jobs recorded as passed, or reused from a pass."""
     proven: set[str] = set()
-    for status in records(combined, "statuses"):
-        check = _check_of_context(str(status.get("context", "")), areas)
-        if (
-            check is not None
-            and status.get("state") == "success"
-            and PROVEN_DESCRIPTION.match(str(status.get("description", "")))
-            and f"/actions/runs/{run_id}/" in str(status.get("target_url", ""))
+    for artifact in gh.collect(
+        f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100", "artifacts"
+    ):
+        if not text_of(artifact, "name").startswith(CHECKS_ARTIFACT_PREFIX) or artifact.get(
+            "expired"
         ):
-            proven.add(check)
+            continue
+        archive = gh.get_bytes(
+            f"repos/{repo}/actions/artifacts/{field_of(artifact, 'id', int)}/zip"
+        )
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive)) as unzipped:
+                record = json.loads(unzipped.read(CHECKS_RECORD))
+        except (zipfile.BadZipFile, KeyError, json.JSONDecodeError) as err:
+            raise GitHubError(
+                f"run {run_id}'s {text_of(artifact, 'name')} is unreadable: {err}"
+            ) from err
+        checks = record.get("checks") if isinstance(record, dict) else None
+        if not isinstance(checks, dict):
+            raise GitHubError(f"run {run_id}'s {text_of(artifact, 'name')} holds no checks")
+        proven |= {str(name) for name, outcome in checks.items() if outcome in PROVEN_OUTCOMES}
     return proven
 
 
@@ -1962,7 +2115,7 @@ def _reuse_anchors(gh: GitHub, pr: _PrRuns, wanted: set[str]) -> dict[str, _Anch
         if pr.base not in _base_refs(run):
             continue
         head_sha = field_of(run, "head_sha", str)
-        passed = (_proven_checks(gh, pr.repo, head_sha, run_id) & wanted) - set(anchors)
+        passed = (_proven_checks(gh, pr.repo, run_id) & wanted) - set(anchors)
         if not passed:
             continue
         detect = next(
@@ -2086,27 +2239,47 @@ def cmd_reuse_plan(args: list[str]) -> int:
 # GitHub fast-forwards master to the group commit it tested, so the push run
 # checks the same SHA a second time. A green `merge_group` run of this workflow
 # on that SHA is the verdict this run reuses; anything less proves nothing and
-# the run takes the full tier.
+# the run takes the full tier. gitea-mq squash-merges each PR of a tested batch
+# through GitHub instead, so master gets new commits whose tree is the batch's:
+# a green batch run whose head tree equals this commit's tree is that verdict.
 # ---------------------------------------------------------------------------
 
 QUEUE_EVENT = "merge_group"
+# gitea-mq tests a batch on a gitea-mq/ branch (a push run) and fast-forwards
+# master to that same SHA, so a green push run there is the queue's verdict.
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+
+
+def _is_queue_run(run: Json) -> bool:
+    event = run.get("event")
+    branch = run.get("head_branch")
+    return event == QUEUE_EVENT or (
+        event == "push" and isinstance(branch, str) and branch.startswith(QUEUE_BRANCH_PREFIX)
+    )
+
+
+def _trusted_queue_run(run: Json, repo: str) -> bool:
+    head_repo = run.get("head_repository")
+    return (
+        _is_queue_run(run)
+        and run.get("conclusion") == "success"
+        and isinstance(head_repo, dict)
+        and head_repo.get("full_name") == repo
+    )
 
 
 def _queue_pass(gh: GitHub, repo: str, workflow: str, sha: str) -> Json | None:
-    """Return a successful merge_group run of workflow on sha from this repo, or None."""
-    listing = gh.get(
-        f"repos/{repo}/actions/workflows/{workflow}/runs"
-        f"?event={QUEUE_EVENT}&head_sha={sha}&status=success&per_page=20"
-    )
-    for run in records(listing, "workflow_runs"):
-        head_repo = run.get("head_repository")
-        if (
-            run.get("event") == QUEUE_EVENT
-            and run.get("head_sha") == sha
-            and run.get("conclusion") == "success"
-            and isinstance(head_repo, dict)
-            and head_repo.get("full_name") == repo
-        ):
+    """Return a green merge-queue run of workflow that tested sha or its exact tree, or None."""
+    runs = f"repos/{repo}/actions/workflows/{workflow}/runs"
+    for run in records(
+        gh.get(f"{runs}?head_sha={sha}&status=success&per_page=50"), "workflow_runs"
+    ):
+        if _trusted_queue_run(run, repo) and run.get("head_sha") == sha:
+            return run
+    tree = field_of(field_of(gh.get(f"repos/{repo}/git/commits/{sha}"), "tree", dict), "sha", str)
+    for run in records(gh.get(f"{runs}?event=push&status=success&per_page=50"), "workflow_runs"):
+        head = run.get("head_commit")
+        if _trusted_queue_run(run, repo) and isinstance(head, dict) and head.get("tree_id") == tree:
             return run
     return None
 
@@ -2121,7 +2294,7 @@ def cmd_queue_verified(args: list[str]) -> int:
     try:
         run = _queue_pass(GitHub.from_env(), opts.repo, opts.workflow, opts.sha)
     except GitHubError as err:
-        print(f"::warning::queue-verified: merge_group runs are unreadable ({err}) — full tier")
+        print(f"::warning::queue-verified: merge-queue runs are unreadable ({err}) — full tier")
         run = None
     run_id = str(field_of(run, "id", int)) if run else ""
     run_url = text_of(run, "html_url") if run else ""
@@ -2132,7 +2305,93 @@ def cmd_queue_verified(args: list[str]) -> int:
     if run:
         print(f"queue-verified: {opts.sha[:12]} passed the merge queue in run {run_id} ({run_url})")
     else:
-        print(f"queue-verified: no green {QUEUE_EVENT} run on {opts.sha[:12]} — full tier")
+        print(f"queue-verified: no green merge-queue run on {opts.sha[:12]} — full tier")
+    return 0
+
+
+def cmd_flaky_tests(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="verdict.py flaky-tests")
+    parser.add_argument("output", help="the pytest output the flake gate captured")
+    parser.add_argument("--out", required=True, help="where to write the JSON list")
+    opts = parser.parse_args(args)
+    found = output_findings.flaky_tests(Path(opts.output).read_text(errors="replace"))
+    Path(opts.out).write_text(json.dumps(found))
+    print(f"flaky-tests: {len(found)} test(s) passed only on rerun")
+    return 0
+
+
+def _flaky_issue_titles(gh: GitHub, repo: str) -> dict[str, Json]:
+    """Index every issue carrying the flaky label, open or closed, by title; the newest wins."""
+    issues: dict[str, Json] = {}
+    page = 1
+    while True:
+        batch = gh.get_list(
+            f"repos/{repo}/issues?labels={FLAKY_LABEL}&state=all&per_page={FLAKY_ISSUES_PER_PAGE}&page={page}"
+        )
+        for issue in batch:
+            issues.setdefault(text_of(issue, "title"), issue)
+        if len(batch) < FLAKY_ISSUES_PER_PAGE:
+            return issues
+        page += 1
+
+
+def _flaky_issue_body(test: FlakyTest, run_url: str, occurrences: int) -> str:
+    traceback = test["traceback"][-FLAKY_TRACEBACK_CHARS:]
+    return (
+        "Passed only on pytest's rerun in the merge queue or on master.\n\n"
+        f"- Last seen: {run_url}\n"
+        f"- Occurrences: {occurrences}\n\n"
+        f"First attempt:\n\n````\n{traceback}\n````\n"
+    )
+
+
+def _record_flake(
+    gh: GitHub, repo: str, issues: dict[str, Json], test: FlakyTest, run_url: str
+) -> None:
+    title = f"{FLAKY_TITLE_PREFIX}{test['nodeid']}"[:FLAKY_TITLE_CHARS]
+    issue = issues.get(title)
+    if issue is None:
+        body = _flaky_issue_body(test, run_url, 1)
+        gh.post(f"repos/{repo}/issues", {"title": title, "body": body, "labels": [FLAKY_LABEL]})
+        return
+    previous = str(issue.get("body") or "")
+    seen = FLAKY_OCCURRENCES.search(previous)
+    occurrences = int(seen["count"]) if seen else 0
+    if f"Last seen: {run_url}\n" not in previous:
+        occurrences += 1
+    body = _flaky_issue_body(test, run_url, max(occurrences, 1))
+    number = field_of(issue, "number", int)
+    gh.send("PATCH", f"repos/{repo}/issues/{number}", {"body": body, "state": "open"})
+
+
+def cmd_flaky_issues(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="verdict.py flaky-issues")
+    parser.add_argument("report", help="the JSON `flaky-tests` wrote")
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--run-url", required=True)
+    opts = parser.parse_args(args)
+
+    report_path = Path(opts.report)
+    if not report_path.exists():
+        print(f"flaky-issues: no report at {report_path} — the slice never reached its flake gate")
+        return 0
+    flaky: list[FlakyTest] = json.loads(report_path.read_text())
+    if not flaky:
+        print("flaky-issues: no flaky tests this run")
+        return 0
+    try:
+        gh = GitHub.from_env()
+        issues = _flaky_issue_titles(gh, opts.repo)
+    except GitHubError as err:
+        print(f"::warning::flaky-issues: {len(flaky)} flaky test(s) not tracked ({err})")
+        return 0
+    for test in flaky:
+        try:
+            _record_flake(gh, opts.repo, issues, test, opts.run_url)
+        except GitHubError as err:
+            print(f"::warning::flaky-issues: {test['nodeid']} not tracked ({err})")
+            continue
+        print(f"flaky-issues: tracked {test['nodeid']}")
     return 0
 
 
@@ -2150,6 +2409,8 @@ SUBCOMMANDS = {
     "post-statuses": cmd_post_statuses,
     "reuse-plan": cmd_reuse_plan,
     "queue-verified": cmd_queue_verified,
+    "flaky-tests": cmd_flaky_tests,
+    "flaky-issues": cmd_flaky_issues,
 }
 
 

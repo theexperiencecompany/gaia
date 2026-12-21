@@ -51,13 +51,13 @@ jobs:
 
       - uses: ./.github/actions/setup-node-pnpm
 
-      # The commit the merge group was built on, like ci.yml#detect.
+      # The queue's target branch, like ci.yml#detect.
       - name: Resolve the merge group base
         id: base
         if: github.event_name == 'merge_group'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
         run: bash scripts/ci/changes.sh base
 
       - name: Ask nx which checks this change reaches

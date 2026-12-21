@@ -10,6 +10,7 @@ is stored embeds only the documents that changed.
 import asyncio
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 import hashlib
 import json
 from typing import cast
@@ -28,9 +29,10 @@ from langgraph.store.base import (
     get_text_at_path,
     tokenize_path,
 )
-from sqlalchemy import CursorResult, delete, select, tuple_
+from sqlalchemy import CursorResult, Select, delete, literal, select, tuple_, union_all
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.catalog import (
     CATALOG_EMBEDDINGS_PROVIDER,
@@ -39,7 +41,7 @@ from app.constants.catalog import (
     GEMINI_EMBEDDING_MODEL,
 )
 from app.constants.log_tags import LogTag
-from app.constants.memory import LOCAL_EMBEDDING_MODEL
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL
 from app.core.lazy_loader import providers
 from app.db.pgvector import cosine_similarity
 from app.db.postgresql import get_db_session
@@ -103,14 +105,43 @@ class CatalogEmbedder:
 
 
 async def catalog_embedder() -> CatalogEmbedder:
-    """Return the catalog embedder: Gemini with a Google key, else local fastembed."""
+    """Return the catalog embedder: the stub under sim, Gemini with a Google key, else local fastembed."""
     embeddings = cast(Embeddings, await providers.aget(CATALOG_EMBEDDINGS_PROVIDER))
-    model = (
-        GEMINI_EMBEDDING_MODEL
-        if isinstance(embeddings, RetryingGeminiEmbeddings)
-        else LOCAL_EMBEDDING_MODEL.name
-    )
+    if isinstance(embeddings, HostedEmbeddings):
+        model = HOSTED_EMBEDDING_MODEL.name
+    elif isinstance(embeddings, RetryingGeminiEmbeddings):
+        model = GEMINI_EMBEDDING_MODEL
+    else:
+        model = LOCAL_EMBEDDING_MODEL.name
     return CatalogEmbedder(model, embeddings)
+
+
+_BRANCH = "branch"
+_SCORE = "score"
+
+
+def _search_branch(
+    index: int, op: SearchOp, model: str, vector: list[float]
+) -> Select[tuple[int, str, dict[str, object], datetime, datetime, float]]:
+    """One search's ranked page of its namespace, tagged with its place in the batch."""
+    score = cosine_similarity(CatalogEmbedding.embedding, vector).label(_SCORE)
+    return (
+        select(
+            literal(index).label(_BRANCH),
+            CatalogEmbedding.key,
+            CatalogEmbedding.value,
+            CatalogEmbedding.created_at,
+            CatalogEmbedding.updated_at,
+            score,
+        )
+        .where(
+            CatalogEmbedding.model == model,
+            CatalogEmbedding.namespace == namespace_of(op.namespace_prefix),
+        )
+        .order_by(score.desc())
+        .limit(op.limit)
+        .offset(op.offset)
+    )
 
 
 class CatalogStore(BaseStore):
@@ -150,7 +181,11 @@ class CatalogStore(BaseStore):
         return results
 
     async def _search_all(self, ops: Sequence[SearchOp]) -> list[list[SearchItem]]:
-        """Search concurrently, embedding each distinct query once."""
+        """Run every search in one statement on one connection, embedding each distinct query once.
+
+        One branch per search keeps its own ranking, limit and offset; a gather of sessions took a
+        connection per namespace, so one retrieval over many integrations drained the pool.
+        """
         if not ops:
             return []
         for op in ops:
@@ -163,11 +198,29 @@ class CatalogStore(BaseStore):
         vectors = dict(
             zip(queries, await asyncio.gather(*map(embedder.embeddings.aembed_query, queries)))
         )
-        return list(
-            await asyncio.gather(
-                *(self._search(op, embedder.model, vectors[cast(str, op.query)]) for op in ops)
+        branches = [
+            _search_branch(index, op, embedder.model, vectors[cast(str, op.query)])
+            for index, op in enumerate(ops)
+        ]
+        ranked = union_all(*branches).subquery()
+        statement = select(ranked).order_by(ranked.c[_BRANCH], ranked.c[_SCORE].desc())
+        log.set(vector=VectorContext(operation="query", collection=_COLLECTION))
+        async with get_db_session() as session:
+            rows = (await session.execute(statement)).all()
+        log.set_ns("vector", result_count=len(rows))
+        hits: list[list[SearchItem]] = [[] for _ in ops]
+        for branch, key, value, created_at, updated_at, similarity in rows:
+            hits[branch].append(
+                SearchItem(
+                    namespace=ops[branch].namespace_prefix,
+                    key=key,
+                    value=value,
+                    created_at=created_at,
+                    updated_at=updated_at,
+                    score=float(similarity),
+                )
             )
-        )
+        return hits
 
     async def _get(self, op: GetOp) -> Item | None:
         namespace = namespace_of(op.namespace)
@@ -191,41 +244,6 @@ class CatalogStore(BaseStore):
             created_at=created_at,
             updated_at=updated_at,
         )
-
-    async def _search(self, op: SearchOp, model: str, vector: list[float]) -> list[SearchItem]:
-        namespace = namespace_of(op.namespace_prefix)
-        log.set(vector=VectorContext(operation="query", collection=_COLLECTION))
-        score = cosine_similarity(CatalogEmbedding.embedding, vector)
-        statement = (
-            select(
-                CatalogEmbedding.key,
-                CatalogEmbedding.value,
-                CatalogEmbedding.created_at,
-                CatalogEmbedding.updated_at,
-                score,
-            )
-            .where(
-                CatalogEmbedding.model == model,
-                CatalogEmbedding.namespace == namespace,
-            )
-            .order_by(score.desc())
-            .limit(op.limit)
-            .offset(op.offset)
-        )
-        async with get_db_session() as session:
-            rows = (await session.execute(statement)).all()
-        log.set_ns("vector", result_count=len(rows))
-        return [
-            SearchItem(
-                namespace=op.namespace_prefix,
-                key=key,
-                value=value,
-                created_at=created_at,
-                updated_at=updated_at,
-                score=float(similarity),
-            )
-            for key, value, created_at, updated_at, similarity in rows
-        ]
 
     async def stored_hashes(self, namespaces: Collection[str]) -> dict[DocKey, str]:
         """Return the content hash of every document stored under the catalog model in these namespaces."""

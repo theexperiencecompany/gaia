@@ -1142,6 +1142,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connected-apps/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Consent
+         * @description Approve a pending connection and hand back the app's redirect; the paywall gates this path.
+         */
+        post: operations["connected_apps_approve_consent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connected-apps/consent/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Consent Prompt
+         * @description Describe a pending app connection to the signed-in user; 410 once it expired or was decided.
+         */
+        get: operations["connected_apps_get_consent_prompt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connected-apps/consent/{request_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Consent
+         * @description Refuse a pending connection and hand back where to send the browser.
+         */
+        post: operations["connected_apps_decline_consent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connected-apps/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Connected Apps
+         * @description List the apps connected to the user's GAIA.
+         */
+        get: operations["connected_apps_list_connected_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connected-apps/grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect Connected App
+         * @description Disconnect an app now; its live access token stops on its next request. 404 when not live.
+         */
+        delete: operations["connected_apps_disconnect_connected_app"];
+        options?: never;
+        head?: never;
+        /**
+         * Narrow Connected App
+         * @description Make a connected app read-only; 404 when it is not the user's live connection.
+         */
+        patch: operations["connected_apps_narrow_connected_app"];
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -2578,6 +2682,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/link-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Link Preview
+         * @description Return the preview of one link on the public allowlist; no login needed.
+         */
+        get: operations["search_link_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/oauth/callback": {
         parameters: {
             query?: never;
@@ -3817,6 +3941,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/customer-portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Customer Portal Endpoint
+         * @description Mint a Dodo customer-portal session (invoices, payment method, cancel, reactivation).
+         */
+        post: operations["payments_create_customer_portal_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/discount-codes": {
         parameters: {
             query?: never;
@@ -3829,6 +3973,46 @@ export interface paths {
          * @description Get the discount codes the clients advertise.
          */
         get: operations["payments_get_discount_codes_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/invoices/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Invoice Endpoint
+         * @description Download one of this user's invoice PDFs.
+         */
+        get: operations["payments_download_invoice_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/payment-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payment History Endpoint
+         * @description This user's charges, newest first (Dodo is the ledger).
+         */
+        get: operations["payments_get_payment_history_endpoint"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6766,6 +6950,15 @@ export interface components {
          */
         ApprovalStatus: "waiting" | "approved" | "approved_with_change" | "denied" | "expired" | "cancelled" | "withdrawn";
         /**
+         * ApproveConsentRequest
+         * @description Approve a pending app connection; access may not exceed what the app was offered.
+         */
+        ApproveConsentRequest: {
+            access: components["schemas"]["ConnectedAppAccess"];
+            /** Request Id */
+            request_id: string;
+        };
+        /**
          * ApprovePairingRequest
          * @description The signed-in browser approves a pairing by its short user_code.
          */
@@ -9282,6 +9475,83 @@ export interface components {
             url: string;
         };
         /**
+         * ConnectedAppAccess
+         * @description What a request on a grant may do: the product's word for a scope set, also the catalog's.
+         * @enum {string}
+         */
+        ConnectedAppAccess: "read" | "read_write";
+        /**
+         * ConnectedAppAccessLevel
+         * @description What one access level adds to the levels below it.
+         */
+        ConnectedAppAccessLevel: {
+            access: components["schemas"]["ConnectedAppAccess"];
+            /**
+             * Allows
+             * @description For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding, and the last, when the user has any, names their connected apps, whose tools the app reaches too
+             */
+            allows: string[];
+        };
+        /**
+         * ConnectedAppIdentity
+         * @description How an app is shown: a metadata-document app is verified by the host that serves it.
+         */
+        ConnectedAppIdentity: {
+            /**
+             * Identity Host
+             * @description The host vouching for the app: its document's for a verified app, else the first redirect URI's
+             */
+            identity_host: string;
+            /**
+             * Logo Uri
+             * @description The app's logo, when served over https
+             */
+            logo_uri: string | null;
+            /**
+             * Name
+             * @description The app's name, else its identity host
+             */
+            name: string;
+            /**
+             * Redirect Host
+             * @description Where approving sends the browser
+             */
+            redirect_host: string;
+            /**
+             * Verified
+             * @description Whether the identity host proved the app is theirs
+             */
+            verified: boolean;
+        };
+        /**
+         * ConnectedAppListResponse
+         * @description The apps connected to the user's GAIA, newest first.
+         */
+        ConnectedAppListResponse: {
+            /** Apps */
+            apps: components["schemas"]["ConnectedAppResponse"][];
+        };
+        /**
+         * ConnectedAppResponse
+         * @description One app connected to the user's GAIA.
+         */
+        ConnectedAppResponse: {
+            access: components["schemas"]["ConnectedAppAccess"];
+            app: components["schemas"]["ConnectedAppIdentity"];
+            /**
+             * Connected At
+             * Format: date-time
+             */
+            connected_at: string;
+            /** Grant Id */
+            grant_id: string;
+            /**
+             * Last Used At
+             * @description The last token refresh; at most one token lifetime behind the app's use
+             */
+            last_used_at: string | null;
+        };
+        /**
          * ConnectIntegrationRequest
          * @description Request to connect an integration.
          */
@@ -9397,6 +9667,35 @@ export interface components {
         ConnectOptionsData: {
             /** Options */
             options: components["schemas"]["ConnectOption"][];
+        };
+        /**
+         * ConsentPromptResponse
+         * @description What the consent page shows for a pending request.
+         */
+        ConsentPromptResponse: {
+            /**
+             * Access Levels
+             * @description What each access level adds, read first; read_write also holds read's
+             */
+            access_levels: components["schemas"]["ConnectedAppAccessLevel"][];
+            app: components["schemas"]["ConnectedAppIdentity"];
+            /** @description The live access this app already holds, which approving replaces */
+            current_access: components["schemas"]["ConnectedAppAccess"] | null;
+            /** @description The most the app asked for */
+            offered: components["schemas"]["ConnectedAppAccess"];
+            /**
+             * Requires Upgrade
+             * @description Whether approving needs GAIA Pro first
+             */
+            requires_upgrade: boolean;
+        };
+        /**
+         * ConsentRedirectResponse
+         * @description Where to send the browser after a decision: the app's redirect URI with the outcome.
+         */
+        ConsentRedirectResponse: {
+            /** Redirect Url */
+            redirect_url: string;
         };
         /**
          * ContactCard
@@ -9557,7 +9856,7 @@ export interface components {
          * @description Client or channel a conversation originated from.
          * @enum {string}
          */
-        ConversationSource: "web" | "mobile" | "desktop" | "telegram" | "discord" | "slack" | "whatsapp" | "imessage" | "voice" | "workflow_system" | "background";
+        ConversationSource: "web" | "mobile" | "desktop" | "telegram" | "discord" | "slack" | "whatsapp" | "imessage" | "voice" | "mcp" | "workflow_system" | "background";
         /**
          * ConversationStopResponse
          * @description A conversation-level Stop: the work it stopped.
@@ -9952,6 +10251,8 @@ export interface components {
         CreateWorkflowRequest: {
             /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
             delivery: components["schemas"]["WorkflowDelivery"];
+            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /**
              * Description
              * @description Short optional display description (1-2 sentences)
@@ -10050,6 +10351,17 @@ export interface components {
              * @description Whether the expression is an acceptable recurring schedule
              */
             valid: boolean;
+        };
+        /**
+         * CustomerPortalLink
+         * @description A hosted Dodo portal session: invoices, payment method, cancel, reactivation.
+         */
+        CustomerPortalLink: {
+            /**
+             * Url
+             * @description Dodo customer portal URL
+             */
+            url: string;
         };
         /**
          * CustomIntegrationConnectionResult
@@ -10306,6 +10618,11 @@ export interface components {
              * @description Whether code runs in the opt-in local Docker sandbox when no E2B key is saved
              */
             local_code_sandbox: boolean;
+            /**
+             * Mcp Server Url
+             * @description The URL outside AI apps connect to (HOST/mcp); null when connected apps cannot run here because the instance has no https address
+             */
+            mcp_server_url: string | null;
             /**
              * Private Network Endpoints
              * @description Whether a configured endpoint such as an MCP server may be a private address
@@ -10717,7 +11034,7 @@ export interface components {
          * DispatchErrorKind
          * @enum {string}
          */
-        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "unknown_account" | "account_expired" | "timeout" | "interrupted";
+        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "read_only" | "not_exposed" | "not_connected" | "unknown_account" | "account_expired" | "timeout" | "interrupted" | "idempotency_key_reused" | "approval_pending" | "approval_denied" | "approval_expired" | "approval_not_run" | "app_disconnected";
         /**
          * DisplayState
          * @description The one status a client shows for a conversation.
@@ -10762,6 +11079,8 @@ export interface components {
         DraftedWorkflow: {
             /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
             delivery: components["schemas"]["WorkflowDelivery"];
+            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /**
              * Description
              * @description Short optional display description (1-2 sentences)
@@ -11618,6 +11937,7 @@ export interface components {
          * @description Response model for AI-generated workflow instructions.
          */
         GenerateWorkflowPromptResponse: {
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /** Prompt */
             prompt: string;
             suggested_trigger?: components["schemas"]["SuggestedTrigger"] | null;
@@ -13146,6 +13466,8 @@ export interface components {
         LoadedConversation: {
             /** Artifacts */
             artifacts: components["schemas"]["ArtifactRegistryEntry"][];
+            /** Connected App Grant Id */
+            connected_app_grant_id: string | null;
             /** Conversation Id */
             conversation_id: string;
             /** Createdat */
@@ -14389,6 +14711,8 @@ export interface components {
             isFeatured?: boolean;
             /** Ispublic */
             isPublic?: boolean | null;
+            /** Lastverifiedat */
+            lastVerifiedAt?: string | null;
             /**
              * Managedby
              * @enum {string}
@@ -14404,6 +14728,7 @@ export interface components {
             origin?: "code" | "instance" | "user";
             /** Publishedat */
             publishedAt?: string | null;
+            readIssue?: components["schemas"]["ReadIssue"] | null;
             /**
              * Requiresauth
              * @default false
@@ -14437,6 +14762,17 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /**
+         * NarrowConnectedAppRequest
+         * @description Make a connected app read-only; read is the only value, so widening is unrepresentable.
+         */
+        NarrowConnectedAppRequest: {
+            /**
+             * Access
+             * @constant
+             */
+            access: "read";
         };
         /**
          * NewStamp
@@ -15353,6 +15689,33 @@ export interface components {
             open_message_ids?: string[];
             /** Reply Id */
             reply_id: string;
+        };
+        /**
+         * PaymentHistoryEntry
+         * @description One charge from Dodo's payment ledger, flattened for display.
+         *
+         *     Dodo is the ledger — nothing local records individual charges — so these are
+         *     read live from ``payments.list`` rather than a collection.
+         */
+        PaymentHistoryEntry: {
+            /**
+             * Amount
+             * @description Charged amount in the currency's minor unit
+             */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Payment Id */
+            payment_id: string;
+            /** Payment Method */
+            payment_method?: string | null;
+            /** Status */
+            status?: string | null;
         };
         /** PaymentVerificationResponse */
         PaymentVerificationResponse: {
@@ -16642,6 +17005,18 @@ export interface components {
             status: "ready" | "not_ready";
         };
         /**
+         * ReadIssue
+         * @description Why GAIA could not read a signed-in integration the last time it tried; stored on its record.
+         * @enum {string}
+         */
+        ReadIssue: "connect_failed" | "read_failed" | "no_read_tools";
+        /**
+         * ReadReason
+         * @description Why GAIA cannot read an integration now: a dead sign-in, or the record's read issue.
+         * @enum {string}
+         */
+        ReadReason: "signed_out" | "connect_failed" | "read_failed" | "no_read_tools";
+        /**
          * RecentlyCompletedBucket
          * @description The todos completed today; the summary card never offers to expand it.
          */
@@ -17365,6 +17740,8 @@ export interface components {
             data?: {
                 [key: string]: unknown;
             };
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /** Tool Name */
             tool_name: string;
         };
@@ -17426,12 +17803,6 @@ export interface components {
          * @enum {string}
          */
         ScheduleRejection: "wrong_field_count" | "unparseable" | "too_frequent" | "never_fires";
-        /**
-         * ScoutSkipReason
-         * @description Why a scout contributed nothing to this brief.
-         * @enum {string}
-         */
-        ScoutSkipReason: "failed" | "budget" | "learn_deferred" | "backoff" | "source_failed" | "no_read_only_tools" | "unknown_integration" | "signed_out" | "out_of_time" | "free_plan" | "dormant";
         /**
          * ScreenFrame
          * @description The screen a connection opens on: its newest page, or only what is new or changed since the client's after.
@@ -18658,6 +19029,8 @@ export interface components {
             created_at?: string;
             /** Currency */
             currency?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
             /** Discount Id */
             discount_id?: string | null;
             /** Dodo Subscription Id */
@@ -19137,7 +19510,7 @@ export interface components {
          * @description Why a system-generated conversation was created.
          * @enum {string}
          */
-        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "holo_card" | "other";
+        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "holo_card" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
          * @description Connecting an integration set up its system workflows.
@@ -20539,7 +20912,7 @@ export interface components {
         UnreadSource: {
             /** App */
             app: string;
-            reason: components["schemas"]["ScoutSkipReason"];
+            reason: components["schemas"]["ReadReason"];
         };
         /**
          * UpdateCustomIntegrationRequest
@@ -20770,6 +21143,8 @@ export interface components {
             /** Activated */
             activated?: boolean | null;
             delivery?: components["schemas"]["WorkflowDelivery"] | null;
+            /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
             /** Description */
             description?: string | null;
             /** @description Absent keeps the gate, null removes it, a value replaces it */
@@ -21038,6 +21413,8 @@ export interface components {
              * @default false
              */
             is_subscribed: boolean;
+            /** @description Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null */
+            latest_subscription: components["schemas"]["SubscriptionDocument"] | null;
             /** @description Legacy field - check current_plan */
             plan_type: components["schemas"]["PlanType"] | null;
             /** @description Legacy field - check subscription */
@@ -21903,6 +22280,8 @@ export interface components {
             deactivated_reason: components["schemas"]["DeactivationReason"] | null;
             /** @description How a finished run's result reaches the user: pushed now, held for the next brief, or kept silent in the workflow's conversation. Failures always notify. */
             delivery: components["schemas"]["WorkflowDelivery"];
+            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
+            delivery_channel: components["schemas"]["NotificationChannel"] | null;
             /**
              * Description
              * @description Short display description for cards/UI (1-2 sentences)
@@ -22192,6 +22571,7 @@ export type ApprovalRequestEntry = components['schemas']['ApprovalRequestEntry']
 export type ApprovalRequestEntryData = components['schemas']['ApprovalRequestEntryData'];
 export type ApprovalRequestGroupCard = components['schemas']['ApprovalRequestGroupCard'];
 export type ApprovalStatus = components['schemas']['ApprovalStatus'];
+export type ApproveConsentRequest = components['schemas']['ApproveConsentRequest'];
 export type ApprovePairingRequest = components['schemas']['ApprovePairingRequest'];
 export type ArtifactCard = components['schemas']['ArtifactCard'];
 export type ArtifactDataCard = components['schemas']['ArtifactDataCard'];
@@ -22344,6 +22724,11 @@ export type ComposioWebhookAckResponse = components['schemas']['ComposioWebhookA
 export type ConditionMatch = components['schemas']['ConditionMatch'];
 export type ConditionOperator = components['schemas']['ConditionOperator'];
 export type ConfirmedSocialProfile = components['schemas']['ConfirmedSocialProfile'];
+export type ConnectedAppAccess = components['schemas']['ConnectedAppAccess'];
+export type ConnectedAppAccessLevel = components['schemas']['ConnectedAppAccessLevel'];
+export type ConnectedAppIdentity = components['schemas']['ConnectedAppIdentity'];
+export type ConnectedAppListResponse = components['schemas']['ConnectedAppListResponse'];
+export type ConnectedAppResponse = components['schemas']['ConnectedAppResponse'];
 export type ConnectIntegrationRequest = components['schemas']['ConnectIntegrationRequest'];
 export type ConnectIntegrationResponse = components['schemas']['ConnectIntegrationResponse'];
 export type ConnectLinkPreviewRequest = components['schemas']['ConnectLinkPreviewRequest'];
@@ -22351,6 +22736,8 @@ export type ConnectLinkPreviewResponse = components['schemas']['ConnectLinkPrevi
 export type ConnectOption = components['schemas']['ConnectOption'];
 export type ConnectOptionsCard = components['schemas']['ConnectOptionsCard'];
 export type ConnectOptionsData = components['schemas']['ConnectOptionsData'];
+export type ConsentPromptResponse = components['schemas']['ConsentPromptResponse'];
+export type ConsentRedirectResponse = components['schemas']['ConsentRedirectResponse'];
 export type ContactCard = components['schemas']['ContactCard'];
 export type ContactsDataCard = components['schemas']['ContactsDataCard'];
 export type ContentTokenResponse = components['schemas']['ContentTokenResponse'];
@@ -22383,6 +22770,7 @@ export type CreateWorkflowRequest = components['schemas']['CreateWorkflowRequest
 export type CredentialProviderName = components['schemas']['CredentialProviderName'];
 export type CredentialSource = components['schemas']['CredentialSource'];
 export type CronValidationResponse = components['schemas']['CronValidationResponse'];
+export type CustomerPortalLink = components['schemas']['CustomerPortalLink'];
 export type CustomIntegrationConnectionResult = components['schemas']['CustomIntegrationConnectionResult'];
 export type DailyBriefDays = components['schemas']['DailyBriefDays'];
 export type DailyBriefSettings = components['schemas']['DailyBriefSettings'];
@@ -22634,6 +23022,7 @@ export type ModalConfig = components['schemas']['ModalConfig'];
 export type MultiURLResponse = components['schemas']['MultiURLResponse'];
 export type MyIntegrationItem = components['schemas']['MyIntegrationItem'];
 export type MyIntegrationsResponse = components['schemas']['MyIntegrationsResponse'];
+export type NarrowConnectedAppRequest = components['schemas']['NarrowConnectedAppRequest'];
 export type NewStamp = components['schemas']['NewStamp'];
 export type NoteBlock = components['schemas']['NoteBlock'];
 export type NoteModel = components['schemas']['NoteModel'];
@@ -22685,6 +23074,7 @@ export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
+export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
@@ -22751,6 +23141,8 @@ export type RateLimitDataGroupCard = components['schemas']['RateLimitDataGroupCa
 export type Reaction = components['schemas']['Reaction'];
 export type ReactionBy = components['schemas']['ReactionBy'];
 export type ReadinessResponse = components['schemas']['ReadinessResponse'];
+export type ReadIssue = components['schemas']['ReadIssue'];
+export type ReadReason = components['schemas']['ReadReason'];
 export type RecentlyCompletedBucket = components['schemas']['RecentlyCompletedBucket'];
 export type ReconnectAccount = components['schemas']['ReconnectAccount'];
 export type RecordTarget = components['schemas']['RecordTarget'];
@@ -22803,7 +23195,6 @@ export type SaveSocialProfilesResponse = components['schemas']['SaveSocialProfil
 export type SaveWritingStyleResponse = components['schemas']['SaveWritingStyleResponse'];
 export type ScheduledTaskStatus = components['schemas']['ScheduledTaskStatus'];
 export type ScheduleRejection = components['schemas']['ScheduleRejection'];
-export type ScoutSkipReason = components['schemas']['ScoutSkipReason'];
 export type ScreenFrame = components['schemas']['ScreenFrame'];
 export type ScreenInsertFrame = components['schemas']['ScreenInsertFrame'];
 export type ScreenPatchFrame = components['schemas']['ScreenPatchFrame'];
@@ -26207,6 +26598,302 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarPreferencesUpdateResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connected_apps_approve_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRedirectResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connected_apps_get_consent_prompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentPromptResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connected_apps_decline_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRedirectResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connected_apps_list_connected_apps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedAppListResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connected_apps_disconnect_connected_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connected_apps_narrow_connected_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NarrowConnectedAppRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedAppResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -30366,6 +31053,56 @@ export interface operations {
             };
         };
     };
+    search_link_preview: {
+        parameters: {
+            query: {
+                /** @description An https link to an allowlisted host. */
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["URLResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     mcp_mcp_oauth_callback: {
         parameters: {
             query: {
@@ -32944,6 +33681,7 @@ export interface operations {
         parameters: {
             query?: {
                 code?: string | null;
+                state?: string | null;
             };
             header?: never;
             path?: never;
@@ -33629,6 +34367,53 @@ export interface operations {
             };
         };
     };
+    payments_create_customer_portal_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPortalLink"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_get_discount_codes_endpoint: {
         parameters: {
             query?: never;
@@ -33663,6 +34448,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscountCodesResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_download_invoice_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_get_payment_history_endpoint: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentHistoryEntry"][];
                 };
             };
             /** @description Unprocessable Entity */

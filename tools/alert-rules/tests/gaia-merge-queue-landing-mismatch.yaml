@@ -1,0 +1,43 @@
+# gaia-merge-queue-landing-mismatch: fires when the mismatch counter rises within 15m.
+# The counter has no series until its first event, which stays quiet.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-merge-queue-landing-mismatch fires when the counter rises
+    interval: 1m
+    input_series:
+      - series: 'gitea_mq_land_tree_mismatches_total{job="merge_queue"}'
+        values: '0x10 1x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: gaia-merge-queue-landing-mismatch
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'merge_queue'
+              service: 'merge-queue'
+            exp_annotations:
+              description: >-
+                Master holds a commit the queue did not test. Stop the queue and compare master with the tested batch commit before anything else lands.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-landing-mismatch'
+
+  - name: gaia-merge-queue-landing-mismatch stays quiet when the counter is flat
+    interval: 1m
+    input_series:
+      - series: 'gitea_mq_land_tree_mismatches_total{job="merge_queue"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-merge-queue-landing-mismatch
+        exp_alerts: []
+
+  - name: gaia-merge-queue-landing-mismatch stays quiet once the rise is older than 15m
+    interval: 1m
+    input_series:
+      - series: 'gitea_mq_land_tree_mismatches_total{job="merge_queue"}'
+        values: '0x5 1x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: gaia-merge-queue-landing-mismatch
+        exp_alerts: []

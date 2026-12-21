@@ -5,6 +5,8 @@ formatter and the analytics dedupe — one constant so the five sites cannot
 drift (root CLAUDE.md, Type Safety item 18).
 """
 
+from app.constants.sandbox import SANDBOX_USER_HOME
+
 EXECUTE_TOOL_NAME = "execute"
 # The tool that loads an integration into a run; the executor graph, the display
 # formatter and the blocked-run claim check all name it.
@@ -103,6 +105,9 @@ TOOL_SHAPE_MAX_CHARS = 20000
 # docs move to a shared _system overlay once the E2B/JuiceFS mount is reliable.
 SANDBOX_TOOL_DOCS_DIR = f"{SANDBOX_CLIENT_DIR}/tools"
 SANDBOX_SCHEMA_CACHE_TTL_SECONDS = 900
+# An outside app's run_code script runs in a sandbox of its own, deleted after the call;
+# its client, schema cache, workdir and log live in the sandbox user's own home.
+APP_RUN_DIR = f"{SANDBOX_USER_HOME}/gaia-run"
 
 # Exactly-once proxied calls (agents/tools/execute/effect_claims.py): a call is claimed
 # per (thread, tool call id) before it runs and its result kept under the claim, so a
@@ -112,3 +117,15 @@ EFFECT_CLAIM_KEY_PREFIX = "execute:effect:"
 EFFECT_CLAIM_TTL_SECONDS = 2 * 86_400
 # Results past this are not kept; a replay is told the call ran instead.
 EFFECT_RESULT_MAX_CHARS = 200_000
+
+# Discovery for outside apps (Connected apps): how many tools one search returns, and
+# how long each listed description may run before it is cut.
+EXPOSED_TOOL_SEARCH_LIMIT = 15
+EXPOSED_TOOL_DESCRIPTION_MAX_CHARS = 200
+# Logical document creates (effect_claims.py): keyed per (user, workflow,
+# tool, title, content digest); re-fires answer with the existing document.
+# A week covers the daily re-pick window for the same email.
+DOC_CREATE_CLAIM_KEY_PREFIX = "execute:doc-create:"
+DOC_CREATE_CLAIM_TTL_SECONDS = 7 * 86_400
+# The Google Docs creates the guard covers.
+DOC_CREATE_TOOLS = frozenset({"GOOGLEDOCS_CREATE_DOCUMENT", "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"})

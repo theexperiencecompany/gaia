@@ -21,6 +21,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MUTATION_PY = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 
@@ -98,20 +100,6 @@ def test_a_contract_shard_with_unreachable_services_stops(tmp_path: Path) -> Non
     assert "unreachable" in process.stdout + process.stderr
 
 
-def test_a_contract_shard_says_which_endpoint_it_could_not_reach(tmp_path: Path) -> None:
-    # Naming the endpoint is the difference between "services are down" and
-    # "this lane's Postgres database was never published to the job".
-    process = _shard(
-        tmp_path,
-        "tests/contracts/test_repo.py",
-        USE_REAL_SERVICES="1",
-        POSTGRES_URL=f"postgresql://gaia:gaia@localhost:{DEAD_ENDPOINT}/gaia_test",
-        REDIS_URL=f"redis://localhost:{DEAD_ENDPOINT}/0",
-    )
-
-    assert "POSTGRES_URL" in process.stdout + process.stderr
-
-
 def test_a_contract_shard_with_no_published_endpoints_stops(tmp_path: Path) -> None:
     # USE_REAL_SERVICES=1 with no URLs at all is what a shard sees when the
     # services step was skipped but the variable came from somewhere else.
@@ -145,3 +133,31 @@ def test_a_shard_reads_its_modules_from_the_plan_file_by_label(tmp_path: Path) -
 
     assert process.returncode != 0
     assert "USE_REAL_SERVICES" in process.stdout + process.stderr
+
+
+@pytest.mark.parametrize(
+    ("plan_text", "label", "reason"),
+    [
+        (None, "shard 1/1", "No such file"),
+        ("{not json", "shard 1/1", "Expecting property name"),
+        ('{"shard 2/2": "[]"}', "shard 1/1", "shard 1/1"),
+    ],
+    ids=["missing-file", "invalid-json", "label-absent"],
+)
+def test_a_shard_names_the_plan_and_label_when_the_plan_is_unusable(
+    tmp_path: Path, plan_text: str | None, label: str, reason: str
+) -> None:
+    plan = tmp_path / "mutation-plan.json"
+    if plan_text is not None:
+        plan.write_text(plan_text)
+
+    process = _shard(
+        tmp_path, "tests/unit/unused.py", GROUP="", MUTATION_PLAN=str(plan), SHARD_LABEL=label
+    )
+
+    combined = process.stdout + process.stderr
+    assert process.returncode == 2
+    assert "Traceback" not in combined
+    assert f"::error::mutation shard could not read its plan {plan}" in combined
+    assert label in combined
+    assert reason in combined

@@ -169,7 +169,8 @@ async def _touched(service: _BrowserService) -> bool:
     return await load_record(service.browser.owner.conversation_id) is not None
 
 
-_PYTHON = {"code": "page_info()", "goal": "Reading the page"}
+_PYTHON = {"code": "page_info()", "goal": "Read the page"}
+_OPEN_GOAL = "Opened your shop cart"
 
 
 class TestOwner:
@@ -261,7 +262,8 @@ class TestBrowserOpen:
         secrets = {"pin": BrowserSecret(value="4242", site="shop.test")}
 
         answer = await _call(
-            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "secrets": secrets}
+            tools.browser_open,
+            {"task": "buy the mug", "url": _SAFE_URL, "secrets": secrets, "goal": _OPEN_GOAL},
         )
 
         assert answer == _PAGE
@@ -270,7 +272,7 @@ class TestBrowserOpen:
         assert service.prepared == [_USER]
         assert service.sessions_shown == ["buy the mug"]
         assert service.cells == [
-            ('goto_url("https://shop.test/cart")\n_ = wait_for_load()', f"Opening {_SAFE_URL}")
+            ('goto_url("https://shop.test/cart")\n_ = wait_for_load()', _OPEN_GOAL)
         ]
         assert await _touched(service)
 
@@ -279,7 +281,9 @@ class TestBrowserOpen:
     ) -> None:
         service.host.url = f"{_SAFE_URL}/"
 
-        answer = await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
+        answer = await _call(
+            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
 
         assert answer == ALREADY_ON_PAGE.format(url=_SAFE_URL)
         assert service.cells == []
@@ -290,13 +294,17 @@ class TestBrowserOpen:
     ) -> None:
         service.created = created
 
-        await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
+        await _call(
+            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
 
         session = service.browser.host.session_id
         assert service.runners == ([(_USER, "c1", session)] if created else [])
 
     async def test_opening_charges_the_users_browser_quota(self, service: _BrowserService) -> None:
-        await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
+        await _call(
+            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
 
         assert service.charged == []
         await service.charges[0]()
@@ -328,7 +336,9 @@ class TestBrowserOpen:
     ) -> None:
         service.host.url = on
 
-        answer = await _call(tools.browser_open, {"task": "buy the mug", "url": asked})
+        answer = await _call(
+            tools.browser_open, {"task": "buy the mug", "url": asked, "goal": _OPEN_GOAL}
+        )
 
         assert answer == ALREADY_ON_PAGE.format(url=asked)
         assert service.cells == []
@@ -338,7 +348,9 @@ class TestBrowserOpen:
     ) -> None:
         service.host.loads = [_REFUSED]
 
-        answer = await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
+        answer = await _call(
+            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
 
         assert answer == _PAGE
         assert len(service.cells) == 2
@@ -352,7 +364,9 @@ class TestBrowserOpen:
         )
         service.host.loads = [_REFUSED, _REFUSED]
 
-        answer = await _call(tools.browser_open, {"task": "check it", "url": _SAFE_URL})
+        answer = await _call(
+            tools.browser_open, {"task": "check it", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
 
         said = UNREACHABLE.format(host="shop.test", error="ERR_CONNECTION_REFUSED")
         assert answer == [text_content_block(_PAGE), text_content_block(said)]
@@ -364,7 +378,9 @@ class TestBrowserOpen:
     ) -> None:
         service.host.loads = [_REFUSED, _REFUSED]
 
-        answer = await _call(tools.browser_open, {"task": "check it", "url": _SAFE_URL})
+        answer = await _call(
+            tools.browser_open, {"task": "check it", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
 
         assert answer == _PAGE
         assert service.browser.this_run().unreachable is None
@@ -373,7 +389,9 @@ class TestBrowserOpen:
     async def test_an_unsafe_url_is_refused_before_any_browser_opens(
         self, service: _BrowserService, url: str
     ) -> None:
-        answer = await _call(tools.browser_open, {"task": "read it", "url": url})
+        answer = await _call(
+            tools.browser_open, {"task": "read it", "url": url, "goal": _OPEN_GOAL}
+        )
 
         with pytest.raises(ValueError) as refused:
             assert_safe_url_shape(url)
@@ -412,7 +430,7 @@ class TestBrowserTools:
         answer = await _call(tools.browser_python, _PYTHON)
 
         assert answer == _PAGE
-        assert service.cells == [("page_info()", "Reading the page")]
+        assert service.cells == [("page_info()", "Read the page")]
         assert await _touched(service)
 
     async def test_the_first_answer_after_a_reopen_is_led_by_the_reopen_note(

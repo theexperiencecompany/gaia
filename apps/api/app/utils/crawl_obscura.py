@@ -20,6 +20,7 @@ from app.browser_host.obscura_launch import LaunchedEngine, launch_obscura
 from app.browser_host.process import process_tree_rss_mb, stop_process
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.utils.crawl_proxy import crawl_egress_proxy_url
 from shared.py.wide_events import log
 
 
@@ -50,7 +51,9 @@ async def _acquire() -> _CrawlEngine:
     global _current
     async with _lock:
         if _current is None or _current.launched.proc.returncode is not None:
-            _current = _CrawlEngine(launched=await launch_obscura(egress_proxy=None))
+            _current = _CrawlEngine(
+                launched=await launch_obscura(egress_proxy=await crawl_egress_proxy_url())
+            )
             log.info(f"{LogTag.TOOL} crawl4ai Obscura engine started", port=_current.launched.port)
         _current.crawls += 1
         return _current

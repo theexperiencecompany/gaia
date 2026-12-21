@@ -34,7 +34,6 @@ async def install_recipe(
             updated_at=now,
             description=body.description,
             steps=body.steps,
-            result_brief=body.result_brief,
         )
     )
     log.set_ns("system_workflow", recipe_installed=key, playbook_id=stored.playbook_id)

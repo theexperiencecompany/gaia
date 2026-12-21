@@ -57,6 +57,8 @@ interface ApiScript {
   /** The post is refused with this error instead of accepted. */
   refuse?: GaiaApiError;
   authUrl?: string;
+  /** Link-token creation fails with this error (the fallback-message path). */
+  linkError?: Error;
   /** The turn resolves to this emoji ack on the newest message instead of a reply. */
   reaction?: string;
   /** The reply natively quotes the newest message. */
@@ -131,10 +133,13 @@ function makeGaia(script: ApiScript, held: Promise<void> = Promise.resolve()) {
       await held;
       yield* turnFrames(script, posts);
     }),
-    createLinkToken: vi.fn(async () => ({
-      token: "tok",
-      authUrl: script.authUrl ?? "https://gaia.test/auth?token=abc123",
-    })),
+    createLinkToken: vi.fn(async () => {
+      if (script.linkError) throw script.linkError;
+      return {
+        token: "tok",
+        authUrl: script.authUrl ?? "https://gaia.test/auth?token=abc123",
+      };
+    }),
     getPricingUrl: () => "https://gaia.test/pricing",
   };
 }
@@ -266,6 +271,16 @@ describe("HarnessAdapter — auth prompt", () => {
     const delivered = texts(events).join("\n");
     expect(delivered).toContain("https://gaia.test/auth?t=xyz");
     expect(delivered).toContain("Link your account");
+  });
+
+  it("tells the user when the sign-in link cannot be created", async () => {
+    const events = await drive(
+      "telegram",
+      { refuse: NOT_LINKED, linkError: new Error("link service down") },
+      "do something",
+    );
+    const delivered = texts(events).join("\n");
+    expect(delivered).toContain("couldn't create your sign-in link");
   });
 });
 

@@ -19,6 +19,7 @@ from app.constants.integrations import (
     INTEGRATION_ACCOUNT_ID_PREFIX,
     ConnectMode,
     IntegrationStatus,
+    ReadIssue,
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
@@ -308,10 +309,18 @@ class UserIntegrationDocument(OwnedDocument):
     status: IntegrationStatus = IntegrationStatus.CREATED
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     connected_at: datetime | None = None
+    #: When the stored status was last confirmed against the provider. Null is
+    #: "never verified" (legacy rows); the reconciler fills it.
+    last_verified_at: datetime | None = None
     expired_at: datetime | None = None
     expired_reason: str | None = None
     # The post-connect tool discovery of an MCP; None when no connect ever reported one.
     tools_setup: ToolsSetup | None = None
+    # Why GAIA could not read it the last time it tried; None while it reads.
+    read_issue: ReadIssue | None = None
+    read_issue_at: datetime | None = None
+    # When GAIA first read it; None until it has.
+    first_read_at: datetime | None = None
     # Composio integrations only: every connected account, oldest first, and the
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)
@@ -343,6 +352,7 @@ class UserIntegrationUpdate(BaseModel):
 
     status: IntegrationStatus | None = None
     connected_at: datetime | None = None
+    last_verified_at: datetime | None = None
     expired_at: datetime | None = None
     expired_reason: str | None = None
 
@@ -490,8 +500,10 @@ class UserIntegrationResponse(BaseModel):
     status: IntegrationStatus
     created_at: datetime
     connected_at: datetime | None = None
+    last_verified_at: datetime | None = None
     expired_at: datetime | None = None
     tools_setup: ToolsSetup | None = None
+    read_issue: ReadIssue | None = None
 
     # Hydrated integration details
     integration: IntegrationResponse

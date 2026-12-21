@@ -44,7 +44,7 @@ from app.workers.tasks.maintenance_sweep_tasks import (
     _health_check_expired,
     _health_check_verdict,
     _is_dormant,
-    _normalize_all_canvases,
+    _normalize_recent_canvases,
     _notify_overdue,
     _register_notification,
     _send_user_dormant_digest,
@@ -110,7 +110,7 @@ def _sweep_patches(**overrides) -> tuple[MagicMock, dict[str, AsyncMock], list]:
     patches = [
         patch(f"{MODULE}.todo_repository.list_active_tracked_all_users", mocks["list"]),
         patch(
-            f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
+            f"{MODULE}.todo_repository.page_tracked_changed_since",
             mocks["migration_finder"],
             create=True,
         ),
@@ -118,7 +118,7 @@ def _sweep_patches(**overrides) -> tuple[MagicMock, dict[str, AsyncMock], list]:
         patch(f"{MODULE}._read_canvas", mocks["canvas"]),
         patch(f"{MODULE}._health_check_verdict", mocks["health"]),
         patch(f"{MODULE}.tracked_todo_service.archive_tracked_todo", mocks["archive"]),
-        patch(f"{MODULE}.tracked_todo_service.schedule_execution", mocks["schedule"]),
+        patch(f"{MODULE}.schedule_execution", mocks["schedule"]),
         patch(f"{MODULE}.todo_repository.update", mocks["store_schedule"]),
         patch(f"{MODULE}.record_todo_activity", mocks["activity"]),
         patch(f"{MODULE}.todo_repository.add_labels", mocks["add_labels"]),
@@ -390,7 +390,7 @@ class TestHealthCheckDormant:
         with (
             patch(f"{MODULE}._read_canvas", AsyncMock(return_value="")),
             patch(f"{MODULE}._health_check_verdict", verdict),
-            patch(f"{MODULE}.tracked_todo_service.schedule_execution", schedule),
+            patch(f"{MODULE}.schedule_execution", schedule),
             patch(f"{MODULE}.todo_repository.update", store) as store,
             patch(f"{MODULE}.record_todo_activity", syslog),
         ):
@@ -437,7 +437,7 @@ class TestHealthCheckDormant:
         with (
             patch(f"{MODULE}._read_canvas", AsyncMock(return_value="")),
             patch(f"{MODULE}._health_check_verdict", verdict),
-            patch(f"{MODULE}.tracked_todo_service.schedule_execution", AsyncMock()),
+            patch(f"{MODULE}.schedule_execution", AsyncMock()),
             patch(f"{MODULE}.todo_repository.update", AsyncMock()),
             patch(f"{MODULE}.record_todo_activity", syslog),
         ):
@@ -455,7 +455,7 @@ class TestHealthCheckDormant:
                 f"{MODULE}._health_check_verdict",
                 AsyncMock(return_value="NEEDS_ATTENTION: blocked on client sign-off"),
             ),
-            patch(f"{MODULE}.tracked_todo_service.schedule_execution", schedule),
+            patch(f"{MODULE}.schedule_execution", schedule),
         ):
             outcome = await _health_check_dormant(_doc(), pool)
 
@@ -641,13 +641,13 @@ class TestMigrateAllLegacyCanvases:
     async def test_empty_scan_returns_zero(self):
         with (
             patch(
-                f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
+                f"{MODULE}.todo_repository.page_tracked_changed_since",
                 AsyncMock(return_value=[]),
                 create=True,
             ),
             patch(f"{MODULE}._normalize_stored_canvases", AsyncMock(return_value=0)) as migrate,
         ):
-            assert await _normalize_all_canvases() == 0
+            assert await _normalize_recent_canvases(NOW) == 0
 
         migrate.assert_not_awaited()
 
@@ -659,13 +659,13 @@ class TestMigrateAllLegacyCanvases:
         finder = AsyncMock(side_effect=[full, short])
         with (
             patch(
-                f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
+                f"{MODULE}.todo_repository.page_tracked_changed_since",
                 finder,
                 create=True,
             ),
             patch(f"{MODULE}._normalize_stored_canvases", AsyncMock(return_value=2)) as migrate,
         ):
-            assert await _normalize_all_canvases() == 4
+            assert await _normalize_recent_canvases(NOW) == 4
 
         assert migrate.await_count == 2
         assert [c.args[0][0].id for c in migrate.await_args_list] == [
@@ -678,13 +678,13 @@ class TestMigrateAllLegacyCanvases:
         finder = AsyncMock(side_effect=[[_doc(id="f905b19542ed08c9a9c26543", activity_at=NOW)]])
         with (
             patch(
-                f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
+                f"{MODULE}.todo_repository.page_tracked_changed_since",
                 finder,
                 create=True,
             ),
             patch(f"{MODULE}._normalize_stored_canvases", AsyncMock(return_value=1)),
         ):
-            assert await _normalize_all_canvases() == 1
+            assert await _normalize_recent_canvases(NOW) == 1
 
         finder.assert_awaited_once()
 
@@ -785,7 +785,7 @@ class TestMaintenanceSweep:
         mocks["list"].assert_awaited_once_with(limit=200)
 
     async def test_legacy_migration_pages_past_the_first_page(self):
-        """The migration cursor walks every page to a short page, so a legacy todo past the first 200 still migrates, while classification keeps the active-only list."""
+        """The repair cursor walks every todo written in the last 6h to a short page, while classification keeps the active-only list."""
         from app.workers.tasks.maintenance_sweep_tasks import _MIGRATION_PAGE_SIZE
 
         active = [_doc(id="c8bd34cafdf6022f702ce29b", activity_at=NOW)]
@@ -799,7 +799,7 @@ class TestMaintenanceSweep:
                 AsyncMock(return_value=active),
             ),
             patch(
-                f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
+                f"{MODULE}.todo_repository.page_tracked_changed_since",
                 finder,
                 create=True,
             ),
@@ -809,10 +809,12 @@ class TestMaintenanceSweep:
                 f"{MODULE}.tracked_todo_service.normalize_stored_canvas",
                 AsyncMock(return_value=False),
             ) as migrate,
+            time_machine.travel(NOW, tick=False),
         ):
             await maintenance_sweep_tracked_todos({})
 
         assert finder.await_count == 2
+        assert finder.await_args_list[0].args == (NOW - timedelta(hours=6),)
         assert finder.await_args_list[0].kwargs == {
             "limit": _MIGRATION_PAGE_SIZE,
             "after_id": None,
@@ -924,7 +926,7 @@ class TestMaintenanceSweep:
                 AsyncMock(return_value=[]),
             ),
             patch(
-                f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
+                f"{MODULE}.todo_repository.page_tracked_changed_since",
                 AsyncMock(return_value=[]),
                 create=True,
             ),
@@ -1240,7 +1242,7 @@ class TestDormantTierDetails:
                 f"{MODULE}._health_check_verdict",
                 AsyncMock(return_value="EXECUTE: send the follow-up email"),
             ),
-            patch(f"{MODULE}.tracked_todo_service.schedule_execution", AsyncMock()) as schedule,
+            patch(f"{MODULE}.schedule_execution", AsyncMock()) as schedule,
             patch(f"{MODULE}.todo_repository.update", AsyncMock()),
             patch(f"{MODULE}.record_todo_activity", AsyncMock()),
             patch(f"{MODULE}.random.randint", return_value=42) as randint,

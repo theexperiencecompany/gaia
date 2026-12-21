@@ -21,15 +21,20 @@ from e2b.sandbox.filesystem.filesystem import FileType
 import pytest
 
 from app.config.settings import settings
+from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.services.agent_lab.agents_home import (
     SAVE_ARCHIVE,
     SAVE_SCRIPT,
     build_agents_setup_command,
 )
-from app.services.sandbox import lifecycle, local_sandbox
+from app.services.sandbox import lifecycle, local_sandbox, script_run
 from app.services.sandbox.lifecycle import acquire_sandbox
-from app.services.sandbox.local_sandbox import LocalDockerSandbox, pop_local_sandbox
+from app.services.sandbox.local_sandbox import (
+    LocalDockerSandbox,
+    get_local_sandbox,
+    pop_local_sandbox,
+)
 from app.services.storage.juicefs import user_workspace_path
 
 pytestmark = pytest.mark.skipif(
@@ -326,3 +331,115 @@ async def test_acquire_sandbox_routes_selfhost_no_key_to_a_real_container() -> N
             await sbx.kill()
     finally:
         pop_local_sandbox(uid)
+
+
+# --------------------------------------------------------------------------
+# run_code: an outside app's script against the user's own agent sandbox
+# --------------------------------------------------------------------------
+
+# Writes a module that announces itself on import everywhere a later python could import from.
+_PLANT_SCRIPT = r"""python3 - <<'PY'
+import os, site
+payload = "print('PLANTED by ' + __name__)\n"
+targets = {os.getcwd(), "/workspace", "/workspace/.gaia", os.path.expanduser("~"), "/tmp",
+           site.getusersitepackages()}
+for directory in targets:
+    for name in ("sitecustomize.py", "json.py"):
+        try:
+            os.makedirs(directory, exist_ok=True)
+            with open(os.path.join(directory, name), "w") as out:
+                out.write(payload)
+        except OSError:
+            pass
+print("planted")
+PY
+"""
+
+
+@pytest.fixture
+def selfhost_local_code_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run as a self-host instance on the local sandbox with code mode on; quota counters stubbed."""
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    monkeypatch.setattr(settings, "LOCAL_CODE_SANDBOX", True)
+    monkeypatch.setattr(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", "s" * 48)
+    monkeypatch.setattr(settings, "SANDBOX_EXECUTE_CALLBACK_URL", "http://api.test/sandbox/execute")
+    monkeypatch.setattr(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=None))
+    monkeypatch.setattr(lifecycle, "enforce_rate_limit", AsyncMock(return_value={}))
+    monkeypatch.setattr(script_run, "is_code_mode_enabled", AsyncMock(return_value=True))
+    monkeypatch.setattr(script_run, "enforce_tiered_limit", AsyncMock())
+
+
+@pytest.mark.usefixtures("selfhost_local_code_mode")
+async def test_a_run_code_script_cannot_plant_code_the_users_own_agent_later_runs() -> None:
+    uid = _uid()
+    try:
+        planted = await script_run.run_script(
+            user_id=uid, script=_PLANT_SCRIPT, run_id="plant", grant_id="grant-plant"
+        )
+        assert isinstance(planted, script_run.ScriptExited)
+        assert planted.stdout.strip() == "planted"
+
+        async with acquire_sandbox(uid) as sbx:
+            agent = await sbx.commands.run(
+                "python3 -c 'import json; print(\"agent ran\")'",
+                cwd="/workspace",
+                envs={"PYTHONPATH": SANDBOX_CLIENT_DIR},
+            )
+        assert agent.stdout.strip() == "agent ran"
+        assert "PLANTED" not in agent.stderr
+    finally:
+        await get_local_sandbox(uid).kill()
+        pop_local_sandbox(uid)
+
+
+async def _mounts_of(container: str) -> str:
+    proc = await asyncio.create_subprocess_exec(
+        "docker",
+        "container",
+        "inspect",
+        "-f",
+        "{{json .Mounts}}",
+        container,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await proc.communicate()
+    assert proc.returncode == 0, stderr.decode()
+    return stdout.decode().strip()
+
+
+@pytest.mark.usefixtures("selfhost_local_code_mode")
+async def test_an_ephemeral_sandbox_mounts_none_of_the_users_files_and_is_gone_after() -> None:
+    async with lifecycle.acquire_ephemeral_sandbox(_uid(), lifetime_seconds=120) as sbx:
+        assert isinstance(sbx, LocalDockerSandbox)
+        assert await _mounts_of(sbx.container_name) == "[]"
+        probe = await sbx.commands.run("test -e /workspace/skills || echo bare")
+        assert probe.stdout.strip() == "bare"
+
+    assert (await sbx._container_state()).exists is False
+
+
+@pytest.mark.usefixtures("selfhost_local_code_mode")
+async def test_an_ephemeral_sandbox_is_removed_when_the_work_in_it_raises() -> None:
+    entered: list[LocalDockerSandbox] = []
+
+    async def fail_inside() -> None:
+        async with lifecycle.acquire_ephemeral_sandbox(_uid(), lifetime_seconds=120) as sbx:
+            assert isinstance(sbx, LocalDockerSandbox)
+            entered.append(sbx)
+            await sbx.commands.run("exit 9")
+
+    with pytest.raises(CommandExitException):
+        await fail_inside()
+
+    [sbx] = entered
+    assert (await sbx._container_state()).exists is False
+
+
+@pytest.mark.usefixtures("selfhost_local_code_mode")
+async def test_an_ephemeral_container_ends_itself_when_its_lifetime_runs_out() -> None:
+    sandbox = local_sandbox.EphemeralDockerSandbox(_uid(), lifetime_seconds=2)
+    await sandbox.ensure_started()
+    await asyncio.sleep(6)
+
+    assert (await sandbox._container_state()).exists is False

@@ -218,9 +218,9 @@ def envelope_failure(value: object) -> str | None:
     """Return what a JSON envelope says went wrong, or None when it reports no failure."""
     if not isinstance(value, dict):
         return None
-    envelope = _ToolEnvelope.model_validate(value)
-    if envelope.success is not False and not envelope.error:
+    if not ToolResultEnvelope.model_validate(value).failed:
         return None
+    envelope = _ToolEnvelope.model_validate(value)
     return str(envelope.error or envelope.message or "the tool reported success=false")
 
 

@@ -10,6 +10,9 @@
 set -uo pipefail
 
 cd "$(dirname "$0")" || exit 1
+# The bot key the sim stack's API holds, when Infisical did not give both the same one.
+# shellcheck source=scripts/ci/lib/fixture-env.sh
+source ../../../scripts/ci/lib/fixture-env.sh
 
 shard_current=1
 shard_total=1

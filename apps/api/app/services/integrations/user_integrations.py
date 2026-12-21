@@ -113,8 +113,10 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
                 status=ui.status,
                 created_at=ui.created_at,
                 connected_at=ui.connected_at,
+                last_verified_at=ui.last_verified_at,
                 expired_at=ui.expired_at,
                 tools_setup=ui.tools_setup,
+                read_issue=ui.read_issue,
                 integration=integration,
             )
         )
@@ -178,12 +180,12 @@ async def connected_tool_records(user_id: str) -> list[IntegrationToolsRecord]:
 
 async def get_connected_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return connected integration ids paired with their display name."""
-    return await _named(await get_connected_integration_ids(user_id))
+    return await name_integrations(await get_connected_integration_ids(user_id))
 
 
 async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return the expired integrations, paired with their display name: each needs a reconnect."""
-    return await _named(
+    return await name_integrations(
         {
             record.integration_id
             for record in await get_user_integration_records(user_id)
@@ -192,8 +194,14 @@ async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedInteg
     )
 
 
-async def _named(integration_ids: set[str]) -> list[ConnectedIntegration]:
-    """Pair each integration id with its display name, in id order.
+async def name_integrations(integration_ids: set[str]) -> list[ConnectedIntegration]:
+    """Pair each integration id with its display name, in id order."""
+    names = await integration_names(integration_ids)
+    return [ConnectedIntegration(id=iid, name=name) for iid, name in names.items()]
+
+
+async def integration_names(integration_ids: set[str]) -> dict[str, str]:
+    """Map each integration id to its display name, in id order.
 
     Platform names resolve from the in-memory OAuth config; custom MCP names
     (UUIDs, absent from that config) come from a single batched catalog query. A retired id
@@ -201,7 +209,7 @@ async def _named(integration_ids: set[str]) -> list[ConnectedIntegration]:
     """
     connected = sorted({canonical_integration_id(iid) for iid in integration_ids})
     if not connected:
-        return []
+        return {}
 
     names: dict[str, str] = {}
     unresolved: list[str] = []
@@ -221,7 +229,7 @@ async def _named(integration_ids: set[str]) -> list[ConnectedIntegration]:
     if unnamed:
         # A record naming no integration is not an app the user has; never show its raw id.
         log.warning("integrations.unnamed_connection_records", integration_ids=unnamed)
-    return [ConnectedIntegration(id=iid, name=names[iid]) for iid in connected if iid in names]
+    return {iid: names[iid] for iid in connected if iid in names}
 
 
 async def invalidate_user_integration_caches(user_id: str) -> None:
@@ -258,7 +266,7 @@ async def add_user_integration(
 ) -> UserIntegration:
     """Add an integration to user's workspace."""
     log.set(integration={"provider": integration_id, "action": "add_user_integration"})
-    integration = await get_integration_details(integration_id)
+    integration = await get_integration_details(integration_id, user_id=user_id)
     if not integration:
         raise ValueError(f"Integration '{integration_id}' not found")
 

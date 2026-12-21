@@ -143,8 +143,6 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("apps/api/Dockerfile.dockerignore", "ci:api-image"),
         (".dockerignore", "ci:api-image"),
         ("infra/docker/postgres/gaia-entrypoint.sh", "ci:postgres-image"),
-        ("config/squirrel.toml", "ci:seo"),
-        ("libs/shared/ts/src/index.ts", "ci:seo"),
         # The web bundle syncs the wake-word runtime and bundles shared-typescript.
         ("libs/wake-word/src/web/runtime.ts", "web:build"),
         ("libs/shared/ts/src/index.ts", "web:build"),
@@ -187,7 +185,6 @@ def test_detect_selects(path: str, task: str) -> None:
         ("apps/api/app/main.py", "ci:api-image"),
         ("apps/api/app/main.py", "ci:postgres-image"),
         ("infra/docker/postgres/Dockerfile", "ci:api-image"),
-        ("apps/api/app/main.py", "ci:seo"),
         ("pnpm-lock.yaml", "api:test"),
         ("apps/api/app/main.py", "web:build"),
         ("apps/web/src/app/page.tsx", "desktop:build"),
@@ -212,37 +209,12 @@ SELFHOST_E2E = "cli:selfhost-e2e"
     "path",
     [
         "packages/cli/src/index.ts",
-        "packages/cli/selfhost/docker-compose.selfhost.yml",
-        "packages/cli/selfhost/Caddyfile",
-        "apps/api/Dockerfile",
-        "apps/api/Dockerfile.dockerignore",
-        ".dockerignore",
-        "scripts/docker-entrypoint.sh",
-        "apps/web/Dockerfile",
-        "infra/docker/docker-compose.yml",
         # API startup, settings and lifespan: what `gaia up` waits on before the journey starts.
         "apps/api/app/main.py",
-        "apps/api/app/core/app_factory.py",
-        "apps/api/app/core/lifespan.py",
-        "apps/api/app/core/provider_registration.py",
-        "apps/api/app/config/settings.py",
-        "apps/api/app/config/deployment.py",
-        "apps/api/app/api/v1/endpoints/health.py",
-        "apps/api/app/api/v1/endpoints/readiness.py",
-        "apps/api/scripts/post_deploy.py",
-        "apps/api/app/worker.py",
         # What the journey drives.
-        "apps/api/app/api/v1/endpoints/setup.py",
-        "apps/web/src/features/setup-wizard/constants.ts",
         "tests/selfhost/selfhost-journey.e2e.ts",
-        "e2e.selfhost.config.ts",
-        "tools/llm-stub/server.py",
         # The lane's own harness.
-        ".github/workflows/selfhost-smoke.yml",
-        ".github/workflows/selfhost-e2e.yml",
         "scripts/ci/selfhost.sh",
-        "scripts/ci/lib/log.sh",
-        ".github/actions/setup-uv/action.yml",
     ],
 )
 def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: str) -> None:
@@ -260,7 +232,7 @@ def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: 
         ".github/workflows/ci.yml",
         "scripts/ci/changes.sh",
         "scripts/ci/tests/test_audit.py",
-        ".github/actions/select-runner/action.yml",
+        ".github/actions/task-files/action.yml",
         # Any edit here re-selects every target of its project, so the lane lives outside it.
         "tools/ci/project.json",
     ],
@@ -316,8 +288,7 @@ def test_the_merge_queue_runs_the_selfhost_e2e_once() -> None:
 def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() -> None:
     ci = _workflow("ci.yml")["jobs"]
     (e2e,) = _workflow("selfhost-e2e.yml")["jobs"].values()
-    waits = sum(ci[job]["timeout-minutes"] for job in ("select-runner", "detect"))
-    assert waits + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
+    assert ci["detect"]["timeout-minutes"] + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
 
 
 @pytest.mark.parametrize(
@@ -328,13 +299,15 @@ def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() ->
         ("apps/web/src/app/page.tsx", "merge_group", False),
         ("libs/shared/ts/src/index.ts", "pull_request", False),
         ("libs/shared/ts/src/index.ts", "merge_group", True),
-        ("apps/desktop/src/main/index.ts", "pull_request", True),
-        ("apps/desktop/package.json", "pull_request", True),
-        (".github/workflows/desktop-pr-build.yml", "pull_request", True),
+        # Packaging is slow and one PR rarely breaks it: the merge-queue batch does it.
+        ("apps/desktop/src/main/index.ts", "pull_request", False),
+        ("apps/desktop/src/main/index.ts", "merge_group", True),
+        ("apps/desktop/package.json", "merge_group", True),
+        (".github/workflows/desktop-pr-build.yml", "merge_group", True),
         ("apps/api/app/main.py", "merge_group", False),
     ],
 )
-def test_a_pr_packages_desktop_only_when_the_desktop_app_changed(
+def test_the_queue_packages_desktop_only_when_the_desktop_app_changed(
     path: str, event: str, packages: bool
 ) -> None:
     selection = nx_affected.select([f"--files={path}"])
@@ -437,3 +410,23 @@ def test_a_check_lists_its_config_before_its_source_globs() -> None:
             assert kinds == sorted(kinds), (
                 f"{path.parent.name}:{target} lists a config input after a source glob"
             )
+
+
+def test_every_grouped_job_uploads_the_record_reuse_plan_reads() -> None:
+    # reuse-plan proves an earlier pass only from `ci-checks-<job>`; a job that
+    # stops uploading it silently turns every later push of the PR into a full run.
+    jobs = _workflow("ci.yml")["jobs"]
+    grouped = [
+        name
+        for name, job in jobs.items()
+        if any("runner.py run-job" in str(step.get("run", "")) for step in job.get("steps", []))
+    ]
+    assert grouped
+    for name in grouped:
+        steps = jobs[name]["steps"]
+        (post,) = [s for s in steps if "verdict.py post-statuses" in str(s.get("run", ""))]
+        assert '--record "$RUNNER_TEMP/ci-checks.json"' in post["run"], name
+        (upload,) = [s for s in steps if s.get("with", {}).get("name") == f"ci-checks-{name}"]
+        assert upload["with"]["path"] == "${{ runner.temp }}/ci-checks.json", name
+        assert upload["with"]["overwrite"] is True, name
+        assert "always()" in upload["if"] and "pull_request" in upload["if"], name

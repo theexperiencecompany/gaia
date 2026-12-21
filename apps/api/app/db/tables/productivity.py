@@ -162,6 +162,10 @@ class TodoRow(Base):
             "pause_reason IS NOT NULL OR paused_at IS NULL", name="paused_at_only_while_paused"
         ),
         CheckConstraint("completed = (completed_at IS NOT NULL)", name="completed_has_its_time"),
+        CheckConstraint(
+            "NOT completed OR (scheduled_at IS NULL AND waiting_on IS NULL)",
+            name="completed_has_no_next_step",
+        ),
         Index("ix_todos_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_todos_user_id_due_date", "user_id", "due_date"),
         Index(

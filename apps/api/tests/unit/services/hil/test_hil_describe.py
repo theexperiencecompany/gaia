@@ -63,7 +63,7 @@ class TestEmail:
 
         assert described.headline == f"Email bob@x.com, jane@y.com about {quoted('Q3 numbers')}"
         assert (
-            described.question == f"OK to email bob@x.com, jane@y.com about {quoted('Q3 numbers')}?"
+            described.question == f"Can I email bob@x.com, jane@y.com about {quoted('Q3 numbers')}?"
         )
 
     def test_only_the_body_is_a_detail_and_it_sits_behind_the_toggle(self) -> None:
@@ -159,7 +159,7 @@ class TestCalendar:
             "GOOGLECALENDAR_DELETE_EVENT", {"event_id": "abc", "calendar_id": "primary"}
         )
 
-        assert described.question == "OK to delete an event from your calendar?"
+        assert described.question == "Can I delete an event from your calendar?"
         assert described.details == []
 
 
@@ -169,7 +169,7 @@ class TestFallback:
             "LINEAR_CREATE_LINEAR_ISSUE", {"title": "Fix login", "priority": 2}, "Linear"
         )
 
-        assert described.question == f"OK to create linear issue {quoted('Fix login')} in Linear?"
+        assert described.question == f"Can I create linear issue {quoted('Fix login')} in Linear?"
         assert described.details == [ApprovalDetail(label="Priority", value="2")]
 
     def test_ids_timezones_and_false_flags_are_never_shown(self) -> None:
@@ -219,7 +219,7 @@ class TestFallback:
     def test_a_named_account_is_named_in_the_sentence(self) -> None:
         described = describe("GMAIL_DELETE_LABEL", {}, "Gmail", "work@acme.com")
 
-        assert described.question == "OK to delete label in Gmail as work@acme.com?"
+        assert described.question == "Can I delete label in Gmail as work@acme.com?"
 
     def test_the_fallback_confirm_verb_is_generic(self) -> None:
         assert describe("GMAIL_DELETE_LABEL", {}, "Gmail").confirm == "go ahead"
@@ -271,7 +271,7 @@ class TestAmendedCall:
 
         assert described.changes == [ApprovalDetail(label="Priority", value="high")]
         assert described.change_note == "Updated priority to high"
-        assert described.question == "Updated priority to high — still OK to add it?"
+        assert described.question == "Updated priority to high. Still want me to add it?"
 
     def test_a_moved_date_is_named_in_words(self) -> None:
         moved = {**TODO_BEFORE, "due_date": "2026-11-20T00:00:00+05:30"}
@@ -301,7 +301,7 @@ class TestCuratedPhrases:
             {"integration_ids": ["Manufact"], "server_url": "https://mcp.manufact.com"},
         )
 
-        assert described.question == f"OK to connect {quoted('Manufact')}?"
+        assert described.question == f"Can I connect {quoted('Manufact')}?"
         assert [(d.label, d.value) for d in described.details] == [
             ("Server URL", "https://mcp.manufact.com")
         ]
@@ -310,7 +310,7 @@ class TestCuratedPhrases:
     def test_a_slack_message_shows_its_text_from_either_field(self, key: str) -> None:
         described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", key: "ship it"})
 
-        assert described.question == "OK to send a Slack message?"
+        assert described.question == "Can I send a Slack message?"
         assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
 
     def test_a_slack_message_built_from_blocks_shows_their_text(self) -> None:
@@ -347,7 +347,7 @@ def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
         {"grant": "stop asking about drafts", "integration": "gmail", "scope": "app"},
     )
 
-    assert asked.question == "OK to stop asking before gmail?"
+    assert asked.question == "Can I stop asking before gmail?"
 
 
 _DRAFTED_ARGS: Final[dict[str, object]] = {

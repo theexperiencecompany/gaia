@@ -14,10 +14,12 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
 from app.agents.prompts.wait_prompts import wait_met_entry
-from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME
+from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME, ConversationSource
 from app.constants.conversation import (
     ABSORBED_NOTE,
     ABSORBED_NOTE_SUFFIX,
+    APP_MESSAGE_CLOSE,
+    APP_MESSAGE_FENCE,
     BARGE_IN_NOTE,
     LOG_MESSAGE_ID_PREFIX,
     LOG_SEQ,
@@ -31,6 +33,7 @@ from app.constants.conversation import (
     WORK_CARD_MAKER,
     WORK_CARDS_NOTE,
     WORK_DONE_NOTE,
+    WORK_FILES_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
@@ -128,6 +131,8 @@ def absorbed_messages(
         if isinstance(logged.entry, StopRequested):
             break
         messages.extend(entry_messages(logged, said))
+        if isinstance(logged.entry, WorkFinished) and (note := work_files_note(logged.entry)):
+            messages.append(HumanMessage(content=note))
         joined.append(logged)
     said_by_user = [logged for logged in joined if isinstance(logged.entry, UserMessage)]
     if said_by_user:
@@ -140,7 +145,10 @@ def entry_messages(logged: LoggedEntry, said: Mapping[str, str] = AS_TYPED) -> l
     entry = logged.entry
     if isinstance(entry, UserMessage):
         handle = MESSAGE_HANDLE.format(seq=logged.seq)
-        message = _message(logged, f"{handle}{said.get(entry.id, entry.text)}")
+        text = said.get(entry.id, entry.text)
+        if entry.surface is ConversationSource.MCP:
+            text = APP_MESSAGE_FENCE.format(text=text.replace(APP_MESSAGE_CLOSE, ""))
+        message = _message(logged, f"{handle}{text}")
         reaction = entry.reaction
         if reaction is None or reaction.by is not ReactionBy.JEV:
             return [message]
@@ -203,12 +211,28 @@ def work_cards_note(finished: WorkFinished) -> str | None:
     return WORK_CARDS_NOTE.format(cards="\n".join(lines))
 
 
+def work_files_note(finished: WorkFinished) -> str | None:
+    """Return the note naming the files a work's result wrote and still holds; None when it wrote none."""
+    written: list[str] = []
+    for artifact in map(_artifact_of, finished.tool_data):
+        if artifact is None:
+            continue
+        if artifact.event == "upsert" and artifact.path not in written:
+            written.append(artifact.path)
+        elif artifact.event != "upsert" and artifact.path in written:
+            written.remove(artifact.path)
+    return WORK_FILES_NOTE.format(paths=", ".join(written)) if written else None
+
+
+def _artifact_of(card: ToolDataEntry) -> ArtifactCard | None:
+    """Return the file card a tool-data entry holds; None for any other card."""
+    return ArtifactCard.model_validate(card["data"]) if card["tool_name"] == ARTIFACT_CARD else None
+
+
 def _retracts_a_file(card: ToolDataEntry) -> bool:
     """Return whether card is a deleted file's remove card, which shows nothing itself."""
-    return (
-        card["tool_name"] == ARTIFACT_CARD
-        and ArtifactCard.model_validate(card["data"]).event == "remove"
-    )
+    artifact = _artifact_of(card)
+    return artifact is not None and artifact.event == "remove"
 
 
 def _subagent_names(cards: Sequence[ToolDataEntry]) -> dict[str, str]:

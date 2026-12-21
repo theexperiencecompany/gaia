@@ -25,6 +25,13 @@ inputs:
       example here failed EVERY job that used this action with
       "Unrecognized named-value: 'matrix'".
     required: true
+  advisory:
+    description: >
+      "true" for a lane the gate does not wait on: it uploads as
+      `advisory-verdict-<name>`, which the gate's `verdict-*` download does
+      not read, so its findings stay readable without gating anything.
+    required: false
+    default: "false"
   lane:
     description: >
       Lane id in the contract. Defaults to the artifact name. Also caller-filled
@@ -107,7 +114,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: verdict-${{ inputs.name }}
+        name: ${{ inputs.advisory == 'true' && 'advisory-verdict' || 'verdict' }}-${{ inputs.name }}
         path: ${{ inputs.path || format('{0}/verdicts', runner.temp) }}/**
         # Not `error`: a lane that wrote nothing must reach the gate as NO
         # VERDICT there, with the whole table for context — not as a red X on

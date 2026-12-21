@@ -20,6 +20,7 @@ from app.constants.analytics import (
 from app.constants.briefing import (
     BRIEF_COMPOSITION_LABEL,
     BRIEF_HEADING_CHECK_LABEL,
+    BRIEF_QUIET_NOTE_LABEL,
     BRIEF_VOICE_LABEL,
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
@@ -111,7 +112,13 @@ class AIFeature(StrEnum):
     TODO_MAINTENANCE = "todo_maintenance", ("todo_health_check",)
     BRIEFING = (
         "briefing",
-        (BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_AGENT_NAME),
+        (
+            BRIEF_COMPOSITION_LABEL,
+            BRIEF_HEADING_CHECK_LABEL,
+            BRIEF_QUIET_NOTE_LABEL,
+            BRIEF_VOICE_LABEL,
+            SCOUT_AGENT_NAME,
+        ),
     )
     MODERATION = "moderation", ("profanity",)
     BROWSER = "browser", (BROWSER_PAGE_CHECK_LABEL,)
@@ -229,6 +236,11 @@ class AgentRunOutcome:
     queue_wait_ms: float | None = None
     executor_ttft_ms: float | None = None
     executor_active_ms: float | None = None
+    turns: int | None = None
+    segments: int | None = None
+    spawns: int | None = None
+    checkins: int | None = None
+    watch_cut: str | None = None
 
 
 @contextmanager
@@ -275,6 +287,11 @@ def _capture_run_terminal(
         "queue_wait_ms": outcome.queue_wait_ms,
         "executor_ttft_ms": outcome.executor_ttft_ms,
         "executor_active_ms": outcome.executor_active_ms,
+        "turns": outcome.turns,
+        "segments": outcome.segments,
+        "spawns": outcome.spawns,
+        "checkins": outcome.checkins,
+        "watch_cut": outcome.watch_cut,
     }
     event: AgentRunCompleted | AgentRunFailed = (
         AgentRunCompleted.model_validate(terminal)

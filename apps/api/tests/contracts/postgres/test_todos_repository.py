@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import time
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
@@ -24,6 +24,7 @@ from app.constants.todos import (
     ONBOARDING_LABEL,
     TODO_STATS_LABEL_LIMIT,
     InboxDeskAsk,
+    WaitingOn,
 )
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, SystemGatePreset
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
@@ -35,6 +36,7 @@ from app.db.tables.productivity import (
     TodoTriggerSubscriptionRow,
     TodoWatchRepeatClaimRow,
 )
+from app.db.tables.vectors import CanvasEmbedding, TodoEmbedding
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
@@ -57,6 +59,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
+    TodoWatch,
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
@@ -133,6 +136,22 @@ async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> TodosRepository:
 async def _insert_rows(engine: AsyncEngine, statement: str, rows: list[dict[str, object]]) -> None:
     async with engine.begin() as connection:
         await connection.execute(text(statement), rows)
+
+
+_MODEL = "test-model"
+_LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
+
+
+async def _insert_vector(
+    engine: AsyncEngine, table: type[TodoEmbedding] | type[CanvasEmbedding], todo: str, model: str
+) -> None:
+    """Store a vector for the todo under model, behind the vector writers."""
+    owner = select(TodoRow.user_id).where(TodoRow.id == todo).scalar_subquery()
+    extra = {"snippet": "s"} if table is CanvasEmbedding else {}
+    async with engine.begin() as connection:
+        await connection.execute(
+            insert(table).values(todo_id=todo, model=model, user_id=owner, embedding=[1.0], **extra)
+        )
 
 
 async def _set_columns(engine: AsyncEngine, todo_id: str, **values: object) -> None:
@@ -943,7 +962,7 @@ class TestTodosRepository:
         cutoff = datetime.now(UTC) - timedelta(days=7)
         await repo.create(make_doc(user_id=USER_U, title="tracked", labels=[GAIA_TRACKED_LABEL]))
         await repo.create(make_doc(user_id=USER_U, title="user", labels=[]))
-        gaia = await repo.list_active_gaia_tracked_since(USER_U, completed_since=cutoff)
+        gaia = await repo.list_tracked_heads_since(USER_U, completed_since=cutoff)
         users = await repo.list_active_user_todos_since(USER_U, completed_since=cutoff)
         assert [t.title for t in gaia] == ["tracked"]
         assert [t.title for t in users] == ["user"]
@@ -1041,18 +1060,109 @@ class TestTodosRepository:
 
         assert await repo.distinct_users_with_active_subscription(soon) == [USER_U1]
 
-    async def test_find_active_by_composio_trigger_spans_users(self, repo, make_doc):
+    async def test_page_lacking_vectors_reads_todos_missing_a_todo_or_canvas_vector(
+        self, repo, make_doc, pg_engine
+    ):
+        bare = await repo.create(make_doc(user_id=USER_U, title="bare"))
+        embedded = await repo.create(make_doc(user_id=USER_U, title="embedded"))
+        tracked = await repo.create(make_doc(user_id=USER_U, title="tracked", vfs_path="/t/1"))
+        complete = await repo.create(make_doc(user_id=USER_U, title="complete", vfs_path="/t/2"))
+        other_model = await repo.create(make_doc(user_id=USER_U, title="other model"))
+        old_canvas = await repo.create(make_doc(user_id=USER_U, title="old", vfs_path="/t/3"))
+        for todo in (embedded, tracked, complete, old_canvas):
+            await _insert_vector(pg_engine, TodoEmbedding, todo.id, _MODEL)
+        await _insert_vector(pg_engine, CanvasEmbedding, complete.id, _MODEL)
+        await _insert_vector(pg_engine, CanvasEmbedding, old_canvas.id, "another-model")
+        await _insert_vector(pg_engine, TodoEmbedding, other_model.id, "another-model")
+
+        page = await repo.page_lacking_vectors(None, limit=10, user_id=None, model=_MODEL)
+
+        assert sorted(t.id for t in page) == sorted(
+            [bare.id, tracked.id, other_model.id, old_canvas.id]
+        )
+
+    async def test_page_lacking_vectors_pages_by_id_within_a_user(self, repo, make_doc):
+        first, second = sorted(
+            [
+                await repo.create(make_doc(user_id=USER_U1, title="a")),
+                await repo.create(make_doc(user_id=USER_U1, title="b")),
+            ],
+            key=lambda t: t.id,
+        )
+        await repo.create(make_doc(user_id=USER_U2, title="theirs"))
+
+        page = await repo.page_lacking_vectors(None, limit=1, user_id=USER_U1, model=_MODEL)
+        rest = await repo.page_lacking_vectors(first.id, limit=10, user_id=USER_U1, model=_MODEL)
+
+        assert ([t.id for t in page], [t.id for t in rest]) == ([first.id], [second.id])
+
+    async def test_tracked_heads_carry_the_index_fields_without_the_bodies(self, repo, make_doc):
+        tracked = await repo.create(
+            make_doc(user_id=USER_U1, title="t", labels=[GAIA_TRACKED_LABEL], canvas_content="c")
+        )
+        await repo.create(make_doc(user_id=USER_U1, title="plain"))
+        await repo.create(make_doc(user_id=USER_U2, title="x", labels=[GAIA_TRACKED_LABEL]))
+
+        (head,) = await repo.list_tracked_heads_since(USER_U1, completed_since=_LONG_AGO)
+
+        assert (head.id, head.title, head.labels, head.references) == (
+            tracked.id,
+            "t",
+            [GAIA_TRACKED_LABEL],
+            [],
+        )
+        assert "canvas_content" not in head.model_dump()
+
+    async def test_tracked_heads_keep_open_and_recently_completed_todos_only(self, repo, make_doc):
+        since = datetime.now(UTC) - timedelta(days=30)
+        tracked = [GAIA_TRACKED_LABEL]
+        open_todo = await repo.create(make_doc(user_id=USER_U1, labels=tracked))
+        recent = await repo.create(
+            make_doc(
+                user_id=USER_U1, labels=tracked, completed=True, completed_at=datetime.now(UTC)
+            )
+        )
+        await repo.create(
+            make_doc(
+                user_id=USER_U1,
+                labels=tracked,
+                completed=True,
+                completed_at=since - timedelta(days=1),
+            )
+        )
+
+        heads = await repo.list_tracked_heads_since(USER_U1, completed_since=since)
+
+        assert sorted(h.id for h in heads) == sorted([open_todo.id, recent.id])
+
+    async def test_a_heads_updated_at_moves_on_every_write_even_a_repair(self, repo, make_doc):
+        todo = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        (first,) = await repo.list_tracked_heads_since(USER_U1, completed_since=_LONG_AGO)
+
+        repaired = await repo.replace_note_fields(
+            todo.id,
+            USER_U1,
+            update=TodoUpdate(canvas_content="repaired"),
+            expected_updated_at=todo.updated_at,
+            touch=False,
+        )
+        (second,) = await repo.list_tracked_heads_since(USER_U1, completed_since=_LONG_AGO)
+
+        assert repaired is not None
+        assert second.updated_at is not None and first.updated_at is not None
+        assert second.updated_at > first.updated_at
+
+    async def test_find_active_watches_by_instance_spans_users(self, repo, make_doc):
         shared = _subscription(
             trigger_name="slack_new_message",
             resolution=SubscriptionResolution.TRIGGER_ID,
             composio_trigger_ids=["ti_shared"],
         )
-        await repo.create(make_doc(user_id=USER_U1, title="a", trigger_subscriptions=[shared]))
-        await repo.create(make_doc(user_id=USER_U2, title="b", trigger_subscriptions=[shared]))
+        a = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[shared]))
+        b = await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[shared]))
         await repo.create(
             make_doc(
                 user_id=USER_U3,
-                title="other",
                 trigger_subscriptions=[
                     _subscription(
                         trigger_name="slack_new_message",
@@ -1063,11 +1173,64 @@ class TestTodosRepository:
             )
         )
 
-        found = await repo.find_active_by_composio_trigger("ti_shared")
+        found = await repo.find_active_watches(
+            "slack_new_message", user_id=None, composio_trigger_id="ti_shared"
+        )
 
-        assert sorted(t.title for t in found) == ["a", "b"]
+        assert {(w.todo_id, w.subscription.id) for w in found} == {
+            (a.id, shared.id),
+            (b.id, shared.id),
+        }
 
-    async def test_find_active_by_composio_trigger_skips_completed_and_paused(self, repo, make_doc):
+    async def test_find_active_watches_by_instance_reaches_the_todos_account_level_watch(
+        self, repo, make_doc
+    ):
+        poll = _subscription(
+            trigger_name="gmail_poll_inbox",
+            resolution=SubscriptionResolution.TRIGGER_ID,
+            composio_trigger_ids=["ti_poll"],
+        )
+        account = _subscription()
+        todo = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[poll, account]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=None, composio_trigger_id="ti_poll"
+        )
+
+        assert found == [TodoWatch(todo.id, account)]
+
+    async def test_find_active_watches_by_instance_ignores_a_paused_sibling(self, repo, make_doc):
+        paused_poll = _subscription(
+            trigger_name="gmail_poll_inbox",
+            resolution=SubscriptionResolution.TRIGGER_ID,
+            composio_trigger_ids=["ti_poll"],
+            status=TriggerSubscriptionStatus.PAUSED,
+        )
+        await repo.create(
+            make_doc(user_id=USER_U1, trigger_subscriptions=[paused_poll, _subscription()])
+        )
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=None, composio_trigger_id="ti_poll"
+        )
+
+        assert found == []
+
+    async def test_find_active_watches_by_user_is_user_and_trigger_scoped(self, repo, make_doc):
+        gmail, calendar = (
+            _subscription(),
+            _subscription(trigger_name="calendar_event_starting_soon"),
+        )
+        mine = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[gmail, calendar]))
+        await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[_subscription()]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U1, composio_trigger_id=None
+        )
+
+        assert found == [TodoWatch(mine.id, gmail)]
+
+    async def test_find_active_watches_skips_completed_and_paused(self, repo, make_doc):
         live = _subscription(
             resolution=SubscriptionResolution.TRIGGER_ID, composio_trigger_ids=["ti_1"]
         )
@@ -1076,15 +1239,49 @@ class TestTodosRepository:
             composio_trigger_ids=["ti_1"],
             status=TriggerSubscriptionStatus.PAUSED,
         )
-        await repo.create(make_doc(user_id=USER_U, title="live", trigger_subscriptions=[live]))
-        await repo.create(
-            make_doc(user_id=USER_U, title="done", trigger_subscriptions=[live], completed=True)
+        kept = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[live]))
+        await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[live], completed=True))
+        await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[paused]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U, composio_trigger_id="ti_1"
         )
-        await repo.create(make_doc(user_id=USER_U, title="paused", trigger_subscriptions=[paused]))
 
-        found = await repo.find_active_by_composio_trigger("ti_1")
+        assert found == [TodoWatch(kept.id, live)]
 
-        assert [t.title for t in found] == ["live"]
+    async def test_a_watch_found_by_user_and_instance_is_returned_once(self, repo, make_doc):
+        both = _subscription(
+            resolution=SubscriptionResolution.TRIGGER_ID, composio_trigger_ids=["ti_1"]
+        )
+        todo = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[both]))
+
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U, composio_trigger_id="ti_1"
+        )
+
+        assert found == [TodoWatch(todo.id, both)]
+
+    async def test_a_watch_carries_its_gate_with_the_skips_put_back(self, repo, make_doc):
+        todo = await repo.create(
+            make_doc(user_id=USER_U, trigger_subscriptions=[_subscription(gate=_DESK_GATE)])
+        )
+
+        (found,) = await repo.find_active_watches(
+            "gmail_new_message", user_id=USER_U, composio_trigger_id=None
+        )
+
+        assert [found.subscription] == todo.trigger_subscriptions
+
+    async def test_find_open_by_ids_spans_users_and_skips_completed(self, repo, make_doc):
+        a = await repo.create(make_doc(user_id=USER_U1))
+        b = await repo.create(make_doc(user_id=USER_U2))
+        done = await repo.create(make_doc(user_id=USER_U1, completed=True))
+        await repo.create(make_doc(user_id=USER_U1))
+
+        found = await repo.find_open_by_ids([a.id, b.id, done.id])
+
+        assert sorted(t.id for t in found) == sorted([a.id, b.id])
+        assert await repo.find_open_by_ids([]) == []
 
     async def test_a_todo_watching_its_sandbox_run_is_stored_and_found_by_that_trigger(
         self, repo, make_doc
@@ -1145,8 +1342,10 @@ class TestTodosRepository:
 
         await repo.add_trigger_subscription(doc.id, user_id=USER_U, subscription=subscription)
 
-        found = await repo.find_active_by_composio_trigger("ti_upd")
-        assert [t.id for t in found] == [doc.id]
+        found = await repo.find_active_watches(
+            "gmail_new_message", user_id=None, composio_trigger_id="ti_upd"
+        )
+        assert [w.todo_id for w in found] == [doc.id]
 
     async def test_a_gate_is_set_on_the_one_run_watch_it_names(self, repo, make_doc, pg_engine):
         desk_mail, other = (
@@ -2507,6 +2706,51 @@ class TestCompletionAndPauseTimes:
         with pytest.raises(IntegrityError, match="paused_at_only_while_paused"):
             await _set_columns(pg_engine, created.id, paused_at=datetime.now(UTC))
 
+    async def test_completing_a_recurring_todo_ends_its_schedule(self, repo, make_doc):
+        # Prod 2026-12-16: "Inbox desk" was completed and still showed a next run at 07:00.
+        next_run = datetime.now(UTC) + timedelta(days=1)
+        created = await repo.create(
+            make_doc(
+                user_id=USER_U1,
+                recurrence="0 7 * * *",
+                scheduled_at=next_run,
+                waiting_on=WaitingOn.TIME,
+            )
+        )
+
+        done = await repo.update(created.id, user_id=USER_U1, update=TodoUpdate(completed=True))
+
+        assert (done.scheduled_at, done.waiting_on) == (None, None)
+        assert done.recurrence == "0 7 * * *"
+
+    async def test_a_todo_created_done_has_no_next_step(self, repo, make_doc):
+        created = await repo.create(
+            make_doc(
+                user_id=USER_U1,
+                completed=True,
+                scheduled_at=datetime.now(UTC) + timedelta(hours=1),
+                waiting_on=WaitingOn.EVENT,
+            )
+        )
+
+        assert (created.scheduled_at, created.waiting_on) == (None, None)
+
+    @pytest.mark.parametrize(
+        "next_step",
+        [
+            {"scheduled_at": datetime(2026, 12, 17, 1, 30, tzinfo=UTC)},
+            {"waiting_on": WaitingOn.TIME.value},
+        ],
+        ids=["scheduled", "waiting"],
+    )
+    async def test_a_completed_todo_with_a_next_step_is_refused(
+        self, repo, make_doc, pg_engine, next_step
+    ):
+        created = await repo.create(make_doc(user_id=USER_U1, completed=True))
+
+        with pytest.raises(IntegrityError, match="completed_has_no_next_step"):
+            await _set_columns(pg_engine, created.id, **next_step)
+
 
 class TestWatchLastEvent:
     async def _stamp(self, engine: AsyncEngine, subscription_id: str) -> object:
@@ -2688,7 +2932,7 @@ class TestTrackedShortIdFinder:
 
 
 class TestLegacyMigrationScan:
-    """list_tracked_for_legacy_migration pages every todo in _id order, so the sweep can't skip records."""
+    """page_tracked_changed_since pages every written todo in _id order, so the sweep can't skip records."""
 
     @pytest.mark.regression
     async def test_pages_active_and_completed_in_id_order(self, repo, make_doc):
@@ -2700,11 +2944,21 @@ class TestLegacyMigrationScan:
 
         tracked = sorted([first.id, last.id])
 
-        page_one = await repo.list_tracked_for_legacy_migration(limit=2)
+        page_one = await repo.page_tracked_changed_since(_LONG_AGO, limit=2)
         assert [t.id for t in page_one] == tracked
-        page_two = await repo.list_tracked_for_legacy_migration(limit=2, after_id=tracked[0])
+        page_two = await repo.page_tracked_changed_since(_LONG_AGO, limit=2, after_id=tracked[0])
         assert [t.id for t in page_two] == tracked[1:]
-        assert await repo.list_tracked_for_legacy_migration(limit=2, after_id=tracked[-1]) == []
+        assert await repo.page_tracked_changed_since(_LONG_AGO, limit=2, after_id=tracked[-1]) == []
+
+    async def test_a_todo_written_before_since_is_left_out(self, repo, make_doc, pg_engine):
+        recent = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        old = await repo.create(make_doc(user_id=USER_U1, labels=[GAIA_TRACKED_LABEL]))
+        since = datetime.now(UTC) - timedelta(hours=6)
+        await _set_columns(pg_engine, old.id, updated_at=since - timedelta(seconds=1))
+
+        page = await repo.page_tracked_changed_since(since, limit=10)
+
+        assert [t.id for t in page] == [recent.id]
 
 
 class TestLinkWorkflow:
@@ -3318,7 +3572,7 @@ class TestScopedReads:
                 )
             )
 
-        tracked = await repo.list_active_gaia_tracked_since(USER_U1, completed_since=since)
+        tracked = await repo.list_tracked_heads_since(USER_U1, completed_since=since)
         classic = await repo.list_active_user_todos_since(USER_U1, completed_since=since)
 
         assert sorted(t.title for t in tracked) == ["at", "open"]
@@ -3380,9 +3634,9 @@ class TestSweepsAndGuards:
         )
         await repo.create(make_doc(user_id=USER_U1))
 
-        assert _ids(await repo.list_tracked_for_legacy_migration(limit=2)) == made[:2]
+        assert _ids(await repo.page_tracked_changed_since(_LONG_AGO, limit=2)) == made[:2]
         assert (
-            _ids(await repo.list_tracked_for_legacy_migration(limit=2, after_id=made[0]))
+            _ids(await repo.page_tracked_changed_since(_LONG_AGO, limit=2, after_id=made[0]))
             == made[1:]
         )
 

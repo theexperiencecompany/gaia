@@ -31,6 +31,7 @@ export default async function GuideLanding({
       guide.metaDescription,
       pageUrl,
       breadcrumbItems,
+      { modified: guide.updated },
     ),
     generateBreadcrumbSchema(breadcrumbItems),
     generateFAQSchema(guide.faqs),

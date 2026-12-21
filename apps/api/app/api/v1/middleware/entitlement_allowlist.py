@@ -14,11 +14,13 @@ aliases that are themselves prefixes of everything live in FREE_EXACT_PATHS
 and are matched whole.
 """
 
+from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 
-# The health router also answers on these two; as prefixes they would free every
-# path in the app, so they are compared for equality.
-FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"})
+# The health router also answers on these two; as prefixes they would free every path,
+# so they are compared for equality. The OAuth endpoints run before any session exists,
+# and /authorize carries the API cookie: gated, a free user would get a 402, not consent.
+FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"}) | AUTHORIZATION_SERVER_PATHS
 
 # Ordered roughly by "why is this free": infrastructure, auth, payment, public,
 # self-authenticating callbacks. Each entry carries the reason it must stay open.
@@ -48,12 +50,13 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     "/api/v1/dev/",  # dev-only identity router; mounted only in development
     # ── Payment: the way out of the paywall cannot itself be paywalled ─────
     "/api/v1/payments",  # plans, checkout-session, verify, status, cancel,
-    #                      and webhooks/dodo (Dodo calls it with no session)
+    #                      portal, history, invoices, webhooks/dodo (no session)
     # ── Onboarding: runs before the first subscription exists ──────────────
     "/api/v1/onboarding",  # status/phase/preferences drive the pre-pay flow
     # ── Public marketing surfaces (no session required) ────────────────────
     "/api/v1/workflows/explore",  # the public template catalogue; use-case pages read it
     "/api/v1/desktop/releases",  # public download lookup for the landing page
+    "/api/v1/link-preview",  # hover previews of allowlisted links on public blog posts
     # ── Support: a blocked user must be able to tell us they are blocked ───
     "/api/v1/support",  # request submission + its rate-limit status
     # ── Self-authenticating callbacks and bridges (no user session) ────────
@@ -82,6 +85,12 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     # A heygaia.link opens by its slug for anyone, signed in or not; the owner's
     # state and stop-sharing beside it spend nothing. Minting (POST /api/v1/l) stays paid.
     "/api/v1/l/",
+    # Connected apps: the consent prompt and the decline let a free user see why they
+    # cannot connect and send the app back a clean access_denied; approving
+    # (/api/v1/connected-apps/approve) stays paid.
+    "/api/v1/connected-apps/consent/",
+    # A user whose Pro lapsed must still see and disconnect what can reach their GAIA.
+    "/api/v1/connected-apps/grants",
 )
 
 

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.hil import (
     STANDING_PERMISSION_MAX_CHARS,
-    BackgroundOwner,
+    LedgerOwner,
     PermissionScope,
 )
 from app.models.document_models import Document, StoredDocument
@@ -165,11 +165,13 @@ class ApprovalProposal(BaseModel):
     account: str | None = None
     summary: str = ""
     preview: str = ""
+    # The integration the call acts in, as the user would say it ("Gmail"); naming it answers the ask.
+    about: str | None = None
     owner_agent: str = ""
     # Background owner parked on this approval, for the resume driver: who to wake
     # when it decides ("workflow"|"todo" plus the id). Empty on live runs, which
     # resume through the executor inbox; set once at registration.
-    owner_run_type: BackgroundOwner | None = None
+    owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None
     proposing_run_id: str | None = None
     # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;

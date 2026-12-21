@@ -29,7 +29,7 @@ from types import ModuleType
 from facts import repo_relative
 import pytest
 from routers import collect_router_mounts
-from scan import MapResult, RouteEntry, collect_worker_registry, scan
+from scan import MapResult, RouteEntry, collect_worker_registry, iter_python_files, scan
 from schema import canonical_fields
 from voice import collect_voice_registry
 
@@ -606,3 +606,13 @@ def test_a_waiver_needs_a_reason_or_it_waives_nothing(tmp_path: Path) -> None:
     assert (reasonless.status, reasonless.suppressed) == ("fail", False)
     assert entries["reasonless_handler"].score == 60  # 100 - the wide-event weight
     assert any("no '-- <reason>'" in warning for warning in result.warnings)
+
+
+def test_a_model_check_probe_is_not_a_product_entry_point(tmp_path: Path) -> None:
+    probe = tmp_path / "verification/python-protocols/auth_paywall_gate/probe.py"
+    probe.parent.mkdir(parents=True)
+    probe.write_text(
+        'from fastapi import FastAPI\napp = FastAPI()\n@app.get("/ok")\nasync def ok() -> dict[str, bool]:\n    return {"ok": True}\n'
+    )
+    product = _write(tmp_path, "api/v1/endpoints/ok.py", "x = 1\n")
+    assert iter_python_files([tmp_path]) == [product.resolve()]

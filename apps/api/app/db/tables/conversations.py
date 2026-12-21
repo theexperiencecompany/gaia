@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.chat import ConversationSource
-from app.constants.hil import BackgroundOwner
+from app.constants.hil import CONNECTED_APP_OWNER, BackgroundOwner
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, Process, external_id, own_handle, process_id
@@ -80,6 +80,9 @@ class ConversationRow(Base):
     starred: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     todo_id: Mapped[str | None] = mapped_column(Text)
     workflow_id: Mapped[str | None] = mapped_column(Text)
+    connected_app_grant_id: Mapped[str | None] = mapped_column(
+        Text, comment="The connected app's grant whose ask opened the conversation; set once"
+    )
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,
@@ -130,6 +133,9 @@ class ConversationRow(Base):
     __table_args__ = (
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL, use_alter=True),
         owned_reference("todo_id", "todos", OnDelete.CASCADE, use_alter=True),
+        owned_reference(
+            "connected_app_grant_id", "connected_app_grants", OnDelete.CASCADE, use_alter=True
+        ),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
         PrimaryKeyConstraint("conversation_id"),
@@ -150,6 +156,9 @@ class ConversationRow(Base):
             postgresql_where=sql_text("todo_id IS NOT NULL"),
         ),
         Index("ix_conversations_todo_id", "todo_id"),
+        Index(
+            "ix_conversations_connected_app_grant_id_user_id", "connected_app_grant_id", "user_id"
+        ),
         Index("ix_conversations_sweep_due", "conversation_id", postgresql_where=SWEEP_DUE),
     )
 
@@ -303,6 +312,8 @@ class ApprovalLedgerRow(Base):
     account: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     preview: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    #: The integration the call acts in, as the user would say it; naming it answers the ask.
+    about: Mapped[str | None] = mapped_column(Text)
     owner_agent: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     owner_run_type: Mapped[str | None] = mapped_column(Text)
     owner_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
@@ -328,7 +339,7 @@ class ApprovalLedgerRow(Base):
         owner_key("approval_id"),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),
-        one_of("owner_run_type", get_args(BackgroundOwner)),
+        one_of("owner_run_type", (*get_args(BackgroundOwner), CONNECTED_APP_OWNER)),
         CheckConstraint("(owner_run_type IS NULL) = (owner_id IS NULL)", name="owner_whole"),
         # Dedup atomicity: the loser of a concurrent propose reads the winner's live row.
         Index(
@@ -339,6 +350,20 @@ class ApprovalLedgerRow(Base):
             postgresql_where=APPROVAL_LIVE,
         ),
         Index("ix_approval_ledger_conversation_id_outcome", "conversation_id", "outcome"),
+        # find_latest_ended: a call's newest ended ask in a chat, the refusal an identical call hears.
+        Index(
+            "ix_approval_ledger_conversation_id_fingerprint_created_at",
+            "conversation_id",
+            "fingerprint",
+            "created_at",
+        ),
+        # find_waiting_from_run: a run's approvals still waiting on the user.
+        Index(
+            "ix_approval_ledger_conversation_id_proposing_run_id_undecided",
+            "conversation_id",
+            "proposing_run_id",
+            postgresql_where=sql_text("outcome IS NULL"),
+        ),
         Index(
             "ix_approval_ledger_owner_run_type_owner_id_created_at",
             "owner_run_type",
@@ -357,6 +382,6 @@ class ApprovalLedgerRow(Base):
             "ix_approval_ledger_pending_tool_name_created_at",
             "tool_name",
             "created_at",
-            postgresql_where=column("outcome").is_(None),
+            postgresql_where=sql_text("outcome IS NULL"),
         ),
     )

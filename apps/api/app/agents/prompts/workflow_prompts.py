@@ -18,7 +18,15 @@ they named. A time window the work needs ("emails from the last 24 hours") stays
 of when the run happens does not.
 
   WRONG: "Every morning at 9am: 1. Fetch unread Gmail and summarize it"
-  RIGHT: "1. Fetch unread Gmail and summarize it\""""
+  RIGHT: "1. Fetch unread Gmail and summarize it"
+
+Leave out where the result is sent, too: the workflow's delivery setting owns that, and the run
+never sends its own result. A chat app the user named for receiving results ("send it to me on
+WhatsApp") goes in delivery_channel, never in these instructions. Posting to a team Slack channel
+or emailing someone is work the run does, so it stays.
+
+  WRONG: "1. Summarize today's PostHog metrics. 2. Send the full report to me on WhatsApp"
+  RIGHT: "1. Summarize today's PostHog metrics" with delivery_channel "whatsapp\""""
 
 
 # =============================================================================
@@ -245,11 +253,9 @@ run the workflow.
 
 
 WORKFLOW_AUTO_NOTIFY_SECTION = """
-NOTIFICATIONS: GAIA automatically sends the user a completion notification carrying this run's
-result on all their enabled channels when the run finishes. Do NOT call send_notification to
-announce that the workflow finished or to deliver its result: that would notify the user twice.
-Only call send_notification if the workflow instructions above explicitly ask for an immediate
-or conditional alert during the run (e.g. "ping me on WhatsApp if an email is urgent").
+DELIVERY: GAIA sends the user this run's result when it finishes, where the workflow's delivery
+setting says. A workflow run never sends notifications itself, so send_notification is not
+available here: put everything the user should hear, alerts included, in the result.
 """
 
 # Appended when the triggering event names which of the user's accounts received it.
@@ -259,19 +265,14 @@ This run was triggered by an event on the user's account {accounts}. Act on that
 account: pass it as `account` to execute for that integration's tools."""
 
 WORKFLOW_SILENT_NOTIFY_SECTION = """
-NOTIFICATIONS: This workflow is configured to run silently. GAIA does NOT send an automatic
-completion notification; the result only lands in this conversation. If the workflow
-instructions above ask to notify, alert, ping, or message the user (including conditionally,
-like "only if something needs my attention"), deliver that alert with send_notification.
-Otherwise finish without notifying.
+DELIVERY: This workflow runs silently: its result stays in this conversation and nothing is sent.
+A workflow run never sends notifications itself, so send_notification is not available here.
 """
 
 WORKFLOW_BRIEF_NOTIFY_SECTION = """
-NOTIFICATIONS: This workflow's result goes into the user's next brief. GAIA does NOT notify the
-user when the run finishes; it holds the result and the brief carries it. Do NOT call
-send_notification to announce or deliver the result. Only call it if the workflow instructions
-above explicitly ask for an immediate alert during the run (e.g. "ping me right away if an
-invoice is overdue").
+DELIVERY: This workflow's result goes into the user's next brief; nothing is sent when the run
+finishes. A workflow run never sends notifications itself, so send_notification is not available
+here: put everything the user should hear in the result.
 """
 
 WORKFLOW_EXECUTION_PROMPT = """You're running the user's saved workflow on their behalf. This is an automated run, so finish it end to end and don't ask the user anything.

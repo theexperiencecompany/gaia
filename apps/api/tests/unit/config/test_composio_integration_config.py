@@ -169,3 +169,22 @@ def test_gmail_filter_tools_stay_out_of_the_agents_reach(tool: str) -> None:
 
     assert gmail is not None and gmail.subagent_config is not None
     assert tool in (gmail.subagent_config.exclude_tools or [])
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("integration_id", "tool_name"),
+    [
+        ("gmail", "GMAIL_MOVE_TO_TRASH"),
+        ("googlecalendar", "GOOGLECALENDAR_CUSTOM_CREATE_EVENT"),
+        ("googlecalendar", "GOOGLECALENDAR_CUSTOM_DELETE_EVENT"),
+        ("linear", "LINEAR_CUSTOM_BULK_UPDATE_ISSUES"),
+    ],
+)
+def test_cleanup_and_bulk_actions_are_curated_as_destructive(
+    integration_id: str, tool_name: str
+) -> None:
+    integration = get_integration_by_id(integration_id)
+    assert integration is not None
+    assert integration.destructive_tools is not None
+    assert tool_name in integration.destructive_tools

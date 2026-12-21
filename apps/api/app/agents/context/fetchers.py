@@ -51,7 +51,7 @@ from app.models.user_models import BioStatus, OnboardingNeed, OnboardingSubdocum
 from app.services.device.device_service import (
     get_device_manifest,
 )
-from app.services.hil.open_items import open_items
+from app.services.hil.open_items import OpenItem, open_items
 from app.services.hil.prompts import (
     OPEN_ITEMS_ANSWER_LINE,
     OPEN_ITEMS_HEADER,
@@ -639,13 +639,20 @@ async def build_open_items_block(ctx: SectionContext) -> str:
     shown = items[:OPEN_ITEMS_SHOWN]
     lines = [
         f"- {'' if item.number is None else f'[{item.number}] '}id={item.id} | {item.kind} | "
-        f"asked {_pending_age(item.created_at)} | {item.summary}"
+        f"asked {_pending_age(item.created_at)} | {_anchors(item)}{item.summary}"
         for item in shown
     ]
     if len(items) > len(shown):
         lines.append(f"(+{len(items) - len(shown)} more open)")
     lines.append(OPEN_ITEMS_ANSWER_LINE if ctx.tier is AgentTier.COMMS else OPEN_ITEMS_REVOKE_LINE)
     return OPEN_ITEMS_HEADER + "\n" + "\n".join(lines)
+
+
+def _anchors(item: OpenItem) -> str:
+    """Return what an answer to the item is checked against: the name it is about, and the answers it offered."""
+    about = f"about {item.about} | " if item.about else ""
+    offers = f"offers {' / '.join(item.choices)} | " if item.choices else ""
+    return about + offers
 
 
 def _pending_age(created_at: datetime | None) -> str:

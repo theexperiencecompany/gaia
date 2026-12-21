@@ -40,6 +40,7 @@
       "metadata": {
         "ci": {
           "job": "bot-harness-e2e",
+          "local": "mise dev --sim, then mise exec -- pnpm nx run bot-harness:e2e",
           "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }

@@ -368,12 +368,24 @@ async def test_tool_runtime_config_builders_cover_direct_and_dynamic_modes():
     assert parent_direct.enable_retrieve_tools is False
     assert "p1" in parent_direct.initial_tool_names
     assert "read" in parent_direct.initial_tool_names
+    assert parent_direct.initial_tool_names == [
+        "p1",
+        "p2",
+        "t1",
+        "finish_task",
+        "read",
+        "bash",
+        "query_json",
+        "grep",
+    ]
 
     executor_child = build_executor_child_tool_runtime_config()
     assert executor_child.enable_retrieve_tools is True
     assert executor_child.initial_tool_names == [
         "read",
         "bash",
+        "query_json",
+        "grep",
         "execute",
         "get_tool_schema",
         "activate_integration",
@@ -400,6 +412,8 @@ def test_a_dynamic_provider_agent_binds_the_execute_proxy_at_startup() -> None:
         "search_memory",
         "read",
         "bash",
+        "query_json",
+        "grep",
         "execute",
         "get_tool_schema",
         "finish_task",

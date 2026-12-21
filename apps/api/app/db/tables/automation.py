@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.agents.skills.models import SkillSource
+from app.constants.notifications import NotificationChannel
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
@@ -111,6 +112,7 @@ class WorkflowRow(Base):
     deactivated_reason: Mapped[str | None] = mapped_column(Text)
     deactivated_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     delivery: Mapped[str] = mapped_column(Text, nullable=False)
+    delivery_channel: Mapped[str | None] = mapped_column(Text)
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_explore: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     slug: Mapped[str | None] = mapped_column(Text)
@@ -152,12 +154,20 @@ class WorkflowRow(Base):
         one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
         one_of("deactivated_reason", members(DeactivationReason)),
         one_of("delivery", members(WorkflowDelivery)),
+        one_of("delivery_channel", members(NotificationChannel)),
+        CheckConstraint(
+            "delivery_channel IS NULL OR delivery = 'now'", name="delivery_channel_only_now"
+        ),
         one_of("created_via", members(WorkflowOrigin)),
         CheckConstraint("NOT (is_explore AND activated)", name="explore_never_activated"),
         CheckConstraint(
             "NOT activated OR deactivated_at IS NULL", name="deactivated_at_only_while_off"
         ),
         CheckConstraint("user_id IS NOT NULL OR is_explore", name="owner_unless_explore"),
+        CheckConstraint(
+            "created_via IS DISTINCT FROM 'todo_requested' OR source_todo_id IS NOT NULL",
+            name="todo_workflow_has_its_todo",
+        ),
         CheckConstraint("gate_skipped_count >= 0", name="gate_skipped_count_not_negative"),
         Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
@@ -180,6 +190,7 @@ class WorkflowRow(Base):
             "trigger_next_run",
         ),
         Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
+        Index("ix_workflows_status_updated_at", "status", "updated_at"),
         Index(
             "ix_workflows_trigger_composio_trigger_ids",
             "trigger_composio_trigger_ids",
@@ -363,7 +374,6 @@ class PlaybookRow(Base):
         nullable=False,
         comment="The authored steps (tool and for_each union, nested), replaced whole per revision",
     )
-    result_brief: Mapped[str] = mapped_column(Text, nullable=False)
     workflow_hash: Mapped[str] = mapped_column(Text, nullable=False)
     #: The run that wrote it, so its own later decline is not a second decision; NULL for a recipe.
     authored_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
@@ -419,6 +429,10 @@ class WaitRow(Base):
     stream_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     #: The bot chat a question was sent to, where a reply answers it.
     reply_to: Mapped[str | None] = mapped_column(Text)
+    #: The name a question is about, as the user would say it; naming it answers it.
+    about: Mapped[str | None] = mapped_column(Text)
+    #: The answers a question offered; an answer must be one of them.
+    choices: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     claimed_by: Mapped[str | None] = mapped_column(Text)
     claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()

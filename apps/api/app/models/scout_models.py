@@ -17,6 +17,7 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
+    ValidationError,
     model_validator,
 )
 
@@ -213,8 +214,44 @@ class ScoutCriteria(BaseModel):
         )
 
 
+class _ReportedFields(BaseModel):
+    """The two paths a source needs, as the learner reported them: either may be null."""
+
+    external_id: str | None = None
+    title: str | None = None
+
+
+class _ReportedSource(BaseModel):
+    """A source as reported, read only for whether its fields name an id and a title path."""
+
+    fields: _ReportedFields | None = None
+
+    @property
+    def is_mapped(self) -> bool:
+        """Report whether the source names both an id and a title path, or reports no fields to judge."""
+        return self.fields is None or bool(self.fields.external_id and self.fields.title)
+
+
+def _is_mapped(source: object) -> bool:
+    try:
+        return _ReportedSource.model_validate(source).is_mapped
+    except ValidationError:
+        return True  # a malformed source stays in for SignalSource to reject with its own error
+
+
+def _mapped_sources(value: object) -> object:
+    """Drop the reported sources that name no id or title path: a list empty at learn shows no item."""
+    if not isinstance(value, list):
+        return value
+    return [source for source in value if _is_mapped(source)]
+
+
 class ScoutReport(BaseModel):
-    """The learn run's final answer: what it watches, how to repeat it, what it found today."""
+    """The learn run's final answer: what it watches, how to repeat it, what it found today.
+
+    A step whose list was empty at learn has no item to map, so the source the learner
+    reports for it, with null paths, is left out; the step still freezes and replays.
+    """
 
     watching: str = Field(description="One line: what in this app can need the user")
     criteria: ScoutCriteria | None = Field(
@@ -223,7 +260,9 @@ class ScoutReport(BaseModel):
     )
     nothing_to_watch: bool = False
     steps: list[ScoutStep] = Field(default_factory=list)
-    sources: list[SignalSource] = Field(default_factory=list)
+    sources: Annotated[list[SignalSource], BeforeValidator(_mapped_sources)] = Field(
+        default_factory=list
+    )
     signals: list[LearnedSignal] = Field(default_factory=list)
 
 
@@ -302,6 +341,8 @@ class ScoutOutcome(StrEnum):
     #: Took a recipe another user's learn made, with no model call; replayed as its baseline.
     ADOPTED = "adopted"
     NOTHING_TO_WATCH = "nothing_to_watch"
+    #: Read by its baseline call: no recipe yet, or the recipe could not read it this time.
+    BASELINE = "baseline"
     SKIPPED = "skipped"
 
 
@@ -314,6 +355,8 @@ class ScoutSkipReason(StrEnum):
     LEARN_DEFERRED = "learn_deferred"
     #: Learning failed recently; the scout waits out its backoff before learning again.
     BACKOFF = "backoff"
+    #: This brief's learn raised; it backs off like a learn that froze nothing.
+    LEARN_FAILED = "learn_failed"
     #: The app did not answer the frozen calls; the scout keeps them for the next brief.
     SOURCE_FAILED = "source_failed"
     #: No tool of the integration is classified read-only, so a scout may call none.
@@ -341,6 +384,8 @@ class ScoutResult(BaseModel):
     #: A frozen scout's criteria, which the brief's selection judge reads its replayed rows by.
     criteria: ScoutCriteria | None = None
     skip_reason: ScoutSkipReason | None = None
+    #: Why the recipe did not read the app on a BASELINE turn, which its baseline call read instead.
+    missed: ScoutSkipReason | None = None
     error: str | None = None
     #: Whether the integration has tools that change things, so GAIA can act in it, not only read.
     can_write: bool = False

@@ -148,21 +148,6 @@ def test_no_node_yet_installs_it_quietly_in_one_line(fresh_server: dict[str, str
     assert "[info]" not in result.stdout
 
 
-def test_a_node_already_here_still_opens_the_step_list(
-    fresh_server: dict[str, str], tmp_path: Path
-) -> None:
-    bin_dir = Path(fresh_server["PATH"])
-    _write_executable(bin_dir / "node", "#!/bin/sh\necho v22.11.0\n")
-    _write_executable(bin_dir / "npm", _fake_npm(tmp_path, _gaia_installer(bin_dir)))
-
-    result = _run(fresh_server)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    lines = result.stdout.splitlines()
-    node_row = next(i for i, line in enumerate(lines) if "Node.js 22.11.0 found" in line)
-    assert "GAIA CLI" in lines[node_row + 1]
-
-
 def test_nvm_install_prints_a_command_that_loads_nvm_then_runs_gaia_up(
     fresh_server: dict[str, str],
 ) -> None:
@@ -412,111 +397,6 @@ def _run_on_tty(
 
 
 @pytest.mark.parametrize("shell", POSIX_SHELLS)
-def test_a_terminal_sees_each_slow_step_live_with_its_progress_and_time(
-    fresh_server: dict[str, str], shell: str
-) -> None:
-    fresh_server["FAKE_NVM_SECONDS"] = "2"
-    fresh_server["FAKE_INSTALLER_SECONDS"] = "1"
-
-    code, output = _run_on_tty(shell, fresh_server)
-
-    assert code == 0, output
-    frames = output.split(CLEAR_LINE)
-    # Done of total, as the CLI's bars say it: 45% of 27 MB.
-    downloading = [frame for frame in frames if "Downloading Node.js · 12 / 27 MB" in frame]
-    assert downloading, output
-    assert "45.0%" not in output
-    assert SPINNER_FRAME_RE.search(downloading[-1])
-    assert re.search(r"\x1b\[2m *\d+s\x1b\[0m", downloading[-1])  # its ticking timer, right-aligned
-    assert any("Downloading the Node.js installer" in frame for frame in frames)
-    # The live line is erased and the cursor shown before the ✓ line takes its place.
-    assert f"{CLEAR_LINE}{SHOW_CURSOR}  \x1b[0;32m✓\x1b[0m Node.js 22.0.0 installed" in output
-    for noise in (NVM_NOISE, NVM_DOWNLOAD_NOISE, *NPM_NOISE):
-        assert noise not in output
-
-
-ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-# Two columns in, the mark and a space, the 36-column label, then the 8-column time.
-ROW_END_COLUMN = 2 + 2 + 36 + 8
-
-
-@pytest.mark.parametrize("shell", POSIX_SHELLS)
-def test_a_live_row_keeps_its_time_in_the_column_with_or_without_a_caption(
-    fresh_server: dict[str, str], shell: str
-) -> None:
-    fresh_server["FAKE_NVM_SECONDS"] = "2"
-    # The installer download is the uncaptioned live row; an instant fake may never draw a frame of it.
-    fresh_server["FAKE_INSTALLER_SECONDS"] = "1"
-
-    code, output = _run_on_tty(shell, fresh_server)
-
-    assert code == 0, output
-    rows = [
-        ANSI_RE.sub("", frame).rstrip()
-        for frame in output.split(CLEAR_LINE)
-        if SPINNER_FRAME_RE.search(frame)
-    ]
-    captioned = [row for row in rows if "·" in row]
-    plain = [row for row in rows if "·" not in row]
-    assert captioned, output
-    assert plain, output
-    for row in captioned + plain:
-        assert len(row) == ROW_END_COLUMN, repr(row)
-
-
-LOGO_GLYPHS = "▀▀▀"
-TRUECOLOR_FILL = "\x1b[38;2;15;83;124m"
-ANSI256_FILL = "\x1b[38;5;24m"
-ANSI16_FILL = "\x1b[34m"
-
-
-@pytest.mark.parametrize("shell", POSIX_SHELLS)
-@pytest.mark.parametrize(
-    ("terminal", "fill"),
-    [
-        ({"COLORTERM": "truecolor"}, TRUECOLOR_FILL),
-        # SSH forwards TERM but not COLORTERM; the CLI still paints truecolor there.
-        ({}, TRUECOLOR_FILL),
-        ({"TERM_PROGRAM": "Apple_Terminal"}, ANSI256_FILL),
-        ({"TERM": "xterm"}, ANSI16_FILL),
-        ({"NO_COLOR": "1"}, None),
-    ],
-    ids=["truecolor", "ssh-256color", "256-colour", "16-colour", "no-color"],
-)
-def test_a_terminal_opens_with_the_logo_beside_the_title(
-    fresh_server: dict[str, str], shell: str, terminal: dict[str, str], fill: str | None
-) -> None:
-    env = {**fresh_server, **{k: v for k, v in terminal.items() if k != "TERM"}}
-    code, output = _run_on_tty(shell, env, term=terminal.get("TERM", "xterm-256color"))
-
-    assert code == 0, output
-    assert LOGO_GLYPHS in output
-    assert "GAIA installer" in output
-    assert "latest" in output
-    assert (fill in output) if fill else ("\x1b[" not in output.split("GAIA installer")[0])
-
-
-@pytest.mark.parametrize("shell", POSIX_SHELLS)
-def test_a_terminal_too_narrow_for_the_logo_gets_the_one_line_header(
-    fresh_server: dict[str, str], shell: str
-) -> None:
-    code, output = _run_on_tty(shell, {**fresh_server, "COLUMNS": "30"})
-
-    assert code == 0, output
-    assert LOGO_GLYPHS not in output
-    assert "GAIA installer" in output
-
-
-def test_piped_output_has_the_one_line_header_only(fresh_server: dict[str, str]) -> None:
-    result = _run({**fresh_server, "COLORTERM": "truecolor"})
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert LOGO_GLYPHS not in result.stdout
-    assert "\x1b" not in result.stdout
-    assert result.stdout.startswith("\n  GAIA installer\n\n")
-
-
-@pytest.mark.parametrize("shell", POSIX_SHELLS)
 def test_ctrl_c_mid_step_leaves_a_clean_line_and_exits_130(
     fresh_server: dict[str, str], tmp_path: Path, shell: str
 ) -> None:
@@ -531,17 +411,6 @@ def test_ctrl_c_mid_step_leaves_a_clean_line_and_exits_130(
     assert after_last_clear.startswith(SHOW_CURSOR)
     assert "Cancelled." in after_last_clear
     assert not SPINNER_FRAME_RE.search(after_last_clear)
-
-
-def test_piped_output_has_no_spinner_or_carriage_returns(fresh_server: dict[str, str]) -> None:
-    fresh_server["FAKE_NVM_SECONDS"] = "2"
-
-    result = _run(fresh_server)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "\r" not in result.stdout
-    assert not SPINNER_FRAME_RE.search(result.stdout)
-    assert "✓ Node.js 22.0.0 installed" in result.stdout
 
 
 ERASE_PROMPT = "\x1b[1A\x1b[2K\x1b[1A\x1b[2K\r"

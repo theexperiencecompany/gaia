@@ -1,7 +1,9 @@
 """Unit tests for WorkflowService and its collaborators: generation, scheduling, queueing, triggers, and validation."""
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from zoneinfo import ZoneInfo
 
@@ -10,6 +12,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
+from app.constants.notifications import NotificationChannel
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
 from app.constants.waits import WaitCondition
@@ -63,10 +66,12 @@ from app.utils import auth_utils
 from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.analytics import UserId
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
+from shared.py.analytics.context import AnalyticsContext, analytics_context
 from tests.brief_schedule_helpers import NO_BRIEFS
 from tests.briefing_helpers import briefs_on
-from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, users_get
+from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, drain_at_most_once_sends, users_get
 
 # ---------------------------------------------------------------------------
 # Shared helpers / constants
@@ -1109,6 +1114,92 @@ class TestUpdateWorkflow:
         "app.services.workflow.service.WorkflowService.get_workflow",
         new_callable=AsyncMock,
     )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_making_results_silent_drops_their_channel(self, mock_update, mock_get):
+        wf = _make_workflow()
+        mock_get.side_effect = [wf, wf]
+        mock_update.return_value = _make_workflow_doc(wf)
+
+        await WorkflowService.update_workflow(
+            WORKFLOW_ID, _make_update_request(delivery=WorkflowDelivery.SILENT), USER_ID
+        )
+
+        written = mock_update.await_args.args[2].model_dump(exclude_unset=True)
+        assert written["delivery"] is WorkflowDelivery.SILENT
+        assert "delivery_channel" in written and written["delivery_channel"] is None
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_a_channel_for_results_that_are_never_sent_is_refused(
+        self, mock_update, mock_get
+    ):
+        wf = _make_workflow()
+        wf.delivery = WorkflowDelivery.BRIEF
+        mock_get.return_value = wf
+
+        with pytest.raises(AppError) as refused:
+            await WorkflowService.update_workflow(
+                WORKFLOW_ID,
+                _make_update_request(delivery_channel=NotificationChannel.WHATSAPP),
+                USER_ID,
+            )
+
+        assert refused.value.status_code == 422
+        assert refused.value.message == "Only a workflow whose results are sent now has a channel"
+        assert refused.value.why == "delivery is 'brief', which sends nothing anywhere"
+        assert refused.value.fix == "send delivery 'now' with the channel, or leave the channel out"
+        assert refused.value.meta == {"workflow_id": WORKFLOW_ID}
+        mock_update.assert_not_awaited()
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_an_edit_that_leaves_delivery_alone_never_clears_the_channel(
+        self, mock_update, mock_get
+    ):
+        wf = _make_workflow()
+        wf.delivery = WorkflowDelivery.BRIEF
+        mock_get.side_effect = [wf, wf]
+        mock_update.return_value = _make_workflow_doc(wf)
+
+        await WorkflowService.update_workflow(
+            WORKFLOW_ID, _make_update_request(title="Renamed"), USER_ID
+        )
+
+        written = mock_update.await_args.args[2].model_dump(exclude_unset=True)
+        assert "delivery_channel" not in written
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_email_is_refused_as_where_results_go(self, mock_update, mock_get):
+        mock_get.return_value = _make_workflow()
+
+        with pytest.raises(AppError) as refused:
+            await WorkflowService.update_workflow(
+                WORKFLOW_ID,
+                _make_update_request(delivery_channel=NotificationChannel.EMAIL),
+                USER_ID,
+            )
+
+        assert refused.value.status_code == 422
+        assert refused.value.message == "A workflow's result cannot be sent by email"
+        assert refused.value.why == "the email channel renders no workflow result"
+        assert refused.value.fix == "pick a chat app, or leave the channel out"
+        assert refused.value.meta == {"workflow_id": WORKFLOW_ID}
+        mock_update.assert_not_awaited()
+
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
     async def test_update_workflow_not_found(self, mock_get):
         mock_get.return_value = None
 
@@ -1761,6 +1852,80 @@ class TestExecuteWorkflow:
         request = WorkflowExecutionRequest()
         with pytest.raises(ValueError, match="Failed to update"):
             await WorkflowService.execute_workflow(WORKFLOW_ID, request, USER_ID)
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestExecuteWorkflowCounting:
+    @pytest.fixture
+    def queue(self) -> Iterator[AsyncMock]:
+        wf = _make_workflow(activated=True)
+        with (
+            patch(
+                "app.services.workflow.service.WorkflowService.get_workflow",
+                new=AsyncMock(return_value=wf),
+            ),
+            patch(f"{_REPO}.touch", new=AsyncMock(return_value=_make_workflow_doc(wf))),
+            patch(
+                "app.services.workflow.service.WorkflowQueueService.queue_workflow_execution",
+                new=AsyncMock(return_value=True),
+            ) as queue,
+        ):
+            yield queue
+
+    @staticmethod
+    def _by(actor: Actor) -> AnalyticsContext:
+        return AnalyticsContext(
+            attribution=Attribution(
+                actor=actor, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB
+            )
+        )
+
+    @staticmethod
+    def _named(events: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
+        return [e for e in events if e["event"] == name]
+
+    async def test_a_run_the_user_starts_is_counted_and_marks_them_active(
+        self, queue, posthog_events
+    ):
+        with analytics_context(self._by(Actor.USER)):
+            await WorkflowService.execute_workflow(WORKFLOW_ID, WorkflowExecutionRequest(), USER_ID)
+        await drain_at_most_once_sends()
+
+        [counted] = self._named(posthog_events, "workflow:executed")
+        assert (counted["distinct_id"], counted["properties"]["actor"]) == (USER_ID, "user")
+        assert len(self._named(posthog_events, "user:active")) == 1
+
+    async def test_a_run_the_agent_starts_is_counted_without_marking_the_user_active(
+        self, queue, posthog_events
+    ):
+        with analytics_context(self._by(Actor.AGENT)):
+            await WorkflowService.execute_workflow(WORKFLOW_ID, WorkflowExecutionRequest(), USER_ID)
+        await drain_at_most_once_sends()
+
+        [counted] = self._named(posthog_events, "workflow:executed")
+        assert counted["properties"]["actor"] == "agent"
+        assert self._named(posthog_events, "user:active") == []
+
+    async def test_a_run_now_is_queued_as_manual_whatever_trigger_type_the_client_sends(
+        self, queue
+    ):
+        request = WorkflowExecutionRequest(
+            context={"trigger_type": TriggerType.INTEGRATION.value, "key": "value"}
+        )
+
+        await WorkflowService.execute_workflow(WORKFLOW_ID, request, USER_ID)
+
+        queued_context = queue.await_args.args[2]
+        assert queued_context["trigger_type"] == TriggerType.MANUAL.value
+        assert queued_context["key"] == "value"
+
+    async def test_a_run_that_could_not_be_queued_is_not_counted(self, queue, posthog_events):
+        queue.return_value = False
+
+        with pytest.raises(ValueError, match="Failed to queue"):
+            await WorkflowService.execute_workflow(WORKFLOW_ID, WorkflowExecutionRequest(), USER_ID)
+
+        assert self._named(posthog_events, "workflow:executed") == []
 
 
 # ===========================================================================

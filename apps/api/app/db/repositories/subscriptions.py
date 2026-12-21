@@ -38,6 +38,12 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
             SubscriptionRow.user_id == user_id, _ACTIVE, sort=[("created_at", DESCENDING)]
         )
 
+    async def get_latest_for_user(self, user_id: str) -> SubscriptionDocument | None:
+        """Newest subscription in any status. Index: (user_id, created_at)."""
+        return await self._find_one(
+            SubscriptionRow.user_id == user_id, sort=[("created_at", DESCENDING)]
+        )
+
     async def list_for_user(self, user_id: str) -> list[SubscriptionDocument]:
         """Every subscription this user has ever had, newest first.
 
@@ -47,14 +53,6 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
         return await self._find(
             SubscriptionRow.user_id == user_id, sort=[("created_at", DESCENDING)]
         )
-
-    async def has_any_for_user(self, user_id: str) -> bool:
-        """Whether this user has ever had a subscription, in any status.
-
-        Distinguishes a lapsed subscriber from someone who has never paid; the paywall shows
-        different copy for each.
-        """
-        return await self._exists(SubscriptionRow.user_id == user_id)
 
     async def delete_all_for_user(self, user_id: str) -> int:
         """Drop every subscription row of one user, any status; returns the count.

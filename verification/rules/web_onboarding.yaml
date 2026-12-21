@@ -1,0 +1,205 @@
+# What "correct" means for web onboarding: the question wizard, saving answers, the paid-first
+# stage queue, platform linking, the setup wizard on self-hosted instances and where users land.
+#
+# One entry per rule the code must always keep. Fields:
+#   id      area.short_name
+#   rule    one plain sentence; breaking it is something a user would notice
+#   source  where the rule was read: a test title, a doc comment, UI copy or a doc page (file:line)
+#   code    the file:line that must keep the rule
+#   kind    sequence (ordering and concurrency) | failure-path | boundary | timezone | permission
+#   tool    the check that fits: tla-ts model | tla-ts async harness | unit-level
+#   harm    high | medium | low, then why
+#   status  covered-by:<check or test path> | unchecked | known-broken:<ledger #>
+#   note    optional: a suspected break read from the code, not reproduced
+# "covered-by" a .tla.ts path means the TLA-ts check in PR #2345 (verification/typescript/);
+# "covered-by" a test path means an existing vitest or e2e test asserts it, not a model.
+
+rules:
+  - id: web_onboarding.needs_never_past_cap
+    rule: "Q2 never holds more picks than the wizard offers, counting an open 'Something else' field, and un-picking always works."
+    source: "apps/web/src/__tests__/onboarding-needs-cap.test.ts:16"
+    code: "apps/web/src/features/onboarding/state/reducer.ts:32"
+    kind: boundary
+    tool: tla-ts model
+    harm: "high: a fourth pick is refused by the API with a 422 and strands the user on Q2"
+    status: "covered-by:verification/typescript/onboarding/needs-cap.tla.ts"
+
+  - id: web_onboarding.no_empty_q2
+    rule: "Onboarding never moves past Q2 without an answer the API accepts: a chip, or typed words that are not blank."
+    source: "apps/web/src/__tests__/onboarding-stage-machine.test.ts:176"
+    code: "apps/web/src/features/onboarding/state/derive.ts:34"
+    kind: boundary
+    tool: tla-ts model
+    harm: "high: the save is refused and the user is stuck"
+    status: "covered-by:verification/typescript/onboarding/needs-cap.tla.ts"
+
+  - id: web_onboarding.answers_saved_once
+    rule: "The answers are saved exactly once, as soon as the last question is confirmed, and never before every question is answered."
+    source: "apps/web/src/__tests__/onboarding-preferences-persist.test.tsx:83"
+    code: "apps/web/src/features/onboarding/effects/useOnboardingPreferences.ts:67"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "medium: half-saved answers, or a duplicate save resetting a later edit"
+    status: "covered-by:apps/web/src/__tests__/onboarding-preferences-persist.test.tsx"
+
+  - id: web_onboarding.save_retry_only_on_user
+    rule: "A dropped connection is retried before giving up; a failure that will not heal is shown and saved again only when the user retries."
+    source: "apps/web/src/__tests__/onboarding-preferences-persist.test.tsx:121"
+    code: "apps/web/src/features/onboarding/effects/useOnboardingPreferences.ts:59"
+    kind: failure-path
+    tool: tla-ts async harness
+    harm: "medium: a silent stall, or a retry loop hammering the API"
+    status: "covered-by:apps/web/src/__tests__/onboarding-preferences-persist.test.tsx"
+
+  - id: web_onboarding.submit_never_automatic
+    rule: "Finishing onboarding is never submitted without a user action and never re-submitted by a re-render after a failure; Try again submits once."
+    source: "apps/web/src/__tests__/onboarding-submit-no-retry.test.tsx:105"
+    code: "apps/web/src/features/onboarding/hooks/useOnboardingSubmission.ts:24"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "medium: duplicate seeded conversations or first messages"
+    status: "covered-by:apps/web/src/__tests__/onboarding-submit-no-retry.test.tsx"
+
+  - id: web_onboarding.stage_queue_order
+    rule: "The stages run in their fixed order, answered questions wait until the answers are stored, and an unpaid user is parked on payment."
+    source: "apps/web/src/__tests__/onboarding-stage-machine.test.ts:36"
+    code: "apps/web/src/features/onboarding/state/derive.ts:71"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: an unpaid user reaching the app, or a paid one stuck on payment"
+    status: "covered-by:apps/web/src/__tests__/onboarding-stage-machine.test.ts"
+
+  - id: web_onboarding.unknown_plan_never_past_payment
+    rule: "Onboarding never advances past payment while the plan status is unknown, and skips payment for an already-subscribed user."
+    source: "apps/web/src/__tests__/onboarding-stage-machine.test.ts:86"
+    code: "apps/web/src/features/onboarding/state/derive.ts:71"
+    kind: permission
+    tool: tla-ts model
+    harm: "high: a free user let through, or a subscriber asked to pay again"
+    status: "covered-by:apps/web/src/__tests__/onboarding-stage-machine.test.ts"
+
+  - id: web_onboarding.progress_per_user
+    rule: "One user's saved onboarding progress is never handed to another user on the same browser, and a restart clears only that user's copy."
+    source: "apps/web/src/__tests__/onboarding-persist-per-user.test.ts:28"
+    code: "apps/web/src/features/onboarding/state/persist.ts:9"
+    kind: permission
+    tool: unit-level
+    harm: "high: a second account starts with the first account's answers"
+    status: "covered-by:apps/web/src/__tests__/onboarding-persist-per-user.test.ts"
+
+  - id: web_onboarding.resume_from_server
+    rule: "A user who answered on another device opens past the questions, this device's own progress stays ahead of the server's copy, and a need the API no longer accepts is dropped."
+    source: "apps/web/src/__tests__/onboarding-resume-from-server.test.ts:75"
+    code: "apps/web/src/features/onboarding/state/derive.ts:48"
+    kind: sequence
+    tool: unit-level
+    harm: "medium: answering twice, or a stale need refused on save"
+    status: "covered-by:apps/web/src/__tests__/onboarding-resume-from-server.test.ts"
+
+  - id: web_onboarding.one_link_code_per_entry
+    rule: "One link code is minted per entry to the platform step, only after the answers are stored, even under StrictMode's double effects."
+    source: "apps/web/src/__tests__/onboarding-connect-platform.test.tsx:141"
+    code: "apps/web/src/features/onboarding/hooks/useConnectPlatform.ts:67"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "medium: the deep link carries a code the server already replaced, so linking fails"
+    status: "covered-by:apps/web/src/__tests__/onboarding-connect-platform.test.tsx"
+
+  - id: web_onboarding.only_chosen_platform_link_counts
+    rule: "Onboarding finishes on the chosen platform's link landing and never takes another platform's link as the chosen one."
+    source: "apps/web/src/__tests__/onboarding-connect-platform.test.tsx:195"
+    code: "apps/web/src/features/onboarding/hooks/useConnectPlatform.ts:67"
+    kind: sequence
+    tool: unit-level
+    harm: "medium: onboarding ends before the platform the user picked is linked"
+    status: "covered-by:apps/web/src/__tests__/onboarding-connect-platform.test.tsx"
+
+  - id: web_onboarding.mint_failure_falls_back
+    rule: "When minting a link code fails the step still works: the plain bot link, the /auth instructions, and skip all still advance."
+    source: "apps/web/src/__tests__/onboarding-connect-platform.test.tsx:251"
+    code: "apps/web/src/features/onboarding/api/onboardingApi.ts:55"
+    kind: failure-path
+    tool: unit-level
+    harm: "medium: a dead end at the last step"
+    status: "covered-by:apps/web/src/__tests__/onboarding-connect-platform.test.tsx:319"
+
+  - id: web_onboarding.checkout_return_read_once
+    rule: "A checkout return is read once: a declined charge never starts a wait, a returned one goes to the store's one confirmation loop, and Dodo's params (email, payment id) leave the address bar at once."
+    source: "apps/web/src/__tests__/onboarding-checkout-return.test.tsx:97"
+    code: "apps/web/src/features/onboarding/hooks/useCheckoutReturn.ts:53"
+    kind: sequence
+    tool: tla-ts async harness
+    harm: "high: a second confirmation loop, or the customer's email left in the URL and analytics"
+    status: "covered-by:apps/web/src/__tests__/onboarding-checkout-return.test.tsx"
+
+  - id: web_onboarding.guard_waits_for_plan
+    rule: "The onboarding guard holds a finished user on onboarding until the plan is read, never redirects while a checkout is pending, and sends an unfinished user back."
+    source: "apps/web/src/__tests__/onboarding-guard-redirect.test.tsx:127"
+    code: "apps/web/src/features/auth/hooks/useOnboardingGuard.ts:8"
+    kind: sequence
+    tool: tla-ts model
+    harm: "high: a paying user bounced to the paywall, or a redirect loop"
+    status: "covered-by:apps/web/src/__tests__/onboarding-guard-redirect.test.tsx"
+
+  - id: web_onboarding.lands_in_seeded_chat
+    rule: "Completing onboarding lands the user in the seeded conversation, or chat home when none was seeded."
+    source: "apps/web/src/__tests__/onboarding-guard-redirect.test.tsx:60"
+    code: "apps/web/src/features/auth/hooks/useOnboardingGuard.ts:8"
+    kind: boundary
+    tool: unit-level
+    harm: "low: the welcome thread is hidden"
+    status: "covered-by:apps/web/src/__tests__/onboarding-guard-redirect.test.tsx"
+
+  - id: web_onboarding.paid_user_not_counted_at_paywall
+    rule: "Analytics never count a paying user parked on payment while the plan loads as a paywall view; the start is reported once per mount after the cache restores."
+    source: "apps/web/src/__tests__/onboarding-step-reports.test.tsx:66"
+    code: "apps/web/src/features/onboarding/effects/useOnboardingStepReports.ts:32"
+    kind: sequence
+    tool: unit-level
+    harm: "low: funnel numbers that mislead pricing decisions"
+    status: "covered-by:apps/web/src/__tests__/onboarding-step-reports.test.tsx"
+
+  - id: web_onboarding.selfhost_offers_running_bots
+    rule: "A self-hosted instance offers only the bots it runs and skips the step when it runs none; hosted GAIA keeps Telegram, WhatsApp and iMessage."
+    source: "apps/web/src/__tests__/onboarding-selfhost-platforms.test.tsx:113"
+    code: "apps/web/src/features/onboarding/hooks/useConnectPlatform.ts:67"
+    kind: boundary
+    tool: unit-level
+    harm: "medium: a self-hoster told to link a bot that does not exist"
+    status: "covered-by:apps/web/src/__tests__/onboarding-selfhost-platforms.test.tsx"
+
+  - id: web_onboarding.setup_wizard_admin_only
+    rule: "The self-host setup wizard opens for anyone only while the instance has no admin, then for the admin alone until a provider works or they skip; never for a member, never under WorkOS."
+    source: "apps/web/src/__tests__/setup-wizard-route.test.ts:50"
+    code: "apps/web/src/features/setup-wizard/utils/setupWizardRoute.ts:19"
+    kind: permission
+    tool: tla-ts model
+    harm: "high: a member reaching instance setup, or an admin locked out of it"
+    status: "covered-by:apps/web/src/__tests__/setup-wizard-route.test.ts"
+
+  - id: web_onboarding.setup_wizard_holds_required_step
+    rule: "The setup wizard moves on from optional steps with nothing entered but holds the provider step until one is added, and says why Continue did not advance."
+    source: "apps/web/src/__tests__/setup-wizard-optional-steps.test.tsx:83"
+    code: "apps/web/src/features/setup-wizard/utils/setupWizardRoute.ts:9"
+    kind: boundary
+    tool: unit-level
+    harm: "medium: an instance finished with no AI provider, so chat cannot work"
+    status: "covered-by:apps/web/src/__tests__/setup-wizard-optional-steps.test.tsx"
+
+  - id: web_onboarding.invite_only_signup
+    rule: "An invite-only instance is closed to sign-up without an invite, except for the first account before an admin exists."
+    source: "apps/web/src/__tests__/selfhost-members-access.test.ts:43"
+    code: "apps/web/src/features/auth/utils/signupMode.ts:6"
+    kind: permission
+    tool: unit-level
+    harm: "high: strangers joining a private instance"
+    status: "covered-by:apps/web/src/__tests__/selfhost-members-access.test.ts"
+
+  - id: web_onboarding.invite_single_use
+    rule: "An invite admits one member and is refused on reuse."
+    source: "tests/selfhost/selfhost-journey.e2e.ts:225"
+    code: "apps/web/src/features/auth/utils/signupMode.ts:6"
+    kind: permission
+    tool: unit-level
+    harm: "high: one invite link admitting many people"
+    status: "covered-by:tests/selfhost/selfhost-journey.e2e.ts"

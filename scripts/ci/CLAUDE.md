@@ -11,8 +11,8 @@ lane without grepping the workflow first.
 
 | Concept | Script | Subcommands |
 | --- | --- | --- |
-| Where and how hard a job runs | `runner.py` | `select`, `watchdog`, `requeue-stranded`, `cancel-superseded`, `rescope`, `prime-archive`, `parallel`, `dep-marker`, `heal-venv`, `with-slots`, `run-job`, `health` |
-| The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `reset`, `down`, `janitor` |
+| Where and how hard a job runs | `runner.py` | `cancel-superseded`, `rescope`, `parallel`, `run-job` |
+| The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `down`, `exec`, `ports` |
 | The real browsers a lane drives | `browser.sh` | `locate`, `install-chromium`, `install-playwright-chromium` |
 | Running the Python suite | `pytest.sh` | `slices`, `slice`, `flake-gate`, `regression-proof` |
 | Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
@@ -22,23 +22,17 @@ lane without grepping the workflow first.
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
 | The PostHog project: the event catalog contract, and the CSP soak its violation reports measure | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak` |
-| Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `queue-verified` |
-| Publishing what a green master produced | `release.sh` | `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
+| Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `queue-verified`, `flaky-tests`, `flaky-issues` |
+| Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
-| What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `audit-build`, `tighten`, `indexnow` |
+| What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `indexnow` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
-| The PR's labels vs its Merge readiness checklist, and the declared label set | `pr.py` | `check`, `sync-labels` |
+| The declared PR label set | `pr.py` | `sync-labels` |
 
 `.py` concepts decide (parse API results, route, pack, classify); `.sh`
 concepts orchestrate (containers, polling, ordered commands) — "Bash for glue,
 Python for logic" below says where the line sits.
-
-`runner.py health` is the read half of the governor below: a lane stuck in
-`queued` is either a thrashing BOX or a full GitHub POOL, and the two have
-opposite fixes, so it prints both — listener counts, load average, thread
-count, who holds CPU slots, and how many mutmut/pytest processes are running.
-`mise ci:remote` prints one line of it when run on the box.
 
 Release and deploy are two concepts, not one: `release.sh` publishes artifacts
 (image tags, `:latest`, the CLI on npm); `deploy.sh` puts them on the Swarm.
@@ -86,15 +80,11 @@ Playwright, mypy, tsc, ruff, biome, the lints, workflow annotations — behind
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
-convention), `runner-host.sh` (`ci_on_the_box`: whether this job is on the home
-box, read from the runner name `gaia-home-<n>` and never from
-`RUNNER_ENVIRONMENT`, which Blacksmith also sets to `self-hosted`) and
-`runner_host.py` (the same answer, `on_the_box()`, for `runner.py` and `mutation.py`),
+convention),
 `webhook.sh` (`post_webhook`, the one Discord/Slack webhook sender: `deploy.sh
 notify` sources it and `analytics.py csp-soak` runs it through bash),
 `csp_soak.py` (the CSP soak's header classification, HogQL query and Slack
 message behind `analytics.py csp-soak`, kept out of the catalog checks' file),
-`cpu-slots.sh` (the host CPU governor, below),
 `pinned-release.sh` (`fetch_verified`, the one download of a pinned release:
 checked against its digest and fetched again up to `DOWNLOAD_ATTEMPTS` times),
 `service-images.sh` (the digest-pinned test-service images),
@@ -118,13 +108,9 @@ classification, the rate-limit burst sized from the API's `ANONYMOUS_VIEWER_PER_
 its targets are `prod-smoke-targets.toml`, one line each, held to `apps/api/openapi.json`
 by `tests/test_prod_smoke_contract.py`), `seo_audit.py` (the sitemap
 crawler behind `smoke-web.sh audit`), `squirrel.py` (the pages a squirrelscan run
-audits, the one ignore list of squirrel's own bugs, `drop` for applying a run's fixes, and the per-page, per-check,
-per-item baseline in `baselines/squirrel-build.txt` and `squirrel-live.txt`, read
-from squirrel's own crawl database behind `smoke-web.sh squirrel`; it reuses
-`indexnow.py`'s diff mapping), `origin_proxy.py` (the HTTPS proxy that serves a local
-build to squirrel as https://heygaia.io, since squirrel cannot remap a host, and
-serves a chosen page list as the sitemap, since squirrel audits sitemap pages and
-not the URL it is given),
+audits, the one ignore list of squirrel's own bugs, and the per-page, per-check,
+per-item baseline in `baselines/squirrel-live.txt`, read
+from squirrel's own crawl database behind `smoke-web.sh squirrel`),
 `indexnow.py` (the changed-page submitter behind
 `smoke-web.sh indexnow`, which reuses `seo_audit.py`'s sitemap reader) and
 `mutation_matrix.py` (the AST detector behind `mutation.py matrix`),
@@ -184,22 +170,22 @@ mutants, took 245 s on one run and 563 s on the next), and replaying both #1799
 runs' measured durations kept the worst 600 s shard at 1133 s. Measured beats
 estimated: each shard uploads `mutation-durations-N` (`shard.durations.json`,
 the seconds every started module took), `detect` runs `mutation.py history` to
-download those from the PR's five newest earlier runs, and `plan` costs a
+download those from the five newest completed runs on `gitea-mq/` batch branches, and `plan` costs a
 measured module at its newest measurement, falling back to the estimate. A
-module the PR already proved clean is not mutated again: the same artifact
+module an earlier batch already proved clean is not mutated again (a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
 carries `shard.proofs.json`, each clean module's `ModuleWork.proof_key()` (a
 hash of the module, its changed lines, its mapped tests and the conftests above
 them, the shared test catalog, `uv.lock` and the mutation engine), and `plan`
-drops a module whose key an earlier same-repo run of the PR proved. It
+drops a module whose key an earlier same-repo batch run proved. It
 re-publishes the proofs it used as `mutation-durations-reused`, so none ages out
 of the five-run window. Before this, #2232's 513 modules (about 10 hours of
 mutation) re-ran in full on every push. A
 plan is never topped up to fill a wave: on GitHub-hosted runners every shard
 paid ~70-160 s of checkout and install (a 3-shard run spent 377 s of setup on
-71 s of mutants) and held one of the org's 20 job slots. A plan above `MAX_SHARDS` (24, four waves, far
-under GitHub's 256-job matrix limit) is cut back to it, and the plan warns for
-each shard over budget. Concurrency stays at `max-parallel: 6`, so the shards
-past the first wave queue. Spare shards go to the pool with the most cost per
+71 s of mutants). A plan above `MAX_SHARDS` (24, far under GitHub's 256-job
+matrix limit) is cut back to it, and the plan warns for each shard over budget.
+`max-parallel` is `MAX_SHARDS` too (`MUTATION_WAVE`), so every shard starts at
+once on the Team plan's 60 hosted jobs. Spare shards go to the pool with the most cost per
 shard, and inside a pool the costliest module goes first onto the cheapest shard.
 Each module's mutmut cap is 3x its cost, never under 720 s and never past the
 deadline less wrap-up. `shard` also keeps a deadline, `SHARD_DEADLINE_SECONDS` (1680, under the
@@ -290,7 +276,17 @@ SKIPPED and ERRORED (never reached its assertions) are rejected. So is a test
 that cannot be collected on base at all: a conftest or test module importing a
 head-only name aborts pytest (exit 4, or 2) before anything runs, and the
 verdict says `cannot run on base — <file>: <first error line>` at that file's
-line, with the advice to import only what base has. Only then is each test
+line, with the advice to import only what base has. The exception is a test
+module (never a conftest) whose import error is `cannot import name 'X' from
+'m'`, `module 'm' has no attribute 'X'` or `No module named 'm'` where the PR's
+tree defines X (a top-level name or a submodule) and base does not: base
+cannot run it because the fix is missing, so it counts as FAILING on base and
+the verdict says `<file> fails on base: imports X, which this PR adds`
+(`--head-repo` and `--base-repo` are the two checkouts; the importable roots are
+read from the uv workspace members' setuptools `where`, so `apps/api`, `libs`
+(`shared.py.…`) and any later member count alike). A syntax
+error, a missing third-party package or a name base has stays rejected. Only
+then is each test
 file rerun alone, so the broken file voids only the tests under it and every
 other one still gets its own outcome; when everything imports, the lane stays
 one pytest start. All outcomes land in one verdict. `--services false` (in
@@ -299,74 +295,6 @@ path. The selection runs first, with the main venv's python; the base's own venv
 (when `uv.lock` differs) is synced only once a regression test is selected, and
 a selected `integration/render` test also gets that venv's Playwright Chromium
 (`browser.sh install-playwright-chromium`).
-
-## The host CPU governor (`lib/cpu-slots.sh`)
-
-The box is 8 physical cores / 16 threads, but the heavy lanes size their own
-parallelism independently and land together: the four `test-python` slices alone
-budget ~16 threads (unit-a=5, unit-b=7, integration=4, bridge serial), and on the
-SAME cores at the same time run ci.yml's `ts-build-test` (nx `--parallel 6`, then
-vitest), `docker-image`, and the lint jobs — plus
-`mutation.py shard` four at a time, each wanting nproc/2. Two overlapping pushes
-double it. The 15-min load average was measured at ~18.5 (~2.3x oversubscription);
-the same PR ran 3.6 min on an idle box vs 11.3 min loaded.
-
-`cpu-slots.sh` is a weighted counting semaphore over a token pool in a
-HOST-SHARED dir (`/run/gaia-ci/cpu-slots`, or `$HOME/ci-cache/cpu-slots` — shared
-across every runner instance because they share `$HOME`; never keyed by
-`RUNNER_NAME`, which would give each runner its own budget). A lane takes tokens
-equal to its real thread appetite and releases them at the end, so the
-concurrent heavy work is capped at the pool size and lanes queue instead of
-thrash. Pool size is `GAIA_CPU_TOKENS`, defaulting to one and a half times the
-thread count (`nproc * 3 / 2`, 24 on the box).
-
-`RUNNER_LOCAL_CACHE` is per runner USER, not per instance: every instance on
-the box resolves it to the same `$HOME/ci-cache`. A tool cache that two jobs
-must not share — mypy's, trivy's DB — goes under
-`$RUNNER_LOCAL_CACHE/<tool>/$RUNNER_NAME`; run-dir files that must not collide
-are keyed by `RUNNER_INDEX`.
-
-That default is measured, not assumed, and it has been three values. The floor
-is the test-python slices' static worker shares (5+7+4 = the 16 threads by
-design for a single run), so a pool below `nproc` would serialise a lone run's
-own slices; `nproc` itself also halved the oversubscription of two overlapping
-runs (two concurrent dispatches of the old `main.yml`: 1-min loadavg peak 59 with the
-governor off vs 32 at pool 16, per-run wall 6.4/6.1 min -> 5.5/4.8 min). But at
-`nproc` the mutation lane had nothing left — measured 2026-09-17, a shard taking
-`nproc-2` = 14 could not fit beside another, so exactly ONE shard ran at a time
-while 19 listeners waited and the loadavg sat at 7 on an idle box; and when
-un-gated jobs did overlap to loadavg 75, mutants hit the per-test timeout and a
-module took 138 s against 29 s unloaded. `2 * nproc` overshot: with the
-`GAIA_CPU_TOKENS=32` / `MUTMUT_MAX_CHILDREN=8` stopgap four shards ran at once
-(32 mutant workers on 16 threads), loadavg reached 34 and shards still timed out
-(run #1202, shards 1/6 and 3/6, 2 timeouts each, 0 survivors), while two shards
-(16 workers) held the loadavg at 5-10 with none. `nproc * 3 / 2` is three
-8-worker shards plus headroom for a test slice.
-
-Two rules make it safe to have in the gate at all:
-
-- **It fails open, always.** It is a no-op off the box (`ci_on_the_box`
-  false), with no `flock`, with an uncreatable
-  dir, or for a non-positive N. Every acquire has a timeout
-  (`GAIA_CPU_SLOTS_TIMEOUT`, 600s); on expiry it logs `::warning::` and PROCEEDS
-  WITHOUT the tokens. The governor can never hang or fail a lane.
-- **Leaked tokens self-heal.** Available is computed under `flock` as
-  `TOTAL - sum(live holder files)`, so a counter cannot drift. A grant whose
-  holder pid is dead (a SIGKILL'd cancelled job that never ran its EXIT trap) or
-  that is older than `GAIA_CPU_SLOTS_TTL` (3600s) is reclaimed by the next
-  acquirer.
-
-Wiring: `pytest.sh slice` takes `XDIST_N` tokens, `mutation.py shard` takes
-EXACTLY its `MUTMUT_MAX_CHILDREN` mutant-worker count (defaulting through
-`mutant_workers` to `nproc/2` on the box and to every vCPU off it, where the
-shard has the runner to itself, and printed as `mutation shard: N mutant worker(s), N
-host CPU token(s)` so a shard's weight is never invisible), and the nx `build`
-step takes `NX_PARALLEL` via `runner.py with-slots N -- <cmd>` (the wrapper exists
-so a scriptless lane's step stays one command line). A lane must ask for what it
-really runs: the shard used to floor its request at `nproc-2` even when
-`MUTMUT_MAX_CHILDREN` was smaller, which is what made two shards mutually
-exclusive in the pool. The lib lives in the repo checkout and is sourced like
-`log.sh`; no `setup.sh` re-run is needed on the box.
 
 ## Bash for glue, Python for logic
 
@@ -403,15 +331,14 @@ entrypoint with `mypy --strict` run from `scripts/ci` as well.
   `for x in $(cmd)`: neither sees `cmd`'s exit status, so capture into a
   variable first (`out="$(cmd)"`, which `set -e` does check) and iterate that.
   A failed `git diff` read this way once skipped regression-proof green.
-- Nothing a job reads may be something an earlier job could have written. The
-  box's workspace persists between jobs, so a job's scratch (selections, JUnit
-  reports, pytest caches) lives under `$RUNNER_TEMP`, which is per-job, or is
-  removed before the run that writes it.
+- A job's scratch (selections, JUnit reports, pytest caches) lives under
+  `$RUNNER_TEMP`, which is per-job, or is removed before the run that writes
+  it, so a local run never reads what an earlier one left.
 - An array that may be empty is expanded `${arr[@]+"${arr[@]}"}`, never
   `"${arr[@]}"`. macOS runners are bash 3.2, where expanding an empty array
   under `set -u` is itself an "unbound variable" error — bash only stopped
-  treating that as unset in 4.4. These scripts reach a mac: `setup-node-pnpm`
-  calls `runner.py dep-marker` on the desktop build. The plain form broke
+  treating that as unset in 4.4. These scripts reach a mac: the desktop build
+  runs `setup-node-pnpm` there. The plain form broke
   `Package desktop (mac)` on every run for two days while every Linux lane
   (bash 5) stayed green, which is exactly how long it takes to notice.
 - The log convention, via `lib/log.sh`: raw tool output inside
@@ -448,10 +375,7 @@ three quarters of a verdict:
 
 Files land in `<dir>/<lane>.json`, where `<dir>` is `$GAIA_VERDICT_DIR` if set,
 else `$RUNNER_TEMP/verdicts` on a runner, else `verify-logs/verdicts` in a
-checkout (gitignored). **Never the checkout on CI**, and that is not a
-preference: the box's workspace persists between jobs (`clean:` is false
-there), so verdicts left in the tree are uploaded by the NEXT job to land on
-that runner — stale lanes from another PR reaching a gate. A job also uploads a
+checkout (gitignored). **Never the checkout on CI**: a job uploads a
 DIRECTORY, so anything else running in it that writes a verdict rides along:
 run 34586506166's gate table carried `mutation/app/does_not_exist.py`, a
 fixture path from an end-to-end test that `test-harness-tools` had just run.
@@ -490,13 +414,15 @@ Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 `parallelism: false` target (it rewrites tracked files) first and alone, the
 build chains (a target with `dependsOn`) in one `nx run-many` so a shared
 dependency builds once, and every other check as its own `nx run`, in
-parallel. Each check's status is posted (`post-statuses --check`) the moment
-its last task ends, so a red lint check shows while mypy is still running, and
-its output prints in its own log group. `verdict.py post-statuses --job <job>`
-at the end posts every status run-job did not (a step's check, a skip, a post
-that did not land), writes a `<job>/<check>` verdict for each failed check from
-its output (file:line, paths prefixed by the target's `cwd`) and fails the
-job: a task detect planned that has no result is a failure, never a skip. The
+parallel. A failed check's status is posted (`post-statuses --check`) the
+moment its last task ends, so a red lint check shows while mypy is still running,
+and its output prints in its own log group; a pass posts nothing.
+`verdict.py post-statuses --job <job>` at the end posts every failure run-job did
+not (a step's check, a post that did not land), writes a `<job>/<check>` verdict
+for each failed check from its output (file:line, paths prefixed by the target's
+`cwd`), writes every check's outcome to `--record` (uploaded as `ci-checks-<job>`
+on a PR run; `reuse-plan` reads `passed` and `reused` from it on the next push)
+and fails the job: a task detect planned that has no result is a failure, never a skip. The
 `tools/nx-ci-status` plugin's `postTasksExecution` hands the run-many tasks'
 results back; it fires once per run, which is why only build chains share one.
 An action check (semgrep, trivy) or a step check (the PostHog ones)
@@ -521,13 +447,11 @@ that are actions (semgrep) cannot take a shell, so the step after
 them is `verdict.py sarif` over the report they wrote. The gate writes its own
 `quality-gate` verdict too — one finding per lane that did not pass.
 
-Two jobs CANNOT report, and say so: the composite is a path in the checked-out
-tree, so `probe` (no checkout at all) and `select-runner` (checks out the
-DEFAULT BRANCH on purpose — it handles a PAT and must not run PR-authored code,
-so a composite this branch adds is not in its tree) are declared
-`<job>@result-only=…`. They are still enforced on their job result; they just
-have no artifact to wait for. Declaring is the point — silence from an
-UNDECLARED lane stays a failure. The same constraint is why a composite must
+A job that CANNOT report says so: the composite is a path in the checked-out
+tree, so a job with no checkout, or one pinned to another revision, is declared
+`<job>@result-only=…`. It is still enforced on its job result; it just has no
+artifact to wait for. Declaring is the point — silence from an UNDECLARED lane
+stays a failure. The same constraint is why a composite must
 never read `matrix`, `needs`, `strategy` or `job`: it has none of those
 contexts, and the runner rejects the whole action at parse time on every job
 that uses it. Anything matrix-dependent is an input the caller fills. Both
@@ -572,9 +496,8 @@ Two rules make that enforceable rather than decorative:
 
 **The gate job itself may never be skipped.** Branch protection counts a
 skipped required check as PASSING, so a gate that skipped alongside a failed
-select-runner would publish green. It runs `if: always()`. ci.yml never runs
-on a PR edit (a retarget re-runs it through `runner.py rescope`), so there is no
-lane-less run for the gate to special-case.
+detect would publish green. It runs `if: always()`. ci.yml never runs
+on a PR edit (a retarget re-runs it through `runner.py rescope`).
 
 `timed_out` is its own status, not a flavour of `fail`, because the two need
 opposite reactions: a failure has a finding to open, a timeout has a diff to

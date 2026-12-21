@@ -592,3 +592,55 @@ class TestMCPConnectionTest:
         assert resp.status_code == 200
         assert resp.json()["status"] == "failed"
         probe_client.probe_connection.assert_awaited_once_with("https://mcp.example.com/sse")
+
+
+class TestMCPConnectionTestVisibility:
+    async def test_inaccessible_integration_is_not_found_and_not_probed(
+        self, client: AsyncClient
+    ) -> None:
+        probe_client = MagicMock()
+        probe_client.probe_connection = AsyncMock(return_value={"error": "timeout"})
+        resolved = MagicMock()
+        resolved.mcp_config.server_url = "https://mcp.example.com/sse"
+        with (
+            patch(f"{_MODULE}.get_mcp_client", new_callable=AsyncMock, return_value=probe_client),
+            patch(
+                f"{_MODULE}.IntegrationResolver.resolve",
+                new_callable=AsyncMock,
+                return_value=resolved,
+            ),
+            patch(
+                f"{_MODULE}.can_user_access_integration",
+                new_callable=AsyncMock,
+                return_value=False,
+            ) as access,
+            patch(f"{_MODULE}.capture"),
+        ):
+            resp = await client.post(f"{MCP_BASE}/test/private-tool")
+
+        assert resp.status_code == 404
+        assert resp.json() == {"message": "Integration not found"}
+        access.assert_awaited_once_with(resolved, str(USER_ID))
+        probe_client.probe_connection.assert_not_awaited()
+
+
+class TestMCPOAuthCallbackRedirectPath:
+    @pytest.fixture(autouse=True)
+    def signed_in(self, test_app: FastAPI) -> Iterator[None]:
+        test_app.dependency_overrides[get_optional_user] = lambda: FAKE_USER
+        yield
+        test_app.dependency_overrides.pop(get_optional_user, None)
+
+    async def test_an_unsafe_state_redirect_path_falls_back_to_integrations(
+        self, client: AsyncClient
+    ) -> None:
+        with _callback_seams(_mcp_client(), _resolved("GitHub")):
+            resp = await client.get(
+                CALLBACK_URL,
+                params={"state": "tok:github:https://evil.example", "code": "code1"},
+                follow_redirects=False,
+            )
+        assert (
+            resp.headers["location"]
+            == "http://frontend/integrations?id=github&status=connected&name=GitHub"
+        )

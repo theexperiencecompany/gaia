@@ -96,7 +96,11 @@ from app.constants.conversation import (
     STEP_TICK_SECONDS,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, BackgroundOwner
+from app.constants.hil import (
+    APPROVAL_REQUEST_TOOL_NAME,
+    APPROVAL_TICKET_CONTEXT_KEY,
+    BackgroundOwner,
+)
 from app.constants.notifications import NotificationChannel
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
@@ -234,19 +238,17 @@ from app.services.conversation.work_log import (
 from app.services.conversation_stop_service import press_stop
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import jev_client, ledger_decide
+from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.gate import GateContext, read_gate_context
 from app.services.hil.jev_client import decisions_url
 from app.services.hil.open_items import (
+    AnswerOutcome,
     ItemAnswer,
     answer_open_item,
     answer_plain_reply,
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
-from app.services.notification.channels.conversation import (
-    ConversationChannelAdapter,
-    ConversationPayload,
-)
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -1091,6 +1093,8 @@ async def _measured_turn(rig: Rig, engine: AsyncEngine, monkeypatch: pytest.Monk
         with (
             _counting_statements(engine) as statements,
             _marking_reply_opens(rig, statements, trips, marks),
+            # The claim's liveness beat is the wall clock's (an EXPIRE every 2.5 s held), not the turn's.
+            patch.object(rig.ports.log, "beat", AsyncMock(return_value=True)),
         ):
             with patch("app.services.conversation.send.capture"):
                 await rig.submit("m2", "and again")
@@ -1133,7 +1137,7 @@ async def test_a_message_over_the_budget_is_refused_before_it_is_logged_or_answe
     before = await rig.entries()
     refused = AsyncMock(side_effect=CostBudgetExceededException(feature="chat_messages"))
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", refused),
+        patch("app.services.conversation.send.charge_turn", refused),
         pytest.raises(CostBudgetExceededException),
     ):
         await rig.submit("m2", "and again")
@@ -1484,7 +1488,7 @@ async def test_a_conversation_continues_on_the_step_with_its_logged_history(
     )
     await _legacy_turn(rig, "when should I visit Paris?")
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         accepted = await submit_message(
@@ -2243,9 +2247,7 @@ async def _todo_rig(
     rig = await rig_for(model, build_turn=build_comms_turn)
     repo = MagicMock()
     repo.get_by_id = AsyncMock(return_value=todo.model_copy(update={"user_id": rig.user_id}))
-    channel = ChatChannel(
-        source=ConversationSource.TELEGRAM, platform_user_id="tg_1", basis="recent_activity"
-    )
+    channel = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
     delivery = _TodoDelivery(
         sent=AsyncMock(side_effect=lambda request: _sent_on_telegram(request, channel)),
         finished=AsyncMock(),
@@ -2572,7 +2574,6 @@ def _playbook(user_id: str) -> PlaybookDocument:
             ToolStep(id="fetch", tool="GMAIL_FETCH_EMAILS", args={}),
             ToolStep(id="send", tool="GMAIL_SEND_EMAIL", args={}),
         ],
-        result_brief="s",
         created_at=now,
         updated_at=now,
     )
@@ -2588,8 +2589,8 @@ def _replay_seams(rig: Rig, replay: _GatedReplay) -> Iterator[None]:
     """Replay against the rig's conversation; the tools answer through replay, the narration says Two sent."""
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(playbook_runner, "_replay_call", replay.call),
@@ -2663,8 +2664,8 @@ async def _fire_rig(
     notified = AsyncMock()
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(workflow_tasks, "_notify_run_finished", notified),
@@ -2808,7 +2809,7 @@ async def test_a_fire_during_a_users_chat_turn_is_answered_after_it_never_merged
             await appended.wait()
 
         model._during[0] = fire_mid_chat
-        with patch.object(workflow_tasks, "accept", accept_and_say):
+        with patch.object(conversation_service, "accept", accept_and_say):
             await rig.send("m1", "what time is it?")
             await model.entered(0).wait()
             await appended.wait()
@@ -2923,14 +2924,13 @@ async def test_a_delivered_reminder_is_one_notice_shown_once(
     rig_for: RigFactory,
 ) -> None:
     rig = await rig_for(gated())
-    payload = ConversationPayload(
-        conversation_id=rig.conversation_id,
-        notification_id="stretch",
+    reminder_notice = Notice(
+        id="notice:stretch",
         text="time to stretch",
         origin="reminder",
     )
     for _ in range(2):  # a retried notification job
-        await ConversationChannelAdapter().deliver(payload, rig.user_id)
+        await accept(rig.ports, rig.conversation_id, rig.user_id, reminder_notice)
     (notice,) = await rig.of(Notice)
     stored = await conversation_repository.get(rig.conversation_id, user_id=rig.user_id)
     assert notice.text == "time to stretch"
@@ -3164,7 +3164,7 @@ async def test_two_concurrent_first_sends_make_one_conversation_holding_both(
     rig.effects.hold_kicks = True
     fresh = f"convrt-{uuid4().hex[:10]}"
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         await asyncio.gather(*(_submit(fresh, rig.user_id, f"m{n}") for n in range(4)))
@@ -3179,7 +3179,7 @@ async def test_another_users_conversation_id_is_refused(rig_for: RigFactory) -> 
     rig = await rig_for(gated("hi"))
     rig.effects.hold_kicks = True
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
         pytest.raises(ConversationIdTakenError),
     ):
@@ -3801,7 +3801,6 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
     with (
         patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
         patch("app.services.hil.resume.WorkflowQueueService.queue_workflow_execution", new=queued),
-        patch("app.services.hil.resume.get_last_run_brief", new=AsyncMock(return_value="")),
     ):
         for _ in range(2):
             await ledger_decide.decide_ledger(
@@ -3810,7 +3809,7 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
 
     [resumed] = queued.await_args_list
     assert resumed.args[:2] == ("wf-1", rig.user_id)
-    assert resumed.args[2]["resume_from_approval"] == approval_id
+    assert approval_id in str(resumed.args[2][APPROVAL_TICKET_CONTEXT_KEY])
     assert (
         _approval_card(rig.conversation_id, await rig.entries()).data.outcome
         is ApprovalOutcome.APPROVED
@@ -4059,9 +4058,23 @@ async def test_approval_numbers_stay_put_when_one_of_them_is_decided(rig_for: Ri
     second = await _ask_again_in_t1(rig, "bread")
 
     with patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn):
-        assert await answer_open_item(
-            rig.user_id, rig.conversation_id, first, ItemAnswer(decision="approve")
+        asked = await conversation_log_repository.read_log(
+            rig.conversation_id, user_id=rig.user_id, ids=[f"approval:{first}"]
         )
+        assert asked
+        said = SaidTurn(
+            message=UserMessage(id="m-yes", text="yes 1", surface=ConversationSource.TELEGRAM),
+            before=(asked[0].entry,),
+        )
+        why = Justification(user_words="yes", anchor="follows")
+        answered = await answer_open_item(
+            rig.user_id,
+            rig.conversation_id,
+            first,
+            ItemAnswer(why=why, sure=True, decision="approve"),
+            said,
+        )
+        assert answered.outcome is AnswerOutcome.TAKEN
         await rig.settle()
 
     still_open = await open_items(rig.user_id, rig.conversation_id)

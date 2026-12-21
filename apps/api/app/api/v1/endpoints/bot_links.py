@@ -49,6 +49,7 @@ from app.services.platform_link_service import require_platform_plan
 from app.services.user_service import get_user_by_id
 from app.utils.auth_utils import resolve_bot_user
 from app.utils.errors import create_error
+from app.utils.log_identifiers import hash_platform_user_id
 from app.utils.user_display import display_first_name
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
@@ -86,7 +87,7 @@ async def create_link_token(
         log.audit(
             "platform link token rejected",
             actor=AUDIT_ACTOR_BOT_API,
-            resource=body.platform_user_id,
+            resource=hash_platform_user_id(body.platform_user_id),
             provider=body.platform,
             reason="platform_header_mismatch",
         )
@@ -98,7 +99,7 @@ async def create_link_token(
         log.audit(
             "platform link token rejected",
             actor=AUDIT_ACTOR_BOT_API,
-            resource=body.platform_user_id,
+            resource=hash_platform_user_id(body.platform_user_id),
             provider=body.platform,
             reason="platform_user_id_header_mismatch",
         )
@@ -130,7 +131,7 @@ async def create_link_token(
     log.audit(
         "platform link token issued",
         actor=AUDIT_ACTOR_BOT_API,
-        resource=body.platform_user_id,
+        resource=hash_platform_user_id(body.platform_user_id),
         provider=body.platform,
     )
     log.set(outcome="success")
@@ -173,7 +174,7 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
         log.audit(
             "platform link code rejected",
             actor=AUDIT_ACTOR_BOT_API,
-            resource=body.platform_user_id,
+            resource=hash_platform_user_id(body.platform_user_id),
             provider=body.platform,
             reason="platform_header_mismatch",
         )
@@ -195,7 +196,7 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
             log.audit(
                 "platform link code already redeemed by this account",
                 actor=linked_user_id,
-                resource=body.platform_user_id,
+                resource=hash_platform_user_id(body.platform_user_id),
                 provider=body.platform,
             )
             log.set(outcome="success", is_new_link=False)
@@ -210,7 +211,7 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
             log.audit(
                 "platform link code already being redeemed by this account",
                 actor=AUDIT_ACTOR_BOT_API,
-                resource=body.platform_user_id,
+                resource=hash_platform_user_id(body.platform_user_id),
                 provider=body.platform,
             )
             log.set(outcome="success", is_new_link=False)
@@ -221,7 +222,7 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
         log.audit(
             "platform link code rejected",
             actor=AUDIT_ACTOR_BOT_API,
-            resource=body.platform_user_id,
+            resource=hash_platform_user_id(body.platform_user_id),
             provider=body.platform,
             reason="unknown_or_expired_code",
         )
@@ -270,7 +271,7 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
     log.audit(
         "platform account linked via one-tap code",
         actor=payload.user_id,
-        resource=body.platform_user_id,
+        resource=hash_platform_user_id(body.platform_user_id),
         provider=body.platform,
     )
     delivered = completion.first_contact_delivered

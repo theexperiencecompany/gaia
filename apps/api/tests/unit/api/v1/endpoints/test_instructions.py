@@ -75,7 +75,9 @@ class TestGetInstructions:
             asked.append((user_id, scope))
             return False
 
-        monkeypatch.setattr(svc, "check_user_has_integration", check)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected", check
+        )
 
         resp = await client.get(f"{URL}/slack")
 
@@ -89,7 +91,10 @@ class TestGetInstructions:
         fake_collection: FakeInstructionsStore,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", always_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            always_connected,
+        )
 
         resp = await client.get(f"{URL}/caf%C3%A9")
 
@@ -137,7 +142,10 @@ class TestUpdateInstructions:
         fake_collection: FakeInstructionsStore,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setattr(svc, "check_user_has_integration", never_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            never_connected,
+        )
 
         resp = await client.put(f"{URL}/slack", json={"content": "hi", "base_revision": 0})
 

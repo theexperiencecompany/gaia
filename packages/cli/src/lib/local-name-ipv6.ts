@@ -95,10 +95,18 @@ export async function installIpv6Publisher(
     "-c",
     "command -v avahi-publish-address",
   ]);
-  const staged = path.join(os.tmpdir(), UNIT_NAME);
-  fs.writeFileSync(staged, ipv6PublisherUnit(stdout.trim(), hostname, address));
-  await runAsRoot("install", ["-m", "644", staged, UNIT_PATH], logPath);
-  fs.rmSync(staged, { force: true });
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gaia-ipv6-"));
+  const staged = path.join(tempDir, UNIT_NAME);
+  try {
+    fs.writeFileSync(
+      staged,
+      ipv6PublisherUnit(stdout.trim(), hostname, address),
+      { mode: 0o600 },
+    );
+    await runAsRoot("install", ["-m", "644", staged, UNIT_PATH], logPath);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
   await runAsRoot("systemctl", ["daemon-reload"], logPath);
   await runAsRoot("systemctl", ["enable", UNIT_NAME], logPath);
   await runAsRoot("systemctl", ["restart", UNIT_NAME], logPath);
